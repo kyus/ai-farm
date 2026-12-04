@@ -197,3 +197,15 @@ body.panel-off aside { transform: translateX(330px); opacity: 0; pointer-events:
 .edit-btn { position: fixed; left: 14px; right: auto; top: auto; bottom: 14px; z-index: 20; }
 .cam-ctl { position: fixed; right: 14px; bottom: 14px; z-index: 20; }
 #panel-toggle { font-size: 12px; padding: 4px 10px; }
+
+/* 키 안내 */
+kbd {
+  display: inline-block; min-width: 1.5em; padding: 0 4px; margin: 0 1px;
+  border-radius: 4px; background: #fff8e0; color: #4a3218; border-bottom: 2px solid #b8956a;
+  font: 700 11px/1.5 inherit; text-align: center; text-shadow: none; vertical-align: 1px;
+}
+.pbtn kbd { font-size: 10px; margin-left: 3px; }
+.pbtn:disabled kbd { opacity: .5; }
+.hint { font-size: 13px; }
+.decor-actions .pbtn { white-space: nowrap; min-width: 92px; padding: 5px 8px; font-size: 12px; }
+.decor-actions .pbtn.alt:disabled { opacity: .4; filter: grayscale(.6); }

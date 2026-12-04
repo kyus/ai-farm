@@ -170,7 +170,36 @@ function renderShop() {
 // ---------- 꾸미기 ----------
 let editing = false;
 const HINT_PLAY = $('hint').textContent;
-const HINT_EDIT = '장식 고르기 → 초록 칸 클릭 · 놓인 장식·건물·밭 클릭: 옮기기 · R/↔: 좌우 뒤집기 · S: 나무 크기 · 붓·🪓: 누른 채 끌기 · Delete: 보관 · Esc/우클릭: 취소';
+// 꾸미기 도움말: 지금 들고 있는 것에 따라 쓸 수 있는 키만 보여 줌
+const K = (k) => `<kbd>${k}</kbd>`;
+function editHelp() {
+  const g = scene.ghost;
+  const tree = !!(g && DECOR_SIZES[g.id]);
+  const decor = !!(g && g.id && !g.brush);
+  const canFlip = !!(g && !g.brush && g.field === undefined && !g.newField);
+  // 버튼: 지금 못 쓰는 것은 흐리게
+  $('decor-flip').disabled = !canFlip;
+  $('decor-size').disabled = !tree;
+  $('decor-store').disabled = !(decor && g.uid);
+  if (!g) return `아래에서 장식을 고르거나, 맵의 장식·건물·밭을 클릭해서 집기 · 드래그: 화면 이동 · ${K('Esc')} 꾸미기 끝내기`;
+  if (g.brush === 'axe') return `🪓 누른 채 끌면 주황색 칸의 나무를 벱니다 · ${K('Esc')} 내려놓기`;
+  if (g.brush) return `누른 채 끌어서 칠하기 · ${K('Esc')} 붓 내려놓기`;
+  const parts = ['초록 칸 클릭: 놓기'];
+  if (canFlip) parts.push(`${K('R')} 좌우 뒤집기`);
+  if (tree) parts.push(`${K('S')} 크게 · ${K('Shift')}+${K('S')} 작게`);
+  if (decor && g.uid) parts.push(`${K('Del')} 보관`);
+  parts.push(`${K('Esc')}·우클릭 취소`);
+  return parts.join(' · ');
+}
+function renderEditHelp() {
+  if (editing) $('hint').innerHTML = editHelp();
+}
+// 처음 한 번만: 이런 키가 있다고 알려 줌
+function tipOnce(key, msg) {
+  if (localStorage.getItem(`tip:${key}`)) return;
+  localStorage.setItem(`tip:${key}`, '1');
+  toast(msg);
+}
 // 들고 있는 장식·건물 좌우 뒤집기 (R 키 또는 ↔ 버튼)
 // 들고 있는 나무 크기 바꾸기: S 키·크기 버튼 = 한 단계 크게, Shift+S = 한 단계 작게 (끝에서 반대쪽으로 돌아감)
 function sizeHeld(dir = 1) {
@@ -179,11 +208,13 @@ function sizeHeld(dir = 1) {
   const cur = Number.isInteger(g.size) ? g.size : SIZE_DEFAULT;
   g.size = (cur + dir + v.length) % v.length;
   toast(`크기 ×${SIZE_SCALES[g.size]} (${g.size + 1}/${v.length})`);
+  localStorage.setItem('tip:size', '1');
 }
 function flipHeld() {
   const g = scene.ghost;
   if (!g || g.brush || g.field !== undefined || g.newField) return toast('장식이나 건물을 들고 있을 때 뒤집을 수 있어요');
   g.flip = !g.flip;
+  localStorage.setItem('tip:flip', '1'); // 이미 쓸 줄 앎
 }
 function setEditing(on) {
   editing = on;
@@ -192,7 +223,8 @@ function setEditing(on) {
   $('edit-toggle').textContent = on ? '🔨 꾸미는 중' : '🔨 꾸미기';
   $('decorbar').hidden = !on;
   $('seedbar').hidden = on;
-  $('hint').textContent = on ? HINT_EDIT : HINT_PLAY;
+  if (!on) $('hint').textContent = HINT_PLAY;
+  renderEditHelp();
   hoverPlot = null;
   renderTooltip();
   renderDecor(true);
@@ -232,6 +264,9 @@ function setGhost(g) {
   scene.ghost = g;
   scene.cv.style.cursor = '';
   renderDecor(true);
+  renderEditHelp();
+  if (g && DECOR_SIZES[g.id]) tipOnce('size', '🌳 나무는 S 키로 크게, Shift+S 로 작게 할 수 있어요');
+  else if (g && !g.brush && g.field === undefined && !g.newField) tipOnce('flip', '↔ R 키로 좌우를 뒤집을 수 있어요');
 }
 async function onDecorTile(t) {
   const g = scene.ghost;
