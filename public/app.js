@@ -1,4 +1,4 @@
-import { Scene, W, H } from './scene.js';
+import { Scene, decorThumb, BRUSHES } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -42,7 +42,6 @@ async function act(action) {
 // ---------- 씬 ----------
 const scene = new Scene($('farm'), {
   floatLayer: $('floats'),
-  groundCanvas: $('ground'),
   onPlotClick(i) {
     if (!state) return;
     const p = state.plots[i];
@@ -51,6 +50,11 @@ const scene = new Scene($('farm'), {
     if (p.progress >= cropOf(p.crop).grow) return act({ type: 'harvest', plot: i });
     act({ type: 'fertilize', plot: i });
   },
+  onTileClick(t) {
+    onDecorTile(t);
+  },
+  onPaint: (t) => onPaint(t),
+  onPaintEnd: () => flushPaint(),
   onHover(i, x, y) {
     hoverPlot = i;
     hoverPos = [x, y];
@@ -59,30 +63,37 @@ const scene = new Scene($('farm'), {
 });
 scene.start();
 
+// 캔버스 = 브라우저 창 전체. 논리 px 1 = CSS px scale (창 높이에 맞춰 1.5 ~ 3)
 function fit() {
-  const vp = $('viewport');
-  const availW = vp.parentElement.clientWidth - 24;
-  const availH = window.innerHeight - 280;
-  const scale = Math.max(1, Math.floor(Math.min(availW / W, availH / H) * 2) / 2);
+  const w = window.innerWidth, h = window.innerHeight;
+  const scale = Math.max(1.5, Math.min(3, Math.round((h / 380) * 4) / 4));
   const cv = $('farm');
-  for (const c of [cv, $('ground')]) {
-    c.style.width = `${W * scale}px`;
-    c.style.height = `${H * scale}px`;
-  }
-  scene.setScale(scale);
+  cv.style.width = `${w}px`;
+  cv.style.height = `${h}px`;
+  scene.setSize(w, h, scale);
 }
 window.addEventListener('resize', fit);
+// 상점·일지 패널 접기 (기억)
+const setPanel = (on) => { document.body.classList.toggle('panel-off', !on); localStorage.setItem('panel', on ? '1' : '0'); };
+setPanel(localStorage.getItem('panel') !== '0');
+$('panel-toggle').addEventListener('click', () => setPanel(document.body.classList.contains('panel-off')));
+$('zoom-in').addEventListener('click', () => scene.zoomAt(1.25));
+$('zoom-out').addEventListener('click', () => scene.zoomAt(0.8));
+$('zoom-reset').addEventListener('click', () => scene.resetCam());
 fit();
 
 document.querySelectorAll('[data-icon]').forEach((img) => (img.src = `/assets/sprites/icon-${img.dataset.icon}.svg`));
 
 // ---------- 렌더링 ----------
 function update(s) {
+  // 아직 서버에 안 보낸 칠하기는 유지
+  for (const [k, [, , kind]] of pendingPaint) kind ? (s.ground[k] = kind) : delete s.ground[k];
   state = s;
   scene.setState(s);
   renderHud();
   renderSeeds();
   renderShop();
+  renderDecor();
   renderLog();
   renderTooltip();
 }
@@ -152,6 +163,142 @@ function renderShop() {
     )
     .join(''));
 }
+
+// ---------- 꾸미기 ----------
+let editing = false;
+const HINT_PLAY = $('hint').textContent;
+const HINT_EDIT = '장식 고르기 → 초록 칸 클릭 · 놓인 장식·건물 클릭: 옮기기 · 길 붓: 누른 채 끌어서 칠하기 · R: 뒤집기 · Delete: 보관 · Esc/우클릭: 취소';
+function setEditing(on) {
+  editing = on;
+  scene.setEdit(on);
+  $('edit-toggle').classList.toggle('on', on);
+  $('edit-toggle').textContent = on ? '🔨 꾸미는 중' : '🔨 꾸미기';
+  $('decorbar').hidden = !on;
+  $('seedbar').hidden = on;
+  $('hint').textContent = on ? HINT_EDIT : HINT_PLAY;
+  hoverPlot = null;
+  renderTooltip();
+  renderDecor(true);
+}
+const decorName = (id) => state.decorCatalog.find((d) => d.id === id)?.name ?? id;
+const BUILDING_NAME = { house: '농가', barn: '창고', hall: '시계탑 집', stall: '판매대' };
+const BUILDING_OBJ = { house: '농가를', barn: '창고를', hall: '시계탑 집을', stall: '판매대를' };
+let decorKey = '';
+function renderDecor(force) {
+  if (!editing || !state) return;
+  const g = scene.ghost;
+  const key = JSON.stringify([state.inventory, Math.floor(state.coins), g?.id, g?.uid, g?.brush, g?.building]);
+  if (key === decorKey && !force) return;
+  decorKey = key;
+  const brushes = BRUSHES.map((b) => `<div class="dcell"><div class="slot brush ${g?.brush === b.id ? 'selected' : ''}" data-brush="${b.id}" title="${b.name} 붓 — 누른 채 끌어서 칠하기">
+      <img src="/assets/tiles/${b.tile}.svg" alt="${b.name}" /><span>${b.name}</span></div></div>`).join('');
+  const items = state.decorCatalog.map((d) => {
+    const n = state.inventory[d.id] || 0, t = decorThumb(d.id);
+    const sel = g?.id === d.id && !g.uid;
+    const tip = n ? `${n}개 보유 — 클릭해서 놓기` : d.cost == null ? (d.id === 'solar' ? '상점에서 태양광 패널 레벨을 올리면 생겨요' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요';
+    // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
+    const buy = d.cost == null
+      ? `<span class="buy-none">${d.id === 'solar' ? '상점 Lv' : '1개뿐'}</span>`
+      : `<button class="pbtn buy" data-buy="${d.id}" ${state.coins < d.cost ? 'disabled' : ''} title="${d.name} 사기">${d.cost}🪙 사기</button>`;
+    return `<div class="dcell"><div class="slot ${sel ? 'selected' : ''} ${n ? '' : 'none'}" data-decor="${d.id}" title="${d.name} · ${tip}">
+        <span class="count">${n ? `×${n}` : ''}</span>
+        <img src="${t.src}" style="filter:${t.filter}" alt="${d.name}" />
+        <span>${d.name}</span></div>${buy}</div>`;
+  }).join('');
+  $('decor-slots').innerHTML = iconize(brushes + '<div class="dsep"></div>' + items);
+  $('decor-store').disabled = !g?.uid;
+}
+function setGhost(g) {
+  scene.ghost = g;
+  scene.cv.style.cursor = '';
+  renderDecor(true);
+}
+async function onDecorTile(t) {
+  const g = scene.ghost;
+  if (g?.brush) return; // 칠하기는 누르는 순간 처리됨
+  if (!g) {
+    const d = scene.decorAt(t.i, t.j);
+    if (d) return setGhost({ ...d });
+    const b = scene.buildingAt(t.x, t.y);
+    if (b) {
+      const o = state.buildings[b];
+      toast(`${BUILDING_NAME[b]} 옮기는 중 — 놓을 곳을 클릭 (Esc: 취소)`);
+      return setGhost({ building: b, di: o.i - t.i, dj: o.j - t.j });
+    }
+    return;
+  }
+  if (g.building) {
+    const i = t.i + g.di, j = t.j + g.dj;
+    if (!scene.canPlaceBuilding(g.building, i, j)) return toast('여기엔 놓을 수 없어요 — 밭·연못·다른 건물·장식과 겹쳐요');
+    await act({ type: 'moveBuilding', id: g.building, i, j });
+    toast(`${BUILDING_OBJ[g.building]} 옮겼어요 — 문 앞까지 길을 칠해 주세요`);
+    return setGhost(null);
+  }
+  if (!scene.canPlace(t.i, t.j, g.uid || 0)) return toast('여기엔 놓을 수 없어요');
+  if (g.uid) {
+    await act({ type: 'moveDecor', uid: g.uid, i: t.i, j: t.j, flip: g.flip });
+    setGhost(null);
+  } else {
+    await act({ type: 'placeDecor', id: g.id, i: t.i, j: t.j, flip: g.flip });
+    // 남은 게 있으면 계속 들고 있어서 연달아 놓을 수 있게
+    setGhost((state.inventory[g.id] || 0) > 0 ? g : null);
+  }
+}
+async function storeHeld() {
+  const g = scene.ghost;
+  if (g?.building) return toast('건물은 보관할 수 없어요');
+  if (!g?.uid) return;
+  await act({ type: 'storeDecor', uid: g.uid });
+  setGhost(null);
+}
+// 길 칠하기: 화면엔 바로 반영하고, 손을 떼면 서버로 한 번에 보냄
+const pendingPaint = new Map();
+function onPaint(t) {
+  const brush = scene.ghost?.brush;
+  if (!brush || !state || !scene.canPaint(t.i, t.j)) return;
+  const kind = brush === 'erase' ? null : brush, key = `${t.i},${t.j}`;
+  if ((state.ground[key] ?? null) === kind) return;
+  if (kind) state.ground[key] = kind;
+  else delete state.ground[key];
+  pendingPaint.set(key, [t.i, t.j, kind]);
+  scene.groundChanged();
+}
+async function flushPaint() {
+  if (!pendingPaint.size) return;
+  const tiles = [...pendingPaint.values()];
+  await act({ type: 'paintGround', tiles });
+  for (const [i, j, kind] of tiles) {
+    const k = `${i},${j}`;
+    if (pendingPaint.get(k)?.[2] === kind) pendingPaint.delete(k);
+  }
+}
+$('edit-toggle').addEventListener('click', () => setEditing(!editing));
+$('decor-done').addEventListener('click', () => setEditing(false));
+$('decor-store').addEventListener('click', storeHeld);
+$('decor-slots').addEventListener('click', async (e) => {
+  const buy = e.target.closest('[data-buy]');
+  if (buy) {
+    await act({ type: 'buyDecor', id: buy.dataset.buy });
+    return renderDecor(true);
+  }
+  const br = e.target.closest('[data-brush]');
+  if (br) return setGhost(scene.ghost?.brush === br.dataset.brush ? null : { brush: br.dataset.brush });
+  const slot = e.target.closest('[data-decor]');
+  if (!slot) return;
+  const id = slot.dataset.decor;
+  if (!(state.inventory[id] > 0)) {
+    const d = state.decorCatalog.find((x) => x.id === id);
+    return toast(d.cost == null
+      ? (id === 'solar' ? '태양광 패널: 상점에서 레벨을 올리면 하나씩 생겨요. 놓인 패널은 맵에서 클릭해서 옮기세요' : `${d.name}: 맵에서 클릭해서 옮기세요`)
+      : `${d.name}: 칸 아래 '사기' 버튼으로 먼저 사세요`);
+  }
+  setGhost(scene.ghost?.id === id && !scene.ghost.uid ? null : { id, flip: false });
+});
+$('farm').addEventListener('contextmenu', (e) => {
+  if (!editing) return;
+  e.preventDefault();
+  setGhost(null);
+});
 
 let logKey = '';
 function renderLog() {
@@ -224,6 +371,12 @@ $('seeds').addEventListener('click', (e) => {
   if (b) selectCrop(b.dataset.crop);
 });
 window.addEventListener('keydown', (e) => {
+  if (editing) {
+    if (e.key === 'r' || e.key === 'R') { if (scene.ghost) scene.ghost.flip = !scene.ghost.flip; }
+    else if (e.key === 'Escape') scene.ghost ? setGhost(null) : setEditing(false);
+    else if (e.key === 'Delete' || e.key === 'Backspace') storeHeld();
+    return;
+  }
   const n = Number(e.key);
   if (state && n >= 1 && n <= state.crops.length) selectCrop(state.crops[n - 1].id);
 });

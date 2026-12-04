@@ -1,7 +1,14 @@
 // 아이소메트릭 농장 씬: SVG 에셋(assets/tiles, assets/sprites)을 화면 배율로 래스터화해 그린다.
-export const W = 440;
-export const H = 270;
+// 화면(캔버스)의 논리 크기. 브라우저 창 크기에 따라 setSize 가 바꾼다
+export let W = 440;
+export let H = 270;
 const OX = 214, OY = -88;
+// 월드 범위(논리 px). 화면(W×H)은 이 안을 카메라로 비춘다. 처음 보이는 화면 = (0,0)~(W,H)
+const WORLD = { x0: -460, y0: -300, x1: 900, y1: 540 };
+const HOME = { x: 220, y: 135 }; // 처음 화면 가운데 (마을 중심)
+const zMin = () => Math.max(0.5, W / (WORLD.x1 - WORLD.x0), H / (WORLD.y1 - WORLD.y0));
+const Z_MAX = 2.4;
+const GROUND_CHUNK = 128;
 const TILE_DIR = '/assets/tiles';
 const GRID_TILES = true; // true: 칸마다 테두리·두께가 있는 타일(격자 보임), false: 이음매 없는 평평한 타일
 const SPRITE_DIR = '/assets/sprites';
@@ -42,19 +49,24 @@ const HALL = { i: 23.6, j: 13.9, w: 2.4, d: 3.1 }; // 시계탑 마을회관. �
 const BARN = { i: 14, j: 5.8, w: 2.5, d: 2.2 }; // 문: 앞벽 49% 지점 → 세로 길 시작
 const PLAZA = { i0: 7, i1: 14, j0: 17, j1: 20 };
 const POND = { i: 22.2, j: 20.5, ri: 2.6, rj: 2.1 };
-const WELL = { i: 7.9, j: 19.2 };
-const FIRE = { i: 12.4, j: 19.6 };
 // 태양광 패널 자리: 상점 레벨마다 한 대씩, 밭 위쪽 풀밭에 두 줄로 (앞줄부터)
-const SOLAR_SPOTS = [0, 1].flatMap((r) => [0, 1, 2, 3, 4].map((c) => ({ i: 17.3 + c * 1.05, j: 9.9 - r * 1.25 })));
 const STALL = { i: 12.4, j: 15.4, w: 2.6, d: 1.6 }; // 길가에서 광장을 바라봄
-const SCARE = { i: 16.6, j: 11.1 };
-const DOOR = { i: HOUSE.i + HOUSE.w * 0.4, j: HOUSE.j + HOUSE.d + 0.45 };
+// 건물은 꾸미기로 옮길 수 있다 (위치는 서버 state.buildings → setState 에서 반영)
+const BLD = { house: HOUSE, barn: BARN, hall: HALL, stall: STALL };
+const door = () => ({ i: HOUSE.i + HOUSE.w * 0.4, j: HOUSE.j + HOUSE.d + 0.45 }); // 농가 문 앞
+// 길 칠하기 붓
+export const BRUSHES = [
+  { id: 'path', name: '흙길', tile: 'path' },
+  { id: 'stone', name: '돌바닥', tile: 'stone' },
+  { id: 'erase', name: '지우기', tile: 'grass' },
+];
 
 // 스프라이트 그리기 배율 (월드 크기에 맞춰 만든 건물·판매대·상자는 1)
 const DRAW_SCALE = { farmer: 1.05, crop: 0.72 };
 const scaleOf = (name) => DRAW_SCALE[name.split('-')[0]] ?? 1;
 
 const inRect = (i, j, i0, j0, i1, j1) => i >= i0 && i < i1 && j >= j0 && j < j1;
+// 처음 숲을 심을 때 피해 갈 기본 길 (실제 길은 서버 state.ground)
 function pathTile(ti, tj) {
   return (
     (tj === 17 && ti >= 14 && ti <= 24) || // 아래 큰길: 광장 → 밭 문 → 시계탑 집 문
@@ -64,9 +76,12 @@ function pathTile(ti, tj) {
     (ti === 10 && tj >= 20) // 광장 → 남쪽
   );
 }
-const plazaTile = (i, j) => inRect(i, j, PLAZA.i0, PLAZA.j0, PLAZA.i1, PLAZA.j1) && !(i >= 13 && j >= 19);
 function forestArea(i, j) {
-  return i + j < 15 + fbm(i * 0.3, j * 0.3, 21) * 4 || Math.abs(i - j) > 14.5 + fbm(i * 0.3, j * 0.3, 22) * 2;
+  return (
+    i + j < 15 + fbm(i * 0.3, j * 0.3, 21) * 4 ||
+    Math.abs(i - j) > 14.5 + fbm(i * 0.3, j * 0.3, 22) * 2 ||
+    i + j > 52 + fbm(i * 0.3, j * 0.3, 23) * 4 // 넓힌 남쪽 끝도 숲
+  );
 }
 const pondDist = (i, j) => ((i + 0.5 - POND.i) / POND.ri) ** 2 + ((j + 0.5 - POND.j) / POND.rj) ** 2;
 function reserved(i, j) {
@@ -146,6 +161,19 @@ const TREE_VARIANTS = {
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
 };
 
+// 꾸미기 장식 → 그릴 스프라이트 (서버 DECOR 의 id 와 같다)
+const DECOR_ART = {
+  bush: 'bush', barrel: 'barrel', crate: 'crate',
+  'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
+  campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
+};
+// 인벤토리 칸에 쓸 그림: 원본 이미지 + 색조 필터
+export function decorThumb(id) {
+  const v = TREE_VARIANTS[DECOR_ART[id]];
+  return { src: IMG_TREES[v.img].src, filter: v.filter || '' };
+}
+const centerOf = (d) => ({ i: d.i + 0.5, j: d.j + 0.5 });
+
 async function loadImage(src) {
   const img = new Image();
   img.src = src;
@@ -154,9 +182,21 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onHover, floatLayer, groundCanvas }) {
+  constructor(canvas, { onPlotClick, onTileClick, onPaint, onPaintEnd, onHover, onCamera, floatLayer }) {
+    this.onTileClick = onTileClick;
+    this.onPaint = onPaint;
+    this.onPaintEnd = onPaintEnd;
+    this.onCamera = onCamera;
     this.cv = canvas;
-    this.gcv = groundCanvas;
+    // 카메라: (x, y) = 화면 왼쪽 위의 월드 좌표, z = 확대 배율. rz = 스프라이트를 래스터화한 배율
+    this.cam = { x: 0, y: 0, z: 1 };
+    this.camHome();
+    try {
+      const c = JSON.parse(localStorage.getItem('farmCam2') || 'null'); // 화면 가운데 좌표로 저장
+      if (c) Object.assign(this.cam, { z: c.z, x: c.cx - W / 2 / c.z, y: c.cy - H / 2 / c.z });
+    } catch {}
+    this.clampCam();
+    this.rz = this.cam.z;
     this.ctx = canvas.getContext('2d');
     this.onPlotClick = onPlotClick;
     this.onHover = onHover;
@@ -171,13 +211,53 @@ export class Scene {
 
     this.trees = this.plantForest();
     this.fence = this.buildFence();
-    this.clouds = [0, 1, 2].map((n) => ({ x: n * 200 - 60, y: 40 + n * 90, r: 50 + n * 10, v: 4 + n }));
+    this.clouds = [0, 1, 2, 3, 4, 5].map((n) => ({ x: WORLD.x0 + n * 150, y: WORLD.y0 + 60 + ((n * 170) % 460), r: 50 + (n % 3) * 10, v: 4 + (n % 3) }));
     this.critters = [0, 1, 2, 3].map((n) => ({ i: 6 + n * 4, j: 12 + (n % 2) * 6, ph: n * 2 }));
-    this.farmer = { i: DOOR.i, j: DOOR.j + 0.3, tgt: null, queue: [], dir: 'down', frame: 0, wait: 1.5, inside: false, anim: 0 };
+    this.farmer = { i: door().i, j: door().j + 0.3, tgt: null, queue: [], dir: 'down', frame: 0, wait: 1.5, inside: false, anim: 0 };
 
-    canvas.addEventListener('mousemove', (e) => this.mouse(e));
-    canvas.addEventListener('mouseleave', () => { this.hover = -1; this.onHover(null); });
+    // 드래그: 화면 이동 (4px 넘게 움직이면 클릭으로 치지 않음)
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      // 길 칠하기: 누른 채 끌면 지나가는 칸을 칠함 (이때는 화면 이동 안 함)
+      if (this.edit && this.ghost?.brush) {
+        this.painting = true;
+        this.lastPaint = null;
+        canvas.setPointerCapture?.(e.pointerId);
+        this.paintAt(e);
+        return;
+      }
+      this.drag = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y, moved: false };
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (this.painting) { this.editTile = this.tileAt(e); this.paintAt(e); return; }
+      const d = this.drag;
+      if (!d) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (!d.moved && Math.hypot(dx, dy) < 4) return;
+      if (!d.moved) { d.moved = true; canvas.setPointerCapture?.(e.pointerId); }
+      const r = canvas.getBoundingClientRect(), per = W / r.width / this.cam.z; // 화면 px → 월드 px
+      this.cam.x = d.cx - dx * per;
+      this.cam.y = d.cy - dy * per;
+      canvas.style.cursor = 'grabbing';
+      this.camChanged();
+    });
+    window.addEventListener('pointerup', () => {
+      if (this.painting) { this.painting = false; this.onPaintEnd?.(); }
+      if (this.drag?.moved) { this.justDragged = true; setTimeout(() => (this.justDragged = false), 0); canvas.style.cursor = ''; }
+      this.drag = null;
+    });
+    // 휠: 마우스 위치를 중심으로 확대/축소
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      this.zoomAt(Math.exp(-dy * 0.0015), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+    }, { passive: false });
+    canvas.addEventListener('mousemove', (e) => { if (!this.drag?.moved) this.mouse(e); });
+    canvas.addEventListener('mouseleave', () => { this.hover = -1; this.editTile = null; this.onHover(null); });
     canvas.addEventListener('click', (e) => {
+      if (this.justDragged) return;
+      if (this.edit) return this.onTileClick?.(this.tileAt(e));
       const n = this.plotAt(e);
       if (n >= 0) this.onPlotClick(n);
     });
@@ -205,15 +285,69 @@ export class Scene {
   }
 
   setScale(cssScale) {
-    this.k = cssScale * (window.devicePixelRatio || 1);
+    const k = cssScale * (window.devicePixelRatio || 1), changed = k !== this.k;
+    this.k = k;
     this.cv.width = Math.round(W * this.k);
     this.cv.height = Math.round(H * this.k);
-    if (this.ready) this.rasterize();
+    if (this.ready && changed) this.rasterize();
+  }
+
+  // ---------- 카메라 ----------
+  view() {
+    const { x, y, z } = this.cam;
+    return { x, y, w: W / z, h: H / z };
+  }
+  clampCam() {
+    const c = this.cam;
+    c.z = Math.min(Z_MAX, Math.max(zMin(), c.z || 1));
+    c.x = Math.min(WORLD.x1 - W / c.z, Math.max(WORLD.x0, c.x || 0));
+    c.y = Math.min(WORLD.y1 - H / c.z, Math.max(WORLD.y0, c.y || 0));
+  }
+  camChanged() {
+    this.clampCam();
+    clearTimeout(this.camT);
+    this.camT = setTimeout(() => {
+      const c = this.cam;
+      localStorage.setItem('farmCam2', JSON.stringify({ cx: c.x + W / 2 / c.z, cy: c.y + H / 2 / c.z, z: c.z }));
+      // 확대 배율이 바뀌면 그 배율로 다시 래스터화해서 선명하게
+      if (this.ready && Math.abs(this.cam.z / this.rz - 1) > 0.08) { this.rz = this.cam.z; this.rasterize(); }
+    }, 220);
+    this.onCamera?.(this.cam);
+  }
+  // 화면 비율 위치(fx, fy: 0~1)를 고정한 채 확대/축소
+  zoomAt(factor, fx = 0.5, fy = 0.5) {
+    const c = this.cam;
+    const wx = c.x + (fx * W) / c.z, wy = c.y + (fy * H) / c.z;
+    c.z = Math.min(Z_MAX, Math.max(zMin(), c.z * factor));
+    c.x = wx - (fx * W) / c.z;
+    c.y = wy - (fy * H) / c.z;
+    this.camChanged();
+  }
+  camHome() {
+    Object.assign(this.cam, { z: 1, x: HOME.x - W / 2, y: HOME.y - H / 2 });
+  }
+  resetCam() {
+    this.camHome();
+    this.camChanged();
+  }
+  // 브라우저 창 크기(CSS px)와 배율(논리 px 1 = CSS px cssScale) → 캔버스 크기. 화면 가운데는 유지
+  setSize(cssW, cssH, cssScale) {
+    const c = this.cam, cx = c.x + W / 2 / c.z, cy = c.y + H / 2 / c.z;
+    W = cssW / cssScale;
+    H = cssH / cssScale;
+    c.x = cx - W / 2 / c.z;
+    c.y = cy - H / 2 / c.z;
+    this.clampCam();
+    this.setScale(cssScale);
+  }
+  // 월드 좌표 → 화면 비율(%) (말풍선·떠오르는 숫자용)
+  screenPct(x, y) {
+    return { l: ((x - this.cam.x) * this.cam.z / W) * 100, t: ((y - this.cam.y) * this.cam.z / H) * 100 };
   }
 
   // 현재 배율로 SVG 를 한 번씩 비트맵으로 만들어 둔다
   rasterize() {
-    const k = this.k;
+    const k = this.k * this.rz;
     const S = this.spriteMeta.scale;
     this.sp = {};
     for (const [name, m] of Object.entries(this.spriteMeta.sprites)) {
@@ -276,22 +410,98 @@ export class Scene {
       this.sp[name] = sp;
       this.sp[`${name}-night`] = sp;
     }
-    // 왼쪽을 보는 농부 = 오른쪽 스프라이트 좌우 반전
-    for (const fr of [0, 1]) {
-      const src = this.sp[`farmer-right-${fr}`];
-      const c = document.createElement('canvas');
-      c.width = src.c.width; c.height = src.c.height;
-      const cx = c.getContext('2d');
-      cx.translate(c.width, 0); cx.scale(-1, 1); cx.drawImage(src.c, 0, 0);
-      this.sp[`farmer-left-${fr}`] = { ...src, c, ax: src.w - src.ax };
-    }
-    this.renderGround();
+    this.buildGround();
   }
 
-  drawSprite(name, x, y) {
+  drawSprite(name, x, y, flip = false) {
     const s = this.sp[name];
     if (!s) return;
-    this.ctx.drawImage(s.c, x - s.ax, y - s.ay, s.w, s.h);
+    if (!flip) return this.ctx.drawImage(s.c, x - s.ax, y - s.ay, s.w, s.h);
+    const ctx = this.ctx;
+    ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1);
+    ctx.drawImage(s.c, -s.ax, -s.ay, s.w, s.h);
+    ctx.restore();
+  }
+
+  // ---------- 꾸미기 ----------
+  // 장식을 놓을 수 있는 칸: 화면 안의 풀밭·광장. 밭(울타리 포함)·건물·길·물·허수아비·태양광·다른 장식은 막힘
+  inWorld(i, j) {
+    const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
+    return x > WORLD.x0 + 10 && x < WORLD.x1 - 10 && y > WORLD.y0 + 16 && y < WORLD.y1 - 4;
+  }
+  groundAt(i, j) {
+    return this.state?.ground?.[`${i},${j}`];
+  }
+  // 장식을 놓을 수 있는 칸: 풀밭·광장. 밭(울타리 포함)·건물·흙길·물·다른 장식은 막힘
+  canPlace(i, j, exceptUid = 0) {
+    if (!this.inWorld(i, j)) return false;
+    if (inRect(i, j, FIELD.i - 1, FIELD.j - 1, FIELD.i + FIELD.n + 1, FIELD.j + FIELD.n + 1)) return false;
+    const over = (b) => i + 1 > b.i - 0.2 && i < b.i + b.w + 0.2 && j + 1 > b.j - 0.2 && j < b.j + b.d + 0.2;
+    if (Object.entries(BLD).some(([n, b]) => this.ghost?.building !== n && over(b))) return false;
+    const dr = door();
+    if (Math.floor(dr.i) === i && Math.floor(dr.j) === j) return false;
+    if (this.groundAt(i, j) === 'path' || pondDist(i, j) < 1.9) return false;
+    return !(this.state?.decor || []).some((d) => d.uid !== exceptUid && d.i === i && d.j === j);
+  }
+  // 건물 발자국 [ci, ci+w) × [cj, cj+d) 이 밭·물·다른 건물·장식과 겹치지 않아야 함
+  canPlaceBuilding(name, ci, cj) {
+    const b = BLD[name], i1 = ci + b.w, j1 = cj + b.d;
+    for (const [a, c] of [[ci, cj], [i1, cj], [ci, j1], [i1, j1]]) {
+      const x = iso.x(a, c), y = iso.y(a, c);
+      if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < WORLD.y0 + 40 || y > WORLD.y1 - 4) return false;
+    }
+    const hit = (a0, b0, a1, b1, g = 0) => ci < a1 + g && i1 > a0 - g && cj < b1 + g && j1 > b0 - g;
+    if (hit(FIELD.i - 1, FIELD.j - 1, FIELD.i + FIELD.n + 1, FIELD.j + FIELD.n + 1)) return false;
+    if (Object.entries(BLD).some(([n, o]) => n !== name && hit(o.i, o.j, o.i + o.w, o.j + o.d, 0.3))) return false;
+    if ((this.state?.decor || []).some((d) => hit(d.i, d.j, d.i + 1, d.j + 1))) return false;
+    for (let a = Math.floor(ci); a < i1; a++) for (let c = Math.floor(cj); c < j1; c++) if (pondDist(a, c) < 1.9) return false;
+    return true;
+  }
+  // 길을 칠할 수 있는 칸: 밭 안쪽과 연못(물·모래)만 아니면 됨
+  canPaint(i, j) {
+    if (!this.inWorld(i, j)) return false;
+    if (inRect(i, j, FIELD.i, FIELD.j, FIELD.i + FIELD.n, FIELD.j + FIELD.n)) return false;
+    return pondDist(i, j) >= 1.9;
+  }
+  tileAt(e) {
+    const p = this.toLocal(e);
+    const { i, j } = iso.inv(p.x, p.y);
+    return { i: Math.floor(i), j: Math.floor(j), x: p.x, y: p.y };
+  }
+  decorAt(i, j) {
+    return (this.state?.decor || []).find((d) => d.i === i && d.j === j);
+  }
+  // 월드 좌표 (x, y) 를 덮는 건물 그림 (여럿이면 앞에 있는 것)
+  buildingAt(x, y) {
+    let best = null, bestBase = -Infinity;
+    for (const [name, b] of Object.entries(BLD)) {
+      const sp = this.sp[name];
+      if (!sp) continue;
+      const bx = iso.x(b.i, b.j) - sp.ax, by = iso.y(b.i, b.j) - sp.ay;
+      // 그림 위아래 여백을 조금 빼고 판정
+      if (x < bx + sp.w * 0.08 || x > bx + sp.w * 0.92 || y < by + sp.h * 0.08 || y > by + sp.h * 0.97) continue;
+      const base = iso.y(b.i + b.w, b.j + b.d);
+      if (base > bestBase) { best = name; bestBase = base; }
+    }
+    return best;
+  }
+  paintAt(e) {
+    const t = this.tileAt(e), key = `${t.i},${t.j}`;
+    if (key === this.lastPaint) return;
+    this.lastPaint = key;
+    this.onPaint?.(t);
+  }
+  // 바닥이 바뀌었을 때(길 칠하기) 바로 다시 그림
+  groundChanged() {
+    if (this.ready) this.buildGround();
+  }
+  // 꾸미기 모드 켜기/끄기.
+  // ghost: { id, flip } 새 장식 | { id, flip, uid } 장식 옮기는 중 | { building, di, dj } 건물 옮기는 중 | { brush } 길 칠하기
+  setEdit(on) {
+    this.edit = on;
+    this.ghost = null;
+    this.hover = -1;
+    this.cv.style.cursor = on ? 'crosshair' : 'default';
   }
 
   // ---------- 바닥 ----------
@@ -305,8 +515,9 @@ export class Scene {
       if (n < (this.state?.plots.length || 0)) return this.state?.boosted ? 'soil-wet' : 'soil';
       return 'grass';
     }
-    if (plazaTile(i, j)) return hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad';
-    if (pathTile(i, j)) return 'path';
+    const g = this.groundAt(i, j);
+    if (g === 'stone') return hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad';
+    if (g === 'path') return 'path';
     return 'grass';
   }
 
@@ -321,79 +532,81 @@ export class Scene {
     return t;
   }
 
-  renderGround() {
-    const k = this.k;
+  // 바닥: 월드 전체 칸 목록(타일 이름·위치)을 만들어 두고, 매 프레임 보이는 칸만 그린다
+  buildGround() {
+    const k = this.k * this.rz;
     const { tileWidth: TWs, tileHeight: THs, depth, pad } = this.tileMeta;
     const f = 32 / TWs;
-    const cv = this.gcv;
-    cv.width = Math.round(W * k);
-    cv.height = Math.round(H * k);
-    const ctx = cv.getContext('2d');
-    ctx.imageSmoothingQuality = 'high';
     const tw = (TWs + pad * 2) * f, th = (THs + depth + pad * 2) * f;
-    const cache = {};
+    if (this.tileK !== k) {
+      this.tileK = k;
+      this.tileCache = {};
+    }
     const img = (name) => {
-      if (!cache[name]) {
+      if (!this.tileCache[name]) {
         const c = document.createElement('canvas');
         c.width = Math.ceil(tw * k); c.height = Math.ceil(th * k);
-        c.getContext('2d').drawImage(this.tileImgs[name], 0, 0, c.width, c.height);
-        cache[name] = c;
+        const cx = c.getContext('2d');
+        cx.imageSmoothingQuality = 'high';
+        cx.drawImage(this.tileImgs[name], 0, 0, c.width, c.height);
+        this.tileCache[name] = c;
       }
-      return cache[name];
+      return this.tileCache[name];
     };
-    ctx.setTransform(k, 0, 0, k, 0, 0);
-    ctx.fillStyle = '#6db441';
-    ctx.fillRect(0, 0, W, H);
     const cells = [];
-    for (let sum = -12; sum < 80; sum++) for (let i = sum + 12; i >= -12; i--) {
+    for (let sum = -30; sum < 82; sum++) for (let i = Math.floor((sum + 46) / 2); i >= Math.ceil((sum - 46) / 2); i--) {
       const j = sum - i;
       const x = iso.x(i, j), y = iso.y(i, j);
-      if (x < -40 || x > W + 40 || y < -20 || y > H + 10) continue;
-      cells.push([i, j, x, y]);
-    }
-    const kind = (t) => (t.startsWith('grass') ? 'grass' : t.startsWith('soil') ? 'soil' : t.startsWith('stone') ? 'stone' : t);
-    for (const [i, j, x, y] of cells) {
+      if (x < WORLD.x0 - 40 || x > WORLD.x1 + 40 || y < WORLD.y0 - 20 || y > WORLD.y1 + 10) continue;
       const name = this.tileImage(this.tileType(i, j), i, j);
-      // 이음매 없는 타일은 살짝 크게 그려 안티앨리어싱 틈을 메운다
-      const g = name.includes('-flat-') ? 0.35 : 0;
+      const g = name.includes('-flat-') ? 0.35 : 0; // 이음매 없는 타일은 살짝 크게 그려 틈을 메운다
       const sink = GRID_TILES && name === 'water' ? 7 * f : 0; // 물은 한 단 낮게
-      ctx.drawImage(img(name), x - (TWs / 2 + pad) * f - g, y - pad * f - g / 2 + sink, tw + g * 2, th + g);
+      cells.push({
+        x, y, c: img(name), dx: x - (TWs / 2 + pad) * f - g, dy: y - pad * f - g / 2 + sink, w: tw + g * 2, h: th + g,
+        shade: forestArea(i + 0.5, j + 0.5) && this.tileType(i, j) === 'grass',
+      });
     }
-    // 숲 그늘
-    ctx.fillStyle = 'rgba(15,50,15,.26)';
-    ctx.beginPath();
-    for (const [i, j, x, y] of cells) {
-      if (!forestArea(i + 0.5, j + 0.5) || this.tileType(i, j) !== 'grass') continue;
-      ctx.moveTo(x, y); ctx.lineTo(x + 16, y + 8); ctx.lineTo(x, y + 16); ctx.lineTo(x - 16, y + 8); ctx.closePath();
-    }
-    ctx.fill();
-    // 지형이 바뀌는 경계에만 외곽선, 물가엔 안쪽 그림자
-    ctx.lineCap = 'round';
-    const P = (a, b) => [iso.x(a, b), iso.y(a, b)];
-    for (const [i, j] of GRID_TILES ? [] : cells) {
-      const t = kind(this.tileType(i, j));
-      if (t === 'stone' || t === 'soil') continue; // 자체 외곽선 있음
-      const edges = [
-        [this.tileType(i, j - 1), P(i, j), P(i + 1, j), true],
-        [this.tileType(i - 1, j), P(i, j), P(i, j + 1), true],
-        [this.tileType(i + 1, j), P(i + 1, j), P(i + 1, j + 1), false],
-        [this.tileType(i, j + 1), P(i, j + 1), P(i + 1, j + 1), false],
-      ];
-      for (const [nt, a, b, far] of edges) {
-        if (kind(nt) === t) continue;
-        if (t === 'water' && far) {
-          ctx.strokeStyle = 'rgba(10,40,80,.45)'; ctx.lineWidth = 2.4;
-          ctx.beginPath(); ctx.moveTo(a[0], a[1] + 1.3); ctx.lineTo(b[0], b[1] + 1.3); ctx.stroke();
-        }
-        ctx.strokeStyle = 'rgba(29,26,23,.7)'; ctx.lineWidth = 0.6;
-        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-      }
-    }
+    this.ground = cells;
+    this.chunks = new Map();
     this.groundKey = this.groundStateKey();
   }
 
+  // 바닥은 CHUNK×CHUNK(논리 px) 조각으로 미리 그려 두고 보이는 조각만 붙인다 (축소해도 타일 수천 장을 매번 그리지 않게)
+  groundChunk(cx, cy) {
+    const key = `${cx},${cy}`;
+    let c = this.chunks.get(key);
+    if (c) return c;
+    const k = this.tileK, C = GROUND_CHUNK, x0 = cx * C, y0 = cy * C;
+    c = document.createElement('canvas');
+    c.width = Math.ceil(C * k); c.height = Math.ceil(C * k);
+    const g = c.getContext('2d');
+    g.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+    g.fillStyle = '#6db441';
+    g.fillRect(x0, y0, C, C);
+    const vis = this.ground.filter((t) => t.x > x0 - 40 && t.x < x0 + C + 40 && t.y > y0 - 30 && t.y < y0 + C + 10);
+    for (const t of vis) g.drawImage(t.c, t.dx, t.dy, t.w, t.h);
+    // 숲 그늘
+    g.fillStyle = 'rgba(15,50,15,.26)';
+    g.beginPath();
+    for (const { x, y, shade } of vis) {
+      if (!shade) continue;
+      g.moveTo(x, y); g.lineTo(x + 16, y + 8); g.lineTo(x, y + 16); g.lineTo(x - 16, y + 8); g.closePath();
+    }
+    g.fill();
+    this.chunks.set(key, c);
+    return c;
+  }
+
+  drawGround(v) {
+    const ctx = this.ctx, C = GROUND_CHUNK;
+    const e = 0.5 / (this.k * this.cam.z); // 조각 사이 틈이 보이지 않게 반 픽셀씩 겹침
+    for (let cy = Math.floor(v.y / C); cy * C < v.y + v.h; cy++)
+      for (let cx = Math.floor(v.x / C); cx * C < v.x + v.w; cx++)
+        ctx.drawImage(this.groundChunk(cx, cy), cx * C - e, cy * C - e, C + e * 2, C + e * 2);
+  }
+
   groundStateKey() {
-    return `${this.state?.plots.length || 0}:${this.state?.boosted ? 1 : 0}`;
+    return `${this.state?.plots.length || 0}:${this.state?.boosted ? 1 : 0}:${this.state?.groundVer || 0}`;
   }
 
   // ---------- 정적 오브젝트 ----------
@@ -402,9 +615,9 @@ export class Scene {
     const round = ['tree-round-0', 'tree-round-1', 'tree-round-2', 'tree-round-3'];
     const pine = ['tree-pine-0', 'tree-pine-1', 'tree-pine-2'];
     const trees = [];
-    for (let i = -6; i < 40; i++) for (let j = -6; j < 40; j++) {
+    for (let i = -40; i < 66; i++) for (let j = -40; j < 66; j++) {
       const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
-      if (x < -40 || x > W + 40 || y < -10 || y > H + 70) continue;
+      if (x < WORLD.x0 - 40 || x > WORLD.x1 + 40 || y < WORLD.y0 - 10 || y > WORLD.y1 + 70) continue;
       if (reserved(i, j)) continue;
       const forest = forestArea(i + 0.5, j + 0.5);
       // 건물 바로 앞(아래쪽)엔 키 큰 나무를 두지 않아 건물을 가리지 않게
@@ -416,12 +629,12 @@ export class Scene {
       else if (r < 0.07) name = 'tree-yellow';
       else if (r < (forest ? 0.42 : 0.2)) name = pine[Math.floor(R() * 3)];
       else name = round[Math.floor(R() * 4)];
-      trees.push({ name, x: x + (R() - 0.5) * 10, y: y + (R() - 0.5) * 6 });
+      trees.push({ name, x: x + (R() - 0.5) * 10, y: y + (R() - 0.5) * 6, ti: i, tj: j, forest });
     }
     for (let n = 0; n < 14; n++) {
       const i = 4 + Math.floor(R() * 22), j = 4 + Math.floor(R() * 22);
       if (reserved(i, j) || forestArea(i, j)) continue;
-      trees.push({ name: 'bush', x: iso.x(i + 0.5, j + 0.5), y: iso.y(i + 0.5, j + 0.5) });
+      trees.push({ name: 'bush', x: iso.x(i + 0.5, j + 0.5), y: iso.y(i + 0.5, j + 0.5), ti: i, tj: j });
     }
     return trees;
   }
@@ -461,7 +674,17 @@ export class Scene {
   setState(s) {
     const prev = this.state;
     this.state = s;
-    if (this.ready && this.groundKey !== this.groundStateKey()) this.renderGround();
+    for (const [n, b] of Object.entries(s.buildings || {})) if (BLD[n]) Object.assign(BLD[n], { i: b.i, j: b.j });
+    // 새로 놓인 장식은 반짝
+    if (prev?.decor) {
+      const old = new Set(prev.decor.map((d) => d.uid));
+      for (const d of s.decor || []) {
+        if (old.has(d.uid)) continue;
+        const x = iso.x(d.i + 0.5, d.j + 0.5), y = iso.y(d.i + 0.5, d.j + 0.5);
+        for (let k = 0; k < 10; k++) this.particles.push({ k: 'spark', x: x + (Math.random() - 0.5) * 22, y: y - Math.random() * 22, life: 0.8, d: k * 0.05 });
+      }
+    }
+    if (this.ready && this.groundKey !== this.groundStateKey()) this.buildGround();
     if (!prev) return;
     s.plots.forEach((p, n) => {
       const q = prev.plots[n];
@@ -490,7 +713,8 @@ export class Scene {
       const c = this.plotCenter(Math.floor(Math.random() * 16));
       this.particles.push({ k: 'spark', x: c.x + (Math.random() - 0.5) * 24, y: c.y - Math.random() * 14, life: 0.7 + Math.random() * 0.7, d: Math.random() * 0.8 });
     }
-    this.float(`+☀️${gain.sun.toFixed(0)}  +💧${gain.water.toFixed(0)}`, iso.x(SCARE.i, SCARE.j), iso.y(SCARE.i, SCARE.j) - 30, '#fff6b0');
+    const sc = this.state?.decor?.find((d) => d.id === 'scarecrow') || { i: FIELD.i, j: FIELD.j - 1 };
+    this.float(`+☀️${gain.sun.toFixed(0)}  +💧${gain.water.toFixed(0)}`, iso.x(sc.i + 0.5, sc.j + 0.5), iso.y(sc.i + 0.5, sc.j + 0.5) - 30, '#fff6b0');
     if (this.t - this.lastSay > 8 && Math.random() < 0.4) this.say(pick(SAYINGS.usage));
   }
 
@@ -530,8 +754,9 @@ export class Scene {
     const el = document.createElement('div');
     el.className = 'pfloat';
     el.innerHTML = text.replace(/🪙|☀\uFE0F?|💧/gu, (m) => `<img class="ic" src="/assets/sprites/icon-${m === '🪙' ? 'coin' : m === '💧' ? 'water' : 'sun'}.svg" alt="">`);
-    el.style.left = `${(x / W) * 100}%`;
-    el.style.top = `${(y / H) * 100}%`;
+    const p = this.screenPct(x, y);
+    el.style.left = `${p.l}%`;
+    el.style.top = `${p.t}%`;
     el.style.color = color;
     this.floatLayer.append(el);
     setTimeout(() => el.remove(), 1600);
@@ -552,7 +777,8 @@ export class Scene {
   // ---------- 입력 ----------
   toLocal(e) {
     const r = this.cv.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
+    const v = this.view();
+    return { x: v.x + ((e.clientX - r.left) / r.width) * v.w, y: v.y + ((e.clientY - r.top) / r.height) * v.h };
   }
   plotAt(e) {
     const p = this.toLocal(e);
@@ -562,6 +788,12 @@ export class Scene {
     return tj * FIELD.n + ti;
   }
   mouse(e) {
+    if (this.edit) {
+      const t = (this.editTile = this.tileAt(e));
+      const grab = this.decorAt(t.i, t.j) || this.buildingAt(t.x, t.y);
+      this.cv.style.cursor = this.ghost ? (this.ghost.brush ? 'cell' : 'none') : grab ? 'grab' : 'crosshair';
+      return;
+    }
     const n = this.plotAt(e);
     this.hover = n;
     this.cv.style.cursor = n >= 0 ? 'pointer' : 'default';
@@ -580,7 +812,7 @@ export class Scene {
 
   updateFarmer(dt, isNight) {
     const f = this.farmer;
-    const home = { i: DOOR.i, j: DOOR.j };
+    const home = door();
     if (isNight && !f.inside && !f.goingHome) { f.goingHome = true; f.queue = [home]; f.tgt = null; f.wait = 0; }
     if (!isNight && f.inside) { f.inside = false; f.goingHome = false; f.i = home.i; f.j = home.j + 0.2; f.dir = 'down'; f.wait = 1.5; }
     if (f.inside) return;
@@ -615,8 +847,10 @@ export class Scene {
     }
     const spots = [
       { i: 17.5, j: 16.6 }, { i: 18.5, j: 16.6 }, { i: 20.5, j: 14.5 }, { i: 20.5, j: 13.2 },
-      { i: STALL.i + 1.3, j: STALL.j + STALL.d + 0.6 }, { i: WELL.i + 1.2, j: WELL.j + 0.4 }, { i: FIRE.i - 0.3, j: FIRE.j + 0.9 },
-      { i: POND.i - 3.2, j: POND.j - 0.5 }, { i: 13.5, j: 12.5 }, { i: DOOR.i + 0.6, j: DOOR.j + 0.8 },
+      { i: STALL.i + 1.3, j: STALL.j + STALL.d + 0.6 },
+      // 우물·모닥불 옆에서 쉬기 (꾸미기로 옮겨도 따라감)
+      ...(s?.decor || []).filter((d) => d.id === 'well' || d.id === 'campfire').map((d) => ({ i: d.i + 1.3, j: d.j + 0.9 })),
+      { i: POND.i - 3.2, j: POND.j - 0.5 }, { i: 13.5, j: 12.5 }, { i: door().i + 0.6, j: door().j + 0.8 },
     ];
     return spots[Math.floor(Math.random() * spots.length)];
   }
@@ -628,6 +862,11 @@ export class Scene {
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
     ctx.clearRect(0, 0, W, H);
     if (!this.ready) return;
+    const v = this.view(), z = this.cam.z;
+    ctx.setTransform(this.k * z, 0, 0, this.k * z, -v.x * this.k * z, -v.y * this.k * z);
+    this.drawGround(v);
+    // 화면 밖은 그리지 않음 (넓은 숲)
+    const inView = (x, y) => x > v.x - 70 && x < v.x + v.w + 70 && y > v.y - 10 && y < v.y + v.h + 130;
     const s = this.state;
     const light = this.daylight();
     const night = light.night > 0.4;
@@ -636,6 +875,16 @@ export class Scene {
     // 날씨: 0 맑음 ~ 1 비. 목표값으로 천천히 바뀜
     this.rain = (this.rain ?? this.weatherTarget()) + (this.weatherTarget() - (this.rain ?? 0)) * Math.min(1, dt * 0.4);
     const rain = this.rain, fire = Math.max(0, 1 - rain * 1.6); // 비가 오면 불이 먼저 꺼진다
+    const decor = s?.decor || [];
+    // 장식·칠한 길 칸, 건물 자리(앞쪽 포함)의 숲 나무는 비운다 → 건물을 숲으로 옮겨도 나무가 가리지 않음
+    const taken = new Set(decor.map((d) => `${d.i},${d.j}`));
+    for (const k in s?.ground || {}) taken.add(k);
+    const blds = Object.values(BLD);
+    const clear = (tr) =>
+      taken.has(`${tr.ti},${tr.tj}`) ||
+      blds.some((b) => (tr.forest
+        ? inRect(tr.ti, tr.tj, b.i - 0.5, b.j - 0.5, b.i + b.w + 1.5, b.j + b.d + 1.5)
+        : inRect(tr.ti, tr.tj, b.i - 1, b.j - 1, b.i + b.w + 2.5, b.j + b.d + 2.5)));
 
     // 연못 반짝임
     ctx.fillStyle = 'rgba(255,255,255,.75)';
@@ -647,12 +896,17 @@ export class Scene {
     }
 
     // 그림자 (빛은 왼쪽 위)
+    // 보이는 나무를 한 번만 골라 두고(그림자·나무 그리기에 같이 씀), 그림자는 한 경로로 모아 한 번에 칠함
+    const trees = this.trees.filter((tr) => inView(tr.x, tr.y) && !clear(tr));
     ctx.fillStyle = 'rgba(10,40,10,.25)';
-    for (const tr of this.trees) {
+    ctx.beginPath();
+    for (const tr of trees) {
       const sp = this.sp[tr.name];
       const r = ((sp.m.r || 30) / S) * sp.ds;
-      ctx.beginPath(); ctx.ellipse(tr.x + 4, tr.y, r * 0.95, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.moveTo(tr.x + 4 + r * 0.95, tr.y);
+      ctx.ellipse(tr.x + 4, tr.y, r * 0.95, r * 0.42, 0, 0, Math.PI * 2);
     }
+    ctx.fill();
     ctx.fillStyle = 'rgba(10,30,10,.22)';
     for (const b of [HOUSE, BARN, HALL]) {
       const bx = iso.x(b.i + b.w, b.j), by = iso.y(b.i + b.w, b.j), cx = iso.x(b.i + b.w, b.j + b.d), cy = iso.y(b.i + b.w, b.j + b.d);
@@ -673,7 +927,7 @@ export class Scene {
 
     // 깊이 정렬
     const draw = [];
-    const put = (name, x, y, base = y) => draw.push({ base, f: () => this.drawSprite(name, x, y) });
+    const put = (name, x, y, base = y) => inView(x, y) && draw.push({ base, f: () => this.drawSprite(name, x, y) });
     if (s) {
       s.plots.forEach((p, n) => {
         if (!p.crop) return;
@@ -687,54 +941,53 @@ export class Scene {
       });
     }
     for (const seg of this.fence) draw.push({ base: seg.base, f: () => this.drawFenceSeg(seg) });
-    for (const tr of this.trees) put(tr.name, tr.x, tr.y);
+    for (const tr of trees) draw.push({ base: tr.y, f: () => this.drawSprite(tr.name, tr.x, tr.y) });
     const bld = (name, def) => {
       const x = iso.x(def.i, def.j), y = iso.y(def.i, def.j);
-      put(name, x, y, iso.y(def.i + def.w, def.j + def.d) - 4);
-      return { x, y, sp: this.sp[name] };
+      const hidden = this.edit && this.ghost?.building === name.replace('-night', ''); // 옮기는 중이면 원래 자리에서 숨김
+      if (!hidden) put(name, x, y, iso.y(def.i + def.w, def.j + def.d) - 4);
+      return { x, y, sp: this.sp[name], hidden };
     };
     const house = bld(night ? 'house-night' : 'house', HOUSE);
     const barn = bld(night ? 'barn-night' : 'barn', BARN);
     const hall = bld('hall', HALL);
     const stall = bld('stall', STALL);
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
-    at('well', WELL.i, WELL.j);
-    at('campfire', FIRE.i, FIRE.j);
-    {
-      const fx = iso.x(FIRE.i, FIRE.j), fy = iso.y(FIRE.i, FIRE.j);
-      if (fire > 0.03) draw.push({ base: fy + 0.01, f: () => this.drawFlame(fx, fy - 3, s?.boosted, fire) });
-    }
-    // 태양광 패널: 상점 레벨 수만큼. 새로 생기면 반짝
-    const solarLv = Math.min(SOLAR_SPOTS.length, s?.upgrades?.find((u) => u.id === 'solar')?.level || 0);
-    SOLAR_SPOTS.slice(0, solarLv).forEach((p) => at('solar', p.i, p.j));
-    if (this.solarShown !== undefined && solarLv > this.solarShown) {
-      for (let n = this.solarShown; n < solarLv; n++) {
-        const p = SOLAR_SPOTS[n], x = iso.x(p.i, p.j), y = iso.y(p.i, p.j);
-        for (let k = 0; k < 10; k++) this.particles.push({ k: 'spark', x: x + (Math.random() - 0.5) * 22, y: y - Math.random() * 22, life: 0.8, d: k * 0.05 });
+    // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
+    const fires = [];
+    const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
+    decor.forEach((d) => {
+      if (this.edit && this.ghost?.uid === d.uid) return;
+      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+      if (!inView(x, y)) return;
+      const art = d.id === 'scarecrow' ? (blink ? 'scarecrow-on' : 'scarecrow-off') : DECOR_ART[d.id];
+      draw.push({ base: y, f: () => this.drawSprite(art, x, y, d.flip) });
+      if (d.id === 'campfire') {
+        fires.push({ x, y });
+        if (fire > 0.03) draw.push({ base: y + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) });
       }
-    }
-    if (s) this.solarShown = solarLv;
-    at('crate', HOUSE.i + HOUSE.w + 1.1, HOUSE.j + 0.6);
-    at(s?.boosted && Math.floor(this.t * 3) % 2 === 0 ? 'scarecrow-on' : 'scarecrow-off', SCARE.i, SCARE.j);
-
+    });
     const f = this.farmer;
     if (!f.inside) {
       const fx = iso.x(f.i, f.j), fy = iso.y(f.i, f.j);
       put(`farmer-${f.dir}-${f.frame}`, fx, fy);
       if (this.bubble) {
-        this.bubble.style.left = `${(fx / W) * 100}%`;
-        this.bubble.style.top = `${((fy - 20) / H) * 100}%`;
+        const p = this.screenPct(fx, fy - 20);
+        this.bubble.style.left = `${p.l}%`;
+        this.bubble.style.top = `${p.t}%`;
       }
     }
     draw.sort((a, b) => a.base - b.base);
     for (const d of draw) d.f();
 
     // 모닥불 / 굴뚝 연기
-    const fx0 = iso.x(FIRE.i, FIRE.j), fy0 = iso.y(FIRE.i, FIRE.j) - 3;
-    // 불똥 + 옅은 연기 (불꽃 자체는 drawFlame)
-    if (Math.random() < dt * 5 * fire) this.particles.push({ k: 'flame', x: fx0 + (Math.random() - 0.5) * 6, y: fy0 - 8, life: 0.6 + Math.random() * 0.4, max: 1 });
-    // 연기: 맑은 날엔 옅게, 비 오는 날(불 꺼짐)엔 진한 회색 연기가 자욱하게
-    if (Math.random() < dt * (0.8 + rain * 5)) this.particles.push({ k: 'smoke', x: fx0 + (Math.random() - 0.5) * 4, y: fy0 - 14 + fire * 0, life: 2.4 + rain, max: 2.4 + rain, wet: rain > 0.5 });
+    for (const { x: fx0, y } of fires) {
+      const fy0 = y - 3;
+      // 불똥 + 옅은 연기 (불꽃 자체는 drawFlame)
+      if (Math.random() < dt * 5 * fire) this.particles.push({ k: 'flame', x: fx0 + (Math.random() - 0.5) * 6, y: fy0 - 8, life: 0.6 + Math.random() * 0.4, max: 1 });
+      // 연기: 맑은 날엔 옅게, 비 오는 날(불 꺼짐)엔 진한 회색 연기가 자욱하게
+      if (Math.random() < dt * (0.8 + rain * 5)) this.particles.push({ k: 'smoke', x: fx0 + (Math.random() - 0.5) * 4, y: fy0 - 14, life: 2.4 + rain, max: 2.4 + rain, wet: rain > 0.5 });
+    }
     // 비로 모이는 물: 연못 위에 10초마다 +💧 표시
     if (s?.weather === 'rain' && this.t - (this.lastRainFloat ?? 0) > 10) {
       this.lastRainFloat = this.t;
@@ -742,13 +995,16 @@ export class Scene {
     }
     // 빗줄기
     for (let n = Math.floor(rain * dt * 220 + Math.random()); n > 0; n--) {
-      const gx = Math.random() * (W + 40) - 20, gy = Math.random() * (H + 20);
+      const gx = v.x + Math.random() * (v.w + 40) - 20, gy = v.y + Math.random() * (v.h + 20);
       this.particles.push({ k: 'rain', x: gx - 20, y: gy - 80 - Math.random() * 60, gx, gy, life: 3 });
     }
     const hs = house.sp;
-    if (hs.m.smoke && Math.random() < dt * 1.5) this.particles.push({ k: 'smoke', x: house.x + hs.m.smoke[0] / S, y: house.y + hs.m.smoke[1] / S, life: 2.8, max: 2.8 });
+    if (hs.m.smoke && !house.hidden && Math.random() < dt * 1.5) this.particles.push({ k: 'smoke', x: house.x + hs.m.smoke[0] / S, y: house.y + hs.m.smoke[1] / S, life: 2.8, max: 2.8 });
 
     this.drawParticles(dt);
+
+    // 꾸미기 미리보기: 초록 = 놓을 수 있음, 빨강 = 막힘
+    if (this.edit && this.editTile) this.drawEditPreview();
 
     // 호버 커서
     if (this.hover >= 0) {
@@ -762,12 +1018,12 @@ export class Scene {
     }
 
     // 비: 흐린 하늘
-    if (rain > 0.01) { ctx.fillStyle = `rgba(55,65,90,${0.3 * rain})`; ctx.fillRect(0, 0, W, H); }
+    if (rain > 0.01) { ctx.fillStyle = `rgba(55,65,90,${0.3 * rain})`; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); }
     // 구름 그림자
     ctx.fillStyle = `rgba(10,30,20,${0.08 + rain * 0.1})`;
     for (const c of this.clouds) {
       c.x += c.v * dt;
-      if (c.x - c.r * 2 > W) c.x = -c.r * 2;
+      if (c.x - c.r * 2 > WORLD.x1) c.x = WORLD.x0 - c.r * 2;
       ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r, c.r * 0.4, 0, 0, Math.PI * 2);
       ctx.ellipse(c.x + c.r * 0.7, c.y + 6, c.r * 0.6, c.r * 0.28, 0, 0, Math.PI * 2); ctx.fill();
     }
@@ -788,17 +1044,17 @@ export class Scene {
     }
 
     // 낮/밤
-    if (light.dusk > 0) { ctx.fillStyle = `rgba(255,120,50,${0.16 * light.dusk})`; ctx.fillRect(0, 0, W, H); }
+    if (light.dusk > 0) { ctx.fillStyle = `rgba(255,120,50,${0.16 * light.dusk})`; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); }
     if (light.night > 0) {
-      ctx.fillStyle = `rgba(14,22,70,${0.55 * light.night})`; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = `rgba(14,22,70,${0.55 * light.night})`; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2);
       ctx.globalCompositeOperation = 'lighter';
       const glow = (x, y, r, a) => {
         const g = ctx.createRadialGradient(x, y, 1, x, y, r);
         g.addColorStop(0, `rgba(255,190,90,${a * light.night})`); g.addColorStop(1, 'rgba(255,190,90,0)');
         ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
       };
-      for (const b of [house, barn, hall, stall]) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + gx / S, b.y + gy / S, 14, 0.35);
-      if (fire > 0.03) glow(fx0, fy0 - 4, (40 + Math.sin(this.t * 9) * 2 + Math.sin(this.t * 23) * 1.5) * (0.5 + fire * 0.5), (0.42 + Math.sin(this.t * 13) * 0.05) * fire);
+      for (const b of [house, barn, hall, stall]) if (!b.hidden) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + gx / S, b.y + gy / S, 14, 0.35);
+      if (fire > 0.03) for (const { x: fx0, y } of fires) glow(fx0, y - 7, (40 + Math.sin(this.t * 9) * 2 + Math.sin(this.t * 23) * 1.5) * (0.5 + fire * 0.5), (0.42 + Math.sin(this.t * 13) * 0.05) * fire);
       ctx.globalCompositeOperation = 'source-over';
     }
   }
@@ -854,6 +1110,52 @@ export class Scene {
           break;
         }
       }
+    }
+  }
+
+  drawEditPreview() {
+    const ctx = this.ctx, g = this.ghost, { i, j, x, y } = this.editTile;
+    const poly = (pts) => { ctx.beginPath(); pts.forEach(([a, c], n) => ctx[n ? 'lineTo' : 'moveTo'](iso.x(a, c), iso.y(a, c))); ctx.closePath(); };
+    const cell = (a, c) => poly([[a, c], [a + 1, c], [a + 1, c + 1], [a, c + 1]]);
+    const paint = (ok, fillOk, fillBad) => {
+      ctx.fillStyle = ok ? fillOk : fillBad;
+      ctx.strokeStyle = ok ? '#eaffd8' : '#ffd8d0';
+      ctx.lineWidth = 1.1;
+      ctx.fill(); ctx.stroke();
+    };
+    // 그림이 칸을 가려도 알 수 있게 그림 자체에 초록/빨강 테두리 (막혔으면 그림도 붉게)
+    const ghostSprite = (name, sx, sy, ok, flip) => {
+      ctx.globalAlpha = ok ? 0.85 : 0.55;
+      const px = (1 / this.k) * 3;
+      ctx.filter = ok ? `drop-shadow(0 0 ${px}px #3f3) drop-shadow(0 0 ${px}px #3f3)` : `grayscale(1) sepia(1) saturate(6) hue-rotate(-45deg) drop-shadow(0 0 ${px}px #f22)`;
+      this.drawSprite(name, sx, sy, flip);
+      ctx.filter = 'none';
+      ctx.globalAlpha = 1;
+    };
+    if (!g) {
+      // 아무것도 안 들었을 때: 집을 수 있는 것 강조
+      const d = this.decorAt(i, j), b = !d && this.buildingAt(x, y);
+      if (b) { const o = BLD[b]; poly([[o.i, o.j], [o.i + o.w, o.j], [o.i + o.w, o.j + o.d], [o.i, o.j + o.d]]); }
+      else cell(i, j);
+      ctx.fillStyle = d || b ? 'rgba(255,230,90,.5)' : 'rgba(255,255,255,.15)';
+      ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 1.1;
+      ctx.fill(); ctx.stroke();
+    } else if (g.brush) {
+      cell(i, j);
+      const ok = this.canPaint(i, j);
+      const col = { path: 'rgba(200,150,80,.7)', stone: 'rgba(150,150,160,.7)', erase: 'rgba(120,220,90,.6)' }[g.brush];
+      paint(ok, col, 'rgba(255,40,30,.6)');
+    } else if (g.building) {
+      const o = BLD[g.building], ci = i + g.di, cj = j + g.dj;
+      const ok = this.canPlaceBuilding(g.building, ci, cj);
+      poly([[ci, cj], [ci + o.w, cj], [ci + o.w, cj + o.d], [ci, cj + o.d]]);
+      paint(ok, 'rgba(40,255,90,.45)', 'rgba(255,40,30,.55)');
+      ghostSprite(g.building, iso.x(ci, cj), iso.y(ci, cj), ok);
+    } else {
+      cell(i, j);
+      const ok = this.canPlace(i, j, g.uid || 0);
+      paint(ok, 'rgba(40,255,90,.55)', 'rgba(255,40,30,.6)');
+      ghostSprite(DECOR_ART[g.id], iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5), ok, g.flip);
     }
   }
 

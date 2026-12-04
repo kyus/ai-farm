@@ -27,24 +27,29 @@ function clawd(dir, frame) {
   const W = 80, H = 124, cx = 40, ow = 3;
   const st = `stroke="${CL.ol}" stroke-width="${ow}" stroke-linejoin="round"`;
   const bob = frame === 1 ? -2 : 0;
-  const side = dir === 'right';
+  const side = dir === 'right' || dir === 'left';
   const back = dir === 'up';
+  // 왼쪽 = 오른쪽 모습을 좌우로 뒤집되, 다리·팔·얼굴만 뒤집는다.
+  // 몸통 명암과 모자는 그대로 그려서 빛(왼쪽 위)이 방향에 따라 바뀌지 않게
+  const A = (str) => (dir === 'left' ? `<g transform="matrix(-1 0 0 1 ${2 * cx} 0)">${str}</g>` : str);
   let s = `<ellipse cx="${cx}" cy="116" rx="${side ? 20 : 24}" ry="5.5" fill="rgba(0,0,0,.22)"/>`;
   const defs = [];
   // 다리
   const legs = side
     ? [[cx - 12, frame ? -3 : 0, frame ? -4 : 0, true], [cx + 8, 0, frame ? 4 : 0, false], [cx - 4, frame ? 0 : -3, 0, true], [cx + 15, frame ? -3 : 0, 0, false]]
     : [[cx - 18, frame ? -3 : 0, 0], [cx - 6, frame ? 0 : -3, 0], [cx + 6, frame ? -3 : 0, 0], [cx + 18, frame ? 0 : -3, 0]];
+  let lg = '';
   for (const [x, lift, dx, far] of legs) {
     const fill = far ? CL.shade : CL.body;
-    s += `<rect x="${x + (dx || 0) - 5}" y="${100 + lift}" width="10" height="${15}" rx="3" fill="${fill}" ${st}/>`;
-    s += `<rect x="${x + (dx || 0) - 2.5}" y="${102 + lift}" width="3" height="9" rx="1.5" fill="${far ? CL.rim : CL.lite}" opacity=".7"/>`;
+    lg += `<rect x="${x + (dx || 0) - 5}" y="${100 + lift}" width="10" height="${15}" rx="3" fill="${fill}" ${st}/>`;
+    lg += `<rect x="${x + (dx || 0) - 2.5}" y="${102 + lift}" width="3" height="9" rx="1.5" fill="${far ? CL.rim : CL.lite}" opacity=".7"/>`;
   }
+  s += A(lg);
   // 팔(뒤쪽)
   const armY = 74 + bob, swing = frame ? 3 : -3;
   const arm = (x, y, w, lite) => `<rect x="${x}" y="${y}" width="${w}" height="13" rx="4" fill="${lite ? CL.body : CL.shade}" ${st}/>` +
     `<rect x="${x + 2}" y="${y + 2}" width="${w - 5}" height="3" rx="1.5" fill="${lite ? CL.lite : CL.rim}" opacity=".8"/>`;
-  if (side) s += arm(cx - 24, armY + swing, 9, false);
+  if (side) s += A(arm(cx - 24, armY + swing, 9, false));
   // 몸통
   const bx = side ? cx - 20 : cx - 27, bw = side ? 40 : 54, by = 58 + bob, bh = 46;
   const clip = id('cb');
@@ -61,21 +66,26 @@ function clawd(dir, frame) {
   // 얼굴
   if (!back) {
     const ey = by + 20, eyes = side ? [cx - 1, cx + 9] : [cx - 11, cx + 11];
-    for (const ex of eyes) {
-      s += `<rect x="${ex - 3.5}" y="${ey - 7}" width="7" height="14" rx="3.5" fill="${CL.eye}"/>`;
+    let fc = '';
+    for (const ex of eyes) fc += `<rect x="${ex - 3.5}" y="${ey - 7}" width="7" height="14" rx="3.5" fill="${CL.eye}"/>`;
+    const ch = side ? [cx + 13] : [cx - 18, cx + 18];
+    for (const c of ch) fc += `<ellipse cx="${c}" cy="${ey + 10}" rx="4.5" ry="2.6" fill="${CL.blush}" opacity=".75"/>`;
+    s += A(fc);
+    // 눈 반짝임은 뒤집지 않음 (항상 왼쪽 위)
+    for (const ex0 of eyes) {
+      const ex = dir === 'left' ? 2 * cx - ex0 : ex0;
       s += `<circle cx="${ex - 1}" cy="${ey - 3.5}" r="1.6" fill="#fff"/>`;
     }
-    const ch = side ? [cx + 13] : [cx - 18, cx + 18];
-    for (const c of ch) s += `<ellipse cx="${c}" cy="${ey + 10}" rx="4.5" ry="2.6" fill="${CL.blush}" opacity=".75"/>`;
   } else {
     // 뒤: 모자 끈 매듭
     s += `<path d="M${cx - 3},${by + 4} q3,6 0,12 M${cx + 3},${by + 4} q-3,6 0,12" stroke="${STRAW.band}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
   }
   // 팔(앞쪽)
-  if (side) s += arm(cx + 17, armY + 4 - swing, 9, true);
+  if (side) s += A(arm(cx + 17, armY + 4 - swing, 9, true));
   else { s += arm(cx - 34, armY + swing, 9, true); s += arm(cx + 25, armY - swing, 9, false); }
   // 밀짚모자
-  const hy = by + 1, hx = side ? cx + 3 : cx, rx = side ? 33 : 36;
+  // 모자는 어느 방향이든 몸 가운데 (방향을 바꿀 때 모자가 옆으로 튀지 않게)
+  const hy = by + 1, hx = cx, rx = side ? 33 : 36;
   const hc = id('hc');
   defs.push(`<clipPath id="${hc}"><ellipse cx="${hx}" cy="${hy}" rx="${rx}" ry="9"/></clipPath>`);
   s += `<ellipse cx="${hx}" cy="${hy}" rx="${rx}" ry="9" fill="${STRAW.base}" ${st}/>`;
@@ -200,7 +210,7 @@ const put = (name, spr) => (sprites[name] = spr);
 
 
 
-for (const dir of ['down', 'up', 'right']) for (const fr of [0, 1]) put(`farmer-${dir}-${fr}`, clawd(dir, fr));
+for (const dir of ['down', 'up', 'right', 'left']) for (const fr of [0, 1]) put(`farmer-${dir}-${fr}`, clawd(dir, fr));
 
 for (const crop of Object.keys(READY)) {
   STAGES.forEach((fn, i) => put(`crop-${crop}-${i}`, fn(HINT[crop])));

@@ -24,6 +24,52 @@ export const UPGRADES = [
   { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '수확한 자리에 같은 작물 재파종', max: 1,  cost: () => 1500 },
 ];
 const UPGRADE = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
+// 요청에서 온 id 로 표를 찾을 때: '__proto__' 같은 상속 키는 없는 것으로 친다
+const own = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
+const isIndex = (n, arr) => Number.isInteger(n) && n >= 0 && n < arr.length;
+
+// 꾸미기: 코인으로 사서 인벤토리에 두고, 꾸미기 모드에서 타일 한 칸에 하나씩 놓는다
+export const DECOR = [
+  { id: 'bush',        name: '덤불',       cost: 20 },
+  { id: 'barrel',      name: '나무통',     cost: 30 },
+  { id: 'crate',       name: '나무 상자',  cost: 30 },
+  { id: 'tree-round',  name: '둥근 나무',  cost: 60 },
+  { id: 'tree-pine',   name: '소나무',     cost: 60 },
+  { id: 'tree-orange', name: '단풍나무',   cost: 120 },
+  { id: 'tree-yellow', name: '은행나무',   cost: 120 },
+  { id: 'campfire',    name: '모닥불',     cost: 250 },
+  { id: 'well',        name: '우물',       cost: 500 },
+  // 살 수 없는 것: 허수아비(하나뿐), 태양광 패널(상점 레벨을 올리면 한 대씩 생김)
+  { id: 'scarecrow',   name: '허수아비',   cost: null },
+  { id: 'solar',       name: '태양광 패널', cost: null },
+];
+const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
+// 처음부터 마을에 있던 우물·모닥불·상자·허수아비 (예전 고정 위치)
+const START_DECOR = [
+  { id: 'well', i: 7, j: 19 },
+  { id: 'campfire', i: 12, j: 19 },
+  { id: 'crate', i: 11, j: 14 },
+  { id: 'scarecrow', i: 16, j: 11 },
+];
+// 태양광 패널 기본 자리 (밭 위쪽 두 줄). 예전 세이브의 패널을 옮겨 놓을 때 사용
+const SOLAR_SPOTS = [0, 1].flatMap((r) => [0, 1, 2, 3, 4].map((c) => ({ i: 17 + c, j: 9 - r })));
+// 건물 위치(뒤쪽 모서리 i, j). 크기·모양은 화면(scene.js)이 안다
+const START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
+// 길·광장: "i,j" → 'path'(흙길) | 'stone'(돌바닥). 예전에 코드로 그리던 길을 그대로 옮김
+function startGround() {
+  const g = {};
+  for (let i = -5; i < 40; i++) for (let j = -5; j < 40; j++) {
+    const plaza = i >= 7 && i < 14 && j >= 17 && j < 20 && !(i >= 13 && j >= 19);
+    const path =
+      (j === 17 && i >= 14 && i <= 24) || (i === 17 && j === 16) || (i === 15 && j >= 8 && j <= 16) ||
+      (j === 11 && i >= 0 && i <= 15) || (i === 10 && j >= 20 && j < 34);
+    if (plaza) g[`${i},${j}`] = 'stone';
+    else if (path) g[`${i},${j}`] = 'path';
+  }
+  return g;
+}
+const MAP_MIN = -40, MAP_MAX = 80; // 월드 범위 (scene.js WORLD 보다 넉넉히)
+const inMap = (n) => typeof n === 'number' && Number.isFinite(n) && n >= MAP_MIN && n <= MAP_MAX;
 
 const BASE_PLOTS = 4;
 const BOOST_WINDOW_MS = 60_000; // 마지막 Claude 활동 후 이 시간 동안 성장 x2
@@ -63,6 +109,13 @@ function freshState() {
     lastTick: Date.now(),
     lastActivity: 0,
     log: [],
+    decor: START_DECOR.map((d, n) => ({ ...d, uid: n + 1, flip: false })),
+    nextUid: START_DECOR.length + 1,
+    inventory: {},
+    buildings: structuredClone(START_BUILDINGS),
+    ground: startGround(),
+    groundVer: 1,
+    layoutVer: 2,
   };
 }
 
@@ -80,11 +133,13 @@ export class Game {
     let s = freshState();
     try {
       const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      s = { ...s, ...saved, upgrades: { ...s.upgrades, ...saved.upgrades } };
+      // layoutVer 는 새 세이브 기본값(2)으로 덮지 않음 → 예전 세이브면 migrateLayout 이 옮겨 줌
+      s = { ...s, ...saved, upgrades: { ...s.upgrades, ...saved.upgrades }, layoutVer: saved.layoutVer || 0 };
     } catch {}
     // 서버가 꺼져 있던 동안의 성장 (부스트 없이, 최대 12시간)
     const offline = Math.min((Date.now() - s.lastTick) / 1000, OFFLINE_CAP_S);
     this.state = s;
+    this.migrateLayout(s);
     // 시계가 거꾸로 가서 음수가 된 성장값 복구
     for (const p of s.plots) if (p.crop && !(p.progress >= 0)) p.progress = 0;
     if (offline > 0) this.advance(offline, false);
@@ -175,6 +230,12 @@ export class Game {
       case 'harvestAll': return this.harvestAll();
       case 'fertilize': return this.fertilize(action.plot);
       case 'upgrade': return this.upgrade(action.id);
+      case 'buyDecor': return this.buyDecor(action.id);
+      case 'placeDecor': return this.placeDecor(action);
+      case 'moveDecor': return this.moveDecor(action);
+      case 'storeDecor': return this.storeDecor(action.uid);
+      case 'moveBuilding': return this.moveBuilding(action);
+      case 'paintGround': return this.paintGround(action.tiles);
       case 'reset':
         this.state = freshState();
         return { ok: true };
@@ -182,10 +243,33 @@ export class Game {
     }
   }
 
+  // 예전 세이브 → 건물·길·허수아비·태양광을 옮길 수 있는 구조로
+  migrateLayout(s) {
+    if (!Array.isArray(s.decor)) s.decor = START_DECOR.filter((d) => d.id !== 'scarecrow').map((d) => ({ ...d }));
+    if (!s.inventory || typeof s.inventory !== 'object') s.inventory = {};
+    s.nextUid ||= 1;
+    for (const d of s.decor) {
+      d.uid ||= s.nextUid++;
+      d.flip = !!d.flip;
+    }
+    s.buildings = { ...structuredClone(START_BUILDINGS), ...s.buildings };
+    if (!s.ground) { s.ground = startGround(); s.groundVer = 1; }
+    if ((s.layoutVer || 0) < 2) {
+      if (!s.decor.some((d) => d.id === 'scarecrow')) s.decor.push({ id: 'scarecrow', i: 16, j: 11, flip: false, uid: s.nextUid++ });
+      // 이미 산 태양광 패널: 예전 자리에 그대로
+      for (const p of SOLAR_SPOTS.slice(0, s.upgrades.solar)) {
+        if (s.decor.some((d) => d.i === p.i && d.j === p.j)) s.inventory.solar = (s.inventory.solar || 0) + 1;
+        else s.decor.push({ id: 'solar', i: p.i, j: p.j, flip: false, uid: s.nextUid++ });
+      }
+      s.layoutVer = 2;
+    }
+  }
+
   plant(i, cropId, silent = false) {
     const s = this.state;
+    if (!isIndex(i, s.plots)) return { ok: false, error: '잘못된 요청' };
     const p = s.plots[i];
-    const c = CROP[cropId];
+    const c = own(CROP, cropId);
     if (!p || !c) return { ok: false, error: '잘못된 요청' };
     if (p.crop) return { ok: false, error: '이미 작물이 있어요' };
     if (c.level > this.level) return { ok: false, error: `레벨 ${c.level} 필요` };
@@ -200,6 +284,7 @@ export class Game {
 
   harvest(i, auto = false) {
     const s = this.state;
+    if (!isIndex(i, s.plots)) return { ok: false, error: '잘못된 요청' };
     const p = s.plots[i];
     if (!p || !p.crop) return { ok: false, error: '빈 밭이에요' };
     const c = CROP[p.crop];
@@ -228,6 +313,7 @@ export class Game {
 
   fertilize(i) {
     const s = this.state;
+    if (!isIndex(i, s.plots)) return { ok: false, error: '잘못된 요청' };
     const p = s.plots[i];
     if (!p || !p.crop) return { ok: false, error: '빈 밭이에요' };
     const c = CROP[p.crop];
@@ -241,7 +327,7 @@ export class Game {
 
   upgrade(id) {
     const s = this.state;
-    const u = UPGRADE[id];
+    const u = own(UPGRADE, id);
     if (!u) return { ok: false, error: '잘못된 업그레이드' };
     const lv = s.upgrades[id];
     if (lv >= u.max) return { ok: false, error: '최대 레벨이에요' };
@@ -250,7 +336,80 @@ export class Game {
     s.coins -= cost;
     s.upgrades[id] = lv + 1;
     if (id === 'plots') s.plots.push(emptyPlot(), emptyPlot());
-    this.addLog(`${u.emoji} ${u.name} Lv.${lv + 1}`);
+    if (id === 'solar') s.inventory.solar = (s.inventory.solar || 0) + 1;
+    this.addLog(`${u.emoji} ${u.name} Lv.${lv + 1}${id === 'solar' ? ' — 🔨 꾸미기에서 원하는 곳에 놓아 주세요' : ''}`);
+    return { ok: true };
+  }
+
+  // ---- 꾸미기 ----
+  buyDecor(id) {
+    const s = this.state;
+    const d = own(DECOR_BY_ID, id);
+    if (!d || d.cost == null) return { ok: false, error: '살 수 없는 장식이에요' };
+    if (s.coins < d.cost) return { ok: false, error: '🪙 코인이 부족해요' };
+    s.coins -= d.cost;
+    s.inventory[id] = (s.inventory[id] || 0) + 1;
+    this.addLog(`🛒 ${d.name} 구매`);
+    return { ok: true };
+  }
+
+  // 화면 쪽에서 건물·길·밭을 이미 걸러서 보낸다. 서버는 범위와 겹침만 확인
+  freeTile(i, j, exceptUid = 0) {
+    if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) return false;
+    return !this.state.decor.some((d) => d.uid !== exceptUid && d.i === i && d.j === j);
+  }
+  decorByUid(uid) {
+    return Number.isInteger(uid) ? this.state.decor.find((d) => d.uid === uid) : undefined;
+  }
+
+  placeDecor({ id, i, j, flip }) {
+    const s = this.state;
+    if (!own(DECOR_BY_ID, id)) return { ok: false, error: '잘못된 장식' };
+    if (!(s.inventory[id] > 0)) return { ok: false, error: '가지고 있지 않아요 — 먼저 구매하세요' };
+    if (!this.freeTile(i, j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    s.inventory[id] -= 1;
+    s.decor.push({ id, i, j, flip: !!flip, uid: s.nextUid++ });
+    return { ok: true };
+  }
+
+  moveDecor({ uid, i, j, flip }) {
+    const d = this.decorByUid(uid);
+    if (!d) return { ok: false, error: '없는 장식이에요' };
+    if (!this.freeTile(i, j, uid)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    Object.assign(d, { i, j, flip: !!flip });
+    return { ok: true };
+  }
+
+  storeDecor(uid) {
+    const s = this.state;
+    const d = this.decorByUid(uid);
+    if (!d) return { ok: false, error: '없는 장식이에요' };
+    s.decor.splice(s.decor.indexOf(d), 1);
+    s.inventory[d.id] = (s.inventory[d.id] || 0) + 1;
+    return { ok: true };
+  }
+
+  // 건물 옮기기 (겹침은 화면 쪽에서 확인. 서버는 범위만)
+  moveBuilding({ id, i, j }) {
+    const b = own(this.state.buildings, id);
+    if (!b) return { ok: false, error: '없는 건물이에요' };
+    if (!inMap(i) || !inMap(j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    Object.assign(b, { i, j });
+    return { ok: true };
+  }
+
+  // 길 칠하기: tiles = [[i, j, 'path' | 'stone' | null], ...]
+  paintGround(tiles) {
+    if (!Array.isArray(tiles) || tiles.length > 500) return { ok: false, error: '잘못된 요청' };
+    const g = this.state.ground;
+    for (const t of tiles) {
+      if (!Array.isArray(t)) continue;
+      const [i, j, kind] = t;
+      if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
+      if (kind === 'path' || kind === 'stone') g[`${i},${j}`] = kind;
+      else if (kind === null) delete g[`${i},${j}`];
+    }
+    this.state.groundVer = (this.state.groundVer || 0) + 1;
     return { ok: true };
   }
 
@@ -274,6 +433,12 @@ export class Game {
         cost: s.upgrades[u.id] < u.max ? u.cost(s.upgrades[u.id]) : null,
       })),
       crops: CROPS,
+      decor: s.decor,
+      inventory: s.inventory,
+      buildings: s.buildings,
+      ground: s.ground,
+      groundVer: s.groundVer,
+      decorCatalog: DECOR,
       log: s.log,
     };
   }

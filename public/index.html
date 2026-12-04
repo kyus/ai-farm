@@ -27,20 +27,33 @@
       <span class="dot"></span><span id="claude-text">Claude 대기 중</span>
     </div>
     <div id="clock" class="clock"></div>
+    <button id="panel-toggle" class="pbtn alt" title="상점·일지 패널 열기/닫기">📋 패널</button>
   </header>
 
   <main>
     <section class="stage">
-      <div class="viewport wood-frame" id="viewport">
-        <canvas id="ground"></canvas>
+      <div class="viewport" id="viewport">
         <canvas id="farm"></canvas>
         <div id="floats" class="floats"></div>
+        <button id="edit-toggle" class="pbtn edit-btn" title="장식을 사서 원하는 칸에 놓아요">🔨 꾸미기</button>
+        <div class="cam-ctl" title="드래그: 화면 이동 · 휠: 확대/축소">
+          <button class="pbtn alt" id="zoom-in" title="확대">＋</button>
+          <button class="pbtn alt" id="zoom-out" title="축소">－</button>
+          <button class="pbtn alt" id="zoom-reset" title="처음 화면으로">⌂</button>
+        </div>
       </div>
-      <div class="hotbar wood">
+      <div class="hotbar wood decorbar" id="decorbar" hidden>
+        <div class="slots" id="decor-slots"></div>
+        <div class="decor-actions">
+          <button id="decor-store" class="pbtn alt" title="들고 있는 장식을 인벤토리로 (Delete)">보관</button>
+          <button id="decor-done" class="pbtn">완료</button>
+        </div>
+      </div>
+      <div class="hotbar wood" id="seedbar">
         <div class="slots" id="seeds"></div>
         <button id="harvest-all" class="pbtn">수확<br />전부</button>
       </div>
-      <div class="hint">빈 밭: 심기 · 자라는 밭: 비료 · 다 자란 밭: 수확 · 숫자키 1~6: 씨앗 선택</div>
+      <div class="hint" id="hint">빈 밭: 심기 · 자라는 밭: 비료 · 다 자란 밭: 수확 · 숫자키 1~6: 씨앗 선택</div>
     </section>
 
     <aside>

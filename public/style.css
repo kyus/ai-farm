@@ -83,7 +83,6 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 .stage { display: flex; flex-direction: column; align-items: center; gap: 16px; min-width: 0; }
 .viewport { position: relative; line-height: 0; background: #24401c; }
 #farm { display: block; position: relative; }
-#ground { position: absolute; left: 0; top: 0; }
 .floats { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .pfloat {
   position: absolute; transform: translate(-50%, -50%); white-space: nowrap; line-height: 1;
@@ -115,6 +114,26 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 .pbtn:active:not(:disabled) { box-shadow: inset 0 4px 0 #3d7a20; }
 .pbtn:disabled { background: #8a7a66; box-shadow: inset 0 -4px 0 #5e5141; cursor: not-allowed; color: #d9c4a0; }
 .hint { color: #cfe6b5; font-size: 11px; }
+
+/* ---- 꾸미기 ---- */
+.edit-btn { position: absolute; right: 10px; top: 10px; line-height: 1.2; z-index: 5; }
+.cam-ctl { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 4px; z-index: 5; line-height: 1; }
+.cam-ctl .pbtn { padding: 4px 9px; font-size: 14px; }
+#farm { touch-action: none; }
+.edit-btn.on { background: #e0a030; box-shadow: inset 0 -4px 0 #a86f12; }
+.decorbar .slots { flex-wrap: wrap; max-width: 700px; }
+.decorbar .slot { width: 70px; }
+.decorbar .slot img { width: 40px; height: 44px; }
+.decorbar .slot img.ic { width: 1.15em; height: 1.15em; }
+.decorbar .slot .count { position: absolute; right: 4px; top: 2px; font-size: 11px; font-weight: 700; }
+.decorbar .slot.none img { opacity: .55; }
+.dcell { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.decorbar .buy { font-size: 10px; padding: 2px 4px; line-height: 1.3; }
+.decorbar .buy-none { font-size: 10px; color: #fff4dc; text-align: center; opacity: .75; line-height: 22px; }
+.decorbar .slot.brush img { width: 44px; height: 30px; margin: 7px 0; }
+.dsep { width: 3px; align-self: stretch; background: var(--wood-darker); opacity: .5; margin: 0 2px; }
+.decor-actions { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+.pbtn.alt { background: #a0784a; box-shadow: inset 0 -4px 0 #6b4a26; }
 
 /* ---- 사이드 ---- */
 aside { display: flex; flex-direction: column; gap: 16px; }
@@ -155,3 +174,25 @@ aside { display: flex; flex-direction: column; gap: 16px; }
   border: 4px solid transparent; border-top-color: #3b2210;
 }
 @keyframes pop { from { transform: translate(-50%, -80%) scale(.6); } }
+[hidden] { display: none !important; }
+
+/* ---- 전체 화면: 캔버스가 창 전체, UI 는 위에 떠 있음 ---- */
+html, body { overflow: hidden; }
+main { display: block; padding: 0; }
+.stage { display: contents; }
+.viewport { position: fixed; inset: 0; z-index: 0; }
+.hud { position: fixed; top: 10px; left: 10px; right: 10px; margin: 0; z-index: 20; }
+#seedbar, #decorbar { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 20; }
+#decorbar .slots { max-width: min(1100px, 92vw); }
+.hint {
+  position: fixed; left: 50%; bottom: 7px; transform: translateX(-50%); z-index: 20; white-space: nowrap;
+  color: #fff8e0; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0,0,0,.6);
+}
+aside {
+  position: fixed; right: 10px; top: 96px; bottom: 64px; width: 300px; z-index: 15;
+  overflow-y: auto; scrollbar-width: thin; transition: transform .2s, opacity .2s;
+}
+body.panel-off aside { transform: translateX(330px); opacity: 0; pointer-events: none; }
+.edit-btn { position: fixed; left: 14px; right: auto; top: auto; bottom: 14px; z-index: 20; }
+.cam-ctl { position: fixed; right: 14px; bottom: 14px; z-index: 20; }
+#panel-toggle { font-size: 12px; padding: 4px 10px; }
