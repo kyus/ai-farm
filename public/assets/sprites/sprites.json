@@ -1,12 +1,6 @@
 {
  "scale": 4,
  "sprites": {
-  "campfire": {
-   "w": 120,
-   "h": 70,
-   "ax": 60,
-   "ay": 62
-  },
   "farmer-down-0": {
    "w": 80,
    "h": 124,

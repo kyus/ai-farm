@@ -1,4 +1,4 @@
-// 모닥불·농부(밀짚모자 Claude)·작물·아이콘을 카툰풍 SVG 로 생성한다. 건물·나무·소품은 일러스트 이미지(tools/extract-sprite.py).
+// 농부(밀짚모자 Claude)·작물·아이콘을 카툰풍 SVG 로 생성한다. 건물·나무·소품·모닥불은 일러스트 이미지(tools/extract-sprite.py).
 //   node tools/build-sprites.mjs  →  public/assets/sprites/*.svg + sprites.json
 // 좌표 단위: SVG px. 게임 논리 px 의 4배 (타일 윗면 128×64 = 논리 32×16). 빛은 왼쪽 위.
 import fs from 'node:fs';
@@ -18,22 +18,6 @@ const svgDoc = (w, h, body, defs = '') =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(w)}" height="${Math.ceil(h)}" viewBox="0 0 ${Math.ceil(w)} ${Math.ceil(h)}">${defs ? `<defs>${defs}</defs>` : ''}${body}</svg>`;
 let uid = 0;
 const id = (p) => `${p}${++uid}`;
-
-// ======================= 소품 =======================
-// 건물·나무·소품 대부분은 일러스트 이미지(public/assets/buildings, nature, props)로 교체됨. 모닥불만 벡터로 그린다.
-function campfire() {
-  const W = 120, H = 70, cx = 60, cy = 40;
-  let s = '';
-  for (let k = 0; k < 9; k++) {
-    const t = (k / 9) * Math.PI * 2;
-    const x = cx + Math.cos(t) * 40, y = cy + Math.sin(t) * 18;
-    s += `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="11" ry="8" fill="${shade('#8d8a84', 0.9 + Math.sin(t) * 0.15)}" stroke="${OL}" stroke-width="2.5"/>`;
-  }
-  s += `<ellipse cx="${cx}" cy="${cy}" rx="26" ry="11" fill="#2a1d14"/>`;
-  s += `<rect x="${cx - 30}" y="${cy - 8}" width="60" height="11" rx="5" fill="#7a4a28" stroke="${OL}" stroke-width="2.5" transform="rotate(18 ${cx} ${cy})"/>`;
-  s += `<rect x="${cx - 30}" y="${cy - 8}" width="60" height="11" rx="5" fill="#8d5d34" stroke="${OL}" stroke-width="2.5" transform="rotate(-18 ${cx} ${cy})"/>`;
-  return { svg: svgDoc(W, H, s), w: W, h: H, ax: cx, ay: cy + 22 };
-}
 
 // ======================= 농부: 밀짚모자 쓴 Claude =======================
 // 주황 네모 몸 + 세로로 긴 두 눈 + 양옆 짧은 팔 + 네 다리. 굵은 갈색 외곽선, 2~3단 셀 명암.
@@ -214,7 +198,7 @@ const ICONS = {
 const sprites = {};
 const put = (name, spr) => (sprites[name] = spr);
 
-put('campfire', campfire());
+
 
 for (const dir of ['down', 'up', 'right']) for (const fr of [0, 1]) put(`farmer-${dir}-${fr}`, clawd(dir, fr));
 

@@ -37,24 +37,32 @@ function rng(seed) {
 
 // ---- 맵 배치 (월드 타일 좌표) ----
 const FIELD = { i: 16, j: 12, n: 4 };
-const HOUSE = { i: 8, j: 13, w: 3.5, d: 3.5 };
-const HALL = { i: 24.5, j: 14, w: 3, d: 3.9 }; // 시계탑 마을회관
-const BARN = { i: 13.6, j: 5.2, w: 3.1, d: 2.8 };
+const HOUSE = { i: 8, j: 14, w: 2.8, d: 2.8 }; // 문: 왼쪽(앞) 벽 40% 지점 → 광장
+const HALL = { i: 23.6, j: 13.9, w: 2.4, d: 3.1 }; // 시계탑 마을회관. 문: 앞벽 42% 지점 → 아래 큰길 끝
+const BARN = { i: 14, j: 5.8, w: 2.5, d: 2.2 }; // 문: 앞벽 49% 지점 → 세로 길 시작
 const PLAZA = { i0: 7, i1: 14, j0: 17, j1: 20 };
 const POND = { i: 22.2, j: 20.5, ri: 2.6, rj: 2.1 };
-const WELL = { i: 9.6, j: 18.4 };
+const WELL = { i: 7.9, j: 19.2 };
 const FIRE = { i: 12.4, j: 19.6 };
-const STALL = { i: 13.6, j: 16.6, w: 2.6, d: 1.6 };
+// 태양광 패널 자리: 상점 레벨마다 한 대씩, 밭 위쪽 풀밭에 두 줄로 (앞줄부터)
+const SOLAR_SPOTS = [0, 1].flatMap((r) => [0, 1, 2, 3, 4].map((c) => ({ i: 17.3 + c * 1.05, j: 9.9 - r * 1.25 })));
+const STALL = { i: 12.4, j: 15.4, w: 2.6, d: 1.6 }; // 길가에서 광장을 바라봄
 const SCARE = { i: 16.6, j: 11.1 };
-const DOOR = { i: HOUSE.i + 1.4, j: HOUSE.j + HOUSE.d + 0.45 };
+const DOOR = { i: HOUSE.i + HOUSE.w * 0.4, j: HOUSE.j + HOUSE.d + 0.45 };
 
 // 스프라이트 그리기 배율 (월드 크기에 맞춰 만든 건물·판매대·상자는 1)
-const DRAW_SCALE = { farmer: 1.05, crop: 0.72, campfire: 0.55 };
+const DRAW_SCALE = { farmer: 1.05, crop: 0.72 };
 const scaleOf = (name) => DRAW_SCALE[name.split('-')[0]] ?? 1;
 
 const inRect = (i, j, i0, j0, i1, j1) => i >= i0 && i < i1 && j >= j0 && j < j1;
 function pathTile(ti, tj) {
-  return (tj === 17 && ti >= 13 && ti <= 17) || (ti === 17 && tj === 16) || (ti === 13 && tj >= 8 && tj <= 16) || (tj === 11 && ti >= 0 && ti <= 13) || (ti === 10 && tj >= 20);
+  return (
+    (tj === 17 && ti >= 14 && ti <= 24) || // 아래 큰길: 광장 → 밭 문 → 시계탑 집 문
+    (ti === 17 && tj === 16) || // 밭 문
+    (ti === 15 && tj >= 8 && tj <= 16) || // 창고 문 → 밭 옆 → 큰길
+    (tj === 11 && ti >= 0 && ti <= 15) || // 숲 쪽 샛길
+    (ti === 10 && tj >= 20) // 광장 → 남쪽
+  );
 }
 const plazaTile = (i, j) => inRect(i, j, PLAZA.i0, PLAZA.j0, PLAZA.i1, PLAZA.j1) && !(i >= 13 && j >= 19);
 function forestArea(i, j) {
@@ -67,6 +75,7 @@ function reserved(i, j) {
     inRect(i, j, HOUSE.i - 1, HOUSE.j - 1, HOUSE.i + HOUSE.w + 1, HOUSE.j + HOUSE.d + 1) ||
     inRect(i, j, BARN.i - 1, BARN.j - 1, BARN.i + BARN.w + 1, BARN.j + BARN.d + 1) ||
     inRect(i, j, HALL.i - 1, HALL.j - 1, HALL.i + HALL.w + 1, HALL.j + HALL.d + 1) ||
+    inRect(i, j, 16, 7, 23, 11) || // 태양광 패널
     inRect(i, j, PLAZA.i0 - 1, PLAZA.j0 - 1, PLAZA.i1 + 1, PLAZA.j1 + 1) ||
     pondDist(i, j) < 2.6 ||
     pathTile(i, j) || pathTile(i + 1, j) || pathTile(i, j + 1) || pathTile(i - 1, j) || pathTile(i, j - 1)
@@ -113,6 +122,8 @@ const IMG_TREES = {
   scarecrow: { src: '/assets/props/scarecrow.webp', ax: 127, ay: 300, crown: 0 },
   barrel: { src: '/assets/props/barrel.webp', ax: 60, ay: 145, crown: 0 },
   crate: { src: '/assets/props/crate.webp', ax: 80, ay: 129, crown: 0 },
+  campfire: { src: '/assets/props/campfire.webp', ax: 110, ay: 88, crown: 0 },
+  solar: { src: '/assets/props/solar.webp', ax: 117, ay: 187, crown: 0 },
   fence: { src: '/assets/props/fence.webp', ax: 0, ay: 0, crown: 0, raw: true },
 };
 const TREE_VARIANTS = {
@@ -129,6 +140,8 @@ const TREE_VARIANTS = {
   'scarecrow-on': { img: 'scarecrow', w: 30, filter: 'drop-shadow(0 0 14px #ffd84a) brightness(1.12)' },
   barrel: { img: 'barrel', w: 10 },
   crate: { img: 'crate', w: 14 },
+  campfire: { img: 'campfire', w: 30 },
+  solar: { img: 'solar', w: 30 },
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
 };
@@ -620,6 +633,9 @@ export class Scene {
     const night = light.night > 0.4;
     const S = this.spriteMeta.scale;
     this.updateFarmer(dt, light.night > 0.75);
+    // 날씨: 0 맑음 ~ 1 비. 목표값으로 천천히 바뀜
+    this.rain = (this.rain ?? this.weatherTarget()) + (this.weatherTarget() - (this.rain ?? 0)) * Math.min(1, dt * 0.4);
+    const rain = this.rain, fire = Math.max(0, 1 - rain * 1.6); // 비가 오면 불이 먼저 꺼진다
 
     // 연못 반짝임
     ctx.fillStyle = 'rgba(255,255,255,.75)';
@@ -684,6 +700,20 @@ export class Scene {
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     at('well', WELL.i, WELL.j);
     at('campfire', FIRE.i, FIRE.j);
+    {
+      const fx = iso.x(FIRE.i, FIRE.j), fy = iso.y(FIRE.i, FIRE.j);
+      if (fire > 0.03) draw.push({ base: fy + 0.01, f: () => this.drawFlame(fx, fy - 3, s?.boosted, fire) });
+    }
+    // 태양광 패널: 상점 레벨 수만큼. 새로 생기면 반짝
+    const solarLv = Math.min(SOLAR_SPOTS.length, s?.upgrades?.find((u) => u.id === 'solar')?.level || 0);
+    SOLAR_SPOTS.slice(0, solarLv).forEach((p) => at('solar', p.i, p.j));
+    if (this.solarShown !== undefined && solarLv > this.solarShown) {
+      for (let n = this.solarShown; n < solarLv; n++) {
+        const p = SOLAR_SPOTS[n], x = iso.x(p.i, p.j), y = iso.y(p.i, p.j);
+        for (let k = 0; k < 10; k++) this.particles.push({ k: 'spark', x: x + (Math.random() - 0.5) * 22, y: y - Math.random() * 22, life: 0.8, d: k * 0.05 });
+      }
+    }
+    if (s) this.solarShown = solarLv;
     at('crate', HOUSE.i + HOUSE.w + 1.1, HOUSE.j + 0.6);
     at(s?.boosted && Math.floor(this.t * 3) % 2 === 0 ? 'scarecrow-on' : 'scarecrow-off', SCARE.i, SCARE.j);
 
@@ -701,7 +731,15 @@ export class Scene {
 
     // 모닥불 / 굴뚝 연기
     const fx0 = iso.x(FIRE.i, FIRE.j), fy0 = iso.y(FIRE.i, FIRE.j) - 3;
-    if (Math.random() < dt * 16) this.particles.push({ k: 'flame', x: fx0 + (Math.random() - 0.5) * 6, y: fy0, life: 0.5 + Math.random() * 0.3, max: 0.8 });
+    // 불똥 + 옅은 연기 (불꽃 자체는 drawFlame)
+    if (Math.random() < dt * 5 * fire) this.particles.push({ k: 'flame', x: fx0 + (Math.random() - 0.5) * 6, y: fy0 - 8, life: 0.6 + Math.random() * 0.4, max: 1 });
+    // 연기: 맑은 날엔 옅게, 비 오는 날(불 꺼짐)엔 진한 회색 연기가 자욱하게
+    if (Math.random() < dt * (0.8 + rain * 5)) this.particles.push({ k: 'smoke', x: fx0 + (Math.random() - 0.5) * 4, y: fy0 - 14 + fire * 0, life: 2.4 + rain, max: 2.4 + rain, wet: rain > 0.5 });
+    // 빗줄기
+    for (let n = Math.floor(rain * dt * 220 + Math.random()); n > 0; n--) {
+      const gx = Math.random() * (W + 40) - 20, gy = Math.random() * (H + 20);
+      this.particles.push({ k: 'rain', x: gx - 20, y: gy - 80 - Math.random() * 60, gx, gy, life: 3 });
+    }
     const hs = house.sp;
     if (hs.m.smoke && Math.random() < dt * 1.5) this.particles.push({ k: 'smoke', x: house.x + hs.m.smoke[0] / S, y: house.y + hs.m.smoke[1] / S, life: 2.8, max: 2.8 });
 
@@ -718,8 +756,10 @@ export class Scene {
       ctx.closePath(); ctx.stroke();
     }
 
+    // 비: 흐린 하늘
+    if (rain > 0.01) { ctx.fillStyle = `rgba(55,65,90,${0.3 * rain})`; ctx.fillRect(0, 0, W, H); }
     // 구름 그림자
-    ctx.fillStyle = 'rgba(10,30,20,.08)';
+    ctx.fillStyle = `rgba(10,30,20,${0.08 + rain * 0.1})`;
     for (const c of this.clouds) {
       c.x += c.v * dt;
       if (c.x - c.r * 2 > W) c.x = -c.r * 2;
@@ -753,7 +793,7 @@ export class Scene {
         ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
       };
       for (const b of [house, barn, hall, stall]) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + gx / S, b.y + gy / S, 14, 0.35);
-      glow(fx0, fy0 - 4, 40 + Math.sin(this.t * 9) * 2, 0.45);
+      if (fire > 0.03) glow(fx0, fy0 - 4, (40 + Math.sin(this.t * 9) * 2 + Math.sin(this.t * 23) * 1.5) * (0.5 + fire * 0.5), (0.42 + Math.sin(this.t * 13) * 0.05) * fire);
       ctx.globalCompositeOperation = 'source-over';
     }
   }
@@ -766,8 +806,8 @@ export class Scene {
         case 'rain':
           if (p.y < p.gy) {
             p.y += 170 * dt; p.x += 42 * dt;
-            ctx.strokeStyle = 'rgba(170,220,255,.9)'; ctx.lineWidth = 0.7;
-            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.8, p.y + 3.2); ctx.stroke();
+            ctx.strokeStyle = 'rgba(200,230,255,.95)'; ctx.lineWidth = 0.9;
+            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 1.2, p.y + 5); ctx.stroke();
           } else {
             if (!p.hit) { p.hit = true; p.life = 0.2; }
             ctx.strokeStyle = 'rgba(200,235,255,.8)'; ctx.lineWidth = 0.5;
@@ -798,8 +838,8 @@ export class Scene {
         }
         case 'smoke': {
           const k = 1 - p.life / p.max;
-          ctx.fillStyle = `rgba(230,230,235,${0.55 * (1 - k)})`;
-          ctx.beginPath(); ctx.arc(p.x + Math.sin(k * 6) * 3 + k * 10, p.y - k * 28, 1 + k * 3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = p.wet ? `rgba(150,150,158,${0.7 * (1 - k)})` : `rgba(230,230,235,${0.55 * (1 - k)})`;
+          ctx.beginPath(); ctx.arc(p.x + Math.sin(k * 6 + p.x) * 3 + k * 10, p.y - k * 28, (1 + k * 3) * (p.wet ? 1.4 : 1), 0, Math.PI * 2); ctx.fill();
           break;
         }
         case 'fly': {
@@ -810,6 +850,48 @@ export class Scene {
         }
       }
     }
+  }
+
+  // 일렁이는 카툰 불꽃: 혀 모양 불꽃 3겹(바깥 주황 → 노랑 → 흰 노랑), 높이·휘어짐이 계속 출렁인다
+  // 날씨: 30분 단위로 약 20% 확률로 비 (같은 시간대엔 새로고침해도 같은 날씨). ?weather=rain|clear 로 고정 가능
+  weatherTarget() {
+    const q = new URLSearchParams(location.search).get('weather');
+    if (q === 'rain') return 1;
+    if (q === 'clear') return 0;
+    return hash(Math.floor(Date.now() / 1800000), 7, 99) < 0.2 ? 1 : 0;
+  }
+
+  drawFlame(x, y, boost, amt = 1) {
+    const ctx = this.ctx, t = this.t, big = (boost ? 1.3 : 1) * amt;
+    const tongues = [
+      { dx: -3.4, w: 3.0, h: 8.5, p: 0.0 },
+      { dx: 3.3, w: 3.0, h: 9.5, p: 2.1 },
+      { dx: 0, w: 4.4, h: 14, p: 4.2 },
+    ];
+    const live = tongues.map((g) => ({
+      ...g,
+      h: g.h * big * (1 + 0.14 * Math.sin(t * 7.3 + g.p) + 0.08 * Math.sin(t * 13.7 + g.p * 1.7)),
+      sway: 1.3 * Math.sin(t * 5.1 + g.p) + 0.6 * Math.sin(t * 11.3 + g.p * 2.3),
+    }));
+    const path = (g, k) => {
+      const w = g.w * (0.35 + 0.65 * k) * big, h = g.h * k, cx = x + g.dx * k;
+      const tx = cx + g.sway * k, ty = y - h;
+      ctx.moveTo(cx - w, y);
+      ctx.bezierCurveTo(cx - w * 1.15, y - h * 0.45, tx - w * 0.4, ty + h * 0.32, tx, ty);
+      ctx.bezierCurveTo(tx + w * 0.4, ty + h * 0.32, cx + w * 1.15, y - h * 0.45, cx + w, y);
+      ctx.quadraticCurveTo(cx, y + w * 0.6, cx - w, y);
+    };
+    ctx.save();
+    ctx.lineJoin = 'round';
+    // 바깥 불꽃: 진한 외곽선 → 채우기
+    ctx.beginPath(); for (const g of live) path(g, 1);
+    ctx.strokeStyle = '#5a1d0c'; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.fillStyle = '#e8572a'; ctx.fill();
+    for (const [k, col] of [[0.74, '#ff9a2e'], [0.5, '#ffd84d'], [0.26, '#fff6cf']]) {
+      ctx.beginPath(); for (const g of live) path(g, k);
+      ctx.fillStyle = col; ctx.fill();
+    }
+    ctx.restore();
   }
 
   start() {

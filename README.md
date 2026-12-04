@@ -52,7 +52,7 @@ Node.js 20 이상이면 되고, 설치할 의존성은 없습니다.
 
 ```bash
 node tools/build-tiles.mjs     # 바닥 타일 → public/assets/tiles
-node tools/build-sprites.mjs   # 모닥불·농부·작물·아이콘 → public/assets/sprites
+node tools/build-sprites.mjs   # 농부·작물·아이콘 → public/assets/sprites
 
 # 건물·나무·소품 일러스트: 생성 이미지에서 배경 제거 + 웹용 축소 (WebP/PNG)
 python3 tools/extract-sprite.py 이미지.png 이름 --width 768 [--holes] [--out public/assets/props]
@@ -67,7 +67,7 @@ src/collector.js  Claude 기록 파일 tail → usage 이벤트 (2초 주기 폴
 src/game.js       게임 규칙·밸런스(CROPS, UPGRADES, usageToResources), 저장/로드
 src/server.js     HTTP + SSE(/events) + 행동 API(POST /api/action)
 public/scene.js   맵 배치, 에셋 로딩·래스터화, 깊이 정렬, 농부 AI, 파티클, 낮/밤
-public/assets/    tiles/ (바닥 타일), sprites/ (모닥불·농부·작물·아이콘 SVG),
+public/assets/    tiles/ (바닥 타일), sprites/ (농부·작물·아이콘 SVG),
                   buildings/ nature/ props/ (일러스트 WebP)
 tools/            build-tiles.mjs, build-sprites.mjs, extract-sprite.py — 에셋 생성·추출 스크립트
 public/app.js     HUD·핫바·상점·피드, 서버 연결
