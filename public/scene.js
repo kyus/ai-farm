@@ -51,6 +51,11 @@ const inField = (i, j, f, pad = 0) => inRect(i, j, f.i - pad, f.j - pad, f.i + F
 const fieldIndexAt = (i, j, pad = 0) => FIELDS.findIndex((f) => inField(i, j, f, pad));
 // 장식이 막히는 밭 칸: 밭 안쪽 + 울타리 문 바로 앞 한 칸 (울타리는 밭 테두리 선 위라 바깥 칸은 비어 있음)
 const gateOf = (f) => ({ i: f.i + 1, j: f.j + FN });
+// 밭이 실제로 차지하는 영역(울타리는 테두리 선 위)과 문 앞 칸이 사각형 [a0,a1)×[b0,b1) 과 겹치는지
+const fieldHits = (f, a0, b0, a1, b1, g = 0) => {
+  const gt = gateOf(f), over = (x0, y0, x1, y1) => a0 < x1 + g && a1 > x0 - g && b0 < y1 + g && b1 > y0 - g;
+  return over(f.i, f.j, f.i + FN, f.j + FN) || over(gt.i, gt.j, gt.i + 1, gt.j + 1);
+};
 const fieldBlocks = (i, j) => fieldIndexAt(i, j) >= 0 || FIELDS.some((f) => { const g = gateOf(f); return g.i === i && g.j === j; });
 const HOUSE = { i: 8, j: 14, w: 2.8, d: 2.8 }; // 문: 왼쪽(앞) 벽 40% 지점 → 광장
 const HALL = { i: 23.6, j: 13.9, w: 2.4, d: 3.1 }; // 시계탑 마을회관. 문: 앞벽 42% 지점 → 아래 큰길 끝
@@ -479,7 +484,7 @@ export class Scene {
       if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < WORLD.y0 + 40 || y > WORLD.y1 - 4) return false;
     }
     const hit = (a0, b0, a1, b1, g = 0) => ci < a1 + g && i1 > a0 - g && cj < b1 + g && j1 > b0 - g;
-    if (FIELDS.some((f) => hit(f.i - 1, f.j - 1, f.i + FN + 1, f.j + FN + 1))) return false;
+    if (FIELDS.some((f) => fieldHits(f, ci, cj, i1, j1, 0.3))) return false;
     if (Object.entries(BLD).some(([n, o]) => n !== name && hit(o.i, o.j, o.i + o.w, o.j + o.d, 0.3))) return false;
     if ((this.state?.decor || []).some((d) => hit(d.i, d.j, d.i + 1, d.j + 1))) return false;
     for (let a = Math.floor(ci); a < i1; a++) for (let c = Math.floor(cj); c < j1; c++) if (pondDist(a, c) < 1.9) return false;
@@ -499,8 +504,10 @@ export class Scene {
       if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < WORLD.y0 + 30 || y > WORLD.y1 - 4) return false;
     }
     const hit = (a0, b0, a1, b1, g = 0) => i0 < a1 + g && i1 > a0 - g && j0 < b1 + g && j1 > b0 - g;
-    if (FIELDS.some((f, k) => k !== except && hit(f.i - 1, f.j - 1, f.i + FN + 1, f.j + FN + 1))) return false;
-    if (Object.values(BLD).some((o) => hit(o.i, o.j, o.i + o.w, o.j + o.d, 0.3))) return false;
+    const me = { i: ci, j: cj };
+    // 다른 밭과는 울타리 사이 한 칸 띄움, 건물은 밭 안쪽·문 앞만 피하면 됨 (울타리는 밭 테두리 선 위)
+    if (FIELDS.some((f, k) => k !== except && fieldHits(me, f.i - 1, f.j - 1, f.i + FN + 1, f.j + FN + 1))) return false;
+    if (Object.values(BLD).some((o) => fieldHits(me, o.i, o.j, o.i + o.w, o.j + o.d, 0.3))) return false;
     // 장식은 밭 안쪽·문 앞에만 없으면 됨 (울타리 바깥 칸의 허수아비 등은 그대로 둘 수 있게)
     const g = { i: ci + 1, j: cj + FN };
     if ((this.state?.decor || []).some((d) => inRect(d.i, d.j, ci, cj, ci + FN, cj + FN) || (d.i === g.i && d.j === g.j))) return false;
@@ -518,19 +525,53 @@ export class Scene {
   decorAt(i, j) {
     return (this.state?.decor || []).find((d) => d.i === i && d.j === j);
   }
-  // 월드 좌표 (x, y) 를 덮는 건물 그림 (여럿이면 앞에 있는 것)
-  buildingAt(x, y) {
+  // 그림이 (x, y) 를 덮는지: 그림 영역 안이고, 그 점이 투명하지 않을 때 (집 지붕 위 빈 하늘 등은 제외)
+  spriteHit(name, ax, ay, flip, x, y) {
+    const sp = this.sp[name];
+    if (!sp) return false;
+    // 그림 안 좌표. 좌우 반전 그림은 앵커를 기준으로 x 를 뒤집어 원본에서 찾음
+    const lx = flip ? sp.ax - (x - ax) : x - ax + sp.ax, ly = y - ay + sp.ay;
+    if (lx < 0 || ly < 0 || lx > sp.w || ly > sp.h) return false;
+    if (!sp.alpha) {
+      // 투명도 판정용으로 그림을 한 번 읽어 둠 (작은 크기)
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(sp.w)); c.height = Math.max(1, Math.round(sp.h));
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(sp.c, 0, 0, c.width, c.height);
+      sp.alpha = { w: c.width, h: c.height, d: g.getImageData(0, 0, c.width, c.height).data };
+    }
+    const A = sp.alpha;
+    // 손가락이 조금 빗나가도 잡히게 주변 3px 안에 불투명 픽셀이 있으면 맞은 것으로
+    for (let dy = -3; dy <= 3; dy += 1.5) for (let dx = -3; dx <= 3; dx += 1.5) {
+      const px = Math.round(lx + dx), py = Math.round(ly + dy);
+      if (px < 0 || py < 0 || px >= A.w || py >= A.h) continue;
+      if (A.d[(py * A.w + px) * 4 + 3] > 40) return true;
+    }
+    return false;
+  }
+  // 꾸미기에서 (x, y)·칸 (i, j) 를 눌렀을 때 집을 대상: 앞에 그려진 것(바닥 y 가 큰 것) 우선
+  // → { kind: 'decor', d } | { kind: 'building', name } | { kind: 'field', k } | null
+  pickAt(x, y, i, j) {
     let best = null, bestBase = -Infinity;
+    const take = (base, v) => { if (base > bestBase) { best = v; bestBase = base; } };
+    for (const d of this.state?.decor || []) {
+      const cx = iso.x(d.i + 0.5, d.j + 0.5), cy = iso.y(d.i + 0.5, d.j + 0.5);
+      const art = d.id === 'scarecrow' ? 'scarecrow-off' : DECOR_ART[d.id];
+      if ((d.i === i && d.j === j) || this.spriteHit(art, cx, cy, d.flip, x, y)) take(cy, { kind: 'decor', d });
+    }
     for (const [name, b] of Object.entries(BLD)) {
-      const sp = this.sp[name];
-      if (!sp) continue;
-      const bx = iso.x(b.i, b.j) - sp.ax, by = iso.y(b.i, b.j) - sp.ay;
-      // 그림 위아래 여백을 조금 빼고 판정
-      if (x < bx + sp.w * 0.08 || x > bx + sp.w * 0.92 || y < by + sp.h * 0.08 || y > by + sp.h * 0.97) continue;
-      const base = iso.y(b.i + b.w, b.j + b.d);
-      if (base > bestBase) { best = name; bestBase = base; }
+      const inFoot = i + 0.5 > b.i && i + 0.5 < b.i + b.w && j + 0.5 > b.j && j + 0.5 < b.j + b.d;
+      if (inFoot || this.spriteHit(name, iso.x(b.i, b.j), iso.y(b.i, b.j), b.flip, x, y)) take(iso.y(b.i + b.w, b.j + b.d) - 4, { kind: 'building', name });
+    }
+    if (!best) {
+      const k = fieldIndexAt(i, j);
+      if (k >= 0) best = { kind: 'field', k };
     }
     return best;
+  }
+  buildingAt(x, y) {
+    const t = iso.inv(x, y), p = this.pickAt(x, y, Math.floor(t.i), Math.floor(t.j));
+    return p?.kind === 'building' ? p.name : null;
   }
   paintAt(e) {
     const t = this.tileAt(e), key = `${t.i},${t.j}`;
@@ -853,7 +894,7 @@ export class Scene {
   mouse(e) {
     if (this.edit) {
       const t = (this.editTile = this.tileAt(e));
-      const grab = this.decorAt(t.i, t.j) || this.buildingAt(t.x, t.y) || this.fieldAt(t.i, t.j) >= 0;
+      const grab = this.pickAt(t.x, t.y, t.i, t.j);
       this.cv.style.cursor = this.ghost ? (this.ghost.brush ? 'cell' : 'none') : grab ? 'grab' : 'crosshair';
       return;
     }
@@ -1205,14 +1246,28 @@ export class Scene {
       ctx.globalAlpha = 1;
     };
     if (!g) {
-      // 아무것도 안 들었을 때: 집을 수 있는 것 강조
-      const d = this.decorAt(i, j), b = !d && this.buildingAt(x, y), fk = !d && !b ? this.fieldAt(i, j) : -1;
-      if (fk >= 0) { const f = FIELDS[fk]; poly([[f.i, f.j], [f.i + FN, f.j], [f.i + FN, f.j + FN], [f.i, f.j + FN]]); }
-      else if (b) { const o = BLD[b]; poly([[o.i, o.j], [o.i + o.w, o.j], [o.i + o.w, o.j + o.d], [o.i, o.j + o.d]]); }
+      // 아무것도 안 들었을 때: 집을 수 있는 것 전체(바닥 + 그림)를 노랗게 강조
+      const pk = this.pickAt(x, y, i, j);
+      const glowSprite = (name, sx, sy, flip) => {
+        const px = (1 / this.k) * 3;
+        ctx.globalAlpha = 0.45;
+        ctx.filter = `brightness(1.6) sepia(1) saturate(3) drop-shadow(0 0 ${px}px #ffe14a) drop-shadow(0 0 ${px}px #ffe14a)`;
+        this.drawSprite(name, sx, sy, flip);
+        ctx.filter = 'none';
+        ctx.globalAlpha = 1;
+      };
+      if (pk?.kind === 'field') { const f = FIELDS[pk.k]; poly([[f.i, f.j], [f.i + FN, f.j], [f.i + FN, f.j + FN], [f.i, f.j + FN]]); }
+      else if (pk?.kind === 'building') { const o = BLD[pk.name]; poly([[o.i, o.j], [o.i + o.w, o.j], [o.i + o.w, o.j + o.d], [o.i, o.j + o.d]]); }
+      else if (pk?.kind === 'decor') cell(pk.d.i, pk.d.j);
       else cell(i, j);
-      ctx.fillStyle = d || b || fk >= 0 ? 'rgba(255,230,90,.5)' : 'rgba(255,255,255,.15)';
+      ctx.fillStyle = pk ? 'rgba(255,230,90,.5)' : 'rgba(255,255,255,.15)';
       ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 1.1;
       ctx.fill(); ctx.stroke();
+      if (pk?.kind === 'building') { const o = BLD[pk.name]; glowSprite(pk.name, iso.x(o.i, o.j), iso.y(o.i, o.j), o.flip); }
+      if (pk?.kind === 'decor') {
+        const d = pk.d, art = d.id === 'scarecrow' ? 'scarecrow-off' : DECOR_ART[d.id];
+        glowSprite(art, iso.x(d.i + 0.5, d.j + 0.5), iso.y(d.i + 0.5, d.j + 0.5), d.flip);
+      }
     } else if (g.brush === 'axe') {
       const hit = new Set(this.choppable(i, j).map(([a, c]) => `${a},${c}`));
       for (let a = i - 1; a <= i + 1; a++) for (let c = j - 1; c <= j + 1; c++) {

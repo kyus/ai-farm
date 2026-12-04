@@ -229,10 +229,10 @@ async function onDecorTile(t) {
   const g = scene.ghost;
   if (g?.brush) return; // 칠하기는 누르는 순간 처리됨
   if (!g) {
-    const d = scene.decorAt(t.i, t.j);
-    if (d) return setGhost({ ...d });
-    const b = scene.buildingAt(t.x, t.y);
-    const fk = b ? -1 : scene.fieldAt(t.i, t.j);
+    const pk = scene.pickAt(t.x, t.y, t.i, t.j);
+    if (pk?.kind === 'decor') return setGhost({ ...pk.d });
+    const b = pk?.kind === 'building' ? pk.name : null;
+    const fk = pk?.kind === 'field' ? pk.k : -1;
     if (fk >= 0) {
       const f = state.fields[fk];
       toast('밭 옮기는 중 — 놓을 곳을 클릭 (작물도 같이 옮겨져요, Esc: 취소)');
