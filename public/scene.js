@@ -49,6 +49,9 @@ const FN = 4, FP = FN * FN;
 const FIELDS = [{ i: FIELD.i, j: FIELD.j }];
 const inField = (i, j, f, pad = 0) => inRect(i, j, f.i - pad, f.j - pad, f.i + FN + pad, f.j + FN + pad);
 const fieldIndexAt = (i, j, pad = 0) => FIELDS.findIndex((f) => inField(i, j, f, pad));
+// 장식이 막히는 밭 칸: 밭 안쪽 + 울타리 문 바로 앞 한 칸 (울타리는 밭 테두리 선 위라 바깥 칸은 비어 있음)
+const gateOf = (f) => ({ i: f.i + 1, j: f.j + FN });
+const fieldBlocks = (i, j) => fieldIndexAt(i, j) >= 0 || FIELDS.some((f) => { const g = gateOf(f); return g.i === i && g.j === j; });
 const HOUSE = { i: 8, j: 14, w: 2.8, d: 2.8 }; // 문: 왼쪽(앞) 벽 40% 지점 → 광장
 const HALL = { i: 23.6, j: 13.9, w: 2.4, d: 3.1 }; // 시계탑 마을회관. 문: 앞벽 42% 지점 → 아래 큰길 끝
 const BARN = { i: 14, j: 5.8, w: 2.5, d: 2.2 }; // 문: 앞벽 49% 지점 → 세로 길 시작
@@ -58,12 +61,18 @@ const POND = { i: 22.2, j: 20.5, ri: 2.6, rj: 2.1 };
 const STALL = { i: 12.4, j: 15.4, w: 2.6, d: 1.6 }; // 길가에서 광장을 바라봄
 // 건물은 꾸미기로 옮길 수 있다 (위치는 서버 state.buildings → setState 에서 반영)
 const BLD = { house: HOUSE, barn: BARN, hall: HALL, stall: STALL };
-const door = () => ({ i: HOUSE.i + HOUSE.w * 0.4, j: HOUSE.j + HOUSE.d + 0.45 }); // 농가 문 앞
+// 좌우 반전: 아이소에서 거울상은 i·j 축이 바뀌므로 발자국 w×d → d×w, 문은 반대쪽 벽으로
+const BLD_SIZE = Object.fromEntries(Object.entries(BLD).map(([n, b]) => [n, { w: b.w, d: b.d }]));
+const sizeOf = (name, flip) => (flip ? { w: BLD_SIZE[name].d, d: BLD_SIZE[name].w } : { ...BLD_SIZE[name] });
+// 건물 앞벽 위의 한 점: t = 벽을 따라 0~1, out = 벽에서 바깥쪽으로 떨어진 거리
+const frontOf = (b, t, out = 0) => (b.flip ? { i: b.i + b.w + out, j: b.j + b.d * t } : { i: b.i + b.w * t, j: b.j + b.d + out });
+const door = () => frontOf(HOUSE, 0.4, 0.45); // 농가 문 앞
 // 길 칠하기 붓
 export const BRUSHES = [
   { id: 'path', name: '흙길', tile: 'path' },
   { id: 'stone', name: '돌바닥', tile: 'stone' },
   { id: 'erase', name: '지우기', tile: 'grass' },
+  { id: 'axe', name: '나무 베기', tile: null }, // 3×3 칸의 숲 나무를 벰
 ];
 
 // 스프라이트 그리기 배율 (월드 크기에 맞춰 만든 건물·판매대·상자는 1)
@@ -223,6 +232,12 @@ export class Scene {
     this.ready = false;
 
     this.trees = this.plantForest();
+    this.treeTiles = new Map(); // "i,j" → 그 칸의 나무들 (나무 베기용)
+    for (const tr of this.trees) {
+      const k = `${tr.ti},${tr.tj}`;
+      if (!this.treeTiles.has(k)) this.treeTiles.set(k, []);
+      this.treeTiles.get(k).push(tr);
+    }
     this.fence = this.buildFence();
     this.clouds = [0, 1, 2, 3, 4, 5].map((n) => ({ x: WORLD.x0 + n * 150, y: WORLD.y0 + 60 + ((n * 170) % 460), r: 50 + (n % 3) * 10, v: 4 + (n % 3) }));
     this.critters = [0, 1, 2, 3].map((n) => ({ i: 6 + n * 4, j: 12 + (n % 2) * 6, ph: n * 2 }));
@@ -448,7 +463,7 @@ export class Scene {
   // 장식을 놓을 수 있는 칸: 풀밭·광장. 밭(울타리 포함)·건물·흙길·물·다른 장식은 막힘
   canPlace(i, j, exceptUid = 0) {
     if (!this.inWorld(i, j)) return false;
-    if (fieldIndexAt(i, j, 1) >= 0) return false;
+    if (fieldBlocks(i, j)) return false;
     const over = (b) => i + 1 > b.i - 0.2 && i < b.i + b.w + 0.2 && j + 1 > b.j - 0.2 && j < b.j + b.d + 0.2;
     if (Object.entries(BLD).some(([n, b]) => this.ghost?.building !== n && over(b))) return false;
     const dr = door();
@@ -457,8 +472,8 @@ export class Scene {
     return !(this.state?.decor || []).some((d) => d.uid !== exceptUid && d.i === i && d.j === j);
   }
   // 건물 발자국 [ci, ci+w) × [cj, cj+d) 이 밭·물·다른 건물·장식과 겹치지 않아야 함
-  canPlaceBuilding(name, ci, cj) {
-    const b = BLD[name], i1 = ci + b.w, j1 = cj + b.d;
+  canPlaceBuilding(name, ci, cj, flip = BLD[name].flip) {
+    const b = sizeOf(name, flip), i1 = ci + b.w, j1 = cj + b.d;
     for (const [a, c] of [[ci, cj], [i1, cj], [ci, j1], [i1, j1]]) {
       const x = iso.x(a, c), y = iso.y(a, c);
       if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < WORLD.y0 + 40 || y > WORLD.y1 - 4) return false;
@@ -486,7 +501,9 @@ export class Scene {
     const hit = (a0, b0, a1, b1, g = 0) => i0 < a1 + g && i1 > a0 - g && j0 < b1 + g && j1 > b0 - g;
     if (FIELDS.some((f, k) => k !== except && hit(f.i - 1, f.j - 1, f.i + FN + 1, f.j + FN + 1))) return false;
     if (Object.values(BLD).some((o) => hit(o.i, o.j, o.i + o.w, o.j + o.d, 0.3))) return false;
-    if ((this.state?.decor || []).some((d) => hit(d.i, d.j, d.i + 1, d.j + 1))) return false;
+    // 장식은 밭 안쪽·문 앞에만 없으면 됨 (울타리 바깥 칸의 허수아비 등은 그대로 둘 수 있게)
+    const g = { i: ci + 1, j: cj + FN };
+    if ((this.state?.decor || []).some((d) => inRect(d.i, d.j, ci, cj, ci + FN, cj + FN) || (d.i === g.i && d.j === g.j))) return false;
     for (let a = i0; a < i1; a++) for (let c = j0; c < j1; c++) if (pondDist(a, c) < 1.9) return false;
     return true;
   }
@@ -520,6 +537,21 @@ export class Scene {
     if (key === this.lastPaint) return;
     this.lastPaint = key;
     this.onPaint?.(t);
+  }
+  // 나무 베기: (i, j) 를 가운데로 3×3 칸 중 아직 서 있는 숲 나무가 있는 칸들
+  choppable(i, j) {
+    const out = [];
+    for (let a = i - 1; a <= i + 1; a++) for (let c = j - 1; c <= j + 1; c++) {
+      const k = `${a},${c}`;
+      if (this.treeTiles.has(k) && !this.state?.cleared?.[k] && this.inWorld(a, c)) out.push([a, c]);
+    }
+    return out;
+  }
+  chopFx(i, j) {
+    for (const tr of this.treeTiles.get(`${i},${j}`) || []) {
+      for (let n = 0; n < 9; n++) this.particles.push({ k: 'leaf', x: tr.x + (Math.random() - 0.5) * 18, y: tr.y - 10 - Math.random() * 24, vx: (Math.random() - 0.5) * 30, vy: -10 - Math.random() * 20, gy: tr.y, life: 1.2 + Math.random() * 0.5, c: Math.random() < 0.5 ? '#5fae3a' : '#86cc4e' });
+      for (let n = 0; n < 5; n++) this.particles.push({ k: 'dust', x: tr.x + (Math.random() - 0.5) * 8, y: tr.y - 2, vx: (Math.random() - 0.5) * 40, vy: -30 - Math.random() * 30, life: 0.6 });
+    }
   }
   // 바닥이 바뀌었을 때(길 칠하기) 바로 다시 그림
   groundChanged() {
@@ -592,7 +624,7 @@ export class Scene {
       const sink = GRID_TILES && name === 'water' ? 7 * f : 0; // 물은 한 단 낮게
       cells.push({
         x, y, c: img(name), dx: x - (TWs / 2 + pad) * f - g, dy: y - pad * f - g / 2 + sink, w: tw + g * 2, h: th + g,
-        shade: forestArea(i + 0.5, j + 0.5) && this.tileType(i, j) === 'grass',
+        shade: forestArea(i + 0.5, j + 0.5) && this.tileType(i, j) === 'grass' && !this.state?.cleared?.[`${i},${j}`],
       });
     }
     this.ground = cells;
@@ -703,7 +735,7 @@ export class Scene {
   setState(s) {
     const prev = this.state;
     this.state = s;
-    for (const [n, b] of Object.entries(s.buildings || {})) if (BLD[n]) Object.assign(BLD[n], { i: b.i, j: b.j });
+    for (const [n, b] of Object.entries(s.buildings || {})) if (BLD[n]) Object.assign(BLD[n], { i: b.i, j: b.j, flip: !!b.flip }, sizeOf(n, b.flip));
     if (s.fields && JSON.stringify(s.fields) !== JSON.stringify(FIELDS)) {
       FIELDS.splice(0, FIELDS.length, ...s.fields.map((f) => ({ i: f.i, j: f.j })));
       this.fence = this.buildFence();
@@ -762,7 +794,7 @@ export class Scene {
 
   harvestFx(n, crop) {
     const c = this.plotCenter(n);
-    const ex = iso.x(STALL.i + 1.2, STALL.j + STALL.d), ey = iso.y(STALL.i + 1.2, STALL.j + STALL.d) - 14;
+    const fp = frontOf(STALL, 0.46), ex = iso.x(fp.i, fp.j), ey = iso.y(fp.i, fp.j) - 14;
     this.particles.push({ k: 'fly', name: `crop-${crop.id}-4`, sx: c.x, sy: c.y, ex, ey, t: 0, dur: 1.1, life: 1.1 });
     this.float(`+${crop.sell}🪙`, c.x, c.y - 18, '#ffe066');
     this.sendFarmer(n);
@@ -879,7 +911,7 @@ export class Scene {
     const f0 = FIELDS[0];
     const spots = [
       { i: f0.i + 1.5, j: f0.j + FN + 0.6 }, { i: f0.i + 2.5, j: f0.j + FN + 0.6 }, { i: f0.i + FN + 0.5, j: f0.j + 2.5 }, { i: f0.i + FN + 0.5, j: f0.j + 1.2 },
-      { i: STALL.i + 1.3, j: STALL.j + STALL.d + 0.6 },
+      frontOf(STALL, 0.5, 0.6),
       // 우물·모닥불 옆에서 쉬기 (꾸미기로 옮겨도 따라감)
       ...(s?.decor || []).filter((d) => d.id === 'well' || d.id === 'campfire').map((d) => ({ i: d.i + 1.3, j: d.j + 0.9 })),
       { i: POND.i - 3.2, j: POND.j - 0.5 }, { i: 13.5, j: 12.5 }, { i: door().i + 0.6, j: door().j + 0.8 },
@@ -911,6 +943,7 @@ export class Scene {
     // 장식·칠한 길 칸, 건물 자리(앞쪽 포함)의 숲 나무는 비운다 → 건물을 숲으로 옮겨도 나무가 가리지 않음
     const taken = new Set(decor.map((d) => `${d.i},${d.j}`));
     for (const k in s?.ground || {}) taken.add(k);
+    for (const k in s?.cleared || {}) taken.add(k);
     const blds = Object.values(BLD);
     const clear = (tr) =>
       taken.has(`${tr.ti},${tr.tj}`) ||
@@ -978,8 +1011,8 @@ export class Scene {
     const bld = (name, def) => {
       const x = iso.x(def.i, def.j), y = iso.y(def.i, def.j);
       const hidden = this.edit && this.ghost?.building === name.replace('-night', ''); // 옮기는 중이면 원래 자리에서 숨김
-      if (!hidden) put(name, x, y, iso.y(def.i + def.w, def.j + def.d) - 4);
-      return { x, y, sp: this.sp[name], hidden };
+      if (!hidden && inView(x, y + 40)) draw.push({ base: iso.y(def.i + def.w, def.j + def.d) - 4, f: () => this.drawSprite(name, x, y, def.flip) });
+      return { x, y, sp: this.sp[name], hidden, m: def.flip ? -1 : 1 }; // m: 불빛·연기 위치 좌우 반전
     };
     const house = bld(night ? 'house-night' : 'house', HOUSE);
     const barn = bld(night ? 'barn-night' : 'barn', BARN);
@@ -1032,7 +1065,7 @@ export class Scene {
       this.particles.push({ k: 'rain', x: gx - 20, y: gy - 80 - Math.random() * 60, gx, gy, life: 3 });
     }
     const hs = house.sp;
-    if (hs.m.smoke && !house.hidden && Math.random() < dt * 1.5) this.particles.push({ k: 'smoke', x: house.x + hs.m.smoke[0] / S, y: house.y + hs.m.smoke[1] / S, life: 2.8, max: 2.8 });
+    if (hs.m.smoke && !house.hidden && Math.random() < dt * 1.5) this.particles.push({ k: 'smoke', x: house.x + (house.m * hs.m.smoke[0]) / S, y: house.y + hs.m.smoke[1] / S, life: 2.8, max: 2.8 });
 
     this.drawParticles(dt);
 
@@ -1086,7 +1119,7 @@ export class Scene {
         g.addColorStop(0, `rgba(255,190,90,${a * light.night})`); g.addColorStop(1, 'rgba(255,190,90,0)');
         ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
       };
-      for (const b of [house, barn, hall, stall]) if (!b.hidden) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + gx / S, b.y + gy / S, 14, 0.35);
+      for (const b of [house, barn, hall, stall]) if (!b.hidden) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + (b.m * gx) / S, b.y + gy / S, 14, 0.35);
       if (fire > 0.03) for (const { x: fx0, y } of fires) glow(fx0, y - 7, (40 + Math.sin(this.t * 9) * 2 + Math.sin(this.t * 23) * 1.5) * (0.5 + fire * 0.5), (0.42 + Math.sin(this.t * 13) * 0.05) * fire);
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -1116,6 +1149,12 @@ export class Scene {
           ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.3, y + r * 0.3); ctx.lineTo(x - r, y); ctx.lineTo(x - r * 0.3, y - r * 0.3); ctx.fill();
           break;
         }
+        case 'leaf':
+          p.vy = Math.min(p.vy + 40 * dt, 14); p.x += (p.vx + Math.sin(p.life * 9) * 12) * dt; p.y += p.vy * dt;
+          if (p.y > p.gy) p.y = p.gy;
+          ctx.fillStyle = p.c;
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, 1.3, 0.7, p.life * 4, 0, Math.PI * 2); ctx.fill();
+          break;
         case 'dust':
           p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 90 * dt;
           ctx.fillStyle = '#b38a55'; ctx.beginPath(); ctx.arc(p.x, p.y, 0.7, 0, Math.PI * 2); ctx.fill();
@@ -1174,6 +1213,14 @@ export class Scene {
       ctx.fillStyle = d || b || fk >= 0 ? 'rgba(255,230,90,.5)' : 'rgba(255,255,255,.15)';
       ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 1.1;
       ctx.fill(); ctx.stroke();
+    } else if (g.brush === 'axe') {
+      const hit = new Set(this.choppable(i, j).map(([a, c]) => `${a},${c}`));
+      for (let a = i - 1; a <= i + 1; a++) for (let c = j - 1; c <= j + 1; c++) {
+        cell(a, c);
+        ctx.fillStyle = hit.has(`${a},${c}`) ? 'rgba(255,120,40,.55)' : 'rgba(255,255,255,.18)';
+        ctx.strokeStyle = '#ffe0c0'; ctx.lineWidth = 0.8;
+        ctx.fill(); ctx.stroke();
+      }
     } else if (g.brush) {
       cell(i, j);
       const ok = this.canPaint(i, j);
@@ -1187,11 +1234,11 @@ export class Scene {
       poly([[ci, cj], [ci + FN, cj], [ci + FN, cj + FN], [ci, cj + FN]]);
       paint(ok, 'rgba(120,75,40,.75)', 'rgba(160,50,30,.75)');
     } else if (g.building) {
-      const o = BLD[g.building], ci = i + g.di, cj = j + g.dj;
-      const ok = this.canPlaceBuilding(g.building, ci, cj);
+      const o = sizeOf(g.building, g.flip), ci = i + g.di, cj = j + g.dj;
+      const ok = this.canPlaceBuilding(g.building, ci, cj, g.flip);
       poly([[ci, cj], [ci + o.w, cj], [ci + o.w, cj + o.d], [ci, cj + o.d]]);
       paint(ok, 'rgba(40,255,90,.45)', 'rgba(255,40,30,.55)');
-      ghostSprite(g.building, iso.x(ci, cj), iso.y(ci, cj), ok);
+      ghostSprite(g.building, iso.x(ci, cj), iso.y(ci, cj), ok, g.flip);
     } else {
       cell(i, j);
       const ok = this.canPlace(i, j, g.uid || 0);

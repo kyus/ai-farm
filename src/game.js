@@ -120,6 +120,7 @@ function freshState() {
     fields: structuredClone(START_FIELDS),
     ground: startGround(),
     groundVer: 1,
+    cleared: {}, // 벤 숲 칸 "i,j" → 1
     layoutVer: 2,
   };
 }
@@ -242,6 +243,7 @@ export class Game {
       case 'moveBuilding': return this.moveBuilding(action);
       case 'paintGround': return this.paintGround(action.tiles);
       case 'placeField': return this.placeField(action);
+      case 'clearTrees': return this.clearTrees(action.tiles);
       case 'moveField': return this.moveField(action);
       case 'reset':
         this.state = freshState();
@@ -262,6 +264,7 @@ export class Game {
     s.buildings = { ...structuredClone(START_BUILDINGS), ...s.buildings };
     if (!Array.isArray(s.fields) || !s.fields.length) s.fields = structuredClone(START_FIELDS);
     if (!s.ground) { s.ground = startGround(); s.groundVer = 1; }
+    if (!s.cleared || typeof s.cleared !== 'object') s.cleared = {};
     if ((s.layoutVer || 0) < 2) {
       if (!s.decor.some((d) => d.id === 'scarecrow')) s.decor.push({ id: 'scarecrow', i: 16, j: 11, flip: false, uid: s.nextUid++ });
       // 이미 산 태양광 패널: 예전 자리에 그대로
@@ -435,11 +438,26 @@ export class Game {
   }
 
   // 건물 옮기기 (겹침은 화면 쪽에서 확인. 서버는 범위만)
-  moveBuilding({ id, i, j }) {
+  moveBuilding({ id, i, j, flip }) {
     const b = own(this.state.buildings, id);
     if (!b) return { ok: false, error: '없는 건물이에요' };
     if (!inMap(i) || !inMap(j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
-    Object.assign(b, { i, j });
+    Object.assign(b, { i, j, flip: !!flip });
+    return { ok: true };
+  }
+
+  // 나무 베기: tiles = [[i, j], ...] → 그 칸의 숲 나무를 영구히 없앰
+  clearTrees(tiles) {
+    if (!Array.isArray(tiles) || tiles.length > 2000) return { ok: false, error: '잘못된 요청' };
+    let n = 0;
+    for (const t of tiles) {
+      if (!Array.isArray(t)) continue;
+      const [i, j] = t;
+      if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
+      const k = `${i},${j}`;
+      if (!this.state.cleared[k]) { this.state.cleared[k] = 1; n++; }
+    }
+    if (n) this.state.groundVer = (this.state.groundVer || 0) + 1;
     return { ok: true };
   }
 
@@ -489,6 +507,7 @@ export class Game {
       buildings: s.buildings,
       ground: s.ground,
       groundVer: s.groundVer,
+      cleared: s.cleared,
       decorCatalog: DECOR,
       log: s.log,
     };

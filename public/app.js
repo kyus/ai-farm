@@ -88,6 +88,7 @@ document.querySelectorAll('[data-icon]').forEach((img) => (img.src = `/assets/sp
 function update(s) {
   // 아직 서버에 안 보낸 칠하기는 유지
   for (const [k, [, , kind]] of pendingPaint) kind ? (s.ground[k] = kind) : delete s.ground[k];
+  for (const k of pendingChop.keys()) s.cleared[k] = 1;
   state = s;
   scene.setState(s);
   renderHud();
@@ -169,7 +170,13 @@ function renderShop() {
 // ---------- 꾸미기 ----------
 let editing = false;
 const HINT_PLAY = $('hint').textContent;
-const HINT_EDIT = '장식 고르기 → 초록 칸 클릭 · 놓인 장식·건물 클릭: 옮기기 · 길 붓: 누른 채 끌어서 칠하기 · R: 뒤집기 · Delete: 보관 · Esc/우클릭: 취소';
+const HINT_EDIT = '장식 고르기 → 초록 칸 클릭 · 놓인 장식·건물·밭 클릭: 옮기기 · R/↔: 좌우 뒤집기 · 붓·🪓: 누른 채 끌기 · Delete: 보관 · Esc/우클릭: 취소';
+// 들고 있는 장식·건물 좌우 뒤집기 (R 키 또는 ↔ 버튼)
+function flipHeld() {
+  const g = scene.ghost;
+  if (!g || g.brush || g.field !== undefined || g.newField) return toast('장식이나 건물을 들고 있을 때 뒤집을 수 있어요');
+  g.flip = !g.flip;
+}
 function setEditing(on) {
   editing = on;
   scene.setEdit(on);
@@ -192,8 +199,8 @@ function renderDecor(force) {
   const key = JSON.stringify([state.inventory, Math.floor(state.coins), g?.id, g?.uid, g?.brush, g?.building, g?.field, g?.newField]);
   if (key === decorKey && !force) return;
   decorKey = key;
-  const brushes = BRUSHES.map((b) => `<div class="dcell"><div class="slot brush ${g?.brush === b.id ? 'selected' : ''}" data-brush="${b.id}" title="${b.name} 붓 — 누른 채 끌어서 칠하기">
-      <img src="/assets/tiles/${b.tile}.svg" alt="${b.name}" /><span>${b.name}</span></div></div>`).join('');
+  const brushes = BRUSHES.map((b) => `<div class="dcell"><div class="slot brush ${g?.brush === b.id ? 'selected' : ''}" data-brush="${b.id}" title="${b.id === 'axe' ? '나무 베기 — 누른 채 끌면 3×3 칸씩 숲을 벱니다' : `${b.name} 붓 — 누른 채 끌어서 칠하기`}">
+      ${b.tile ? `<img src="/assets/tiles/${b.tile}.svg" alt="${b.name}" />` : '<span class="axe">🪓</span>'}<span>${b.name}</span></div></div>`).join('');
   const items = state.decorCatalog.map((d) => {
     const n = state.inventory[d.id] || 0, t = decorThumb(d.id);
     const sel = g?.id === d.id && !g.uid;
@@ -234,7 +241,7 @@ async function onDecorTile(t) {
     if (b) {
       const o = state.buildings[b];
       toast(`${BUILDING_NAME[b]} 옮기는 중 — 놓을 곳을 클릭 (Esc: 취소)`);
-      return setGhost({ building: b, di: o.i - t.i, dj: o.j - t.j });
+      return setGhost({ building: b, di: o.i - t.i, dj: o.j - t.j, flip: !!o.flip });
     }
     return;
   }
@@ -247,8 +254,8 @@ async function onDecorTile(t) {
   }
   if (g.building) {
     const i = t.i + g.di, j = t.j + g.dj;
-    if (!scene.canPlaceBuilding(g.building, i, j)) return toast('여기엔 놓을 수 없어요 — 밭·연못·다른 건물·장식과 겹쳐요');
-    await act({ type: 'moveBuilding', id: g.building, i, j });
+    if (!scene.canPlaceBuilding(g.building, i, j, g.flip)) return toast('여기엔 놓을 수 없어요 — 밭·연못·다른 건물·장식과 겹쳐요');
+    await act({ type: 'moveBuilding', id: g.building, i, j, flip: g.flip });
     toast(`${BUILDING_OBJ[g.building]} 옮겼어요 — 문 앞까지 길을 칠해 주세요`);
     return setGhost(null);
   }
@@ -271,8 +278,19 @@ async function storeHeld() {
 }
 // 길 칠하기: 화면엔 바로 반영하고, 손을 떼면 서버로 한 번에 보냄
 const pendingPaint = new Map();
+const pendingChop = new Map();
 function onPaint(t) {
   const brush = scene.ghost?.brush;
+  if (brush === 'axe') {
+    const tiles = scene.choppable(t.i, t.j);
+    for (const [i, j] of tiles) {
+      state.cleared[`${i},${j}`] = 1;
+      pendingChop.set(`${i},${j}`, [i, j]);
+      scene.chopFx(i, j);
+    }
+    if (tiles.length) scene.groundChanged(); // 숲 그늘도 걷어냄
+    return;
+  }
   if (!brush || !state || !scene.canPaint(t.i, t.j)) return;
   const kind = brush === 'erase' ? null : brush, key = `${t.i},${t.j}`;
   if ((state.ground[key] ?? null) === kind) return;
@@ -282,6 +300,11 @@ function onPaint(t) {
   scene.groundChanged();
 }
 async function flushPaint() {
+  if (pendingChop.size) {
+    const tiles = [...pendingChop.values()];
+    await act({ type: 'clearTrees', tiles });
+    for (const [i, j] of tiles) pendingChop.delete(`${i},${j}`);
+  }
   if (!pendingPaint.size) return;
   const tiles = [...pendingPaint.values()];
   await act({ type: 'paintGround', tiles });
@@ -293,6 +316,7 @@ async function flushPaint() {
 $('edit-toggle').addEventListener('click', () => setEditing(!editing));
 $('decor-done').addEventListener('click', () => setEditing(false));
 $('decor-store').addEventListener('click', storeHeld);
+$('decor-flip').addEventListener('click', flipHeld);
 $('decor-slots').addEventListener('click', async (e) => {
   const buy = e.target.closest('[data-buy]');
   if (buy) {
@@ -394,7 +418,7 @@ $('seeds').addEventListener('click', (e) => {
 });
 window.addEventListener('keydown', (e) => {
   if (editing) {
-    if (e.key === 'r' || e.key === 'R') { if (scene.ghost) scene.ghost.flip = !scene.ghost.flip; }
+    if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') flipHeld();
     else if (e.key === 'Escape') scene.ghost ? setGhost(null) : setEditing(false);
     else if (e.key === 'Delete' || e.key === 'Backspace') storeHeld();
     return;
