@@ -132,6 +132,9 @@ const SAYINGS = {
   fert: ['비료 듬뿍!', '빨리 크자!'],
   usage: ['Claude가 일한다!', '토큰 비가 온다~', '오늘도 열일 중!', '햇빛 충전!'],
   idle: ['날씨 좋다~', '흠흠~♪', '다음엔 뭘 심지?', '…'],
+  // 세션 일이 끝나 집에 들어갈 때
+  home: ['오늘 일 끝!', '수고했어요~', '퇴근합니다!', '다 했다~ 쉬러 가야지', '작업 완료!', '또 불러 주세요!'],
+  homeNight: ['오늘 일 끝! 잘 자요~', '늦게까지 수고했어요', '이제 자러 가야지…'],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -217,6 +220,24 @@ export function decorThumb(id) {
   return { src: IMG_TREES[v.img].src, filter: v.filter || '' };
 }
 const centerOf = (d) => ({ i: d.i + 0.5, j: d.j + 0.5 });
+
+// 일꾼 모자 색: [밀짚 바탕, 밝은 면, 어두운 면, 가장 어두운 면, 띠, 띠 그림자]. 0번 = 원래 밀짚모자
+const HAT_SRC = ['#e9c46a', '#f8e0a0', '#c4973f', '#9c7330', '#d9473a', '#a83228'];
+const HATS = [
+  HAT_SRC,
+  ['#6fa8dc', '#a9cdf0', '#4a7fb5', '#355e8a', '#f2d14b', '#c9a92a'], // 하늘
+  ['#7cc47a', '#b5e3a8', '#4f9a52', '#3a7440', '#f08a8a', '#c45f5f'], // 풀잎
+  ['#f2a0c0', '#f9cfe0', '#cf7398', '#a85676', '#ffffff', '#d8d0d8'], // 분홍
+  ['#a68be0', '#cbb8f2', '#7c62b8', '#5d4890', '#f7d64a', '#c9a92a'], // 보라
+  ['#f4f0e6', '#ffffff', '#cfc6b4', '#a89e8a', '#3f7fd0', '#2c5c9c'], // 흰색
+  ['#4a4250', '#6e6478', '#2f2a35', '#1e1a22', '#e0412f', '#a83228'], // 검정
+  ['#e0574a', '#f29a8e', '#b53b32', '#8a2a24', '#2f2a35', '#1e1a22'], // 빨강
+];
+// SVG 글자에서 모자 색만 바꿔 새 그림으로 (한 번에 치환해서 바꾼 색이 다시 바뀌지 않게)
+function recolor(svg, to) {
+  const map = new Map(HAT_SRC.map((c, n) => [c, to[n]]));
+  return svg.replace(/#[0-9a-fA-F]{6}\b/g, (c) => map.get(c.toLowerCase()) ?? c);
+}
 
 async function loadImage(src) {
   const img = new Image();
@@ -347,6 +368,15 @@ export class Scene {
       ...Object.keys(sm.sprites).map(async (n) => (this.spriteImgs[n] = await loadImage(`${SPRITE_DIR}/${n}.svg`))),
       ...Object.entries(IMG_BUILDINGS).map(async ([n, b]) => (this.spriteImgs[`img-${n}`] = await loadImage(b.src))),
       ...Object.entries(IMG_TREES).map(async ([n, t]) => (this.spriteImgs[`img-tree-${n}`] = await loadImage(t.src))),
+      // 농부 그림마다 모자 색 바꾼 판: farmer-down-0~3 처럼 ~번호
+      ...Object.keys(sm.sprites).filter((n) => n.startsWith('farmer-')).map(async (n) => {
+        const svg = await fetch(`${SPRITE_DIR}/${n}.svg`).then((r) => r.text());
+        await Promise.all(HATS.slice(1).map(async (hat, k) => {
+          const url = URL.createObjectURL(new Blob([recolor(svg, hat)], { type: 'image/svg+xml' }));
+          this.spriteImgs[`${n}~${k + 1}`] = await loadImage(url);
+          sm.sprites[`${n}~${k + 1}`] = sm.sprites[n];
+        }));
+      }),
     ]);
     this.rasterize();
     this.ready = true;
@@ -886,7 +916,10 @@ export class Scene {
       let w = this.crew.get(key);
       if (!w) {
         const d = door();
-        w = { key, i: d.i, j: d.j + 0.2, tgt: null, queue: [], dir: 'down', frame: 0, wait: 0.8 + k * 0.6, anim: Math.random(), goingHome: false, bubble: null, tag: null };
+        // 모자: 지금 밖에 있는 일꾼이 안 쓰는 색 중 첫 번째
+        const used = new Set([...this.crew.values()].map((x) => x.hat));
+        const hat = HATS.findIndex((_, n) => !used.has(n));
+        w = { key, hat: hat < 0 ? 0 : hat, i: d.i, j: d.j + 0.2, tgt: null, queue: [], dir: 'down', frame: 0, wait: 0.8 + k * 0.6, anim: Math.random(), goingHome: false, bubble: null, tag: null };
         this.crew.set(key, w);
       }
       w.project = project;
@@ -895,7 +928,9 @@ export class Scene {
     }
     for (const w of this.crew.values()) {
       if (want.has(w.key) || w.goingHome) continue;
-      w.goingHome = true; w.queue = [door()]; w.tgt = null; w.wait = 0;
+      // 세션 일꾼은 한마디 하고 잠깐 섰다가 집으로
+      if (w.key !== 'me') this.say(pick(this.daylight().night > 0.5 ? SAYINGS.homeNight : SAYINGS.home), w);
+      w.goingHome = true; w.queue = []; w.tgt = null; w.path = []; w.frame = 0; w.wait = w.key !== 'me' ? 1.2 : 0; // 잠깐 뒤 goingHome 이 집으로 데려감
     }
   }
 
@@ -1209,7 +1244,7 @@ export class Scene {
     const many = this.crew.size > 1;
     for (const f of this.crew.values()) {
       const fx = iso.x(f.i, f.j), fy = iso.y(f.i, f.j);
-      put(`farmer-${f.dir}-${f.frame}`, fx, fy, this.actorBase(f.i, f.j, fy));
+      put(`farmer-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, fx, fy, this.actorBase(f.i, f.j, fy));
       if (f.bubble) {
         const p = this.screenPct(fx, fy - 20);
         f.bubble.style.left = `${p.l}%`;
