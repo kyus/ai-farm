@@ -28,6 +28,20 @@ const UPGRADE = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 const BASE_PLOTS = 4;
 const BOOST_WINDOW_MS = 60_000; // 마지막 Claude 활동 후 이 시간 동안 성장 x2
 const OFFLINE_CAP_S = 12 * 3600;
+const RAIN_WATER_PER_S = 0.15; // 비 오는 동안 초당 💧 (저수지 보너스 적용) → 30분 비 ≈ 270
+const WEATHER_SLOT_MS = 30 * 60_000;
+const RAIN_CHANCE = 0.2;
+
+// 클라이언트(scene.js)와 같은 해시 → 같은 시간대엔 서버·화면 날씨가 일치
+function hash(a, b = 0, c = 0) {
+  let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+export function isRaining(now = Date.now()) {
+  return hash(Math.floor(now / WEATHER_SLOT_MS), 7, 99) < RAIN_CHANCE;
+}
 
 // Claude 토큰 → 자원 환산
 export function usageToResources(u, upgrades) {
@@ -71,8 +85,10 @@ export class Game {
     // 서버가 꺼져 있던 동안의 성장 (부스트 없이, 최대 12시간)
     const offline = Math.min((Date.now() - s.lastTick) / 1000, OFFLINE_CAP_S);
     this.state = s;
-    if (offline > 1) {
-      this.advance(offline, false);
+    // 시계가 거꾸로 가서 음수가 된 성장값 복구
+    for (const p of s.plots) if (p.crop && !(p.progress >= 0)) p.progress = 0;
+    if (offline > 0) this.advance(offline, false);
+    if (offline > 60) {
       this.addLog(`🌙 오프라인 ${fmtDuration(offline)} 동안 작물이 자랐어요`);
     }
     s.lastTick = Date.now();
@@ -96,6 +112,10 @@ export class Game {
 
   get boosted() {
     return Date.now() - this.state.lastActivity < BOOST_WINDOW_MS;
+  }
+
+  get rainWater() {
+    return RAIN_WATER_PER_S * (1 + 0.2 * this.state.upgrades.reservoir);
   }
 
   get growthSpeed() {
@@ -124,9 +144,15 @@ export class Game {
   // ---- 시간 진행 ----
   tick() {
     const now = Date.now();
-    const dt = (now - this.state.lastTick) / 1000;
+    // 시스템 시계가 뒤로 돌아가면 dt 가 음수 → 작물이 거꾸로 자라지 않게 0 으로
+    const dt = Math.min(OFFLINE_CAP_S, Math.max(0, (now - this.state.lastTick) / 1000));
     this.state.lastTick = now;
     this.advance(dt, true);
+    if (isRaining(now)) {
+      const w = dt * this.rainWater;
+      this.state.res.water += w;
+      this.state.lifetime.water += w;
+    }
   }
 
   advance(dt, live) {
@@ -239,6 +265,8 @@ export class Game {
       nextLevel: LEVELS[this.level] ?? null,
       boosted: this.boosted,
       speed: this.growthSpeed,
+      weather: isRaining() ? 'rain' : 'clear',
+      rainWater: this.rainWater,
       plots: s.plots,
       upgrades: UPGRADES.map((u) => ({
         id: u.id, name: u.name, emoji: u.emoji, desc: u.desc, max: u.max,

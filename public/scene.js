@@ -735,6 +735,11 @@ export class Scene {
     if (Math.random() < dt * 5 * fire) this.particles.push({ k: 'flame', x: fx0 + (Math.random() - 0.5) * 6, y: fy0 - 8, life: 0.6 + Math.random() * 0.4, max: 1 });
     // 연기: 맑은 날엔 옅게, 비 오는 날(불 꺼짐)엔 진한 회색 연기가 자욱하게
     if (Math.random() < dt * (0.8 + rain * 5)) this.particles.push({ k: 'smoke', x: fx0 + (Math.random() - 0.5) * 4, y: fy0 - 14 + fire * 0, life: 2.4 + rain, max: 2.4 + rain, wet: rain > 0.5 });
+    // 비로 모이는 물: 연못 위에 10초마다 +💧 표시
+    if (s?.weather === 'rain' && this.t - (this.lastRainFloat ?? 0) > 10) {
+      this.lastRainFloat = this.t;
+      this.float(`+💧${(s.rainWater * 10).toFixed(1)}`, iso.x(POND.i, POND.j), iso.y(POND.i, POND.j) - 14, '#bfe6ff');
+    }
     // 빗줄기
     for (let n = Math.floor(rain * dt * 220 + Math.random()); n > 0; n--) {
       const gx = Math.random() * (W + 40) - 20, gy = Math.random() * (H + 20);
@@ -853,11 +858,12 @@ export class Scene {
   }
 
   // 일렁이는 카툰 불꽃: 혀 모양 불꽃 3겹(바깥 주황 → 노랑 → 흰 노랑), 높이·휘어짐이 계속 출렁인다
-  // 날씨: 30분 단위로 약 20% 확률로 비 (같은 시간대엔 새로고침해도 같은 날씨). ?weather=rain|clear 로 고정 가능
+  // 날씨: 30분 단위로 약 20% 확률로 비 (서버와 같은 규칙, 비 오는 동안 💧 자동 수집) (같은 시간대엔 새로고침해도 같은 날씨). ?weather=rain|clear 로 고정 가능
   weatherTarget() {
     const q = new URLSearchParams(location.search).get('weather');
     if (q === 'rain') return 1;
     if (q === 'clear') return 0;
+    if (this.state?.weather) return this.state.weather === 'rain' ? 1 : 0; // 서버 기준 (비 → 💧 수집)
     return hash(Math.floor(Date.now() / 1800000), 7, 99) < 0.2 ? 1 : 0;
   }
 
