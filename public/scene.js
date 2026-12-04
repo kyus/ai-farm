@@ -194,6 +194,23 @@ const DECOR_ART = {
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
 };
+// 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 1.5배, 8단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
+export const SIZE_SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
+export const SIZE_DEFAULT = SIZE_SCALES.indexOf(1);
+export const DECOR_SIZES = {};
+for (const id of ['tree-round', 'tree-pine', 'tree-orange', 'tree-yellow']) {
+  const base = TREE_VARIANTS[DECOR_ART[id]];
+  DECOR_SIZES[id] = SIZE_SCALES.map((k, n) => {
+    const name = `${id}@${n}`;
+    TREE_VARIANTS[name] = { ...base, w: Math.round(base.w * k) };
+    return name;
+  });
+}
+const artOf = (d) => {
+  const v = DECOR_SIZES[d.id];
+  if (v) return v[Number.isInteger(d.size) && d.size >= 0 && d.size < v.length ? d.size : SIZE_DEFAULT];
+  return DECOR_ART[d.id];
+};
 // 인벤토리 칸에 쓸 그림: 원본 이미지 + 색조 필터
 export function decorThumb(id) {
   const v = TREE_VARIANTS[DECOR_ART[id]];
@@ -556,7 +573,7 @@ export class Scene {
     const take = (base, v) => { if (base > bestBase) { best = v; bestBase = base; } };
     for (const d of this.state?.decor || []) {
       const cx = iso.x(d.i + 0.5, d.j + 0.5), cy = iso.y(d.i + 0.5, d.j + 0.5);
-      const art = d.id === 'scarecrow' ? 'scarecrow-off' : DECOR_ART[d.id];
+      const art = d.id === 'scarecrow' ? 'scarecrow-off' : artOf(d);
       if ((d.i === i && d.j === j) || this.spriteHit(art, cx, cy, d.flip, x, y)) take(cy, { kind: 'decor', d });
     }
     for (const [name, b] of Object.entries(BLD)) {
@@ -1067,7 +1084,7 @@ export class Scene {
       if (this.edit && this.ghost?.uid === d.uid) return;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
       if (!inView(x, y)) return;
-      const art = d.id === 'scarecrow' ? (blink ? 'scarecrow-on' : 'scarecrow-off') : DECOR_ART[d.id];
+      const art = d.id === 'scarecrow' ? (blink ? 'scarecrow-on' : 'scarecrow-off') : artOf(d);
       draw.push({ base: y, f: () => this.drawSprite(art, x, y, d.flip) });
       if (d.id === 'campfire') {
         fires.push({ x, y });
@@ -1265,7 +1282,7 @@ export class Scene {
       ctx.fill(); ctx.stroke();
       if (pk?.kind === 'building') { const o = BLD[pk.name]; glowSprite(pk.name, iso.x(o.i, o.j), iso.y(o.i, o.j), o.flip); }
       if (pk?.kind === 'decor') {
-        const d = pk.d, art = d.id === 'scarecrow' ? 'scarecrow-off' : DECOR_ART[d.id];
+        const d = pk.d, art = d.id === 'scarecrow' ? 'scarecrow-off' : artOf(d);
         glowSprite(art, iso.x(d.i + 0.5, d.j + 0.5), iso.y(d.i + 0.5, d.j + 0.5), d.flip);
       }
     } else if (g.brush === 'axe') {
@@ -1298,7 +1315,7 @@ export class Scene {
       cell(i, j);
       const ok = this.canPlace(i, j, g.uid || 0);
       paint(ok, 'rgba(40,255,90,.55)', 'rgba(255,40,30,.6)');
-      ghostSprite(DECOR_ART[g.id], iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5), ok, g.flip);
+      ghostSprite(artOf(g), iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5), ok, g.flip);
     }
   }
 

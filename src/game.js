@@ -376,21 +376,24 @@ export class Game {
     return Number.isInteger(uid) ? this.state.decor.find((d) => d.uid === uid) : undefined;
   }
 
-  placeDecor({ id, i, j, flip }) {
+  placeDecor({ id, i, j, flip, size }) {
     const s = this.state;
     if (!own(DECOR_BY_ID, id)) return { ok: false, error: '잘못된 장식' };
     if (!(s.inventory[id] > 0)) return { ok: false, error: '가지고 있지 않아요 — 먼저 구매하세요' };
     if (!this.freeTile(i, j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
     s.inventory[id] -= 1;
-    s.decor.push({ id, i, j, flip: !!flip, uid: s.nextUid++ });
+    const d = { id, i, j, flip: !!flip, uid: s.nextUid++ };
+    if (Number.isInteger(size) && size >= 0 && size < 8) d.size = size; // 나무 크기 8단계 (그림 고르기는 화면 쪽)
+    s.decor.push(d);
     return { ok: true };
   }
 
-  moveDecor({ uid, i, j, flip }) {
+  moveDecor({ uid, i, j, flip, size }) {
     const d = this.decorByUid(uid);
     if (!d) return { ok: false, error: '없는 장식이에요' };
     if (!this.freeTile(i, j, uid)) return { ok: false, error: '여기엔 놓을 수 없어요' };
     Object.assign(d, { i, j, flip: !!flip });
+    if (Number.isInteger(size) && size >= 0 && size < 8) d.size = size;
     return { ok: true };
   }
 

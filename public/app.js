@@ -1,4 +1,4 @@
-import { Scene, decorThumb, BRUSHES } from './scene.js';
+import { Scene, decorThumb, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -170,8 +170,16 @@ function renderShop() {
 // ---------- 꾸미기 ----------
 let editing = false;
 const HINT_PLAY = $('hint').textContent;
-const HINT_EDIT = '장식 고르기 → 초록 칸 클릭 · 놓인 장식·건물·밭 클릭: 옮기기 · R/↔: 좌우 뒤집기 · 붓·🪓: 누른 채 끌기 · Delete: 보관 · Esc/우클릭: 취소';
+const HINT_EDIT = '장식 고르기 → 초록 칸 클릭 · 놓인 장식·건물·밭 클릭: 옮기기 · R/↔: 좌우 뒤집기 · S: 나무 크기 · 붓·🪓: 누른 채 끌기 · Delete: 보관 · Esc/우클릭: 취소';
 // 들고 있는 장식·건물 좌우 뒤집기 (R 키 또는 ↔ 버튼)
+// 들고 있는 나무 크기 바꾸기: S 키·크기 버튼 = 한 단계 크게, Shift+S = 한 단계 작게 (끝에서 반대쪽으로 돌아감)
+function sizeHeld(dir = 1) {
+  const g = scene.ghost, v = g && DECOR_SIZES[g.id];
+  if (!v) return toast('나무를 들고 있을 때 크기를 바꿀 수 있어요');
+  const cur = Number.isInteger(g.size) ? g.size : SIZE_DEFAULT;
+  g.size = (cur + dir + v.length) % v.length;
+  toast(`크기 ×${SIZE_SCALES[g.size]} (${g.size + 1}/${v.length})`);
+}
 function flipHeld() {
   const g = scene.ghost;
   if (!g || g.brush || g.field !== undefined || g.newField) return toast('장식이나 건물을 들고 있을 때 뒤집을 수 있어요');
@@ -261,10 +269,10 @@ async function onDecorTile(t) {
   }
   if (!scene.canPlace(t.i, t.j, g.uid || 0)) return toast('여기엔 놓을 수 없어요');
   if (g.uid) {
-    await act({ type: 'moveDecor', uid: g.uid, i: t.i, j: t.j, flip: g.flip });
+    await act({ type: 'moveDecor', uid: g.uid, i: t.i, j: t.j, flip: g.flip, size: g.size });
     setGhost(null);
   } else {
-    await act({ type: 'placeDecor', id: g.id, i: t.i, j: t.j, flip: g.flip });
+    await act({ type: 'placeDecor', id: g.id, i: t.i, j: t.j, flip: g.flip, size: g.size });
     // 남은 게 있으면 계속 들고 있어서 연달아 놓을 수 있게
     setGhost((state.inventory[g.id] || 0) > 0 ? g : null);
   }
@@ -317,6 +325,7 @@ $('edit-toggle').addEventListener('click', () => setEditing(!editing));
 $('decor-done').addEventListener('click', () => setEditing(false));
 $('decor-store').addEventListener('click', storeHeld);
 $('decor-flip').addEventListener('click', flipHeld);
+$('decor-size').addEventListener('click', () => sizeHeld(1));
 $('decor-slots').addEventListener('click', async (e) => {
   const buy = e.target.closest('[data-buy]');
   if (buy) {
@@ -419,6 +428,7 @@ $('seeds').addEventListener('click', (e) => {
 window.addEventListener('keydown', (e) => {
   if (editing) {
     if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') flipHeld();
+    if (e.key === 's' || e.key === 'S' || e.key === 'ㄴ') sizeHeld(e.shiftKey ? -1 : 1);
     else if (e.key === 'Escape') scene.ghost ? setGhost(null) : setEditing(false);
     else if (e.key === 'Delete' || e.key === 'Backspace') storeHeld();
     return;
