@@ -226,8 +226,10 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onPaint, onPaintEnd, onHover, onCamera, floatLayer }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer }) {
     this.onTileClick = onTileClick;
+    this.onDragPick = onDragPick;
+    this.onDragDrop = onDragDrop;
     this.onPaint = onPaint;
     this.onPaintEnd = onPaintEnd;
     this.onCamera = onCamera;
@@ -263,7 +265,9 @@ export class Scene {
     this.fence = this.buildFence();
     this.clouds = [0, 1, 2, 3, 4, 5].map((n) => ({ x: WORLD.x0 + n * 150, y: WORLD.y0 + 60 + ((n * 170) % 460), r: 50 + (n % 3) * 10, v: 4 + (n % 3) }));
     this.critters = [0, 1, 2, 3].map((n) => ({ i: 6 + n * 4, j: 12 + (n % 2) * 6, ph: n * 2 }));
-    this.farmer = { i: door().i, j: door().j + 0.3, tgt: null, queue: [], dir: 'down', frame: 0, wait: 1.5, inside: false, anim: 0 };
+    // 일꾼들: 일하는 Claude 세션마다 한 명 (key = 세션 id). 세션이 없으면 모두 농가 안에서 쉼
+    this.crew = new Map();
+    this.manualUntil = -1; // 직접 심기·수확할 때 아무도 없으면 잠깐 나오는 농부
 
     // 드래그: 화면 이동 (4px 넘게 움직이면 클릭으로 치지 않음)
     canvas.addEventListener('pointerdown', (e) => {
@@ -277,13 +281,26 @@ export class Scene {
         return;
       }
       this.drag = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y, moved: false };
+      // 꾸미기에서 빈손으로 장식·건물·밭을 누르면: 끌면 그걸 들고 옮김 (빈 땅을 누르면 화면 이동)
+      if (this.edit && !this.ghost) {
+        const t = this.tileAt(e);
+        if (this.pickAt(t.x, t.y, t.i, t.j)) this.drag.pickTile = t;
+      }
     });
     window.addEventListener('pointermove', (e) => {
       if (this.painting) { this.editTile = this.tileAt(e); this.paintAt(e); return; }
       const d = this.drag;
       if (!d) return;
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (d.carry) { this.mouse(e); return; } // 들고 끄는 중: 미리보기만 따라감
       if (!d.moved && Math.hypot(dx, dy) < 4) return;
+      if (!d.moved && d.pickTile) {
+        d.moved = d.carry = true;
+        canvas.setPointerCapture?.(e.pointerId);
+        this.onDragPick?.(d.pickTile);
+        this.mouse(e);
+        return;
+      }
       if (!d.moved) { d.moved = true; canvas.setPointerCapture?.(e.pointerId); }
       const r = canvas.getBoundingClientRect(), per = W / r.width / this.cam.z; // 화면 px → 월드 px
       this.cam.x = d.cx - dx * per;
@@ -291,8 +308,9 @@ export class Scene {
       canvas.style.cursor = 'grabbing';
       this.camChanged();
     });
-    window.addEventListener('pointerup', () => {
+    window.addEventListener('pointerup', (e) => {
       if (this.painting) { this.painting = false; this.onPaintEnd?.(); }
+      if (this.drag?.carry) this.onDragDrop?.(this.tileAt(e));
       if (this.drag?.moved) { this.justDragged = true; setTimeout(() => (this.justDragged = false), 0); canvas.style.cursor = ''; }
       this.drag = null;
     });
@@ -825,7 +843,7 @@ export class Scene {
     return { x: iso.x(i + 0.5, j + 0.5), y: iso.y(i + 0.5, j + 0.5) };
   }
 
-  usage(gain) {
+  usage(gain, session) {
     const drops = Math.min(50, Math.ceil(gain.water * 2));
     for (let n = 0; n < drops; n++) {
       const c = this.plotCenter(Math.floor(Math.random() * FP * FIELDS.length));
@@ -838,16 +856,47 @@ export class Scene {
     }
     const sc = this.state?.decor?.find((d) => d.id === 'scarecrow') || { i: FIELDS[0].i, j: FIELDS[0].j - 1 };
     this.float(`+☀️${gain.sun.toFixed(0)}  +💧${gain.water.toFixed(0)}`, iso.x(sc.i + 0.5, sc.j + 0.5), iso.y(sc.i + 0.5, sc.j + 0.5) - 30, '#fff6b0');
-    if (this.t - this.lastSay > 8 && Math.random() < 0.4) this.say(pick(SAYINGS.usage));
+    // 그 세션의 일꾼이 신나서 한마디
+    const w = session && this.crew.get(session);
+    if (this.t - this.lastSay > 8 && Math.random() < 0.4) this.say(pick(SAYINGS.usage), w);
   }
 
+  // 밭 일: 밖에 있는 일꾼 중 가장 가까운 사람이 감. 아무도 없으면 집에서 한 명 잠깐 나옴
   sendFarmer(n) {
-    if (this.farmer.inside) return;
     const { i, j, f } = plotIJ(n);
     const tgt = j - f.j >= 2 ? { i: i + 0.5, j: f.j + FN + 0.5 } : { i: f.i + FN + 0.5, j: j + 0.5 };
-    this.farmer.queue = [tgt];
-    this.farmer.tgt = null;
-    this.farmer.wait = 0;
+    if (!this.workersOut().length) { this.manualUntil = this.t + 15; this.syncCrew(); }
+    const w = this.workersOut().sort((a, b) => Math.hypot(a.i - tgt.i, a.j - tgt.j) - Math.hypot(b.i - tgt.i, b.j - tgt.j))[0];
+    if (!w) return;
+    if (w.key === 'me') this.manualUntil = this.t + 15;
+    w.queue = [tgt];
+    w.tgt = null;
+    w.wait = 0;
+  }
+  workersOut() {
+    return [...this.crew.values()].filter((w) => !w.goingHome);
+  }
+  // 서버가 알려 준 일하는 세션 수에 맞춰 일꾼을 내보내고 들여보냄
+  syncCrew() {
+    const ws = this.state?.workers || [];
+    const want = new Map(ws.map((w) => [w.id, w.project]));
+    if (!want.size && this.t < this.manualUntil) want.set('me', null);
+    let k = 0;
+    for (const [key, project] of want) {
+      let w = this.crew.get(key);
+      if (!w) {
+        const d = door();
+        w = { key, i: d.i, j: d.j + 0.2, tgt: null, queue: [], dir: 'down', frame: 0, wait: 0.8 + k * 0.6, anim: Math.random(), goingHome: false, bubble: null, tag: null };
+        this.crew.set(key, w);
+      }
+      w.project = project;
+      if (w.goingHome) { w.goingHome = false; w.queue = []; w.tgt = null; w.wait = 0.5; }
+      k++;
+    }
+    for (const w of this.crew.values()) {
+      if (want.has(w.key) || w.goingHome) continue;
+      w.goingHome = true; w.queue = [door()]; w.tgt = null; w.wait = 0;
+    }
   }
 
   harvestFx(n, crop) {
@@ -885,16 +934,19 @@ export class Scene {
     setTimeout(() => el.remove(), 1600);
   }
 
-  say(text) {
-    if (this.farmer.inside) return;
+  // 말풍선: who 를 주면 그 일꾼이, 아니면 밖에 있는 일꾼 중 아무나
+  say(text, who) {
+    const out = this.workersOut();
+    const w = who && !who.goingHome ? who : out[Math.floor(Math.random() * out.length)];
+    if (!w) return;
     this.lastSay = this.t;
-    this.bubble?.remove();
+    w.bubble?.remove();
     const el = document.createElement('div');
     el.className = 'bubble';
     el.textContent = text;
     this.floatLayer.append(el);
-    this.bubble = el;
-    setTimeout(() => { el.remove(); if (this.bubble === el) this.bubble = null; }, 2600);
+    w.bubble = el;
+    setTimeout(() => { el.remove(); if (w.bubble === el) w.bubble = null; }, 2600);
   }
 
   // ---------- 입력 ----------
@@ -931,22 +983,84 @@ export class Scene {
     return { night: 1, dusk: 0 };
   }
 
-  updateFarmer(dt, isNight) {
-    const f = this.farmer;
+  // 움직이는 것(일꾼)의 그리기 순서: 건물 영역의 앞쪽(i 나 j 가 건물 끝보다 큼)에 있으면
+  // 화면 y 가 건물 앞모서리보다 조금 위여도 건물보다 나중에(앞에) 그림. 판매대 앞을 지나가다 가려지던 문제
+  actorBase(i, j, y) {
+    let base = y;
+    for (const b of Object.values(BLD)) {
+      const front = i >= b.i + b.w || j >= b.j + b.d;
+      if (!front) continue;
+      // 화면에서 건물과 겹칠 만큼 가까울 때만 (멀리 있는 건물 때문에 순서가 꼬이지 않게)
+      const bx0 = iso.x(b.i, b.j + b.d), bx1 = iso.x(b.i + b.w, b.j), x = iso.x(i, j);
+      if (x < bx0 - 8 || x > bx1 + 8) continue;
+      base = Math.max(base, iso.y(b.i + b.w, b.j + b.d) - 4 + 0.01);
+    }
+    return base;
+  }
+  // ---------- 길찾기 ----------
+  // 지나갈 수 없는 칸: 밭 안(울타리), 건물 바닥, 연못 물
+  blockedTile(i, j) {
+    if (fieldIndexAt(i, j) >= 0) return true;
+    if (pondDist(i + 0.5, j + 0.5) < 1) return true;
+    return Object.values(BLD).some((b) => i + 1 > b.i + 0.15 && i < b.i + b.w - 0.15 && j + 1 > b.j + 0.15 && j < b.j + b.d - 0.15);
+  }
+  // 칸 중심을 따라 막힌 칸을 돌아가는 길 (BFS, 출발·도착 주변 상자 안에서만). 못 찾으면 null
+  findPath(from, to) {
+    const si = Math.floor(from.i), sj = Math.floor(from.j), gi = Math.floor(to.i), gj = Math.floor(to.j);
+    if (si === gi && sj === gj) return [];
+    const pad = 8, i0 = Math.min(si, gi) - pad, i1 = Math.max(si, gi) + pad, j0 = Math.min(sj, gj) - pad, j1 = Math.max(sj, gj) + pad;
+    const W2 = i1 - i0 + 1, key = (i, j) => (j - j0) * W2 + (i - i0);
+    const prev = new Map([[key(si, sj), -1]]);
+    const q = [[si, sj]];
+    for (let h = 0; h < q.length; h++) {
+      const [i, j] = q[h];
+      if (i === gi && j === gj) break;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const a = i + di, c = j + dj;
+        if (a < i0 || a > i1 || c < j0 || c > j1 || prev.has(key(a, c))) continue;
+        if (!(a === gi && c === gj) && this.blockedTile(a, c)) continue; // 도착 칸은 막혀 있어도 들어감 (문 앞 등)
+        prev.set(key(a, c), key(i, j));
+        q.push([a, c]);
+      }
+    }
+    if (!prev.has(key(gi, gj))) return null;
+    const out = [];
+    for (let k = key(gi, gj); k !== key(si, sj); k = prev.get(k)) out.push({ i: i0 + (k % W2) + 0.5, j: j0 + Math.floor(k / W2) + 0.5 });
+    out.reverse();
+    out.pop(); // 마지막 칸 중심 대신 실제 목표로 바로 감
+    // 같은 줄로 이어지는 중간 점은 빼서 매끄럽게 (꺾이는 곳만 남김)
+    return out.filter((p, n) => {
+      const a = out[n - 1], c = out[n + 1];
+      return !a || !c || !((a.i === p.i && p.i === c.i) || (a.j === p.j && p.j === c.j));
+    });
+  }
+  walkTo(f, dest) {
+    const start = { i: f.i, j: f.j };
+    // 지금 칸 중심으로 먼저 맞춘 뒤 칸 길을 따라감 (울타리 선을 비스듬히 가로지르지 않게)
+    const path = this.findPath(start, dest);
+    if (path === null) { f.tgt = null; f.path = []; f.wait = 1 + Math.random() * 2; return; } // 갈 수 없는 곳: 잠깐 쉬고 다른 데로
+    const c0 = { i: Math.floor(f.i) + 0.5, j: Math.floor(f.j) + 0.5 };
+    const pts = path.length ? [c0, ...path, dest] : [dest];
+    f.tgt = pts.shift();
+    f.path = pts;
+  }
+  updateCrew(dt) {
+    this.syncCrew();
+    for (const f of [...this.crew.values()]) this.updateFarmer(f, dt);
+  }
+  updateFarmer(f, dt) {
     const home = door();
-    if (isNight && !f.inside && !f.goingHome) { f.goingHome = true; f.queue = [home]; f.tgt = null; f.wait = 0; }
-    if (!isNight && f.inside) { f.inside = false; f.goingHome = false; f.i = home.i; f.j = home.j + 0.2; f.dir = 'down'; f.wait = 1.5; }
-    if (f.inside) return;
     if (!f.tgt) {
-      if (f.queue.length) f.tgt = f.queue.shift();
+      if (f.queue.length) this.walkTo(f, f.queue.shift());
       else if (f.wait > 0) { f.wait -= dt; f.frame = 0; return; }
       else if (f.goingHome) {
-        if (Math.hypot(f.i - home.i, f.j - home.j) < 0.1) { f.inside = true; this.bubble?.remove(); return; }
-        f.tgt = home;
+        // 집에 들어가면 사라짐
+        if (Math.hypot(f.i - home.i, f.j - home.j) < 0.1) { f.bubble?.remove(); f.tag?.remove(); this.crew.delete(f.key); return; }
+        this.walkTo(f, home);
       } else {
         f.wait = 2 + Math.random() * 4;
-        f.tgt = this.randomSpot();
-        if (Math.random() < 0.15 && this.t - this.lastSay > 10) this.say(pick(SAYINGS.idle));
+        this.walkTo(f, this.randomSpot());
+        if (Math.random() < 0.15 && this.t - this.lastSay > 10) this.say(pick(SAYINGS.idle), f);
       }
     }
     // 격자를 따라 i 먼저, 그다음 j. 화면 기준: +i 오른쪽 아래, -i 왼쪽 위, +j 왼쪽 아래(정면), -j 오른쪽 위(뒷모습)
@@ -954,7 +1068,7 @@ export class Scene {
     const di = f.tgt.i - f.i, dj = f.tgt.j - f.j;
     if (Math.abs(di) > 0.01) { f.i += Math.sign(di) * Math.min(Math.abs(di), sp); f.dir = di > 0 ? 'right' : 'left'; }
     else if (Math.abs(dj) > 0.01) { f.j += Math.sign(dj) * Math.min(Math.abs(dj), sp); f.dir = dj > 0 ? 'down' : 'up'; }
-    else { f.i = f.tgt.i; f.j = f.tgt.j; f.tgt = null; f.frame = 0; return; }
+    else { f.i = f.tgt.i; f.j = f.tgt.j; f.tgt = f.path?.shift() || null; if (!f.tgt) f.frame = 0; return; }
     f.anim += dt;
     f.frame = Math.floor(f.anim / 0.18) % 2;
   }
@@ -993,7 +1107,7 @@ export class Scene {
     const light = this.daylight();
     const night = light.night > 0.4;
     const S = this.spriteMeta.scale;
-    this.updateFarmer(dt, light.night > 0.75);
+    this.updateCrew(dt);
     // 날씨: 0 맑음 ~ 1 비. 목표값으로 천천히 바뀜
     this.rain = (this.rain ?? this.weatherTarget()) + (this.weatherTarget() - (this.rain ?? 0)) * Math.min(1, dt * 0.4);
     const rain = this.rain, fire = Math.max(0, 1 - rain * 1.6); // 비가 오면 불이 먼저 꺼진다
@@ -1091,14 +1205,25 @@ export class Scene {
         if (fire > 0.03) draw.push({ base: y + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) });
       }
     });
-    const f = this.farmer;
-    if (!f.inside) {
+    // 일꾼마다: 그림 + 말풍선 + 이름표(어느 프로젝트 세션인지)
+    const many = this.crew.size > 1;
+    for (const f of this.crew.values()) {
       const fx = iso.x(f.i, f.j), fy = iso.y(f.i, f.j);
-      put(`farmer-${f.dir}-${f.frame}`, fx, fy);
-      if (this.bubble) {
+      put(`farmer-${f.dir}-${f.frame}`, fx, fy, this.actorBase(f.i, f.j, fy));
+      if (f.bubble) {
         const p = this.screenPct(fx, fy - 20);
-        this.bubble.style.left = `${p.l}%`;
-        this.bubble.style.top = `${p.t}%`;
+        f.bubble.style.left = `${p.l}%`;
+        f.bubble.style.top = `${p.t}%`;
+      }
+      const label = f.project && f.key !== 'me' ? f.project : null;
+      if (label && !f.tag) { f.tag = document.createElement('div'); f.tag.className = 'wtag'; this.floatLayer.append(f.tag); }
+      if (f.tag) {
+        if (!label) { f.tag.remove(); f.tag = null; continue; }
+        if (f.tag.textContent !== label) f.tag.textContent = label;
+        const p = this.screenPct(fx, fy + 3);
+        f.tag.style.left = `${p.l}%`;
+        f.tag.style.top = `${p.t}%`;
+        f.tag.style.opacity = f.bubble ? 0 : many ? 1 : 0.85;
       }
     }
     draw.sort((a, b) => a.base - b.base);

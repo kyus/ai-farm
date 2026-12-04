@@ -209,3 +209,29 @@ kbd {
 .hint { font-size: 13px; }
 .decor-actions .pbtn { white-space: nowrap; min-width: 92px; padding: 5px 8px; font-size: 12px; }
 .decor-actions .pbtn.alt:disabled { opacity: .4; filter: grayscale(.6); }
+
+/* 꾸미기 안내: 화면 위 가운데 고정 */
+.edit-help {
+  position: fixed; left: 50%; top: 92px; transform: translateX(-50%); z-index: 21;
+  max-width: calc(100vw - 360px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 8px 18px; border-radius: 10px; pointer-events: none;
+  background: rgba(58, 36, 16, .92); color: #fff4dc; font-size: 14px; font-weight: 600;
+  border: 3px solid var(--gold); box-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 0 0 rgba(255,214,74,0);
+}
+.edit-help kbd { font-size: 12px; }
+.edit-help.pulse { animation: help-pulse .9s ease-out; }
+@keyframes help-pulse {
+  0% { transform: translateX(-50%) scale(1.08); box-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 0 0 rgba(255,214,74,.9); }
+  60% { transform: translateX(-50%) scale(1); box-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 0 14px rgba(255,214,74,0); }
+  100% { transform: translateX(-50%) scale(1); }
+}
+
+/* 장식 칸은 끌어서 맵에 놓음: 브라우저 기본 이미지 끌기·글자 선택 막기 */
+#decor-slots .slot { touch-action: none; user-select: none; cursor: grab; }
+#decor-slots .slot img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
+/* 일꾼 이름표: 어느 Claude 세션(프로젝트)의 일꾼인지 */
+.wtag {
+  position: absolute; transform: translate(-50%, 0); white-space: nowrap; pointer-events: none;
+  padding: 0 5px; border-radius: 6px; font-size: 10px; font-weight: 700; line-height: 1.5;
+  background: rgba(40, 24, 10, .72); color: #ffe7b8; transition: opacity .2s;
+}

@@ -14,6 +14,9 @@ const game = new Game(path.join(ROOT, 'data', DEMO ? 'save-demo.json' : 'save.js
 const collector = DEMO ? new DemoCollector() : new UsageCollector();
 const clients = new Set();
 
+// 게임 상태 + 지금 일하는 Claude 세션들(일꾼)
+const view = () => ({ ...game.view(), workers: collector.activeSessions() });
+
 function broadcast(event, data) {
   const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const res of clients) res.write(msg);
@@ -31,7 +34,7 @@ collector.on('usage', (u) => {
 // 게임 루프: 1초마다 진행 + 상태 전송, 10초마다 저장
 setInterval(() => {
   game.tick();
-  broadcast('state', game.view());
+  broadcast('state', view());
 }, 1000);
 setInterval(() => game.save(), 10_000);
 
@@ -43,7 +46,7 @@ const server = http.createServer((req, res) => {
 
   if (url.pathname === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-    res.write(`event: state\ndata: ${JSON.stringify(game.view())}\n\n`);
+    res.write(`event: state\ndata: ${JSON.stringify(view())}\n\n`);
     clients.add(res);
     req.on('close', () => clients.delete(res));
     return;
@@ -61,8 +64,8 @@ const server = http.createServer((req, res) => {
         result = { ok: false, error: String(e.message || e) };
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ...result, state: game.view() }));
-      broadcast('state', game.view());
+      res.end(JSON.stringify({ ...result, state: view() }));
+      broadcast('state', view());
     });
     return;
   }

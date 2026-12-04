@@ -37,6 +37,7 @@ async function act(action) {
   const r = await fetch('/api/action', { method: 'POST', body: JSON.stringify(action) }).then((r) => r.json());
   if (!r.ok) toast(r.error);
   update(r.state);
+  return r.ok;
 }
 
 // ---------- 씬 ----------
@@ -52,6 +53,14 @@ const scene = new Scene($('farm'), {
   },
   onTileClick(t) {
     onDecorTile(t);
+  },
+  // 맵에서 장식·건물·밭을 누른 채 끌기: 집고 → 놓은 곳에 내려놓음. 못 놓으면 원래 자리로
+  onDragPick(t) {
+    onDecorTile(t);
+  },
+  async onDragDrop(t) {
+    if (!scene.ghost) return;
+    if (!(await onDecorTile(t))) setGhost(null);
   },
   onPaint: (t) => onPaint(t),
   onPaintEnd: () => flushPaint(),
@@ -169,7 +178,6 @@ function renderShop() {
 
 // ---------- 꾸미기 ----------
 let editing = false;
-const HINT_PLAY = $('hint').textContent;
 // 꾸미기 도움말: 지금 들고 있는 것에 따라 쓸 수 있는 키만 보여 줌
 const K = (k) => `<kbd>${k}</kbd>`;
 function editHelp() {
@@ -181,24 +189,28 @@ function editHelp() {
   $('decor-flip').disabled = !canFlip;
   $('decor-size').disabled = !tree;
   $('decor-store').disabled = !(decor && g.uid);
-  if (!g) return `아래에서 장식을 고르거나, 맵의 장식·건물·밭을 클릭해서 집기 · 드래그: 화면 이동 · ${K('Esc')} 꾸미기 끝내기`;
+  if (!g) return `아래 장식을 맵으로 끌어다 놓기 · 맵의 장식·건물·밭을 끌어서 옮기기 · 빈 땅 끌기: 화면 이동 · ${K('Esc')} 꾸미기 끝내기`;
   if (g.brush === 'axe') return `🪓 누른 채 끌면 주황색 칸의 나무를 벱니다 · ${K('Esc')} 내려놓기`;
   if (g.brush) return `누른 채 끌어서 칠하기 · ${K('Esc')} 붓 내려놓기`;
-  const parts = ['초록 칸 클릭: 놓기'];
+  const parts = ['초록 칸에 놓기'];
   if (canFlip) parts.push(`${K('R')} 좌우 뒤집기`);
   if (tree) parts.push(`${K('S')} 크게 · ${K('Shift')}+${K('S')} 작게`);
   if (decor && g.uid) parts.push(`${K('Del')} 보관`);
   parts.push(`${K('Esc')}·우클릭 취소`);
   return parts.join(' · ');
 }
+// 꾸미는 동안 화면 위 가운데에 계속 떠 있는 안내. 내용이 바뀌면 잠깐 반짝여 눈에 띄게
 function renderEditHelp() {
-  if (editing) $('hint').innerHTML = editHelp();
-}
-// 처음 한 번만: 이런 키가 있다고 알려 줌
-function tipOnce(key, msg) {
-  if (localStorage.getItem(`tip:${key}`)) return;
-  localStorage.setItem(`tip:${key}`, '1');
-  toast(msg);
+  const el = $('edit-help');
+  el.hidden = !editing;
+  $('hint').hidden = editing;
+  if (!editing) return;
+  const html = editHelp();
+  if (el.innerHTML === html) return;
+  el.innerHTML = html;
+  el.classList.remove('pulse');
+  void el.offsetWidth; // 애니메이션 다시 시작
+  el.classList.add('pulse');
 }
 // 들고 있는 장식·건물 좌우 뒤집기 (R 키 또는 ↔ 버튼)
 // 들고 있는 나무 크기 바꾸기: S 키·크기 버튼 = 한 단계 크게, Shift+S = 한 단계 작게 (끝에서 반대쪽으로 돌아감)
@@ -208,13 +220,11 @@ function sizeHeld(dir = 1) {
   const cur = Number.isInteger(g.size) ? g.size : SIZE_DEFAULT;
   g.size = (cur + dir + v.length) % v.length;
   toast(`크기 ×${SIZE_SCALES[g.size]} (${g.size + 1}/${v.length})`);
-  localStorage.setItem('tip:size', '1');
 }
 function flipHeld() {
   const g = scene.ghost;
   if (!g || g.brush || g.field !== undefined || g.newField) return toast('장식이나 건물을 들고 있을 때 뒤집을 수 있어요');
   g.flip = !g.flip;
-  localStorage.setItem('tip:flip', '1'); // 이미 쓸 줄 앎
 }
 function setEditing(on) {
   editing = on;
@@ -223,7 +233,6 @@ function setEditing(on) {
   $('edit-toggle').textContent = on ? '🔨 꾸미는 중' : '🔨 꾸미기';
   $('decorbar').hidden = !on;
   $('seedbar').hidden = on;
-  if (!on) $('hint').textContent = HINT_PLAY;
   renderEditHelp();
   hoverPlot = null;
   renderTooltip();
@@ -265,8 +274,6 @@ function setGhost(g) {
   scene.cv.style.cursor = '';
   renderDecor(true);
   renderEditHelp();
-  if (g && DECOR_SIZES[g.id]) tipOnce('size', '🌳 나무는 S 키로 크게, Shift+S 로 작게 할 수 있어요');
-  else if (g && !g.brush && g.field === undefined && !g.newField) tipOnce('flip', '↔ R 키로 좌우를 뒤집을 수 있어요');
 }
 async function onDecorTile(t) {
   const g = scene.ghost;
@@ -291,27 +298,67 @@ async function onDecorTile(t) {
   if (g.field !== undefined || g.newField) {
     const i = g.newField ? t.i - 1 : t.i + g.di, j = g.newField ? t.j - 1 : t.j + g.dj;
     if (!scene.canPlaceField(i, j, g.newField ? -1 : g.field)) return toast('여기엔 놓을 수 없어요 — 울타리까지 들어갈 빈 땅이 필요해요');
-    await act(g.newField ? { type: 'placeField', i, j } : { type: 'moveField', index: g.field, i, j });
-    if (g.newField) toast('새 밭 구획! 상점의 밭 확장으로 칸을 넓혀요 — 문 앞까지 길도 칠해 주세요');
-    return setGhost(null);
+    const ok = await act(g.newField ? { type: 'placeField', i, j } : { type: 'moveField', index: g.field, i, j });
+    if (ok && g.newField) toast('새 밭 구획! 상점의 밭 확장으로 칸을 넓혀요 — 문 앞까지 길도 칠해 주세요');
+    setGhost(null);
+    return ok;
   }
   if (g.building) {
     const i = t.i + g.di, j = t.j + g.dj;
     if (!scene.canPlaceBuilding(g.building, i, j, g.flip)) return toast('여기엔 놓을 수 없어요 — 밭·연못·다른 건물·장식과 겹쳐요');
-    await act({ type: 'moveBuilding', id: g.building, i, j, flip: g.flip });
-    toast(`${BUILDING_OBJ[g.building]} 옮겼어요 — 문 앞까지 길을 칠해 주세요`);
-    return setGhost(null);
+    const ok = await act({ type: 'moveBuilding', id: g.building, i, j, flip: g.flip });
+    if (ok) toast(`${BUILDING_OBJ[g.building]} 옮겼어요 — 문 앞까지 길을 칠해 주세요`);
+    setGhost(null);
+    return ok;
   }
   if (!scene.canPlace(t.i, t.j, g.uid || 0)) return toast('여기엔 놓을 수 없어요');
   if (g.uid) {
-    await act({ type: 'moveDecor', uid: g.uid, i: t.i, j: t.j, flip: g.flip, size: g.size });
+    const ok = await act({ type: 'moveDecor', uid: g.uid, i: t.i, j: t.j, flip: g.flip, size: g.size });
     setGhost(null);
-  } else {
-    await act({ type: 'placeDecor', id: g.id, i: t.i, j: t.j, flip: g.flip, size: g.size });
-    // 남은 게 있으면 계속 들고 있어서 연달아 놓을 수 있게
-    setGhost((state.inventory[g.id] || 0) > 0 ? g : null);
+    return ok;
   }
+  const ok = await act({ type: 'placeDecor', id: g.id, i: t.i, j: t.j, flip: g.flip, size: g.size });
+  // 남은 게 있으면 계속 들고 있어서 연달아 놓을 수 있게 (끌어다 놓기로 놓았으면 내려놓음)
+  setGhost(!slotDrag?.carry && (state.inventory[g.id] || 0) > 0 ? g : null);
+  return ok;
 }
+// 장식 줄의 칸을 눌러 맵으로 끌어다 놓기 (그냥 클릭하면 예전처럼 들기)
+let slotDrag = null;
+$('decor-slots').addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || e.target.closest('[data-buy]')) return;
+  const slot = e.target.closest('[data-decor], [data-field]');
+  if (!slot) return;
+  const ghost = slot.dataset.field !== undefined
+    ? state.inventory.field > 0 && { newField: true }
+    : state.inventory[slot.dataset.decor] > 0 && { id: slot.dataset.decor, flip: false };
+  if (!ghost) return;
+  e.preventDefault(); // 그림이 브라우저 기본 드래그로 끌려가지 않게
+  slotDrag = { x: e.clientX, y: e.clientY, ghost, carry: false };
+});
+window.addEventListener('pointermove', (e) => {
+  if (!slotDrag) return;
+  if (!slotDrag.carry) {
+    if (Math.hypot(e.clientX - slotDrag.x, e.clientY - slotDrag.y) < 6) return;
+    slotDrag.carry = true;
+    // 이미 크기·방향을 고른 같은 장식을 들고 있었으면 그대로 이어 씀
+    const g = scene.ghost;
+    setGhost(g && g.id === slotDrag.ghost.id && !g.uid ? g : slotDrag.ghost);
+  }
+  if (document.elementFromPoint(e.clientX, e.clientY) === scene.cv) scene.mouse(e);
+  else scene.editTile = null; // 맵 밖(장식 줄 위)에선 미리보기 숨김
+});
+window.addEventListener('pointerup', async (e) => {
+  const d = slotDrag;
+  if (!d) return;
+  if (!d.carry) { slotDrag = null; return; } // 그냥 클릭 → click 처리기가 들기
+  d.dropped = true;
+  const onMap = document.elementFromPoint(e.clientX, e.clientY) === scene.cv;
+  if (!onMap || !(await onDecorTile(scene.tileAt(e)))) setGhost(null);
+  slotDrag = null;
+  suppressSlotClick = true;
+  setTimeout(() => (suppressSlotClick = false), 0);
+});
+let suppressSlotClick = false;
 async function storeHeld() {
   const g = scene.ghost;
   if (g?.building || g?.field !== undefined) return toast('건물·밭은 보관할 수 없어요');
@@ -362,6 +409,7 @@ $('decor-store').addEventListener('click', storeHeld);
 $('decor-flip').addEventListener('click', flipHeld);
 $('decor-size').addEventListener('click', () => sizeHeld(1));
 $('decor-slots').addEventListener('click', async (e) => {
+  if (suppressSlotClick) return;
   const buy = e.target.closest('[data-buy]');
   if (buy) {
     await act({ type: 'buyDecor', id: buy.dataset.buy });
@@ -438,7 +486,7 @@ function onUsage(u) {
     void pill.offsetWidth;
     pill.classList.add('bump');
   }
-  scene.usage(g);
+  scene.usage(g, u.session);
 }
 
 function connect() {
