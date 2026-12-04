@@ -21,9 +21,13 @@ const fmtTime = (s) => {
 const clock = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour12: false });
 const cropOf = (id) => state.crops.find((c) => c.id === id);
 
+// 이모지 대신 상단 바와 같은 아이콘 이미지로 (코인·햇빛·물·비료)
+const ICON_OF = { '🪙': 'coin', '☀': 'sun', '💧': 'water', '🧪': 'fert' };
+const iconize = (html) => html.replace(/🪙|☀\uFE0F?|💧|🧪/gu, (m) => `<img class="ic" src="/assets/sprites/icon-${ICON_OF[m[0] === '☀' ? '☀' : m]}.svg" alt="">`);
+
 function toast(text) {
   const el = $('toast');
-  el.textContent = text;
+  el.innerHTML = iconize(text);
   el.classList.add('show');
   clearTimeout(toast.t);
   toast.t = setTimeout(() => el.classList.remove('show'), 2200);
@@ -115,19 +119,19 @@ function renderSeeds() {
   const key = JSON.stringify([selectedCrop, s.level, s.crops.map((c) => s.res.water >= c.cost.water && s.res.sun >= c.cost.sun)]);
   if (key === seedsKey) return; // 매초 다시 그리지 않도록
   seedsKey = key;
-  $('seeds').innerHTML = s.crops
+  $('seeds').innerHTML = iconize(s.crops
     .map((c, i) => {
       const locked = c.level > s.level;
       const poor = s.res.water < c.cost.water || s.res.sun < c.cost.sun;
       return `<button class="slot ${c.id === selectedCrop ? 'selected' : ''} ${locked ? 'locked' : ''} ${poor ? 'poor' : ''}"
-        data-crop="${c.id}" data-lock="Lv.${c.level}" title="${c.name} · ${fmtTime(c.grow)} · 판매 ${c.sell}🪙">
+        data-crop="${c.id}" data-lock="Lv.${c.level}" title="${c.name} · ${fmtTime(c.grow)} · 판매 ${c.sell}코인">
         <span class="key">${i + 1}</span>
         <img src="/assets/sprites/crop-${c.id}-4.svg" alt="${c.name}" />
         <span>${locked ? '???' : c.name}</span>
         <span class="cost">${locked ? '&nbsp;' : `💧${c.cost.water} ☀️${c.cost.sun}`}</span>
       </button>`;
     })
-    .join('');
+    .join(''));
 }
 
 let shopKey = '';
@@ -136,17 +140,17 @@ function renderShop() {
   const key = JSON.stringify([s.upgrades, Math.floor(s.coins)]);
   if (key === shopKey) return;
   shopKey = key;
-  $('shop').innerHTML = s.upgrades
+  $('shop').innerHTML = iconize(s.upgrades
     .map(
       (u) => `<div class="shop-item">
         <span class="e">${u.emoji}</span>
         <div class="info">${u.name} ${u.max > 1 ? `<span class="muted">Lv.${u.level}/${u.max}</span>` : ''}<small>${u.desc}</small></div>
         ${u.cost === null
           ? '<button class="pbtn" disabled>완료</button>'
-          : `<button class="pbtn" data-upgrade="${u.id}" ${s.coins < u.cost ? 'disabled' : ''}>${fmt(u.cost)}🪙</button>`}
+          : `<button class="pbtn" data-upgrade="${u.id}" ${s.coins < u.cost ? `disabled title="코인 ${fmt(u.cost - Math.floor(s.coins))} 부족"` : ''}>${fmt(u.cost)}🪙${s.coins < u.cost ? `<small>${fmt(u.cost - Math.floor(s.coins))} 부족</small>` : ''}</button>`}
       </div>`
     )
-    .join('');
+    .join(''));
 }
 
 let logKey = '';
@@ -154,7 +158,7 @@ function renderLog() {
   const key = state.log[0]?.at + ':' + state.log.length;
   if (key === logKey) return;
   logKey = key;
-  $('log').innerHTML = state.log.map((l) => `<li><span class="t">${clock(l.at)}</span>${l.text}</li>`).join('');
+  $('log').innerHTML = iconize(state.log.map((l) => `<li><span class="t">${clock(l.at)}</span>${l.text}</li>`).join(''));
 }
 
 function renderTooltip() {
@@ -174,7 +178,7 @@ function renderTooltip() {
       html = `${c.name} ${pct}%<br>남은 시간 ${fmtTime((c.grow - p.progress) / state.speed)}<br><span class="muted">클릭: 비료 🧪${c.fert} (+50%)</span>`;
     }
   }
-  tip.innerHTML = html;
+  tip.innerHTML = iconize(html);
   tip.style.display = 'block';
   tip.style.left = `${hoverPos[0] + 16}px`;
   tip.style.top = `${hoverPos[1] + 16}px`;
@@ -187,7 +191,7 @@ function onUsage(u) {
   const g = u.gain;
   const li = document.createElement('li');
   li.className = 'new';
-  li.innerHTML = `<span class="t">${clock(u.at)}</span>+☀️${g.sun.toFixed(1)} +💧${g.water.toFixed(1)}${g.fert >= 0.05 ? ` +🧪${g.fert.toFixed(1)}` : ''} <span class="muted">· ${u.project}</span>`;
+  li.innerHTML = iconize(`<span class="t">${clock(u.at)}</span>+☀️${g.sun.toFixed(1)} +💧${g.water.toFixed(1)}${g.fert >= 0.05 ? ` +🧪${g.fert.toFixed(1)}` : ''} <span class="muted">· ${u.project}</span>`);
   feed.prepend(li);
   while (feed.children.length > 50) feed.lastChild.remove();
   for (const [id, v] of [['sun', g.sun], ['water', g.water], ['fert', g.fert]]) {

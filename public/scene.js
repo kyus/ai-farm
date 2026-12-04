@@ -39,17 +39,17 @@ function rng(seed) {
 const FIELD = { i: 16, j: 12, n: 4 };
 const HOUSE = { i: 8, j: 13, w: 3.5, d: 3.5 };
 const HALL = { i: 24.5, j: 14, w: 3, d: 3.9 }; // 시계탑 마을회관
-const BARN = { i: 11, j: 5, w: 4, d: 3 };
+const BARN = { i: 13.6, j: 5.2, w: 3.1, d: 2.8 };
 const PLAZA = { i0: 7, i1: 14, j0: 17, j1: 20 };
 const POND = { i: 22.2, j: 20.5, ri: 2.6, rj: 2.1 };
 const WELL = { i: 9.6, j: 18.4 };
 const FIRE = { i: 12.4, j: 19.6 };
-const STALL = { i: 14.2, j: 17.3 };
+const STALL = { i: 13.6, j: 16.6, w: 2.6, d: 1.6 };
 const SCARE = { i: 16.6, j: 11.1 };
 const DOOR = { i: HOUSE.i + 1.4, j: HOUSE.j + HOUSE.d + 0.45 };
 
 // 스프라이트 그리기 배율 (월드 크기에 맞춰 만든 건물·판매대·상자는 1)
-const DRAW_SCALE = { farmer: 0.72, crop: 0.72, scarecrow: 0.55, well: 0.62, campfire: 0.55, barrel: 0.6, tree: 0.85, bush: 0.75 };
+const DRAW_SCALE = { farmer: 1.05, crop: 0.72, scarecrow: 0.55, well: 0.62, campfire: 0.55, barrel: 0.6, tree: 0.85, bush: 0.75 };
 const scaleOf = (name) => DRAW_SCALE[name.split('-')[0]] ?? 1;
 
 const inRect = (i, j, i0, j0, i1, j1) => i >= i0 && i < i1 && j >= j0 && j < j1;
@@ -91,10 +91,46 @@ const IMG_BUILDINGS = {
     src: '/assets/buildings/house-farm.webp', def: HOUSE, front: [392, 761], left: [70, 600],
     glows: [[125, 430], [235, 470], [118, 592], [345, 300], [440, 485], [570, 495], [660, 462], [268, 642]], smoke: [535, 70],
   },
+  barn: {
+    src: '/assets/buildings/barn.webp', def: BARN, front: [348, 640], left: [76, 504], glows: [[190, 300]],
+  },
+  stall: {
+    src: '/assets/buildings/stall.webp', def: STALL, front: [295, 440], left: [47, 345],
+    glows: [[272, 292]],
+  },
   hall: {
     src: '/assets/buildings/house-clock.webp', def: HALL, front: [350, 840], left: [65, 697],
     glows: [[118, 462], [232, 512], [425, 722], [560, 718], [640, 690], [255, 272], [350, 268], [268, 665]], smoke: [580, 258],
   },
+};
+
+// 일러스트 나무: 이미지 + 밑동 앵커(px). 변형마다 폭(논리 px)·좌우반전·색조를 달리해 한 장으로 여러 그루를 만든다
+const IMG_TREES = {
+  round: { src: '/assets/nature/tree-round.webp', ax: 180, ay: 372, crown: 0.36 },
+  pine: { src: '/assets/nature/tree-pine.webp', ax: 152, ay: 410, crown: 0.3 },
+  bush: { src: '/assets/nature/bush.webp', ax: 100, ay: 188, crown: 0.45 },
+  well: { src: '/assets/buildings/well.webp', ax: 150, ay: 341, crown: 0 },
+  scarecrow: { src: '/assets/props/scarecrow.webp', ax: 127, ay: 300, crown: 0 },
+  barrel: { src: '/assets/props/barrel.webp', ax: 60, ay: 145, crown: 0 },
+  crate: { src: '/assets/props/crate.webp', ax: 80, ay: 129, crown: 0 },
+  fence: { src: '/assets/props/fence.webp', ax: 0, ay: 0, crown: 0, raw: true },
+};
+const TREE_VARIANTS = {
+  'tree-round-0': { img: 'round', w: 34 },
+  'tree-round-1': { img: 'round', w: 40, flip: true },
+  'tree-round-2': { img: 'round', w: 37, flip: true },
+  'tree-round-3': { img: 'round', w: 43 },
+  'tree-pine-0': { img: 'pine', w: 24 },
+  'tree-pine-1': { img: 'pine', w: 27, flip: true },
+  'tree-pine-2': { img: 'pine', w: 30 },
+  bush: { img: 'bush', w: 20 },
+  well: { img: 'well', w: 42 },
+  'scarecrow-off': { img: 'scarecrow', w: 30 },
+  'scarecrow-on': { img: 'scarecrow', w: 30, filter: 'drop-shadow(0 0 14px #ffd84a) brightness(1.12)' },
+  barrel: { img: 'barrel', w: 10 },
+  crate: { img: 'crate', w: 14 },
+  'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
+  'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
 };
 
 async function loadImage(src) {
@@ -149,6 +185,7 @@ export class Scene {
       ...tm.tiles.map(async (n) => (this.tileImgs[n] = await loadImage(`${TILE_DIR}/${n}.svg`))),
       ...Object.keys(sm.sprites).map(async (n) => (this.spriteImgs[n] = await loadImage(`${SPRITE_DIR}/${n}.svg`))),
       ...Object.entries(IMG_BUILDINGS).map(async ([n, b]) => (this.spriteImgs[`img-${n}`] = await loadImage(b.src))),
+      ...Object.entries(IMG_TREES).map(async ([n, t]) => (this.spriteImgs[`img-tree-${n}`] = await loadImage(t.src))),
     ]);
     this.rasterize();
     this.ready = true;
@@ -177,6 +214,38 @@ export class Scene {
       cx.drawImage(this.spriteImgs[name], 0, 0, c.width, c.height);
       this.sp[name] = { c, w: lw, h: lh, ax: (m.ax / S) * ds, ay: (m.ay / S) * ds, ds, m };
     }
+    // 일러스트 나무
+    for (const [name, v] of Object.entries(TREE_VARIANTS)) {
+      if (IMG_TREES[v.img].raw) continue;
+      const t = IMG_TREES[v.img], img = this.spriteImgs[`img-tree-${v.img}`];
+      const s = img.width / v.w;
+      const lw = v.w, lh = img.height / s;
+      const c = document.createElement('canvas');
+      c.width = Math.ceil(lw * k); c.height = Math.ceil(lh * k);
+      const cx = c.getContext('2d');
+      cx.imageSmoothingQuality = 'high';
+      if (v.filter) cx.filter = v.filter;
+      if (v.flip) { cx.translate(c.width, 0); cx.scale(-1, 1); }
+      cx.drawImage(img, 0, 0, c.width, c.height);
+      const ax = (v.flip ? img.width - t.ax : t.ax) / s;
+      this.sp[name] = { c, w: lw, h: lh, ax, ay: t.ay / s, ds: 1, m: { r: lw * t.crown * S } };
+    }
+    // 울타리 한 칸: 이미지 속 가운데 기둥(A) → 오른쪽 기둥(B) 구간을 잘라 쓴다
+    {
+      const img = this.spriteImgs['img-tree-fence'];
+      const F = { x0: 262, y0: 100, x1: 488, y1: 382, ax: 303, ay: 333, bx: 525, by: 400, postH: 223, postX1: 342 };
+      const sx = 16 / (F.bx - F.ax), sy = 15 / F.postH;
+      const shear = (8 - (F.by - F.ay) * sy) / (F.bx - F.ax) / sx; // 이미지 기울기 → 아이소 2:1
+      const cut = (x1) => {
+        const c = document.createElement('canvas');
+        c.width = Math.ceil((x1 - F.x0) * sx * k); c.height = Math.ceil((F.y1 - F.y0) * sy * k);
+        const cx = c.getContext('2d');
+        cx.imageSmoothingQuality = 'high';
+        cx.drawImage(img, F.x0, F.y0, x1 - F.x0, F.y1 - F.y0, 0, 0, c.width, c.height);
+        return { c, x: (F.x0 - F.ax) * sx, y: (F.y0 - F.ay) * sy, w: (x1 - F.x0) * sx, h: (F.y1 - F.y0) * sy };
+      };
+      this.fenceArt = { span: cut(F.x1), post: cut(F.postX1), shear };
+    }
     // 일러스트 건물: 왼쪽 벽 밑변 길이 = 발자국 w 타일이 되도록 축소하고, 뒤쪽 모서리(i,j)를 앵커로
     for (const [name, b] of Object.entries(IMG_BUILDINGS)) {
       const img = this.spriteImgs[`img-${name}`];
@@ -190,7 +259,7 @@ export class Scene {
       cx.imageSmoothingQuality = 'high';
       cx.drawImage(img, 0, 0, c.width, c.height);
       const rel = ([x, y]) => [((x - axp) / s) * S, ((y - ayp) / s) * S];
-      const sp = { c, w: lw, h: lh, ax: axp / s, ay: ayp / s, ds: 1, m: { glows: b.glows.map(rel), smoke: rel(b.smoke) } };
+      const sp = { c, w: lw, h: lh, ax: axp / s, ay: ayp / s, ds: 1, m: { glows: b.glows.map(rel), smoke: b.smoke && rel(b.smoke) } };
       this.sp[name] = sp;
       this.sp[`${name}-night`] = sp;
     }
@@ -325,6 +394,8 @@ export class Scene {
       if (x < -40 || x > W + 40 || y < -10 || y > H + 70) continue;
       if (reserved(i, j)) continue;
       const forest = forestArea(i + 0.5, j + 0.5);
+      // 건물 바로 앞(아래쪽)엔 키 큰 나무를 두지 않아 건물을 가리지 않게
+      if (!forest && [HOUSE, BARN, HALL, STALL].some((b) => inRect(i, j, b.i - 1, b.j - 1, b.i + b.w + 2.5, b.j + b.d + 2.5))) continue;
       if (R() > (forest ? 0.5 : 0.035)) continue;
       const r = R();
       let name;
@@ -352,28 +423,26 @@ export class Scene {
       add({ i: fi + k, j: fj + n }, { i: fi + k + 1, j: fj + n }, k === 1);
       add({ i: fi + n, j: fj + k }, { i: fi + n, j: fj + k + 1 });
     }
+    // 어느 구간의 시작점도 아닌 끝점(모서리·문 옆)엔 기둥만
+    const key = (p) => `${p.i},${p.j}`;
+    const starts = new Set(segs.map((g) => key(g.a)));
+    const ends = new Map(segs.map((g) => [key(g.b), g.b]));
+    for (const [k2, p] of ends) if (!starts.has(k2)) segs.push({ a: p, post: true, base: iso.y(p.i, p.j) - 3 });
     return segs;
   }
 
   drawFenceSeg(s) {
-    const ctx = this.ctx;
-    const ax = iso.x(s.a.i, s.a.j), ay = iso.y(s.a.i, s.a.j);
-    const bx = iso.x(s.b.i, s.b.j), by = iso.y(s.b.i, s.b.j);
-    ctx.lineCap = 'round';
-    for (const h of [9, 4.5]) {
-      ctx.strokeStyle = '#1d1a17'; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(ax, ay - h); ctx.lineTo(bx, by - h); ctx.stroke();
-      ctx.strokeStyle = '#b5834c'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(ax, ay - h); ctx.lineTo(bx, by - h); ctx.stroke();
-    }
-    for (const [x, y] of [[ax, ay], [bx, by]]) {
-      ctx.fillStyle = '#1d1a17';
-      ctx.beginPath(); ctx.roundRect(x - 2, y - 13.5, 4, 14, 1); ctx.fill();
-      ctx.fillStyle = '#a8743f';
-      ctx.beginPath(); ctx.roundRect(x - 1.3, y - 12.8, 2.6, 12.6, 0.8); ctx.fill();
-      ctx.fillStyle = '#d0a06a'; ctx.fillRect(x - 1.3, y - 12.8, 1, 12.4);
-    }
+    const ctx = this.ctx, F = this.fenceArt;
+    if (!F) return;
+    const part = s.post ? F.post : F.span;
+    const dir = s.b && s.b.j > s.a.j ? -1 : 1; // j 방향(왼쪽 아래)은 좌우 반전
+    ctx.save();
+    ctx.translate(iso.x(s.a.i, s.a.j), iso.y(s.a.i, s.a.j));
+    ctx.transform(dir, F.shear, 0, 1, 0, 0);
+    ctx.drawImage(part.c, part.x, part.y, part.w, part.h);
+    ctx.restore();
   }
+
 
   // ---------- 상태/이벤트 ----------
   setState(s) {
@@ -423,7 +492,7 @@ export class Scene {
 
   harvestFx(n, crop) {
     const c = this.plotCenter(n);
-    const ex = iso.x(STALL.i + 1, STALL.j + 0.5), ey = iso.y(STALL.i + 1, STALL.j + 0.5) - 14;
+    const ex = iso.x(STALL.i + 1.2, STALL.j + STALL.d), ey = iso.y(STALL.i + 1.2, STALL.j + STALL.d) - 14;
     this.particles.push({ k: 'fly', name: `crop-${crop.id}-4`, sx: c.x, sy: c.y, ex, ey, t: 0, dur: 1.1, life: 1.1 });
     this.float(`+${crop.sell}🪙`, c.x, c.y - 18, '#ffe066');
     this.sendFarmer(n);
@@ -447,7 +516,7 @@ export class Scene {
   float(text, x, y, color) {
     const el = document.createElement('div');
     el.className = 'pfloat';
-    el.textContent = text;
+    el.innerHTML = text.replace(/🪙|☀\uFE0F?|💧/gu, (m) => `<img class="ic" src="/assets/sprites/icon-${m === '🪙' ? 'coin' : m === '💧' ? 'water' : 'sun'}.svg" alt="">`);
     el.style.left = `${(x / W) * 100}%`;
     el.style.top = `${(y / H) * 100}%`;
     el.style.color = color;
@@ -533,7 +602,7 @@ export class Scene {
     }
     const spots = [
       { i: 17.5, j: 16.6 }, { i: 18.5, j: 16.6 }, { i: 20.5, j: 14.5 }, { i: 20.5, j: 13.2 },
-      { i: STALL.i + 0.8, j: STALL.j + 1.4 }, { i: WELL.i + 1.2, j: WELL.j + 0.4 }, { i: FIRE.i - 0.3, j: FIRE.j + 0.9 },
+      { i: STALL.i + 1.3, j: STALL.j + STALL.d + 0.6 }, { i: WELL.i + 1.2, j: WELL.j + 0.4 }, { i: FIRE.i - 0.3, j: FIRE.j + 0.9 },
       { i: POND.i - 3.2, j: POND.j - 0.5 }, { i: 13.5, j: 12.5 }, { i: DOOR.i + 0.6, j: DOOR.j + 0.8 },
     ];
     return spots[Math.floor(Math.random() * spots.length)];
@@ -611,13 +680,11 @@ export class Scene {
     const house = bld(night ? 'house-night' : 'house', HOUSE);
     const barn = bld(night ? 'barn-night' : 'barn', BARN);
     const hall = bld('hall', HALL);
+    const stall = bld('stall', STALL);
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     at('well', WELL.i, WELL.j);
-    at('stall', STALL.i, STALL.j);
     at('campfire', FIRE.i, FIRE.j);
     at('crate', HOUSE.i + HOUSE.w + 1.1, HOUSE.j + 0.6);
-    at('barrel', BARN.i + BARN.w + 0.6, BARN.j + 1.2);
-    at('crate', BARN.i + 1, BARN.j + BARN.d + 0.9);
     at(s?.boosted && Math.floor(this.t * 3) % 2 === 0 ? 'scarecrow-on' : 'scarecrow-off', SCARE.i, SCARE.j);
 
     const f = this.farmer;
@@ -685,7 +752,7 @@ export class Scene {
         g.addColorStop(0, `rgba(255,190,90,${a * light.night})`); g.addColorStop(1, 'rgba(255,190,90,0)');
         ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
       };
-      for (const b of [house, barn, hall]) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + gx / S, b.y + gy / S, 14, 0.35);
+      for (const b of [house, barn, hall, stall]) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + gx / S, b.y + gy / S, 14, 0.35);
       glow(fx0, fy0 - 4, 40 + Math.sin(this.t * 9) * 2, 0.45);
       ctx.globalCompositeOperation = 'source-over';
     }

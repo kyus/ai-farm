@@ -493,6 +493,90 @@ function farmer(dir, frame) {
   return { svg: svgDoc(W, H, s), w: W, h: H, ax: cx, ay: 116 };
 }
 
+
+// ======================= 농부: 밀짚모자 쓴 Claude =======================
+// 주황 네모 몸 + 세로로 긴 두 눈 + 양옆 짧은 팔 + 네 다리. 굵은 갈색 외곽선, 2~3단 셀 명암.
+const CL = { ol: '#2a1a12', body: '#d97757', lite: '#f0a07c', shade: '#b4583c', rim: '#8f4a42', eye: '#1f1310', blush: '#f4a3a0' };
+const STRAW = { base: '#e9c46a', lite: '#f8e0a0', dark: '#c4973f', deep: '#9c7330', band: '#d9473a', bandD: '#a83228' };
+function clawd(dir, frame) {
+  const W = 80, H = 124, cx = 40, ow = 3;
+  const st = `stroke="${CL.ol}" stroke-width="${ow}" stroke-linejoin="round"`;
+  const bob = frame === 1 ? -2 : 0;
+  const side = dir === 'right';
+  const back = dir === 'up';
+  let s = `<ellipse cx="${cx}" cy="116" rx="${side ? 20 : 24}" ry="5.5" fill="rgba(0,0,0,.22)"/>`;
+  const defs = [];
+  // 다리
+  const legs = side
+    ? [[cx - 12, frame ? -3 : 0, frame ? -4 : 0, true], [cx + 8, 0, frame ? 4 : 0, false], [cx - 4, frame ? 0 : -3, 0, true], [cx + 15, frame ? -3 : 0, 0, false]]
+    : [[cx - 18, frame ? -3 : 0, 0], [cx - 6, frame ? 0 : -3, 0], [cx + 6, frame ? -3 : 0, 0], [cx + 18, frame ? 0 : -3, 0]];
+  for (const [x, lift, dx, far] of legs) {
+    const fill = far ? CL.shade : CL.body;
+    s += `<rect x="${x + (dx || 0) - 5}" y="${100 + lift}" width="10" height="${15}" rx="3" fill="${fill}" ${st}/>`;
+    s += `<rect x="${x + (dx || 0) - 2.5}" y="${102 + lift}" width="3" height="9" rx="1.5" fill="${far ? CL.rim : CL.lite}" opacity=".7"/>`;
+  }
+  // 팔(뒤쪽)
+  const armY = 74 + bob, swing = frame ? 3 : -3;
+  const arm = (x, y, w, lite) => `<rect x="${x}" y="${y}" width="${w}" height="13" rx="4" fill="${lite ? CL.body : CL.shade}" ${st}/>` +
+    `<rect x="${x + 2}" y="${y + 2}" width="${w - 5}" height="3" rx="1.5" fill="${lite ? CL.lite : CL.rim}" opacity=".8"/>`;
+  if (side) s += arm(cx - 24, armY + swing, 9, false);
+  // 몸통
+  const bx = side ? cx - 20 : cx - 27, bw = side ? 40 : 54, by = 58 + bob, bh = 46;
+  const clip = id('cb');
+  defs.push(`<clipPath id="${clip}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/></clipPath>`);
+  s += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7" fill="${CL.body}"/>`;
+  s += `<g clip-path="url(#${clip})">`;
+  // 셀 명암: 오른쪽·아래 그늘, 왼쪽 위 하이라이트(빛은 왼쪽 위)
+  s += `<path d="M${bx + bw * 0.72},${by - 2} Q${bx + bw * 0.64},${by + bh * 0.55} ${bx + bw * 0.78},${by + bh + 2} L${bx + bw + 2},${by + bh + 2} L${bx + bw + 2},${by - 2} Z" fill="${CL.shade}"/>`;
+  s += `<path d="M${bx - 2},${by + bh * 0.78} Q${bx + bw * 0.5},${by + bh * 0.9} ${bx + bw + 2},${by + bh * 0.74} L${bx + bw + 2},${by + bh + 2} L${bx - 2},${by + bh + 2} Z" fill="${CL.rim}" opacity=".55"/>`;
+  s += `<path d="M${bx + 5},${by + 6} Q${bx + 6},${by + 3} ${bx + 12},${by + 3} L${bx + bw * 0.45},${by + 3}" stroke="${CL.lite}" stroke-width="4" stroke-linecap="round" fill="none"/>`;
+  s += `<path d="M${bx + 5},${by + 10} L${bx + 5},${by + bh * 0.5}" stroke="${CL.lite}" stroke-width="3" stroke-linecap="round" fill="none" opacity=".8"/>`;
+  s += `</g>`;
+  s += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7" fill="none" ${st}/>`;
+  // 얼굴
+  if (!back) {
+    const ey = by + 20, eyes = side ? [cx - 1, cx + 9] : [cx - 11, cx + 11];
+    for (const ex of eyes) {
+      s += `<rect x="${ex - 3.5}" y="${ey - 7}" width="7" height="14" rx="3.5" fill="${CL.eye}"/>`;
+      s += `<circle cx="${ex - 1}" cy="${ey - 3.5}" r="1.6" fill="#fff"/>`;
+    }
+    const ch = side ? [cx + 13] : [cx - 18, cx + 18];
+    for (const c of ch) s += `<ellipse cx="${c}" cy="${ey + 10}" rx="4.5" ry="2.6" fill="${CL.blush}" opacity=".75"/>`;
+  } else {
+    // 뒤: 모자 끈 매듭
+    s += `<path d="M${cx - 3},${by + 4} q3,6 0,12 M${cx + 3},${by + 4} q-3,6 0,12" stroke="${STRAW.band}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
+  }
+  // 팔(앞쪽)
+  if (side) s += arm(cx + 17, armY + 4 - swing, 9, true);
+  else { s += arm(cx - 34, armY + swing, 9, true); s += arm(cx + 25, armY - swing, 9, false); }
+  // 밀짚모자
+  const hy = by + 1, hx = side ? cx + 3 : cx, rx = side ? 33 : 36;
+  const hc = id('hc');
+  defs.push(`<clipPath id="${hc}"><ellipse cx="${hx}" cy="${hy}" rx="${rx}" ry="9"/></clipPath>`);
+  s += `<ellipse cx="${hx}" cy="${hy}" rx="${rx}" ry="9" fill="${STRAW.base}" ${st}/>`;
+  s += `<g clip-path="url(#${hc})">`;
+  s += `<ellipse cx="${hx}" cy="${hy + 5}" rx="${rx}" ry="7" fill="${STRAW.dark}"/>`;
+  for (let k = -5; k <= 5; k++) s += `<path d="M${hx + k * rx / 5.5},${hy - 9} L${hx + k * rx / 4.2},${hy + 9}" stroke="${STRAW.deep}" stroke-width="1" opacity=".35"/>`;
+  s += `</g>`;
+  // 모자 꼭대기
+  const tw = 19, ty = hy - 25;
+  const crown = `M${hx - tw},${hy - 1} Q${hx - tw - 1},${ty + 4} ${hx - tw + 6},${ty} Q${hx},${ty - 3} ${hx + tw - 6},${ty} Q${hx + tw + 1},${ty + 4} ${hx + tw},${hy - 1} Q${hx},${hy + 3} ${hx - tw},${hy - 1} Z`;
+  const cc = id('cc');
+  defs.push(`<clipPath id="${cc}"><path d="${crown}"/></clipPath>`);
+  s += `<path d="${crown}" fill="${STRAW.base}"/>`;
+  s += `<g clip-path="url(#${cc})">`;
+  s += `<rect x="${hx + tw * 0.35}" y="${ty - 5}" width="${tw}" height="40" fill="${STRAW.dark}"/>`;
+  s += `<path d="M${hx - tw + 5},${ty + 6} Q${hx - tw + 4},${ty + 2} ${hx - 6},${ty + 1}" stroke="${STRAW.lite}" stroke-width="3.5" stroke-linecap="round" fill="none"/>`;
+  for (let k = 0; k < 4; k++) s += `<path d="M${hx - tw},${ty + 5 + k * 5} Q${hx},${ty + 2 + k * 5} ${hx + tw},${ty + 5 + k * 5}" stroke="${STRAW.deep}" stroke-width="1" fill="none" opacity=".35"/>`;
+  s += `<rect x="${hx - tw - 2}" y="${hy - 8}" width="${tw * 2 + 4}" height="6" fill="${back ? STRAW.bandD : STRAW.band}"/>`;
+  s += `<rect x="${hx + tw * 0.35}" y="${hy - 8}" width="${tw}" height="6" fill="${STRAW.bandD}"/>`;
+  s += `</g>`;
+  s += `<path d="${crown}" fill="none" ${st}/>`;
+  // 챙 앞쪽 가장자리 하이라이트
+  s += `<path d="M${hx - rx + 6},${hy + 3} Q${hx},${hy + 11} ${hx + rx - 6},${hy + 3}" stroke="${STRAW.lite}" stroke-width="2" fill="none" opacity=".8"/>`;
+  return { svg: svgDoc(W, H, s, defs.join('')), w: W, h: H, ax: cx, ay: 116 };
+}
+
 // ======================= 작물 =======================
 function leaf(x, y, len, ang, wid, col, dark = shade(col, 0.7)) {
   const rad = (ang * Math.PI) / 180;
@@ -610,7 +694,7 @@ put('barrel', barrel());
 put('scarecrow-on', scarecrow(true));
 put('scarecrow-off', scarecrow(false));
 
-for (const dir of ['down', 'up', 'right']) for (const fr of [0, 1]) put(`farmer-${dir}-${fr}`, farmer(dir, fr));
+for (const dir of ['down', 'up', 'right']) for (const fr of [0, 1]) put(`farmer-${dir}-${fr}`, clawd(dir, fr));
 
 for (const crop of Object.keys(READY)) {
   STAGES.forEach((fn, i) => put(`crop-${crop}-${i}`, fn(HINT[crop])));

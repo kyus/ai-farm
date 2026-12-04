@@ -17,6 +17,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument('src')
 ap.add_argument('name')
 ap.add_argument('--width', type=int, default=768)
+ap.add_argument('--holes', action='store_true', help='외곽과 이어지지 않은 안쪽의 순백 영역(기둥 사이 빈 공간 등)도 배경으로')
+ap.add_argument('--hole-min', type=float, default=0.0004, help='--holes 로 지울 최소 면적(이미지 대비 비율)')
 ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'public', 'assets', 'buildings'))
 a = ap.parse_args()
 
@@ -29,6 +31,14 @@ cand = (mn > 188) & (mx - mn < 28)
 lab, n = ndimage.label(cand)
 border = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
 bg = np.isin(lab, border[border > 0])
+if a.holes:
+    pure = (mn > 232) & (mx - mn < 14)
+    lab_h, nh = ndimage.label(pure)
+    if nh:
+        sz = ndimage.sum(pure, lab_h, range(1, nh + 1))
+        big = np.zeros(nh + 1, bool)
+        big[1:] = sz > pure.size * a.hole_min
+        bg |= big[lab_h]
 # 외곽선에 닿아 있는 회색 잔여 픽셀까지 배경 쪽으로 2px 확장(밝은 것만)
 grow = ndimage.binary_dilation(bg, iterations=2) & (mn > 150) & (mx - mn < 40)
 bg |= grow
