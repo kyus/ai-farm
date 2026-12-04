@@ -148,7 +148,7 @@ function renderSeeds() {
 let shopKey = '';
 function renderShop() {
   const s = state;
-  const key = JSON.stringify([s.upgrades, Math.floor(s.coins)]);
+  const key = JSON.stringify([s.upgrades, Math.floor(s.coins), s.inventory.field]);
   if (key === shopKey) return;
   shopKey = key;
   $('shop').innerHTML = iconize(s.upgrades
@@ -157,7 +157,9 @@ function renderShop() {
         <span class="e">${u.emoji}</span>
         <div class="info">${u.name} ${u.max > 1 ? `<span class="muted">Lv.${u.level}/${u.max}</span>` : ''}<small>${u.desc}</small></div>
         ${u.cost === null
-          ? '<button class="pbtn" disabled>완료</button>'
+          ? `<button class="pbtn" disabled ${u.more ? 'title="상점에서 새 밭 구획을 사서 놓으면 더 넓힐 수 있어요"' : ''}>${u.more ? '새 구획<small>필요</small>' : '완료'}</button>`
+          : u.need
+          ? `<button class="pbtn" disabled title="${u.need}">${fmt(u.cost)}🪙<small>${u.id === 'field' && state.inventory.field > 0 ? '놓기 대기' : '밭 16칸 필요'}</small></button>`
           : `<button class="pbtn" data-upgrade="${u.id}" ${s.coins < u.cost ? `disabled title="코인 ${fmt(u.cost - Math.floor(s.coins))} 부족"` : ''}>${fmt(u.cost)}🪙${s.coins < u.cost ? `<small>${fmt(u.cost - Math.floor(s.coins))} 부족</small>` : ''}</button>`}
       </div>`
     )
@@ -187,7 +189,7 @@ let decorKey = '';
 function renderDecor(force) {
   if (!editing || !state) return;
   const g = scene.ghost;
-  const key = JSON.stringify([state.inventory, Math.floor(state.coins), g?.id, g?.uid, g?.brush, g?.building]);
+  const key = JSON.stringify([state.inventory, Math.floor(state.coins), g?.id, g?.uid, g?.brush, g?.building, g?.field, g?.newField]);
   if (key === decorKey && !force) return;
   decorKey = key;
   const brushes = BRUSHES.map((b) => `<div class="dcell"><div class="slot brush ${g?.brush === b.id ? 'selected' : ''}" data-brush="${b.id}" title="${b.name} 붓 — 누른 채 끌어서 칠하기">
@@ -205,7 +207,10 @@ function renderDecor(force) {
         <img src="${t.src}" style="filter:${t.filter}" alt="${d.name}" />
         <span>${d.name}</span></div>${buy}</div>`;
   }).join('');
-  $('decor-slots').innerHTML = iconize(brushes + '<div class="dsep"></div>' + items);
+  const nf = state.inventory.field || 0;
+  const field = `<div class="dcell"><div class="slot ${g?.newField ? 'selected' : ''} ${nf ? '' : 'none'}" data-field="1" title="밭 구획 · ${nf ? '클릭해서 놓기' : '상점에서 새 밭 구획을 사면 생겨요. 놓인 밭은 맵에서 클릭해서 옮기세요'}">
+      <span class="count">${nf ? `×${nf}` : ''}</span><img src="/assets/tiles/soil.svg" alt="밭" /><span>밭 구획</span></div><span class="buy-none">상점</span></div>`;
+  $('decor-slots').innerHTML = iconize(brushes + '<div class="dsep"></div>' + field + items);
   $('decor-store').disabled = !g?.uid;
 }
 function setGhost(g) {
@@ -220,12 +225,25 @@ async function onDecorTile(t) {
     const d = scene.decorAt(t.i, t.j);
     if (d) return setGhost({ ...d });
     const b = scene.buildingAt(t.x, t.y);
+    const fk = b ? -1 : scene.fieldAt(t.i, t.j);
+    if (fk >= 0) {
+      const f = state.fields[fk];
+      toast('밭 옮기는 중 — 놓을 곳을 클릭 (작물도 같이 옮겨져요, Esc: 취소)');
+      return setGhost({ field: fk, di: f.i - t.i, dj: f.j - t.j });
+    }
     if (b) {
       const o = state.buildings[b];
       toast(`${BUILDING_NAME[b]} 옮기는 중 — 놓을 곳을 클릭 (Esc: 취소)`);
       return setGhost({ building: b, di: o.i - t.i, dj: o.j - t.j });
     }
     return;
+  }
+  if (g.field !== undefined || g.newField) {
+    const i = g.newField ? t.i - 1 : t.i + g.di, j = g.newField ? t.j - 1 : t.j + g.dj;
+    if (!scene.canPlaceField(i, j, g.newField ? -1 : g.field)) return toast('여기엔 놓을 수 없어요 — 울타리까지 들어갈 빈 땅이 필요해요');
+    await act(g.newField ? { type: 'placeField', i, j } : { type: 'moveField', index: g.field, i, j });
+    if (g.newField) toast('새 밭 구획! 상점의 밭 확장으로 칸을 넓혀요 — 문 앞까지 길도 칠해 주세요');
+    return setGhost(null);
   }
   if (g.building) {
     const i = t.i + g.di, j = t.j + g.dj;
@@ -246,7 +264,7 @@ async function onDecorTile(t) {
 }
 async function storeHeld() {
   const g = scene.ghost;
-  if (g?.building) return toast('건물은 보관할 수 없어요');
+  if (g?.building || g?.field !== undefined) return toast('건물·밭은 보관할 수 없어요');
   if (!g?.uid) return;
   await act({ type: 'storeDecor', uid: g.uid });
   setGhost(null);
@@ -280,6 +298,10 @@ $('decor-slots').addEventListener('click', async (e) => {
   if (buy) {
     await act({ type: 'buyDecor', id: buy.dataset.buy });
     return renderDecor(true);
+  }
+  if (e.target.closest('[data-field]')) {
+    if (!(state.inventory.field > 0)) return toast("밭 구획: 상점에서 '새 밭 구획'을 사면 생겨요. 놓인 밭은 맵에서 클릭해서 옮기세요");
+    return setGhost(scene.ghost?.newField ? null : { newField: true });
   }
   const br = e.target.closest('[data-brush]');
   if (br) return setGhost(scene.ghost?.brush === br.dataset.brush ? null : { brush: br.dataset.brush });

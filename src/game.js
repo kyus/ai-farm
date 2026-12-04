@@ -16,7 +16,9 @@ const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 export const LEVELS = [0, 80, 500, 2000, 7000, 20000, 60000, 150000];
 
 export const UPGRADES = [
-  { id: 'plots',       name: '밭 확장',       emoji: '🟫', desc: '밭 +2칸',                      max: 6,  cost: (n) => Math.round(60 * 2.2 ** n) },
+  // 밭 확장: 구획마다 6레벨(4칸 → 16칸). 새 구획의 확장은 앞 구획보다 4배씩 비쌈
+  { id: 'plots',       name: '밭 확장',       emoji: '🟫', desc: '밭 +2칸',                      max: 6,  cost: (n) => Math.round(60 * 2.2 ** (n % 6) * 4 ** Math.floor(n / 6)) },
+  { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기', max: 3,  cost: (n) => Math.round(8000 * 3.5 ** n) },
   { id: 'sprinkler',   name: '스프링클러',    emoji: '🚿', desc: '성장 속도 +15%',               max: 10, cost: (n) => Math.round(120 * 1.9 ** n) },
   { id: 'solar',       name: '태양광 패널',   emoji: '🔆', desc: '☀️ 수집량 +20%',               max: 10, cost: (n) => Math.round(150 * 1.9 ** n) },
   { id: 'reservoir',   name: '저수지',        emoji: '🛢️', desc: '💧 수집량 +20%',               max: 10, cost: (n) => Math.round(150 * 1.9 ** n) },
@@ -72,6 +74,8 @@ const MAP_MIN = -40, MAP_MAX = 80; // 월드 범위 (scene.js WORLD 보다 넉�
 const inMap = (n) => typeof n === 'number' && Number.isFinite(n) && n >= MAP_MIN && n <= MAP_MAX;
 
 const BASE_PLOTS = 4;
+const FIELD_PLOTS = 16; // 구획 하나 = 4×4
+const START_FIELDS = [{ i: 16, j: 12 }];
 const BOOST_WINDOW_MS = 60_000; // 마지막 Claude 활동 후 이 시간 동안 성장 x2
 const OFFLINE_CAP_S = 12 * 3600;
 const RAIN_WATER_PER_S = 0.15; // 비 오는 동안 초당 💧 (저수지 보너스 적용) → 30분 비 ≈ 270
@@ -113,6 +117,7 @@ function freshState() {
     nextUid: START_DECOR.length + 1,
     inventory: {},
     buildings: structuredClone(START_BUILDINGS),
+    fields: structuredClone(START_FIELDS),
     ground: startGround(),
     groundVer: 1,
     layoutVer: 2,
@@ -236,6 +241,8 @@ export class Game {
       case 'storeDecor': return this.storeDecor(action.uid);
       case 'moveBuilding': return this.moveBuilding(action);
       case 'paintGround': return this.paintGround(action.tiles);
+      case 'placeField': return this.placeField(action);
+      case 'moveField': return this.moveField(action);
       case 'reset':
         this.state = freshState();
         return { ok: true };
@@ -253,6 +260,7 @@ export class Game {
       d.flip = !!d.flip;
     }
     s.buildings = { ...structuredClone(START_BUILDINGS), ...s.buildings };
+    if (!Array.isArray(s.fields) || !s.fields.length) s.fields = structuredClone(START_FIELDS);
     if (!s.ground) { s.ground = startGround(); s.groundVer = 1; }
     if ((s.layoutVer || 0) < 2) {
       if (!s.decor.some((d) => d.id === 'scarecrow')) s.decor.push({ id: 'scarecrow', i: 16, j: 11, flip: false, uid: s.nextUid++ });
@@ -330,13 +338,16 @@ export class Game {
     const u = own(UPGRADE, id);
     if (!u) return { ok: false, error: '잘못된 업그레이드' };
     const lv = s.upgrades[id];
-    if (lv >= u.max) return { ok: false, error: '최대 레벨이에요' };
+    if (lv >= this.maxLevel(id)) return { ok: false, error: id === 'plots' && lv < 6 * 4 ? '이 구획은 다 넓혔어요 — 상점에서 새 밭 구획을 사세요' : '최대 레벨이에요' };
+    const need = this.upgradeNeed(id);
+    if (need) return { ok: false, error: need };
     const cost = u.cost(lv);
     if (s.coins < cost) return { ok: false, error: '🪙 코인이 부족해요' };
     s.coins -= cost;
     s.upgrades[id] = lv + 1;
     if (id === 'plots') s.plots.push(emptyPlot(), emptyPlot());
     if (id === 'solar') s.inventory.solar = (s.inventory.solar || 0) + 1;
+    if (id === 'field') s.inventory.field = (s.inventory.field || 0) + 1;
     this.addLog(`${u.emoji} ${u.name} Lv.${lv + 1}${id === 'solar' ? ' — 🔨 꾸미기에서 원하는 곳에 놓아 주세요' : ''}`);
     return { ok: true };
   }
@@ -389,6 +400,40 @@ export class Game {
     return { ok: true };
   }
 
+  // 밭 확장 한도는 놓인 구획 수에 따라 늘어남
+  maxLevel(id) {
+    return id === 'plots' ? 6 * this.state.fields.length : UPGRADE[id].max;
+  }
+  // 살 수 없는 이유 (없으면 null)
+  upgradeNeed(id) {
+    const s = this.state;
+    if (id !== 'field') return null;
+    if (s.inventory.field > 0) return '먼저 가지고 있는 밭 구획을 🔨 꾸미기에서 놓아 주세요';
+    if (s.plots.length < FIELD_PLOTS * s.fields.length) return '지금 밭을 16칸까지 다 넓혀야 해요 (밭 확장)';
+    return null;
+  }
+
+  // 새 밭 구획 놓기 / 구획 옮기기 (겹침은 화면 쪽에서 확인)
+  placeField({ i, j }) {
+    const s = this.state;
+    if (!(s.inventory.field > 0)) return { ok: false, error: '가지고 있는 밭 구획이 없어요' };
+    if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    // 앞 구획이 다 찼을 때만 살 수 있으므로 plots 길이 = 16 × 구획 수 → 새 구획 칸은 그 뒤에 붙는다
+    s.plots.length = FIELD_PLOTS * s.fields.length;
+    s.inventory.field -= 1;
+    s.fields.push({ i, j });
+    for (let n = 0; n < BASE_PLOTS; n++) s.plots.push(emptyPlot());
+    this.addLog(`🌾 새 밭 구획 (${s.fields.length}번째)`);
+    return { ok: true };
+  }
+  moveField({ index, i, j }) {
+    const s = this.state;
+    if (!isIndex(index, s.fields)) return { ok: false, error: '없는 밭이에요' };
+    if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    Object.assign(s.fields[index], { i, j });
+    return { ok: true };
+  }
+
   // 건물 옮기기 (겹침은 화면 쪽에서 확인. 서버는 범위만)
   moveBuilding({ id, i, j }) {
     const b = own(this.state.buildings, id);
@@ -427,11 +472,17 @@ export class Game {
       weather: isRaining() ? 'rain' : 'clear',
       rainWater: this.rainWater,
       plots: s.plots,
-      upgrades: UPGRADES.map((u) => ({
-        id: u.id, name: u.name, emoji: u.emoji, desc: u.desc, max: u.max,
-        level: s.upgrades[u.id],
-        cost: s.upgrades[u.id] < u.max ? u.cost(s.upgrades[u.id]) : null,
-      })),
+      upgrades: UPGRADES.map((u) => {
+        const max = this.maxLevel(u.id), lv = s.upgrades[u.id];
+        return {
+          id: u.id, name: u.name, emoji: u.emoji, desc: u.desc, max, level: lv,
+          cost: lv < max ? u.cost(lv) : null,
+          need: this.upgradeNeed(u.id),
+          // 밭 확장이 이 구획에서 끝났지만 구획을 더 살 수 있으면 '다음 구획' 안내
+          more: u.id === 'plots' && lv >= max && s.upgrades.field < UPGRADE.field.max,
+        };
+      }),
+      fields: s.fields,
       crops: CROPS,
       decor: s.decor,
       inventory: s.inventory,

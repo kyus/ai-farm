@@ -43,7 +43,12 @@ function rng(seed) {
 }
 
 // ---- 맵 배치 (월드 타일 좌표) ----
-const FIELD = { i: 16, j: 12, n: 4 };
+const FIELD = { i: 16, j: 12, n: 4 }; // 첫 구획의 기본 자리 (처음 숲을 심을 때만 사용)
+// 밭 구획들(각 4×4). 서버 state.fields → setState 에서 반영. 칸 번호 n → 구획 n/16 의 n%16 번째
+const FN = 4, FP = FN * FN;
+const FIELDS = [{ i: FIELD.i, j: FIELD.j }];
+const inField = (i, j, f, pad = 0) => inRect(i, j, f.i - pad, f.j - pad, f.i + FN + pad, f.j + FN + pad);
+const fieldIndexAt = (i, j, pad = 0) => FIELDS.findIndex((f) => inField(i, j, f, pad));
 const HOUSE = { i: 8, j: 14, w: 2.8, d: 2.8 }; // 문: 왼쪽(앞) 벽 40% 지점 → 광장
 const HALL = { i: 23.6, j: 13.9, w: 2.4, d: 3.1 }; // 시계탑 마을회관. 문: 앞벽 42% 지점 → 아래 큰길 끝
 const BARN = { i: 14, j: 5.8, w: 2.5, d: 2.2 }; // 문: 앞벽 49% 지점 → 세로 길 시작
@@ -97,7 +102,15 @@ function reserved(i, j) {
   );
 }
 
-export const plotIJ = (n) => ({ i: FIELD.i + (n % FIELD.n), j: FIELD.j + Math.floor(n / FIELD.n) });
+export const plotIJ = (n) => {
+  const f = FIELDS[Math.floor(n / FP)] || FIELDS[0], m = n % FP;
+  return { i: f.i + (m % FN), j: f.j + Math.floor(m / FN), f };
+};
+// 칸 (i, j) 의 밭 번호 (밭이 아니면 -1)
+const plotIndexAt = (i, j) => {
+  const k = fieldIndexAt(i, j);
+  return k < 0 ? -1 : k * FP + (j - FIELDS[k].j) * FN + (i - FIELDS[k].i);
+};
 
 const SAYINGS = {
   harvest: ['수확이다!', '잘 컸네~', '팔러 가자!', '대풍년!'],
@@ -435,7 +448,7 @@ export class Scene {
   // 장식을 놓을 수 있는 칸: 풀밭·광장. 밭(울타리 포함)·건물·흙길·물·다른 장식은 막힘
   canPlace(i, j, exceptUid = 0) {
     if (!this.inWorld(i, j)) return false;
-    if (inRect(i, j, FIELD.i - 1, FIELD.j - 1, FIELD.i + FIELD.n + 1, FIELD.j + FIELD.n + 1)) return false;
+    if (fieldIndexAt(i, j, 1) >= 0) return false;
     const over = (b) => i + 1 > b.i - 0.2 && i < b.i + b.w + 0.2 && j + 1 > b.j - 0.2 && j < b.j + b.d + 0.2;
     if (Object.entries(BLD).some(([n, b]) => this.ghost?.building !== n && over(b))) return false;
     const dr = door();
@@ -451,7 +464,7 @@ export class Scene {
       if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < WORLD.y0 + 40 || y > WORLD.y1 - 4) return false;
     }
     const hit = (a0, b0, a1, b1, g = 0) => ci < a1 + g && i1 > a0 - g && cj < b1 + g && j1 > b0 - g;
-    if (hit(FIELD.i - 1, FIELD.j - 1, FIELD.i + FIELD.n + 1, FIELD.j + FIELD.n + 1)) return false;
+    if (FIELDS.some((f) => hit(f.i - 1, f.j - 1, f.i + FN + 1, f.j + FN + 1))) return false;
     if (Object.entries(BLD).some(([n, o]) => n !== name && hit(o.i, o.j, o.i + o.w, o.j + o.d, 0.3))) return false;
     if ((this.state?.decor || []).some((d) => hit(d.i, d.j, d.i + 1, d.j + 1))) return false;
     for (let a = Math.floor(ci); a < i1; a++) for (let c = Math.floor(cj); c < j1; c++) if (pondDist(a, c) < 1.9) return false;
@@ -460,8 +473,25 @@ export class Scene {
   // 길을 칠할 수 있는 칸: 밭 안쪽과 연못(물·모래)만 아니면 됨
   canPaint(i, j) {
     if (!this.inWorld(i, j)) return false;
-    if (inRect(i, j, FIELD.i, FIELD.j, FIELD.i + FIELD.n, FIELD.j + FIELD.n)) return false;
+    if (fieldIndexAt(i, j) >= 0) return false;
     return pondDist(i, j) >= 1.9;
+  }
+  // 밭 구획(울타리 포함 6×6)이 다른 구획·건물·장식·연못과 겹치지 않아야 함. except = 옮기는 구획 번호
+  canPlaceField(ci, cj, except = -1) {
+    const i0 = ci - 1, j0 = cj - 1, i1 = ci + FN + 1, j1 = cj + FN + 1;
+    for (const [a, c] of [[i0, j0], [i1, j0], [i0, j1], [i1, j1]]) {
+      const x = iso.x(a, c), y = iso.y(a, c);
+      if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < WORLD.y0 + 30 || y > WORLD.y1 - 4) return false;
+    }
+    const hit = (a0, b0, a1, b1, g = 0) => i0 < a1 + g && i1 > a0 - g && j0 < b1 + g && j1 > b0 - g;
+    if (FIELDS.some((f, k) => k !== except && hit(f.i - 1, f.j - 1, f.i + FN + 1, f.j + FN + 1))) return false;
+    if (Object.values(BLD).some((o) => hit(o.i, o.j, o.i + o.w, o.j + o.d, 0.3))) return false;
+    if ((this.state?.decor || []).some((d) => hit(d.i, d.j, d.i + 1, d.j + 1))) return false;
+    for (let a = i0; a < i1; a++) for (let c = j0; c < j1; c++) if (pondDist(a, c) < 1.9) return false;
+    return true;
+  }
+  fieldAt(i, j) {
+    return fieldIndexAt(i, j);
   }
   tileAt(e) {
     const p = this.toLocal(e);
@@ -509,9 +539,8 @@ export class Scene {
     const pd = pondDist(i, j);
     if (pd < 1) return 'water';
     if (pd < 1.9) return 'sand';
-    const fi = i - FIELD.i, fj = j - FIELD.j;
-    if (fi >= 0 && fj >= 0 && fi < FIELD.n && fj < FIELD.n) {
-      const n = fj * FIELD.n + fi;
+    const n = plotIndexAt(i, j);
+    if (n >= 0) {
       if (n < (this.state?.plots.length || 0)) return this.state?.boosted ? 'soil-wet' : 'soil';
       return 'grass';
     }
@@ -606,7 +635,7 @@ export class Scene {
   }
 
   groundStateKey() {
-    return `${this.state?.plots.length || 0}:${this.state?.boosted ? 1 : 0}:${this.state?.groundVer || 0}`;
+    return `${this.state?.plots.length || 0}:${this.state?.boosted ? 1 : 0}:${this.state?.groundVer || 0}:${JSON.stringify(FIELDS)}`;
   }
 
   // ---------- 정적 오브젝트 ----------
@@ -641,12 +670,12 @@ export class Scene {
 
   buildFence() {
     const segs = [];
-    const { i: fi, j: fj, n } = FIELD;
+    const n = FN;
     const add = (a, b, gate = false) => { if (!gate) segs.push({ a, b, base: Math.max(iso.y(a.i, a.j), iso.y(b.i, b.j)) - 3 }); };
-    for (let k = 0; k < n; k++) {
+    for (const { i: fi, j: fj } of FIELDS) for (let k = 0; k < n; k++) {
       add({ i: fi + k, j: fj }, { i: fi + k + 1, j: fj });
       add({ i: fi, j: fj + k }, { i: fi, j: fj + k + 1 });
-      add({ i: fi + k, j: fj + n }, { i: fi + k + 1, j: fj + n }, k === 1);
+      add({ i: fi + k, j: fj + n }, { i: fi + k + 1, j: fj + n }, k === 1); // 앞쪽 두 번째 칸 = 문
       add({ i: fi + n, j: fj + k }, { i: fi + n, j: fj + k + 1 });
     }
     // 어느 구간의 시작점도 아닌 끝점(모서리·문 옆)엔 기둥만
@@ -675,6 +704,10 @@ export class Scene {
     const prev = this.state;
     this.state = s;
     for (const [n, b] of Object.entries(s.buildings || {})) if (BLD[n]) Object.assign(BLD[n], { i: b.i, j: b.j });
+    if (s.fields && JSON.stringify(s.fields) !== JSON.stringify(FIELDS)) {
+      FIELDS.splice(0, FIELDS.length, ...s.fields.map((f) => ({ i: f.i, j: f.j })));
+      this.fence = this.buildFence();
+    }
     // 새로 놓인 장식은 반짝
     if (prev?.decor) {
       const old = new Set(prev.decor.map((d) => d.uid));
@@ -705,23 +738,23 @@ export class Scene {
   usage(gain) {
     const drops = Math.min(50, Math.ceil(gain.water * 2));
     for (let n = 0; n < drops; n++) {
-      const c = this.plotCenter(Math.floor(Math.random() * 16));
+      const c = this.plotCenter(Math.floor(Math.random() * FP * FIELDS.length));
       const gx = c.x + (Math.random() - 0.5) * 24, gy = c.y + (Math.random() - 0.5) * 10;
       this.particles.push({ k: 'rain', x: gx - 20, y: gy - 80 - Math.random() * 60, gx, gy, life: 3 });
     }
     for (let n = 0; n < Math.min(18, Math.ceil(gain.sun / 2)); n++) {
-      const c = this.plotCenter(Math.floor(Math.random() * 16));
+      const c = this.plotCenter(Math.floor(Math.random() * FP * FIELDS.length));
       this.particles.push({ k: 'spark', x: c.x + (Math.random() - 0.5) * 24, y: c.y - Math.random() * 14, life: 0.7 + Math.random() * 0.7, d: Math.random() * 0.8 });
     }
-    const sc = this.state?.decor?.find((d) => d.id === 'scarecrow') || { i: FIELD.i, j: FIELD.j - 1 };
+    const sc = this.state?.decor?.find((d) => d.id === 'scarecrow') || { i: FIELDS[0].i, j: FIELDS[0].j - 1 };
     this.float(`+☀️${gain.sun.toFixed(0)}  +💧${gain.water.toFixed(0)}`, iso.x(sc.i + 0.5, sc.j + 0.5), iso.y(sc.i + 0.5, sc.j + 0.5) - 30, '#fff6b0');
     if (this.t - this.lastSay > 8 && Math.random() < 0.4) this.say(pick(SAYINGS.usage));
   }
 
   sendFarmer(n) {
     if (this.farmer.inside) return;
-    const { i, j } = plotIJ(n);
-    const tgt = j - FIELD.j >= 2 ? { i: i + 0.5, j: FIELD.j + FIELD.n + 0.5 } : { i: FIELD.i + FIELD.n + 0.5, j: j + 0.5 };
+    const { i, j, f } = plotIJ(n);
+    const tgt = j - f.j >= 2 ? { i: i + 0.5, j: f.j + FN + 0.5 } : { i: f.i + FN + 0.5, j: j + 0.5 };
     this.farmer.queue = [tgt];
     this.farmer.tgt = null;
     this.farmer.wait = 0;
@@ -783,14 +816,12 @@ export class Scene {
   plotAt(e) {
     const p = this.toLocal(e);
     const { i, j } = iso.inv(p.x, p.y);
-    const ti = Math.floor(i) - FIELD.i, tj = Math.floor(j) - FIELD.j;
-    if (ti < 0 || tj < 0 || ti >= FIELD.n || tj >= FIELD.n) return -1;
-    return tj * FIELD.n + ti;
+    return plotIndexAt(Math.floor(i), Math.floor(j));
   }
   mouse(e) {
     if (this.edit) {
       const t = (this.editTile = this.tileAt(e));
-      const grab = this.decorAt(t.i, t.j) || this.buildingAt(t.x, t.y);
+      const grab = this.decorAt(t.i, t.j) || this.buildingAt(t.x, t.y) || this.fieldAt(t.i, t.j) >= 0;
       this.cv.style.cursor = this.ghost ? (this.ghost.brush ? 'cell' : 'none') : grab ? 'grab' : 'crosshair';
       return;
     }
@@ -842,11 +873,12 @@ export class Scene {
     const s = this.state;
     const ready = s ? s.plots.map((p, n) => [p, n]).filter(([p]) => p.crop && p.progress >= s.crops.find((c) => c.id === p.crop).grow) : [];
     if (ready.length && Math.random() < 0.4) {
-      const { i } = plotIJ(ready[Math.floor(Math.random() * ready.length)][1]);
-      return { i: i + 0.5, j: FIELD.j + FIELD.n + 0.5 };
+      const { i, f } = plotIJ(ready[Math.floor(Math.random() * ready.length)][1]);
+      return { i: i + 0.5, j: f.j + FN + 0.5 };
     }
+    const f0 = FIELDS[0];
     const spots = [
-      { i: 17.5, j: 16.6 }, { i: 18.5, j: 16.6 }, { i: 20.5, j: 14.5 }, { i: 20.5, j: 13.2 },
+      { i: f0.i + 1.5, j: f0.j + FN + 0.6 }, { i: f0.i + 2.5, j: f0.j + FN + 0.6 }, { i: f0.i + FN + 0.5, j: f0.j + 2.5 }, { i: f0.i + FN + 0.5, j: f0.j + 1.2 },
       { i: STALL.i + 1.3, j: STALL.j + STALL.d + 0.6 },
       // 우물·모닥불 옆에서 쉬기 (꾸미기로 옮겨도 따라감)
       ...(s?.decor || []).filter((d) => d.id === 'well' || d.id === 'campfire').map((d) => ({ i: d.i + 1.3, j: d.j + 0.9 })),
@@ -882,6 +914,7 @@ export class Scene {
     const blds = Object.values(BLD);
     const clear = (tr) =>
       taken.has(`${tr.ti},${tr.tj}`) ||
+      fieldIndexAt(tr.ti, tr.tj, 1) >= 0 ||
       blds.some((b) => (tr.forest
         ? inRect(tr.ti, tr.tj, b.i - 0.5, b.j - 0.5, b.i + b.w + 1.5, b.j + b.d + 1.5)
         : inRect(tr.ti, tr.tj, b.i - 1, b.j - 1, b.i + b.w + 2.5, b.j + b.d + 2.5)));
@@ -918,7 +951,7 @@ export class Scene {
     ctx.setLineDash([1.5, 1.5]);
     ctx.strokeStyle = 'rgba(255,255,255,.4)';
     ctx.lineWidth = 0.6;
-    for (let n = plots; n < FIELD.n * FIELD.n; n++) {
+    for (let n = plots; n < FP * FIELDS.length; n++) {
       const { i, j } = plotIJ(n);
       const x = iso.x(i, j), y = iso.y(i, j);
       ctx.beginPath(); ctx.moveTo(x, y + 3); ctx.lineTo(x + 10, y + 8); ctx.lineTo(x, y + 13); ctx.lineTo(x - 10, y + 8); ctx.closePath(); ctx.stroke();
@@ -1134,10 +1167,11 @@ export class Scene {
     };
     if (!g) {
       // 아무것도 안 들었을 때: 집을 수 있는 것 강조
-      const d = this.decorAt(i, j), b = !d && this.buildingAt(x, y);
-      if (b) { const o = BLD[b]; poly([[o.i, o.j], [o.i + o.w, o.j], [o.i + o.w, o.j + o.d], [o.i, o.j + o.d]]); }
+      const d = this.decorAt(i, j), b = !d && this.buildingAt(x, y), fk = !d && !b ? this.fieldAt(i, j) : -1;
+      if (fk >= 0) { const f = FIELDS[fk]; poly([[f.i, f.j], [f.i + FN, f.j], [f.i + FN, f.j + FN], [f.i, f.j + FN]]); }
+      else if (b) { const o = BLD[b]; poly([[o.i, o.j], [o.i + o.w, o.j], [o.i + o.w, o.j + o.d], [o.i, o.j + o.d]]); }
       else cell(i, j);
-      ctx.fillStyle = d || b ? 'rgba(255,230,90,.5)' : 'rgba(255,255,255,.15)';
+      ctx.fillStyle = d || b || fk >= 0 ? 'rgba(255,230,90,.5)' : 'rgba(255,255,255,.15)';
       ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 1.1;
       ctx.fill(); ctx.stroke();
     } else if (g.brush) {
@@ -1145,6 +1179,13 @@ export class Scene {
       const ok = this.canPaint(i, j);
       const col = { path: 'rgba(200,150,80,.7)', stone: 'rgba(150,150,160,.7)', erase: 'rgba(120,220,90,.6)' }[g.brush];
       paint(ok, col, 'rgba(255,40,30,.6)');
+    } else if (g.field !== undefined || g.newField) {
+      const ci = g.newField ? i - 1 : i + g.di, cj = g.newField ? j - 1 : j + g.dj;
+      const ok = this.canPlaceField(ci, cj, g.newField ? -1 : g.field);
+      poly([[ci - 1, cj - 1], [ci + FN + 1, cj - 1], [ci + FN + 1, cj + FN + 1], [ci - 1, cj + FN + 1]]);
+      paint(ok, 'rgba(40,255,90,.25)', 'rgba(255,40,30,.35)');
+      poly([[ci, cj], [ci + FN, cj], [ci + FN, cj + FN], [ci, cj + FN]]);
+      paint(ok, 'rgba(120,75,40,.75)', 'rgba(160,50,30,.75)');
     } else if (g.building) {
       const o = BLD[g.building], ci = i + g.di, cj = j + g.dj;
       const ok = this.canPlaceBuilding(g.building, ci, cj);
