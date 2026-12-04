@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Farm</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="wood hud">
+    <div class="brand">
+      <h1>AI FARM</h1>
+      <div class="level">
+        <span id="level">Lv.1</span>
+        <div class="bar"><div id="level-bar"></div></div>
+        <span id="level-text"></span>
+      </div>
+    </div>
+    <div class="resources">
+      <div class="res" title="코인 — 작물을 수확해서 얻어요"><img data-icon="coin" /><b id="coins">0</b></div>
+      <div class="res" title="햇빛 — Claude 출력 토큰에서 수집"><img data-icon="sun" /><b id="sun">0</b></div>
+      <div class="res" title="물 — Claude 입력·캐시 읽기 토큰, 도구 사용에서 수집"><img data-icon="water" /><b id="water">0</b></div>
+      <div class="res" title="비료 — Claude 캐시 생성 토큰에서 수집"><img data-icon="fert" /><b id="fert">0</b></div>
+    </div>
+    <div id="claude-status" class="status idle">
+      <span class="dot"></span><span id="claude-text">Claude 대기 중</span>
+    </div>
+    <div id="clock" class="clock"></div>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div class="viewport wood-frame" id="viewport">
+        <canvas id="farm"></canvas>
+        <div id="floats" class="floats"></div>
+      </div>
+      <div class="hotbar wood">
+        <div class="slots" id="seeds"></div>
+        <button id="harvest-all" class="pbtn">수확<br />전부</button>
+      </div>
+      <div class="hint">빈 밭: 심기 · 자라는 밭: 비료 · 다 자란 밭: 수확 · 숫자키 1~6: 씨앗 선택</div>
+    </section>
+
+    <aside>
+      <section class="paper">
+        <h2>상점</h2>
+        <div id="shop"></div>
+      </section>
+      <section class="paper">
+        <h2>Claude 실시간 수집</h2>
+        <ul id="feed" class="feed"><li class="muted">Claude Code 를 쓰면 여기에 자원이 들어와요…</li></ul>
+      </section>
+      <section class="paper">
+        <h2>농장 일지</h2>
+        <ul id="log" class="feed"></ul>
+      </section>
+      <section class="paper stats" id="stats"></section>
+    </aside>
+  </main>
+
+  <div id="tooltip" class="tooltip"></div>
+  <div id="toast"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
