@@ -49,7 +49,7 @@ const SCARE = { i: 16.6, j: 11.1 };
 const DOOR = { i: HOUSE.i + 1.4, j: HOUSE.j + HOUSE.d + 0.45 };
 
 // 스프라이트 그리기 배율 (월드 크기에 맞춰 만든 건물·판매대·상자는 1)
-const DRAW_SCALE = { farmer: 1.05, crop: 0.72, scarecrow: 0.55, well: 0.62, campfire: 0.55, barrel: 0.6, tree: 0.85, bush: 0.75 };
+const DRAW_SCALE = { farmer: 1.05, crop: 0.72, campfire: 0.55 };
 const scaleOf = (name) => DRAW_SCALE[name.split('-')[0]] ?? 1;
 
 const inRect = (i, j, i0, j0, i1, j1) => i >= i0 && i < i1 && j >= j0 && j < j1;

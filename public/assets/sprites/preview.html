@@ -10,7 +10,7 @@ h2{font-size:14px;margin:18px 0 8px}
 <div id="out"></div>
 <script type="module">
 const meta = await fetch('sprites.json').then(r => r.json());
-const groups = { '건물': /^(house|barn)/, '나무': /^(tree|bush)/, '소품': /^(well|stall|campfire|crate|barrel|scarecrow)/, '농부': /^farmer/, '작물': /^crop/ };
+const groups = { '소품': /^campfire/, '농부': /^farmer/, '작물': /^crop/ };
 let html = '';
 for (const [g, re] of Object.entries(groups)) {
   html += `<h2>${g}</h2><div class="row">`;
