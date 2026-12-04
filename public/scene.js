@@ -245,6 +245,8 @@ export function decorThumb(id) {
   return { src: IMG_TREES[v.img].src, filter: v.filter || '' };
 }
 const centerOf = (d) => ({ i: d.i + 0.5, j: d.j + 0.5 });
+// 일꾼이 밟고 지나가도 되는 장식 (나머지 장식 칸은 돌아감)
+const WALKABLE_DECOR = new Set(['stepping-stones']);
 
 // 일꾼 모자 색: [밀짚 바탕, 밝은 면, 어두운 면, 가장 어두운 면, 띠, 띠 그림자]. 0번 = 원래 밀짚모자
 const HAT_SRC = ['#e9c46a', '#f8e0a0', '#c4973f', '#9c7330', '#d9473a', '#a83228'];
@@ -1058,8 +1060,9 @@ export class Scene {
     return base;
   }
   // ---------- 길찾기 ----------
-  // 지나갈 수 없는 칸: 밭 안(울타리), 건물 바닥, 연못 물
+  // 지나갈 수 없는 칸: 밭 안(울타리), 건물 바닥, 연못 물, 장식 소품(디딤돌처럼 밟고 지나가는 것 빼고)
   blockedTile(i, j) {
+    if (this.decorBlock?.has(`${i},${j}`)) return true;
     if (fieldIndexAt(i, j) >= 0) return true;
     if (pondDist(i + 0.5, j + 0.5) < 1) return true;
     return Object.values(BLD).some((b) => i + 1 > b.i + 0.15 && i < b.i + b.w - 0.15 && j + 1 > b.j + 0.15 && j < b.j + b.d - 0.15);
@@ -1068,6 +1071,7 @@ export class Scene {
   findPath(from, to) {
     const si = Math.floor(from.i), sj = Math.floor(from.j), gi = Math.floor(to.i), gj = Math.floor(to.j);
     if (si === gi && sj === gj) return [];
+    this.decorBlock = new Set((this.state?.decor || []).filter((d) => !WALKABLE_DECOR.has(d.id)).map((d) => `${d.i},${d.j}`));
     const pad = 8, i0 = Math.min(si, gi) - pad, i1 = Math.max(si, gi) + pad, j0 = Math.min(sj, gj) - pad, j1 = Math.max(sj, gj) + pad;
     const W2 = i1 - i0 + 1, key = (i, j) => (j - j0) * W2 + (i - i0);
     const prev = new Map([[key(si, sj), -1]]);
