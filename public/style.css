@@ -190,7 +190,8 @@ main { display: block; padding: 0; }
   color: #fff8e0; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0,0,0,.6);
 }
 aside {
-  position: fixed; right: 10px; top: 96px; bottom: 64px; width: 300px; z-index: 15;
+  /* 내용만큼만 차지 (아래 빈 곳은 맵을 누를 수 있게), 화면보다 길면 스크롤 */
+  position: fixed; right: 10px; top: 96px; max-height: calc(100vh - 160px); width: 300px; z-index: 15;
   overflow-y: auto; scrollbar-width: thin; transition: transform .2s, opacity .2s;
 }
 body.panel-off aside { transform: translateX(330px); opacity: 0; pointer-events: none; }
