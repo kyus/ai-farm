@@ -1,0 +1,37 @@
+{
+  "tileWidth": 128,
+  "tileHeight": 64,
+  "depth": 14,
+  "pad": 2,
+  "flatVariants": {
+    "grass": 3,
+    "grass-flowers": 2,
+    "path": 3,
+    "sand": 2,
+    "water": 3
+  },
+  "tiles": [
+    "stone",
+    "stone-quad",
+    "grass",
+    "grass-flowers",
+    "path",
+    "soil",
+    "soil-wet",
+    "water",
+    "sand",
+    "grass-flat-0",
+    "grass-flat-1",
+    "grass-flat-2",
+    "grass-flowers-flat-0",
+    "grass-flowers-flat-1",
+    "path-flat-0",
+    "path-flat-1",
+    "path-flat-2",
+    "sand-flat-0",
+    "sand-flat-1",
+    "water-flat-0",
+    "water-flat-1",
+    "water-flat-2"
+  ]
+}

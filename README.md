@@ -39,7 +39,7 @@ Node.js 20 이상이면 되고, 설치할 의존성은 없습니다.
 
 ## 화면
 
-외부 이미지 없이 코드로 픽셀을 찍어 그린 **아이소메트릭 도트 그래픽**입니다.
+외곽선이 또렷한 카툰풍 **아이소메트릭 벡터(SVG) 그래픽**입니다. 에셋은 모두 생성 스크립트로 만들며, 화면 배율에 맞춰 래스터화해 그립니다.
 
 - 반목조 농가(굴뚝 연기), 돌벽 창고, 돌바닥 광장, 우물, 모닥불, 줄무늬 차양 판매대(출하 장소)
 - 활엽수·침엽수·단풍나무 숲, 연못, 흙길, 울타리 친 밭(최대 4×4), Claude 로봇 허수아비
@@ -48,15 +48,24 @@ Node.js 20 이상이면 되고, 설치할 의존성은 없습니다.
 - 실제 시계 기준 낮/저녁/밤 (밤엔 창문·모닥불 불빛, 반딧불), 구름 그림자, 나비
 - 숫자키 1~6 으로 씨앗 선택, 밭에 마우스를 올리면 남은 시간 툴팁
 
+## 에셋 다시 만들기
+
+```bash
+node tools/build-tiles.mjs     # 바닥 타일 → public/assets/tiles
+node tools/build-sprites.mjs   # 건물·나무·농부 등 → public/assets/sprites
+```
+
+미리보기: `/assets/tiles/preview.html`, `/assets/sprites/preview.html`
+
 ## 구조
 
 ```
 src/collector.js  Claude 기록 파일 tail → usage 이벤트 (2초 주기 폴링)
 src/game.js       게임 규칙·밸런스(CROPS, UPGRADES, usageToResources), 저장/로드
 src/server.js     HTTP + SSE(/events) + 행동 API(POST /api/action)
-public/iso.js     아이소메트릭 래스터라이저: 지형·건물·나무·소품을 픽셀 단위로 생성
-public/sprites.js 농부·작물·허수아비·아이콘 픽셀맵
-public/scene.js   맵 배치, 깊이 정렬, 농부 AI, 파티클, 낮/밤
+public/scene.js   맵 배치, 에셋 로딩·래스터화, 깊이 정렬, 농부 AI, 파티클, 낮/밤
+public/assets/    tiles/ (바닥 타일), sprites/ (건물·나무·소품·농부·작물·아이콘) SVG + 메타 JSON
+tools/            build-tiles.mjs, build-sprites.mjs — 에셋 생성 스크립트
 public/app.js     HUD·핫바·상점·피드, 서버 연결
 data/save.json    세이브 파일 (초기화하려면 서버를 끄고 삭제)
 ```

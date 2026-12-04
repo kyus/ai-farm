@@ -59,7 +59,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: 1px; text-sha
   background: var(--paper); color: var(--ink); border: 3px solid var(--wood-darker);
   box-shadow: inset 0 -3px 0 var(--paper-dark);
 }
-.res img { width: 18px; height: 18px; image-rendering: pixelated; }
+.res img { width: 20px; height: 20px; }
 .res b { font-weight: 700; min-width: 44px; font-variant-numeric: tabular-nums; }
 .res.bump { animation: bump .45s steps(3); }
 @keyframes bump { 40% { transform: translateY(-3px); background: #fff7c8; } }
@@ -76,7 +76,8 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 @media (max-width: 1050px) { main { grid-template-columns: 1fr; } }
 .stage { display: flex; flex-direction: column; align-items: center; gap: 16px; min-width: 0; }
 .viewport { position: relative; line-height: 0; background: #24401c; }
-#farm { display: block; image-rendering: pixelated; }
+#farm { display: block; position: relative; }
+#ground { position: absolute; left: 0; top: 0; }
 .floats { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .pfloat {
   position: absolute; transform: translate(-50%, -50%); white-space: nowrap; line-height: 1;
@@ -93,7 +94,7 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
   background: var(--paper); border: 3px solid var(--wood-darker); box-shadow: inset 0 -3px 0 var(--paper-dark);
   display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; font-size: 11px; color: var(--ink);
 }
-.slot img { width: 40px; height: 40px; image-rendering: pixelated; object-fit: contain; }
+.slot img { width: 40px; height: 40px; object-fit: contain; }
 .slot .key { position: absolute; left: 3px; top: 1px; font-size: 10px; color: var(--muted); }
 .slot .cost { font-size: 10px; }
 .slot.selected { background: #fff7c8; box-shadow: 0 0 0 3px var(--gold), inset 0 -3px 0 var(--paper-dark); }

@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""생성 이미지에서 배경(흰색/가짜 체크무늬)을 지우고 웹용 투명 스프라이트로 저장.
+
+사용: python3 tools/extract-sprite.py 입력.png 출력이름 [--width 768]
+  → public/assets/buildings/<출력이름>.webp, .png
+
+원리: 밝고 무채색인 픽셀 중 이미지 가장자리와 이어진 영역 = 배경.
+건물은 진한 외곽선으로 둘러싸여 있으므로 내부의 밝은 면(회벽 등)은 지워지지 않는다.
+외곽선 바깥 1~2px 는 밝기로 알파를 추정해 부드럽게 남긴다.
+"""
+import sys, os, argparse
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+ap = argparse.ArgumentParser()
+ap.add_argument('src')
+ap.add_argument('name')
+ap.add_argument('--width', type=int, default=768)
+ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'public', 'assets', 'buildings'))
+a = ap.parse_args()
+
+img = np.asarray(Image.open(a.src).convert('RGB')).astype(np.float32)
+mn, mx = img.min(2), img.max(2)
+lum = img @ np.array([0.299, 0.587, 0.114], np.float32)
+
+# 1) 배경 후보: 밝고 채도 낮음
+cand = (mn > 188) & (mx - mn < 28)
+lab, n = ndimage.label(cand)
+border = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+bg = np.isin(lab, border[border > 0])
+# 외곽선에 닿아 있는 회색 잔여 픽셀까지 배경 쪽으로 2px 확장(밝은 것만)
+grow = ndimage.binary_dilation(bg, iterations=2) & (mn > 150) & (mx - mn < 40)
+bg |= grow
+fg = ~bg
+# 작은 부스러기 제거 (배경 속 잡티, 워터마크 조각)
+lab2, n2 = ndimage.label(fg)
+sizes = ndimage.sum(fg, lab2, range(1, n2 + 1))
+keep = np.zeros(n2 + 1, bool)
+keep[1:] = sizes >= sizes.max() * 0.002
+fg = keep[lab2]
+
+# 2) 알파: 전경 = 1, 전경 바깥 2px 띠 = 밝기로 추정한 반투명 외곽선
+alpha = fg.astype(np.float32)
+dist = ndimage.distance_transform_edt(~fg)
+band = (~fg) & (dist <= 2.5)
+# 주변 배경 밝기(체크무늬 대응): 넓은 영역의 배경 평균
+bg_l = ndimage.uniform_filter(np.where(bg, lum, 0), 25) / np.maximum(ndimage.uniform_filter(bg.astype(np.float32), 25), 1e-3)
+out_l = 45.0
+alpha[band] = np.clip((bg_l[band] - lum[band]) / (bg_l[band] - out_l), 0, 1)
+rgb = img.copy()
+outline = np.array([42, 26, 18], np.float32)
+rgb[band] = outline
+
+# 3) 자르기 + 축소 (프리멀티플라이 상태로 리샘플)
+ys, xs = np.nonzero(alpha > 0.02)
+m = 6
+y0, y1, x0, x1 = max(0, ys.min() - m), min(img.shape[0], ys.max() + m + 1), max(0, xs.min() - m), min(img.shape[1], xs.max() + m + 1)
+rgba = np.dstack([rgb, alpha * 255])[y0:y1, x0:x1].clip(0, 255).astype(np.uint8)
+im = Image.fromarray(rgba, 'RGBA')
+w = a.width
+h = round(im.height * w / im.width)
+im = im.convert('RGBa').resize((w, h), Image.LANCZOS).convert('RGBA')
+
+os.makedirs(a.out, exist_ok=True)
+base = os.path.join(a.out, a.name)
+im.save(base + '.webp', 'WEBP', quality=90, method=6)
+im.save(base + '.png', optimize=True)
+print(f'{a.name}: crop {x1 - x0}x{y1 - y0} → {w}x{h}',
+      f'webp {os.path.getsize(base + ".webp") // 1024}KB, png {os.path.getsize(base + ".png") // 1024}KB')

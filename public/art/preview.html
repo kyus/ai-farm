@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>AI Farm — 집 미리보기</title><link rel="icon" href="data:,">
+<style>
+body{margin:0;padding:24px;background:#6db441;font-family:'Apple SD Gothic Neo',sans-serif;color:#fff;display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+figure{margin:0;background:rgba(0,0,0,.12);padding:12px;border-radius:10px}
+figure.night{background:#1c2340}
+canvas{image-rendering:pixelated;display:block}
+figcaption{font-size:12px;margin-top:6px}
+</style></head><body>
+<script type="module">
+import { buildHouse } from './house.js';
+for (const night of [false, true]) {
+  const h = buildHouse({ night });
+  const fig = document.createElement('figure');
+  if (night) fig.className = 'night';
+  h.canvas.style.width = h.canvas.width * 1 + 'px';
+  fig.append(h.canvas);
+  fig.insertAdjacentHTML('beforeend', `<figcaption>${night ? '밤' : '낮'} · ${h.canvas.width}×${h.canvas.height} 도트 (1배)</figcaption>`);
+  document.body.append(fig);
+}
+</script></body></html>

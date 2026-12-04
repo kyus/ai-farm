@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>AI Farm — 스프라이트 미리보기</title><link rel="icon" href="data:,">
+<style>
+body{margin:0;padding:24px;background:#5a8f3a;font-family:'Apple SD Gothic Neo',sans-serif;color:#fff}
+h2{font-size:14px;margin:18px 0 8px}
+.row{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
+.c{background:rgba(0,0,0,.15);border-radius:8px;padding:8px;text-align:center;font-size:10px}
+.c img{display:block;margin:0 auto 4px}
+</style></head><body>
+<div id="out"></div>
+<script type="module">
+const meta = await fetch('sprites.json').then(r => r.json());
+const groups = { '건물': /^(house|barn)/, '나무': /^(tree|bush)/, '소품': /^(well|stall|campfire|crate|barrel|scarecrow)/, '농부': /^farmer/, '작물': /^crop/ };
+let html = '';
+for (const [g, re] of Object.entries(groups)) {
+  html += `<h2>${g}</h2><div class="row">`;
+  for (const [n, m] of Object.entries(meta.sprites)) if (re.test(n)) html += `<div class="c"><img src="${n}.svg" width="${m.w / (g === '작물' || g === '농부' ? 1.5 : 2)}">${n}</div>`;
+  html += '</div>';
+}
+html += '<h2>아이콘</h2><div class="row">' + ['coin','sun','water','fert'].map(n => `<div class="c"><img src="icon-${n}.svg" width="40">${n}</div>`).join('') + '</div>';
+document.getElementById('out').innerHTML = html;
+</script></body></html>

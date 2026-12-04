@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <title>AI Farm — 바닥 타일 미리보기</title>
+  <link rel="icon" href="data:," />
+  <style>
+    body { margin: 0; padding: 24px 32px; background: #2b2722; color: #f2e6cf; font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    h2 { font-size: 15px; margin: 28px 0 12px; color: #e8c88a; }
+    p { margin: 0; color: #b9a988; font-size: 13px; }
+    .sheet { display: flex; flex-wrap: wrap; gap: 18px; }
+    .cell { background: #3a342d; border-radius: 10px; padding: 14px 14px 8px; text-align: center; font-size: 12px; color: #d9c9a8; }
+    .cell img { display: block; width: 198px; margin-bottom: 6px; }
+    .map { position: relative; width: 1580px; height: 860px; }
+    .map img { position: absolute; width: 132px; }
+  </style>
+</head>
+<body>
+  <h1>바닥 타일 미리보기</h1>
+  <p>아이소메트릭 128×64 · 두께 14px · SVG · <code>node tools/build-tiles.mjs</code> 로 다시 생성</p>
+
+  <h2>타일 견본</h2>
+  <div class="sheet" id="sheet"></div>
+
+  <h2>배치 예시</h2>
+  <div class="map" id="map"></div>
+
+  <script type="module">
+    const meta = await fetch('tiles.json').then((r) => r.json());
+    const names = {
+      grass: '잔디', 'grass-flowers': '꽃 잔디', path: '흙길', stone: '돌 판석', 'stone-quad': '돌 판석 (4분할)',
+      soil: '밭', 'soil-wet': '젖은 밭', water: '물', sand: '모래',
+    };
+    document.getElementById('sheet').innerHTML = meta.tiles.filter((t) => !t.includes('-flat-'))
+      .map((t) => `<div class="cell"><img src="${t}.svg" alt="${t}">${names[t] || t}<br><small>${t}.svg</small></div>`)
+      .join('');
+
+    // 샘플 맵 (행 = j, 열 = i)
+    const M = [
+      'GGGGGGGFGGGG',
+      'GFGGGGGGGGGG',
+      'GGQQQQGGGGFG',
+      'GGQSSQPPPPGG',
+      'GGQSSQGGPGGG',
+      'GGQQQQGGPGGG',
+      'PPPPPPPPPGGG',
+      'GGGGGPGOWOGG',
+      'GGFGGPGOwwOG',
+      'GGGGGPGOwwOG',
+      'GGGGGPGGOOGF',
+      'GGGGGPGGGGGG',
+    ];
+    const key = { G: 'grass', F: 'grass-flowers', P: 'path', S: 'stone', Q: 'stone-quad', O: 'sand', W: 'soil-wet', w: 'water' };
+    // 밭 영역은 별도로
+    const field = (i, j) => i >= 7 && i <= 10 && j >= 1 && j <= 4;
+    const tiles = [];
+    for (let j = 0; j < M.length; j++) for (let i = 0; i < M[j].length; i++) {
+      let t = key[M[j][i]];
+      if (field(i, j)) t = (i + j) % 3 === 0 ? 'soil-wet' : 'soil';
+      if (M[j][i] === 'W') t = 'water';
+      tiles.push({ i, j, t });
+    }
+    tiles.sort((a, b) => a.i + a.j - (b.i + b.j));
+    const map = document.getElementById('map');
+    const OX = 770, OY = 20;
+    for (const { i, j, t } of tiles) {
+      const img = document.createElement('img');
+      img.src = `${t}.svg`;
+      const sink = t === 'water' ? 7 : 0;
+      img.style.left = `${OX + (i - j) * 64 - meta.pad}px`;
+      img.style.top = `${OY + (i + j) * 32 - meta.pad + sink}px`;
+      map.append(img);
+    }
+  </script>
+</body>
+</html>

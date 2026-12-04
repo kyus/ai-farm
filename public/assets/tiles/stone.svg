@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="132" height="82" viewBox="0 0 132 82">
+  <defs><linearGradient id="stone-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5a606b"/><stop offset="1" stop-color="#474c56"/></linearGradient>
+    <clipPath id="stone-top"><polygon points="66.0,6.5 121.0,34.0 66.0,61.5 11.0,34.0"/></clipPath>
+    <clipPath id="stone-sides"><polygon points="2.0,34.0 66.0,66.0 130.0,34.0 130.0,48.0 66.0,80.0 2.0,48.0"/></clipPath>
+  </defs>
+  <polygon points="2.0,34.0 66.0,66.0 66.0,80.0 2.0,48.0" fill="#363a42" />
+  <polygon points="66.0,66.0 130.0,34.0 130.0,48.0 66.0,80.0" fill="#2a2d33" />
+  <g clip-path="url(#stone-sides)"><polyline points="2.0,41.0 66.0,73.0 130.0,41.0" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1"/></g>
+  <polygon points="66.0,2.0 130.0,34.0 66.0,66.0 2.0,34.0" fill="url(#stone-g)" />
+  <polygon points="66.0,2.0 66.0,6.5 11.0,34.0 2.0,34.0" fill="#6a717e" /><polygon points="66.0,2.0 130.0,34.0 121.0,34.0 66.0,6.5" fill="#616874" /><polygon points="130.0,34.0 66.0,66.0 66.0,61.5 121.0,34.0" fill="#33373e" /><polygon points="2.0,34.0 11.0,34.0 66.0,61.5 66.0,66.0" fill="#3b4048" />
+  <g clip-path="url(#stone-top)"><polyline points="66.2,35.9 66.3,31.9 69.4,28.1 69.0,24.0 63.8,20.9 63.2,16.8" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/><polyline points="69.0,24.0 70.5,25.8" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="0.96" stroke-linecap="round"/><polyline points="65.2,34.9 65.3,30.9 68.4,27.1 68.0,23.0 62.8,19.9 62.2,15.8" fill="none" stroke="rgba(10,10,15,.55)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><polyline points="68.0,23.0 69.5,24.8" fill="none" stroke="rgba(10,10,15,.55)" stroke-width="1.1199999999999999" stroke-linecap="round"/><polyline points="50.7,42.2 43.7,40.2 36.7,38.1 28.7,38.9" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/><polyline points="36.7,38.1 32.1,38.7" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="0.96" stroke-linecap="round"/><polyline points="49.7,41.2 42.7,39.2 35.7,37.1 27.7,37.9" fill="none" stroke="rgba(10,10,15,.55)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><polyline points="35.7,37.1 31.1,37.7" fill="none" stroke="rgba(10,10,15,.55)" stroke-width="1.1199999999999999" stroke-linecap="round"/></g>
+  <polyline points="2.0,34.0 66.0,66.0 130.0,34.0" fill="none" stroke="#1d1a17" stroke-opacity=".45" stroke-width="1"/>
+  <polygon points="66.0,2.0 130.0,34.0 130.0,48.0 66.0,80.0 2.0,48.0 2.0,34.0" fill="none" stroke="#1d1a17" stroke-width="2" stroke-linejoin="round"/>
+</svg>

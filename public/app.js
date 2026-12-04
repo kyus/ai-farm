@@ -1,5 +1,4 @@
 import { Scene, W, H } from './scene.js';
-import { iconURL } from './sprites.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -39,6 +38,7 @@ async function act(action) {
 // ---------- 씬 ----------
 const scene = new Scene($('farm'), {
   floatLayer: $('floats'),
+  groundCanvas: $('ground'),
   onPlotClick(i) {
     if (!state) return;
     const p = state.plots[i];
@@ -61,17 +61,16 @@ function fit() {
   const availH = window.innerHeight - 280;
   const scale = Math.max(1, Math.floor(Math.min(availW / W, availH / H) * 2) / 2);
   const cv = $('farm');
-  cv.style.width = `${W * scale}px`;
-  cv.style.height = `${H * scale}px`;
+  for (const c of [cv, $('ground')]) {
+    c.style.width = `${W * scale}px`;
+    c.style.height = `${H * scale}px`;
+  }
+  scene.setScale(scale);
 }
 window.addEventListener('resize', fit);
 fit();
 
-document.querySelectorAll('[data-icon]').forEach((img) => (img.src = iconURL(img.dataset.icon)));
-const cropIcons = {};
-for (const id of ['carrot', 'tomato', 'corn', 'strawberry', 'pumpkin', 'watermelon']) {
-  cropIcons[id] = scene.sp.crops[id][4].toDataURL();
-}
+document.querySelectorAll('[data-icon]').forEach((img) => (img.src = `/assets/sprites/icon-${img.dataset.icon}.svg`));
 
 // ---------- 렌더링 ----------
 function update(s) {
@@ -123,7 +122,7 @@ function renderSeeds() {
       return `<button class="slot ${c.id === selectedCrop ? 'selected' : ''} ${locked ? 'locked' : ''} ${poor ? 'poor' : ''}"
         data-crop="${c.id}" data-lock="Lv.${c.level}" title="${c.name} · ${fmtTime(c.grow)} · 판매 ${c.sell}🪙">
         <span class="key">${i + 1}</span>
-        <img src="${cropIcons[c.id]}" alt="${c.name}" />
+        <img src="/assets/sprites/crop-${c.id}-4.svg" alt="${c.name}" />
         <span>${locked ? '???' : c.name}</span>
         <span class="cost">${locked ? '&nbsp;' : `💧${c.cost.water} ☀️${c.cost.sun}`}</span>
       </button>`;
