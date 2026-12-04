@@ -170,6 +170,18 @@ const IMG_TREES = {
   campfire: { src: '/assets/props/campfire.webp', ax: 110, ay: 88, crown: 0 },
   solar: { src: '/assets/props/solar.webp', ax: 117, ay: 187, crown: 0 },
   fence: { src: '/assets/props/fence.webp', ax: 0, ay: 0, crown: 0, raw: true },
+  // 꾸미기 소품 2차
+  'bench': { src: '/assets/props/bench.webp', ax: 130, ay: 204, crown: 0 },
+  'stepping-stones': { src: '/assets/props/stepping-stones.webp', ax: 120, ay: 100, crown: 0 },
+  'signpost': { src: '/assets/props/signpost.webp', ax: 85, ay: 272, crown: 0 },
+  'beehive': { src: '/assets/props/beehive.webp', ax: 100, ay: 221, crown: 0 },
+  'chicken-coop': { src: '/assets/props/chicken-coop.webp', ax: 180, ay: 316, crown: 0 },
+  'wheelbarrow': { src: '/assets/props/wheelbarrow.webp', ax: 120, ay: 135, crown: 0 },
+  'mailbox': { src: '/assets/props/mailbox.webp', ax: 75, ay: 262, crown: 0 },
+  'hay-bales': { src: '/assets/props/hay-bales.webp', ax: 120, ay: 173, crown: 0 },
+  'flower-bed': { src: '/assets/props/flower-bed.webp', ax: 130, ay: 141, crown: 0 },
+  'flower-pot': { src: '/assets/props/flower-pot.webp', ax: 65, ay: 150, crown: 0 },
+  'lamp-post': { src: '/assets/props/lamp-post.webp', ax: 92, ay: 400, crown: 0 },
 };
 const TREE_VARIANTS = {
   'tree-round-0': { img: 'round', w: 34 },
@@ -187,6 +199,18 @@ const TREE_VARIANTS = {
   crate: { img: 'crate', w: 14 },
   campfire: { img: 'campfire', w: 30 },
   solar: { img: 'solar', w: 30 },
+  // 꾸미기 소품 2차 (논리 폭 px, 칸 폭 = 32)
+  'bench': { img: 'bench', w: 30 },
+  'stepping-stones': { img: 'stepping-stones', w: 28 },
+  'signpost': { img: 'signpost', w: 20 },
+  'beehive': { img: 'beehive', w: 22 },
+  'chicken-coop': { img: 'chicken-coop', w: 44 },
+  'wheelbarrow': { img: 'wheelbarrow', w: 28 },
+  'mailbox': { img: 'mailbox', w: 15 },
+  'hay-bales': { img: 'hay-bales', w: 28 },
+  'flower-bed': { img: 'flower-bed', w: 30 },
+  'flower-pot': { img: 'flower-pot', w: 13 },
+  'lamp-post': { img: 'lamp-post', w: 18 },
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
 };
@@ -196,6 +220,7 @@ const DECOR_ART = {
   bush: 'bush', barrel: 'barrel', crate: 'crate',
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
+  'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 1.5배, 8단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
 export const SIZE_SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
@@ -1227,7 +1252,7 @@ export class Scene {
     const stall = bld('stall', STALL);
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
-    const fires = [];
+    const fires = [], lamps = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
       if (this.edit && this.ghost?.uid === d.uid) return;
@@ -1235,6 +1260,7 @@ export class Scene {
       if (!inView(x, y)) return;
       const art = d.id === 'scarecrow' ? (blink ? 'scarecrow-on' : 'scarecrow-off') : artOf(d);
       draw.push({ base: y, f: () => this.drawSprite(art, x, y, d.flip) });
+      if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
       if (d.id === 'campfire') {
         fires.push({ x, y });
         if (fire > 0.03) draw.push({ base: y + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) });
@@ -1338,6 +1364,7 @@ export class Scene {
         ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
       };
       for (const b of [house, barn, hall, stall]) if (!b.hidden) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + (b.m * gx) / S, b.y + gy / S, 14, 0.35);
+      for (const l of lamps) glow(l.x, l.y, 22 + Math.sin(this.t * 3 + l.x) * 1.5, 0.5);
       if (fire > 0.03) for (const { x: fx0, y } of fires) glow(fx0, y - 7, (40 + Math.sin(this.t * 9) * 2 + Math.sin(this.t * 23) * 1.5) * (0.5 + fire * 0.5), (0.42 + Math.sin(this.t * 13) * 0.05) * fire);
       ctx.globalCompositeOperation = 'source-over';
     }
