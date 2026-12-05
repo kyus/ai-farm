@@ -196,6 +196,8 @@ const IMG_BUILDINGS = {
 };
 // 업그레이드 레벨 → 그림 단계: Lv.1 기본, Lv.2~3 1차, Lv.4~5 2차
 const BLD_TIERS = { barn: [2, 4], hall: [2, 4] };
+// 건물 그림 주소: 지금 레벨의 단계 (꾸미기 칸 썸네일용)
+export const buildingSrc = (name, lv) => { const t = tierOf(name, lv); return IMG_BUILDINGS[t > 1 ? `${name}-${t}` : name]?.src; };
 const tierOf = (name, lv) => 1 + (BLD_TIERS[name] || []).filter((n) => (lv || 0) >= n).length;
 
 // 일러스트 나무: 이미지 + 밑동 앵커(px). 변형마다 폭(논리 px)·좌우반전·색조를 달리해 한 장으로 여러 그루를 만든다
@@ -2446,7 +2448,7 @@ export class Scene {
       ctx.fillStyle = pk ? 'rgba(255,230,90,.5)' : 'rgba(255,255,255,.15)';
       ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 1.1;
       ctx.fill(); ctx.stroke();
-      if (pk?.kind === 'building') { const o = BLD[pk.name]; glowSprite(pk.name, iso.x(o.i, o.j), iso.y(o.i, o.j), o.flip); }
+      if (pk?.kind === 'building') { const o = BLD[pk.name]; glowSprite(this.bldArt(pk.name), iso.x(o.i, o.j), iso.y(o.i, o.j), o.flip); }
       if (pk?.kind === 'decor') {
         const d = pk.d, art = d.id === 'scarecrow' ? 'scarecrow-off' : artOf(d), c = centerOf(d);
         glowSprite(art, iso.x(c.i, c.j), iso.y(c.i, c.j), d.flip);

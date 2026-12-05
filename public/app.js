@@ -1,4 +1,4 @@
-import { Scene, decorThumb, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf } from './scene.js';
+import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -477,7 +477,6 @@ function setEditing(on) {
 const decorName = (id) => state.decorCatalog.find((d) => d.id === id)?.name ?? id;
 const BUILDING_NAME = { house: '농가', barn: '창고', hall: '마을회관', stall: '판매대' };
 const BUILDING_OBJ = { house: '농가를', barn: '창고를', hall: '마을회관을', stall: '판매대를' };
-const BUILDING_THUMB = { barn: '/assets/buildings/barn.webp', hall: '/assets/buildings/house-clock.webp' };
 // 새로 지을 건물을 들 때: 커서가 건물 발자국 가운데쯤 오게
 const newBuildingGhost = (id) => ({ building: id, isNew: true, di: -1, dj: -1, flip: false });
 let decorKey = '';
@@ -507,7 +506,7 @@ function renderDecor(force) {
       : `<button class="pbtn buy" data-buybuilding="${b.id}" ${state.coins < b.cost ? 'disabled' : ''} title="${b.name} 사기">${b.cost}🪙 사기</button>`;
     return `<div class="dcell"><div class="slot effect ${sel ? 'selected' : ''} ${n ? '' : 'none'}" data-building="${b.id}" title="${b.name} (${b.perk}) · ${tip}">
         <span class="count">${n ? '×1' : ''}</span>
-        <img src="${BUILDING_THUMB[b.id]}" alt="${b.name}" />
+        <img src="${buildingSrc(b.id, state.upgrades.find((u) => u.id === b.id)?.level)}" alt="${b.name}" />
         <span>${b.name}</span>${perkLine(b.short)}</div>${buy}</div>`;
   });
   const decorCell = (d) => {
