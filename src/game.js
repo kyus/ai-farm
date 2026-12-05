@@ -1,12 +1,13 @@
 // 농장 게임 로직 (서버 권한). 상태는 ~/.ai-farm/save.json 에 저장된다.
 import fs from 'node:fs';
 import path from 'node:path';
+import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardText } from './records.js';
 
 // ---- 저장 버전 ----
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -59,6 +60,17 @@ export const MIGRATIONS = {
       s.inventory['order-board'] = 1;
       (s.log ||= []).unshift({ at: Date.now(), text: '📋 주문 게시판이 꾸미기 › ✨ 효과에 들어왔어요 — 원하는 곳에 놓으면 마을 의뢰가 들어와요' });
     }
+  },
+  // v6 → v7: 그림일기(하루 기록)·업적. 이미 이룬 업적은 첫 확인 때 보상 없이 조용히 해금 (achSilent)
+  6(s) {
+    s.lifetime ||= {};
+    for (const k of ['commits', 'pushes', 'testsPassed', 'testsFailed', 'orders', 'pats', 'workSec', 'nightSec', 'maxCrew']) if (typeof s.lifetime[k] !== 'number') s.lifetime[k] = 0;
+    const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const keys = ['messages', 'tokens', 'commits', 'pushes', 'testsPassed', 'testsFailed', 'workSec', 'harvests', 'coins', 'orders', 'pats'];
+    s.today = { day, start: Object.fromEntries(keys.map((k) => [k, s.lifetime[k] || 0])), projects: {}, crops: {}, ach: [], first: 0, last: 0 };
+    s.days = [];
+    s.achievements = {};
+    s.achSilent = true;
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -293,7 +305,10 @@ function freshState() {
     version: SAVE_VERSION,
     coins: 0,
     res: { sun: 30, water: 20, fert: 2 },
-    lifetime: { coins: 0, harvests: 0, messages: 0, tokens: 0, sun: 0, water: 0, fert: 0 },
+    lifetime: { coins: 0, harvests: 0, messages: 0, tokens: 0, sun: 0, water: 0, fert: 0, commits: 0, pushes: 0, testsPassed: 0, testsFailed: 0, orders: 0, pats: 0, workSec: 0, nightSec: 0, maxCrew: 0 },
+    today: null, // 그림일기: { day, start(아침 누적), projects, crops, ach, first, last } — 처음 tick 때 채움
+    days: [], // 지난 날 일기 (최근 30일)
+    achievements: {}, // 업적 id → 해금 시각
     upgrades: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])),
     plots: Array.from({ length: BASE_PLOTS }, () => emptyPlot()),
     lastTick: Date.now(),
@@ -413,6 +428,57 @@ export class Game {
     return (1 + 0.15 * this.state.upgrades.sprinkler) * (this.boosted ? 2 : 1);
   }
 
+  // ---- 그림일기 · 업적 ----
+  // 오늘 기록 (날이 바뀌었으면 어제 것을 days 로 넘기고 새로 시작)
+  get day() {
+    const s = this.state, d = localDay();
+    if (s.today?.day === d) return s.today;
+    if (s.today) {
+      const t = s.today;
+      s.days.unshift({ day: t.day, ...dayDelta(s.lifetime, t.start), projects: t.projects, crops: t.crops, ach: t.ach, first: t.first, last: t.last });
+      s.days.length = Math.min(s.days.length, DAYS_KEPT);
+    }
+    s.today = { day: d, start: snapshot(s.lifetime), projects: {}, crops: {}, ach: [], first: 0, last: 0 };
+    return s.today;
+  }
+  get streak() {
+    const t = this.day;
+    return streak(this.state.days, t.day, (this.state.lifetime.messages || 0) - (t.start.messages || 0));
+  }
+  get bestHearts() {
+    return Math.max(0, ...Object.values(this.state.pets || {}).map((p) => petHearts(p.love || 0)));
+  }
+  // 목표에 닿은 업적 해금. 반환: 이번에 해금한 것들
+  checkAchievements() {
+    const s = this.state, got = [], silent = !!s.achSilent;
+    for (const a of ACHIEVEMENTS) {
+      if (s.achievements[a.id] || a.value(this) < a.goal) continue;
+      s.achievements[a.id] = Date.now();
+      if (silent) continue;
+      const r = a.reward || {};
+      if (r.coins) { s.coins += r.coins; }
+      if (r.fert) { s.res.fert += r.fert; s.lifetime.fert += r.fert; }
+      this.day.ach.push(a.id);
+      this.addLog(`🏆 업적 「${a.name}」 달성! ${rewardText(r)}`);
+      got.push(a);
+    }
+    if (silent) {
+      delete s.achSilent;
+      const n = Object.keys(s.achievements).length;
+      if (n) this.addLog(`🏆 이미 이룬 업적 ${n}개를 찾았어요 — 🏆 버튼에서 볼 수 있어요`);
+    }
+    return got;
+  }
+  diaryView() {
+    const s = this.state, t = this.day;
+    return {
+      today: { day: t.day, ...dayDelta(s.lifetime, t.start), projects: t.projects, crops: t.crops, ach: t.ach, first: t.first, last: t.last },
+      days: s.days,
+      streak: this.streak,
+      achievements: ACHIEVEMENTS.map((a) => ({ id: a.id, icon: a.icon, name: a.name, desc: a.desc, goal: a.goal, unit: a.unit || '', value: Math.min(a.goal, a.value(this)), at: s.achievements[a.id] || 0, reward: rewardText(a.reward) })),
+    };
+  }
+
   addLog(text) {
     this.state.log.unshift({ at: Date.now(), text });
     this.state.log.length = Math.min(this.state.log.length, 40);
@@ -420,7 +486,7 @@ export class Game {
 
   // ---- 실시간 수집 ----
   onUsage(u) {
-    const s = this.state;
+    const s = this.state, t = this.day; // 세기 전에 오늘 기록부터 (날이 바뀌었으면 아침 누적을 먼저 찍음)
     const gain = usageToResources(u, s.upgrades, this.decorBonus);
     for (const k of Object.keys(gain)) {
       s.res[k] += gain[k];
@@ -429,6 +495,8 @@ export class Game {
     s.lifetime.messages += 1;
     s.lifetime.tokens += u.input + u.output + u.cacheRead + u.cacheWrite;
     s.lastActivity = u.at;
+    if (u.project) t.projects[u.project] = (t.projects[u.project] || 0) + 1;
+    t.first ||= u.at; t.last = u.at;
     return gain;
   }
 
@@ -436,6 +504,7 @@ export class Game {
   onWork(w) {
     const s = this.state, R = WORK_REWARD[w.kind];
     if (!R) return { icon: '', text: '' };
+    this.day;
     if (R.coins) { s.coins += R.coins; s.lifetime.coins += R.coins; }
     for (const k of ['sun', 'water']) if (R[k]) { s.res[k] += R[k]; s.lifetime[k] += R[k]; }
     s.lifetime[R.count] = (s.lifetime[R.count] || 0) + 1;
@@ -452,8 +521,17 @@ export class Game {
     const dt = Math.min(offlineCapOf(this.state), Math.max(0, (now - this.state.lastTick) / 1000));
     this.state.lastTick = now;
     this.crewOut = workers.length > 0;
+    const L = this.state.lifetime;
+    if (workers.length) {
+      L.workSec = (L.workSec || 0) + dt;
+      if (new Date(now).getHours() < 5) L.nightSec = (L.nightSec || 0) + dt;
+      L.maxCrew = Math.max(L.maxCrew || 0, workers.length);
+    }
     this.advance(dt, true, this.crewOut);
     this.farmWork(workers, now);
+    this.day; // 자정이 지났으면 어제 일기를 넘김
+    // 이번에 해금한 업적: 서버가 화면에 알림으로 보냄
+    this.unlocked = this.checkAchievements();
     if (isRaining(now)) {
       const w = dt * this.rainWater;
       this.state.res.water += w;
@@ -663,6 +741,7 @@ export class Game {
     if (now - r.patAt >= PET_PAT_COOLDOWN_MS) {
       gained = Math.min(100, r.love + PET_PAT_LOVE) - r.love;
       r.love += gained;
+      this.state.lifetime.pats = (this.state.lifetime.pats || 0) + 1;
       r.patAt = r.careAt = now;
     }
     this.heartLog(home, before, r);
@@ -866,8 +945,10 @@ export class Game {
     const c = CROP[p.crop];
     if (p.progress < c.grow) return { ok: false, error: '아직 자라는 중이에요' };
     // 농장 레벨은 거둔 작물의 값으로 오름 (창고에 쌓아 둬도). 창고에 자리가 있으면 쌓고, 없으면 바로 판매
+    const t = this.day; // 세기 전에 오늘 기록부터
     s.lifetime.coins += c.sell;
     s.lifetime.harvests += 1;
+    t.crops[c.id] = (t.crops[c.id] || 0) + 1;
     const stored = this.storeCrop(c.id) > 0;
     if (!stored) s.coins += c.sell;
     const before = this.level;
@@ -1090,6 +1171,8 @@ export class Game {
       coins: s.coins,
       res: s.res,
       lifetime: s.lifetime,
+      achDone: Object.keys(s.achievements || {}).length,
+      achTotal: ACHIEVEMENTS.length,
       level: this.level,
       nextLevel: LEVELS[this.level] ?? null,
       boosted: this.boosted,

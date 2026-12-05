@@ -1,3 +1,4 @@
+import { createDiary } from './diary.js';
 import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
@@ -262,6 +263,8 @@ window.addEventListener('resize', fit);
 // 상점·일지 패널 접기 (기억)
 const setPanel = (on) => { document.body.classList.toggle('panel-off', !on); localStorage.setItem('panel', on ? '1' : '0'); };
 setPanel(localStorage.getItem('panel') !== '0');
+// 🏆 그림일기·업적 창
+const diary = createDiary({ $, getState: () => state, toast, cropOf, snapshot: () => scene.cv, iconize });
 $('panel-toggle').addEventListener('click', () => setPanel(document.body.classList.contains('panel-off')));
 $('zoom-in').addEventListener('click', () => scene.zoomAt(1.25));
 $('zoom-out').addEventListener('click', () => scene.zoomAt(0.8));
@@ -917,6 +920,7 @@ function connect() {
   es.addEventListener('state', (e) => update(JSON.parse(e.data)));
   es.addEventListener('usage', (e) => onUsage(JSON.parse(e.data)));
   es.addEventListener('work', (e) => onWork(JSON.parse(e.data)));
+  es.addEventListener('achievement', (e) => diary.onAchievement(JSON.parse(e.data)));
   es.onerror = () => ($('claude-text').textContent = '서버 연결 끊김…');
 }
 

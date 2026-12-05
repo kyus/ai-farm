@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process';
 import { Game, SaveTooNewError } from './game.js';
 import { UsageCollector, DemoCollector } from './collector.js';
 import { sessionDetail } from './session.js';
+import { rewardText } from './records.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -72,6 +73,10 @@ collector.on('work', (w) => {
 // 게임 루프: 1초마다 진행 + 상태 전송, 10초마다 저장
 setInterval(() => {
   game.tick(collector.activeSessions());
+  for (const a of game.unlocked || []) {
+    console.log(`  🏆 업적: ${a.name}`);
+    broadcast('achievement', { id: a.id, icon: a.icon, name: a.name, desc: a.desc, reward: rewardText(a.reward) });
+  }
   broadcast('state', view());
 }, 1000);
 setInterval(() => game.save(), 10_000);
@@ -102,6 +107,11 @@ const server = http.createServer((req, res) => {
     const active = collector.activeSessions().some((w) => w.id === id);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ id, active, ...body }));
+  }
+  // 그림일기(오늘·지난 날)와 업적 진행도: 🏆 창을 열 때 받음
+  if (url.pathname === '/api/diary') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify(game.diaryView()));
   }
   if (url.pathname === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });

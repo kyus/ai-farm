@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Game } from '../src/game.js';
+import { localDay, streak } from '../src/records.js';
+
+const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-rec-')), 'save.json'));
+const usage = { at: Date.now(), project: 'farm', input: 10, output: 100, cacheRead: 0, cacheWrite: 0, toolUses: 0 };
+
+test('그림일기: 오늘 대화·프로젝트·커밋이 쌓이고, 날이 바뀌면 어제로 넘어감', () => {
+  const g = newGame();
+  g.onUsage(usage); g.onUsage({ ...usage, project: 'web' });
+  g.onWork({ kind: 'commit', project: 'farm' });
+  let d = g.diaryView().today;
+  assert.equal(d.messages, 2);
+  assert.equal(d.commits, 1);
+  assert.deepEqual(d.projects, { farm: 1, web: 1 });
+  // 어제 날짜로 돌려 두면 다음 확인 때 days 로 넘어감
+  g.state.today.day = '2000-01-01';
+  d = g.diaryView();
+  assert.equal(d.today.messages, 0);
+  assert.equal(d.days[0].day, '2000-01-01');
+  assert.equal(d.days[0].messages, 2);
+});
+
+test('업적: 목표에 닿으면 한 번만 해금되고 보상', () => {
+  const g = newGame();
+  const c0 = g.state.coins;
+  g.onUsage(usage);
+  const got = g.checkAchievements();
+  assert.ok(got.some((a) => a.id === 'first-chat'));
+  assert.equal(g.state.coins - c0, 100);
+  assert.equal(g.checkAchievements().length, 0);
+  assert.deepEqual(g.diaryView().today.ach, ['first-chat']);
+});
+
+test('업적: 예전 저장에서 올라오면 이미 이룬 것은 보상 없이 해금', () => {
+  const g = newGame();
+  g.state.lifetime.harvests = 150; g.state.achSilent = true;
+  const c0 = g.state.coins;
+  assert.equal(g.checkAchievements().length, 0);
+  assert.ok(g.state.achievements['harvest-100']);
+  assert.equal(g.state.coins, c0);
+});
+
+test('연속 출근 일수', () => {
+  const t = new Date(); const day = (k) => { const d = new Date(t); d.setDate(d.getDate() - k); return localDay(d.getTime()); };
+  const days = [{ day: day(1), messages: 3 }, { day: day(2), messages: 1 }, { day: day(4), messages: 9 }];
+  assert.equal(streak(days, day(0), 5), 3);
+  assert.equal(streak(days, day(0), 0), 2); // 오늘 아직 안 했으면 어제까지
+});
