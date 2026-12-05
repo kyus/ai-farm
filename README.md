@@ -4,7 +4,7 @@
 서버를 켜두면 `~/.claude/projects/**/*.jsonl` (Claude Code 대화 기록)을 실시간으로 추적해서,
 새 응답이 생길 때마다 토큰 사용량을 자원으로 바꿔 농장에 넣어줍니다.
 
-[![AI Farm 홍보영상 — 눌러서 보기](docs/promo-poster.jpg)](docs/ai-farm-promo.mp4)
+![AI Farm 홍보영상](docs/promo-poster.jpg)
 
 ## Claude Code 로 설치하기
 
