@@ -84,6 +84,7 @@ export const EN = {
   '🥛 우유 → {c}🪙 / {m}분': '🥛 Milk → {c}🪙 / {m} min',
   '잼 공방': 'Jam Workshop',
   '눌러서 이 일꾼에게 화면 이동': 'Click to move the view to this worker',
+  '일하는 Claude': 'Working Claudes',
   '지금 하는 일 보기': 'See what it is doing',
   '🌾 수확 중': '🌾 Harvesting',
   '🌱 심는 중': '🌱 Planting',
