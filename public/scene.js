@@ -1525,8 +1525,9 @@ export class Scene {
       return null; // 갈 곳이 없으면 그 자리에 머묾
     };
     const face = (g, i, j) => { if (Math.abs(iso.x(i, j) - iso.x(g.i, g.j)) > 0.5) g.dir = iso.x(i, j) > iso.x(g.i, g.j) ? 1 : -1; };
+    const owl = night > 0.6; // 밤: 강아지는 자고, 고양이는 반딧불을 쫓아다님
     const rest = (g) => {
-      const r = Math.random();
+      const r = Math.random() * (owl ? 0.92 : 1); // 밤 고양이는 낮잠을 덜 잠
       g.pose = r < 0.55 ? 'wag' : r < 0.85 ? 'sit' : 'nap';
       g.wait = g.pose === 'nap' ? 6 + Math.random() * 6 : 1.5 + Math.random() * 3.5;
     };
@@ -1548,8 +1549,9 @@ export class Scene {
       }
       // 막힌 곳에 있으면(집 주변에 뭘 새로 놓았을 때 등) 집 앞으로
       if (!g.hunt && !free(g.i, g.j)) Object.assign(g, door, { tgt: null });
-      if (night > 0.6) {
-        // 밤: 집 앞으로 돌아가 엎드려 잠
+      g.home = { i: d.i + 0.5, j: d.j + 0.5 };
+      if (owl && !PETS[g.kind].hunt) {
+        // 밤: 강아지는 집 앞으로 돌아가 엎드려 잠
         Object.assign(g, door, { tgt: null, hunt: null, pose: 'nap', wait: 2 });
       } else if (g.hunt) {
         // 사냥: 웅크려 노리다 → 뛰어올라 → 날아서 → 앞발로 잡음
@@ -1574,8 +1576,8 @@ export class Scene {
           g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = null;
           // 도착하면: 고양이는 가끔 앞쪽 나비를 노림, 아니면 꼬리 흔들기 / 그냥 앉기 / 가끔 낮잠
           const to = { i: g.i + g.fi * 1.1, j: g.j + g.fj * 1.1 };
-          if (PETS[g.kind].hunt && Math.random() < 0.4 && ok(d, to.i, to.j) && clear(g, to.i, to.j)) {
-            g.hunt = { ph: 'stalk', t: 0, from: { i: g.i, j: g.j }, to, bug: Math.random() < 0.5 ? '#ffffff' : '#ffd84a' };
+          if (PETS[g.kind].hunt && Math.random() < (owl ? 0.65 : 0.4) && ok(d, to.i, to.j) && clear(g, to.i, to.j)) {
+            g.hunt = { ph: 'stalk', t: 0, from: { i: g.i, j: g.j }, to, bug: Math.random() < 0.5 ? '#ffffff' : '#ffd84a', fly: owl, miss: owl && Math.random() < 0.3 };
             face(g, to.i, to.j);
           } else rest(g);
         } else { g.i += (di / dist) * step; g.j += (dj / dist) * step; }
@@ -1604,7 +1606,7 @@ export class Scene {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, -D.ax * D.s, -D.ay * D.s, D.cw * D.s, D.ch * D.s);
     ctx.restore();
-    if (H && H.ph !== 'catch') this.drawButterfly(g);
+    if (H && (H.ph !== 'catch' || H.fly)) this.drawButterfly(g);
     // 간식: 입 앞에 뼈다귀(강아지)·생선(고양이)이 잠깐 보였다가 사라짐
     const R = g.react, rt = R ? this.t - R.t : 9;
     if (R?.kind === 'treat' && rt < 1.6) this.drawTreat(x + g.dir * 4.2, y - 3.5 - lift, g.kind.startsWith('cat') ? 'fish' : 'bone', 1 - Math.max(0, rt - 1.1) / 0.5);
@@ -1663,11 +1665,31 @@ export class Scene {
   // 고양이가 노리는 나비: 목표 지점 위에서 팔랑이다가, 고양이가 날아오면 앞발 쪽으로 끌려 들어감
   drawButterfly(g) {
     const H = g.hunt, ctx = this.ctx, t = this.t;
+    if (H.fly && H.ph === 'catch') {
+      const px = iso.x(g.i, g.j) + g.dir * 4, py = iso.y(g.i, g.j) - 3.5;
+      if (!H.miss) {
+        // 잡음: 앞발 아래서 반짝 흩어지며 꺼짐 (한 번만)
+        if (!H.burst) {
+          H.burst = true;
+          for (let k = 0; k < 9; k++) {
+            const a = (k / 9) * Math.PI * 2 + Math.random() * 0.4, v = 5 + Math.random() * 5;
+            this.particles.push({ k: 'fbit', x: px, y: py, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 3, life: 0.7, max: 0.7 });
+          }
+        }
+        return;
+      }
+      // 놓침: 앞발 앞에서 잠깐 멈칫(깜빡) → 휙 위로 달아남
+      const u = H.t / HUNT.catch[1], go = Math.max(0, (u - 0.25) / 0.75), e = go * go;
+      const blink = u < 0.25 ? (Math.floor(t * 18) % 2 ? 1 : 0.35) : 0.9;
+      this.bugs.push({ x: px + g.dir * e * 10 + Math.sin(t * 9) * 0.6 * go, y: py - e * 24, a: blink });
+      return;
+    }
     let bx = iso.x(H.to.i, H.to.j) + g.dir * 1.2 + Math.sin(t * 2.3) * 1.2, by = iso.y(H.to.i, H.to.j) - 6.5 + Math.sin(t * 3.7) * 0.8;
     if (H.ph === 'leap') {
       const u = Math.min(1, H.t / HUNT.leap[1]), px = iso.x(g.i, g.j) + g.dir * 4, py = iso.y(g.i, g.j) - (g.lift || 0) - 6;
       bx += (px - bx) * u * u; by += (py - by) * u * u;
     }
+    if (H.fly) { this.bugs.push({ x: bx, y: by, a: 1 }); return; } // 밤: 반딧불 (빛은 어둠 위에 따로 그림)
     // 농장을 날아다니는 다른 나비와 같은 모양 (날개 두 장)
     const wing = 0.5 + Math.abs(Math.sin(t * 14)) * 1.3;
     ctx.save();
@@ -2102,6 +2124,7 @@ export class Scene {
 
     // 깊이 정렬
     const draw = [];
+    this.bugs = []; // 이번 장면의 반딧불 (밤 어둠 위에 빛으로 그림)
     const put = (name, x, y, base = y) => inView(x, y) && draw.push({ base, f: () => this.drawSprite(name, x, y) });
     if (s) {
       s.plots.forEach((p, n) => {
@@ -2248,10 +2271,8 @@ export class Scene {
     for (const b of this.critters) {
       b.ph += dt;
       const bx = iso.x(b.i, b.j) + Math.sin(b.ph * 0.7) * 40, by = iso.y(b.i, b.j) + Math.sin(b.ph * 1.3) * 12 - 10;
-      if (light.night > 0.6) {
-        ctx.fillStyle = `rgba(230,255,120,${0.5 + 0.5 * Math.sin(b.ph * 4)})`;
-        ctx.beginPath(); ctx.arc(bx, by, 0.8, 0, Math.PI * 2); ctx.fill();
-      } else if (light.night < 0.4) {
+      if (light.night > 0.6) this.bugs.push({ x: bx, y: by, a: 0.5 + 0.5 * Math.sin(b.ph * 4) });
+      else if (light.night < 0.4) {
         const wing = 0.5 + Math.abs(Math.sin(b.ph * 14)) * 1.3;
         ctx.fillStyle = b.i > 12 ? '#ffffff' : '#ffd84a';
         ctx.strokeStyle = 'rgba(29,26,23,.8)'; ctx.lineWidth = 0.3;
@@ -2271,6 +2292,23 @@ export class Scene {
       };
       for (const b of [house, barn, hall, stall]) if (!b.hidden) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + (b.m * gx) / S, b.y + gy / S, 14, 0.35);
       for (const l of lamps) glow(l.x, l.y, 22 + Math.sin(this.t * 3 + l.x) * 1.5, 0.5);
+      // 반딧불: 밤 어둠 위에 연두빛으로. 고양이 집 둘레에도 몇 마리씩 떠다님
+      if (light.night > 0.6) {
+        for (const g of this.pets?.values() || []) {
+          if (!PETS[g.kind]?.hunt || !g.home) continue;
+          const hx = iso.x(g.home.i, g.home.j), hy = iso.y(g.home.i, g.home.j);
+          for (let k = 0; k < 4; k++) {
+            const sp = 0.35 + k * 0.11, ph = g.ph * 20 + k * 1.7, tt = this.t * sp + ph;
+            this.bugs.push({ x: hx + Math.cos(tt) * (14 + k * 4) + Math.sin(tt * 2.3) * 3, y: hy - 7 + Math.sin(tt * 1.4) * 6, a: 0.55 + 0.45 * Math.sin(this.t * 3 + k * 2) });
+          }
+        }
+        for (const b of this.bugs) {
+          const a = Math.max(0, b.a) * light.night, R = b.r || 4.5, gr = ctx.createRadialGradient(b.x, b.y, 0.2, b.x, b.y, R);
+          gr.addColorStop(0, `rgba(220,255,130,${0.9 * a})`); gr.addColorStop(0.35, `rgba(190,255,90,${0.35 * a})`); gr.addColorStop(1, 'rgba(190,255,90,0)');
+          ctx.fillStyle = gr; ctx.fillRect(b.x - R, b.y - R, R * 2, R * 2);
+          ctx.fillStyle = `rgba(250,255,210,${a})`; ctx.beginPath(); ctx.arc(b.x, b.y, R * 0.12, 0, Math.PI * 2); ctx.fill();
+        }
+      }
       if (fire > 0.03) for (const { x: fx0, y } of fires) glow(fx0, y - 7, (40 + Math.sin(this.t * 9) * 2 + Math.sin(this.t * 23) * 1.5) * (0.5 + fire * 0.5), (0.42 + Math.sin(this.t * 13) * 0.05) * fire);
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -2353,6 +2391,13 @@ export class Scene {
           ctx.fillStyle = p.c;
           ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.6 + a * 0.4), 0, Math.PI * 2); ctx.fill();
           ctx.globalAlpha = 1;
+          break;
+        }
+        case 'fbit': {
+          // 잡힌 반딧불 부스러기: 퍼지며 꺼짐 (빛은 어둠 위에 반딧불처럼)
+          p.vx *= 1 - 3 * dt; p.vy = p.vy * (1 - 3 * dt) + 4 * dt;
+          p.x += p.vx * dt; p.y += p.vy * dt;
+          this.bugs?.push({ x: p.x, y: p.y, a: p.life / p.max, r: 2.2 });
           break;
         }
         case 'flash': {
