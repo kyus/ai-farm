@@ -1,4 +1,7 @@
 import { createDiary } from './diary.js';
+import { Music } from './music.js';
+import { Sfx } from './sfx.js';
+const sfx = new Sfx();
 import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
@@ -221,6 +224,10 @@ const scene = new Scene($('farm'), {
   },
   onPetClick: (uid, x, y) => onPetClick(uid, x, y),
   onWorkerClick: (id, project) => openSession(id, project),
+  onHarvestSound(crop, stored, flyTime) {
+    sfx.harvest(crop);
+    stored ? sfx.crate(flyTime) : sfx.coin(flyTime);
+  },
   // Shift + 클릭/끌기로 훑은 칸: 고른 씨앗으로 다음 작물 예약
   async onReserve(plots) {
     const c = cropOf(selectedCrop);
@@ -263,6 +270,43 @@ window.addEventListener('resize', fit);
 // 상점·일지 패널 접기 (기억)
 const setPanel = (on) => { document.body.classList.toggle('panel-off', !on); localStorage.setItem('panel', on ? '1' : '0'); };
 setPanel(localStorage.getItem('panel') !== '0');
+// 🎵 배경음악: 직접 연주하는 컨트리풍 곡. 켜 둔 상태는 기억했다가, 브라우저 정책상 첫 클릭·키 입력 때 이어서 시작
+const music = new Music();
+music.isNight = () => scene.daylight().night > 0.6;
+music.volume = Number(localStorage.getItem('bgmVol') ?? 0.5);
+$('music-vol').value = music.volume;
+function renderMusic() {
+  $('music-btn').textContent = music.on ? '🎵' : '🔇';
+  $('music').classList.toggle('on', music.on);
+}
+function setMusic(on) {
+  on ? music.start() : music.stop();
+  localStorage.setItem('bgm', on ? '1' : '0');
+  renderMusic();
+}
+$('music-btn').addEventListener('click', () => setMusic(!music.on));
+$('music-vol').addEventListener('input', (e) => { music.setVolume(Number(e.target.value)); localStorage.setItem('bgmVol', e.target.value); });
+if (localStorage.getItem('bgm') === '1') {
+  const resume = (e) => {
+    if (e.target?.closest?.('#music')) return; // 음악 버튼을 누른 거면 그 버튼이 처리
+    removeEventListener('pointerdown', resume, true); removeEventListener('keydown', resume, true);
+    if (!music.on) setMusic(true);
+  };
+  addEventListener('pointerdown', resume, true); addEventListener('keydown', resume, true);
+}
+renderMusic();
+// 🔔 효과음 (수확 소리): 기본 켜짐. 소리는 브라우저 정책상 한 번 클릭한 뒤부터 남
+sfx.on = localStorage.getItem('sfx') !== '0';
+function renderSfx() { $('sfx-btn').textContent = sfx.on ? '🔔' : '🔕'; }
+$('sfx-btn').addEventListener('click', () => {
+  sfx.on = !sfx.on;
+  localStorage.setItem('sfx', sfx.on ? '1' : '0');
+  if (sfx.on) sfx.harvest('strawberry'); // 켰다는 걸 들려줌
+  renderSfx();
+});
+addEventListener('pointerdown', () => sfx.on && sfx.ensure(), { capture: true, once: true });
+renderSfx();
+
 // 🏆 그림일기·업적 창
 const diary = createDiary({ $, getState: () => state, toast, cropOf, snapshot: () => scene.cv, iconize });
 $('panel-toggle').addEventListener('click', () => setPanel(document.body.classList.contains('panel-off')));
@@ -543,7 +587,7 @@ function setEditing(on) {
   if (on) localStorage.setItem('editSeen', '1');
   scene.setEdit(on);
   $('edit-toggle').classList.toggle('on', on);
-  $('edit-toggle').querySelector('.eb-main').textContent = on ? '🔨 꾸미는 중' : '🔨 꾸미기';
+  $('edit-toggle').querySelector('.eb-main').innerHTML = on ? '🔨 꾸미는 중' : '🔨 꾸미기 <kbd>E</kbd>';
   if (state) renderEditButton();
   $('decorbar').hidden = !on;
   $('seedbar').hidden = on;
@@ -938,6 +982,19 @@ $('seeds').addEventListener('click', (e) => {
   if (b) selectCrop(b.dataset.crop);
 });
 window.addEventListener('keydown', (e) => {
+  // 글자 입력 중이거나 Ctrl·Cmd 조합이면 단축키로 쓰지 않음
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  // E: 꾸미기 열기/닫기 (한글 입력 상태면 ㄷ), D: 그림일기 열기/닫기 (ㅇ)
+  if (!e.repeat && (e.key === 'e' || e.key === 'E' || e.key === 'ㄷ')) {
+    if (diary.open) diary.hide();
+    if (editing && scene.ghost) setGhost(null);
+    return setEditing(!editing);
+  }
+  if (!e.repeat && (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ')) return setMusic(!music.on);
+  if (!e.repeat && (e.key === 'd' || e.key === 'D' || e.key === 'ㅇ')) {
+    if (editing) setEditing(false);
+    return diary.open ? diary.hide() : diary.show();
+  }
   if (editing) {
     if (e.key === 'r' || e.key === 'R' || e.key === 'ㄱ') flipHeld();
     if (e.key === 's' || e.key === 'S' || e.key === 'ㄴ') sizeHeld(e.shiftKey ? -1 : 1);

@@ -27,7 +27,12 @@
       <span class="dot"></span><span id="claude-text">Claude 대기 중</span>
     </div>
     <div id="clock" class="clock"></div>
-    <button id="diary-btn" class="pbtn alt" title="그림일기·업적">📔 일기 · 🏆</button>
+    <div class="music" id="music">
+      <button id="sfx-btn" class="pbtn alt" title="효과음 켜기/끄기 (작물마다 다른 수확 소리)">🔔</button>
+      <button id="music-btn" class="pbtn alt" title="배경음악 켜기/끄기 (단축키 M)">🎵</button>
+      <input id="music-vol" type="range" min="0" max="1" step="0.05" title="배경음악 크기" aria-label="배경음악 크기" />
+    </div>
+    <button id="diary-btn" class="pbtn alt" title="그림일기·업적 (단축키 D)">📔 일기 · 🏆</button>
     <button id="panel-toggle" class="pbtn alt" title="상점·일지 패널 열기/닫기">📋 패널</button>
   </header>
 
@@ -36,8 +41,8 @@
       <div class="viewport" id="viewport">
         <canvas id="farm"></canvas>
         <div id="floats" class="floats"></div>
-        <button id="edit-toggle" class="pbtn edit-btn" title="건물·장식을 사서 원하는 곳에 놓고, 길을 칠하고, 나무를 베요">
-          <span class="eb-main">🔨 꾸미기</span><span class="eb-sub">건물 · 장식 · 길</span><span class="eb-badge" hidden></span>
+        <button id="edit-toggle" class="pbtn edit-btn" title="건물·장식을 사서 원하는 곳에 놓고, 길을 칠하고, 나무를 베요 (단축키 E)">
+          <span class="eb-main">🔨 꾸미기 <kbd>E</kbd></span><span class="eb-sub">건물 · 장식 · 길</span><span class="eb-badge" hidden></span>
         </button>
         <div id="edit-callout" class="edit-callout" hidden>
           <b>🔨 꾸미기</b>에서 창고·마을회관 같은 <b>효과 건물</b>과 닭장·벌통, 장식을 사서 놓을 수 있어요
@@ -58,7 +63,7 @@
           <button id="decor-size" class="pbtn alt" title="들고 있는 나무 크기 바꾸기 — S: 크게, Shift+S: 작게">🌳 크기 <kbd>S</kbd></button>
           <button id="decor-flip" class="pbtn alt" title="들고 있는 장식·건물 좌우 뒤집기">↔ 뒤집기 <kbd>R</kbd></button>
           <button id="decor-store" class="pbtn alt" title="들고 있는 장식을 인벤토리로">보관 <kbd>Del</kbd></button>
-            <button id="decor-done" class="pbtn">완료 <kbd>Esc</kbd></button>
+            <button id="decor-done" class="pbtn" title="꾸미기 끝내기 (Esc 또는 E)">완료 <kbd>Esc</kbd></button>
           </div>
         </div>
         <div class="slots" id="decor-slots"></div>
@@ -67,7 +72,7 @@
         <div class="slots" id="seeds"></div>
         <button id="harvest-all" class="pbtn">수확<br />전부</button>
       </div>
-      <div class="hint" id="hint">빈 밭: 심기 · 자라는 밭: 비료 · 다 자란 밭: 수확 · 우클릭: 예약·갈아엎기 · Shift+끌기: 여러 칸 예약 · 숫자키 1~6: 씨앗</div>
+      <div class="hint" id="hint">빈 밭: 심기 · 자라는 밭: 비료 · 다 자란 밭: 수확 · 우클릭: 예약·갈아엎기 · Shift+끌기: 여러 칸 예약 · 숫자키 1~6: 씨앗 · E: 꾸미기 · D: 일기 · M: 음악</div>
     </section>
 
     <aside>

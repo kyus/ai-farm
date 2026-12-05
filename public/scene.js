@@ -393,7 +393,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -414,6 +414,7 @@ export class Scene {
     this.onPlotClick = onPlotClick;
     this.onPetClick = onPetClick;
     this.onWorkerClick = onWorkerClick;
+    this.onHarvestSound = onHarvestSound;
     this.onBoardClick = onBoardClick;
     this.onReserve = onReserve;
     this.onPlotMenu = onPlotMenu;
@@ -1253,6 +1254,7 @@ export class Scene {
     const fp = stored ? sideOf(BARN, 0.55, 0.7) : frontOf(STALL, 0.46), ex = iso.x(fp.i, fp.j), ey = iso.y(fp.i, fp.j) - 14;
     this.particles.push({ k: 'fly', name: `crop-${crop.id}-4`, sx: c.x, sy: c.y, ex, ey, t: 0, dur: stored ? 1.4 : 1.1, life: stored ? 1.4 : 1.1 });
     this.float(stored ? `📦 +1 ${crop.emoji}` : `+${crop.sell}🪙`, c.x, c.y - 18, stored ? '#ffe9c4' : '#ffe066');
+    this.onHarvestSound?.(crop.id, stored, stored ? 1.4 : 1.1); // 작물 소리 → 날아가 닿을 때 코인·상자 소리
     if (send) this.sendFarmer(n);
     if (Math.random() < 0.5) this.say(pick(SAYINGS.harvest));
   }
