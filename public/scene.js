@@ -77,6 +77,13 @@ const STALL = { i: 12.4, j: 15.4, w: 2.6, d: 1.6 }; // 길가에서 광장을 �
 const BLD = { house: HOUSE, barn: BARN, hall: HALL, stall: STALL };
 // 좌우 반전: 아이소에서 거울상은 i·j 축이 바뀌므로 발자국 w×d → d×w, 문은 반대쪽 벽으로
 const BLD_SIZE = Object.fromEntries(Object.entries(BLD).map(([n, b]) => [n, { w: b.w, d: b.d }]));
+// 커진 만큼 실제 자리를 옮기는 양: 저장된 (i,j)는 1단계 집터의 뒤쪽 모서리 그대로 두고, 앞벽 선은 고정, 옆은 가운데 맞춤.
+// 그림 그대로면 앞벽이 j 끝(옆 = i 축), 뒤집으면 앞벽이 i 끝(옆 = j 축)
+const growShift = (name, flip) => {
+  const g = growOf(name), b = BLD_SIZE[name];
+  if (g === 1) return { di: 0, dj: 0 };
+  return flip ? { di: -(b.d * g - b.d), dj: -(b.w * g - b.w) / 2 } : { di: -(b.w * g - b.w) / 2, dj: -(b.d * g - b.d) };
+};
 const sizeOf = (name, flip) => {
   const g = growOf(name), s = { w: BLD_SIZE[name].w * g, d: BLD_SIZE[name].d * g };
   return flip ? { w: s.d, d: s.w } : s;
@@ -203,7 +210,7 @@ const BLD_TIERS = { barn: [2, 4], hall: [2, 4] };
 export const buildingSrc = (name, lv) => { const t = tierOf(name, lv); return IMG_BUILDINGS[t > 1 ? `${name}-${t}` : name]?.src; };
 const tierOf = (name, lv) => 1 + (BLD_TIERS[name] || []).filter((n) => (lv || 0) >= n).length;
 // 업그레이드 단계 그림의 크기 배율: 높은 단계 그림은 한 장에 건물이 더 많이 들어 있어서 같은 발자국에 맞추면 문·창이 작아짐
-// → 1단계와 문·창 크기가 비슷하도록 그림과 발자국을 함께 키움 (뒤쪽 모서리 (i,j)는 그대로, 앞쪽으로 커짐)
+// → 1단계와 문·창 크기가 비슷하도록 그림과 발자국을 함께 키움. 앞벽(문 쪽)은 제자리, 뒤와 양옆으로 커짐 (growShift)
 const BLD_GROW = { 'hall-2': 1.2, 'hall-3': 1.4 };
 const BLD_TIER = {}; // 지금 단계 (setState 에서 업그레이드 레벨로 정함)
 const growOf = (name) => BLD_GROW[BLD_TIER[name] > 1 ? `${name}-${BLD_TIER[name]}` : name] || 1;
@@ -1023,7 +1030,10 @@ export class Scene {
     });
   }
   // 건물 발자국 [ci, ci+w) × [cj, cj+d) 이 밭·물·다른 건물·장식과 겹치지 않아야 함
+  // (ci, cj): 저장 자리(1단계 집터의 뒤쪽 모서리). 커진 단계는 뒤·옆으로 옮겨진 실제 발자국으로 검사
   canPlaceBuilding(name, ci, cj, flip = BLD[name].flip) {
+    const sh = growShift(name, flip);
+    ci += sh.di; cj += sh.dj;
     const b = sizeOf(name, flip), i1 = ci + b.w, j1 = cj + b.d;
     for (const [a, c] of [[ci, cj], [i1, cj], [ci, j1], [i1, j1]]) {
       const x = iso.x(a, c), y = iso.y(a, c);
@@ -1328,7 +1338,11 @@ export class Scene {
     const prev = this.state;
     this.state = s;
     for (const n of Object.keys(BLD)) BLD_TIER[n] = tierOf(n, s.upgrades?.find?.((u) => u.id === n)?.level);
-    for (const [n, b] of Object.entries(s.buildings || {})) if (BLD[n]) Object.assign(BLD[n], { i: b.i, j: b.j, flip: !!b.flip, built: true }, sizeOf(n, b.flip));
+    for (const [n, b] of Object.entries(s.buildings || {})) {
+      if (!BLD[n]) continue;
+      const sh = growShift(n, !!b.flip); // 저장 자리(1단계 집터) → 지금 단계의 실제 자리
+      Object.assign(BLD[n], { i: b.i + sh.di, j: b.j + sh.dj, flip: !!b.flip, built: true }, sizeOf(n, b.flip));
+    }
     // 아직 안 지은 건물(창고·마을회관)은 맵 밖으로 치워 둠 → 그리기·충돌·선택에서 모두 빠짐
     for (const n of Object.keys(BLD)) if (!s.buildings?.[n]) Object.assign(BLD[n], { i: -999, j: -999, built: false });
     if (s.fields && JSON.stringify(s.fields) !== JSON.stringify(FIELDS)) {
@@ -2811,8 +2825,9 @@ export class Scene {
       poly([[ci, cj], [ci + FN, cj], [ci + FN, cj + FN], [ci, cj + FN]]);
       paint(ok, 'rgba(120,75,40,.75)', 'rgba(160,50,30,.75)');
     } else if (g.building) {
-      const o = sizeOf(g.building, g.flip), ci = i + g.di, cj = j + g.dj;
-      const ok = this.canPlaceBuilding(g.building, ci, cj, g.flip);
+      const o = sizeOf(g.building, g.flip), sh = growShift(g.building, g.flip);
+      const ok = this.canPlaceBuilding(g.building, i + g.di, j + g.dj, g.flip);
+      const ci = i + g.di + sh.di, cj = j + g.dj + sh.dj; // 실제로 그려질 자리
       poly([[ci, cj], [ci + o.w, cj], [ci + o.w, cj + o.d], [ci, cj + o.d]]);
       paint(ok, 'rgba(40,255,90,.45)', 'rgba(255,40,30,.55)');
       ghostSprite(this.bldArt(g.building), iso.x(ci, cj), iso.y(ci, cj), ok, g.flip);
