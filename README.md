@@ -206,6 +206,10 @@ python3 tools/extract-sprite.py 이미지.png 이름 --width 768 [--holes] [--ou
 
 미리보기: `/assets/tiles/preview.html`, `/assets/sprites/preview.html`
 
+UI(`public/style.css`)는 맵 일러스트에 맞춰 둥근 모서리·은은한 그라데이션·부드러운 그림자로 그립니다.
+제목·숫자·버튼 글꼴은 [Jua](https://fonts.google.com/specimen/Jua)(SIL OFL 1.1, `public/assets/fonts/OFL-Jua.txt`)입니다.
+파일 크기를 줄이려고 자주 쓰는 한글 2,350자와 영문만 남겼습니다(`jua.woff2`, 약 350KB). 그 밖의 글자는 기본 글꼴로 나옵니다.
+
 ## 구조
 
 ### 데이터 흐름
@@ -242,7 +246,7 @@ public/scene.js      캔버스 렌더링 (맵·건물·일꾼·날씨) — 상�
 | `public/style.css` | 모든 UI 스타일 | 색·크기·배치 |
 | `public/app.js` | 서버 연결, HUD·상점·피드, 꾸미기 모드(드래그·단축키 R/S/Esc), 도움말 배너 | 버튼·단축키·UI 동작 |
 | `public/scene.js` | 아이소메트릭 맵, 에셋 로딩, 깊이 정렬, 일꾼 AI·길찾기, 말풍선 `SAYINGS`, 모자 색 `HATS`, 장식 그림 `DECOR_ART`, 낮/밤·비 | 그림·애니메이션·일꾼 행동 |
-| `public/assets/` | `tiles/` 바닥, `sprites/` 농부·작물·아이콘(SVG), `buildings/` `nature/` `props/` 일러스트(WebP+PNG) | 그림 교체 |
+| `public/assets/` | `tiles/` 바닥, `sprites/` 농부·작물·아이콘(SVG), `buildings/` `nature/` `props/` 일러스트(WebP+PNG), `fonts/` UI 글꼴 | 그림 교체 |
 | `tools/` | `build-tiles.mjs` `build-sprites.mjs` (코드로 그리는 에셋), `extract-sprite.py` (생성 이미지 배경 제거·축소) | 에셋 다시 만들기 |
 | `.claude-plugin/` `plugin/` | Claude Code 플러그인 마켓플레이스와 플러그인(스킬 `farm`: 켜기·끄기·확인) | 운영 방법이 바뀔 때 `plugin/skills/farm/SKILL.md` |
 | `test/` | 저장 마이그레이션 테스트(`npm test`), `fixtures/` 에 버전별 예전 저장 샘플 | 저장 구조 변경 시 |

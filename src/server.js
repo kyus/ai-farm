@@ -68,7 +68,7 @@ setInterval(() => {
 }, 1000);
 setInterval(() => game.save(), 10_000);
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const TEXT = new Set(['.html', '.js', '.css', '.svg', '.json']);
 
 const server = http.createServer((req, res) => {
