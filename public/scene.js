@@ -204,7 +204,8 @@ const IMG_TREES = {
   'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
   'tree-apple': { src: '/assets/props/tree-apple.webp', ax: 190, ay: 410, crown: 0.36 },
   'doghouse': { src: '/assets/props/doghouse.webp', ax: 150, ay: 296, crown: 0 },
-  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico']
+  'cat-tower': { src: '/assets/props/cat-tower.webp', ax: 215, ay: 380, crown: 0 },
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'chicken']
     .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 262, crown: 0 },
   'woodpile': { src: '/assets/props/woodpile.webp', ax: 140, ay: 222, crown: 0 },
@@ -247,6 +248,7 @@ const TREE_VARIANTS = {
   'picnic': { img: 'picnic', w: 56 },
   'tree-apple': { img: 'tree-apple', w: 40 },
   'doghouse': { img: 'doghouse', w: 22 },
+  'cat-tower': { img: 'cat-tower', w: 26 },
   'sunflower-bed': { img: 'sunflower-bed', w: 28 },
   'woodpile': { img: 'woodpile', w: 22 },
   'watering-can': { img: 'watering-can', w: 12 },
@@ -261,7 +263,7 @@ const DECOR_ART = {
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple',
-  'doghouse': 'doghouse', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
+  'doghouse': 'doghouse', 'cat-tower': 'cat-tower', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 1.5배, 8단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
 export const SIZE_SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
@@ -296,8 +298,10 @@ const PETS = {
   'cat-gray': { cw: 170, ch: 164, ax: 85.5, ay: 160.8, s: 8.6 / 121.5, hunt: true },
   'cat-calico': { cw: 166, ch: 160, ax: 83.8, ay: 157.0, s: 8.6 / 121.2, hunt: true },
 };
+// 닭 시트: 1줄 걷기 0~3, 2줄 서 있기 4 · 날개 퍼덕이며 뛰기 5~7, 3줄 모이 쪼기 8·9 · 앉기 10 · 졸기 11
+const CHICKEN = { cw: 126, ch: 130, ax: 62.4, ay: 127.0, s: 6.4 / 121.1 };
 // 어느 장식에 어떤 동물이 사는지: 놓인 장식(uid)마다 목록에서 하나를 정해 늘 같은 동물이 나옴
-const PET_HOMES = { doghouse: ['dog-brown', 'dog-corgi', 'dog-poodle'], 'hay-bales': ['cat-orange', 'cat-gray', 'cat-calico'] };
+const PET_HOMES = { doghouse: ['dog-brown', 'dog-corgi', 'dog-poodle'], 'cat-tower': ['cat-orange', 'cat-gray', 'cat-calico'] };
 // 고양이 사냥 단계: [동작 칸, 길이(초)]
 const HUNT = { stalk: [15, 1.6], launch: [12, 0.14], leap: [13, 0.42], catch: [14, 1.3] };
 // 분수 그림 속 물줄기 4개: 원본 px 의 2차 곡선 [시작, 조절점, 물이 떨어지는 곳] (위 그릇 → 가운데 그릇, 가운데 그릇 → 아래 연못)
@@ -1205,7 +1209,7 @@ export class Scene {
 
   // ---------- 닭 ----------
   // 닭장(uid)마다 닭 세 마리. 닭장이 사라지거나 옮겨지면 다시 만듦
-  updateChickens(dt, decor) {
+  updateChickens(dt, decor, night) {
     this.chickens ||= new Map();
     const coops = decor.filter((d) => d.id === 'chicken-coop' && !(this.edit && this.ghost?.uid === d.uid));
     const live = new Set();
@@ -1225,21 +1229,27 @@ export class Scene {
       live.add(key);
       let flock = this.chickens.get(key);
       if (!flock) {
-        flock = [0, 1, 2].map((k) => ({ ...spot(d), tgt: null, wait: Math.random() * 2, peck: 0, dir: k % 2 ? 1 : -1, hue: k }));
+        flock = [0, 1, 2].map((k) => ({ ...spot(d), tgt: null, wait: Math.random() * 2, act: 'peck', run: false, dir: k % 2 ? 1 : -1, hue: k, ph: Math.random() }));
         this.chickens.set(key, flock);
       }
       for (const c of flock) {
-        if (c.wait > 0) {
+        if (night > 0.6) {
+          // 밤: 닭장 앞에 나란히 앉아 졺
+          Object.assign(c, { i: d.i + 0.5 + (c.hue - 1) * 0.45, j: d.j + 1.4 + (c.hue % 2) * 0.2, tgt: null, act: 'sleep', wait: 1 + c.hue * 0.4 });
+        } else if (c.wait > 0) {
           c.wait -= dt;
-          c.peck = Math.max(0, Math.sin(this.t * 9 + c.hue) ); // 콕콕 쪼기
         } else if (!c.tgt) {
-          c.tgt = spot(d);
+          c.tgt = spot(d); c.run = Math.random() < 0.2; // 가끔 날개를 퍼덕이며 종종 뜀
         } else {
-          const di = c.tgt.i - c.i, dj = c.tgt.j - c.j, dist = Math.hypot(di, dj), step = 0.9 * dt;
-          c.peck = 0;
+          const di = c.tgt.i - c.i, dj = c.tgt.j - c.j, dist = Math.hypot(di, dj), step = (c.run ? 2.2 : 0.9) * dt;
           if (Math.abs(iso.x(c.tgt.i, c.tgt.j) - iso.x(c.i, c.j)) > 0.5) c.dir = iso.x(c.tgt.i, c.tgt.j) > iso.x(c.i, c.j) ? 1 : -1;
-          if (dist <= step) { c.i = c.tgt.i; c.j = c.tgt.j; c.tgt = null; c.wait = 1 + Math.random() * 3; }
-          else { c.i += (di / dist) * step; c.j += (dj / dist) * step; }
+          if (dist <= step) {
+            c.i = c.tgt.i; c.j = c.tgt.j; c.tgt = null;
+            // 멈추면: 대개 모이 쪼기, 가끔 두리번 / 앉기 / 졸기
+            const r = Math.random();
+            c.act = r < 0.6 ? 'peck' : r < 0.8 ? 'stand' : r < 0.93 ? 'sit' : 'sleep';
+            c.wait = c.act === 'sleep' ? 4 + Math.random() * 4 : 1 + Math.random() * 3;
+          } else { c.i += (di / dist) * step; c.j += (dj / dist) * step; }
         }
         out.push(c);
       }
@@ -1360,10 +1370,10 @@ export class Scene {
   }
 
   // ---------- 강아지 · 고양이 ----------
-  // 개집·건초 더미(uid)마다 한 마리. 근처 2칸 안을 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠, 고양이는 가끔 나비 사냥
+  // 개집·캣타워(uid)마다 한 마리. 근처 2칸 안을 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠, 고양이는 가끔 나비 사냥
   updatePets(dt, decor, night) {
     this.pets ||= new Map();
-    // 같은 장식이 붙어 있으면(건초 더미 여러 개를 쌓아 둔 것 등) 한 덩어리로 보고 한 마리만
+    // 같은 집이 붙어 있으면 한 덩어리로 보고 한 마리만
     const homes = [], seen = [];
     for (const d of decor) {
       if (!PET_HOMES[d.id] || (this.edit && this.ghost?.uid === d.uid)) continue;
@@ -1375,16 +1385,22 @@ export class Scene {
     // 갈 수 있는 곳: 발 둘레 0.35칸까지 막힌 칸·밭이 없어야 (모닥불 돌처럼 그림이 칸보다 큰 것 위로 올라가지 않게)
     const free = (i, j) => [[0, 0], [-0.35, 0], [0.35, 0], [0, -0.35], [0, 0.35]].every(([a, b]) => {
       const ti = Math.floor(i + a), tj = Math.floor(j + b);
-      return !this.blockedTile(ti, tj) && fieldIndexAt(ti, tj) < 0;
+      return !this.blockedTile(ti, tj) && fieldIndexAt(ti, tj) < 0 && this.tileType(ti, tj) !== 'water';
     });
     const ok = (d, i, j) => Math.hypot(i - (d.i + 0.5), j - (d.j + 0.5)) < 2.6 && free(i, j);
-    const spot = (d, far) => {
+    // 가는 길(직선)도 막힌 곳·물을 지나지 않아야
+    const clear = (g, i, j) => {
+      const n = Math.ceil(Math.hypot(i - g.i, j - g.j) / 0.25);
+      for (let k = 1; k < n; k++) if (!free(g.i + (i - g.i) * k / n, g.j + (j - g.j) * k / n)) return false;
+      return true;
+    };
+    const spot = (d, far, g) => {
       for (let k = 0; k < 16; k++) {
         const r = far ? 5 : 3.4;
         const i = d.i + 0.5 + (Math.random() - 0.5) * r, j = d.j + 0.5 + (Math.random() - 0.5) * r;
-        if (ok(d, i, j)) return { i, j };
+        if (ok(d, i, j) && clear(g, i, j)) return { i, j };
       }
-      return { i: d.i + 0.5, j: d.j + 1.3 };
+      return null; // 갈 곳이 없으면 그 자리에 머묾
     };
     const face = (g, i, j) => { if (Math.abs(iso.x(i, j) - iso.x(g.i, g.j)) > 0.5) g.dir = iso.x(i, j) > iso.x(g.i, g.j) ? 1 : -1; };
     const rest = (g) => {
@@ -1397,12 +1413,20 @@ export class Scene {
       const key = `${d.uid}@${d.i},${d.j}`;
       live.add(key);
       let g = this.pets.get(key);
-      const door = { i: d.i + 0.5, j: d.j + 1.3 };
+      // 집 앞(막혔으면 옆·뒤, 그래도 없으면 2칸 안 아무 데나)의 빈칸 가운데: 처음 나오는 곳이자 밤에 자는 곳
+      let door = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
+        .map(([a, b]) => ({ i: d.i + a + 0.5, j: d.j + b + 0.5 })).find((p) => free(p.i, p.j));
+      for (let r = 2; !door && r <= 2; r++)
+        for (let a = -r; a <= r && !door; a++) for (let b = -r; b <= r && !door; b++)
+          if (free(d.i + a + 0.5, d.j + b + 0.5)) door = { i: d.i + a + 0.5, j: d.j + b + 0.5 };
+      door ||= { i: d.i + 0.5, j: d.j + 1.5 };
       if (!g) {
         const list = PET_HOMES[d.id], h = [...String(d.uid)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
         g = { ...door, kind: list[h % list.length], tgt: null, wait: 1.5, dir: 1, fi: 0, fj: 1, pose: 'sit', run: false, hunt: null, ph: Math.random() };
         this.pets.set(key, g);
       }
+      // 막힌 곳에 있으면(집 주변에 뭘 새로 놓았을 때 등) 집 앞으로
+      if (!g.hunt && !free(g.i, g.j)) Object.assign(g, door, { tgt: null });
       if (night > 0.6) {
         // 밤: 집 앞으로 돌아가 엎드려 잠
         Object.assign(g, door, { tgt: null, hunt: null, pose: 'nap', wait: 2 });
@@ -1420,7 +1444,7 @@ export class Scene {
           if (next) H.ph = next; else { g.hunt = null; g.pose = Math.random() < 0.5 ? 'wag' : 'sit'; g.wait = 1.5 + Math.random() * 2; }
         }
       } else if (g.wait > 0) g.wait -= dt;
-      else if (!g.tgt) { g.run = Math.random() < 0.3; g.tgt = spot(d, g.run); }
+      else if (!g.tgt) { g.run = Math.random() < 0.3; g.tgt = spot(d, g.run, g); if (!g.tgt) rest(g); }
       else {
         const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = (g.run ? 3.2 : 1.3) * dt;
         face(g, g.tgt.i, g.tgt.j);
@@ -1429,7 +1453,7 @@ export class Scene {
           g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = null;
           // 도착하면: 고양이는 가끔 앞쪽 나비를 노림, 아니면 꼬리 흔들기 / 그냥 앉기 / 가끔 낮잠
           const to = { i: g.i + g.fi * 1.1, j: g.j + g.fj * 1.1 };
-          if (PETS[g.kind].hunt && Math.random() < 0.4 && ok(d, to.i, to.j)) {
+          if (PETS[g.kind].hunt && Math.random() < 0.4 && ok(d, to.i, to.j) && clear(g, to.i, to.j)) {
             g.hunt = { ph: 'stalk', t: 0, from: { i: g.i, j: g.j }, to, bug: Math.random() < 0.5 ? '#ffffff' : '#ffd84a' };
             face(g, to.i, to.j);
           } else rest(g);
@@ -1497,31 +1521,24 @@ export class Scene {
     }
   }
 
-  // 작은 닭 한 마리 (발 위치 x, y). dir: 1 오른쪽을 봄, -1 왼쪽
+  // 닭 한 마리 (발 위치 x, y): 시트에서 동작 칸을 골라 그림. dir: 1 오른쪽을 봄 (그림 그대로), -1 좌우 반전. hue 1 은 갈색 닭
   drawChicken(x, y, c) {
-    const ctx = this.ctx, m = c.dir, walk = c.tgt ? Math.sin(this.t * 18) * 0.6 : 0, peck = c.peck * 1.6;
-    const body = ['#fffaf0', '#f3e2c4', '#fffaf0'][c.hue % 3];
+    const img = this.spriteImgs['img-tree-pet-chicken'];
+    if (!img) return;
+    const ctx = this.ctx, t = this.t + c.ph * 10, D = CHICKEN;
+    const f = c.tgt ? (c.run ? 5 + (Math.floor(t * 12) % 3) : Math.floor(t * 8) % 4)
+      : c.act === 'peck' ? 8 + (Math.floor(t * 4) % 2) : c.act === 'stand' ? 4 : c.act === 'sit' ? 10 : 11;
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,.18)';
-    ctx.beginPath(); ctx.ellipse(x, y, 3.2, 1.2, 0, 0, Math.PI * 2); ctx.fill();
-    // 다리
-    ctx.strokeStyle = '#d98a1e'; ctx.lineWidth = 0.6;
-    ctx.beginPath(); ctx.moveTo(x - 0.8, y - 2); ctx.lineTo(x - 0.8 + walk, y); ctx.moveTo(x + 0.8, y - 2); ctx.lineTo(x + 0.8 - walk, y); ctx.stroke();
-    // 꼬리·몸통
-    ctx.fillStyle = body; ctx.strokeStyle = '#8a6a48'; ctx.lineWidth = 0.4;
-    ctx.beginPath(); ctx.moveTo(x - m * 2.6, y - 3.2); ctx.lineTo(x - m * 3.8, y - 5.6); ctx.lineTo(x - m * 1.6, y - 4.4); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(x, y - 3.4, 3, 2.1, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    // 머리 (쪼을 때 아래로)
-    const hx = x + m * 2.3, hy = y - 5.6 + peck;
-    ctx.beginPath(); ctx.arc(hx, hy, 1.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#e0392b'; // 볏
-    ctx.beginPath(); ctx.arc(hx - m * 0.2, hy - 1.4, 0.7, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f0a020'; // 부리
-    ctx.beginPath(); ctx.moveTo(hx + m * 1.2, hy - 0.3); ctx.lineTo(hx + m * 2.4, hy + 0.2); ctx.lineTo(hx + m * 1.2, hy + 0.6); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#222'; // 눈
-    ctx.fillRect(hx + m * 0.4 - 0.25, hy - 0.5, 0.5, 0.5);
+    ctx.beginPath(); ctx.ellipse(x, y, 2.8, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(x, y);
+    if (c.dir < 0) ctx.scale(-1, 1);
+    if (c.hue === 1) ctx.filter = 'sepia(.55) saturate(1.8) hue-rotate(-12deg) brightness(.86)';
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, -D.ax * D.s, -D.ay * D.s, D.cw * D.s, D.ch * D.s);
     ctx.restore();
   }
+
 
   float(text, x, y, color) {
     const el = document.createElement('div');
@@ -1834,14 +1851,14 @@ export class Scene {
         if (fire > 0.03) draw.push({ base: y + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) });
       }
     });
-    // 닭: 닭장마다 세 마리가 근처를 돌아다니며 모이를 쪼고, 밤에는 닭장에 들어가 안 보임
-    if (light.night < 0.6) {
-      for (const c of this.updateChickens(dt, decor)) {
-        const x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
-        if (inView(x, y)) draw.push({ base: y, f: () => this.drawChicken(x, y, c) });
-      }
+    // 닭: 닭장마다 세 마리가 근처를 돌아다니며 모이를 쪼고, 밤에는 닭장 앞에 나란히 앉아 졺
+    for (const c of this.updateChickens(dt, decor, light.night)) {
+      const x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+      if (!inView(x, y)) continue;
+      draw.push({ base: y, f: () => this.drawChicken(x, y, c) });
+      if (c.act === 'sleep' && !c.tgt && c.hue === 0) draw.push({ base: 1e9, f: () => this.drawZzz(x, y, c) });
     }
-    // 강아지·고양이: 개집·건초 더미마다 한 마리가 근처를 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠 (밤엔 집 앞에서 잠)
+    // 강아지·고양이: 개집·캣타워마다 한 마리가 근처를 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠 (밤엔 집 앞에서 잠)
     for (const g of this.updatePets(dt, decor, light.night)) {
       const x = iso.x(g.i, g.j), y = iso.y(g.i, g.j);
       if (!inView(x, y)) continue;

@@ -225,11 +225,14 @@ test('v2 저장의 창고·시계탑 집은 그대로 남고 Lv.1 이 된다', (
   assert.equal(g.state.upgrades.hall, 1);
 });
 
-test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 장식은 효과 탭에 있다', () => {
+test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 장식은 효과 탭, 동물을 입양하는 집은 반려동물 탭에 있다', () => {
   const cats = new Set(DECOR_CATS.map((c) => c.id));
+  const homes = ['doghouse', 'cat-tower'];
   for (const d of DECOR) {
     assert.ok(cats.has(d.cat), `${d.id} 의 cat '${d.cat}' 이 DECOR_CATS 에 없음`);
-    if (d.perk || d.id === 'solar') assert.equal(d.cat, 'fx', `${d.id} 는 효과가 있으니 fx`);
+    if (homes.includes(d.id)) assert.equal(d.cat, 'pets', `${d.id} 는 반려동물 집이니 pets`);
+    else if (d.perk || d.id === 'solar') assert.equal(d.cat, 'fx', `${d.id} 는 효과가 있으니 fx`);
+    if (d.cat === 'pets') assert.ok(homes.includes(d.id), `${d.id} 는 반려동물 집이 아님`);
   }
   for (const c of DECOR_CATS) assert.ok(DECOR.some((d) => d.cat === c.id), `빈 분류 ${c.id}`);
 });
