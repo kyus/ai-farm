@@ -197,7 +197,7 @@ function emptyPlot(last = null) {
 }
 
 // 일꾼 농사: 일감을 받은 일꾼이 밭까지 걸어가는 시간. 그 뒤에 실제로 수확·파종된다
-const JOB_WALK_MS = 4000;
+const JOB_WALK_MS = 5000;
 
 export class Game {
   constructor(file) {

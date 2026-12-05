@@ -30,11 +30,11 @@ test('일꾼은 걸어갈 시간 뒤에 수확하고, 그다음 빈 칸에 심�
   g.farmWork(W, t);
   assert.deepEqual(g.view().jobs, [{ worker: 's1', plot: 0, kind: 'harvest' }]);
   assert.equal(g.state.plots[0].crop, carrot.id, '도착 전엔 아직');
-  g.farmWork(W, t + 5000);
+  g.farmWork(W, t + 6000);
   assert.equal(g.state.plots[0].crop, null, '도착하면 수확');
   assert.ok(g.state.coins >= carrot.sell);
   assert.equal(g.view().jobs[0].kind, 'plant', '이어서 빈 칸 파종을 맡음');
-  g.farmWork(W, t + 10_000);
+  g.farmWork(W, t + 12_000);
   assert.ok(g.state.plots.filter((p) => p.crop).length >= 1);
 });
 
@@ -61,7 +61,7 @@ test('퇴근한 일꾼의 일은 취소된다', () => {
   ripe(g, 0);
   const t = Date.now();
   g.farmWork(W, t);
-  g.farmWork([], t + 5000);
+  g.farmWork([], t + 6000);
   assert.equal(g.state.plots[0].crop, carrot.id);
   assert.equal(g.view().jobs.length, 0);
 });
@@ -94,7 +94,7 @@ test('장비가 있어도 일꾼이 나와 있으면 일꾼이 수확·파종한
   g.tick(W);
   assert.equal(g.state.plots[0].crop, carrot.id, '장비가 먼저 거두지 않음');
   assert.equal(g.view().jobs[0].kind, 'harvest');
-  g.farmWork(W, Date.now() + 5000);
+  g.farmWork(W, Date.now() + 6000);
   assert.equal(g.state.plots[0].crop, null, '일꾼이 거둔 뒤 장비가 바로 심지 않음');
   assert.equal(g.view().jobs[0].kind, 'plant');
 });

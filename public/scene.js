@@ -56,6 +56,15 @@ const fieldHits = (f, a0, b0, a1, b1, g = 0) => {
   const gt = gateOf(f), over = (x0, y0, x1, y1) => a0 < x1 + g && a1 > x0 - g && b0 < y1 + g && b1 > y0 - g;
   return over(f.i, f.j, f.i + FN, f.j + FN) || over(gt.i, gt.j, gt.i + 1, gt.j + 1);
 };
+// 칸 (i,j) → (a,c) 로 한 걸음: 밭 경계(울타리)를 넘는다면 그 밭의 문을 지날 때만 됨
+const crossOK = (i, j, a, c) => {
+  const f1 = fieldIndexAt(i, j), f2 = fieldIndexAt(a, c);
+  if (f1 === f2) return true;
+  if (f1 >= 0 && f2 >= 0) return false; // 붙어 있는 두 밭 사이 울타리
+  const f = FIELDS[f1 >= 0 ? f1 : f2], g = gateOf(f);
+  const [ii, ij, oi, oj] = f1 >= 0 ? [i, j, a, c] : [a, c, i, j]; // 밭 안 칸, 밭 밖 칸
+  return oi === g.i && oj === g.j && ii === g.i && ij === g.j - 1;
+};
 const fieldBlocks = (i, j) => fieldIndexAt(i, j) >= 0 || FIELDS.some((f) => { const g = gateOf(f); return g.i === i && g.j === j; });
 const HOUSE = { i: 8, j: 14, w: 2.8, d: 2.8 }; // 문: 왼쪽(앞) 벽 40% 지점 → 광장
 const HALL = { i: 23.6, j: 13.9, w: 2.4, d: 3.1 }; // 시계탑 마을회관. 문: 앞벽 42% 지점 → 아래 큰길 끝
@@ -922,10 +931,10 @@ export class Scene {
   }
 
   // 밭 일: 밖에 있는 일꾼 중 가장 가까운 사람이 감. 아무도 없으면 집에서 한 명 잠깐 나옴
-  // 밭 칸 n 을 돌보러 설 자리 (울타리 바깥 가까운 쪽)
+  // 밭 칸 n 을 돌보러 설 자리: 문으로 들어가 그 칸 위, 작물 바로 앞쪽
   plotStand(n) {
-    const { i, j, f } = plotIJ(n);
-    return j - f.j >= 2 ? { i: i + 0.5, j: f.j + FN + 0.5 } : { i: f.i + FN + 0.5, j: j + 0.5 };
+    const { i, j } = plotIJ(n);
+    return { i: i + 0.5, j: j + 0.8 };
   }
   sendFarmer(n) {
     const tgt = this.plotStand(n);
@@ -1067,10 +1076,10 @@ export class Scene {
     return base;
   }
   // ---------- 길찾기 ----------
-  // 지나갈 수 없는 칸: 밭 안(울타리), 건물 바닥, 연못 물, 장식 소품(디딤돌처럼 밟고 지나가는 것 빼고)
+  // 지나갈 수 없는 칸: 건물 바닥, 연못 물, 장식 소품(디딤돌처럼 밟고 지나가는 것 빼고).
+  // 밭 안은 걸을 수 있지만 울타리를 넘을 수는 없다 → crossOK 가 문으로만 드나들게 함
   blockedTile(i, j) {
     if (this.decorBlock?.has(`${i},${j}`)) return true;
-    if (fieldIndexAt(i, j) >= 0) return true;
     if (pondDist(i + 0.5, j + 0.5) < 1) return true;
     return Object.values(BLD).some((b) => i + 1 > b.i + 0.15 && i < b.i + b.w - 0.15 && j + 1 > b.j + 0.15 && j < b.j + b.d - 0.15);
   }
@@ -1090,6 +1099,7 @@ export class Scene {
         const a = i + di, c = j + dj;
         if (a < i0 || a > i1 || c < j0 || c > j1 || prev.has(key(a, c))) continue;
         if (!(a === gi && c === gj) && this.blockedTile(a, c)) continue; // 도착 칸은 막혀 있어도 들어감 (문 앞 등)
+        if (!crossOK(i, j, a, c)) continue; // 울타리는 문으로만
         prev.set(key(a, c), key(i, j));
         q.push([a, c]);
       }
