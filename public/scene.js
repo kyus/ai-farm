@@ -204,6 +204,8 @@ const IMG_TREES = {
   'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
   'tree-apple': { src: '/assets/props/tree-apple.webp', ax: 190, ay: 410, crown: 0.36 },
   'doghouse': { src: '/assets/props/doghouse.webp', ax: 150, ay: 296, crown: 0 },
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico']
+    .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 262, crown: 0 },
   'woodpile': { src: '/assets/props/woodpile.webp', ax: 140, ay: 222, crown: 0 },
   'watering-can': { src: '/assets/props/watering-can.webp', ax: 112, ay: 186, crown: 0 },
@@ -283,6 +285,26 @@ export function decorThumb(id) {
   const v = TREE_VARIANTS[DECOR_ART[id]];
   return { src: IMG_TREES[v.img].icon || IMG_TREES[v.img].src, filter: v.filter || '' };
 }
+// 동물 동작 시트: 4열, 칸 cw×ch px, 칸 안 발 기준점 (ax, ay), s: 논리 px / 시트 px. 그림은 오른쪽을 봄
+// 1줄 걷기 0~3, 2줄 뛰기 4~7, 3줄 앉기 8 · 꼬리 흔들기 9·10 · 자기 11
+// 고양이만 4줄 사냥: 뛰어오르기 12 · 날기 13 · 잡기 14 · 노리기(웅크림) 15
+const PETS = {
+  'dog-brown': { cw: 135, ch: 119, ax: 74.1, ay: 115.5, s: 9 / 104.2 },
+  'dog-corgi': { cw: 141, ch: 132, ax: 74.9, ay: 129.0, s: 9 / 117 },
+  'dog-poodle': { cw: 137, ch: 120, ax: 73.2, ay: 116.5, s: 8.6 / 106.5 },
+  'cat-orange': { cw: 167, ch: 158, ax: 85.2, ay: 154.4, s: 8.6 / 118.2, hunt: true },
+  'cat-gray': { cw: 170, ch: 164, ax: 85.5, ay: 160.8, s: 8.6 / 121.5, hunt: true },
+  'cat-calico': { cw: 166, ch: 160, ax: 83.8, ay: 157.0, s: 8.6 / 121.2, hunt: true },
+};
+// 어느 장식에 어떤 동물이 사는지: 놓인 장식(uid)마다 목록에서 하나를 정해 늘 같은 동물이 나옴
+const PET_HOMES = { doghouse: ['dog-brown', 'dog-corgi', 'dog-poodle'], 'hay-bales': ['cat-orange', 'cat-gray', 'cat-calico'] };
+// 고양이 사냥 단계: [동작 칸, 길이(초)]
+const HUNT = { stalk: [15, 1.6], launch: [12, 0.14], leap: [13, 0.42], catch: [14, 1.3] };
+// 분수 그림 속 물줄기 4개: 원본 px 의 2차 곡선 [시작, 조절점, 물이 떨어지는 곳] (위 그릇 → 가운데 그릇, 가운데 그릇 → 아래 연못)
+const FOUNTAIN_JETS = [
+  [[200, 48], [172, -45], [152, 125]], [[215, 45], [255, -45], [268, 112]],
+  [[142, 148], [122, 170], [118, 252]], [[282, 145], [300, 165], [300, 258]],
+];
 // 도는 날개: 몸체 스프라이트를 그릴 때 날개 스프라이트를 축(hx, hy: 원본 px) 기준으로 돌려 얹는다.
 // 날개 면은 비스듬히 보이므로 그림 속 두 팔의 방향(a, b: 축에서 팔 끝까지 평균 벡터)으로 면을 펴고 → 돌리고 → 다시 눕힌다
 // 뒤쪽 굴대(back)는 고정, 그 앞에 날개(축 머리 포함)를 돌려 그린다
@@ -1230,23 +1252,45 @@ export class Scene {
   decorFx(d, x, y, draw, night) {
     const t = this.t, ctx = this.ctx, seed = (d.uid || 1) * 1.7;
     if (d.id === 'fountain') {
+      // 그림 속 물줄기 4개(원본 px 의 2차 곡선: 시작·조절점·떨어지는 곳)를 따라 물이 흘러내리는 무늬,
+      // 끝에서 끊어져 떨어지는 물방울, 떨어지는 곳의 튀는 물방울과 물결. 뒤집은 분수는 좌우 반전
+      const K = 56 / 420, m = d.flip ? -1 : 1;
+      const P = (pt) => [x + m * (pt[0] - 210) * K, y + (pt[1] - 330) * K];
+      const bez = (a, c, b, u) => [(1 - u) ** 2 * a[0] + 2 * (1 - u) * u * c[0] + u * u * b[0], (1 - u) ** 2 * a[1] + 2 * (1 - u) * u * c[1] + u * u * b[1]];
       draw.push({ base: iso.y(d.i + 2, d.j + 2) - 3.9, f: () => {
         ctx.save();
-        // 맨 위 그릇에서 사방으로 떨어지는 물방울 (그림의 물줄기를 따라)
-        for (let k = 0; k < 14; k++) {
-          const ph = (t * 0.8 + k / 14 + seed) % 1, side = k % 4, sx = [-1, 1, -0.55, 0.55][side];
-          const px = x + sx * 17 * ph, py = y - 36 + ph * ph * 30 - Math.sin(ph * Math.PI) * 5 + (side > 1 ? 6 : 0);
-          ctx.globalAlpha = 0.75 * (1 - ph * 0.6);
-          ctx.fillStyle = k % 3 ? '#cfefff' : '#ffffff';
-          ctx.beginPath(); ctx.arc(px, py, 0.7, 0, Math.PI * 2); ctx.fill();
-        }
-        // 물이 떨어지는 곳의 동심원
-        ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 0.5;
-        for (const [ox, oy, p] of [[-13, -4, 0], [13, -4, 0.5], [-7, -13, 0.25], [7, -13, 0.75]]) {
-          const r = ((t * 0.9 + p + seed) % 1);
-          ctx.globalAlpha = 0.8 * (1 - r);
-          ctx.beginPath(); ctx.ellipse(x + ox, y + oy, 1 + r * 4, 0.5 + r * 1.8, 0, 0, Math.PI * 2); ctx.stroke();
-        }
+        ctx.lineCap = 'round';
+        FOUNTAIN_JETS.forEach(([a0, c0, b0], n) => {
+          const a = P(a0), c = P(c0), b = P(b0), ph = n * 0.37 + seed;
+          const path = () => { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(c[0], c[1], b[0], b[1]); };
+          // 물줄기가 살짝 출렁이는 빛
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 0.22 + 0.1 * Math.sin(t * 7 + ph * 9);
+          ctx.strokeStyle = '#e8f8ff'; ctx.lineWidth = 0.9; path(); ctx.stroke();
+          // 흘러내리는 물결무늬 (시작 → 끝으로 이동)
+          ctx.setLineDash([1.6, 2.6]); ctx.lineDashOffset = -(t * 16 + ph * 10);
+          ctx.globalAlpha = 0.85; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.45; path(); ctx.stroke();
+          ctx.setLineDash([]);
+          // 끝에서 끊어져 떨어지는 물방울
+          ctx.fillStyle = '#e6f7ff';
+          for (let k = 0; k < 2; k++) {
+            const u = 0.72 + ((t * 1.3 + k * 0.5 + ph) % 1) * 0.28, [px, py] = bez(a, c, b, u);
+            ctx.globalAlpha = 0.8;
+            ctx.beginPath(); ctx.arc(px + m * (k ? 0.5 : -0.4), py, 0.38, 0, Math.PI * 2); ctx.fill();
+          }
+          // 떨어지는 곳: 튀어 오르는 물방울 3개 + 퍼지는 물결 2겹
+          for (let k = 0; k < 3; k++) {
+            const q = (t * 1.7 + k / 3 + ph) % 1;
+            ctx.globalAlpha = 0.85 * (1 - q);
+            ctx.beginPath(); ctx.arc(b[0] + (k - 1) * 1.6 * q, b[1] - Math.sin(q * Math.PI) * 2.2, 0.35, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.4;
+          for (let k = 0; k < 2; k++) {
+            const r = (t * 0.9 + k * 0.5 + ph) % 1;
+            ctx.globalAlpha = 0.7 * (1 - r);
+            ctx.beginPath(); ctx.ellipse(b[0], b[1] + 0.3, 0.8 + r * 3.4, 0.35 + r * 1.4, 0, 0, Math.PI * 2); ctx.stroke();
+          }
+        });
         ctx.restore();
       } });
     } else if (d.id === 'pond') {
@@ -1315,72 +1359,142 @@ export class Scene {
     ctx.fillStyle = '#222'; ctx.fillRect(x + face * 2.3 - 0.2, y - 2.8, 0.4, 0.4);
   }
 
-  // ---------- 강아지 ----------
-  // 개집(uid)마다 한 마리. 개집 근처 2칸 안을 돌아다니다 가끔 앉아 꼬리를 흔듦
-  updateDogs(dt, decor) {
-    this.dogs ||= new Map();
-    const houses = decor.filter((d) => d.id === 'doghouse' && !(this.edit && this.ghost?.uid === d.uid));
+  // ---------- 강아지 · 고양이 ----------
+  // 개집·건초 더미(uid)마다 한 마리. 근처 2칸 안을 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠, 고양이는 가끔 나비 사냥
+  updatePets(dt, decor, night) {
+    this.pets ||= new Map();
+    // 같은 장식이 붙어 있으면(건초 더미 여러 개를 쌓아 둔 것 등) 한 덩어리로 보고 한 마리만
+    const homes = [], seen = [];
+    for (const d of decor) {
+      if (!PET_HOMES[d.id] || (this.edit && this.ghost?.uid === d.uid)) continue;
+      if (!seen.some((h) => h.id === d.id && Math.abs(h.i - d.i) <= 1 && Math.abs(h.j - d.j) <= 1)) homes.push(d);
+      seen.push(d);
+    }
     const live = new Set();
-    const ok = (d, i, j) => Math.hypot(i - (d.i + 0.5), j - (d.j + 0.5)) < 2.6 && !this.blockedTile(Math.floor(i), Math.floor(j)) && fieldIndexAt(Math.floor(i), Math.floor(j)) < 0;
-    const spot = (d) => {
-      for (let k = 0; k < 12; k++) {
-        const i = d.i + 0.5 + (Math.random() - 0.5) * 5, j = d.j + 0.5 + (Math.random() - 0.5) * 5;
+    this.decorBlock = decorBlockSet(this.state?.decor);
+    // 갈 수 있는 곳: 발 둘레 0.35칸까지 막힌 칸·밭이 없어야 (모닥불 돌처럼 그림이 칸보다 큰 것 위로 올라가지 않게)
+    const free = (i, j) => [[0, 0], [-0.35, 0], [0.35, 0], [0, -0.35], [0, 0.35]].every(([a, b]) => {
+      const ti = Math.floor(i + a), tj = Math.floor(j + b);
+      return !this.blockedTile(ti, tj) && fieldIndexAt(ti, tj) < 0;
+    });
+    const ok = (d, i, j) => Math.hypot(i - (d.i + 0.5), j - (d.j + 0.5)) < 2.6 && free(i, j);
+    const spot = (d, far) => {
+      for (let k = 0; k < 16; k++) {
+        const r = far ? 5 : 3.4;
+        const i = d.i + 0.5 + (Math.random() - 0.5) * r, j = d.j + 0.5 + (Math.random() - 0.5) * r;
         if (ok(d, i, j)) return { i, j };
       }
       return { i: d.i + 0.5, j: d.j + 1.3 };
     };
+    const face = (g, i, j) => { if (Math.abs(iso.x(i, j) - iso.x(g.i, g.j)) > 0.5) g.dir = iso.x(i, j) > iso.x(g.i, g.j) ? 1 : -1; };
+    const rest = (g) => {
+      const r = Math.random();
+      g.pose = r < 0.55 ? 'wag' : r < 0.85 ? 'sit' : 'nap';
+      g.wait = g.pose === 'nap' ? 6 + Math.random() * 6 : 1.5 + Math.random() * 3.5;
+    };
     const out = [];
-    for (const d of houses) {
+    for (const d of homes) {
       const key = `${d.uid}@${d.i},${d.j}`;
       live.add(key);
-      let g = this.dogs.get(key);
-      if (!g) { g = { i: d.i + 0.5, j: d.j + 1.3, tgt: null, wait: 1.5, dir: 1, sit: true }; this.dogs.set(key, g); }
-      if (g.wait > 0) { g.wait -= dt; g.sit = true; }
-      else if (!g.tgt) g.tgt = spot(d);
+      let g = this.pets.get(key);
+      const door = { i: d.i + 0.5, j: d.j + 1.3 };
+      if (!g) {
+        const list = PET_HOMES[d.id], h = [...String(d.uid)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+        g = { ...door, kind: list[h % list.length], tgt: null, wait: 1.5, dir: 1, fi: 0, fj: 1, pose: 'sit', run: false, hunt: null, ph: Math.random() };
+        this.pets.set(key, g);
+      }
+      if (night > 0.6) {
+        // 밤: 집 앞으로 돌아가 엎드려 잠
+        Object.assign(g, door, { tgt: null, hunt: null, pose: 'nap', wait: 2 });
+      } else if (g.hunt) {
+        // 사냥: 웅크려 노리다 → 뛰어올라 → 날아서 → 앞발로 잡음
+        const H = g.hunt;
+        H.t += dt;
+        if (H.ph === 'leap') {
+          const u = Math.min(1, H.t / HUNT.leap[1]);
+          g.i = H.from.i + (H.to.i - H.from.i) * u; g.j = H.from.j + (H.to.j - H.from.j) * u; g.lift = Math.sin(u * Math.PI) * 3.2;
+        }
+        if (H.t >= HUNT[H.ph][1]) {
+          H.t = 0; g.lift = 0;
+          const next = { stalk: 'launch', launch: 'leap', leap: 'catch', catch: null }[H.ph];
+          if (next) H.ph = next; else { g.hunt = null; g.pose = Math.random() < 0.5 ? 'wag' : 'sit'; g.wait = 1.5 + Math.random() * 2; }
+        }
+      } else if (g.wait > 0) g.wait -= dt;
+      else if (!g.tgt) { g.run = Math.random() < 0.3; g.tgt = spot(d, g.run); }
       else {
-        const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = 1.4 * dt;
-        g.sit = false;
-        if (Math.abs(iso.x(g.tgt.i, g.tgt.j) - iso.x(g.i, g.j)) > 0.5) g.dir = iso.x(g.tgt.i, g.tgt.j) > iso.x(g.i, g.j) ? 1 : -1;
-        if (dist <= step) { g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = null; g.wait = 1.5 + Math.random() * 4; }
-        else { g.i += (di / dist) * step; g.j += (dj / dist) * step; }
+        const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = (g.run ? 3.2 : 1.3) * dt;
+        face(g, g.tgt.i, g.tgt.j);
+        if (dist > 1e-6) { g.fi = di / dist; g.fj = dj / dist; }
+        if (dist <= step) {
+          g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = null;
+          // 도착하면: 고양이는 가끔 앞쪽 나비를 노림, 아니면 꼬리 흔들기 / 그냥 앉기 / 가끔 낮잠
+          const to = { i: g.i + g.fi * 1.1, j: g.j + g.fj * 1.1 };
+          if (PETS[g.kind].hunt && Math.random() < 0.4 && ok(d, to.i, to.j)) {
+            g.hunt = { ph: 'stalk', t: 0, from: { i: g.i, j: g.j }, to, bug: Math.random() < 0.5 ? '#ffffff' : '#ffd84a' };
+            face(g, to.i, to.j);
+          } else rest(g);
+        } else { g.i += (di / dist) * step; g.j += (dj / dist) * step; }
       }
       out.push(g);
     }
-    for (const k of [...this.dogs.keys()]) if (!live.has(k)) this.dogs.delete(k);
+    for (const k of [...this.pets.keys()]) if (!live.has(k)) this.pets.delete(k);
     return out;
   }
-  // 작은 갈색 강아지 (발 위치 x, y). dir: 1 오른쪽을 봄
-  drawDog(x, y, g) {
-    const ctx = this.ctx, m = g.dir, t = this.t;
-    const step = g.sit ? 0 : Math.sin(t * 16) * 0.7, wag = Math.sin(t * (g.sit ? 14 : 9)) * 0.9;
+  // 동물 (발 위치 x, y): 시트에서 동작 칸을 골라 그림. dir: 1 오른쪽을 봄 (그림 그대로), -1 좌우 반전
+  drawPet(x, y, g) {
+    const img = this.spriteImgs[`img-tree-pet-${g.kind}`];
+    if (!img) return;
+    const ctx = this.ctx, t = this.t + g.ph * 10, D = PETS[g.kind], H = g.hunt;
+    const f = H ? HUNT[H.ph][0]
+      : g.tgt ? (g.run ? 4 + (Math.floor(t * 12) % 4) : Math.floor(t * 8) % 4)
+      : g.pose === 'wag' ? 9 + (Math.floor(t * 6) % 2) : g.pose === 'nap' ? 11 : 8;
+    // 노릴 때 엉덩이를 씰룩씰룩
+    const wiggle = H?.ph === 'stalk' && H.t > 0.5 ? Math.sin(this.t * 30) * 0.25 : 0;
     ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,.2)';
-    ctx.beginPath(); ctx.ellipse(x, y, 4, 1.3, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#3a2412'; ctx.lineWidth = 0.4;
-    const fur = '#c98b4a', dark = '#8a5428';
-    // 다리
-    ctx.fillStyle = dark;
-    if (g.sit) { ctx.fillRect(x + m * 1.2 - 0.4, y - 2.2, 0.8, 2.2); ctx.fillRect(x + m * 2.2 - 0.4, y - 2.2, 0.8, 2.2); }
-    else for (const [ox, s] of [[-2, 1], [-0.8, -1], [1.4, -1], [2.5, 1]]) ctx.fillRect(x + m * ox - 0.35 + s * step * 0.4, y - 2, 0.7, 2);
-    // 꼬리
-    ctx.strokeStyle = fur; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
-    const tx = x - m * (g.sit ? 1.6 : 3), ty = y - (g.sit ? 1.4 : 3.6);
-    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo(tx - m * 1.4, ty - 1.4 + wag * 0.3, tx - m * 1.2 + wag * 0.5, ty - 2.8); ctx.stroke();
-    // 몸
-    ctx.fillStyle = fur; ctx.strokeStyle = '#3a2412'; ctx.lineWidth = 0.4;
-    ctx.beginPath();
-    if (g.sit) ctx.ellipse(x + m * 0.4, y - 3, 2.2, 2.6, m * 0.3, 0, Math.PI * 2);
-    else ctx.ellipse(x + m * 0.2, y - 3.4 + Math.abs(step) * 0.2, 3.4, 1.7, 0, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-    // 머리·귀·코
-    const hx = x + m * (g.sit ? 1.6 : 3.2), hy = y - (g.sit ? 6 : 5.2);
-    ctx.beginPath(); ctx.arc(hx, hy, 1.7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = dark;
-    ctx.beginPath(); ctx.ellipse(hx - m * 0.9, hy + 0.3, 0.6, 1.2, m * 0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#f3dcc0'; ctx.beginPath(); ctx.ellipse(hx + m * 1.1, hy + 0.5, 0.9, 0.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1e1208'; ctx.beginPath(); ctx.arc(hx + m * 1.8, hy + 0.3, 0.35, 0, Math.PI * 2); ctx.fill();
-    ctx.fillRect(hx + m * 0.6 - 0.2, hy - 0.6, 0.4, 0.4);
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    const lift = g.lift || 0;
+    ctx.beginPath(); ctx.ellipse(x, y, (f === 11 ? 4.6 : 3.8) * (1 - lift * 0.08), 1.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(x + wiggle, y - lift);
+    if (g.dir < 0) ctx.scale(-1, 1);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, -D.ax * D.s, -D.ay * D.s, D.cw * D.s, D.ch * D.s);
     ctx.restore();
+    if (H && H.ph !== 'catch') this.drawButterfly(g);
+  }
+  // 고양이가 노리는 나비: 목표 지점 위에서 팔랑이다가, 고양이가 날아오면 앞발 쪽으로 끌려 들어감
+  drawButterfly(g) {
+    const H = g.hunt, ctx = this.ctx, t = this.t;
+    let bx = iso.x(H.to.i, H.to.j) + g.dir * 1.2 + Math.sin(t * 2.3) * 1.2, by = iso.y(H.to.i, H.to.j) - 6.5 + Math.sin(t * 3.7) * 0.8;
+    if (H.ph === 'leap') {
+      const u = Math.min(1, H.t / HUNT.leap[1]), px = iso.x(g.i, g.j) + g.dir * 4, py = iso.y(g.i, g.j) - (g.lift || 0) - 6;
+      bx += (px - bx) * u * u; by += (py - by) * u * u;
+    }
+    // 농장을 날아다니는 다른 나비와 같은 모양 (날개 두 장)
+    const wing = 0.5 + Math.abs(Math.sin(t * 14)) * 1.3;
+    ctx.save();
+    ctx.fillStyle = H.bug; ctx.strokeStyle = 'rgba(29,26,23,.8)'; ctx.lineWidth = 0.3;
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(bx + sx * wing * 0.7, by, wing * 0.7, 1, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    ctx.restore();
+  }
+  // 잘 때: 머리 위로 'z' 세 개가 차례로 떠오르며 커지고 사라짐 (개집 등에 가리지 않게 맨 위에 그림)
+  drawZzz(x, y, g) {
+    const ctx = this.ctx, t = this.t + g.ph * 10;
+    {
+      const hx = x + g.dir * 3, hy = y - 6;
+      ctx.save();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      for (let k = 0; k < 3; k++) {
+        const q = (t * 0.45 + k / 3) % 1;
+        const size = 2.2 + q * 2.2;
+        ctx.font = `${size.toFixed(2)}px Jua, 'Farm Sans', sans-serif`;
+        ctx.globalAlpha = q < 0.15 ? q / 0.15 : 1 - (q - 0.15) / 0.85;
+        const zx = hx + g.dir * (q * 4 + Math.sin(q * Math.PI * 2) * 0.8), zy = hy - q * 7;
+        ctx.lineWidth = 0.7; ctx.strokeStyle = '#ffffff'; ctx.strokeText('z', zx, zy);
+        ctx.fillStyle = '#4a6fa5'; ctx.fillText('z', zx, zy);
+      }
+      ctx.restore();
+    }
   }
 
   // 작은 닭 한 마리 (발 위치 x, y). dir: 1 오른쪽을 봄, -1 왼쪽
@@ -1727,12 +1841,12 @@ export class Scene {
         if (inView(x, y)) draw.push({ base: y, f: () => this.drawChicken(x, y, c) });
       }
     }
-    // 강아지: 개집마다 한 마리가 근처를 돌아다님 (밤엔 개집 안)
-    if (light.night < 0.6) {
-      for (const g of this.updateDogs(dt, decor)) {
-        const x = iso.x(g.i, g.j), y = iso.y(g.i, g.j);
-        if (inView(x, y)) draw.push({ base: y, f: () => this.drawDog(x, y, g) });
-      }
+    // 강아지·고양이: 개집·건초 더미마다 한 마리가 근처를 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠 (밤엔 집 앞에서 잠)
+    for (const g of this.updatePets(dt, decor, light.night)) {
+      const x = iso.x(g.i, g.j), y = iso.y(g.i, g.j);
+      if (!inView(x, y)) continue;
+      draw.push({ base: y, f: () => this.drawPet(x, y, g) });
+      if (!g.tgt && !g.hunt && g.pose === 'nap') draw.push({ base: 1e9, f: () => this.drawZzz(x, y, g) });
     }
     // 일꾼마다: 그림 + 말풍선 + 이름표(어느 프로젝트 세션인지)
     const many = this.crew.size > 1;
