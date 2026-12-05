@@ -23,8 +23,9 @@ function translateStatic() {
   walk(document.body);
 }
 translateStatic();
-// 언어 바꾸기: 버튼에는 바꿀 언어를 적어 둠. 바꾸면 새로 불러 모든 글자를 다시 그림
-$('lang-btn').textContent = getLang() === 'ko' ? 'EN' : '한국어';
+// 언어 바꾸기: 버튼에는 🌐 + 지금 언어(사이트 언어 선택의 흔한 모양), 마우스를 올리면 무엇으로 바뀌는지. 바꾸면 새로 불러 모든 글자를 다시 그림
+$('lang-btn').textContent = getLang() === 'ko' ? '🌐 한국어' : '🌐 English';
+$('lang-btn').title = getLang() === 'ko' ? '언어: 한국어 — 누르면 English 로' : 'Language: English — click for 한국어';
 $('lang-btn').addEventListener('click', () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); });
 let state = null;
 let selectedCrop = localStorage.getItem('selectedCrop') || 'carrot';
