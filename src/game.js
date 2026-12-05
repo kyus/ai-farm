@@ -58,12 +58,13 @@ export function migrateSave(s) {
 }
 
 export const CROPS = [
-  { id: 'carrot',     name: '당근',   emoji: '🥕', level: 1, cost: { water: 4,   sun: 6 },   grow: 60,   sell: 12,   fert: 1 },
-  { id: 'tomato',     name: '토마토', emoji: '🍅', level: 2, cost: { water: 10,  sun: 15 },  grow: 180,  sell: 40,   fert: 1 },
-  { id: 'corn',       name: '옥수수', emoji: '🌽', level: 3, cost: { water: 22,  sun: 30 },  grow: 420,  sell: 100,  fert: 2 },
-  { id: 'strawberry', name: '딸기',   emoji: '🍓', level: 4, cost: { water: 40,  sun: 60 },  grow: 900,  sell: 240,  fert: 2 },
-  { id: 'pumpkin',    name: '호박',   emoji: '🎃', level: 5, cost: { water: 80,  sun: 120 }, grow: 1800, sell: 560,  fert: 3 },
-  { id: 'watermelon', name: '수박',   emoji: '🍉', level: 6, cost: { water: 150, sun: 240 }, grow: 3600, sell: 1300, fert: 4 },
+  // 씨앗값: 물이 햇빛보다 훨씬 많이 들어오므로(캐시 읽기 토큰) 물을 더 쓰고 햇빛은 덜 쓴다
+  { id: 'carrot',     name: '당근',   emoji: '🥕', level: 1, cost: { water: 6,   sun: 4 },   grow: 60,   sell: 12,   fert: 1 },
+  { id: 'tomato',     name: '토마토', emoji: '🍅', level: 2, cost: { water: 15,  sun: 10 },  grow: 180,  sell: 40,   fert: 1 },
+  { id: 'corn',       name: '옥수수', emoji: '🌽', level: 3, cost: { water: 30,  sun: 22 },  grow: 420,  sell: 100,  fert: 2 },
+  { id: 'strawberry', name: '딸기',   emoji: '🍓', level: 4, cost: { water: 60,  sun: 40 },  grow: 900,  sell: 240,  fert: 2 },
+  { id: 'pumpkin',    name: '호박',   emoji: '🎃', level: 5, cost: { water: 120, sun: 80 },  grow: 1800, sell: 560,  fert: 3 },
+  { id: 'watermelon', name: '수박',   emoji: '🍉', level: 6, cost: { water: 240, sun: 150 }, grow: 3600, sell: 1300, fert: 4 },
 ];
 const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 
@@ -163,7 +164,7 @@ export function isRaining(now = Date.now()) {
 // Claude 토큰 → 자원 환산
 export function usageToResources(u, upgrades) {
   return {
-    sun: (u.output / 40) * (1 + 0.2 * upgrades.solar),
+    sun: (u.output / 25) * (1 + 0.2 * upgrades.solar),
     water: (u.cacheRead / 4000 + u.input / 200 + u.toolUses * 0.5) * (1 + 0.2 * upgrades.reservoir),
     fert: u.cacheWrite / 8000,
   };
