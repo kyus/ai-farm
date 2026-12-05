@@ -161,6 +161,35 @@ async function loadSession() {
   } catch { if (session === s) s.error = t('농장 서버에 연결하지 못했어요'); }
   renderSession();
 }
+// ---- 왼쪽 일꾼 뱃지: 누르면 화면이 그 일꾼을 따라감, 📜 는 하는 일 서랍 ----
+const CREW_ST = { harvest: '🌾 수확 중', plant: '🌱 심는 중', walk: '🚶 걷는 중', sit: '🪑 쉬는 중', nap: '💤 낮잠 중', idle: '☕ 쉬는 중', home: '🏠 퇴근 중' };
+const hatSvg = (h) => `<svg viewBox="0 0 30 22"><ellipse cx="15" cy="16" rx="14" ry="5" fill="${h[2]}"/><ellipse cx="15" cy="15" rx="13" ry="4.2" fill="${h[0]}"/>
+  <path d="M7 15 Q7 4 15 4 Q23 4 23 15 Z" fill="${h[0]}" stroke="${h[3]}" stroke-width="1"/><path d="M7.4 12.5 Q15 15 22.6 12.5 L22.9 14.6 Q15 17 7.1 14.6 Z" fill="${h[4]}"/>
+  <ellipse cx="12" cy="8" rx="3" ry="1.6" fill="${h[1]}" opacity=".8"/></svg>`;
+let crewHtml = '';
+function renderCrew() {
+  const list = scene.crewList();
+  const names = list.map((w) => w.project || '?');
+  const html = list.map((w, k) => {
+    const dup = names.filter((n) => n === names[k]).length > 1 ? ` #${names.slice(0, k + 1).filter((n) => n === names[k]).length}` : '';
+    return `<div class="crew-badge ${w.following ? 'following' : ''} ${w.st === 'home' ? 'home' : ''} ${session?.id === w.key ? 'following' : ''}" data-key="${w.key}" title="${t('눌러서 이 일꾼에게 화면 이동')}">
+      ${hatSvg(w.hat)}<span class="txt"><b>${names[k]}${dup}</b><small>${t(CREW_ST[w.st])}</small></span>
+      <button class="log" data-log="${w.key}" title="${t('지금 하는 일 보기')}">📜</button></div>`;
+  }).join('');
+  if (html !== crewHtml) $('crew-badges').innerHTML = crewHtml = html;
+}
+setInterval(renderCrew, 300);
+$('crew-badges').addEventListener('click', (e) => {
+  const log = e.target.closest('[data-log]');
+  const b = e.target.closest('.crew-badge');
+  if (!b) return;
+  const w = scene.crewList().find((x) => x.key === b.dataset.key);
+  if (!w) return;
+  if (log) return openSession(w.key, w.project);
+  scene.focusWorker(w.key);
+  renderCrew();
+});
+
 function closeSession() {
   if (!session) return;
   clearInterval(session.timer);

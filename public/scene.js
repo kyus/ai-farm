@@ -584,7 +584,7 @@ export class Scene {
         this.mouse(e);
         return;
       }
-      if (!d.moved) { d.moved = true; canvas.setPointerCapture?.(e.pointerId); }
+      if (!d.moved) { d.moved = true; this.follow = null; canvas.setPointerCapture?.(e.pointerId); }
       const r = canvas.getBoundingClientRect(), per = W / r.width / this.cam.z; // 화면 px → 월드 px
       this.cam.x = d.cx - dx * per;
       this.cam.y = d.cy - dy * per;
@@ -606,6 +606,7 @@ export class Scene {
     // 휠: 마우스 위치를 중심으로 확대/축소
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      this.follow = null;
       const r = canvas.getBoundingClientRect();
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
       this.zoomAt(Math.exp(-dy * 0.0015), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
@@ -705,10 +706,42 @@ export class Scene {
     c.y = wy - (fy * H) / c.z;
     this.camChanged();
   }
+  // 일꾼 따라가기: 뱃지를 누르면 그 일꾼을 화면 가운데로 부드럽게 옮기고, 화면을 직접 움직이기 전까지 따라감
+  focusWorker(key) {
+    if (!this.crew.has(key)) return;
+    this.follow = { key, t: 0, z0: this.cam.z };
+    this.flash = { key, t: this.t };
+  }
+  followCam(dt) {
+    const F = this.follow, f = F && this.crew.get(F.key);
+    if (!F) return;
+    if (!f) { this.follow = null; return; }
+    F.t += dt;
+    const c = this.cam, seat = f.seat && !f.tgt ? this.seatPose(f) : null;
+    const wx = seat ? seat.x : iso.x(f.i, f.j), wy = (seat ? seat.y : iso.y(f.i, f.j)) - 10;
+    // 너무 멀리 빠져 있으면 조금 당겨서 봄 (처음 1초 동안)
+    const zt = Math.max(F.z0, Math.min(Z_MAX, 1.6));
+    const k = 1 - Math.exp(-dt * (F.t < 1.2 ? 4 : 8));
+    if (F.t < 1.5) c.z += (zt - c.z) * k;
+    const cx = c.x + W / 2 / c.z, cy = c.y + H / 2 / c.z;
+    c.x = cx + (wx - cx) * k - W / 2 / c.z;
+    c.y = cy + (wy - cy) * k - H / 2 / c.z;
+    this.camChanged();
+  }
+  // 왼쪽 뱃지 목록용: 밖에 나와 있는 Claude 일꾼과 지금 하는 일
+  crewList() {
+    const jobs = this.state?.jobs || [];
+    return [...this.crew.values()].filter((f) => f.key !== 'me').map((f) => {
+      const job = jobs.find((j) => j.worker === f.key);
+      const st = f.goingHome ? 'home' : job ? job.kind : f.seat ? (this.state?.decor?.find((d) => d.uid === f.seat.uid)?.id === 'hammock' ? 'nap' : 'sit') : f.tgt ? 'walk' : 'idle';
+      return { key: f.key, project: f.project, hat: HATS[f.hat] || HATS[0], st, following: this.follow?.key === f.key };
+    });
+  }
   camHome() {
     Object.assign(this.cam, { z: 1, x: HOME.x - W / 2, y: HOME.y - H / 2 });
   }
   resetCam() {
+    this.follow = null;
     this.camHome();
     this.camChanged();
   }
@@ -2468,6 +2501,7 @@ export class Scene {
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
     ctx.clearRect(0, 0, W, H);
     if (!this.ready) return;
+    this.followCam(dt);
     const v = this.view(), z = this.cam.z;
     ctx.setTransform(this.k * z, 0, 0, this.k * z, -v.x * this.k * z, -v.y * this.k * z);
     this.drawGround(v);
@@ -2648,7 +2682,7 @@ export class Scene {
         if (seat.lie) { const u = 32.55 / 124, hx = seat.x + seat.lie.hx * 26 * u, hy = seat.y + seat.lie.hy * 26 * u; draw.push({ base: 1e9, f: () => this.drawZzz(hx, hy + 2, { dir: seat.m, ph: 0.3 }) }); }
       } else {
         // 마우스를 올린 일꾼: 발밑에 반짝이는 고리
-        if (f.key === this.hoverWorker) draw.push({ base: -1e6 + fy, f: () => this.drawPickRing(fx, fy) });
+        if (f.key === this.hoverWorker || (this.flash?.key === f.key && this.t - this.flash.t < 2.5)) draw.push({ base: -1e6 + fy, f: () => this.drawPickRing(fx, fy) });
         put(`farmer-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, fx, fy, this.actorBase(f.i, f.j, fy));
       }
       if (f.bubble) {
