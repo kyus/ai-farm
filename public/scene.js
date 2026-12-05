@@ -288,8 +288,9 @@ export function decorThumb(id) {
 // 뒤쪽 굴대(back)는 고정, 그 앞에 날개(축 머리 포함)를 돌려 그린다
 // 꾸미기 화면에서는 정지 그림(still) 한 장만 그린다 (테두리 필터가 무거워서 여러 장·회전을 피함)
 // size: 날개 크기 배율 (1 = 정면 그림 그대로)
-// rotor: 정면 날개 그림, src: 몸체 원본 폭(px), (hx, hy): 원본 px 속 축 위치, m: 정면 → 비스듬한 면 (그림 속 두 팔 방향에서 잼)
-const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [-335 / 600, -565 / 600, 405 / 600, -410 / 600], size: 1, period: 10 } };
+// rotor: 정면 날개 그림, src: 몸체 원본 폭(px), (hx, hy): 원본 px 속 축 위치,
+// m: 정면 → 화면 (아이소메트릭 2:1 에서 탑 왼쪽 벽 면: 정면 x → 타일 i 축 (0.707, 0.354), 정면 y → 수직 0.866, ×1.15 크기)
+const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [0.707 * 1.15, 0.354 * 1.15, 0, 0.866 * 1.15], size: 1, period: 10 } };
 // 장식이 차지하는 칸 수(n×n): 서버 DECOR 의 foot (setState 에서 채움). 뒤쪽 모서리 (i, j) 부터
 let FOOT = {};
 export const footOf = (id) => FOOT[id] || 1;
