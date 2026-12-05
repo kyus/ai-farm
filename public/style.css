@@ -320,7 +320,7 @@ aside {
   position: fixed; right: 10px; top: 96px; max-height: calc(100vh - 160px); width: 300px; z-index: 15;
   overflow-y: auto; scrollbar-width: thin; transition: transform .2s, opacity .2s;
 }
-body.panel-off aside { transform: translateX(330px); opacity: 0; pointer-events: none; }
+body.panel-off aside:not(.session-drawer) { transform: translateX(330px); opacity: 0; pointer-events: none; } /* 일꾼 서랍은 패널과 따로 */
 .edit-btn { position: fixed; left: 14px; right: auto; top: auto; bottom: 14px; z-index: 20;
   display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 9px 16px 11px; }
 .edit-btn { border-radius: 14px; }
