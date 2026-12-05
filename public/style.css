@@ -137,19 +137,18 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 .cam-ctl .pbtn { padding: 4px 9px; font-size: 14px; }
 #farm { touch-action: none; }
 .edit-btn.on { background: linear-gradient(#ffc15a, #e0952a); border-color: #a86f12; box-shadow: 0 3px 0 #a86f12; }
-.decorbar .slots { flex-wrap: wrap; max-width: 700px; }
-.decorbar .slot { width: 62px; }
-.decorbar .slot img { width: 38px; height: 40px; }
+.decorbar .slot { width: 76px; min-height: 92px; justify-content: flex-start; }
+.decorbar .slot img { width: 44px; height: 44px; }
 .decorbar .slot img.ic { width: 1.15em; height: 1.15em; }
 .decorbar .slot .count { position: absolute; right: 4px; top: 2px; font-size: 11px; font-weight: 700; }
 .decorbar .slot.none img { opacity: .55; }
 .dcell { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
-.decorbar .buy { font-size: 10px; padding: 2px 4px; line-height: 1.3; }
-.decorbar .buy-none { font-size: 10px; color: #fff4dc; text-align: center; opacity: .75; line-height: 22px; }
-.decorbar .slot.brush img { width: 44px; height: 30px; margin: 7px 0; }
-.decorbar .slot.brush .axe { font-size: 30px; line-height: 44px; }
-.dsep { width: 2px; align-self: stretch; background: rgba(60, 30, 8, .35); border-radius: 2px; margin: 0 2px; }
-.decor-actions { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+.decorbar .buy { font-size: 11px; padding: 0 4px; height: 24px; line-height: 1; }
+.decorbar .buy-none { font-size: 11px; color: #fff3d6; text-align: center; opacity: .8; height: 24px; line-height: 24px; white-space: nowrap; }
+.decorbar .slot.brush { justify-content: center; gap: 6px; }
+.decorbar .slot.brush img { width: 48px; height: 34px; }
+.decorbar .slot.brush .axe { font-size: 32px; line-height: 40px; }
+.decor-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
 .pbtn.alt { background: linear-gradient(#cda26a, #9c703e); border-color: #6b4a26; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 3px 0 #6b4a26, 0 4px 8px rgba(0, 0, 0, .2); }
 
 /* ---- 사이드 ---- */
@@ -200,7 +199,29 @@ main { display: block; padding: 0; }
 .viewport { position: fixed; inset: 0; z-index: 0; }
 .hud { position: fixed; top: 10px; left: 10px; right: 10px; margin: 0; z-index: 20; }
 #seedbar, #decorbar { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 20; }
-#decorbar .slots { max-width: none; width: min(1320px, calc(100vw - 380px)); }
+/* 꾸미기 줄: 위에 탭·설명·버튼, 아래에 한 줄 카드(넘치면 가로 스크롤). 오른쪽 패널·카메라 버튼과 겹치지 않게 */
+#decorbar { left: calc(50% - 155px); width: max-content; max-width: calc(100vw - 352px); flex-direction: column; gap: 8px; padding: 10px 12px 8px; }
+body.panel-off #decorbar { left: 50%; max-width: calc(100vw - 320px); }
+.decor-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.decor-tabs { display: flex; gap: 6px; flex-shrink: 0; }
+.dtab {
+  position: relative; cursor: pointer; padding: 6px 14px 5px; border-radius: 10px; font: 400 15px/1.2 var(--game);
+  background: rgba(50, 26, 8, .35); color: #f6e4c2; border: 2px solid transparent; transition: background .12s;
+}
+.dtab:hover:not(.on) { background: rgba(50, 26, 8, .5); }
+.dtab.on { background: linear-gradient(#fffaf0, #f1e0b8); color: var(--ink); border-color: var(--edge); box-shadow: 0 2px 5px rgba(0, 0, 0, .2); }
+.dtab.fx.on { background: linear-gradient(#f4fbe8, #d9efbe); border-color: #8cc46e; color: #2f5a22; }
+.dtab .n { position: absolute; right: -7px; top: -8px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px;
+  background: #e0392b; color: #fff; font: 700 11px/19px 'Pretendard', sans-serif; text-align: center; box-shadow: 0 1px 0 #8a1f15; }
+.decor-desc { flex: 1; min-width: 120px; color: #fff3d6; font-size: 12px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 rgba(0, 0, 0, .25); }
+#decorbar .slots {
+  flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; padding: 6px 4px 8px; gap: 8px;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 235, 200, .5) transparent;
+}
+#decorbar .dcell { flex-shrink: 0; }
+#decorbar .slots.more-r { mask-image: linear-gradient(90deg, #000 calc(100% - 60px), transparent); }
+#decorbar .slots.more-l { mask-image: linear-gradient(90deg, transparent, #000 60px); }
+#decorbar .slots.more-l.more-r { mask-image: linear-gradient(90deg, transparent, #000 60px, #000 calc(100% - 60px), transparent); }
 .hint {
   position: fixed; left: 50%; bottom: 7px; transform: translateX(-50%); z-index: 20; white-space: nowrap;
   color: #fff8e0; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0,0,0,.6);
@@ -230,11 +251,6 @@ body.panel-off aside { transform: translateX(330px); opacity: 0; pointer-events:
 .edit-callout .x { position: absolute; right: 6px; top: 4px; background: none; border: 0; color: #6b4a2a; cursor: pointer; font-size: 14px; }
 @keyframes callout-in { from { transform: translateY(8px); opacity: 0; } }
 /* 꾸미기 줄: 효과 있는 것 / 그냥 꾸미기 묶음 표시 */
-.dlabel { writing-mode: vertical-rl; align-self: stretch; display: grid; place-items: center; padding: 6px 3px; margin: 0 2px 0 6px;
-  border-radius: 10px; font: 400 13px/1 var(--game); letter-spacing: 2px; color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, .3);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 2px 4px rgba(0, 0, 0, .2); }
-.dlabel.fx { background: linear-gradient(#6cbf4a, #3f8f2a); }
-.dlabel.plain { background: linear-gradient(#b08a5e, #86613a); }
 .decorbar .slot.effect { background: linear-gradient(#f4fbe8, #d9efbe); border-color: #8cc46e; box-shadow: inset 0 1px 0 #fff, 0 2px 0 #6fa14f, 0 3px 6px rgba(0, 0, 0, .18); }
 .decorbar .slot.effect.selected { background: linear-gradient(#fffbe0, #ffe9a0); border-color: #e0b43a; box-shadow: 0 0 0 3px var(--gold), 0 4px 10px rgba(0, 0, 0, .25); }
 .decorbar .slot .perk { display: block; font-size: 9.5px; line-height: 1.15; color: #2f6b2a; font-weight: 700; white-space: nowrap; }
@@ -250,7 +266,7 @@ kbd {
 .pbtn kbd { font-size: 10px; margin-left: 3px; }
 .pbtn:disabled kbd { opacity: .5; }
 .hint { font-size: 13px; }
-.decor-actions .pbtn { white-space: nowrap; min-width: 92px; padding: 5px 8px; font-size: 12px; }
+.decor-actions .pbtn { white-space: nowrap; padding: 5px 10px; font-size: 13px; }
 .decor-actions .pbtn.alt:disabled { opacity: .4; filter: grayscale(.6); }
 
 /* 꾸미기 안내: 화면 위 가운데 고정 */

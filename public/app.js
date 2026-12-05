@@ -267,10 +267,17 @@ const BUILDING_THUMB = { barn: '/assets/buildings/barn.webp', hall: '/assets/bui
 // 새로 지을 건물을 들 때: 커서가 건물 발자국 가운데쯤 오게
 const newBuildingGhost = (id) => ({ building: id, isNew: true, di: -1, dj: -1, flip: false });
 let decorKey = '';
+// 꾸미기 줄은 탭 셋: 길·도구 / 효과 있는 것 / 그냥 꾸미기. 마지막 탭을 기억
+const DECOR_TABS = [
+  { id: 'tools', name: '🧰 길·도구', desc: '누른 채 끌어서 길·바닥을 칠하거나 숲을 벱니다' },
+  { id: 'fx', name: '✨ 효과', desc: '농사를 돕는 건물과 시설 — 사서 맵에 놓으면 효과가 생겨요' },
+  { id: 'plain', name: '🌼 꾸미기', desc: '효과 없이 보기 좋은 장식 — 사서 맵으로 끌어다 놓기' },
+];
+let decorTab = DECOR_TABS.some((t) => t.id === localStorage.getItem('decorTab')) ? localStorage.getItem('decorTab') : 'fx';
 function renderDecor(force) {
   if (!editing || !state) return;
   const g = scene.ghost;
-  const key = JSON.stringify([state.inventory, Math.floor(state.coins), g?.id, g?.uid, g?.brush, g?.building, g?.field, g?.newField, Object.keys(state.buildings)]);
+  const key = JSON.stringify([decorTab, state.inventory, Math.floor(state.coins), g?.id, g?.uid, g?.brush, g?.building, g?.field, g?.newField, Object.keys(state.buildings)]);
   if (key === decorKey && !force) return;
   decorKey = key;
   const brushes = BRUSHES.map((b) => `<div class="dcell"><div class="slot brush ${g?.brush === b.id ? 'selected' : ''}" data-brush="${b.id}" title="${b.id === 'axe' ? '나무 베기 — 누른 채 끌면 3×3 칸씩 숲을 벱니다' : `${b.name} 붓 — 누른 채 끌어서 칠하기`}">
@@ -309,12 +316,20 @@ function renderDecor(force) {
   const nf = state.inventory.field || 0;
   const field = `<div class="dcell"><div class="slot ${g?.newField ? 'selected' : ''} ${nf ? '' : 'none'}" data-field="1" title="밭 구획 · ${nf ? '클릭해서 놓기' : '상점에서 새 밭 구획을 사면 생겨요. 놓인 밭은 맵에서 클릭해서 옮기세요'}">
       <span class="count">${nf ? `×${nf}` : ''}</span><img src="/assets/tiles/soil.svg" alt="밭" /><span>밭 구획</span>${perkLine('🌾 4×4')}</div><span class="buy-none">상점</span></div>`;
-  const label = (text, cls) => `<div class="dlabel ${cls}">${text}</div>`;
-  $('decor-slots').innerHTML = iconize(
-    brushes +
-    label('✨ 효과', 'fx') + field + buildings + effectDecor +
-    label('🌼 꾸미기', 'plain') + plainDecor,
-  );
+  // 탭마다 놓을 수 있는(인벤토리에 있는) 개수를 배지로
+  const held = (ids) => ids.reduce((a, id) => a + (state.inventory[id] || 0), 0);
+  const fxIds = ['field', ...state.buildingCatalog.map((b) => b.id), ...state.decorCatalog.filter(hasPerk).map((d) => d.id)];
+  const plainIds = state.decorCatalog.filter((d) => !hasPerk(d)).map((d) => d.id);
+  const counts = { tools: 0, fx: held(fxIds), plain: held(plainIds) };
+  $('decor-tabs').innerHTML = DECOR_TABS.map((t) => `<button class="dtab ${t.id} ${t.id === decorTab ? 'on' : ''}" data-tab="${t.id}">${t.name}${counts[t.id] ? `<b class="n">${counts[t.id]}</b>` : ''}</button>`).join('');
+  $('decor-desc').textContent = DECOR_TABS.find((t) => t.id === decorTab).desc;
+  const body = { tools: brushes, fx: field + buildings + effectDecor, plain: plainDecor }[decorTab];
+  const slots = $('decor-slots');
+  const keep = slots.dataset.tab === decorTab ? slots.scrollLeft : 0;
+  slots.innerHTML = iconize(body);
+  slots.dataset.tab = decorTab;
+  slots.scrollLeft = keep;
+  markSlotScroll();
   $('decor-store').disabled = !g?.uid;
 }
 function setGhost(g) {
@@ -458,6 +473,27 @@ $('decor-done').addEventListener('click', () => setEditing(false));
 $('decor-store').addEventListener('click', storeHeld);
 $('decor-flip').addEventListener('click', flipHeld);
 $('decor-size').addEventListener('click', () => sizeHeld(1));
+$('decor-tabs').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tab]');
+  if (!t) return;
+  decorTab = t.dataset.tab;
+  localStorage.setItem('decorTab', decorTab);
+  renderDecor(true);
+});
+// 카드 줄은 한 줄 가로 스크롤: 더 있는 쪽 끝을 흐리게, 휠을 가로로
+function markSlotScroll() {
+  const el = $('decor-slots');
+  el.classList.toggle('more-r', el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  el.classList.toggle('more-l', el.scrollLeft > 2);
+}
+$('decor-slots').addEventListener('scroll', markSlotScroll);
+addEventListener('resize', () => editing && markSlotScroll());
+$('decor-slots').addEventListener('wheel', (e) => {
+  const el = e.currentTarget;
+  if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  el.scrollLeft += e.deltaY;
+  e.preventDefault();
+}, { passive: false });
 $('decor-slots').addEventListener('click', async (e) => {
   if (suppressSlotClick) return;
   const buy = e.target.closest('[data-buy]');
