@@ -2468,6 +2468,8 @@ export class Scene {
     };
     // 그림이 칸을 가려도 알 수 있게 그림 자체에 초록/빨강 테두리 (막혔으면 그림도 붉게)
     const ghostSprite = (name, sx, sy, ok, flip) => {
+      // 그림은 칸에 맞추지 않고 마우스를 그대로 따라감 (어디에 놓일지는 바닥 칸 표시가 칸에 맞춰 보여 줌)
+      sx += x - iso.x(i + 0.5, j + 0.5); sy += y - iso.y(i + 0.5, j + 0.5);
       ctx.globalAlpha = ok ? 0.85 : 0.55;
       const px = (1 / this.k) * 3;
       ctx.filter = ok ? `drop-shadow(0 0 ${px}px #3f3) drop-shadow(0 0 ${px}px #3f3)` : `grayscale(1) sepia(1) saturate(6) hue-rotate(-45deg) drop-shadow(0 0 ${px}px #f22)`;
