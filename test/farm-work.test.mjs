@@ -167,3 +167,60 @@ test('닭장 하나당 2분마다 비료 1, 닭장이 없으면 없음', async (
   assert.equal(g.state.res.fert, f0 + 6);
   assert.equal(g.view().coopEggs, 6);
 });
+
+test('벌통 3칸 안의 밭 칸만 20% 빨리 자라고, 두 개면 40%까지', async () => {
+  const { plotTile, HIVE_RANGE } = await import('../src/game.js');
+  const g = newGame();
+  g.state.decor = g.state.decor.filter((d) => d.id !== 'beehive');
+  const t0 = plotTile(g.state.fields, 0);
+  assert.equal(g.hiveBonus()[0], 0);
+  g.state.decor.push({ id: 'beehive', i: t0.i - 2, j: t0.j, uid: 910, flip: false });
+  assert.equal(g.hiveBonus()[0], 0.2);
+  g.state.decor.push({ id: 'beehive', i: t0.i, j: t0.j - 2, uid: 911, flip: false }, { id: 'beehive', i: t0.i - 1, j: t0.j - 1, uid: 912, flip: false });
+  assert.equal(g.hiveBonus()[0], 0.4, '최대 40%');
+  g.state.decor = g.state.decor.filter((d) => d.id !== 'beehive');
+  g.state.decor.push({ id: 'beehive', i: t0.i - HIVE_RANGE - 1, j: t0.j, uid: 913, flip: false });
+  assert.equal(g.hiveBonus()[0], 0, '범위 밖');
+  // 실제 성장
+  g.state.decor.push({ id: 'beehive', i: t0.i - 1, j: t0.j, uid: 914, flip: false });
+  g.state.plots[0] = { crop: carrot.id, progress: 0, last: carrot.id };
+  g.advance(10, false);
+  const base = 10 * (1 + 0.15 * g.state.upgrades.sprinkler);
+  assert.ok(Math.abs(g.state.plots[0].progress - base * 1.2) < 1e-9);
+});
+
+test('새 농장엔 창고·시계탑 집이 없고, 사서 지으면 Lv.1 효과', () => {
+  const g = newGame();
+  assert.deepEqual(Object.keys(g.state.buildings).sort(), ['house', 'stall']);
+  assert.equal(g.fertPower, 0.5);
+  assert.match(g.upgrade('barn').error, /먼저 지어/);
+  g.state.coins = 1e6;
+  assert.equal(g.act({ type: 'buyBuilding', id: 'barn' }).ok, true);
+  assert.equal(g.act({ type: 'buyBuilding', id: 'barn' }).ok, false, '하나만');
+  assert.equal(g.act({ type: 'placeBuilding', id: 'barn', i: 14, j: 5.8, flip: false }).ok, true);
+  assert.equal(g.state.upgrades.barn, 1);
+  assert.ok(Math.abs(g.fertPower - 0.56) < 1e-9);
+  assert.equal(g.upgrade('barn').ok, true);
+  assert.ok(Math.abs(g.fertPower - 0.62) < 1e-9);
+});
+
+test('시계탑 집 Lv 마다 오프라인 한도 +6시간', () => {
+  const g = newGame();
+  assert.equal(g.view().offlineCapH, 12);
+  g.state.coins = 1e6;
+  g.act({ type: 'buyBuilding', id: 'hall' });
+  g.act({ type: 'placeBuilding', id: 'hall', i: 23.6, j: 13.9 });
+  assert.equal(g.view().offlineCapH, 18);
+});
+
+test('v2 저장의 창고·시계탑 집은 그대로 남고 Lv.1 이 된다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-'));
+  const file = path.join(dir, 'save.json');
+  fs.copyFileSync(new URL('./fixtures/save-v2.json', import.meta.url), file);
+  const log = console.log; console.log = () => {};
+  const g = new Game(file);
+  console.log = log;
+  assert.ok(g.state.buildings.barn && g.state.buildings.hall);
+  assert.equal(g.state.upgrades.barn, 1);
+  assert.equal(g.state.upgrades.hall, 1);
+});

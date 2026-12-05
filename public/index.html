@@ -35,7 +35,13 @@
       <div class="viewport" id="viewport">
         <canvas id="farm"></canvas>
         <div id="floats" class="floats"></div>
-        <button id="edit-toggle" class="pbtn edit-btn" title="장식을 사서 원하는 칸에 놓아요">🔨 꾸미기</button>
+        <button id="edit-toggle" class="pbtn edit-btn" title="건물·장식을 사서 원하는 곳에 놓고, 길을 칠하고, 나무를 베요">
+          <span class="eb-main">🔨 꾸미기</span><span class="eb-sub">건물 · 장식 · 길</span><span class="eb-badge" hidden></span>
+        </button>
+        <div id="edit-callout" class="edit-callout" hidden>
+          <b>🔨 꾸미기</b>에서 창고·시계탑 집 같은 <b>효과 건물</b>과 닭장·벌통, 장식을 사서 놓을 수 있어요
+          <button class="x" title="닫기">✕</button>
+        </div>
         <div class="cam-ctl" title="드래그: 화면 이동 · 휠: 확대/축소">
           <button class="pbtn alt" id="zoom-in" title="확대">＋</button>
           <button class="pbtn alt" id="zoom-out" title="축소">－</button>

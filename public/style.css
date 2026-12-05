@@ -195,7 +195,31 @@ aside {
   overflow-y: auto; scrollbar-width: thin; transition: transform .2s, opacity .2s;
 }
 body.panel-off aside { transform: translateX(330px); opacity: 0; pointer-events: none; }
-.edit-btn { position: fixed; left: 14px; right: auto; top: auto; bottom: 14px; z-index: 20; }
+.edit-btn { position: fixed; left: 14px; right: auto; top: auto; bottom: 14px; z-index: 20;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 9px 16px 11px; }
+.edit-btn .eb-main { font-size: 18px; }
+.edit-btn .eb-sub { font-size: 11px; opacity: .85; }
+.edit-btn .eb-badge { position: absolute; right: -8px; top: -8px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+  background: #e0392b; color: #fff; font-size: 12px; line-height: 22px; text-align: center; box-shadow: 0 2px 0 #8a1f15; }
+/* 놓을 것·지을 수 있는 건물이 있으면 은은하게 빛남 */
+.edit-btn.nudge { animation: eb-glow 1.8s ease-in-out infinite; }
+@keyframes eb-glow { 0%, 100% { filter: none; } 50% { filter: drop-shadow(0 0 8px #ffe14a) brightness(1.12); } }
+/* 꾸미는 동안엔 꾸미기 줄의 '완료'·Esc 로 끝내므로 버튼은 숨김 (줄과 겹치지 않게) */
+.edit-btn.on { display: none; }
+.edit-callout { position: fixed; left: 14px; bottom: 86px; z-index: 21; max-width: 260px; padding: 10px 30px 10px 12px;
+  background: #fff7dc; color: #4a3520; border: 3px solid #6b4a2a; border-radius: 8px; font-size: 13px; line-height: 1.45;
+  box-shadow: 0 4px 0 rgba(0,0,0,.25); animation: callout-in .4s ease-out; }
+.edit-callout::after { content: ''; position: absolute; left: 28px; bottom: -11px; border: 8px solid transparent; border-top-color: #6b4a2a; border-bottom: 0; }
+.edit-callout .x { position: absolute; right: 6px; top: 4px; background: none; border: 0; color: #6b4a2a; cursor: pointer; font-size: 14px; }
+@keyframes callout-in { from { transform: translateY(8px); opacity: 0; } }
+/* 꾸미기 줄: 효과 있는 것 / 그냥 꾸미기 묶음 표시 */
+.dlabel { writing-mode: vertical-rl; align-self: stretch; display: grid; place-items: center; padding: 4px 3px; margin: 0 2px 0 6px;
+  border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #fff; }
+.dlabel.fx { background: #3f8f3a; }
+.dlabel.plain { background: #8a6a48; }
+.decorbar .slot.effect { background: #eaf7d6; box-shadow: inset 0 0 0 2px #7cc06a, inset 0 -3px 0 var(--paper-dark); }
+.decorbar .slot.effect.selected { background: #fff7c8; box-shadow: 0 0 0 3px var(--gold), inset 0 -3px 0 var(--paper-dark); }
+.decorbar .slot .perk { display: block; font-size: 9.5px; line-height: 1.15; color: #2f6b2a; font-weight: 700; white-space: nowrap; }
 .cam-ctl { position: fixed; right: 14px; bottom: 14px; z-index: 20; }
 #panel-toggle { font-size: 12px; padding: 4px 10px; }
 

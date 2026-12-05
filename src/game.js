@@ -6,7 +6,7 @@ import path from 'node:path';
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -21,7 +21,7 @@ export const MIGRATIONS = {
       d.uid ||= s.nextUid++;
       d.flip = !!d.flip;
     }
-    s.buildings = { ...structuredClone(START_BUILDINGS), ...s.buildings };
+    s.buildings = { ...structuredClone(V2_START_BUILDINGS), ...s.buildings }; // v2 까지는 네 건물이 처음부터 있었음
     if (!Array.isArray(s.fields) || !s.fields.length) s.fields = structuredClone(START_FIELDS);
     if (!s.ground) { s.ground = startGround(); s.groundVer = 1; }
     if (!s.cleared || typeof s.cleared !== 'object') s.cleared = {};
@@ -35,7 +35,14 @@ export const MIGRATIONS = {
       s.layoutVer = 2;
     }
   },
+  // v2 → v3: 창고·시계탑 집이 '지어서 쓰는 효과 건물'이 됨. 이미 있던 건물은 그대로 두고 Lv.1 효과를 줌
+  2(s) {
+    s.upgrades ||= {};
+    for (const id of ['barn', 'hall']) if (s.buildings?.[id] && !s.upgrades[id]) s.upgrades[id] = 1;
+  },
 };
+// v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
+const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
 
 // 지금 코드보다 새 버전에서 만든 저장. 덮어쓰면 모르는 내용이 사라지므로 서버를 띄우지 않는다
 export class SaveTooNewError extends Error {
@@ -69,6 +76,8 @@ export const CROPS = [
 const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 
 // 누적 판매 코인 기준 농장 레벨
+// 창고: 비료 한 번에 앞당기는 성장 = 50% + Lv × 6%p. 시계탑 집: 오프라인 성장 한도 = 12시간 + Lv × 6시간
+export const FERT_BASE = 0.5, BARN_FERT_PER_LV = 0.06, HALL_HOURS_PER_LV = 6;
 export const LEVELS = [0, 80, 500, 2000, 7000, 20000, 60000, 150000];
 
 export const UPGRADES = [
@@ -81,7 +90,16 @@ export const UPGRADES = [
   // 일꾼(일하는 Claude 세션)이 없을 때도 농장이 돌게 하는 장비. 일꾼이 있으면 일꾼이 직접 한다
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
   { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '일꾼이 없어도 빈 밭에 바로 파종 (자원이 모이면 다시 시도)', max: 1,  cost: () => 1500 },
+  // 효과 건물: 꾸미기에서 지으면 Lv.1, 상점에서 Lv.5 까지 (짓기 전엔 못 올림)
+  { id: 'barn',        name: '창고',          emoji: '🏚️', desc: `비료 한 번의 성장 +${BARN_FERT_PER_LV * 100}%p/Lv (기본 50%)`, max: 5, cost: (n) => Math.round(1200 * 2.2 ** n) },
+  { id: 'hall',        name: '시계탑 집',     emoji: '🕰️', desc: `서버를 꺼 둔 동안 자라는 한도 +${HALL_HOURS_PER_LV}시간/Lv (기본 12시간)`, max: 5, cost: (n) => Math.round(2000 * 2.2 ** n) },
 ];
+// 효과 건물 (꾸미기에서 사서 짓기). 지으면 같은 id 의 업그레이드가 Lv.1 이 된다
+export const BUILDINGS = [
+  { id: 'barn', name: '창고', cost: 2500, perk: `🧪 비료 효과 +${BARN_FERT_PER_LV * 100}%p/Lv`, short: '🧪 비료↑' },
+  { id: 'hall', name: '시계탑 집', cost: 4000, perk: `🌙 오프라인 성장 +${HALL_HOURS_PER_LV}시간/Lv`, short: `🌙 +${HALL_HOURS_PER_LV}h` },
+];
+const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
 const UPGRADE = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 // 요청에서 온 id 로 표를 찾을 때: '__proto__' 같은 상속 키는 없는 것으로 친다
 const own = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
@@ -90,6 +108,14 @@ const isIndex = (n, arr) => Number.isInteger(n) && n >= 0 && n < arr.length;
 // 꾸미기: 코인으로 사서 인벤토리에 두고, 꾸미기 모드에서 타일 한 칸에 하나씩 놓는다
 // 닭장: 맵에 놓인 닭장 하나당 이 시간마다 비료 1 (서버를 꺼 둔 동안도 최대 12시간까지)
 export const COOP_FERT_EVERY_S = 120;
+// 벌통: 벌통 중심에서 HIVE_RANGE 칸 안의 밭 칸은 꽃가루받이로 성장 +HIVE_BONUS (벌통 여러 개면 겹쳐서 최대 HIVE_MAX)
+export const HIVE_RANGE = 3, HIVE_BONUS = 0.2, HIVE_MAX = 0.4;
+const FIELD_N = 4; // 밭 구획 한 변 칸 수 (화면 scene.js 의 FN 과 같음)
+// 칸 번호 → 그 칸의 타일 좌표 (화면의 plotIJ 와 같은 규칙)
+export function plotTile(fields, n) {
+  const f = fields[Math.floor(n / (FIELD_N * FIELD_N))] || fields[0], m = n % (FIELD_N * FIELD_N);
+  return { i: f.i + (m % FIELD_N), j: f.j + Math.floor(m / FIELD_N) };
+}
 
 export const DECOR = [
   { id: 'bush',        name: '덤불',       cost: 20 },
@@ -104,8 +130,8 @@ export const DECOR = [
   { id: 'bench', name: '벤치', cost: 80 },
   { id: 'stepping-stones', name: '디딤돌', cost: 15 },
   { id: 'signpost', name: '이정표', cost: 40 },
-  { id: 'beehive', name: '벌통', cost: 200 },
-  { id: 'chicken-coop', name: '닭장', cost: 600, perk: `🧪 비료 1 / ${COOP_FERT_EVERY_S / 60}분` },
+  { id: 'beehive', name: '벌통', cost: 200, perk: `주변 ${HIVE_RANGE}칸 밭 성장 +${HIVE_BONUS * 100}%`, short: `🌱 +${HIVE_BONUS * 100}%` },
+  { id: 'chicken-coop', name: '닭장', cost: 600, perk: `🧪 비료 1 / ${COOP_FERT_EVERY_S / 60}분`, short: `🧪 1/${COOP_FERT_EVERY_S / 60}분` },
   { id: 'wheelbarrow', name: '손수레', cost: 60 },
   { id: 'mailbox', name: '우체통', cost: 50 },
   { id: 'hay-bales', name: '건초 더미', cost: 40 },
@@ -127,7 +153,8 @@ const START_DECOR = [
 // 태양광 패널 기본 자리 (밭 위쪽 두 줄). 예전 세이브의 패널을 옮겨 놓을 때 사용
 const SOLAR_SPOTS = [0, 1].flatMap((r) => [0, 1, 2, 3, 4].map((c) => ({ i: 17 + c, j: 9 - r })));
 // 건물 위치(뒤쪽 모서리 i, j). 크기·모양은 화면(scene.js)이 안다
-const START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
+// 처음엔 농가와 판매대만. 창고·시계탑 집은 꾸미기에서 사서 짓는다 (BUILDINGS)
+const START_BUILDINGS = { house: { i: 8, j: 14 }, stall: { i: 12.4, j: 15.4 } };
 // 길·광장: "i,j" → 'path'(흙길) | 'stone'(돌바닥). 예전에 코드로 그리던 길을 그대로 옮김
 function startGround() {
   const g = {};
@@ -148,7 +175,8 @@ const BASE_PLOTS = 4;
 const FIELD_PLOTS = 16; // 구획 하나 = 4×4
 const START_FIELDS = [{ i: 16, j: 12 }];
 const BOOST_WINDOW_MS = 60_000; // 마지막 Claude 활동 후 이 시간 동안 성장 x2
-const OFFLINE_CAP_S = 12 * 3600;
+const OFFLINE_CAP_S = 12 * 3600; // 기본 오프라인 성장 한도. 시계탑 집이 늘려 줌 (offlineCap)
+const offlineCapOf = (s) => OFFLINE_CAP_S + (s.buildings?.hall ? (s.upgrades?.hall || 0) * HALL_HOURS_PER_LV * 3600 : 0);
 const RAIN_WATER_PER_S = 0.15; // 비 오는 동안 초당 💧 (저수지 보너스 적용) → 30분 비 ≈ 270
 const WEATHER_SLOT_MS = 30 * 60_000;
 const RAIN_CHANCE = 0.2;
@@ -224,7 +252,7 @@ export class Game {
       s = { ...s, ...saved, upgrades: { ...s.upgrades, ...saved.upgrades } };
     }
     // 서버가 꺼져 있던 동안의 성장 (부스트 없이, 최대 12시간)
-    const offline = Math.min((Date.now() - s.lastTick) / 1000, OFFLINE_CAP_S);
+    const offline = Math.min((Date.now() - s.lastTick) / 1000, offlineCapOf(s));
     this.state = s;
     // 시계가 거꾸로 가서 음수가 된 성장값 복구
     for (const p of s.plots) if (p.crop && !(p.progress >= 0)) p.progress = 0;
@@ -278,6 +306,12 @@ export class Game {
     return RAIN_WATER_PER_S * (1 + 0.2 * this.state.upgrades.reservoir);
   }
 
+  // 비료 한 번에 앞당기는 성장 비율 (창고 Lv 마다 +6%p)
+  get fertPower() {
+    const s = this.state;
+    return FERT_BASE + (s.buildings.barn ? (s.upgrades.barn || 0) * BARN_FERT_PER_LV : 0);
+  }
+
   get growthSpeed() {
     return (1 + 0.15 * this.state.upgrades.sprinkler) * (this.boosted ? 2 : 1);
   }
@@ -306,7 +340,7 @@ export class Game {
   tick(workers = []) {
     const now = Date.now();
     // 시스템 시계가 뒤로 돌아가면 dt 가 음수 → 작물이 거꾸로 자라지 않게 0 으로
-    const dt = Math.min(OFFLINE_CAP_S, Math.max(0, (now - this.state.lastTick) / 1000));
+    const dt = Math.min(offlineCapOf(this.state), Math.max(0, (now - this.state.lastTick) / 1000));
     this.state.lastTick = now;
     this.crewOut = workers.length > 0;
     this.advance(dt, true, this.crewOut);
@@ -323,9 +357,10 @@ export class Game {
     const s = this.state;
     const machines = !crewOut;
     const speed = live ? this.growthSpeed : 1 + 0.15 * s.upgrades.sprinkler;
+    const hive = this.hiveBonus();
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
-      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * speed);
+      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * speed * (1 + hive[i]));
       if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machines) {
         this.harvest(i, true);
       }
@@ -345,6 +380,18 @@ export class Game {
     }
     // 자동 파종기: 빈 밭을 매번 다시 시도 (수확 순간 자원이 모자라 비었던 칸도 나중에 채워짐)
     if (s.upgrades.autoPlant && machines) s.plots.forEach((p, i) => { const c = !p.crop && this.pickCrop(i); if (c) this.plant(i, c, true, p.last); });
+  }
+
+  // 칸마다 벌통 성장 보너스 (0 ~ HIVE_MAX). 벌통 칸 중심과 밭 칸 중심 거리로 잼
+  hiveBonus() {
+    const s = this.state;
+    const hives = s.decor.filter((d) => d.id === 'beehive');
+    return s.plots.map((_, n) => {
+      if (!hives.length) return 0;
+      const t = plotTile(s.fields, n);
+      const k = hives.filter((h) => Math.hypot(h.i - t.i, h.j - t.j) <= HIVE_RANGE).length;
+      return Math.min(HIVE_MAX, k * HIVE_BONUS);
+    });
   }
 
   // 빈 칸에 심을 작물: 그 칸에 마지막으로 심었던 것, 처음이면 플레이어가 마지막으로 심은 씨앗
@@ -427,6 +474,8 @@ export class Game {
       case 'moveDecor': return this.moveDecor(action);
       case 'storeDecor': return this.storeDecor(action.uid);
       case 'moveBuilding': return this.moveBuilding(action);
+      case 'buyBuilding': return this.buyBuilding(action.id);
+      case 'placeBuilding': return this.placeBuilding(action);
       case 'paintGround': return this.paintGround(action.tiles);
       case 'placeField': return this.placeField(action);
       case 'clearTrees': return this.clearTrees(action.tiles);
@@ -498,8 +547,9 @@ export class Game {
     if (p.progress >= c.grow) return { ok: false, error: '이미 다 자랐어요' };
     if (s.res.fert < c.fert) return { ok: false, error: `🧪 비료 ${c.fert}개 필요` };
     s.res.fert -= c.fert;
-    p.progress = Math.min(c.grow, p.progress + c.grow * 0.5);
-    this.addLog(`🧪 ${c.name}에 비료 (성장 +50%)`);
+    const r = this.fertPower;
+    p.progress = Math.min(c.grow, p.progress + c.grow * r);
+    this.addLog(`🧪 ${c.name}에 비료 (성장 +${Math.round(r * 100)}%)`);
     return { ok: true };
   }
 
@@ -580,6 +630,7 @@ export class Game {
   // 살 수 없는 이유 (없으면 null)
   upgradeNeed(id) {
     const s = this.state;
+    if (BUILDING_BY_ID[id] && !s.buildings[id]) return `🔨 꾸미기에서 ${BUILDING_BY_ID[id].name}${id === 'barn' ? '를' : '을'} 먼저 지어 주세요`;
     if (id !== 'field') return null;
     if (s.inventory.field > 0) return '먼저 가지고 있는 밭 구획을 🔨 꾸미기에서 놓아 주세요';
     if (s.plots.length < FIELD_PLOTS * s.fields.length) return '지금 밭을 16칸까지 다 넓혀야 해요 (밭 확장)';
@@ -604,6 +655,32 @@ export class Game {
     if (!isIndex(index, s.fields)) return { ok: false, error: '없는 밭이에요' };
     if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
     Object.assign(s.fields[index], { i, j });
+    return { ok: true };
+  }
+
+  // 효과 건물 사기 → 인벤토리에 1개. 짓는 건 placeBuilding
+  buyBuilding(id) {
+    const s = this.state;
+    const b = own(BUILDING_BY_ID, id);
+    if (!b) return { ok: false, error: '살 수 없는 건물이에요' };
+    if (s.buildings[id] || s.inventory[id] > 0) return { ok: false, error: `${b.name}은(는) 하나만 지을 수 있어요` };
+    if (s.coins < b.cost) return { ok: false, error: '🪙 코인이 부족해요' };
+    s.coins -= b.cost;
+    s.inventory[id] = 1;
+    this.addLog(`🛒 ${b.name} 구매 — 🔨 꾸미기에서 지을 곳에 놓아 주세요`);
+    return { ok: true };
+  }
+  // 산 건물 짓기 (겹침은 화면 쪽에서 확인. 서버는 범위만). 처음 지으면 효과 Lv.1
+  placeBuilding({ id, i, j, flip }) {
+    const s = this.state;
+    const b = own(BUILDING_BY_ID, id);
+    if (!b || !(s.inventory[id] > 0)) return { ok: false, error: '가지고 있는 건물이 없어요' };
+    if (s.buildings[id]) return { ok: false, error: '이미 지었어요' };
+    if (!Number.isFinite(i) || !Number.isFinite(j) || !inMap(i) || !inMap(j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    s.inventory[id] -= 1;
+    s.buildings[id] = { i, j, flip: !!flip };
+    if (!s.upgrades[id]) s.upgrades[id] = 1;
+    this.addLog(`🏗️ ${b.name} 완공! ${b.perk} — 상점에서 Lv 를 올릴 수 있어요`);
     return { ok: true };
   }
 
@@ -681,6 +758,11 @@ export class Game {
       groundVer: s.groundVer,
       cleared: s.cleared,
       decorCatalog: DECOR,
+      buildingCatalog: BUILDINGS,
+      fertPower: this.fertPower,
+      offlineCapH: offlineCapOf(s) / 3600,
+      hive: this.hiveBonus(), // 칸마다 벌통 성장 보너스 (화면에서 벌이 날아갈 칸)
+      hiveRange: HIVE_RANGE,
       coopEggs: this.coopEggs || 0, // 닭장이 비료를 낳은 횟수 (늘면 화면에서 +🧪 표시)
       log: s.log,
     };

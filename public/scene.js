@@ -878,7 +878,9 @@ export class Scene {
   setState(s) {
     const prev = this.state;
     this.state = s;
-    for (const [n, b] of Object.entries(s.buildings || {})) if (BLD[n]) Object.assign(BLD[n], { i: b.i, j: b.j, flip: !!b.flip }, sizeOf(n, b.flip));
+    for (const [n, b] of Object.entries(s.buildings || {})) if (BLD[n]) Object.assign(BLD[n], { i: b.i, j: b.j, flip: !!b.flip, built: true }, sizeOf(n, b.flip));
+    // 아직 안 지은 건물(창고·시계탑 집)은 맵 밖으로 치워 둠 → 그리기·충돌·선택에서 모두 빠짐
+    for (const n of Object.keys(BLD)) if (!s.buildings?.[n]) Object.assign(BLD[n], { i: -999, j: -999, built: false });
     if (s.fields && JSON.stringify(s.fields) !== JSON.stringify(FIELDS)) {
       FIELDS.splice(0, FIELDS.length, ...s.fields.map((f) => ({ i: f.i, j: f.j })));
       this.fence = this.buildFence();
@@ -1004,6 +1006,62 @@ export class Scene {
     for (let k = 0; k < 12; k++) this.particles.push({ k: 'bubble', x: c.x + (Math.random() - 0.5) * 20, y: c.y, vy: -12 - Math.random() * 16, life: 1 });
     this.sendFarmer(n);
     this.say(pick(SAYINGS.fert));
+  }
+
+  // ---------- 벌 ----------
+  // 벌통마다 벌 네 마리: 보너스를 받는 밭 칸(작물이 있는 곳)으로 날아가 잠깐 머물다 돌아옴. 갈 곳이 없으면 벌통 주위를 맴돎
+  drawBees(dt, decor, inView) {
+    this.bees ||= new Map();
+    const s = this.state, ctx = this.ctx;
+    const hives = decor.filter((d) => d.id === 'beehive' && !(this.edit && this.ghost?.uid === d.uid));
+    const live = new Set();
+    for (const h of hives) {
+      const key = `${h.uid}@${h.i},${h.j}`;
+      live.add(key);
+      const home = { x: iso.x(h.i + 0.5, h.j + 0.5), y: iso.y(h.i + 0.5, h.j + 0.5) - 10 };
+      // 이 벌통의 범위 안 + 작물이 있는 칸
+      const range = s?.hiveRange || 3;
+      const flowers = (s?.plots || []).map((p, n) => [p, n]).filter(([p, n]) => {
+        if (!p.crop) return false;
+        const t = plotIJ(n);
+        return Math.hypot(h.i - t.i, h.j - t.j) <= range;
+      }).map(([, n]) => this.plotCenter(n));
+      let swarm = this.bees.get(key);
+      if (!swarm) {
+        swarm = [0, 1, 2, 3].map((k) => ({ x: home.x, y: home.y, from: { ...home }, to: { ...home }, t: 1, dur: 1, stay: k * 0.7, ph: k * 1.7 }));
+        this.bees.set(key, swarm);
+      }
+      for (const b of swarm) {
+        if (b.stay > 0) b.stay -= dt;
+        else if (b.t >= 1) {
+          // 다음 목적지: 벌통에 있으면 꽃(작물)으로, 꽃에 있으면 벌통으로
+          const atHome = Math.hypot(b.x - home.x, b.y - home.y) < 4;
+          const f = flowers.length ? flowers[Math.floor(Math.random() * flowers.length)] : null;
+          const dest = atHome && f ? { x: f.x + (Math.random() - 0.5) * 10, y: f.y - 4 - Math.random() * 4 } : { x: home.x + (Math.random() - 0.5) * 6, y: home.y + (Math.random() - 0.5) * 4 };
+          b.from = { x: b.x, y: b.y }; b.to = dest; b.t = 0;
+          b.dur = Math.max(0.6, Math.hypot(dest.x - b.x, dest.y - b.y) / 28);
+        } else {
+          b.t = Math.min(1, b.t + dt / b.dur);
+          const e = b.t < 0.5 ? 2 * b.t * b.t : 1 - (-2 * b.t + 2) ** 2 / 2;
+          const arc = Math.sin(b.t * Math.PI) * 8; // 포물선으로 붕
+          b.x = b.from.x + (b.to.x - b.from.x) * e;
+          b.y = b.from.y + (b.to.y - b.from.y) * e - arc;
+          if (b.t >= 1) b.stay = 0.6 + Math.random() * 1.6;
+        }
+        // 제자리에서도 윙윙 떨림
+        const jx = Math.sin(this.t * 13 + b.ph) * 1.2, jy = Math.cos(this.t * 11 + b.ph) * 0.9;
+        const x = b.x + jx, y = b.y + jy;
+        if (!inView(x, y)) continue;
+        ctx.fillStyle = 'rgba(255,255,255,.75)'; // 날개 (팔락)
+        const wing = 1 + Math.abs(Math.sin(this.t * 40 + b.ph)) * 0.8;
+        ctx.beginPath(); ctx.ellipse(x - 0.5, y - 1.4, 0.9, wing, -0.4, 0, Math.PI * 2); ctx.ellipse(x + 0.6, y - 1.4, 0.9, wing, 0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f5c518';
+        ctx.beginPath(); ctx.ellipse(x, y, 1.6, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#3a2a10';
+        ctx.fillRect(x - 0.3, y - 1.05, 0.55, 2.1);
+      }
+    }
+    for (const k of [...this.bees.keys()]) if (!live.has(k)) this.bees.delete(k);
   }
 
   // ---------- 닭 ----------
@@ -1406,6 +1464,8 @@ export class Scene {
     }
     draw.sort((a, b) => a.base - b.base);
     for (const d of draw) d.f();
+    // 벌: 날아다니므로 모든 것 위에 (밤엔 벌통에서 쉼)
+    if (light.night < 0.6) this.drawBees(dt, decor, inView);
 
     // 모닥불 / 굴뚝 연기
     for (const { x: fx0, y } of fires) {
@@ -1616,6 +1676,17 @@ export class Scene {
       paint(ok, 'rgba(40,255,90,.45)', 'rgba(255,40,30,.55)');
       ghostSprite(g.building, iso.x(ci, cj), iso.y(ci, cj), ok, g.flip);
     } else {
+      // 벌통을 들고 있으면 성장 보너스를 받을 밭 칸을 노랗게 (서버와 같은 거리 규칙)
+      if (g.id === 'beehive') {
+        const range = this.state?.hiveRange || 3;
+        for (let n = 0; n < (this.state?.plots.length || 0); n++) {
+          const t = plotIJ(n);
+          if (Math.hypot(i - t.i, j - t.j) > range) continue;
+          cell(t.i, t.j);
+          ctx.fillStyle = 'rgba(255,215,40,.45)'; ctx.strokeStyle = '#fff3b0'; ctx.lineWidth = 0.8;
+          ctx.fill(); ctx.stroke();
+        }
+      }
       cell(i, j);
       const ok = this.canPlace(i, j, g.uid || 0);
       paint(ok, 'rgba(40,255,90,.55)', 'rgba(255,40,30,.6)');
