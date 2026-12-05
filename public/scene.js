@@ -77,7 +77,10 @@ const STALL = { i: 12.4, j: 15.4, w: 2.6, d: 1.6 }; // 길가에서 광장을 �
 const BLD = { house: HOUSE, barn: BARN, hall: HALL, stall: STALL };
 // 좌우 반전: 아이소에서 거울상은 i·j 축이 바뀌므로 발자국 w×d → d×w, 문은 반대쪽 벽으로
 const BLD_SIZE = Object.fromEntries(Object.entries(BLD).map(([n, b]) => [n, { w: b.w, d: b.d }]));
-const sizeOf = (name, flip) => (flip ? { w: BLD_SIZE[name].d, d: BLD_SIZE[name].w } : { ...BLD_SIZE[name] });
+const sizeOf = (name, flip) => {
+  const g = growOf(name), s = { w: BLD_SIZE[name].w * g, d: BLD_SIZE[name].d * g };
+  return flip ? { w: s.d, d: s.w } : s;
+};
 // 건물 앞벽 위의 한 점: t = 벽을 따라 0~1, out = 벽에서 바깥쪽으로 떨어진 거리
 const frontOf = (b, t, out = 0) => (b.flip ? { i: b.i + b.w + out, j: b.j + b.d * t } : { i: b.i + b.w * t, j: b.j + b.d + out });
 const door = () => frontOf(HOUSE, 0.4, 0.45); // 농가 문 앞
@@ -199,6 +202,11 @@ const BLD_TIERS = { barn: [2, 4], hall: [2, 4] };
 // 건물 그림 주소: 지금 레벨의 단계 (꾸미기 칸 썸네일용)
 export const buildingSrc = (name, lv) => { const t = tierOf(name, lv); return IMG_BUILDINGS[t > 1 ? `${name}-${t}` : name]?.src; };
 const tierOf = (name, lv) => 1 + (BLD_TIERS[name] || []).filter((n) => (lv || 0) >= n).length;
+// 업그레이드 단계 그림의 크기 배율: 높은 단계 그림은 한 장에 건물이 더 많이 들어 있어서 같은 발자국에 맞추면 문·창이 작아짐
+// → 1단계와 문·창 크기가 비슷하도록 그림과 발자국을 함께 키움 (뒤쪽 모서리 (i,j)는 그대로, 앞쪽으로 커짐)
+const BLD_GROW = { 'hall-2': 1.2, 'hall-3': 1.4 };
+const BLD_TIER = {}; // 지금 단계 (setState 에서 업그레이드 레벨로 정함)
+const growOf = (name) => BLD_GROW[BLD_TIER[name] > 1 ? `${name}-${BLD_TIER[name]}` : name] || 1;
 
 // 일러스트 나무: 이미지 + 밑동 앵커(px). 변형마다 폭(논리 px)·좌우반전·색조를 달리해 한 장으로 여러 그루를 만든다
 const IMG_TREES = {
@@ -332,9 +340,11 @@ const DECOR_ART = {
 export const SIZE_SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.8, 2.2, 2.7, 3.3, 4, 5, 6];
 export const SIZE_DEFAULT = SIZE_SCALES.indexOf(1);
 export const DECOR_SIZES = {};
-for (const id of ['tree-round', 'tree-pine', 'tree-orange', 'tree-yellow']) {
+// 나무마다 고를 수 있는 단계 수: 숲 나무는 6배(아름드리·고목)까지, 사과나무는 1.5배까지
+const SIZE_STEPS = { 'tree-round': SIZE_SCALES.length, 'tree-pine': SIZE_SCALES.length, 'tree-orange': SIZE_SCALES.length, 'tree-yellow': SIZE_SCALES.length, 'tree-apple': SIZE_SCALES.indexOf(1.5) + 1 };
+for (const [id, steps] of Object.entries(SIZE_STEPS)) {
   const base = TREE_VARIANTS[DECOR_ART[id]];
-  DECOR_SIZES[id] = SIZE_SCALES.map((k, n) => {
+  DECOR_SIZES[id] = SIZE_SCALES.slice(0, steps).map((k, n) => {
     const name = `${id}@${n}`;
     TREE_VARIANTS[name] = { ...base, w: Math.round(base.w * k) };
     return name;
@@ -737,7 +747,8 @@ export class Scene {
     // 일러스트 건물: 왼쪽 벽 밑변 길이 = 발자국 w 타일이 되도록 축소하고, 뒤쪽 모서리(i,j)를 앵커로
     for (const [name, b] of Object.entries(IMG_BUILDINGS)) {
       const img = this.spriteImgs[`img-${name}`];
-      const { w, d } = b.def;
+      // 그림 크기는 뒤집기 전 원래 발자국 × 그 단계 배율 (지금 BLD 값은 뒤집기·단계에 따라 바뀌므로 쓰지 않음)
+      const base = BLD_SIZE[name.replace(/-\d+$/, '')], gr = BLD_GROW[name] || 1, w = base.w * gr, d = base.d * gr;
       let s, axp, ayp; // 이미지 px / 논리 px, 뒤쪽 모서리(이미지 px)
       if (b.right) {
         s = (b.right[0] - b.left[0]) / ((w + d) * 16);
@@ -1316,6 +1327,7 @@ export class Scene {
     }
     const prev = this.state;
     this.state = s;
+    for (const n of Object.keys(BLD)) BLD_TIER[n] = tierOf(n, s.upgrades?.find?.((u) => u.id === n)?.level);
     for (const [n, b] of Object.entries(s.buildings || {})) if (BLD[n]) Object.assign(BLD[n], { i: b.i, j: b.j, flip: !!b.flip, built: true }, sizeOf(n, b.flip));
     // 아직 안 지은 건물(창고·마을회관)은 맵 밖으로 치워 둠 → 그리기·충돌·선택에서 모두 빠짐
     for (const n of Object.keys(BLD)) if (!s.buildings?.[n]) Object.assign(BLD[n], { i: -999, j: -999, built: false });
@@ -1658,12 +1670,13 @@ export class Scene {
         ctx.restore();
       } });
     } else if (d.id === 'tree-apple') {
-      // 8~14초마다 사과 하나가 떨어져 통통 튀고 잠깐 놓여 있다 사라짐
+      // 8~14초마다 사과 하나가 떨어져 통통 튀고 잠깐 놓여 있다 사라짐 (나무 크기만큼 높이·퍼짐도 커짐)
+      const sc = DECOR_SIZES[d.id] ? SIZE_SCALES[Number.isInteger(d.size) && d.size < DECOR_SIZES[d.id].length ? d.size : SIZE_DEFAULT] : 1;
       this.apples ||= new Map();
       let a = this.apples.get(d.uid);
       if (!a || t > a.end) {
         const wait = 8 + hash(d.uid, Math.floor(t)) * 6;
-        a = { t0: t + wait, end: t + wait + 3.6, dx: (hash(d.uid, Math.floor(t), 3) - 0.5) * 18, h: 22 + hash(d.uid, Math.floor(t), 5) * 10 };
+        a = { t0: t + wait, end: t + wait + 3.6, dx: (hash(d.uid, Math.floor(t), 3) - 0.5) * 18 * sc, h: (22 + hash(d.uid, Math.floor(t), 5) * 10) * sc };
         this.apples.set(d.uid, a);
       }
       const e = t - a.t0;
@@ -2351,6 +2364,17 @@ export class Scene {
       const r = ((sp.m.r || 30) / S) * sp.ds;
       ctx.moveTo(tr.x + 4 + r * 0.95, tr.y);
       ctx.ellipse(tr.x + 4, tr.y, r * 0.95, r * 0.42, 0, 0, Math.PI * 2);
+    }
+    // 꾸미기로 심은 나무(크기 고르는 나무·사과나무)도 같은 그림자. 큰 나무는 그림자도 커서 화면 밖 밑동도 봄
+    for (const d of s?.decor || []) {
+      if (!DECOR_SIZES[d.id] || (this.edit && this.ghost?.uid === d.uid)) continue;
+      const sp = this.sp[artOf(d)];
+      if (!sp) continue;
+      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+      const r = ((sp.m.r || 30) / S) * sp.ds;
+      if (x < v.x - r * 2 || x > v.x + v.w + r * 2 || y < v.y - r || y > v.y + v.h + r) continue;
+      ctx.moveTo(x + 4 + r * 0.95, y);
+      ctx.ellipse(x + 4, y, r * 0.95, r * 0.42, 0, 0, Math.PI * 2);
     }
     ctx.fill();
     ctx.fillStyle = 'rgba(10,30,10,.22)';
