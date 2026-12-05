@@ -325,7 +325,7 @@ const TREE_VARIANTS = {
   'swing': { img: 'swing', w: 32 },
   'parasol-table': { img: 'parasol-table', w: 40 },
   'rose-arch': { img: 'rose-arch', w: 30 },
-  'lemonade-stand': { img: 'lemonade-stand', w: 34 },
+  'lemonade-stand': { img: 'lemonade-stand', w: 46 },
   'hammock': { img: 'hammock', w: 34 },
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
