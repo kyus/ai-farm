@@ -2,7 +2,7 @@ import { createDiary } from './diary.js';
 import { Music } from './music.js';
 import { Sfx } from './sfx.js';
 const sfx = new Sfx();
-import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf } from './scene.js';
+import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -640,7 +640,7 @@ function renderDecor(force) {
       ? `<span class="buy-none">${d.id === 'solar' ? '상점 Lv' : '1개뿐'}</span>`
       : `<button class="pbtn buy" data-buy="${d.id}" ${state.coins < d.cost ? 'disabled' : ''} title="${d.name} 사기">${d.cost}🪙 사기</button>`;
     const perk = d.id === 'solar' ? '☀️ 상점 Lv' : d.short;
-    return `<div class="dcell"><div class="slot ${perk ? 'effect' : ''} ${sel ? 'selected' : ''} ${n ? '' : 'none'}" data-decor="${d.id}" title="${d.name}${d.perk ? ` (${d.perk})` : ''} · ${tip}">
+    return `<div class="dcell"><div class="slot ${perk ? 'effect' : ''} ${sel ? 'selected' : ''} ${n ? '' : 'none'}" data-decor="${d.id}" title="${d.name}${d.perk ? ` (${d.perk})` : ''}${d.desc ? ` — ${d.desc}` : ''} · ${tip}">
         <span class="count">${n ? `×${n}` : ''}</span>${d.pet ? `<img class="pet-badge" src="/assets/props/pet-${d.pet}-face.webp" alt="" />` : ''}
         <img src="${t.src}" style="filter:${t.filter}" alt="${d.name}" />
         <span>${d.name}</span>${perkLine(perk)}</div>${buy}</div>`;
@@ -714,7 +714,7 @@ async function onDecorTile(t) {
     setGhost(null);
     return ok;
   }
-  if (!scene.canPlace(t.i, t.j, g.uid || 0, footOf(g.id))) return toast('여기엔 놓을 수 없어요');
+  if (!scene.canPlace(t.i, t.j, g.uid || 0, footOf(g.id), g.id, g.flip)) return toast(PASS_UNDER.has(g.id) ? '여기엔 놓을 수 없어요 — 문 앞이면 R 로 방향을 돌려 보세요' : '여기엔 놓을 수 없어요');
   if (g.uid) {
     const ok = await act({ type: 'moveDecor', uid: g.uid, i: t.i, j: t.j, flip: g.flip, size: g.size });
     setGhost(null);

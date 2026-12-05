@@ -204,7 +204,7 @@ export const DECOR = [
   { id: 'tool-rack', name: '공구 걸이', cat: 'farm', cost: 70 },
   { id: 'swing', name: '나무 그네', cat: 'village', cost: 180 },
   { id: 'parasol-table', name: '파라솔 테이블', cat: 'village', cost: 160 },
-  { id: 'rose-arch', name: '장미 아치', cat: 'village', cost: 140 },
+  { id: 'rose-arch', name: '장미 아치', cat: 'village', cost: 140, desc: '길 위에도 세울 수 있어요 — 일꾼이 밑으로 지나다녀요' },
   { id: 'lemonade-stand', name: '레모네이드 노점', cat: 'village', cost: 220 },
   { id: 'hammock', name: '해먹', cat: 'village', cost: 150 },
   // 반려동물 집: 놓을 때마다 그 집의 동물(pet: 화면의 동물 시트 이름)이 한 마리씩 입양됨

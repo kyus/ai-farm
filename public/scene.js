@@ -377,6 +377,25 @@ const FOUNTAIN_JETS = [
 // size: 날개 크기 배율 (1 = 정면 그림 그대로), shadow: 탑 벽에 지는 날개 그림자의 밀림(원본 px, 빛이 왼쪽 위에서)
 // rotor: 정면 날개 그림, src: 몸체 원본 폭(px), (hx, hy): 원본 px 속 축 위치,
 // m: 정면 → 화면 (아이소메트릭 2:1 에서 탑 왼쪽 벽 면: 정면 x → 타일 i 축 (0.707, 0.354), 정면 y → 수직 0.866, ×1.15 크기)
+// 움직이는 장식: 그림 한 장을 조각내서 움직이는 부분만 돌리거나 흔듦 (좌표는 원본 그림 px)
+// move: 움직이는 조각, over: 그 위를 다시 덮는 앞쪽 부분(그네 앞다리·덩굴), pivot: 도는 중심
+const PARTS = {
+  // 닭 풍향계: 위쪽 닭·화살표가 기둥 축(x=80)을 중심으로 돎 (가로 폭을 cos 로 줄여 세로축 회전처럼)
+  weathervane: { kind: 'spin', pivot: [80, 0], move: [[0, 0], [150, 0], [150, 122], [46, 122], [46, 145], [0, 145]] },
+  // 그네: 의자·밧줄이 들보 아래 매듭에서 앞뒤로. keep: 정지층에 원래 의자를 남김 (흔들 때 뒤로 빈 틈 대신 나무색이 비침)
+  swing: {
+    kind: 'sway', pivot: [150, 66], keep: true,
+    move: [[94, 66], [117, 66], [125, 146], [186, 176], [189, 104], [203, 104], [201, 140], [194, 190], [185, 228], [178, 246], [170, 272], [158, 272], [70, 226], [64, 192], [72, 186]],
+    over: [[208, 95], [232, 95], [232, 300], [178, 300], [180, 250], [186, 228], [196, 190], [203, 140]],
+  },
+  // 해먹: 천을 통째로 기울이지 않고 휘게 함 (warp). 양쪽 고리·영역 테두리는 고정, 가운데 배가 가장 많이 흔들림
+  // ends: 두 고리(이 선을 따라 가운데일수록 크게), dir: 흔들리는 방향(바닥의 다른 축), amp: 최대 이동(원본 px)
+  hammock: {
+    kind: 'warp', ends: [[42, 134], [262, 45]], dir: [0.89, 0.45], amp: 4.5, margin: 26,
+    move: [[42, 138], [54, 126], [80, 148], [150, 122], [190, 86], [196, 70], [250, 38], [263, 38], [264, 52], [259, 95], [279, 110], [279, 124], [254, 132], [228, 162], [182, 196], [122, 210], [95, 203], [38, 166]],
+  },
+};
+
 const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [0.707 * 1.15, 0.354 * 1.15, 0, 0.866 * 1.15], size: 1, period: 10, shadow: [26, 14] } };
 // 장식이 차지하는 칸 수(n×n): 서버 DECOR 의 foot (setState 에서 채움). 뒤쪽 모서리 (i, j) 부터
 let FOOT = {};
@@ -384,10 +403,19 @@ export const footOf = (id) => FOOT[id] || 1;
 const centerOf = (d) => { const n = footOf(d.id); return { i: d.i + n / 2, j: d.j + n / 2 }; };
 const footTiles = (d) => { const n = footOf(d.id), out = []; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) out.push([d.i + a, d.j + c]); return out; };
 const inFoot = (d, i, j) => { const n = footOf(d.id); return i >= d.i && i < d.i + n && j >= d.j && j < d.j + n; };
-const decorBlockSet = (decor) => new Set((decor || []).filter((d) => !WALKABLE_DECOR.has(d.id)).flatMap((d) => footTiles(d).map(([a, c]) => `${a},${c}`)));
+// pass: 통로 장식(아치)은 일꾼에겐 뚫린 칸(방향은 archAt 로 따로 검사), 동물에겐 막힌 칸
+const decorBlockSet = (decor, pass = true) => new Set((decor || []).filter((d) => !WALKABLE_DECOR.has(d.id) && !(pass && PASS_UNDER.has(d.id))).flatMap((d) => footTiles(d).map(([a, c]) => `${a},${c}`)));
 // 일꾼이 밟고 지나가도 되는 장식 (나머지 장식 칸은 돌아감)
 // 바닥에 깔리는 납작한 장식: 일꾼이 밟고 지나가고, 서 있는 것(사람·나무·건물)보다 항상 아래에 그린다
 const WALKABLE_DECOR = new Set(['stepping-stones', 'picnic']);
+// 밑으로 지나다니는 장식: 길 위에도 세울 수 있고, 일꾼·동물이 통과함 (그림은 보통 깊이 정렬)
+export const PASS_UNDER = new Set(['rose-arch']);
+// 통로 장식은 한쪽 방향으로만 지나감: 그림 그대로면 i 축(오른쪽 아래 ↔ 왼쪽 위), 뒤집으면 j 축. 옆은 벽·기둥이라 못 지나감
+const passAxis = (flip) => (flip ? 'j' : 'i');
+const archMap = (decor) => new Map((decor || []).filter((d) => PASS_UNDER.has(d.id)).map((d) => [`${d.i},${d.j}`, passAxis(d.flip)]));
+// 통로 장식 그림 나누기 (원본 px): far = 앞쪽 입구로 들여다보이는 안쪽 먼 벽. 나머지(가까운 벽·입구 틀·지붕)는 앞층
+// depth = 칸 가운데에서 입구 면까지 거리(칸): 안에 들어온 일꾼은 먼 벽보다 앞, 가까운 벽·입구 틀보다 뒤
+const ARCH_SPLIT = { 'rose-arch': { far: [[161, 108], [178, 96], [210, 88], [249, 86], [250, 262], [161, 224]], depth: 0.37 } };
 
 // 일꾼 모자 색: [밀짚 바탕, 밝은 면, 어두운 면, 가장 어두운 면, 띠, 띠 그림자]. 0번 = 원래 밀짚모자
 const HAT_SRC = ['#e9c46a', '#f8e0a0', '#c4973f', '#9c7330', '#d9473a', '#a83228'];
@@ -729,6 +757,144 @@ export class Scene {
     const t = tierOf(name, this.state?.upgrades?.find?.((u) => u.id === name)?.level);
     return t > 1 && this.sp[`${name}-${t}`] ? `${name}-${t}` : name;
   }
+  // 움직이는 장식 조각 만들기: 정지층(움직이는 부분을 뺀 것) · 움직이는 층 · 앞 덮개층 (처음 한 번)
+  partsOf(name) {
+    this.partCache ||= {};
+    if (this.partCache[name]) return this.partCache[name];
+    const s = this.sp[name], img = this.spriteImgs[`img-tree-${name}`], P = PARTS[name] || (ARCH_SPLIT[name] && { kind: 'split', move: ARCH_SPLIT[name].far });
+    if (!s || !img || !P) return null;
+    const r = s.c.width / img.width;
+    if (P.kind === 'warp') return (this.partCache[name] = this.warpParts(s, P, r));
+    const layer = (poly, minus) => {
+      const c = document.createElement('canvas');
+      c.width = s.c.width; c.height = s.c.height;
+      const g = c.getContext('2d');
+      const path = (pts) => { g.beginPath(); pts.forEach(([x, y], k) => g[k ? 'lineTo' : 'moveTo'](x * r, y * r)); g.closePath(); };
+      if (poly) { path(poly); g.save(); g.clip(); g.drawImage(s.c, 0, 0); g.restore(); } else g.drawImage(s.c, 0, 0);
+      for (const m of minus) { if (!m) continue; g.globalCompositeOperation = 'destination-out'; path(m); g.fill(); g.globalCompositeOperation = 'source-over'; }
+      return c;
+    };
+    if (P.kind === 'split') return (this.partCache[name] = { far: layer(P.move, []), near: layer(null, [P.move]) });
+    return (this.partCache[name] = {
+      base: layer(null, P.keep ? [] : [P.move]),
+      move: layer(P.move, [P.over]),
+      over: P.over && layer(P.over, []),
+      px: (P.pivot[0] * r) / (s.c.width / s.w), py: (P.pivot[1] * r) / (s.c.height / s.h), // 논리 px (그림 왼쪽 위 기준)
+    });
+  }
+  // 휘는 장식: 영역 안 픽셀을 '테두리에선 0, 안쪽일수록 크게' 밀어낸 프레임들을 미리 만들어 둠.
+  // 밀려난 자리는 옆 픽셀을 끌어와 채우므로 빈틈·두 겹이 생기지 않고, 고리(테두리)에 묶인 밧줄도 끊기지 않음
+  warpParts(s, P, r) {
+    const W = s.c.width, H = s.c.height, N = 24;
+    const src = s.c.getContext('2d').getImageData(0, 0, W, H).data;
+    const poly = P.move.map(([x, y]) => [x * r, y * r]);
+    const inside = (x, y) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i], [xj, yj] = poly[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+      return c;
+    };
+    const mask = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) mask[y * W + x] = inside(x + 0.5, y + 0.5) ? 1 : 0;
+    // 테두리까지 거리 (두 번 훑는 근사 거리)
+    const D = new Float32Array(W * H).fill(1e9);
+    for (let i = 0; i < W * H; i++) if (!mask[i]) D[i] = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (!mask[i]) continue;
+      if (x > 0) D[i] = Math.min(D[i], D[i - 1] + 1);
+      if (y > 0) D[i] = Math.min(D[i], D[i - W] + 1, x > 0 ? D[i - W - 1] + 1.414 : 1e9, x < W - 1 ? D[i - W + 1] + 1.414 : 1e9);
+    }
+    for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+      const i = y * W + x; if (!mask[i]) continue;
+      if (x < W - 1) D[i] = Math.min(D[i], D[i + 1] + 1);
+      if (y < H - 1) D[i] = Math.min(D[i], D[i + W] + 1, x < W - 1 ? D[i + W + 1] + 1.414 : 1e9, x > 0 ? D[i + W - 1] + 1.414 : 1e9);
+    }
+    // 휘는 정도: 테두리에서 0 → 안쪽 margin 만큼 들어가면 1, 그리고 두 고리 사이 가운데일수록 큼
+    const [[lx, ly], [rx, ry]] = P.ends.map(([x, y]) => [x * r, y * r]);
+    const ex = rx - lx, ey = ry - ly, el2 = ex * ex + ey * ey, M = P.margin * r;
+    const wgt = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (!mask[i]) continue;
+      const e = Math.min(1, D[i] / M), edge = e * e * (3 - 2 * e);
+      const u = Math.max(0, Math.min(1, ((x - lx) * ex + (y - ly) * ey) / el2));
+      wgt[i] = edge * Math.sin(Math.PI * u);
+    }
+    const mk = (fill) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); const im = g.createImageData(W, H); fill(im.data); g.putImageData(im, 0, 0); return c; };
+    // 정지층: 영역 밖만
+    const base = mk((o) => { for (let i = 0; i < W * H; i++) if (!mask[i]) for (let k = 0; k < 4; k++) o[i * 4 + k] = src[i * 4 + k]; });
+    const at = (x, y, k) => { x = Math.max(0, Math.min(W - 1, x)); y = Math.max(0, Math.min(H - 1, y)); return src[(y * W + x) * 4 + k]; };
+    const frames = [];
+    for (let f = 0; f < N; f++) {
+      const sv = Math.sin((f / N) * Math.PI * 2), A = P.amp * r * sv;
+      const dx = P.dir[0] * A, dy = P.dir[1] * A - Math.abs(sv) * P.amp * r * 0.25; // 끝으로 갈수록 살짝 들림
+      frames.push(mk((o) => {
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const i = y * W + x; if (!mask[i]) continue;
+          // 거꾸로 따라가기: 이 자리에 올 픽셀은 (x - d, y - d) 에서 옴 (양선형 보간)
+          const sx = x - dx * wgt[i], sy = y - dy * wgt[i], x0 = Math.floor(sx), y0 = Math.floor(sy), fx = sx - x0, fy = sy - y0;
+          for (let k = 0; k < 4; k++) {
+            const a = at(x0, y0, k) * (1 - fx) + at(x0 + 1, y0, k) * fx, b = at(x0, y0 + 1, k) * (1 - fx) + at(x0 + 1, y0 + 1, k) * fx;
+            o[i * 4 + k] = a * (1 - fy) + b * fy;
+          }
+        }
+      }));
+    }
+    return { base, frames };
+  }
+  drawLayer(name, c, x, y, flip) {
+    const s = this.sp[name], ctx = this.ctx;
+    ctx.save(); ctx.translate(x, y);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(c, -s.ax, -s.ay, s.w, s.h);
+    ctx.restore();
+  }
+  // value: spin 이면 각도(세로축 회전), sway·rock 이면 기울기(라디안), warp 면 0~1 박자
+  drawParts(name, x, y, flip, value) {
+    const s = this.sp[name], L = this.partsOf(name);
+    if (!L) return this.drawSprite(name, x, y, flip);
+    const ctx = this.ctx, kind = PARTS[name].kind;
+    ctx.save();
+    ctx.translate(x, y);
+    if (flip) ctx.scale(-1, 1);
+    ctx.translate(-s.ax, -s.ay);
+    if (kind === 'warp') {
+      const f = L.frames[Math.floor((((value % 1) + 1) % 1) * L.frames.length)];
+      ctx.drawImage(L.base, 0, 0, s.w, s.h);
+      ctx.drawImage(f, 0, 0, s.w, s.h);
+      ctx.restore();
+      return;
+    }
+    ctx.drawImage(L.base, 0, 0, s.w, s.h);
+    ctx.save();
+    ctx.translate(L.px, L.py);
+    if (kind === 'spin') { const c = Math.cos(value); ctx.scale(Math.sign(c || 1) * Math.max(0.12, Math.abs(c)), 1); } // 옆을 볼 때도 얇게 보이게
+    else ctx.rotate(value);
+    ctx.translate(-L.px, -L.py);
+    ctx.drawImage(L.move, 0, 0, s.w, s.h);
+    ctx.restore();
+    if (L.over) ctx.drawImage(L.over, 0, 0, s.w, s.h);
+    ctx.restore();
+  }
+  // 장식별 움직임 값 (uid 로 박자를 조금씩 다르게)
+  partValue(d) {
+    const t = this.t, ph = (d.uid % 13) * 0.7;
+    if (d.id === 'weathervane') {
+      // 평소엔 바람 따라 이리저리, 비 오는 날엔 빙글빙글
+      return this.state?.weather === 'rain' ? t * 2.4 + ph : 0.7 * Math.sin(t * 0.33 + ph) + 0.3 * Math.sin(t * 1.1 + ph * 2);
+    }
+    if (d.id === 'swing') {
+      // 일꾼이 그네 앞에서 쉬고 있으면 크게 흔들림 (부드럽게 커지고 작아짐)
+      const sit = [...this.crew.values()].some((f) => !f.tgt && !f.queue?.length && Math.hypot(f.i - (d.i + 0.5), f.j - (d.j + 1.5)) < 0.9);
+      this.swingAmp ||= {};
+      const a = this.swingAmp[d.uid] ?? 0.022;
+      this.swingAmp[d.uid] = a + ((sit ? 0.065 : 0.022) - a) * 0.02;
+      return this.swingAmp[d.uid] * Math.sin(t * 2.3 + ph);
+    }
+    if (d.id === 'hammock') return t / 5.5 + ph / 7; // 5.5초에 한 번 왔다 갔다
+    return 0;
+  }
   drawSprite(name, x, y, flip = false) {
     if (this.edit && SAILS[name]) name = SAILS[name].still;
     const s = this.sp[name];
@@ -810,14 +976,18 @@ export class Scene {
   }
   // 장식을 놓을 수 있는 칸: 풀밭·광장. 밭(울타리 포함)·건물·흙길·물·다른 장식은 막힘
   // n: 놓을 장식의 발자국 (n×n). 모든 칸이 비어 있어야 함
-  canPlace(i, j, exceptUid = 0, n = 1) {
-    const dr = door();
+  canPlace(i, j, exceptUid = 0, n = 1, id = null, flip = false) {
+    const dr = door(), arch = PASS_UNDER.has(id);
+    // 통로 장식(아치)은 밭 문 앞·농가 문 앞에도 세울 수 있음 — 사람이 드나드는 방향과 통로 방향이 맞을 때만
+    const gateTile = (a, c) => FIELDS.some((f) => { const g = gateOf(f); return g.i === a && g.j === c; });
+    const doorAxis = HOUSE.flip ? 'i' : 'j';
     for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) {
-      if (!this.inWorld(a, c) || fieldBlocks(a, c)) return false;
+      if (!this.inWorld(a, c)) return false;
+      if (fieldBlocks(a, c) && !(arch && gateTile(a, c) && passAxis(flip) === 'j')) return false;
       const over = (b) => a + 1 > b.i - 0.2 && a < b.i + b.w + 0.2 && c + 1 > b.j - 0.2 && c < b.j + b.d + 0.2;
       if (Object.entries(BLD).some(([nm, b]) => this.ghost?.building !== nm && over(b))) return false;
-      if (Math.floor(dr.i) === a && Math.floor(dr.j) === c) return false;
-      if (this.groundAt(a, c) === 'path' || pondDist(a, c) < 1.9) return false;
+      if (Math.floor(dr.i) === a && Math.floor(dr.j) === c && !(arch && passAxis(flip) === doorAxis)) return false;
+      if ((this.groundAt(a, c) === 'path' && !PASS_UNDER.has(id)) || pondDist(a, c) < 1.9) return false;
     }
     return !(this.state?.decor || []).some((d) => {
       if (d.uid === exceptUid) return false;
@@ -1357,7 +1527,7 @@ export class Scene {
     this.chickens ||= new Map();
     const coops = decor.filter((d) => d.id === 'chicken-coop' && !(this.edit && this.ghost?.uid === d.uid));
     const live = new Set();
-    this.decorBlock = decorBlockSet(this.state?.decor);
+    this.decorBlock = decorBlockSet(this.state?.decor, false);
     // 닭이 갈 수 있는 칸: 막힌 칸·밭 안이 아니고, 닭장에서 2칸 안
     const ok = (d, i, j) => Math.hypot(i - (d.i + 0.5), j - (d.j + 0.5)) < 2.4 && !this.blockedTile(Math.floor(i), Math.floor(j)) && fieldIndexAt(Math.floor(i), Math.floor(j)) < 0;
     const spot = (d) => {
@@ -1531,7 +1701,7 @@ export class Scene {
       seen.push(d);
     }
     const live = new Set();
-    this.decorBlock = decorBlockSet(this.state?.decor);
+    this.decorBlock = decorBlockSet(this.state?.decor, false);
     // 갈 수 있는 곳: 발 둘레 0.35칸까지 막힌 칸·밭이 없어야 (모닥불 돌처럼 그림이 칸보다 큰 것 위로 올라가지 않게)
     const free = (i, j) => [[0, 0], [-0.35, 0], [0.35, 0], [0, -0.35], [0, 0.35]].every(([a, b]) => {
       const ti = Math.floor(i + a), tj = Math.floor(j + b);
@@ -1992,6 +2162,7 @@ export class Scene {
     const si = Math.floor(from.i), sj = Math.floor(from.j), gi = Math.floor(to.i), gj = Math.floor(to.j);
     if (si === gi && sj === gj) return [];
     this.decorBlock = decorBlockSet(this.state?.decor);
+    this.archAt = archMap(this.state?.decor);
     const pad = 8, i0 = Math.min(si, gi) - pad, i1 = Math.max(si, gi) + pad, j0 = Math.min(sj, gj) - pad, j1 = Math.max(sj, gj) + pad;
     const W2 = i1 - i0 + 1, key = (i, j) => (j - j0) * W2 + (i - i0);
     const prev = new Map([[key(si, sj), -1]]);
@@ -2004,6 +2175,7 @@ export class Scene {
         if (a < i0 || a > i1 || c < j0 || c > j1 || prev.has(key(a, c))) continue;
         if (!(a === gi && c === gj) && this.blockedTile(a, c)) continue; // 도착 칸은 막혀 있어도 들어감 (문 앞 등)
         if (!crossOK(i, j, a, c)) continue; // 울타리는 문으로만
+        if (!this.archOK(i, j, a, c)) continue; // 아치는 입구로만
         prev.set(key(a, c), key(i, j));
         q.push([a, c]);
       }
@@ -2019,8 +2191,18 @@ export class Scene {
       return !a || !c || !((a.i === p.i && p.i === c.i) || (a.j === p.j && p.j === c.j));
     });
   }
+  // 한 걸음이 아치 칸을 드나든다면 그 아치의 통로 방향이어야 함 (옆 벽·기둥으로는 못 지나감)
+  archOK(i, j, a, c) {
+    const ax = a !== i ? 'i' : 'j';
+    for (const k of [`${i},${j}`, `${a},${c}`]) { const t = this.archAt?.get(k); if (t && t !== ax) return false; }
+    return true;
+  }
   walkTo(f, dest) {
     const start = { i: f.i, j: f.j };
+    // 아치 안이 목적지면 통로 한가운데 줄로 (벽 속에 서지 않게)
+    const t = archMap(this.state?.decor).get(`${Math.floor(dest.i)},${Math.floor(dest.j)}`);
+    if (t === 'i') dest = { ...dest, j: Math.floor(dest.j) + 0.5 };
+    else if (t === 'j') dest = { ...dest, i: Math.floor(dest.i) + 0.5 };
     // 지금 칸 중심으로 먼저 맞춘 뒤 칸 길을 따라감 (울타리 선을 비스듬히 가로지르지 않게)
     const path = this.findPath(start, dest);
     if (path === null) { f.tgt = null; f.path = []; f.wait = 1 + Math.random() * 2; return; } // 갈 수 없는 곳: 잠깐 쉬고 다른 데로
@@ -2217,7 +2399,12 @@ export class Scene {
       // 여러 칸 장식은 건물처럼 앞 모서리 기준 (뒤쪽 칸 옆을 지나는 일꾼이 그림에 가려지게)
       const n = footOf(d.id);
       const base = WALKABLE_DECOR.has(d.id) ? -1e6 + y : n > 1 ? iso.y(d.i + n, d.j + n) - 4 : y;
-      draw.push({ base, f: () => this.drawSprite(art, x, y, d.flip) });
+      if (ARCH_SPLIT[art] && this.partsOf(art)) {
+        // 아치: 먼 벽은 입구 면 뒤쪽 깊이, 나머지는 입구 면 앞쪽 깊이 → 안을 지나는 일꾼이 그 사이에 그려짐
+        const L = this.partsOf(art), k = ARCH_SPLIT[art].depth * 8;
+        draw.push({ base: y - k, f: () => this.drawLayer(art, L.far, x, y, d.flip) });
+        draw.push({ base: y + k, f: () => this.drawLayer(art, L.near, x, y, d.flip) });
+      } else draw.push({ base, f: () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip)) });
       this.decorFx(d, x, y, draw, night);
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
       if (d.id === 'campfire') {
@@ -2587,7 +2774,7 @@ export class Scene {
       }
       const n = footOf(g.id);
       poly([[i, j], [i + n, j], [i + n, j + n], [i, j + n]]);
-      const ok = this.canPlace(i, j, g.uid || 0, n);
+      const ok = this.canPlace(i, j, g.uid || 0, n, g.id, g.flip);
       paint(ok, 'rgba(40,255,90,.55)', 'rgba(255,40,30,.6)');
       ghostSprite(artOf(g), iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2), ok, g.flip);
     }
