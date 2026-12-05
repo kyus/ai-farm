@@ -208,8 +208,12 @@ python3 tools/extract-sprite.py 이미지.png 이름 --width 768 [--holes] [--ou
 미리보기: `/assets/tiles/preview.html`, `/assets/sprites/preview.html`
 
 UI(`public/style.css`)는 맵 일러스트에 맞춰 둥근 모서리·은은한 그라데이션·부드러운 그림자로 그립니다.
-제목·숫자·버튼 글꼴은 [Jua](https://fonts.google.com/specimen/Jua)(SIL OFL 1.1, `public/assets/fonts/OFL-Jua.txt`)입니다.
-파일 크기를 줄이려고 자주 쓰는 한글 2,350자와 영문만 남겼습니다(`jua.woff2`, 약 350KB). 그 밖의 글자는 기본 글꼴로 나옵니다.
+글꼴은 둘입니다. 둘 다 SIL OFL 1.1 이고, 크기를 줄이려고 자주 쓰는 한글 2,350자와 영문만 남겼습니다(그 밖의 글자는 기본 글꼴로 나옴).
+- 제목·숫자·큰 버튼·탭: [Jua](https://fonts.google.com/specimen/Jua) — `jua.woff2` (약 350KB, `OFL-Jua.txt`)
+- 본문·설명·작은 글자: [Pretendard](https://github.com/orioncactus/pretendard) 400~700 굵기 — `farm-sans.woff2` (약 300KB, `OFL-Pretendard.txt`).
+  줄인(바꾼) 판은 라이선스상 예약 이름을 쓸 수 없어 **Farm Sans** 로 이름을 바꿨습니다
+
+본문·설명은 12px 이상, 배지·키 표시 같은 작은 글자도 11px 이상으로 쓰고, 설명 글자는 크림 바탕에서 대비 4.5:1 이상(`--muted`)을 지킵니다.
 
 ## 구조
 

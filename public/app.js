@@ -281,7 +281,8 @@ function renderDecor(force) {
   if (key === decorKey && !force) return;
   decorKey = key;
   const brushes = BRUSHES.map((b) => `<div class="dcell"><div class="slot brush ${g?.brush === b.id ? 'selected' : ''}" data-brush="${b.id}" title="${b.id === 'axe' ? '나무 베기 — 누른 채 끌면 3×3 칸씩 숲을 벱니다' : `${b.name} 붓 — 누른 채 끌어서 칠하기`}">
-      ${b.tile ? `<img src="/assets/tiles/${b.tile}.svg" alt="${b.name}" />` : '<span class="axe">🪓</span>'}<span>${b.name}</span></div></div>`).join('');
+      ${b.tile ? `<img src="/assets/tiles/${b.tile}.svg" alt="${b.name}" />` : '<span class="axe">🪓</span>'}<span>${b.name}</span></div>
+      <span class="buy-none">${b.id === 'axe' ? '끌어서 베기' : '끌어서 칠하기'}</span></div>`).join('');
   // 효과 있는 것(건물·닭장·벌통·태양광·밭) / 그냥 꾸미기 로 나눠서 보여 줌
   const perkLine = (text) => (text ? `<span class="perk">${text}</span>` : '');
   const buildings = state.buildingCatalog.map((b) => {
