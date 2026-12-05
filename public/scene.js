@@ -207,8 +207,8 @@ const IMG_TREES = {
   bush: { src: '/assets/nature/bush.webp', ax: 100, ay: 188, crown: 0.45 },
   well: { src: '/assets/buildings/well.webp', ax: 150, ay: 341, crown: 0 },
   scarecrow: { src: '/assets/props/scarecrow.webp', ax: 127, ay: 300, crown: 0 },
-  barrel: { src: '/assets/props/barrel.webp', ax: 60, ay: 145, crown: 0 },
-  crate: { src: '/assets/props/crate.webp', ax: 80, ay: 129, crown: 0 },
+  barrel: { src: '/assets/props/barrel.webp', ax: 60, ay: 145, crown: 0, icon: '/assets/props/barrel-pile-icon.webp' }, // 메뉴 그림은 더미(PILES)
+  crate: { src: '/assets/props/crate.webp', ax: 80, ay: 129, crown: 0, icon: '/assets/props/crate-pile-icon.webp' },
   campfire: { src: '/assets/props/campfire.webp', ax: 110, ay: 88, crown: 0 },
   solar: { src: '/assets/props/solar.webp', ax: 117, ay: 187, crown: 0 },
   fence: { src: '/assets/props/fence.webp', ax: 0, ay: 0, crown: 0, raw: true },
@@ -271,8 +271,8 @@ const TREE_VARIANTS = {
   well: { img: 'well', w: 42 },
   'scarecrow-off': { img: 'scarecrow', w: 30 },
   'scarecrow-on': { img: 'scarecrow', w: 30, filter: 'drop-shadow(0 0 14px #ffd84a) brightness(1.12)' },
-  barrel: { img: 'barrel', w: 10 },
-  crate: { img: 'crate', w: 14 },
+  barrel: { img: 'barrel', w: 11 },
+  crate: { img: 'crate', w: 13 },
   campfire: { img: 'campfire', w: 30 },
   solar: { img: 'solar', w: 30 },
   // 꾸미기 소품 2차 (논리 폭 px, 칸 폭 = 32)
@@ -379,6 +379,12 @@ const FOUNTAIN_JETS = [
 // m: 정면 → 화면 (아이소메트릭 2:1 에서 탑 왼쪽 벽 면: 정면 x → 타일 i 축 (0.707, 0.354), 정면 y → 수직 0.866, ×1.15 크기)
 // 움직이는 장식: 그림 한 장을 조각내서 움직이는 부분만 돌리거나 흔듦 (좌표는 원본 그림 px)
 // move: 움직이는 조각, over: 그 위를 다시 덮는 앞쪽 부분(그네 앞다리·덩굴), pivot: 도는 중심
+// 한 칸에 여러 개를 쌓아 두는 소품: [i 오프셋, j 오프셋, 들어 올림(논리 px)] — 뒤에서 앞 순서로 그림
+// 뒤집으면 i·j 가 바뀌어 좌우 거울상 배치
+const PILES = {
+  barrel: [[0.24, -0.22, 0], [-0.22, 0.24, 0], [0.22, 0.22, 0]],
+  crate: [[0.2, -0.2, 0], [-0.2, 0.2, 0], [0, 0, 7.5]],
+};
 const PARTS = {
   // 닭 풍향계: 위쪽 닭·화살표가 기둥 축(x=80)을 중심으로 돎 (가로 폭을 cos 로 줄여 세로축 회전처럼)
   weathervane: { kind: 'spin', pivot: [80, 0], move: [[0, 0], [150, 0], [150, 122], [46, 122], [46, 145], [0, 145]] },
@@ -842,6 +848,13 @@ export class Scene {
       }));
     }
     return { base, frames };
+  }
+  // 소품 더미를 한자리에 통째로 그림 (꾸미기 미리보기·강조용. 실제 농장에선 조각마다 깊이를 따로 줌)
+  drawPile(id, art, x, y, flip) {
+    for (const [oi, oj, up] of PILES[id]) {
+      const [a, b] = flip ? [oj, oi] : [oi, oj];
+      this.drawSprite(art, x + (a - b) * 16, y + (a + b) * 8 - up, flip);
+    }
   }
   drawLayer(name, c, x, y, flip) {
     const s = this.sp[name], ctx = this.ctx;
@@ -2410,6 +2423,12 @@ export class Scene {
         const lift = this.actorBase(c.i, c.j, y - k);
         draw.push({ base: lift > y - k ? lift - 0.005 : y - k, f: () => this.drawLayer(art, L.far, x, y, d.flip) });
         draw.push({ base: Math.max(y + k, this.actorBase(c.i, c.j, y + k)), f: () => this.drawLayer(art, L.near, x, y, d.flip) });
+      } else if (PILES[d.id]) {
+        // 소품 더미: 조각마다 제자리 깊이로 (그 사이로 지나가는 일꾼과도 맞게 겹침)
+        for (const [oi, oj, up] of PILES[d.id]) {
+          const [a, b] = d.flip ? [oj, oi] : [oi, oj], px = iso.x(c.i + a, c.j + b), py = iso.y(c.i + a, c.j + b);
+          draw.push({ base: py + (up ? 0.01 : 0), f: () => this.drawSprite(art, px, py - up, d.flip) });
+        }
       } else draw.push({ base, f: () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip)) });
       this.decorFx(d, x, y, draw, night);
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
@@ -2707,24 +2726,26 @@ export class Scene {
       ctx.fill(); ctx.stroke();
     };
     // 그림이 칸을 가려도 알 수 있게 그림 자체에 초록/빨강 테두리 (막혔으면 그림도 붉게)
-    const ghostSprite = (name, sx, sy, ok, flip) => {
+    const ghostSprite = (name, sx, sy, ok, flip, id) => {
       // 그림은 칸에 맞추지 않고 마우스를 그대로 따라감 (어디에 놓일지는 바닥 칸 표시가 칸에 맞춰 보여 줌)
       sx += x - iso.x(i + 0.5, j + 0.5); sy += y - iso.y(i + 0.5, j + 0.5);
       ctx.globalAlpha = ok ? 0.85 : 0.55;
       const px = (1 / this.k) * 3;
       ctx.filter = ok ? `drop-shadow(0 0 ${px}px #3f3) drop-shadow(0 0 ${px}px #3f3)` : `grayscale(1) sepia(1) saturate(6) hue-rotate(-45deg) drop-shadow(0 0 ${px}px #f22)`;
-      this.drawSprite(name, sx, sy, flip);
+      if (PILES[id]) this.drawPile(id, name, sx, sy, flip);
+      else this.drawSprite(name, sx, sy, flip);
       ctx.filter = 'none';
       ctx.globalAlpha = 1;
     };
     if (!g) {
       // 아무것도 안 들었을 때: 집을 수 있는 것 전체(바닥 + 그림)를 노랗게 강조
       const pk = this.pickAt(x, y, i, j);
-      const glowSprite = (name, sx, sy, flip) => {
+      const glowSprite = (name, sx, sy, flip, id) => {
         const px = (1 / this.k) * 3;
         ctx.globalAlpha = 0.45;
         ctx.filter = `brightness(1.6) sepia(1) saturate(3) drop-shadow(0 0 ${px}px #ffe14a) drop-shadow(0 0 ${px}px #ffe14a)`;
-        this.drawSprite(name, sx, sy, flip);
+        if (PILES[id]) this.drawPile(id, name, sx, sy, flip);
+        else this.drawSprite(name, sx, sy, flip);
         ctx.filter = 'none';
         ctx.globalAlpha = 1;
       };
@@ -2738,7 +2759,7 @@ export class Scene {
       if (pk?.kind === 'building') { const o = BLD[pk.name]; glowSprite(this.bldArt(pk.name), iso.x(o.i, o.j), iso.y(o.i, o.j), o.flip); }
       if (pk?.kind === 'decor') {
         const d = pk.d, art = d.id === 'scarecrow' ? 'scarecrow-off' : artOf(d), c = centerOf(d);
-        glowSprite(art, iso.x(c.i, c.j), iso.y(c.i, c.j), d.flip);
+        glowSprite(art, iso.x(c.i, c.j), iso.y(c.i, c.j), d.flip, d.id);
       }
     } else if (g.brush === 'axe') {
       const hit = new Set(this.choppable(i, j).map(([a, c]) => `${a},${c}`));
@@ -2782,7 +2803,7 @@ export class Scene {
       poly([[i, j], [i + n, j], [i + n, j + n], [i, j + n]]);
       const ok = this.canPlace(i, j, g.uid || 0, n, g.id, g.flip);
       paint(ok, 'rgba(40,255,90,.55)', 'rgba(255,40,30,.6)');
-      ghostSprite(artOf(g), iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2), ok, g.flip);
+      ghostSprite(artOf(g), iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2), ok, g.flip, g.id);
     }
   }
 
