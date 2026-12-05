@@ -247,6 +247,17 @@ const IMG_TREES = {
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 262, crown: 0 },
   'woodpile': { src: '/assets/props/woodpile.webp', ax: 140, ay: 222, crown: 0 },
   'watering-can': { src: '/assets/props/watering-can.webp', ax: 112, ay: 186, crown: 0 },
+  // 꾸미기 4차: 농장 소품·마을 쉼터 (앵커 = 왼쪽·오른쪽 끝 밑동의 가운데)
+  'milk-cans': { src: '/assets/props/milk-cans.webp', ax: 150, ay: 248, crown: 0 },
+  'veg-baskets': { src: '/assets/props/veg-baskets.webp', ax: 145, ay: 260, crown: 0 },
+  'weathervane': { src: '/assets/props/weathervane.webp', ax: 82, ay: 312, crown: 0 },
+  'water-pump': { src: '/assets/props/water-pump.webp', ax: 146, ay: 323, crown: 0 },
+  'tool-rack': { src: '/assets/props/tool-rack.webp', ax: 150, ay: 270, crown: 0 },
+  'swing': { src: '/assets/props/swing.webp', ax: 150, ay: 272, crown: 0 },
+  'parasol-table': { src: '/assets/props/parasol-table.webp', ax: 150, ay: 312, crown: 0 },
+  'rose-arch': { src: '/assets/props/rose-arch.webp', ax: 148, ay: 272, crown: 0 },
+  'lemonade-stand': { src: '/assets/props/lemonade-stand.webp', ax: 168, ay: 238, crown: 0 },
+  'hammock': { src: '/assets/props/hammock.webp', ax: 152, ay: 252, crown: 0 },
 };
 const TREE_VARIANTS = {
   'tree-round-0': { img: 'round', w: 34 },
@@ -291,6 +302,16 @@ const TREE_VARIANTS = {
   'sunflower-bed': { img: 'sunflower-bed', w: 28 },
   'woodpile': { img: 'woodpile', w: 22 },
   'watering-can': { img: 'watering-can', w: 12 },
+  'milk-cans': { img: 'milk-cans', w: 16 },
+  'veg-baskets': { img: 'veg-baskets', w: 24 },
+  'weathervane': { img: 'weathervane', w: 12 },
+  'water-pump': { img: 'water-pump', w: 20 },
+  'tool-rack': { img: 'tool-rack', w: 24 },
+  'swing': { img: 'swing', w: 32 },
+  'parasol-table': { img: 'parasol-table', w: 32 },
+  'rose-arch': { img: 'rose-arch', w: 30 },
+  'lemonade-stand': { img: 'lemonade-stand', w: 34 },
+  'hammock': { img: 'hammock', w: 34 },
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
 };
@@ -304,6 +325,7 @@ const DECOR_ART = {
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
+  'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 1.5배, 8단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
 export const SIZE_SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
@@ -2063,6 +2085,8 @@ export class Scene {
       // 피크닉 매트 위, 분수·연못 앞에서도 쉼 (매트는 두 번 넣어 더 자주 감)
       ...(s?.decor || []).filter((d) => d.id === 'picnic').flatMap((d) => [{ i: d.i + 0.7, j: d.j + 1.2 }, { i: d.i + 1.3, j: d.j + 0.8 }]),
       ...(s?.decor || []).filter((d) => d.id === 'fountain' || d.id === 'pond').map((d) => ({ i: d.i + 1, j: d.j + 2.5 })),
+      // 그네·파라솔 테이블·해먹·레모네이드 노점 앞에서도 쉼
+      ...(s?.decor || []).filter((d) => ['swing', 'parasol-table', 'hammock', 'lemonade-stand'].includes(d.id)).map((d) => ({ i: d.i + 0.5, j: d.j + 1.5 })),
       { i: POND.i - 3.2, j: POND.j - 0.5 }, { i: 13.5, j: 12.5 }, { i: door().i + 0.6, j: door().j + 0.8 },
     ];
     return spots[Math.floor(Math.random() * spots.length)];
