@@ -322,11 +322,11 @@ const TREE_VARIANTS = {
   'weathervane': { img: 'weathervane', w: 12 },
   'water-pump': { img: 'water-pump', w: 20 },
   'tool-rack': { img: 'tool-rack', w: 24 },
-  'swing': { img: 'swing', w: 32 },
+  'swing': { img: 'swing', w: 40 },
   'parasol-table': { img: 'parasol-table', w: 40 },
   'rose-arch': { img: 'rose-arch', w: 30 },
   'lemonade-stand': { img: 'lemonade-stand', w: 46 },
-  'hammock': { img: 'hammock', w: 34 },
+  'hammock': { img: 'hammock', w: 48 },
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
 };
@@ -419,6 +419,18 @@ const PARTS = {
     move: [[42, 138], [54, 126], [80, 148], [150, 122], [190, 86], [196, 70], [250, 38], [263, 38], [264, 52], [259, 95], [279, 110], [279, 124], [254, 132], [228, 162], [182, 196], [122, 210], [95, 203], [38, 166]],
   },
 };
+
+// 앉을 자리 (원본 그림 px): p = 엉덩이가 닿는 좌석 위 점, dir = 앉아서 보는 방향(그림 그대로일 때. 뒤집으면 down↔right)
+// 일꾼은 앞 칸(그림 그대로면 +j 쪽, 뒤집으면 +i 쪽)까지 걸어와서 자리에 앉음. 그네는 흔들리는 의자를 따라 움직임
+// over: 앉은 일꾼 위를 다시 덮는 앞쪽 부분 (그네는 PARTS 의 over 를 씀)
+const SEATS = {
+  bench: [{ p: [115, 150], dir: 'down' }],
+  swing: [{ p: [130, 215], dir: 'down' }],
+  'parasol-table': [{ p: [40, 265], dir: 'right' }, { p: [262, 265], dir: 'down' }],
+  // 해먹: 누워서 잠 (lie: 몸 가운데 점, head: 머리 쪽 방향). 천과 함께 흔들리고, 천 앞자락이 몸 아래쪽을 덮음
+  hammock: [{ p: [158, 150], dir: 'down', lie: true, head: [0.88, -0.475], over: [[52, 150], [118, 186], [180, 184], [232, 152], [262, 108], [282, 118], [262, 168], [206, 208], [120, 222], [40, 190]] }],
+};
+const seatFront = (d) => (d.flip ? { i: d.i + 1.5, j: d.j + 0.5 } : { i: d.i + 0.5, j: d.j + 1.5 });
 
 const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [0.707 * 1.15, 0.354 * 1.15, 0, 0.866 * 1.15], size: 1, period: 10, shadow: [26, 14] } };
 // 장식이 차지하는 칸 수(n×n): 서버 DECOR 의 foot (setState 에서 채움). 뒤쪽 모서리 (i, j) 부터
@@ -920,11 +932,11 @@ export class Scene {
     }
     if (d.id === 'swing') {
       // 일꾼이 그네 앞에서 쉬고 있으면 크게 흔들림 (부드럽게 커지고 작아짐)
-      const sit = [...this.crew.values()].some((f) => !f.tgt && !f.queue?.length && Math.hypot(f.i - (d.i + 0.5), f.j - (d.j + 1.5)) < 0.9);
+      const sit = [...this.crew.values()].some((f) => f.seat?.uid === d.uid || (!f.tgt && !f.queue?.length && Math.hypot(f.i - (d.i + 0.5), f.j - (d.j + 1.5)) < 0.9));
       this.swingAmp ||= {};
       const a = this.swingAmp[d.uid] ?? 0.022;
       this.swingAmp[d.uid] = a + ((sit ? 0.065 : 0.022) - a) * 0.02;
-      return this.swingAmp[d.uid] * Math.sin(t * 2.3 + ph);
+      return ((this.partLast ||= {})[d.uid] = this.swingAmp[d.uid] * Math.sin(t * 2.3 + ph)); // 앉은 일꾼이 같은 각도로 흔들리게 남김
     }
     if (d.id === 'hammock') return t / 5.5 + ph / 7; // 5.5초에 한 번 왔다 갔다
     return 0;
@@ -2277,17 +2289,32 @@ export class Scene {
     const home = this.passDest(door());
     if (!f.tgt) {
       if (f.queue.length) this.walkTo(f, f.queue.shift());
-      else if (f.wait > 0) { f.wait -= dt; f.frame = 0; return; }
+      else if (f.wait > 0) {
+        // 쉬러 간 곳이 의자 앞이면 앉음 (다른 일꾼이 이미 앉아 있으면 서서 쉼). 앉으면 조금 더 오래 쉼
+        const g = f.seatGoal;
+        if (g) {
+          f.seatGoal = null;
+          const taken = [...this.crew.values()].some((o) => o !== f && o.seat?.uid === g.uid && o.seat.k === g.k);
+          if (!taken && Math.hypot(f.i - g.i, f.j - g.j) < 0.1) {
+            f.seat = { uid: g.uid, k: g.k };
+            f.wait += this.state?.decor?.find((x) => x.uid === g.uid)?.id === 'hammock' ? 10 + Math.random() * 10 : 4 + Math.random() * 6; // 해먹에선 낮잠이라 더 오래
+          }
+        }
+        f.wait -= dt; f.frame = 0; return;
+      }
       else if (f.goingHome) {
         // 집에 들어가면 사라짐
         if (Math.hypot(f.i - home.i, f.j - home.j) < 0.1) { f.bubble?.remove(); f.tag?.remove(); this.crew.delete(f.key); return; }
         this.walkTo(f, home);
       } else {
         f.wait = 2 + Math.random() * 4;
-        this.walkTo(f, this.randomSpot());
+        const spot = this.randomSpot();
+        f.seatGoal = spot.seat ? { ...spot.seat, i: spot.i, j: spot.j } : null;
+        this.walkTo(f, spot);
         if (Math.random() < 0.15 && this.t - this.lastSay > 10) this.say(pick(SAYINGS.idle), f);
       }
     }
+    f.seat = null; // 걷기 시작하면 일어남
     // 격자를 따라 i 먼저, 그다음 j. 화면 기준: +i 오른쪽 아래, -i 왼쪽 위, +j 왼쪽 아래(정면), -j 오른쪽 위(뒷모습)
     const sp = 1.6 * dt;
     const di = f.tgt.i - f.i, dj = f.tgt.j - f.j;
@@ -2298,6 +2325,76 @@ export class Scene {
     f.frame = Math.floor(f.anim / 0.18) % 2;
   }
 
+  // 앉은 일꾼의 화면 위치: 좌석 점(원본 px)을 장식 그림 좌표로 옮김. 그네는 의자와 같은 각도로 흔들림
+  seatPose(f) {
+    const d = this.state?.decor?.find((x) => x.uid === f.seat.uid), S = d && SEATS[d.id]?.[f.seat.k];
+    if (!S) { f.seat = null; return null; }
+    const art = artOf(d), s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`];
+    if (!s || !img) return null;
+    const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), m = d.flip ? -1 : 1, r = s.w / img.width;
+    let qx = S.p[0] * r, qy = S.p[1] * r, a = 0;
+    const P = PARTS[art];
+    if (P?.kind === 'sway') {
+      a = this.partLast?.[d.uid] || 0;
+      const px = P.pivot[0] * r, py = P.pivot[1] * r, dx = qx - px, dy = qy - py;
+      qx = px + dx * Math.cos(a) - dy * Math.sin(a); qy = py + dx * Math.sin(a) + dy * Math.cos(a);
+    }
+    let frame = null;
+    if (P?.kind === 'warp') {
+      // 해먹 천이 휘는 만큼 같이 움직임 (warpParts 의 프레임과 같은 계산, 천 가운데라 휘는 정도 1)
+      const L = this.partsOf(art), N = L?.frames.length || 24, v = this.partValue(d);
+      const fi = Math.floor((((v % 1) + 1) % 1) * N), sv = Math.sin((fi / N) * Math.PI * 2), A = P.amp * r;
+      qx += P.dir[0] * A * sv; qy += P.dir[1] * A * sv - Math.abs(sv) * A * 0.25;
+      frame = L?.frames[fi];
+    }
+    const n = footOf(d.id), base = n > 1 ? iso.y(d.i + n, d.j + n) - 4 : y;
+    const dir = !d.flip ? S.dir : S.dir === 'down' ? 'right' : S.dir === 'right' ? 'down' : S.dir;
+    const L = P?.over && this.partsOf(art);
+    const over = S.over ? () => this.drawSeatOver(art, S.over, x, y, d.flip, frame) : L?.over ? () => this.drawLayer(art, L.over, x, y, d.flip) : null;
+    return { x: x + m * (qx - s.ax), y: y + (qy - s.ay), a: a * m, dir, base: base + 0.001, over, lie: S.lie && { hx: S.head[0] * m, hy: S.head[1] }, m };
+  }
+  // 앉은·누운 일꾼 위를 다시 덮는 장식 앞부분 (원본 px 다각형). 해먹은 지금 흔들림 프레임의 천을 그림
+  drawSeatOver(art, poly, x, y, flip, frame) {
+    const s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`], ctx = this.ctx;
+    if (!s || !img) return;
+    const r = s.w / img.width, L = frame && this.partsOf(art);
+    ctx.save();
+    ctx.translate(x, y);
+    if (flip) ctx.scale(-1, 1);
+    ctx.translate(-s.ax, -s.ay);
+    ctx.beginPath(); poly.forEach(([px, py], k) => ctx[k ? 'lineTo' : 'moveTo'](px * r, py * r)); ctx.closePath(); ctx.clip();
+    if (L) { ctx.drawImage(L.base, 0, 0, s.w, s.h); ctx.drawImage(frame, 0, 0, s.w, s.h); } else ctx.drawImage(s.c, 0, 0, s.w, s.h);
+    ctx.restore();
+  }
+  // 앉은 모습: 걷는 그림의 다리 아래쪽을 잘라 몸통 밑이 좌석에 닿게 (발끝만 살짝 보임)
+  drawSitting(f, P) {
+    const s = this.sp[`farmer-${P.dir}-0${f.hat ? `~${f.hat}` : ''}`];
+    if (!s) return;
+    const u = s.h / 124, ctx = this.ctx; // 일꾼 그림 원본 기준: 몸통 밑 y=104, 발바닥 116, 124 높이
+    const A = (116 - 104) * u; // 기준점(발)을 좌석보다 이만큼 아래에 → 몸통 밑이 좌석 높이
+    if (P.lie) {
+      // 누움: 머리가 해먹 베개 쪽을 향하게 눕히고(다리는 천 속), 눈은 감은 모양으로 덮어 그림
+      ctx.save();
+      ctx.translate(P.x, P.y);
+      ctx.rotate(Math.atan2(P.lie.hx, -P.lie.hy));
+      ctx.translate(-40 * u, -68 * u); // 몸 가운데(원본 40, 68)가 해먹 점에 오게
+      ctx.beginPath(); ctx.rect(0, 0, s.w, 104 * u); ctx.clip();
+      ctx.drawImage(s.c, 0, 0, s.w, s.h);
+      ctx.fillStyle = '#d97757'; ctx.strokeStyle = '#1f1310'; ctx.lineWidth = 2.2 * u; ctx.lineCap = 'round';
+      for (const ex of [29, 51]) {
+        ctx.beginPath(); ctx.ellipse(ex * u, 78 * u, 5.2 * u, 8.4 * u, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex * u, 77 * u, 3.6 * u, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); // 감은 눈 ︶
+      }
+      ctx.restore();
+      return;
+    }
+    ctx.save();
+    ctx.translate(P.x, P.y);
+    ctx.rotate(P.a);
+    ctx.beginPath(); ctx.rect(-s.w, -s.h, s.w * 2, s.h + (109 - 104) * u); ctx.clip(); // 다리는 위쪽 5px 만 (발끝)
+    ctx.drawImage(s.c, -s.ax, A - s.ay, s.w, s.h);
+    ctx.restore();
+  }
   randomSpot() {
     const s = this.state;
     const ready = s ? s.plots.map((p, n) => [p, n]).filter(([p]) => p.crop && p.progress >= s.crops.find((c) => c.id === p.crop).grow) : [];
@@ -2314,8 +2411,10 @@ export class Scene {
       // 피크닉 매트 위, 분수·연못 앞에서도 쉼 (매트는 두 번 넣어 더 자주 감)
       ...(s?.decor || []).filter((d) => d.id === 'picnic').flatMap((d) => [{ i: d.i + 0.7, j: d.j + 1.2 }, { i: d.i + 1.3, j: d.j + 0.8 }]),
       ...(s?.decor || []).filter((d) => d.id === 'fountain' || d.id === 'pond').map((d) => ({ i: d.i + 1, j: d.j + 2.5 })),
-      // 그네·파라솔 테이블·해먹·레모네이드 노점 앞에서도 쉼
-      ...(s?.decor || []).filter((d) => ['swing', 'parasol-table', 'hammock', 'lemonade-stand'].includes(d.id)).map((d) => ({ i: d.i + 0.5, j: d.j + 1.5 })),
+      // 레모네이드 노점 앞에서도 쉼
+      ...(s?.decor || []).filter((d) => d.id === 'lemonade-stand').map((d) => ({ i: d.i + 0.5, j: d.j + 1.5 })),
+      // 벤치·그네·파라솔 테이블 의자에는 앉고, 해먹에는 누워 잠 (앞 칸까지 걸어가서)
+      ...(s?.decor || []).filter((d) => SEATS[d.id]).flatMap((d) => SEATS[d.id].map((_, k) => ({ ...seatFront(d), seat: { uid: d.uid, k } }))),
       { i: POND.i - 3.2, j: POND.j - 0.5 }, { i: 13.5, j: 12.5 }, { i: door().i + 0.6, j: door().j + 0.8 },
     ];
     return spots[Math.floor(Math.random() * spots.length)];
@@ -2498,8 +2597,14 @@ export class Scene {
     // 일꾼마다: 그림 + 말풍선 + 이름표(어느 프로젝트 세션인지)
     const many = this.crew.size > 1;
     for (const f of this.crew.values()) {
-      const fx = iso.x(f.i, f.j), fy = iso.y(f.i, f.j);
-      put(`farmer-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, fx, fy, this.actorBase(f.i, f.j, fy));
+      const seat = f.seat && !f.tgt ? this.seatPose(f) : null;
+      const fx = seat ? seat.x : iso.x(f.i, f.j), fy = seat ? seat.y + 3.2 : iso.y(f.i, f.j);
+      if (seat) {
+        if (inView(fx, fy)) draw.push({ base: seat.base, f: () => this.drawSitting(f, seat) });
+        if (seat.over) draw.push({ base: seat.base + 0.001, f: seat.over });
+        // 해먹에서 낮잠: 머리 위로 z z z
+        if (seat.lie) { const u = 32.55 / 124, hx = seat.x + seat.lie.hx * 26 * u, hy = seat.y + seat.lie.hy * 26 * u; draw.push({ base: 1e9, f: () => this.drawZzz(hx, hy + 2, { dir: seat.m, ph: 0.3 }) }); }
+      } else put(`farmer-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, fx, fy, this.actorBase(f.i, f.j, fy));
       if (f.bubble) {
         const p = this.screenPct(fx, fy - 20);
         f.bubble.style.left = `${p.l}%`;
