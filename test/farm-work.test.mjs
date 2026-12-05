@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -271,4 +271,58 @@ test('2×2 장식은 네 칸을 차지해서 겹쳐 놓을 수 없다', () => {
   assert.ok(g.act({ type: 'placeDecor', id: 'pond', i: 30, j: 30 }).ok);
   assert.equal(g.act({ type: 'placeDecor', id: 'bench', i: 31, j: 31 }).ok, false, '연못 발자국 안');
   assert.equal(g.act({ type: 'placeDecor', id: 'bench', i: 32, j: 31 }).ok, true, '바로 옆은 됨');
+});
+
+// ---- 반려동물 ----
+function petGame(id) {
+  const g = newGame();
+  g.state.decor.push({ id, i: 30, j: 30, flip: false, uid: 9001 });
+  g.state.coins = 1000;
+  return g;
+}
+
+test('쓰다듬으면 애정이 오르고, 15초 안에 또 쓰다듬으면 그대로', () => {
+  const g = petGame('doghouse-corgi');
+  assert.equal(g.act({ type: 'petAnimal', uid: 9001 }).gained, PET_PAT_LOVE);
+  assert.equal(g.act({ type: 'petAnimal', uid: 9001 }).gained, 0, '쿨다운');
+  g.state.pets[9001].patAt -= PET_PAT_COOLDOWN_MS;
+  assert.equal(g.act({ type: 'petAnimal', uid: 9001 }).gained, PET_PAT_LOVE);
+  assert.equal(g.act({ type: 'petAnimal', uid: 1 }).ok, false, '동물 집이 아닌 장식');
+});
+
+test('간식은 코인을 내고 애정이 많이 오르며, 5분에 한 번', () => {
+  const g = petGame('cat-tower-gray');
+  const r = g.act({ type: 'treatAnimal', uid: 9001 });
+  assert.equal(r.gained, PET_TREAT_LOVE);
+  assert.equal(g.state.coins, 1000 - PET_TREAT_COST);
+  assert.equal(g.act({ type: 'treatAnimal', uid: 9001 }).ok, false, '배불러요');
+  g.state.pets[9001].treatAt -= PET_TREAT_COOLDOWN_MS;
+  g.state.coins = 0;
+  assert.equal(g.act({ type: 'treatAnimal', uid: 9001 }).ok, false, '코인 부족');
+});
+
+test('하트가 있으면 시간이 지나 선물: 강아지는 코인, 고양이는 비료. 받으면 비워짐', () => {
+  for (const [id, key, each] of [['doghouse', 'coins', PET_GIFT_COINS], ['cat-tower', 'fert', PET_GIFT_FERT]]) {
+    const g = petGame(id);
+    g.advance(PET_GIFT_EVERY_S, true);
+    assert.equal(g.state.pets[9001].gift, null, '하트가 없으면 선물 없음');
+    g.state.pets[9001].love = 45; // 하트 2개
+    g.advance(PET_GIFT_EVERY_S, true);
+    assert.deepEqual(g.view().pets[9001].gift, { [key]: each * 2 });
+    g.advance(PET_GIFT_EVERY_S * 3, true);
+    assert.deepEqual(g.state.pets[9001].gift, { [key]: each * 2 }, '선물은 하나만 들고 있음');
+    const before = key === 'coins' ? g.state.coins : g.state.res.fert;
+    assert.ok(g.act({ type: 'collectGift', uid: 9001 }).ok);
+    assert.equal((key === 'coins' ? g.state.coins : g.state.res.fert) - before, each * 2);
+    assert.equal(g.state.pets[9001].gift, null);
+    assert.equal(g.act({ type: 'collectGift', uid: 9001 }).ok, false);
+  }
+});
+
+test('집을 치우면 그 동물 기록도 사라진다', () => {
+  const g = petGame('doghouse');
+  g.act({ type: 'petAnimal', uid: 9001 });
+  g.act({ type: 'storeDecor', uid: 9001 });
+  g.advance(1, true);
+  assert.equal(g.state.pets[9001], undefined);
 });

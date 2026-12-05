@@ -61,6 +61,13 @@ collector.on('usage', (u) => {
   broadcast('usage', { ...u, gain });
 });
 
+// Claude 가 커밋·푸시·테스트를 하면: 보상 + 화면 효과(그 세션 일꾼 위)
+collector.on('work', (w) => {
+  const reward = game.onWork(w);
+  console.log(`  ${reward.icon} ${w.kind} ← ${w.project}`);
+  broadcast('work', { ...w, reward });
+});
+
 // 게임 루프: 1초마다 진행 + 상태 전송, 10초마다 저장
 setInterval(() => {
   game.tick(collector.activeSessions());

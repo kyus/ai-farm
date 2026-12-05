@@ -178,6 +178,8 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .feed { list-style: none; margin: 0; padding: 0; max-height: 150px; overflow: auto; font-size: 12.5px; line-height: 1.6; }
 .feed li { padding: 2px 0; border-bottom: 1px solid rgba(201, 164, 108, .3); }
 .feed li.new { animation: flash 1.2s ease-out; }
+.feed li.work { color: #6a3d12; font-weight: 600; }
+.feed li.test-fail { color: #4a5a70; }
 @keyframes flash { from { background: #fff7c8; } }
 .feed .t { color: var(--muted); margin-right: 6px; }
 .stats { font-size: 12.5px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -188,6 +190,23 @@ aside { display: flex; flex-direction: column; gap: 16px; }
   background: linear-gradient(#fffaf0, #f6e8c8); border: 2px solid var(--edge); border-radius: 10px; box-shadow: var(--soft);
   padding: 8px 12px; font-size: 13px; line-height: 1.55; white-space: nowrap;
 }
+/* 반려동물 카드: 쓰다듬으면 잠깐 뜸 (얼굴·이름·하트·간식) */
+.pet-card {
+  position: fixed; z-index: 21; display: flex; align-items: center; gap: 10px;
+  background: linear-gradient(#fffaf0, #f6e8c8); border: 2px solid var(--edge); border-radius: 12px; box-shadow: var(--soft);
+  padding: 8px 10px; font-size: 13px; line-height: 1.4;
+}
+.pet-card[hidden] { display: none; }
+.pet-card .face { width: 44px; height: 44px; border-radius: 50%; background: #fff8e8; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(60, 35, 15, .35); }
+.pet-card .info { display: flex; flex-direction: column; }
+.pet-card .treat { white-space: nowrap; font-size: 13px; padding: 6px 10px; }
+.pet-card .close {
+  position: absolute; top: -9px; right: -9px; width: 22px; height: 22px; border-radius: 50%; padding: 0;
+  border: 2px solid var(--edge); background: #fffaf0; color: #6e4422; font: 700 14px/1 sans-serif; cursor: pointer;
+}
+.pet-card .close:hover { background: #ffe3c2; }
+.hearts { color: #ff5d7a; letter-spacing: 1px; }
+.hearts i { font-style: normal; color: #d9c7a8; }
 #toast {
   position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px); z-index: 30;
   background: rgba(58, 36, 16, .94); color: #fff4dc; padding: 10px 20px; border: 2px solid var(--gold); border-radius: 999px;

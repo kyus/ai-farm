@@ -13,6 +13,50 @@ const ACTIVE_MS = 10 * 60_000;
 const WORK_TYPES = new Set(['user', 'assistant', 'attachment', 'progress', 'api-request']);
 const MAX_WORKERS = 8;
 
+// Claude 가 실행한 셸 명령 중 농장에 보여 줄 '작업': 커밋·푸시·테스트. 한 명령에 여럿이면(commit && push) 모두
+// 결과(tool_result)가 오면 성공·실패를 보고 'work' 이벤트를 냄
+const GIT = String.raw`\bgit\s+(?:-[Cc]\s+\S+\s+|--?[\w-]+(?:=\S+)?\s+)*`;
+const WORK_CMDS = [
+  ['commit', new RegExp(GIT + String.raw`commit\b(?![^|;&]*--dry-run)`)],
+  ['push', new RegExp(GIT + String.raw`push\b(?![^|;&]*--dry-run)`)],
+  ['test', new RegExp([
+    String.raw`\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test(?::[\w:-]+)?\b`, // npm test, npm run test:unit
+    String.raw`\b(?:npx|pnpm\s+exec|bunx)\s+(?:jest|vitest|mocha|playwright\s+test)\b`,
+    String.raw`(?:^|[\s;&|(])(?:jest|vitest|mocha|pytest|rspec|phpunit|tox|ctest)\b`,
+    String.raw`\b(?:node|deno|bun)\s+(?:--\S+\s+)*test\b`, String.raw`\bnode\s+--test\b`,
+    String.raw`\bpython3?\s+-m\s+(?:pytest|unittest)\b`,
+    String.raw`\b(?:go|cargo|dotnet|swift|mix|rake|flutter|dart)\s+test\b`,
+    String.raw`(?:\bgradle|gradlew)\s+(?:\S+\s+)*?(?:test|check)\b`,
+    String.raw`\bmvn\s+(?:\S+\s+)*?(?:test|verify)\b`,
+    String.raw`\bmake\s+(?:test|check)\b`,
+  ].join('|'))],
+];
+// 따옴표 안의 글자는 명령이 아님 (echo "git commit", 커밋 메시지 속 'npm test' 등)
+const unquote = (cmd) => cmd.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+export function workKinds(command) {
+  if (typeof command !== 'string') return [];
+  const c = unquote(command);
+  return WORK_CMDS.filter(([, re]) => re.test(c)).map(([k]) => k);
+}
+// 출력에 실패가 보이면 실패 (`npm test | grep …` 처럼 파이프 끝의 종료 코드만 남는 경우).
+// '0 failed' 는 실패가 아님
+const TEST_FAILED = [
+  /\b[1-9]\d*\s+(?:failed|failing|failures?|errors?)\b/i, // pytest·jest·mocha·rspec
+  /^ℹ fail [1-9]/m, /^# fail [1-9]/m, // node --test
+  /^(?:FAIL|--- FAIL)\b/m, // jest·go
+  /test result: FAILED/, /BUILD FAILED/, /Tests run:.*(?:Failures|Errors): [1-9]/,
+];
+// 도구 결과 → 이 작업이 잘 됐는지
+export function workOutcome(kind, result) {
+  const text = Array.isArray(result.content) ? result.content.map((c) => c.text || '').join('\n') : String(result.content || '');
+  if (kind === 'commit' && /nothing to commit|no changes added to commit/.test(text)) return null; // 커밋할 게 없었음: 아무 일도 아님
+  if (kind === 'push' && /Everything up-to-date/.test(text)) return null;
+  const ok = !result.is_error;
+  if (kind === 'test') return ok && !TEST_FAILED.some((re) => re.test(text)) ? 'test-pass' : 'test-fail';
+  return ok ? kind : null; // 커밋·푸시 실패는 조용히
+}
+const PENDING_LIMIT = 500;
+
 // 기록 파일 → 세션 id: <프로젝트>/<세션>.jsonl, 서브에이전트는 <프로젝트>/<세션>/.../*.jsonl
 function sessionOf(root, file) {
   const parts = path.relative(root, file).split(path.sep);
@@ -37,6 +81,7 @@ export class UsageCollector extends EventEmitter {
     this.seen = new Set(); // 이미 집계한 message.id (한 메시지가 여러 줄로 기록됨)
     this.timer = null;
     this.sessions = new Map(); // 세션 id → { last, project, since }
+    this.pendingWork = new Map(); // tool_use id → { kinds, project, session } (결과를 기다리는 커밋·푸시·테스트)
   }
 
   // 지금 일하는 세션들 (먼저 시작한 순). 일꾼 수 = 이 길이
@@ -132,6 +177,7 @@ export class UsageCollector extends EventEmitter {
   }
 
   handleRecord(rec, sid) {
+    this.watchWork(rec, sid);
     const msg = rec.message;
     if (!msg || msg.role !== 'assistant' || !msg.usage) return;
     const id = msg.id || rec.uuid;
@@ -157,6 +203,28 @@ export class UsageCollector extends EventEmitter {
   }
 }
 
+// 커밋·푸시·테스트 명령을 기억했다가, 결과가 오면 'work' 이벤트
+UsageCollector.prototype.watchWork = function (rec, sid) {
+  const content = rec.message?.content;
+  if (!Array.isArray(content)) return;
+  const project = rec.cwd ? path.basename(rec.cwd) : '?', session = sid ? sid.slice(0, 8) : null;
+  for (const c of content) {
+    if (c.type === 'tool_use' && c.name === 'Bash') {
+      const kinds = workKinds(c.input?.command);
+      if (!kinds.length) continue;
+      this.pendingWork.set(c.id, { kinds, project, session });
+      if (this.pendingWork.size > PENDING_LIMIT) this.pendingWork.delete(this.pendingWork.keys().next().value);
+    } else if (c.type === 'tool_result' && this.pendingWork.has(c.tool_use_id)) {
+      const w = this.pendingWork.get(c.tool_use_id);
+      this.pendingWork.delete(c.tool_use_id);
+      for (const k of w.kinds) {
+        const kind = workOutcome(k, c);
+        if (kind) this.emit('work', { kind, project: w.project, session: w.session, at: Date.now() });
+      }
+    }
+  }
+};
+
 // 데모 모드: Claude 를 쓰지 않아도 가짜 사용량을 흘려보낸다.
 export class DemoCollector extends EventEmitter {
   // 데모: 1~3개 세션이 번갈아 일함 (20초마다 수가 바뀜)
@@ -167,8 +235,13 @@ export class DemoCollector extends EventEmitter {
   start() {
     this.emit('ready', { root: 'demo', files: 0 });
     this.timer = setInterval(() => {
-      if (Math.random() < 0.5) return;
       const ws = this.activeSessions();
+      // 가끔 커밋·푸시·테스트도
+      if (Math.random() < 0.06) {
+        const w = ws[Math.floor(Math.random() * ws.length)];
+        this.emit('work', { kind: ['commit', 'push', 'test-pass', 'test-fail'][Math.floor(Math.random() * 4)], project: w.project, session: w.id, at: Date.now() });
+      }
+      if (Math.random() < 0.5) return;
       this.emit('usage', {
         session: ws[Math.floor(Math.random() * ws.length)].id,
         at: Date.now(),

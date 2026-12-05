@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 let state = null;
 let selectedCrop = localStorage.getItem('selectedCrop') || 'carrot';
 let hoverPlot = null;
+let hoverPet = null;
 let hoverPos = [0, 0];
 
 const fmt = (n) => {
@@ -35,10 +36,82 @@ function toast(text) {
 }
 
 async function act(action) {
+  return (await actResult(action)).ok;
+}
+// act 와 같지만 서버 응답 전체를 돌려줌 (얻은 애정·선물 등)
+async function actResult(action) {
   const r = await fetch('/api/action', { method: 'POST', body: JSON.stringify(action) }).then((r) => r.json());
   if (!r.ok) toast(r.error);
   update(r.state);
-  return r.ok;
+  return r;
+}
+
+// ---------- 반려동물: 클릭하면 쓰다듬기(선물이 있으면 먼저 받기) + 작은 카드(하트·간식) ----------
+// 집 uid → { name, pet(시트 이름), love, hearts, gift, treatIn }
+function petInfo(uid) {
+  const d = state?.decor.find((x) => x.uid === uid);
+  const c = d && state.decorCatalog.find((x) => x.id === d.id);
+  const p = state?.pets?.[uid];
+  return c?.pet && p ? { uid, name: c.petName, pet: c.pet, ...p } : null;
+}
+const heartsHtml = (n) => `<span class="hearts">${'♥'.repeat(n)}<i>${'♥'.repeat(5 - n)}</i></span>`;
+let petCardUid = null;
+function renderPetCard(x, y) {
+  const card = $('pet-card'), p = petCardUid != null && petInfo(petCardUid);
+  if (!p) { card.hidden = true; petCardUid = null; return; }
+  const next = p.hearts < 5 ? `다음 하트까지 ${20 - (p.love % 20)}` : '최고로 친해요!';
+  const wait = p.treatIn > 0 ? ` (${Math.ceil(p.treatIn / 60_000)}분 뒤)` : '';
+  card.innerHTML = iconize(`<img class="face" src="/assets/props/pet-${p.pet}-face.webp" alt="">
+    <div class="info"><b>${p.name}</b>${heartsHtml(p.hearts)}<span class="muted">${next}</span></div>
+    <button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${p.pet.startsWith('cat') ? '🐟' : '🦴'} 간식 ${state.petTreatCost}🪙${wait}</button>
+    <button class="close" title="닫기 (Esc)">×</button>`);
+  card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closePetCard(); };
+  card.querySelector('.treat').onclick = async (e) => {
+    e.stopPropagation();
+    const r = await actResult({ type: 'treatAnimal', uid: p.uid });
+    if (r.ok) scene.petReact(p.uid, 'treat');
+    renderPetCard();
+  };
+  if (x == null) return; // 상태가 바뀌어 내용만 다시 그림
+  card.hidden = false;
+  card.style.left = `${Math.min(x + 14, innerWidth - 260)}px`;
+  card.style.top = `${Math.max(8, y - 90)}px`;
+  hidePetCardLater(5000);
+}
+function closePetCard() {
+  clearTimeout(hidePetCardLater.t);
+  $('pet-card').hidden = true;
+  petCardUid = null;
+}
+// 카드 바깥을 누르거나 Esc 면 바로 닫힘 (다른 동물을 누르면 그 동물 카드가 새로 뜸)
+addEventListener('pointerdown', (e) => { if (petCardUid != null && !$('pet-card').contains(e.target)) closePetCard(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && petCardUid != null) closePetCard(); });
+// 카드 위에 마우스가 있으면 기다렸다가 닫음
+function hidePetCardLater(ms) {
+  clearTimeout(hidePetCardLater.t);
+  hidePetCardLater.t = setTimeout(() => {
+    const card = $('pet-card');
+    if (card.matches(':hover')) return hidePetCardLater(1500);
+    card.hidden = true;
+    petCardUid = null;
+  }, ms);
+}
+async function onPetClick(uid, x, y) {
+  const p = petInfo(uid);
+  if (!p) return;
+  if (p.gift) {
+    const r = await actResult({ type: 'collectGift', uid });
+    if (r.ok) {
+      scene.petReact(uid, 'gift');
+      toast(`🎁 ${p.name}의 선물: ${r.gift.coins ? `+${r.gift.coins}🪙` : `+${r.gift.fert}🧪`}`);
+    }
+    return;
+  }
+  const r = await actResult({ type: 'petAnimal', uid });
+  if (!r.ok) return;
+  scene.petReact(uid, 'pat');
+  petCardUid = uid;
+  renderPetCard(x, y);
 }
 
 // ---------- 씬 ----------
@@ -67,6 +140,12 @@ const scene = new Scene($('farm'), {
   onPaintEnd: () => flushPaint(),
   onHover(i, x, y) {
     hoverPlot = i;
+    hoverPos = [x, y];
+    renderTooltip();
+  },
+  onPetClick: (uid, x, y) => onPetClick(uid, x, y),
+  onPetHover(uid, x, y) {
+    hoverPet = uid;
     hoverPos = [x, y];
     renderTooltip();
   },
@@ -108,6 +187,7 @@ function update(s) {
   renderEditButton();
   renderLog();
   renderTooltip();
+  if (petCardUid != null) renderPetCard();
 }
 
 // 꾸미기 버튼: 놓을 것이 있으면 개수 배지, 새로 지을 수 있는 효과 건물이 있으면 '!' + 은은한 빛
@@ -559,10 +639,12 @@ function renderLog() {
 
 function renderTooltip() {
   const tip = $('tooltip');
-  if (hoverPlot === null || !state) { tip.style.display = 'none'; return; }
+  const pet = hoverPet != null && petInfo(hoverPet);
+  if ((hoverPlot === null && !pet) || !state) { tip.style.display = 'none'; return; }
   const p = state.plots[hoverPlot];
   let html;
-  if (!p) html = '🔒 잠긴 밭<br><span class="muted">상점 › 밭 확장</span>';
+  if (pet) html = `<b>${pet.name}</b> ${heartsHtml(pet.hearts)}<br><span class="muted">${pet.gift ? `클릭: 🎁 선물 받기 (${pet.gift.coins ? `${pet.gift.coins}🪙` : `${pet.gift.fert}🧪`})` : '클릭: 쓰다듬기'}</span>`;
+  else if (!p) html = '🔒 잠긴 밭<br><span class="muted">상점 › 밭 확장</span>';
   else if (!p.crop) {
     const c = cropOf(selectedCrop);
     html = `빈 밭<br><span class="muted">클릭: ${c.name} 심기 (💧${c.cost.water} ☀️${c.cost.sun})</span>`;
@@ -600,10 +682,26 @@ function onUsage(u) {
   scene.usage(g, u.session);
 }
 
+// Claude 가 커밋·푸시·테스트를 함: 그 일꾼 위에 효과 + 작업 피드에 한 줄
+function onWork(w) {
+  const r = w.reward || {};
+  if (!r.icon) return;
+  const feed = $('feed');
+  if (feed.firstElementChild?.classList.contains('muted')) feed.innerHTML = '';
+  const li = document.createElement('li');
+  li.className = `new work ${w.kind}`;
+  li.innerHTML = iconize(`<span class="t">${clock(w.at)}</span>${r.icon} ${r.text} ${r.gain} <span class="muted">· ${w.project}</span>`);
+  feed.prepend(li);
+  while (feed.children.length > 50) feed.lastChild.remove();
+  scene.work(w);
+  if (w.kind === 'push') toast(`${r.icon} ${w.project} ${r.text} ${r.gain}`);
+}
+
 function connect() {
   const es = new EventSource('/events');
   es.addEventListener('state', (e) => update(JSON.parse(e.data)));
   es.addEventListener('usage', (e) => onUsage(JSON.parse(e.data)));
+  es.addEventListener('work', (e) => onWork(JSON.parse(e.data)));
   es.onerror = () => ($('claude-text').textContent = '서버 연결 끊김…');
 }
 
