@@ -328,10 +328,11 @@ test('집을 치우면 그 동물 기록도 사라진다', () => {
 });
 
 // ---- 창고 재고·주문 게시판 ----
-function barnGame(lv = 1) {
+function barnGame(lv = 1, board = true) {
   const g = newGame();
   g.state.buildings.barn = { i: 14, j: 5.8 };
   g.state.upgrades.barn = lv;
+  if (board) g.state.decor.push({ id: 'order-board', i: 40, j: 40, flip: false, uid: 8001 });
   return g;
 }
 
@@ -442,4 +443,17 @@ test('갈아엎기: 씨앗값을 내고 바로 새 작물, 자원이 모자라�
   g.state.res = { sun: 0, water: 0, fert: 0 };
   assert.equal(g.act({ type: 'replow', plot: 0, crop: 'corn' }).ok, false);
   assert.equal(g.state.plots[0].crop, 'tomato', '못 심으면 엎지도 않음');
+});
+
+test('주문 게시판을 놓아야 의뢰가 들어오고, 게시판은 하나만 살 수 있다', () => {
+  const g = barnGame(1, false);
+  g.advance(ORDER_EVERY_S * 3, true);
+  assert.equal(g.state.orders.length, 0, '게시판 없으면 주문 없음');
+  g.state.coins = 1e5;
+  assert.ok(g.act({ type: 'buyDecor', id: 'order-board' }).ok);
+  assert.equal(g.act({ type: 'buyDecor', id: 'order-board' }).ok, false, '두 번째는 못 삼');
+  assert.ok(g.act({ type: 'placeDecor', id: 'order-board', i: 41, j: 41 }).ok);
+  g.advance(1, true);
+  assert.equal(g.state.orders.length, 1);
+  assert.equal(g.view().hasBoard, true);
 });

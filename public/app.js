@@ -361,11 +361,11 @@ const mins = (ms) => (ms >= 3600_000 ? `${Math.floor(ms / 3600_000)}시간 ${Mat
 let barnKey = '';
 function renderBarn() {
   const s = state;
-  const key = JSON.stringify([s.stock, s.stockCap, s.orders.map((o) => [o.id, o.ready, Math.ceil(o.expiresIn / 60_000)]), s.orderSlots, Math.ceil((s.nextOrderIn || 0) / 60)]);
+  const key = JSON.stringify([s.hasBoard, s.stock, s.stockCap, s.orders.map((o) => [o.id, o.ready, Math.ceil(o.expiresIn / 60_000)]), s.orderSlots, Math.ceil((s.nextOrderIn || 0) / 60)]);
   if (key === barnKey) return;
   barnKey = key;
   if (!s.stockCap) {
-    $('stock').innerHTML = '<p class="muted barn-empty">🔨 꾸미기에서 <b>창고</b>를 지으면 수확물을 쌓아 두고, 마을 사람들의 주문에 납품해 웃돈을 받을 수 있어요.</p>';
+    $('stock').innerHTML = '<p class="muted barn-empty">🔨 꾸미기에서 <b>창고</b>를 지으면 수확물을 쌓아 둘 수 있어요. <b>주문 게시판</b>까지 놓으면 마을 사람들의 의뢰에 납품해 웃돈을 받아요.</p>';
     $('orders').innerHTML = '';
     return;
   }
@@ -378,6 +378,10 @@ function renderBarn() {
     ${pct >= 100 ? '<p class="muted stock-note">창고가 가득 찼어요 — 새로 거둔 작물은 바로 팔려요</p>' : ''}
     <div class="stock-items">${items.length ? items.map((c) => `<button class="stock-chip" data-sell="${c.id}" title="${c.name} ${s.stock[c.id]}개 — 클릭: 전부 팔기 +${fmt(c.sell * s.stock[c.id])}🪙">
       <span>${c.emoji}</span><b>${fmt(s.stock[c.id])}</b></button>`).join('') : '<span class="muted">비어 있어요 — 수확하면 여기에 쌓여요</span>'}</div>`);
+  if (!s.hasBoard && !s.orders.length) {
+    $('orders').innerHTML = '<h3>📋 주문</h3><p class="muted barn-empty">🔨 꾸미기 › ✨ 효과에서 <b>주문 게시판</b>을 원하는 곳에 놓으면 마을 사람들의 의뢰가 붙기 시작해요.</p>';
+    return;
+  }
   const orders = s.orders.map((o) => `<div class="order${o.ready ? ' ready' : ''}">
       <div class="o-head"><b>${o.from}</b><span class="muted">⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="주문 거절 (다음 주문이 조금 빨리 와요)">×</button></div>
       <div class="o-items">${Object.entries(o.items).map(([id, n]) => {
@@ -387,10 +391,11 @@ function renderBarn() {
       <div class="o-foot"><span class="o-reward">보상 ${fmt(o.coins)}🪙${o.fert ? ` +${o.fert}🧪` : ''}</span>
         <button class="pbtn" data-deliver="${o.id}" ${o.ready ? '' : 'disabled title="창고에 작물이 모자라요"'}>납품</button></div>
     </div>`);
+  if (!s.hasBoard) orders.push('<div class="order wait muted">📋 게시판을 치워서 새 의뢰가 오지 않아요 — 다시 놓으면 받아요</div>');
   for (let k = s.orders.length; k < s.orderSlots; k++)
     orders.push(`<div class="order wait muted">📋 빈자리 — 다음 주문까지 ${s.nextOrderIn != null ? mins(s.nextOrderIn * 1000) : '…'}</div>`);
-  const more = s.orderSlots < 4 ? `<p class="muted stock-note">🏛️ 마을회관${s.orderSlots === 1 ? '을 지으면' : ' 업그레이드로'} 주문 자리가 늘고 보상이 커져요</p>` : '';
-  $('orders').innerHTML = iconize(`<h3>📋 주문 ${s.orders.length}/${s.orderSlots}</h3>${orders.join('')}${more}`);
+  const more = s.hasBoard && s.orderSlots < 4 ? `<p class="muted stock-note">🏛️ 마을회관${s.orderSlots === 1 ? '을 지으면' : ' 업그레이드로'} 주문 자리가 늘고 보상이 커져요</p>` : '';
+  $('orders').innerHTML = iconize(`<h3>📋 주문 ${s.orders.length}/${s.orderSlots || '-'}</h3>${orders.join('')}${more}`);
 }
 $('barn-panel').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-sell],[data-deliver],[data-decline],.sell-all');
@@ -775,7 +780,9 @@ function renderTooltip() {
   let html;
   if (hoverBoard) {
     const ready = state.orders.filter((o) => o.ready).length;
-    html = `<b>📋 주문 게시판</b> — 주문 ${state.orders.length}/${state.orderSlots}${ready ? ` · <b>납품 가능 ${ready}</b>` : ''}<br><span class="muted">창고 ${fmt(stockTotal())}/${fmt(state.stockCap)} · 클릭: 주문 보기</span>`;
+    html = state.stockCap
+      ? `<b>📋 주문 게시판</b> — 주문 ${state.orders.length}/${state.orderSlots}${ready ? ` · <b>납품 가능 ${ready}</b>` : ''}<br><span class="muted">창고 ${fmt(stockTotal())}/${fmt(state.stockCap)} · 클릭: 주문 보기</span>`
+      : `<b>📋 주문 게시판</b><br><span class="muted">창고를 지어야 의뢰를 받을 수 있어요 (납품할 작물을 쌓아 둘 곳)</span>`;
   } else if (pet) html = `<b>${pet.name}</b> ${heartsHtml(pet.hearts)}<br><span class="muted">${pet.gift ? `클릭: 🎁 선물 받기 (${pet.gift.coins ? `${pet.gift.coins}🪙` : `${pet.gift.fert}🧪`})` : '클릭: 쓰다듬기'}</span>`;
   else if (!p) html = '🔒 잠긴 밭<br><span class="muted">상점 › 밭 확장</span>';
   else if (!p.crop) {

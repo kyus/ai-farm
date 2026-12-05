@@ -6,7 +6,7 @@ import path from 'node:path';
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -50,6 +50,15 @@ export const MIGRATIONS = {
     if (!Array.isArray(s.orders)) s.orders = [];
     if (typeof s.orderAcc !== 'number') s.orderAcc = 1;
     if (typeof s.nextOrder !== 'number') s.nextOrder = 1;
+  },
+  // v5 → v6: 주문 게시판이 꾸미기 장식이 됨 (놓아야 의뢰가 들어옴). 창고가 있던 농장엔 게시판 하나를 인벤토리에 넣어 줌
+  5(s) {
+    s.inventory ||= {};
+    const has = (s.decor || []).some((d) => d.id === 'order-board') || s.inventory['order-board'] > 0;
+    if (s.buildings?.barn && !has) {
+      s.inventory['order-board'] = 1;
+      (s.log ||= []).unshift({ at: Date.now(), text: '📋 주문 게시판이 꾸미기 › ✨ 효과에 들어왔어요 — 원하는 곳에 놓으면 마을 의뢰가 들어와요' });
+    }
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -170,6 +179,7 @@ export const DECOR = [
   // 3차: 풍차·소 목장·해바라기는 효과, 나머지는 꾸미기. foot: 차지하는 칸(n×n)
   { id: 'windmill', name: '풍차', cat: 'fx', cost: 3000, foot: 2, perk: `💧 물 수집 +${MILL_WATER * 100}% (${MILL_MAX}대까지)`, short: `💧 +${MILL_WATER * 100}%` },
   { id: 'cow-pen', name: '소 목장', cat: 'fx', cost: 2500, foot: 2, perk: `🥛 우유 → ${COW_COINS}🪙 / ${COW_EVERY_S / 60}분`, short: `🪙 ${COW_COINS}/${COW_EVERY_S / 60}분` },
+  { id: 'order-board', name: '주문 게시판', cat: 'fx', cost: 800, max: 1, perk: '📋 마을 사람들의 의뢰를 받아요 — 창고 재고로 납품하면 웃돈 (창고 필요, 하나만)', short: '📋 의뢰' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: `☀️ 햇빛 수집 +${SUNFLOWER_SUN * 100}% (${SUNFLOWER_MAX}개까지)`, short: `☀️ +${SUNFLOWER_SUN * 100}%` },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
   { id: 'pond', name: '연못', cat: 'nature', cost: 600, foot: 2 },
@@ -528,8 +538,12 @@ export class Game {
   }
 
   // ---- 주문 게시판 ----
+  get hasBoard() {
+    return this.state.decor.some((d) => d.id === 'order-board');
+  }
+  // 주문 자리: 창고(재고)와 주문 게시판이 둘 다 있어야 의뢰가 들어옴
   get orderSlots() {
-    if (!this.stockCap) return 0;
+    if (!this.stockCap || !this.hasBoard) return 0;
     const h = this.state.buildings.hall ? this.state.upgrades.hall || 0 : 0;
     return 1 + (h >= 1) + (h >= 3) + (h >= 5);
   }
@@ -544,12 +558,12 @@ export class Game {
     const kinds = Math.min(crops.length, 1 + Math.floor(rand() * Math.min(3, 1 + this.orderSlots)));
     const pool = [...crops], picked = [];
     while (picked.length < kinds) picked.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+    // 개수: 창고 한도의 15~40% 를 가짓수로 나눈 뒤, 비싼 작물일수록 적게 (토마토 기준 √(40/판매가) 배)
     const units = Math.max(6, Math.round(this.stockCap * (0.15 + rand() * 0.25)));
-    const w = picked.map((c) => 1 / Math.sqrt(c.sell)), sw = w.reduce((a, b) => a + b, 0);
     const items = {};
     let value = 0;
-    picked.forEach((c, k) => {
-      const n = Math.max(3, Math.round((units * w[k]) / sw));
+    picked.forEach((c) => {
+      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.6), Math.round((units / kinds) * Math.sqrt(40 / c.sell))));
       items[c.id] = n;
       value += n * c.sell;
     });
@@ -912,6 +926,7 @@ export class Game {
     const s = this.state;
     const d = own(DECOR_BY_ID, id);
     if (!d || d.cost == null) return { ok: false, error: '살 수 없는 장식이에요' };
+    if (d.max && s.decor.filter((x) => x.id === id).length + (s.inventory[id] || 0) >= d.max) return { ok: false, error: `${d.name}은(는) ${d.max}개만 있으면 돼요` };
     if (s.coins < d.cost) return { ok: false, error: '🪙 코인이 부족해요' };
     s.coins -= d.cost;
     s.inventory[id] = (s.inventory[id] || 0) + 1;
@@ -1118,6 +1133,7 @@ export class Game {
       stock: s.stock,
       stockCap: this.stockCap,
       orderSlots: this.orderSlots,
+      hasBoard: this.hasBoard,
       orders: s.orders.map((o) => ({ ...o, expiresIn: Math.max(0, o.expires - Date.now()), ready: this.orderReady(o) })),
       nextOrderIn: this.orderSlots > s.orders.length ? Math.max(0, (1 - s.orderAcc) * ORDER_EVERY_S) : null,
       log: s.log,

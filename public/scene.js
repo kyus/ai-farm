@@ -86,8 +86,7 @@ const sideOf = (b, t, out = 0) => frontOf({ ...b, flip: !b.flip }, t, out);
 // 창고 재고 상자 자리: 옆벽을 따라 3칸 × 2줄, 2층까지 (앞줄부터 채움)
 const CRATE_SPOTS = [[0.85, 0.5], [0.55, 0.5], [0.25, 0.5], [0.85, 1.05], [0.55, 1.05], [0.25, 1.05]];
 const CRATES_MAX = CRATE_SPOTS.length * 2;
-// 주문 게시판 자리 후보: 창고 앞 문 왼쪽 → 문 오른쪽 → 옆벽 끝. 장식·건물·밭이 없는 첫 자리. 그림 폭(논리 px)과 18px 기준 배율
-const BOARD_SPOTS = [[frontOf, 0.06, 1.35], [frontOf, 0.06, 2.3], [frontOf, 0.92, 1.3], [sideOf, 0.05, 1.3], [frontOf, -0.35, 0.9]];
+// 주문 게시판 (꾸미기 장식): 그림 폭(논리 px)과 18px 기준 배율
 const BOARD_W = 24, BK = BOARD_W / 18;
 // 길 칠하기 붓
 export const BRUSHES = [
@@ -236,7 +235,7 @@ const IMG_TREES = {
   'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
   'tree-apple': { src: '/assets/props/tree-apple.webp', ax: 190, ay: 410, crown: 0.36 },
   'doghouse': { src: '/assets/props/doghouse.webp', ax: 150, ay: 296, crown: 0 },
-  // 주문 게시판 (창고 앞). 앵커 = 두 기둥 밑동의 가운데. 판자 면은 오른쪽 아래를 봄 → 창고 앞벽과 나란히 서게 뒤집어 그림
+  // 주문 게시판. 앵커 = 두 기둥 밑동의 가운데. 판자 면은 오른쪽 아래를 봄 (뒤집기 R 로 왼쪽 아래)
   'order-board': { src: '/assets/props/order-board.webp', ax: 198, ay: 424, crown: 0 },
   // 반려동물 집: 강아지 집은 개집, 캣타워는 처음 캣타워와 같은 구도라 기준점이 같음
   ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 296, crown: 0 }])),
@@ -296,7 +295,7 @@ const TREE_VARIANTS = {
 
 // 꾸미기 장식 → 그릴 스프라이트 (서버 DECOR 의 id 와 같다)
 const DECOR_ART = {
-  bush: 'bush', barrel: 'barrel', crate: 'crate',
+  bush: 'bush', barrel: 'barrel', crate: 'crate', 'order-board': 'order-board',
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
@@ -1376,6 +1375,11 @@ export class Scene {
   // 분수 물방울·물결, 연못 물결·오리, 사과나무에서 떨어지는 사과, 소 목장 '음메~'
   decorFx(d, x, y, draw, night) {
     const t = this.t, ctx = this.ctx, seed = (d.uid || 1) * 1.7;
+    if (d.id === 'order-board') {
+      const orders = this.state?.orderSlots ? this.state.orders || [] : [];
+      draw.push({ base: y + 0.01, f: () => this.drawBoardNotes(x, y, orders, d.flip) });
+      return;
+    }
     if (d.id === 'fountain') {
       // 그림 속 물줄기 4개(원본 px 의 2차 곡선: 시작·조절점·떨어지는 곳)를 따라 물이 흘러내리는 무늬,
       // 끝에서 끊어져 떨어지는 물방울, 떨어지는 곳의 튀는 물방울과 물결. 뒤집은 분수는 좌우 반전
@@ -1763,28 +1767,17 @@ export class Scene {
     this.cv.style.cursor = g || board || n >= 0 ? 'pointer' : 'default';
     this.onHover(n >= 0 ? n : null, e.clientX, e.clientY);
   }
-  // 주문 게시판 위인지 (창고가 있을 때만)
+  // 마우스 아래 주문 게시판 장식 (꾸미기 중이 아닐 때)
   boardAt(e) {
-    if (!this.state?.stockCap || (this.edit && this.ghost?.building === 'barn')) return false;
-    const p = this.toLocal(e), b = this.boardSpot(), x = iso.x(b.i, b.j), y = iso.y(b.i, b.j);
-    return Math.abs(p.x - x) < 9.5 * BK && p.y > y - 24 * BK && p.y < y + 1.5;
+    if (this.edit) return false;
+    const p = this.toLocal(e);
+    return (this.state?.decor || []).some((d) => {
+      if (d.id !== 'order-board') return false;
+      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+      return Math.abs(p.x - x) < 9.5 * BK && p.y > y - 24 * BK && p.y < y + 1.5;
+    });
   }
-  boardSpot() {
-    const s = this.state;
-    if (this._board?.s === s) return this._board.p;
-    const block = decorBlockSet(s?.decor);
-    const free = (p) => {
-      const i = Math.floor(p.i), j = Math.floor(p.j);
-      // 그 칸과 바로 앞(화면 아래) 칸들에 장식이 없어야 함 (앞의 가로등 같은 게 게시판을 가리지 않게)
-      return ![[0, 0], [1, 0], [0, 1], [1, 1]].some(([a, c]) => block.has(`${i + a},${j + c}`)) && fieldIndexAt(i, j, 1) < 0 &&
-        !Object.values(BLD).some((b) => p.i > b.i - 0.3 && p.i < b.i + b.w + 0.3 && p.j > b.j - 0.3 && p.j < b.j + b.d + 0.3);
-    };
-    const cands = BOARD_SPOTS.map(([f, t, out]) => f(BARN, t, out));
-    const p = cands.find(free) || cands[0];
-    this._board = { s, p };
-    return p;
-  }
-  // 창고 옆 재고 상자 + 앞의 주문 게시판을 그리기 목록에 넣음
+  // 창고 옆 재고 상자를 그리기 목록에 넣음
   pushBarnYard(draw, inView) {
     const s = this.state, cap = s.stockCap;
     const stock = Object.entries(s.stock || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
@@ -1803,8 +1796,6 @@ export class Scene {
       const p = sideOf(BARN, t, out), x = iso.x(p.i, p.j), y = iso.y(p.i, p.j);
       if (inView(x, y)) draw.push({ base: y + (up ? 0.01 : 0), f: () => this.drawCrate(x, y - (up ? 5.2 : 0), id) });
     });
-    const b = this.boardSpot(), bx = iso.x(b.i, b.j), by = iso.y(b.i, b.j);
-    if (inView(bx, by)) draw.push({ base: by, f: () => this.drawBoard(bx, by, s.orders || []) });
   }
   // 예약 팻말: 작은 말뚝에 작물 그림이 든 동그란 표
   drawReserve(x, y, crop, preview) {
@@ -1838,10 +1829,9 @@ export class Scene {
     this.drawSprite(`crop-${crop}-4`, 4, 0.5);
     ctx.restore();
   }
-  // 주문 게시판: 그림 위 판자 면에 주문마다 종이 한 장. 납품할 수 있는 주문이 있으면 지붕 위에 통통 튀는 '!'
-  drawBoard(x, y, orders) {
-    const ctx = this.ctx, m = BARN.flip ? 1 : -1; // 그림은 오른쪽 아래를 봄: 뒤집지 않은 창고 앞에선 좌우 반전
-    this.drawSprite('order-board', x, y, m < 0);
+  // 주문 게시판 덧그림: 판자 면에 주문마다 종이 한 장. 납품할 수 있는 주문이 있으면 지붕 위에 통통 튀는 '!'
+  drawBoardNotes(x, y, orders, flip) {
+    const ctx = this.ctx, m = flip ? -1 : 1;
     // 판자 면 (그림 기준 논리 px, 앵커에서): 왼쪽 위·오른쪽 위·왼쪽 아래
     const TL = [-4.05 * BK, -10.95 * BK], TR = [4.85 * BK, -15.2 * BK], BL = [-4.05 * BK, -3.35 * BK];
     const at = (u, v) => [x + m * (TL[0] + u * (TR[0] - TL[0]) + v * (BL[0] - TL[0])), y + TL[1] + u * (TR[1] - TL[1]) + v * (BL[1] - TL[1])];
