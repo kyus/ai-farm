@@ -166,17 +166,31 @@ const CREW_ST = { harvest: '🌾 수확 중', plant: '🌱 심는 중', walk: '�
 const hatSvg = (h) => `<svg viewBox="0 0 30 22"><ellipse cx="15" cy="16" rx="14" ry="5" fill="${h[2]}"/><ellipse cx="15" cy="15" rx="13" ry="4.2" fill="${h[0]}"/>
   <path d="M7 15 Q7 4 15 4 Q23 4 23 15 Z" fill="${h[0]}" stroke="${h[3]}" stroke-width="1"/><path d="M7.4 12.5 Q15 15 22.6 12.5 L22.9 14.6 Q15 17 7.1 14.6 Z" fill="${h[4]}"/>
   <ellipse cx="12" cy="8" rx="3" ry="1.6" fill="${h[1]}" opacity=".8"/></svg>`;
-let crewHtml = '';
+// 뱃지는 일꾼마다 한 번 만들고 그 뒤로는 글자·표시만 바꿈 (다시 만들면 등장 애니메이션이 매번 재생됨)
 function renderCrew() {
-  const list = scene.crewList();
+  const box = $('crew-badges'), list = scene.crewList();
   const names = list.map((w) => w.project || '?');
-  const html = list.map((w, k) => {
+  const keep = new Set(list.map((w) => w.key));
+  for (const el of [...box.children]) if (!keep.has(el.dataset.key)) el.remove();
+  list.forEach((w, k) => {
+    let el = box.querySelector(`[data-key="${CSS.escape(w.key)}"]`);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'crew-badge'; el.dataset.key = w.key;
+      el.innerHTML = `<span class="hat">${hatSvg(w.hat)}</span><span class="txt"><b></b><small></small></span>
+        <button class="log" data-log="${w.key}" title="${t('지금 하는 일 보기')}">📜</button>`;
+      box.append(el);
+    }
     const dup = names.filter((n) => n === names[k]).length > 1 ? ` #${names.slice(0, k + 1).filter((n) => n === names[k]).length}` : '';
-    return `<div class="crew-badge ${w.following ? 'following' : ''} ${w.st === 'home' ? 'home' : ''} ${session?.id === w.key ? 'following' : ''}" data-key="${w.key}" title="${t('눌러서 이 일꾼에게 화면 이동')}">
-      ${hatSvg(w.hat)}<span class="txt"><b>${names[k]}${dup}</b><small>${t(CREW_ST[w.st])}</small></span>
-      <button class="log" data-log="${w.key}" title="${t('지금 하는 일 보기')}">📜</button></div>`;
-  }).join('');
-  if (html !== crewHtml) $('crew-badges').innerHTML = crewHtml = html;
+    const name = names[k] + dup, st = t(CREW_ST[w.st]);
+    const b = el.querySelector('b'), sm = el.querySelector('small');
+    if (b.textContent !== name) b.textContent = name;
+    if (sm.textContent !== st) sm.textContent = st;
+    el.classList.toggle('following', w.following);
+    el.classList.toggle('open', session?.id === w.key);
+    el.classList.toggle('home', w.st === 'home');
+    el.title = t(w.following ? '따라가는 중 — 다시 누르거나 Esc 로 멈춤' : '눌러서 이 일꾼에게 화면 이동');
+  });
 }
 setInterval(renderCrew, 300);
 $('crew-badges').addEventListener('click', (e) => {
@@ -186,7 +200,8 @@ $('crew-badges').addEventListener('click', (e) => {
   const w = scene.crewList().find((x) => x.key === b.dataset.key);
   if (!w) return;
   if (log) return openSession(w.key, w.project);
-  scene.focusWorker(w.key);
+  if (w.following) scene.follow = null; // 따라가는 중인 뱃지를 다시 누르면 멈춤
+  else scene.focusWorker(w.key);
   renderCrew();
 });
 
@@ -225,7 +240,11 @@ function renderSession(first) {
   if (nl) nl.scrollTop = stick ? nl.scrollHeight : keep;
 }
 $('session-drawer').addEventListener('click', (e) => { if (e.target.closest('.close')) closeSession(); });
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && session) closeSession(); });
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (session) closeSession();
+  else if (scene.follow) { scene.follow = null; renderCrew(); } // Esc: 따라가기 멈춤
+});
 // 서랍 바깥(맵 빈 곳 등)을 누르면 닫힘. 일꾼을 누른 거면 openSession 이 알아서 바꿔 줌
 addEventListener('pointerdown', (e) => {
   if (!session || $('session-drawer').contains(e.target)) return;

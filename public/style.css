@@ -385,14 +385,19 @@ kbd {
 }
 
 /* 왼쪽 일꾼 뱃지: 지금 밖에서 일하는 Claude 세션들. 누르면 화면이 그 일꾼을 따라감, 📜 는 하는 일 서랍 */
-.crew-badges { position: fixed; left: 12px; top: 96px; z-index: 18; display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 200px); overflow-y: auto; scrollbar-width: none; }
+.crew-badges { position: fixed; left: 12px; top: 96px; padding-right: 8px; z-index: 18; display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 200px); overflow-y: auto; scrollbar-width: none; }
 .crew-badge { display: flex; align-items: center; gap: 7px; padding: 5px 6px 5px 6px; border-radius: 12px; cursor: pointer; max-width: 230px;
   background: linear-gradient(#fffaf0, #f3e3bf); border: 2px solid var(--edge); box-shadow: 0 2px 6px rgba(0, 0, 0, .22); color: var(--ink);
   transition: transform .12s, box-shadow .12s; animation: crew-in .25s ease-out; }
 .crew-badge:hover { transform: translateX(3px); }
-.crew-badge.following { border-color: #e0a92a; box-shadow: 0 0 0 3px rgba(255, 214, 90, .6), 0 2px 6px rgba(0, 0, 0, .22); }
+/* 따라가는 중: 금빛 바탕 + 왼쪽 안쪽에 진한 금색 띠. 서랍이 열린 세션은 테두리만 진하게 */
+.crew-badge { position: relative; }
+.crew-badge.following { background: linear-gradient(#fff3c4, #f2d07a); border-color: #b9821f; padding-left: 12px; }
+.crew-badge.following::before { content: ''; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 4px; border-radius: 2px; background: #c98a1c; }
+.crew-badge.open { border-color: #b9821f; }
+.crew-badge .hat { flex-shrink: 0; display: flex; }
 .crew-badge.home { opacity: .55; }
-.crew-badge svg { flex-shrink: 0; width: 30px; height: 22px; }
+.crew-badge svg { width: 30px; height: 22px; }
 .crew-badge .txt { display: flex; flex-direction: column; min-width: 0; }
 .crew-badge b { font: 400 14px/1.15 var(--game); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crew-badge small { font: 600 11px/1.2 var(--sans); color: var(--muted); white-space: nowrap; }
