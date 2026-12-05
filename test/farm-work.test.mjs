@@ -154,3 +154,16 @@ test('원래 작물을 살 자원이 없으면 살 수 있는 것 중 가장 좋
   g.farmWork(W, t + 18_000);
   assert.equal(g.state.plots[0].crop, melon.id);
 });
+
+test('닭장 하나당 2분마다 비료 1, 닭장이 없으면 없음', async () => {
+  const { COOP_FERT_EVERY_S } = await import('../src/game.js');
+  const g = newGame();
+  g.state.decor = g.state.decor.filter((d) => d.id !== 'chicken-coop');
+  const f0 = g.state.res.fert;
+  g.advance(COOP_FERT_EVERY_S * 3, true);
+  assert.equal(g.state.res.fert, f0);
+  g.state.decor.push({ id: 'chicken-coop', i: 2, j: 2, uid: 900, flip: false }, { id: 'chicken-coop', i: 4, j: 2, uid: 901, flip: false });
+  g.advance(COOP_FERT_EVERY_S * 3, true);
+  assert.equal(g.state.res.fert, f0 + 6);
+  assert.equal(g.view().coopEggs, 6);
+});

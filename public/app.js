@@ -258,7 +258,7 @@ function renderDecor(force) {
     const buy = d.cost == null
       ? `<span class="buy-none">${d.id === 'solar' ? '상점 Lv' : '1개뿐'}</span>`
       : `<button class="pbtn buy" data-buy="${d.id}" ${state.coins < d.cost ? 'disabled' : ''} title="${d.name} 사기">${d.cost}🪙 사기</button>`;
-    return `<div class="dcell"><div class="slot ${sel ? 'selected' : ''} ${n ? '' : 'none'}" data-decor="${d.id}" title="${d.name} · ${tip}">
+    return `<div class="dcell"><div class="slot ${sel ? 'selected' : ''} ${n ? '' : 'none'}" data-decor="${d.id}" title="${d.name}${d.perk ? ` (${d.perk})` : ''} · ${tip}">
         <span class="count">${n ? `×${n}` : ''}</span>
         <img src="${t.src}" style="filter:${t.filter}" alt="${d.name}" />
         <span>${d.name}</span></div>${buy}</div>`;

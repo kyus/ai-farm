@@ -88,6 +88,9 @@ const own = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key
 const isIndex = (n, arr) => Number.isInteger(n) && n >= 0 && n < arr.length;
 
 // 꾸미기: 코인으로 사서 인벤토리에 두고, 꾸미기 모드에서 타일 한 칸에 하나씩 놓는다
+// 닭장: 맵에 놓인 닭장 하나당 이 시간마다 비료 1 (서버를 꺼 둔 동안도 최대 12시간까지)
+export const COOP_FERT_EVERY_S = 120;
+
 export const DECOR = [
   { id: 'bush',        name: '덤불',       cost: 20 },
   { id: 'barrel',      name: '나무통',     cost: 30 },
@@ -102,7 +105,7 @@ export const DECOR = [
   { id: 'stepping-stones', name: '디딤돌', cost: 15 },
   { id: 'signpost', name: '이정표', cost: 40 },
   { id: 'beehive', name: '벌통', cost: 200 },
-  { id: 'chicken-coop', name: '닭장', cost: 600 },
+  { id: 'chicken-coop', name: '닭장', cost: 600, perk: `🧪 비료 1 / ${COOP_FERT_EVERY_S / 60}분` },
   { id: 'wheelbarrow', name: '손수레', cost: 60 },
   { id: 'mailbox', name: '우체통', cost: 50 },
   { id: 'hay-bales', name: '건초 더미', cost: 40 },
@@ -327,6 +330,19 @@ export class Game {
         this.harvest(i, true);
       }
     });
+    // 닭장: 놓인 닭장 수만큼 비료. 1 단위로 쌓고, 화면이 알 수 있게 낳은 개수를 센다 (저장하지 않는 값)
+    const coops = s.decor.filter((d) => d.id === 'chicken-coop').length;
+    if (coops) {
+      this.coopAcc = (this.coopAcc || 0) + (dt * coops) / COOP_FERT_EVERY_S;
+      const n = Math.floor(this.coopAcc);
+      if (n > 0) {
+        this.coopAcc -= n;
+        s.res.fert += n;
+        s.lifetime.fert += n;
+        this.coopEggs = (this.coopEggs || 0) + n;
+        if (!live) this.addLog(`🐔 닭장에서 비료 ${n}개가 모였어요`);
+      }
+    }
     // 자동 파종기: 빈 밭을 매번 다시 시도 (수확 순간 자원이 모자라 비었던 칸도 나중에 채워짐)
     if (s.upgrades.autoPlant && machines) s.plots.forEach((p, i) => { const c = !p.crop && this.pickCrop(i); if (c) this.plant(i, c, true, p.last); });
   }
@@ -665,6 +681,7 @@ export class Game {
       groundVer: s.groundVer,
       cleared: s.cleared,
       decorCatalog: DECOR,
+      coopEggs: this.coopEggs || 0, // 닭장이 비료를 낳은 횟수 (늘면 화면에서 +🧪 표시)
       log: s.log,
     };
   }

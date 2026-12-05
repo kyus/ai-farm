@@ -894,6 +894,12 @@ export class Scene {
     }
     if (this.ready && this.groundKey !== this.groundStateKey()) this.buildGround();
     if (!prev) return;
+    // 닭장이 비료를 낳으면 닭장 위에 +🧪
+    if ((s.coopEggs || 0) > (prev.coopEggs || 0)) {
+      const coops = (s.decor || []).filter((d) => d.id === 'chicken-coop');
+      const d = coops[Math.floor(Math.random() * coops.length)];
+      if (d) this.float(`🥚 +🧪${s.coopEggs - prev.coopEggs}`, iso.x(d.i + 0.5, d.j + 0.5), iso.y(d.i + 0.5, d.j + 0.5) - 34, '#d8f5c8');
+    }
     // 일꾼이 맡아서 걸어간 칸은 이미 그 일꾼이 와 있으니 다른 사람을 또 보내지 않음
     const crewDid = new Set((prev.jobs || []).map((j) => j.plot));
     s.plots.forEach((p, n) => {
@@ -998,6 +1004,76 @@ export class Scene {
     for (let k = 0; k < 12; k++) this.particles.push({ k: 'bubble', x: c.x + (Math.random() - 0.5) * 20, y: c.y, vy: -12 - Math.random() * 16, life: 1 });
     this.sendFarmer(n);
     this.say(pick(SAYINGS.fert));
+  }
+
+  // ---------- 닭 ----------
+  // 닭장(uid)마다 닭 세 마리. 닭장이 사라지거나 옮겨지면 다시 만듦
+  updateChickens(dt, decor) {
+    this.chickens ||= new Map();
+    const coops = decor.filter((d) => d.id === 'chicken-coop' && !(this.edit && this.ghost?.uid === d.uid));
+    const live = new Set();
+    this.decorBlock = new Set((this.state?.decor || []).filter((d) => !WALKABLE_DECOR.has(d.id)).map((d) => `${d.i},${d.j}`));
+    // 닭이 갈 수 있는 칸: 막힌 칸·밭 안이 아니고, 닭장에서 2칸 안
+    const ok = (d, i, j) => Math.hypot(i - (d.i + 0.5), j - (d.j + 0.5)) < 2.4 && !this.blockedTile(Math.floor(i), Math.floor(j)) && fieldIndexAt(Math.floor(i), Math.floor(j)) < 0;
+    const spot = (d) => {
+      for (let k = 0; k < 12; k++) {
+        const i = d.i + 0.5 + (Math.random() - 0.5) * 4.4, j = d.j + 0.5 + (Math.random() - 0.5) * 4.4;
+        if (ok(d, i, j)) return { i, j };
+      }
+      return { i: d.i + 0.5, j: d.j + 1.4 }; // 닭장 앞
+    };
+    const out = [];
+    for (const d of coops) {
+      const key = `${d.uid}@${d.i},${d.j}`;
+      live.add(key);
+      let flock = this.chickens.get(key);
+      if (!flock) {
+        flock = [0, 1, 2].map((k) => ({ ...spot(d), tgt: null, wait: Math.random() * 2, peck: 0, dir: k % 2 ? 1 : -1, hue: k }));
+        this.chickens.set(key, flock);
+      }
+      for (const c of flock) {
+        if (c.wait > 0) {
+          c.wait -= dt;
+          c.peck = Math.max(0, Math.sin(this.t * 9 + c.hue) ); // 콕콕 쪼기
+        } else if (!c.tgt) {
+          c.tgt = spot(d);
+        } else {
+          const di = c.tgt.i - c.i, dj = c.tgt.j - c.j, dist = Math.hypot(di, dj), step = 0.9 * dt;
+          c.peck = 0;
+          if (Math.abs(iso.x(c.tgt.i, c.tgt.j) - iso.x(c.i, c.j)) > 0.5) c.dir = iso.x(c.tgt.i, c.tgt.j) > iso.x(c.i, c.j) ? 1 : -1;
+          if (dist <= step) { c.i = c.tgt.i; c.j = c.tgt.j; c.tgt = null; c.wait = 1 + Math.random() * 3; }
+          else { c.i += (di / dist) * step; c.j += (dj / dist) * step; }
+        }
+        out.push(c);
+      }
+    }
+    for (const k of [...this.chickens.keys()]) if (!live.has(k)) this.chickens.delete(k);
+    return out;
+  }
+  // 작은 닭 한 마리 (발 위치 x, y). dir: 1 오른쪽을 봄, -1 왼쪽
+  drawChicken(x, y, c) {
+    const ctx = this.ctx, m = c.dir, walk = c.tgt ? Math.sin(this.t * 18) * 0.6 : 0, peck = c.peck * 1.6;
+    const body = ['#fffaf0', '#f3e2c4', '#fffaf0'][c.hue % 3];
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    ctx.beginPath(); ctx.ellipse(x, y, 3.2, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+    // 다리
+    ctx.strokeStyle = '#d98a1e'; ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.moveTo(x - 0.8, y - 2); ctx.lineTo(x - 0.8 + walk, y); ctx.moveTo(x + 0.8, y - 2); ctx.lineTo(x + 0.8 - walk, y); ctx.stroke();
+    // 꼬리·몸통
+    ctx.fillStyle = body; ctx.strokeStyle = '#8a6a48'; ctx.lineWidth = 0.4;
+    ctx.beginPath(); ctx.moveTo(x - m * 2.6, y - 3.2); ctx.lineTo(x - m * 3.8, y - 5.6); ctx.lineTo(x - m * 1.6, y - 4.4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y - 3.4, 3, 2.1, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 머리 (쪼을 때 아래로)
+    const hx = x + m * 2.3, hy = y - 5.6 + peck;
+    ctx.beginPath(); ctx.arc(hx, hy, 1.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e0392b'; // 볏
+    ctx.beginPath(); ctx.arc(hx - m * 0.2, hy - 1.4, 0.7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f0a020'; // 부리
+    ctx.beginPath(); ctx.moveTo(hx + m * 1.2, hy - 0.3); ctx.lineTo(hx + m * 2.4, hy + 0.2); ctx.lineTo(hx + m * 1.2, hy + 0.6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#222'; // 눈
+    ctx.fillRect(hx + m * 0.4 - 0.25, hy - 0.5, 0.5, 0.5);
+    ctx.restore();
   }
 
   float(text, x, y, color) {
@@ -1300,6 +1376,13 @@ export class Scene {
         if (fire > 0.03) draw.push({ base: y + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) });
       }
     });
+    // 닭: 닭장마다 세 마리가 근처를 돌아다니며 모이를 쪼고, 밤에는 닭장에 들어가 안 보임
+    if (light.night < 0.6) {
+      for (const c of this.updateChickens(dt, decor)) {
+        const x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+        if (inView(x, y)) draw.push({ base: y, f: () => this.drawChicken(x, y, c) });
+      }
+    }
     // 일꾼마다: 그림 + 말풍선 + 이름표(어느 프로젝트 세션인지)
     const many = this.crew.size > 1;
     for (const f of this.crew.values()) {
