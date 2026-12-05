@@ -592,7 +592,7 @@ function renderBarn() {
     return;
   }
   const total = stockTotal(), pct = Math.min(100, (total / s.stockCap) * 100);
-  const items = s.crops.filter((c) => s.stock[c.id]);
+  const items = [...s.crops, ...(s.goods || [])].filter((c) => s.stock[c.id]);
   const value = items.reduce((a, c) => a + c.sell * s.stock[c.id], 0);
   $('stock').innerHTML = iconize(`<div class="stock-head"><span>${t('창고')} <b>${fmt(total)}</b> / ${fmt(s.stockCap)}</span>
       <div class="stock-bar${pct >= 100 ? ' full' : ''}"><i style="width:${pct}%"></i></div>
@@ -607,7 +607,7 @@ function renderBarn() {
   const orders = s.orders.map((o) => `<div class="order${o.ready ? ' ready' : ''}">
       <div class="o-head"><b>${o.from}</b><span class="muted">⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="${t('주문 거절 (다음 주문이 조금 빨리 와요)')}">×</button></div>
       <div class="o-items">${Object.entries(o.items).map(([id, n]) => {
-        const c = s.crops.find((x) => x.id === id), have = s.stock[id] || 0;
+        const c = [...s.crops, ...(s.goods || [])].find((x) => x.id === id), have = s.stock[id] || 0;
         return `<span class="o-item${have >= n ? ' ok' : ''}" title="${t('{name}: 창고 {have} / 필요 {n}', { name: c.name, have, n })}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
       }).join('')}</div>
       <div class="o-foot"><span class="o-reward">${t('보상')} ${fmt(o.coins)}🪙${o.fert ? ` +${o.fert}🧪` : ''}</span>

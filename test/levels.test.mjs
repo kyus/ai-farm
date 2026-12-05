@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, LEVELS, FIELD_UNLOCK, JAM_EVERY_S, JAM_MULT, DECOR, DECOR_LEVELS, CAP_FROM, levelGift, levelUnlocks } from '../src/game.js';
+import { Game, CROPS, LEVELS, FIELD_UNLOCK, JAM_EVERY_S, JAM_MULT, WORKSHOPS, GOODS, DECOR, DECOR_LEVELS, CAP_FROM, levelGift, levelUnlocks } from '../src/game.js';
 
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json'));
 const blueberry = CROPS.find((c) => c.id === 'blueberry');
@@ -71,10 +71,10 @@ test('잼 공방: Lv.13 부터 사고, 창고 딸기·블루베리를 2배 값 �
   g.state.decor.push({ uid: 999, id: 'jam-workshop', i: 0, j: 0 });
   g.state.stock = { strawberry: 1, blueberry: 1, carrot: 5 };
   const coins = g.state.coins;
-  g.advanceJam(JAM_EVERY_S, true); // 블루베리 먼저
+  g.advanceWorkshops(JAM_EVERY_S, true); // 블루베리 먼저
   assert.deepEqual(g.state.stock, { strawberry: 1, carrot: 5 });
   assert.equal(g.state.coins - coins, CROPS.find((c) => c.id === 'blueberry').sell * JAM_MULT);
-  g.advanceJam(JAM_EVERY_S * 5, true); // 남은 딸기 하나만, 당근은 그대로
+  g.advanceWorkshops(JAM_EVERY_S * 5, true); // 남은 딸기 하나만, 당근은 그대로
   assert.deepEqual(g.state.stock, { carrot: 5 });
   assert.equal(g.view().jamMade, 2);
 });
@@ -118,4 +118,22 @@ test('레벨이 오르면 선물을 받고, 다음 레벨 미리보기가 있다
   assert.equal(g.state.lifetime.coins - life, CROPS[0].sell, '선물은 누적 수익에 안 셈');
   for (let n = 2; n <= LEVELS.length; n++) assert.ok(levelUnlocks(n).length > 0, `Lv.${n} 에 열리는 것이 있음`);
   assert.ok(g.view().nextUnlocks.length > 0);
+});
+
+test('치즈 공방은 창고 우유를, 빵집은 호박·옥수수를 비싸게 판다', () => {
+  const g = newGame();
+  g.state.coins = 1e6;
+  g.state.lifetime.coins = LEVELS[9]; // Lv.10
+  assert.equal(g.act({ type: 'buyDecor', id: 'cheese-workshop' }).ok, false, '치즈 공방은 Lv.11 부터');
+  g.state.lifetime.coins = LEVELS[10];
+  assert.ok(g.act({ type: 'buyDecor', id: 'cheese-workshop' }).ok);
+  g.state.decor.push({ uid: 901, id: 'cheese-workshop', i: 0, j: 0 }, { uid: 902, id: 'bakery', i: 4, j: 0 });
+  g.state.stock = { milk: 2, corn: 1, pumpkin: 1, carrot: 3 };
+  const coins = g.state.coins, milk = GOODS.find((x) => x.id === 'milk').sell;
+  g.advanceWorkshops(WORKSHOPS.bakery.every, true); // 빵: 호박 먼저 (치즈는 아직 1분 안 됨)
+  assert.deepEqual(g.state.stock, { milk: 2, corn: 1, carrot: 3 });
+  assert.equal(g.state.coins - coins, Math.round(CROPS.find((c) => c.id === 'pumpkin').sell * WORKSHOPS.bakery.mult));
+  g.advanceWorkshops(60, true);
+  assert.deepEqual(g.state.stock, { milk: 1, carrot: 3 }, '빵집은 옥수수, 치즈 공방은 우유 하나');
+  assert.equal(g.view().crafted['cheese-workshop'].last, milk * WORKSHOPS['cheese-workshop'].mult);
 });

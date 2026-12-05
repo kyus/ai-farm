@@ -116,6 +116,12 @@ export const CROPS = [
   { id: 'blueberry',  name: '블루베리', emoji: '🫐', level: 9, cost: { water: 480, sun: 300 }, grow: 5400, sell: 2600, fert: 5 },
 ];
 const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
+// 창고에 쌓이는 작물 말고 다른 물건: 소 목장 우유 (창고가 있으면 쌓이고, 없거나 가득 차면 바로 팔림)
+// 공방(잼·치즈·빵)은 창고의 이 물건들을 재료로 씀. 창고·주문·판매는 ITEM 으로 값과 이름을 찾는다
+export const GOODS = [
+  { id: 'milk', name: '우유', emoji: '🥛', sell: 150, from: 'cow-pen' },
+];
+const ITEM = { ...CROP, ...Object.fromEntries(GOODS.map((g) => [g.id, g])) };
 
 // 누적 판매 코인 기준 농장 레벨
 // 창고: 비료 한 번에 앞당기는 성장 = 50% + Lv × 6%p. 마을회관: 오프라인 성장 한도 = 12시간 + Lv × 6시간
@@ -163,9 +169,16 @@ export const COOP_FERT_EVERY_S = 120;
 export const HIVE_RANGE = 3, HIVE_BONUS = 0.2, HIVE_MAX = 0.4;
 // 풍차: 💧 물 수집 +15% (2대까지), 해바라기 화단: ☀️ 햇빛 수집 +5% (4개까지), 소 목장: 🥛 우유를 팔아 🪙 (목장마다 3분에 한 번)
 export const MILL_WATER = 0.15, MILL_MAX = 2, SUNFLOWER_SUN = 0.05, SUNFLOWER_MAX = 4;
-export const COW_EVERY_S = 180, COW_COINS = 150;
+export const COW_EVERY_S = 180, COW_COINS = GOODS.find((g) => g.id === 'milk').sell;
 // 잼 공방 (Lv.13): 공방마다 JAM_EVERY_S 초에 창고의 딸기·블루베리 하나를 잼으로 → 작물 값의 JAM_MULT 배 코인
 export const JAM_EVERY_S = 60, JAM_MULT = 2, JAM_FRUITS = ['blueberry', 'strawberry'];
+// 공방: 창고 재고를 재료로 every 초마다 하나씩 → 재료 값의 mult 배 코인. inputs 순서대로(비싼 것 먼저) 씀
+// 치즈 공방 (Lv.11): 소 목장 우유 → 치즈, 빵집 (Lv.15): 호박·옥수수 → 빵·파이 (빨리 굽는 대신 배율은 낮게)
+export const WORKSHOPS = {
+  'jam-workshop': { every: JAM_EVERY_S, mult: JAM_MULT, inputs: JAM_FRUITS, emoji: '🫙', made: '잼' },
+  'cheese-workshop': { every: 60, mult: 3, inputs: ['milk'], emoji: '🧀', made: '치즈' },
+  'bakery': { every: 20, mult: 2.5, inputs: ['pumpkin', 'corn'], emoji: '🥖', made: '빵' },
+};
 const FIELD_N = 4; // 밭 구획 한 변 칸 수 (화면 scene.js 의 FN 과 같음)
 // 칸 번호 → 그 칸의 타일 좌표 (화면의 plotIJ 와 같은 규칙)
 export function plotTile(fields, n) {
@@ -205,8 +218,10 @@ export const DECOR = [
   { id: 'lamp-post', name: '가로등', cat: 'village', cost: 150 },
   // 3차: 풍차·소 목장·해바라기는 효과, 나머지는 꾸미기. foot: 차지하는 칸(n×n)
   { id: 'windmill', name: '풍차', cat: 'fx', cost: 3000, foot: 2, perk: msg('💧 물 수집 +{p}% ({n}대까지)', { p: MILL_WATER * 100, n: MILL_MAX }), short: `💧 +${MILL_WATER * 100}%` },
-  { id: 'cow-pen', name: '소 목장', cat: 'fx', cost: 2500, foot: 2, perk: msg('🥛 우유 → {c}🪙 / {m}분', { c: COW_COINS, m: COW_EVERY_S / 60 }), short: msg('🪙 {c}/{m}분', { c: COW_COINS, m: COW_EVERY_S / 60 }) },
+  { id: 'cow-pen', name: '소 목장', cat: 'fx', cost: 2500, foot: 2, perk: msg('🥛 우유 1병 / {m}분 — 📦 창고에 쌓여요 (창고가 없거나 가득 차면 {c}🪙에 바로 판매)', { c: COW_COINS, m: COW_EVERY_S / 60 }), short: msg('🥛 1/{m}분', { c: COW_COINS, m: COW_EVERY_S / 60 }) },
   { id: 'jam-workshop', name: '잼 공방', cat: 'fx', cost: 30000, foot: 2, level: 13, perk: msg('🍓 창고의 딸기·블루베리 → 잼 ({x}배 값) / {m}분', { x: JAM_MULT, m: JAM_EVERY_S / 60 }), short: msg('🫙 ×{x} / {m}분', { x: JAM_MULT, m: JAM_EVERY_S / 60 }) },
+  { id: 'cheese-workshop', name: '치즈 공방', cat: 'fx', cost: 12000, foot: 2, level: 11, perk: msg('🥛 창고의 우유 → 치즈 ({x}배 값) / {m}분', { x: 3, m: 1 }), short: msg('🧀 ×{x} / {m}분', { x: 3, m: 1 }) },
+  { id: 'bakery', name: '빵집', cat: 'fx', cost: 60000, foot: 2, level: 15, perk: msg('🎃🌽 창고의 호박·옥수수 → 빵 ({x}배 값) / {s}초', { x: 2.5, s: 20 }), short: msg('🥖 ×{x} / {s}초', { x: 2.5, s: 20 }) },
   { id: 'order-board', name: '주문 게시판', cat: 'fx', cost: 800, max: 1, perk: '📋 마을 사람들의 의뢰를 받아요 — 창고 재고로 납품하면 웃돈 (창고 필요, 하나만)', short: '📋 의뢰' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 +{p}% ({n}개까지)', { p: SUNFLOWER_SUN * 100, n: SUNFLOWER_MAX }), short: `☀️ +${SUNFLOWER_SUN * 100}%` },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
@@ -289,7 +304,7 @@ export const petHearts = (love) => Math.min(5, Math.floor((love || 0) / 20));
 const isCat = (pet) => pet.startsWith('cat-');
 // 주문하는 마을 사람들
 const ORDER_FROM = ['빵집 할머니', '식당 주인', '잼 가게', '학교 급식실', '이웃 농부', '여관 주인', '시장 상인', '축제 준비위원회'];
-const orderText = (items) => Object.entries(items).map(([id, n]) => `${CROP[id].emoji}${n}`).join(' ');
+const orderText = (items) => Object.entries(items).map(([id, n]) => `${ITEM[id].emoji}${n}`).join(' ');
 // 장식이 차지하는 칸 (n×n). foot 이 없으면 1칸
 // 나무 크기 단계 수 (화면 scene.js 의 SIZE_SCALES 개수와 같아야 함): 0.6배 ~ 6배
 export const TREE_SIZE_STEPS = 15;
@@ -627,48 +642,57 @@ export class Game {
         if (!live) this.addLog('🐔 닭장에서 비료 {n}개가 모였어요', { n });
       }
     }
-    // 소 목장: 목장마다 COW_EVERY_S 초에 우유 한 번 → 코인 (화면용 카운터 cowMilk)
+    // 소 목장: 목장마다 COW_EVERY_S 초에 우유 한 번. 창고에 자리가 있으면 🥛 재고로, 아니면 바로 판매
+    // (작물처럼 만든 순간 누적 수익에 셈. 화면용 카운터 cowMilk, 그중 창고로 간 것 cowStored)
     const pens = s.decor.filter((d) => d.id === 'cow-pen').length;
     if (pens) {
       this.cowAcc = (this.cowAcc || 0) + (dt * pens) / COW_EVERY_S;
       const n = Math.floor(this.cowAcc);
       if (n > 0) {
         this.cowAcc -= n;
-        s.coins += n * COW_COINS;
+        const before = this.level;
+        const put = this.storeCrop('milk', n), sold = n - put;
+        s.coins += sold * COW_COINS;
         s.lifetime.coins += n * COW_COINS;
         this.cowMilk = (this.cowMilk || 0) + n;
-        if (!live) this.addLog('🐄 소 목장에서 우유 {n}번 → +{c}🪙', { n, c: n * COW_COINS });
+        this.cowStored = (this.cowStored || 0) + put;
+        if (!live) this.addLog(put ? '🐄 소 목장에서 우유 {n}병 → 📦 창고' : '🐄 소 목장에서 우유 {n}번 → +{c}🪙', { n, c: n * COW_COINS });
+        this.noteLevel(before);
       }
     }
-    this.advanceJam(dt, live);
+    this.advanceWorkshops(dt, live);
     this.advancePets(dt, live);
     this.advanceOrders(dt, live);
     // 자동 파종기: 빈 밭을 매번 다시 시도 (수확 순간 자원이 모자라 비었던 칸도 나중에 채워짐)
     if (s.upgrades.autoPlant && machines) s.plots.forEach((p, i) => { const c = !p.crop && this.pickCrop(i); if (c) this.plant(i, c, true, p.last); });
   }
 
-  // 잼 공방: 창고에 딸기·블루베리가 있을 때만 일함 (재료가 없을 땐 시간을 쌓아 두지 않음)
-  advanceJam(dt, live) {
+  // 공방 (잼·치즈·빵): 창고에 재료가 있을 때만 일함 (재료가 없을 땐 시간을 쌓아 두지 않음)
+  advanceWorkshops(dt, live) {
     const s = this.state;
-    const shops = s.decor.filter((d) => d.id === 'jam-workshop').length;
-    if (!shops) return;
-    const has = () => JAM_FRUITS.find((id) => (s.stock[id] || 0) > 0);
-    if (!has()) { this.jamAcc = 0; return; }
-    this.jamAcc = (this.jamAcc || 0) + (dt * shops) / JAM_EVERY_S;
-    let n = 0, coins = 0, id;
-    while (this.jamAcc >= 1 && (id = has())) {
-      this.jamAcc -= 1;
-      if (!--s.stock[id]) delete s.stock[id];
-      n++; coins += CROP[id].sell * JAM_MULT;
+    this.craftAcc ||= {};
+    this.crafted ||= {};
+    for (const [wid, w] of Object.entries(WORKSHOPS)) {
+      const shops = s.decor.filter((d) => d.id === wid).length;
+      if (!shops) continue;
+      const has = () => w.inputs.find((id) => (s.stock[id] || 0) > 0);
+      if (!has()) { this.craftAcc[wid] = 0; continue; }
+      this.craftAcc[wid] = (this.craftAcc[wid] || 0) + (dt * shops) / w.every;
+      let n = 0, coins = 0, id;
+      while (this.craftAcc[wid] >= 1 && (id = has())) {
+        this.craftAcc[wid] -= 1;
+        if (!--s.stock[id]) delete s.stock[id];
+        n++; coins += Math.round(ITEM[id].sell * w.mult);
+      }
+      if (!n) continue;
+      const before = this.level;
+      s.coins += coins;
+      s.lifetime.coins += coins;
+      const c = (this.crafted[wid] ||= { made: 0, last: 0 });
+      c.made += n; c.last = coins;
+      if (!live) this.addLog('{emoji} {name}에서 {made} {n}개 → +{c}🪙', { emoji: w.emoji, name: DECOR_BY_ID[wid].name, made: w.made, n, c: coins });
+      this.noteLevel(before);
     }
-    if (!n) return;
-    const before = this.level;
-    s.coins += coins;
-    s.lifetime.coins += coins;
-    this.jamMade = (this.jamMade || 0) + n;
-    this.jamLast = coins;
-    if (!live) this.addLog('🫙 잼 공방에서 잼 {n}병 → +{c}🪙', { n, c: coins });
-    this.noteLevel(before);
   }
 
   // ---- 창고 재고 ----
@@ -679,7 +703,7 @@ export class Game {
   get stockTotal() {
     return Object.values(this.state.stock).reduce((a, b) => a + b, 0);
   }
-  // 작물 n 개를 창고에 넣고 넣은 개수를 돌려줌 (자리가 없으면 0)
+  // 작물·우유 n 개를 창고에 넣고 넣은 개수를 돌려줌 (자리가 없으면 0)
   storeCrop(id, n = 1) {
     const put = Math.max(0, Math.min(n, this.stockCap - this.stockTotal));
     if (put) this.state.stock[id] = (this.state.stock[id] || 0) + put;
@@ -691,14 +715,14 @@ export class Game {
     const ids = crop ? [crop] : Object.keys(s.stock);
     let coins = 0, n = 0;
     for (const id of ids) {
-      const c = CROP[id], k = s.stock[id] || 0;
+      const c = own(ITEM, id), k = c ? s.stock[id] || 0 : 0;
       if (!c || !k) continue;
       coins += c.sell * k; n += k;
       delete s.stock[id];
     }
-    if (!n) return fail('팔 작물이 없어요');
+    if (!n) return fail('팔 물건이 없어요');
     s.coins += coins;
-    this.addLog(crop ? '📦 창고에서 {emoji} {name} {n}개 판매 +{coins}🪙' : '📦 창고에서 {n}개 판매 +{coins}🪙', { emoji: crop ? CROP[crop].emoji : '', name: crop ? CROP[crop].name : '', n, coins });
+    this.addLog(crop ? '📦 창고에서 {emoji} {name} {n}개 판매 +{coins}🪙' : '📦 창고에서 {n}개 판매 +{coins}🪙', { emoji: crop ? ITEM[crop].emoji : '', name: crop ? ITEM[crop].name : '', n, coins });
     return { ok: true, coins };
   }
 
@@ -719,7 +743,8 @@ export class Game {
   // 새 주문: 지금 키울 수 있는 작물 1~3가지, 창고 한도의 15~40% 쯤. 싼 작물일수록 많이
   makeOrder(rand = Math.random) {
     const s = this.state, lv = this.level;
-    const crops = CROPS.filter((c) => c.level <= lv);
+    // 우유는 소 목장이 있을 때만 주문에 나옴
+    const crops = [...CROPS.filter((c) => c.level <= lv), ...GOODS.filter((g) => s.decor.some((d) => d.id === g.from))];
     const kinds = Math.min(crops.length, 1 + Math.floor(rand() * Math.min(3, 1 + this.orderSlots)));
     const pool = [...crops], picked = [];
     while (picked.length < kinds) picked.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
@@ -769,7 +794,7 @@ export class Game {
     for (const [cid, n] of Object.entries(o.items)) {
       s.stock[cid] -= n;
       if (!s.stock[cid]) delete s.stock[cid];
-      value += n * CROP[cid].sell;
+      value += n * ITEM[cid].sell;
     }
     s.orders = s.orders.filter((x) => x !== o);
     s.coins += o.coins;
@@ -1322,9 +1347,12 @@ export class Game {
       hive: this.hiveBonus(), // 칸마다 벌통 성장 보너스 (화면에서 벌이 날아갈 칸)
       hiveRange: HIVE_RANGE,
       cowMilk: this.cowMilk || 0,
+      cowStored: this.cowStored || 0,
+      goods: GOODS,
       cowCoins: COW_COINS,
-      jamMade: this.jamMade || 0, // 잼 공방이 만든 병 수 (늘면 화면에서 +🪙 표시)
-      jamLast: this.jamLast || 0, // 소 목장이 우유를 판 횟수 (늘면 화면에서 +🪙 표시)
+      // 공방마다 만든 개수·마지막 판매 코인 (개수가 늘면 화면에서 공방 위에 +🪙)
+      crafted: this.crafted || {},
+      jamMade: this.crafted?.['jam-workshop']?.made || 0,
       decorBonus: this.decorBonus,
       coopEggs: this.coopEggs || 0, // 닭장이 비료를 낳은 횟수 (늘면 화면에서 +🧪 표시)
       // 반려동물: 집 uid → 애정·하트·물어 온 선물·간식까지 남은 시간

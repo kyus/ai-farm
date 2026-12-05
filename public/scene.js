@@ -249,6 +249,9 @@ const IMG_TREES = {
   'windmill-still': { src: '/assets/props/windmill-icon.webp', ax: 236, ay: 500, crown: 0 }, // 날개 달린 정지 그림 (꾸미기 화면)
   'cow-pen': { src: '/assets/props/cow-pen.webp', ax: 262, ay: 330, crown: 0 },
   'jam-workshop': { src: '/assets/props/jam-workshop.webp', ax: 260, ay: 423, crown: 0 }, // 앵커 = 2×2 바닥 마름모 가운데
+  // 빵집·치즈 공방: 잼 공방과 같은 틀의 그림 (같은 520px 폭·같은 바닥 자리)
+  'bakery': { src: '/assets/props/bakery.webp', ax: 260, ay: 418, crown: 0 },
+  'cheese-workshop': { src: '/assets/props/cheese-workshop.webp', ax: 260, ay: 418, crown: 0 },
   'fountain': { src: '/assets/props/fountain.webp', ax: 210, ay: 330, crown: 0 },
   'pond': { src: '/assets/props/pond.webp', ax: 240, ay: 205, crown: 0 },
   'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
@@ -315,6 +318,8 @@ const TREE_VARIANTS = {
   'windmill-still': { img: 'windmill-still', w: 74 },
   'cow-pen': { img: 'cow-pen', w: 70 },
   'jam-workshop': { img: 'jam-workshop', w: 66 },
+  'bakery': { img: 'bakery', w: 66 },
+  'cheese-workshop': { img: 'cheese-workshop', w: 66 },
   'fountain': { img: 'fountain', w: 56 },
   'pond': { img: 'pond', w: 66 },
   'picnic': { img: 'picnic', w: 56 },
@@ -350,7 +355,7 @@ const DECOR_ART = {
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
-  'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
+  'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
@@ -448,8 +453,14 @@ const SEATS = {
 };
 const seatFront = (d) => (d.flip ? { i: d.i + 1.5, j: d.j + 0.5 } : { i: d.i + 0.5, j: d.j + 1.5 });
 
-// 잼 공방 굴뚝 구멍: 장식 기준점(바닥 가운데)에서 화면 단위 거리 (그림 jam-workshop.webp 520px → 폭 66)
-const JAM_CHIMNEY = [117 * 66 / 520, -329 * 66 / 520];
+// 공방 굴뚝 구멍: 장식 기준점(바닥 가운데)에서 화면 단위 거리 (그림 520px → 폭 66)
+const CHIMNEYS = {
+  'jam-workshop': [115 * 66 / 520, -334 * 66 / 520], // 굴뚝은 치즈 공방 굴뚝을 옮겨 그림 (같은 틀, 14px 아래)
+  'bakery': [110 * 66 / 520, -331 * 66 / 520],
+  'cheese-workshop': [115 * 66 / 520, -343 * 66 / 520],
+};
+// 공방이 물건을 팔면 공방 위에 뜨는 그림 (서버 WORKSHOPS 의 emoji 와 같게)
+const CRAFT_EMOJI = { 'jam-workshop': '🫙', 'cheese-workshop': '🧀', 'bakery': '🥖' };
 const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [0.707 * 1.15, 0.354 * 1.15, 0, 0.866 * 1.15], size: 1, period: 10, shadow: [26, 14] } };
 // 장식이 차지하는 칸 수(n×n): 서버 DECOR 의 foot (setState 에서 채움). 뒤쪽 모서리 (i, j) 부터
 let FOOT = {};
@@ -1436,13 +1447,15 @@ export class Scene {
     if ((s.cowMilk || 0) > (prev.cowMilk || 0)) {
       const pens = (s.decor || []).filter((d) => d.id === 'cow-pen');
       const d = pens[Math.floor(Math.random() * pens.length)];
-      if (d) this.float(`🥛 +${(s.cowMilk - prev.cowMilk) * (s.cowCoins || 0)}🪙`, iso.x(d.i + 1, d.j + 1), iso.y(d.i + 1, d.j + 1) - 40, '#fff3c0');
+      const n = s.cowMilk - prev.cowMilk, kept = (s.cowStored || 0) - (prev.cowStored || 0);
+      if (d) this.float(kept > 0 ? `🥛 +${kept} 📦` : `🥛 +${n * (s.cowCoins || 0)}🪙`, iso.x(d.i + 1, d.j + 1), iso.y(d.i + 1, d.j + 1) - 40, '#fff3c0');
     }
-    // 잼 공방이 잼을 팔면 공방 위에 +🪙
-    if ((s.jamMade || 0) > (prev.jamMade || 0)) {
-      const shops = (s.decor || []).filter((d) => d.id === 'jam-workshop');
+    // 공방(잼·치즈·빵)이 물건을 팔면 공방 위에 +🪙
+    for (const [wid, c] of Object.entries(s.crafted || {})) {
+      if (c.made <= (prev.crafted?.[wid]?.made || 0)) continue;
+      const shops = (s.decor || []).filter((d) => d.id === wid);
       const d = shops[Math.floor(Math.random() * shops.length)];
-      if (d) this.float(`🫙 +${s.jamLast || 0}🪙`, iso.x(d.i + 1, d.j + 1), iso.y(d.i + 1, d.j + 1) - 56, '#ffd0d8');
+      if (d) this.float(`${CRAFT_EMOJI[wid] || '✨'} +${c.last}🪙`, iso.x(d.i + 1, d.j + 1), iso.y(d.i + 1, d.j + 1) - 56, '#ffd0d8');
     }
     // 창고에 쌓였으면 수확물이 창고로 날아감 (아니면 판매대로)
     const total = (x) => Object.values(x?.stock || {}).reduce((a, b) => a + b, 0);
@@ -2665,7 +2678,8 @@ export class Scene {
       this.decorFx(d, x, y, draw, night);
       if (d.id === 'mushrooms') shrooms.push({ x, y, seed: (d.uid || 1) * 1.7 });
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
-      if (d.id === 'jam-workshop') chimneys.push({ x: x + (d.flip ? -1 : 1) * JAM_CHIMNEY[0], y: y + JAM_CHIMNEY[1] });
+      const ch = CHIMNEYS[d.id];
+      if (ch) chimneys.push({ x: x + (d.flip ? -1 : 1) * ch[0], y: y + ch[1] });
       if (d.id === 'campfire') {
         fires.push({ x, y });
         if (fire > 0.03) draw.push({ base: y + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) });

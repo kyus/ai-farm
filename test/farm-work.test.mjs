@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, ORDER_EVERY_S, LEVELS } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, ORDER_EVERY_S, LEVELS, GOODS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -465,4 +465,33 @@ test('게시판이 없으면 붙어 있던 주문도 떨어진다', () => {
   g.state.orders = [{ id: 1, from: 'a', items: { carrot: 5 }, coins: 1, fert: 0, expires: Date.now() + 1e7 }];
   g.advance(0.1, true);
   assert.equal(g.state.orders.length, 0);
+});
+
+test('소 목장 우유: 창고가 있으면 🥛 재고로 쌓이고, 팔면 우윳값, 가득 차면 바로 판매', () => {
+  const g = barnGame(1, false);
+  g.state.decor.push({ uid: 990, id: 'cow-pen', i: 40, j: 40 });
+  g.state.lifetime.coins = LEVELS[9]; // 레벨업 선물이 끼지 않게
+  const coins = g.state.coins, life = g.state.lifetime.coins;
+  g.advance(COW_EVERY_S * 2 + 1, true);
+  assert.equal(g.state.stock.milk, 2);
+  assert.equal(g.state.coins, coins, '쌓이는 동안은 코인 그대로');
+  assert.equal(g.state.lifetime.coins - life, 2 * COW_COINS, '만든 순간 누적 수익(레벨)엔 셈');
+  assert.ok(g.act({ type: 'sellStock', crop: 'milk' }).ok);
+  assert.equal(g.state.coins - coins, 2 * COW_COINS);
+  assert.equal(g.state.lifetime.coins - life, 2 * COW_COINS, '팔 때 또 세지 않음');
+  g.state.stock = { carrot: g.stockCap }; // 가득 참
+  const c2 = g.state.coins;
+  g.advance(COW_EVERY_S, true);
+  assert.equal(g.state.stock.milk, undefined);
+  assert.equal(g.state.coins - c2, COW_COINS);
+  assert.ok(GOODS.find((x) => x.id === 'milk'));
+});
+
+test('소 목장이 있을 때만 주문에 우유가 나온다', () => {
+  const g = barnGame(1, false);
+  g.state.lifetime.coins = LEVELS[9];
+  const seen = (n) => { const ids = new Set(); for (let k = 0; k < n; k++) Object.keys(g.makeOrder().items).forEach((id) => ids.add(id)); return ids; };
+  assert.equal(seen(200).has('milk'), false);
+  g.state.decor.push({ uid: 991, id: 'cow-pen', i: 40, j: 40 });
+  assert.equal(seen(200).has('milk'), true);
 });
