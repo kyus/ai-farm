@@ -204,8 +204,10 @@ const IMG_TREES = {
   'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
   'tree-apple': { src: '/assets/props/tree-apple.webp', ax: 190, ay: 410, crown: 0.36 },
   'doghouse': { src: '/assets/props/doghouse.webp', ax: 150, ay: 296, crown: 0 },
-  'cat-tower': { src: '/assets/props/cat-tower.webp', ax: 215, ay: 380, crown: 0 },
-  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'chicken']
+  // 반려동물 집: 강아지 집은 개집, 캣타워는 처음 캣타워와 같은 구도라 기준점이 같음
+  ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 296, crown: 0 }])),
+  ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken']
     .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 262, crown: 0 },
   'woodpile': { src: '/assets/props/woodpile.webp', ax: 140, ay: 222, crown: 0 },
@@ -248,7 +250,8 @@ const TREE_VARIANTS = {
   'picnic': { img: 'picnic', w: 56 },
   'tree-apple': { img: 'tree-apple', w: 40 },
   'doghouse': { img: 'doghouse', w: 22 },
-  'cat-tower': { img: 'cat-tower', w: 26 },
+  ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { img: n, w: 22 }])),
+  ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { img: n, w: 26 }])),
   'sunflower-bed': { img: 'sunflower-bed', w: 28 },
   'woodpile': { img: 'woodpile', w: 22 },
   'watering-can': { img: 'watering-can', w: 12 },
@@ -263,7 +266,8 @@ const DECOR_ART = {
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple',
-  'doghouse': 'doghouse', 'cat-tower': 'cat-tower', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
+  'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
+  'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 1.5배, 8단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
 export const SIZE_SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
@@ -297,11 +301,10 @@ const PETS = {
   'cat-orange': { cw: 167, ch: 158, ax: 85.2, ay: 154.4, s: 8.6 / 118.2, hunt: true },
   'cat-gray': { cw: 170, ch: 164, ax: 85.5, ay: 160.8, s: 8.6 / 121.5, hunt: true },
   'cat-calico': { cw: 166, ch: 160, ax: 83.8, ay: 157.0, s: 8.6 / 121.2, hunt: true },
+  'cat-black': { cw: 180, ch: 155, ax: 84.1, ay: 151.5, s: 8.6 / 118.5, hunt: true },
 };
 // 닭 시트: 1줄 걷기 0~3, 2줄 서 있기 4 · 날개 퍼덕이며 뛰기 5~7, 3줄 모이 쪼기 8·9 · 앉기 10 · 졸기 11
 const CHICKEN = { cw: 126, ch: 130, ax: 62.4, ay: 127.0, s: 6.4 / 121.1 };
-// 어느 장식에 어떤 동물이 사는지: 놓인 장식(uid)마다 목록에서 하나를 정해 늘 같은 동물이 나옴
-const PET_HOMES = { doghouse: ['dog-brown', 'dog-corgi', 'dog-poodle'], 'cat-tower': ['cat-orange', 'cat-gray', 'cat-calico'] };
 // 고양이 사냥 단계: [동작 칸, 길이(초)]
 const HUNT = { stalk: [15, 1.6], launch: [12, 0.14], leap: [13, 0.42], catch: [14, 1.3] };
 // 분수 그림 속 물줄기 4개: 원본 px 의 2차 곡선 [시작, 조절점, 물이 떨어지는 곳] (위 그릇 → 가운데 그릇, 가운데 그릇 → 아래 연못)
@@ -1012,7 +1015,11 @@ export class Scene {
 
   // ---------- 상태/이벤트 ----------
   setState(s) {
-    if (s.decorCatalog) FOOT = Object.fromEntries(s.decorCatalog.filter((d) => d.foot).map((d) => [d.id, d.foot]));
+    if (s.decorCatalog) {
+      FOOT = Object.fromEntries(s.decorCatalog.filter((d) => d.foot).map((d) => [d.id, d.foot]));
+      // 반려동물 집 → 그 집에 사는 동물 (꾸미기 목록의 pet)
+      this.petOf = Object.fromEntries(s.decorCatalog.filter((d) => d.pet && PETS[d.pet]).map((d) => [d.id, d.pet]));
+    }
     const prev = this.state;
     this.state = s;
     for (const [n, b] of Object.entries(s.buildings || {})) if (BLD[n]) Object.assign(BLD[n], { i: b.i, j: b.j, flip: !!b.flip, built: true }, sizeOf(n, b.flip));
@@ -1373,10 +1380,11 @@ export class Scene {
   // 개집·캣타워(uid)마다 한 마리. 근처 2칸 안을 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠, 고양이는 가끔 나비 사냥
   updatePets(dt, decor, night) {
     this.pets ||= new Map();
+    const petOf = this.petOf || {};
     // 같은 집이 붙어 있으면 한 덩어리로 보고 한 마리만
     const homes = [], seen = [];
     for (const d of decor) {
-      if (!PET_HOMES[d.id] || (this.edit && this.ghost?.uid === d.uid)) continue;
+      if (!petOf[d.id] || (this.edit && this.ghost?.uid === d.uid)) continue;
       if (!seen.some((h) => h.id === d.id && Math.abs(h.i - d.i) <= 1 && Math.abs(h.j - d.j) <= 1)) homes.push(d);
       seen.push(d);
     }
@@ -1421,8 +1429,7 @@ export class Scene {
           if (free(d.i + a + 0.5, d.j + b + 0.5)) door = { i: d.i + a + 0.5, j: d.j + b + 0.5 };
       door ||= { i: d.i + 0.5, j: d.j + 1.5 };
       if (!g) {
-        const list = PET_HOMES[d.id], h = [...String(d.uid)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-        g = { ...door, kind: list[h % list.length], tgt: null, wait: 1.5, dir: 1, fi: 0, fj: 1, pose: 'sit', run: false, hunt: null, ph: Math.random() };
+        g = { ...door, kind: petOf[d.id], tgt: null, wait: 1.5, dir: 1, fi: 0, fj: 1, pose: 'sit', run: false, hunt: null, ph: Math.random() };
         this.pets.set(key, g);
       }
       // 막힌 곳에 있으면(집 주변에 뭘 새로 놓았을 때 등) 집 앞으로

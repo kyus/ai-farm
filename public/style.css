@@ -150,6 +150,12 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 .decorbar .slot img { width: 44px; height: 44px; }
 .decorbar .slot img.ic { width: 1.15em; height: 1.15em; }
 .decorbar .slot .count { position: absolute; right: 5px; top: 3px; font-size: 12px; font-weight: 700; }
+/* 반려동물 집: 왼쪽 위 동그라미에 입양하는 동물 얼굴 */
+.decorbar .slot img.pet-badge {
+  position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; margin: 0;
+  border-radius: 50%; background: #fff8e8; border: 2px solid #fff; object-fit: cover;
+  box-shadow: 0 1px 3px rgba(60, 35, 15, .35); pointer-events: none;
+}
 .decorbar .slot.none img { opacity: .55; }
 .dcell { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
 .decorbar .buy { font-size: 12.5px; padding: 0 2px; height: 26px; line-height: 1; white-space: nowrap; letter-spacing: -.4px; }

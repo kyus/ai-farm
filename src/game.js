@@ -124,7 +124,7 @@ export function plotTile(fields, n) {
 // (길·도구 탭은 화면 쪽 붓이라 여기엔 없음. 'fx' 탭엔 밭 구획·효과 건물(BUILDINGS)도 함께 나옴)
 export const DECOR_CATS = [
   { id: 'fx',      name: '✨ 효과',      desc: '농사를 돕는 건물과 시설 — 사서 맵에 놓으면 효과가 생겨요' },
-  { id: 'pets',    name: '🐾 반려동물',  desc: '개집·캣타워를 놓으면 강아지·고양이를 한 마리씩 입양해요 — 집 근처에서 놀고 밤엔 집 앞에서 자요' },
+  { id: 'pets',    name: '🐾 반려동물',  desc: '집을 놓으면 그 집에 맞는 강아지·고양이를 한 마리 입양해요 — 집 근처에서 놀고 밤엔 집 앞에서 자요' },
   { id: 'nature',  name: '🌳 자연',      desc: '나무·덤불·꽃' },
   { id: 'farm',    name: '🪵 농장 소품', desc: '나무통·상자·건초·손수레 같은 농장 살림' },
   { id: 'village', name: '🪑 마을·쉼터', desc: '벤치·우물·모닥불·가로등 같은 마을 시설' },
@@ -158,9 +158,14 @@ export const DECOR = [
   { id: 'pond', name: '연못', cat: 'nature', cost: 600, foot: 2 },
   { id: 'woodpile', name: '장작더미', cat: 'farm', cost: 45 },
   { id: 'watering-can', name: '물뿌리개', cat: 'farm', cost: 25 },
-  // 반려동물 집: 놓을 때마다 동물이 한 마리씩 입양됨 (어떤 동물인지는 놓인 장식마다 랜덤, 화면 쪽 PET_HOMES)
-  { id: 'doghouse', name: '개집', cat: 'pets', cost: 350, perk: '강아지 한 마리 입양 (갈색·웰시코기·푸들 중 랜덤)', short: '🐶 입양' },
-  { id: 'cat-tower', name: '캣타워', cat: 'pets', cost: 400, perk: '고양이 한 마리 입양 (치즈·회색 줄무늬·삼색 중 랜덤)', short: '🐱 입양' },
+  // 반려동물 집: 놓을 때마다 그 집의 동물(pet: 화면의 동물 시트 이름)이 한 마리씩 입양됨
+  { id: 'doghouse', name: '갈색 강아지 집', cat: 'pets', cost: 350, pet: 'dog-brown', perk: '갈색 강아지 한 마리 입양', short: '🐶 입양' },
+  { id: 'doghouse-corgi', name: '웰시코기 집', cat: 'pets', cost: 400, pet: 'dog-corgi', perk: '웰시코기 한 마리 입양', short: '🐶 입양' },
+  { id: 'doghouse-poodle', name: '푸들 집', cat: 'pets', cost: 400, pet: 'dog-poodle', perk: '푸들 한 마리 입양', short: '🐶 입양' },
+  { id: 'cat-tower', name: '치즈 고양이 집', cat: 'pets', cost: 400, pet: 'cat-orange', perk: '치즈 고양이 한 마리 입양', short: '🐱 입양' },
+  { id: 'cat-tower-calico', name: '삼색 고양이 집', cat: 'pets', cost: 400, pet: 'cat-calico', perk: '삼색 고양이 한 마리 입양', short: '🐱 입양' },
+  { id: 'cat-tower-gray', name: '회색 고양이 집', cat: 'pets', cost: 400, pet: 'cat-gray', perk: '회색 줄무늬 고양이 한 마리 입양', short: '🐱 입양' },
+  { id: 'cat-tower-black', name: '검은 고양이 집', cat: 'pets', cost: 450, pet: 'cat-black', perk: '검은 고양이 한 마리 입양', short: '🐱 입양' },
   { id: 'fountain', name: '분수', cat: 'village', cost: 1200, foot: 2 },
   { id: 'picnic', name: '피크닉 매트', cat: 'village', cost: 120, foot: 2 },
   // 살 수 없는 것: 허수아비(하나뿐), 태양광 패널(상점 레벨을 올리면 한 대씩 생김)

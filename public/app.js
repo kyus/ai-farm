@@ -306,7 +306,7 @@ function renderDecor(force) {
       : `<button class="pbtn buy" data-buy="${d.id}" ${state.coins < d.cost ? 'disabled' : ''} title="${d.name} 사기">${d.cost}🪙 사기</button>`;
     const perk = d.id === 'solar' ? '☀️ 상점 Lv' : d.short;
     return `<div class="dcell"><div class="slot ${perk ? 'effect' : ''} ${sel ? 'selected' : ''} ${n ? '' : 'none'}" data-decor="${d.id}" title="${d.name}${d.perk ? ` (${d.perk})` : ''} · ${tip}">
-        <span class="count">${n ? `×${n}` : ''}</span>
+        <span class="count">${n ? `×${n}` : ''}</span>${d.pet ? `<img class="pet-badge" src="/assets/props/pet-${d.pet}-face.webp" alt="" />` : ''}
         <img src="${t.src}" style="filter:${t.filter}" alt="${d.name}" />
         <span>${d.name}</span>${perkLine(perk)}</div>${buy}</div>`;
   };
