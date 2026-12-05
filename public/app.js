@@ -261,8 +261,8 @@ function setEditing(on) {
   renderDecor(true);
 }
 const decorName = (id) => state.decorCatalog.find((d) => d.id === id)?.name ?? id;
-const BUILDING_NAME = { house: '농가', barn: '창고', hall: '시계탑 집', stall: '판매대' };
-const BUILDING_OBJ = { house: '농가를', barn: '창고를', hall: '시계탑 집을', stall: '판매대를' };
+const BUILDING_NAME = { house: '농가', barn: '창고', hall: '마을회관', stall: '판매대' };
+const BUILDING_OBJ = { house: '농가를', barn: '창고를', hall: '마을회관을', stall: '판매대를' };
 const BUILDING_THUMB = { barn: '/assets/buildings/barn.webp', hall: '/assets/buildings/house-clock.webp' };
 // 새로 지을 건물을 들 때: 커서가 건물 발자국 가운데쯤 오게
 const newBuildingGhost = (id) => ({ building: id, isNew: true, di: -1, dj: -1, flip: false });

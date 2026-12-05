@@ -35,7 +35,7 @@ export const MIGRATIONS = {
       s.layoutVer = 2;
     }
   },
-  // v2 → v3: 창고·시계탑 집이 '지어서 쓰는 효과 건물'이 됨. 이미 있던 건물은 그대로 두고 Lv.1 효과를 줌
+  // v2 → v3: 창고·마을회관이 '지어서 쓰는 효과 건물'이 됨. 이미 있던 건물은 그대로 두고 Lv.1 효과를 줌
   2(s) {
     s.upgrades ||= {};
     for (const id of ['barn', 'hall']) if (s.buildings?.[id] && !s.upgrades[id]) s.upgrades[id] = 1;
@@ -76,7 +76,7 @@ export const CROPS = [
 const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 
 // 누적 판매 코인 기준 농장 레벨
-// 창고: 비료 한 번에 앞당기는 성장 = 50% + Lv × 6%p. 시계탑 집: 오프라인 성장 한도 = 12시간 + Lv × 6시간
+// 창고: 비료 한 번에 앞당기는 성장 = 50% + Lv × 6%p. 마을회관: 오프라인 성장 한도 = 12시간 + Lv × 6시간
 export const FERT_BASE = 0.5, BARN_FERT_PER_LV = 0.06, HALL_HOURS_PER_LV = 6;
 export const LEVELS = [0, 80, 500, 2000, 7000, 20000, 60000, 150000];
 
@@ -92,12 +92,12 @@ export const UPGRADES = [
   { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '일꾼이 없어도 빈 밭에 바로 파종 (자원이 모이면 다시 시도)', max: 1,  cost: () => 1500 },
   // 효과 건물: 꾸미기에서 지으면 Lv.1, 상점에서 Lv.5 까지 (짓기 전엔 못 올림)
   { id: 'barn',        name: '창고',          emoji: '🏚️', desc: `비료 한 번의 성장 +${BARN_FERT_PER_LV * 100}%p/Lv (기본 50%)`, max: 5, cost: (n) => Math.round(1200 * 2.2 ** n) },
-  { id: 'hall',        name: '시계탑 집',     emoji: '🕰️', desc: `서버를 꺼 둔 동안 자라는 한도 +${HALL_HOURS_PER_LV}시간/Lv (기본 12시간)`, max: 5, cost: (n) => Math.round(2000 * 2.2 ** n) },
+  { id: 'hall',        name: '마을회관',     emoji: '🏛️', desc: `주인이 없는 동안 마을 사람들이 밭을 돌봐 줘요 — 서버를 꺼 둔 동안 자라는 한도 +${HALL_HOURS_PER_LV}시간/Lv (기본 12시간)`, max: 5, cost: (n) => Math.round(2000 * 2.2 ** n) },
 ];
 // 효과 건물 (꾸미기에서 사서 짓기). 지으면 같은 id 의 업그레이드가 Lv.1 이 된다
 export const BUILDINGS = [
   { id: 'barn', name: '창고', cost: 2500, perk: `🧪 비료 효과 +${BARN_FERT_PER_LV * 100}%p/Lv`, short: '🧪 비료↑' },
-  { id: 'hall', name: '시계탑 집', cost: 4000, perk: `🌙 오프라인 성장 +${HALL_HOURS_PER_LV}시간/Lv`, short: `🌙 +${HALL_HOURS_PER_LV}h` },
+  { id: 'hall', name: '마을회관', cost: 4000, perk: `🌙 오프라인 성장 +${HALL_HOURS_PER_LV}시간/Lv`, short: `🌙 +${HALL_HOURS_PER_LV}h` },
 ];
 const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
 const UPGRADE = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -185,7 +185,7 @@ const START_DECOR = [
 // 태양광 패널 기본 자리 (밭 위쪽 두 줄). 예전 세이브의 패널을 옮겨 놓을 때 사용
 const SOLAR_SPOTS = [0, 1].flatMap((r) => [0, 1, 2, 3, 4].map((c) => ({ i: 17 + c, j: 9 - r })));
 // 건물 위치(뒤쪽 모서리 i, j). 크기·모양은 화면(scene.js)이 안다
-// 처음엔 농가와 판매대만. 창고·시계탑 집은 꾸미기에서 사서 짓는다 (BUILDINGS)
+// 처음엔 농가와 판매대만. 창고·마을회관은 꾸미기에서 사서 짓는다 (BUILDINGS)
 const START_BUILDINGS = { house: { i: 8, j: 14 }, stall: { i: 12.4, j: 15.4 } };
 // 길·광장: "i,j" → 'path'(흙길) | 'stone'(돌바닥). 예전에 코드로 그리던 길을 그대로 옮김
 function startGround() {
@@ -207,7 +207,7 @@ const BASE_PLOTS = 4;
 const FIELD_PLOTS = 16; // 구획 하나 = 4×4
 const START_FIELDS = [{ i: 16, j: 12 }];
 const BOOST_WINDOW_MS = 60_000; // 마지막 Claude 활동 후 이 시간 동안 성장 x2
-const OFFLINE_CAP_S = 12 * 3600; // 기본 오프라인 성장 한도. 시계탑 집이 늘려 줌 (offlineCap)
+const OFFLINE_CAP_S = 12 * 3600; // 기본 오프라인 성장 한도. 마을회관이 늘려 줌 (offlineCap)
 const offlineCapOf = (s) => OFFLINE_CAP_S + (s.buildings?.hall ? (s.upgrades?.hall || 0) * HALL_HOURS_PER_LV * 3600 : 0);
 const RAIN_WATER_PER_S = 0.15; // 비 오는 동안 초당 💧 (저수지 보너스 적용) → 30분 비 ≈ 270
 const WEATHER_SLOT_MS = 30 * 60_000;

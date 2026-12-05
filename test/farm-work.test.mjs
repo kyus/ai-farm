@@ -189,7 +189,7 @@ test('벌통 3칸 안의 밭 칸만 20% 빨리 자라고, 두 개면 40%까지',
   assert.ok(Math.abs(g.state.plots[0].progress - base * 1.2) < 1e-9);
 });
 
-test('새 농장엔 창고·시계탑 집이 없고, 사서 지으면 Lv.1 효과', () => {
+test('새 농장엔 창고·마을회관이 없고, 사서 지으면 Lv.1 효과', () => {
   const g = newGame();
   assert.deepEqual(Object.keys(g.state.buildings).sort(), ['house', 'stall']);
   assert.equal(g.fertPower, 0.5);
@@ -204,7 +204,7 @@ test('새 농장엔 창고·시계탑 집이 없고, 사서 지으면 Lv.1 효�
   assert.ok(Math.abs(g.fertPower - 0.62) < 1e-9);
 });
 
-test('시계탑 집 Lv 마다 오프라인 한도 +6시간', () => {
+test('마을회관 Lv 마다 오프라인 한도 +6시간', () => {
   const g = newGame();
   assert.equal(g.view().offlineCapH, 12);
   g.state.coins = 1e6;
@@ -213,7 +213,7 @@ test('시계탑 집 Lv 마다 오프라인 한도 +6시간', () => {
   assert.equal(g.view().offlineCapH, 18);
 });
 
-test('v2 저장의 창고·시계탑 집은 그대로 남고 Lv.1 이 된다', () => {
+test('v2 저장의 창고·마을회관은 그대로 남고 Lv.1 이 된다', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-'));
   const file = path.join(dir, 'save.json');
   fs.copyFileSync(new URL('./fixtures/save-v2.json', import.meta.url), file);

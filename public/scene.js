@@ -97,7 +97,7 @@ const inRect = (i, j, i0, j0, i1, j1) => i >= i0 && i < i1 && j >= j0 && j < j1;
 // 처음 숲을 심을 때 피해 갈 기본 길 (실제 길은 서버 state.ground)
 function pathTile(ti, tj) {
   return (
-    (tj === 17 && ti >= 14 && ti <= 24) || // 아래 큰길: 광장 → 밭 문 → 시계탑 집 문
+    (tj === 17 && ti >= 14 && ti <= 24) || // 아래 큰길: 광장 → 밭 문 → 마을회관 문
     (ti === 17 && tj === 16) || // 밭 문
     (ti === 15 && tj >= 8 && tj <= 16) || // 창고 문 → 밭 옆 → 큰길
     (tj === 11 && ti >= 0 && ti <= 15) || // 숲 쪽 샛길
@@ -1023,7 +1023,7 @@ export class Scene {
     const prev = this.state;
     this.state = s;
     for (const [n, b] of Object.entries(s.buildings || {})) if (BLD[n]) Object.assign(BLD[n], { i: b.i, j: b.j, flip: !!b.flip, built: true }, sizeOf(n, b.flip));
-    // 아직 안 지은 건물(창고·시계탑 집)은 맵 밖으로 치워 둠 → 그리기·충돌·선택에서 모두 빠짐
+    // 아직 안 지은 건물(창고·마을회관)은 맵 밖으로 치워 둠 → 그리기·충돌·선택에서 모두 빠짐
     for (const n of Object.keys(BLD)) if (!s.buildings?.[n]) Object.assign(BLD[n], { i: -999, j: -999, built: false });
     if (s.fields && JSON.stringify(s.fields) !== JSON.stringify(FIELDS)) {
       FIELDS.splice(0, FIELDS.length, ...s.fields.map((f) => ({ i: f.i, j: f.j })));
