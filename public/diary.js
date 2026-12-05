@@ -1,21 +1,20 @@
 // 🏆 창: 그림일기(오늘·지난 날) + 업적
 // 그림일기는 초등학생 일기장처럼: 날짜·날씨 칸, 그림 칸(오늘은 지금 농장 그림), 줄 공책에 쓴 일기, 잘한 날엔 '참 잘했어요' 도장
+import { t, tr, getLang } from './i18n.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = (n) => Math.floor(n).toLocaleString();
-// 받침 있으면 a, 없으면 b (이/가, 을/를, 랑/이랑)
-const jo = (w, a, b) => {
-  const c = String(w).at(-1).charCodeAt(0);
-  return w + (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? a : b);
-};
-const hm = (t) => {
-  const d = new Date(t), h = d.getHours(), m = d.getMinutes();
+const ko = () => getLang() === 'ko';
+// 시각: 한국어는 '아침 9시 30분' 처럼, 영어는 '9:30 AM'
+const hm = (at) => {
+  const d = new Date(at), h = d.getHours(), m = d.getMinutes();
+  if (!ko()) return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   const part = h < 5 ? '새벽' : h < 12 ? '아침' : h < 18 ? '낮' : '밤';
   const h12 = h % 12 || 12;
   return `${part} ${h12}시${m ? ` ${m}분` : ''}`;
 };
 const dur = (sec) => {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
-  return h ? `${h}시간${m ? ` ${m}분` : ''}` : `${Math.max(1, m)}분`;
+  return h ? (m ? t('{h}시간 {m}분', { h, m }) : t('{h}시간', { h })) : t('{m}분', { m: Math.max(1, m) });
 };
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -33,49 +32,48 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     const achs = (d.ach || []).map((id) => data.achievements.find((a) => a.id === id)).filter(Boolean);
     const worked = d.messages > 0;
     if (worked && d.first) {
-      const end = isToday && Date.now() - d.last < 5 * 60_000 ? '지금까지' : `${hm(d.last)}까지`;
-      lines.push(`오늘은 ${hm(d.first)}부터 ${end} Claude랑 일했다.`);
+      lines.push(isToday && Date.now() - d.last < 5 * 60_000 ? t('오늘은 {from}부터 지금까지 Claude랑 일했다.', { from: hm(d.first) }) : t('오늘은 {from}부터 {to}까지 Claude랑 일했다.', { from: hm(d.first), to: hm(d.last) }));
     }
     if (projects.length) {
       const names = projects.slice(0, 3).map(([p]) => p).join(', ');
-      const where = projects.length > 3 ? `${names} 등 ${projects.length}곳의 프로젝트` : `${names} 프로젝트`;
-      lines.push(`${where}에서 대화를 ${num(d.messages)}번 나눴다.`);
-    } else if (worked) lines.push(`Claude랑 대화를 ${num(d.messages)}번 나눴다.`);
+      lines.push(projects.length > 3 ? t('{names} 등 {n}곳의 프로젝트에서 대화를 {m}번 나눴다.', { names, n: projects.length, m: num(d.messages) }) : t('{names} 프로젝트에서 대화를 {m}번 나눴다.', { names, m: num(d.messages) }));
+    } else if (worked) lines.push(t('Claude랑 대화를 {m}번 나눴다.', { m: num(d.messages) }));
     if (d.commits || d.pushes) {
-      const parts = [d.commits && `커밋을 ${d.commits}번`, d.pushes && `푸시를 ${d.pushes}번`].filter(Boolean);
-      lines.push(`${parts.join(', ')} 했다. 하늘에 불꽃이 펑펑 터졌다!`);
+      const parts = [d.commits && t('커밋을 {n}번', { n: d.commits }), d.pushes && t('푸시를 {n}번', { n: d.pushes })].filter(Boolean);
+      lines.push(t('{what} 했다. 하늘에 불꽃이 펑펑 터졌다!', { what: parts.join(', ') }));
     }
     if (d.testsPassed || d.testsFailed) {
-      if (d.testsFailed && d.testsPassed) lines.push(`테스트는 ${d.testsPassed}번 통과하고 ${d.testsFailed}번 실패했다. 실패도 거름이 된다.`);
-      else if (d.testsPassed) lines.push(`테스트가 ${d.testsPassed}번 모두 초록불이었다. 뿌듯했다.`);
-      else lines.push(`테스트가 ${d.testsFailed}번 실패해서 비가 내렸다. 그래도 밭에 물은 줬다.`);
+      if (d.testsFailed && d.testsPassed) lines.push(t('테스트는 {p}번 통과하고 {f}번 실패했다. 실패도 거름이 된다.', { p: d.testsPassed, f: d.testsFailed }));
+      else if (d.testsPassed) lines.push(t('테스트가 {n}번 모두 초록불이었다. 뿌듯했다.', { n: d.testsPassed }));
+      else lines.push(t('테스트가 {n}번 실패해서 비가 내렸다. 그래도 밭에 물은 줬다.', { n: d.testsFailed }));
     }
-    if (d.workSec >= 60) lines.push(`일꾼들이 ${dur(d.workSec)} 동안 밭에서 땀 흘렸다.`);
+    if (d.workSec >= 60) lines.push(t('일꾼들이 {d} 동안 밭에서 땀 흘렸다.', { d: dur(d.workSec) }));
     if (crops.length) {
-      const top = crops.slice(0, 2).map(([id, n]) => { const c = cropOf(id); return c ? `${c.name} ${n}개` : ''; }).filter(Boolean);
-      const what = `${top.join(', ')}${crops.length > 2 ? ' 등' : ''}`;
-      lines.push(`${jo(what, '을', '를')} 거둬서 모두 ${num(d.harvests)}번 수확했다.`);
+      const top = crops.slice(0, 2).map(([id, n]) => { const c = cropOf(id); return c ? t('{name} {n}개', { name: c.name, n }) : ''; }).filter(Boolean);
+      const what = crops.length > 2 ? t('{list} 등', { list: top.join(', ') }) : top.join(', ');
+      lines.push(t('{what|을} 거둬서 모두 {n}번 수확했다.', { what, n: num(d.harvests) }));
     }
-    if (d.coins >= 1) lines.push(`농장이 ${num(d.coins)} 코인어치 자랐다.`);
-    if (d.orders) lines.push(`마을 사람들에게 주문을 ${d.orders}번 납품했다. 고맙다는 말을 들었다.`);
-    if (d.pats) lines.push(`반려동물을 ${d.pats}번 쓰다듬어 줬다. 꼬리를 흔들었다.`);
-    for (const a of achs) lines.push(`「${a.name}」 업적을 땄다! ${a.icon}`);
-    if (!lines.length) lines.push(isToday ? '아직 조용한 하루다. 작물들이 쉬엄쉬엄 자라고 있다.' : '조용한 하루였다. 작물들이 쉬엄쉬엄 자랐다.');
-    else if (isToday && data.streak >= 2) lines.push(`벌써 ${data.streak}일째 꼬박꼬박 일하고 있다. 내일도 힘내야지.`);
-    else lines.push(isToday ? '내일도 재미있게 농사지어야지.' : '참 알찬 하루였다.');
+    if (d.coins >= 1) lines.push(t('농장이 {n} 코인어치 자랐다.', { n: num(d.coins) }));
+    if (d.orders) lines.push(t('마을 사람들에게 주문을 {n}번 납품했다. 고맙다는 말을 들었다.', { n: d.orders }));
+    if (d.pats) lines.push(t('반려동물을 {n}번 쓰다듬어 줬다. 꼬리를 흔들었다.', { n: d.pats }));
+    for (const a of achs) lines.push(t('「{name}」 업적을 땄다! {icon}', { name: a.name, icon: a.icon }));
+    if (!lines.length) lines.push(t(isToday ? '아직 조용한 하루다. 작물들이 쉬엄쉬엄 자라고 있다.' : '조용한 하루였다. 작물들이 쉬엄쉬엄 자랐다.'));
+    else if (isToday && data.streak >= 2) lines.push(t('벌써 {n}일째 꼬박꼬박 일하고 있다. 내일도 힘내야지.', { n: data.streak }));
+    else lines.push(t(isToday ? '내일도 재미있게 농사지어야지.' : '참 알찬 하루였다.'));
     // 제목: 그날 가장 눈에 띄는 일
-    const title = achs.length ? `${achs[0].name} 업적을 딴 날`
-      : d.pushes ? '코드를 세상에 내보낸 날'
-      : d.commits ? `커밋을 ${d.commits}번 한 날`
-      : crops.length && d.harvests >= 20 ? `${cropOf(crops[0][0])?.name || '작물'} 풍년`
-      : worked ? 'Claude랑 일한 날'
-      : '느긋한 농장';
+    const title = achs.length ? t('{name} 업적을 딴 날', { name: achs[0].name })
+      : d.pushes ? t('코드를 세상에 내보낸 날')
+      : d.commits ? t('커밋을 {n}번 한 날', { n: d.commits })
+      : crops.length && d.harvests >= 20 ? t('{name} 풍년', { name: cropOf(crops[0][0])?.name || t('작물') })
+      : worked ? t('Claude랑 일한 날')
+      : t('느긋한 농장');
     const good = d.commits >= 3 || d.harvests >= 100 || achs.length > 0 || d.testsPassed >= 10;
     return { title, lines, good, weather: isToday ? s?.weather : null };
   }
 
   function dayLabel(day) {
     const d = new Date(`${day}T12:00:00`);
+    if (!ko()) return d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
     return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEK[d.getDay()]}요일`;
   }
   // 지난 날엔 저장된 그림이 없으니 그날의 것들로 크레파스 그림을 그려 줌
@@ -88,33 +86,33 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
   function renderDiary() {
     const days = [data.today, ...data.days], d = days[page], isToday = page === 0;
     const w = write(d, isToday);
-    const weather = w.weather === 'rain' ? '🌧️ 비' : w.weather ? '☀️ 맑음' : '';
+    const weather = w.weather === 'rain' ? t('🌧️ 비') : w.weather ? t('☀️ 맑음') : '';
     return `
       <div class="diary-nav">
-        <button class="pbtn alt" data-day="+1" ${page >= days.length - 1 ? 'disabled' : ''} title="전날">◀</button>
-        <span>${isToday ? '오늘' : `${page}일 전`}</span>
-        <button class="pbtn alt" data-day="-1" ${page === 0 ? 'disabled' : ''} title="다음 날">▶</button>
+        <button class="pbtn alt" data-day="+1" ${page >= days.length - 1 ? 'disabled' : ''} title="${t('전날')}">◀</button>
+        <span>${isToday ? t('오늘') : t('{n}일 전', { n: page })}</span>
+        <button class="pbtn alt" data-day="-1" ${page === 0 ? 'disabled' : ''} title="${t('다음 날')}">▶</button>
       </div>
       <article class="diary-page">
-        <div class="d-head"><span class="d-date">${dayLabel(d.day)}</span>${weather ? `<span class="d-weather">날씨: ${weather}</span>` : ''}</div>
-        <div class="d-pic">${isToday ? '<canvas class="farm-pic"></canvas>' : stampPicture(d)}${w.good ? '<div class="good-stamp">참 잘<br>했어요</div>' : ''}</div>
-        <div class="d-title">제목: ${esc(w.title)}</div>
+        <div class="d-head"><span class="d-date">${dayLabel(d.day)}</span>${weather ? `<span class="d-weather">${t('날씨')}: ${weather}</span>` : ''}</div>
+        <div class="d-pic">${isToday ? '<canvas class="farm-pic"></canvas>' : stampPicture(d)}${w.good ? `<div class="good-stamp">${t('참 잘<br>했어요')}</div>` : ''}</div>
+        <div class="d-title">${t('제목')}: ${esc(w.title)}</div>
         <div class="d-body">${w.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
       </article>`;
   }
 
   function renderAch() {
     const list = data.achievements, done = list.filter((a) => a.at).length;
-    const fmtVal = (a) => (a.unit === 'h' ? `${Math.floor(a.value / 3600)}/${a.goal / 3600}시간` : a.unit === 'once' ? (a.at ? '달성' : '아직') : `${num(a.value)}/${num(a.goal)}`);
+    const fmtVal = (a) => (a.unit === 'h' ? t('{n}/{all}시간', { n: Math.floor(a.value / 3600), all: a.goal / 3600 }) : a.unit === 'once' ? t(a.at ? '달성' : '아직') : `${num(a.value)}/${num(a.goal)}`);
     const cards = [...list].sort((a, b) => (!!b.at - !!a.at) || (b.value / b.goal - a.value / a.goal)).map((a) => `
-      <div class="ach ${a.at ? 'done' : ''}" title="${esc(a.desc)}">
+      <div class="ach ${a.at ? 'done' : ''}" title="${esc(tr(a.desc))}">
         <div class="a-ic">${a.at ? a.icon : '🔒'}</div>
-        <div class="a-tx"><b>${esc(a.name)}</b><span>${esc(a.desc)}</span>
-          ${a.at ? `<span class="a-when">${new Date(a.at).toLocaleDateString('ko-KR')} 달성</span>` : `<div class="a-bar"><i style="width:${Math.round((a.value / a.goal) * 100)}%"></i></div><span class="a-prog">${fmtVal(a)}</span>`}
+        <div class="a-tx"><b>${esc(tr(a.name))}</b><span>${esc(tr(a.desc))}</span>
+          ${a.at ? `<span class="a-when">${t('{date} 달성', { date: new Date(a.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US') })}</span>` : `<div class="a-bar"><i style="width:${Math.round((a.value / a.goal) * 100)}%"></i></div><span class="a-prog">${fmtVal(a)}</span>`}
         </div>
         <div class="a-rw">${esc(a.reward)}</div>
       </div>`).join('');
-    return `<div class="ach-head">🏆 ${done} / ${list.length} 달성${data.streak ? ` · 📅 ${data.streak}일 연속 출근` : ''}</div><div class="ach-grid">${cards}</div>`;
+    return `<div class="ach-head">🏆 ${t('{done} / {all} 달성', { done, all: list.length })}${data.streak ? ` · 📅 ${t('{n}일 연속 출근', { n: data.streak })}` : ''}</div><div class="ach-grid">${cards}</div>`;
   }
 
   // 오늘 그림: 지금 농장 화면을 크레파스 느낌으로 옮겨 그림
@@ -149,12 +147,12 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
       <div class="diary-card">
         <header>
           <div class="tabs">
-            <button class="${tab === 'diary' ? 'on' : ''}" data-tab="diary">📔 그림일기</button>
-            <button class="${tab === 'ach' ? 'on' : ''}" data-tab="ach">🏆 업적 <b>${data ? `${done}/${data.achievements.length}` : ''}</b></button>
+            <button class="${tab === 'diary' ? 'on' : ''}" data-tab="diary">📔 ${t('그림일기')}</button>
+            <button class="${tab === 'ach' ? 'on' : ''}" data-tab="ach">🏆 ${t('업적')} <b>${data ? `${done}/${data.achievements.length}` : ''}</b></button>
           </div>
-          <button class="close" title="닫기 (Esc)" aria-label="닫기">×</button>
+          <button class="close" title="${t('닫기 (Esc)')}" aria-label="${t('닫기')}">×</button>
         </header>
-        <div class="diary-body">${!data ? '<p class="muted">불러오는 중…</p>' : tab === 'diary' ? renderDiary() : iconize(renderAch())}</div>
+        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : iconize(renderAch())}</div>
       </div>`;
     if (data && tab === 'diary' && page === 0) paintFarm();
   }
@@ -191,7 +189,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
 
   // 업적 달성 알림 (서버 'achievement' 이벤트)
   function onAchievement(a) {
-    toast(`🏆 업적 달성! 「${a.name}」 ${a.reward}`);
+    toast(t('🏆 업적 달성! 「{name}」 {reward}', { name: a.name, reward: a.reward }));
     $('diary-btn').classList.add('new');
     if (open) load().then(render);
   }

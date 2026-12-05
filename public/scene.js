@@ -1,5 +1,6 @@
 // 아이소메트릭 농장 씬: SVG 에셋(assets/tiles, assets/sprites)을 화면 배율로 래스터화해 그린다.
 // 화면(캔버스)의 논리 크기. 브라우저 창 크기에 따라 setSize 가 바꾼다
+import { tr } from './i18n.js';
 export let W = 440;
 export let H = 270;
 const OX = 214, OY = -88;
@@ -1727,7 +1728,7 @@ export class Scene {
       this.moo ||= new Map();
       if (this.moo.get(d.uid) !== slot && t > 3) {
         this.moo.set(d.uid, slot);
-        if (hash(slot, d.uid) < 0.6) this.float('음메~', x + (hash(slot, 2) - 0.5) * 16, y - 26, '#fffbe8');
+        if (hash(slot, d.uid) < 0.6) this.float(tr('음메~'), x + (hash(slot, 2) - 0.5) * 16, y - 26, '#fffbe8');
       }
     }
   }
@@ -2004,6 +2005,7 @@ export class Scene {
 
   // 말풍선: who 를 주면 그 일꾼이, 아니면 밖에 있는 일꾼 중 아무나
   say(text, who) {
+    text = tr(text); // 말풍선 문장은 원문(한국어)이 키
     const out = this.workersOut();
     const w = who && !who.goingHome ? who : out[Math.floor(Math.random() * out.length)];
     if (!w) return;

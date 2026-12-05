@@ -103,7 +103,7 @@ const server = http.createServer((req, res) => {
       if (collector.sessionInfo) body = collector.sessionInfo(id);
       else { const file = collector.sessionFile(id); body = file && sessionDetail(file); }
     } catch (e) { body = null; }
-    if (!body) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: '이 일꾼의 기록을 찾지 못했어요' })); }
+    if (!body) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: '이 일꾼의 기록을 찾지 못했어요', msg: { k: '이 일꾼의 기록을 찾지 못했어요' } })); }
     const active = collector.activeSessions().some((w) => w.id === id);
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ id, active, ...body }));

@@ -2,12 +2,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardText } from './records.js';
+import { t, msg } from '../public/i18n.js';
+
+// 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
+const ko = (k, v) => t(k, v, 'ko');
+const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 
 // ---- 저장 버전 ----
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -72,6 +77,10 @@ export const MIGRATIONS = {
     s.achievements = {};
     s.achSilent = true;
   },
+  // v8: 일지 한 줄이 번역할 원문 키(k)·값(v)을 함께 가짐. 예전 줄은 한국어 text 만 있으니 그대로 둠 (화면이 원문으로 보여 줌)
+  7(s) {
+    s.log = Array.isArray(s.log) ? s.log.filter((l) => l && typeof l.text === 'string') : [];
+  },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
 const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
@@ -129,13 +138,13 @@ export const UPGRADES = [
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
   { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '일꾼이 없어도 빈 밭에 바로 파종 (자원이 모이면 다시 시도)', max: 1,  cost: () => 1500 },
   // 효과 건물: 꾸미기에서 지으면 Lv.1, 상점에서 Lv.5 까지 (짓기 전엔 못 올림)
-  { id: 'barn',        name: '창고',          emoji: '🏚️', desc: `수확물 보관 +${STOCK_PER_LV}개/Lv · 비료 한 번의 성장 +${BARN_FERT_PER_LV * 100}%p/Lv (기본 50%)`, max: 5, cost: (n) => Math.round(1200 * 2.2 ** n) },
-  { id: 'hall',        name: '마을회관',     emoji: '🏛️', desc: `주인이 없는 동안 마을 사람들이 밭을 돌봐 줘요 — 서버를 꺼 둔 동안 자라는 한도 +${HALL_HOURS_PER_LV}시간/Lv (기본 12시간) · 주문 게시판 자리·보상↑`, max: 5, cost: (n) => Math.round(2000 * 2.2 ** n) },
+  { id: 'barn',        name: '창고',          emoji: '🏚️', desc: msg('수확물 보관 +{n}개/Lv · 비료 한 번의 성장 +{p}%p/Lv (기본 50%)', { n: STOCK_PER_LV, p: BARN_FERT_PER_LV * 100 }), max: 5, cost: (n) => Math.round(1200 * 2.2 ** n) },
+  { id: 'hall',        name: '마을회관',     emoji: '🏛️', desc: msg('주인이 없는 동안 마을 사람들이 밭을 돌봐 줘요 — 서버를 꺼 둔 동안 자라는 한도 +{h}시간/Lv (기본 12시간) · 주문 게시판 자리·보상↑', { h: HALL_HOURS_PER_LV }), max: 5, cost: (n) => Math.round(2000 * 2.2 ** n) },
 ];
 // 효과 건물 (꾸미기에서 사서 짓기). 지으면 같은 id 의 업그레이드가 Lv.1 이 된다
 export const BUILDINGS = [
-  { id: 'barn', name: '창고', cost: 2500, perk: `📦 수확물 보관 ${STOCK_PER_LV}개/Lv + 주문 게시판 · 🧪 비료 효과 +${BARN_FERT_PER_LV * 100}%p/Lv`, short: '📦 보관' },
-  { id: 'hall', name: '마을회관', cost: 4000, perk: `🌙 오프라인 성장 +${HALL_HOURS_PER_LV}시간/Lv`, short: `🌙 +${HALL_HOURS_PER_LV}h` },
+  { id: 'barn', name: '창고', cost: 2500, perk: msg('📦 수확물 보관 {n}개/Lv + 주문 게시판 · 🧪 비료 효과 +{p}%p/Lv', { n: STOCK_PER_LV, p: BARN_FERT_PER_LV * 100 }), short: '📦 보관' },
+  { id: 'hall', name: '마을회관', cost: 4000, perk: msg('🌙 오프라인 성장 +{h}시간/Lv', { h: HALL_HOURS_PER_LV }), short: `🌙 +${HALL_HOURS_PER_LV}h` },
 ];
 const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
 const UPGRADE = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -180,8 +189,8 @@ export const DECOR = [
   { id: 'bench', name: '벤치', cat: 'village', cost: 80 },
   { id: 'stepping-stones', name: '디딤돌', cat: 'village', cost: 15 },
   { id: 'signpost', name: '이정표', cat: 'village', cost: 40 },
-  { id: 'beehive', name: '벌통', cat: 'fx', cost: 200, perk: `주변 ${HIVE_RANGE}칸 밭 성장 +${HIVE_BONUS * 100}%`, short: `🌱 +${HIVE_BONUS * 100}%` },
-  { id: 'chicken-coop', name: '닭장', cat: 'fx', cost: 600, perk: `🧪 비료 1 / ${COOP_FERT_EVERY_S / 60}분`, short: `🧪 1/${COOP_FERT_EVERY_S / 60}분` },
+  { id: 'beehive', name: '벌통', cat: 'fx', cost: 200, perk: msg('주변 {n}칸 밭 성장 +{p}%', { n: HIVE_RANGE, p: HIVE_BONUS * 100 }), short: `🌱 +${HIVE_BONUS * 100}%` },
+  { id: 'chicken-coop', name: '닭장', cat: 'fx', cost: 600, perk: msg('🧪 비료 1 / {m}분', { m: COOP_FERT_EVERY_S / 60 }), short: msg('🧪 1/{m}분', { m: COOP_FERT_EVERY_S / 60 }) },
   { id: 'wheelbarrow', name: '손수레', cat: 'farm', cost: 60 },
   { id: 'mailbox', name: '우체통', cat: 'farm', cost: 50 },
   { id: 'hay-bales', name: '건초 더미', cat: 'farm', cost: 40 },
@@ -189,10 +198,10 @@ export const DECOR = [
   { id: 'flower-pot', name: '화분', cat: 'nature', cost: 25 },
   { id: 'lamp-post', name: '가로등', cat: 'village', cost: 150 },
   // 3차: 풍차·소 목장·해바라기는 효과, 나머지는 꾸미기. foot: 차지하는 칸(n×n)
-  { id: 'windmill', name: '풍차', cat: 'fx', cost: 3000, foot: 2, perk: `💧 물 수집 +${MILL_WATER * 100}% (${MILL_MAX}대까지)`, short: `💧 +${MILL_WATER * 100}%` },
-  { id: 'cow-pen', name: '소 목장', cat: 'fx', cost: 2500, foot: 2, perk: `🥛 우유 → ${COW_COINS}🪙 / ${COW_EVERY_S / 60}분`, short: `🪙 ${COW_COINS}/${COW_EVERY_S / 60}분` },
+  { id: 'windmill', name: '풍차', cat: 'fx', cost: 3000, foot: 2, perk: msg('💧 물 수집 +{p}% ({n}대까지)', { p: MILL_WATER * 100, n: MILL_MAX }), short: `💧 +${MILL_WATER * 100}%` },
+  { id: 'cow-pen', name: '소 목장', cat: 'fx', cost: 2500, foot: 2, perk: msg('🥛 우유 → {c}🪙 / {m}분', { c: COW_COINS, m: COW_EVERY_S / 60 }), short: msg('🪙 {c}/{m}분', { c: COW_COINS, m: COW_EVERY_S / 60 }) },
   { id: 'order-board', name: '주문 게시판', cat: 'fx', cost: 800, max: 1, perk: '📋 마을 사람들의 의뢰를 받아요 — 창고 재고로 납품하면 웃돈 (창고 필요, 하나만)', short: '📋 의뢰' },
-  { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: `☀️ 햇빛 수집 +${SUNFLOWER_SUN * 100}% (${SUNFLOWER_MAX}개까지)`, short: `☀️ +${SUNFLOWER_SUN * 100}%` },
+  { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 +{p}% ({n}개까지)', { p: SUNFLOWER_SUN * 100, n: SUNFLOWER_MAX }), short: `☀️ +${SUNFLOWER_SUN * 100}%` },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
   { id: 'pond', name: '연못', cat: 'nature', cost: 600, foot: 2 },
   { id: 'woodpile', name: '장작더미', cat: 'farm', cost: 45 },
@@ -239,8 +248,6 @@ const isCat = (pet) => pet.startsWith('cat-');
 // 주문하는 마을 사람들
 const ORDER_FROM = ['빵집 할머니', '식당 주인', '잼 가게', '학교 급식실', '이웃 농부', '여관 주인', '시장 상인', '축제 준비위원회'];
 const orderText = (items) => Object.entries(items).map(([id, n]) => `${CROP[id].emoji}${n}`).join(' ');
-// 받침에 맞는 조사: jo('푸들', '이', '가') → '푸들이'
-const jo = (w, withB, noB) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? withB : noB); };
 // 장식이 차지하는 칸 (n×n). foot 이 없으면 1칸
 // 나무 크기 단계 수 (화면 scene.js 의 SIZE_SCALES 개수와 같아야 함): 0.6배 ~ 6배
 export const TREE_SIZE_STEPS = 15;
@@ -377,7 +384,7 @@ export class Game {
     for (const p of s.plots) if (p.crop && !(p.progress >= 0)) p.progress = 0;
     if (offline > 0) this.advance(offline, false);
     if (offline > 60) {
-      this.addLog(`🌙 오프라인 ${fmtDuration(offline)} 동안 작물이 자랐어요`);
+      this.addLog('🌙 오프라인 {d} 동안 작물이 자랐어요', { d: fmtDuration(offline) });
     }
     s.lastTick = Date.now();
     return s;
@@ -471,13 +478,13 @@ export class Game {
       if (r.coins) { s.coins += r.coins; }
       if (r.fert) { s.res.fert += r.fert; s.lifetime.fert += r.fert; }
       this.day.ach.push(a.id);
-      this.addLog(`🏆 업적 「${a.name}」 달성! ${rewardText(r)}`);
+      this.addLog('🏆 업적 「{name}」 달성! {reward}', { name: a.name, reward: rewardText(r) });
       got.push(a);
     }
     if (silent) {
       delete s.achSilent;
       const n = Object.keys(s.achievements).length;
-      if (n) this.addLog(`🏆 이미 이룬 업적 ${n}개를 찾았어요 — 🏆 버튼에서 볼 수 있어요`);
+      if (n) this.addLog('🏆 이미 이룬 업적 {n}개를 찾았어요 — 🏆 버튼에서 볼 수 있어요', { n });
     }
     return got;
   }
@@ -491,8 +498,9 @@ export class Game {
     };
   }
 
-  addLog(text) {
-    this.state.log.unshift({ at: Date.now(), text });
+  // 일지 한 줄: k = 원문(한국어) 키, v = 자리값 → 화면이 고른 언어로 보여 줌. text 는 한국어 문장 (예전 저장과 같은 모양)
+  addLog(k, v) {
+    this.state.log.unshift(v ? { at: Date.now(), text: ko(k, v), k, v } : { at: Date.now(), text: k, k });
     this.state.log.length = Math.min(this.state.log.length, 40);
   }
 
@@ -521,7 +529,7 @@ export class Game {
     for (const k of ['sun', 'water']) if (R[k]) { s.res[k] += R[k]; s.lifetime[k] += R[k]; }
     s.lifetime[R.count] = (s.lifetime[R.count] || 0) + 1;
     const gain = R.coins ? `+🪙${R.coins}` : R.sun ? `+☀️${R.sun}` : `+💧${R.water}`;
-    this.addLog(`${R.icon} ${w.project} ${R.text} ${gain}`);
+    this.addLog('{icon} {project} {text} {gain}', { icon: R.icon, project: w.project, text: R.text, gain });
     return { icon: R.icon, text: R.text, gain, coins: R.coins, sun: R.sun, water: R.water };
   }
 
@@ -574,7 +582,7 @@ export class Game {
         s.res.fert += n;
         s.lifetime.fert += n;
         this.coopEggs = (this.coopEggs || 0) + n;
-        if (!live) this.addLog(`🐔 닭장에서 비료 ${n}개가 모였어요`);
+        if (!live) this.addLog('🐔 닭장에서 비료 {n}개가 모였어요', { n });
       }
     }
     // 소 목장: 목장마다 COW_EVERY_S 초에 우유 한 번 → 코인 (화면용 카운터 cowMilk)
@@ -587,7 +595,7 @@ export class Game {
         s.coins += n * COW_COINS;
         s.lifetime.coins += n * COW_COINS;
         this.cowMilk = (this.cowMilk || 0) + n;
-        if (!live) this.addLog(`🐄 소 목장에서 우유 ${n}번 → +${n * COW_COINS}🪙`);
+        if (!live) this.addLog('🐄 소 목장에서 우유 {n}번 → +{c}🪙', { n, c: n * COW_COINS });
       }
     }
     this.advancePets(dt, live);
@@ -621,9 +629,9 @@ export class Game {
       coins += c.sell * k; n += k;
       delete s.stock[id];
     }
-    if (!n) return { ok: false, error: '팔 작물이 없어요' };
+    if (!n) return fail('팔 작물이 없어요');
     s.coins += coins;
-    this.addLog(`📦 창고에서 ${crop ? `${CROP[crop].emoji} ${CROP[crop].name} ` : ''}${n}개 판매 +${coins}🪙`);
+    this.addLog(crop ? '📦 창고에서 {emoji} {name} {n}개 판매 +{coins}🪙' : '📦 창고에서 {n}개 판매 +{coins}🪙', { emoji: crop ? CROP[crop].emoji : '', name: crop ? CROP[crop].name : '', n, coins });
     return { ok: true, coins };
   }
 
@@ -665,7 +673,7 @@ export class Game {
   }
   advanceOrders(dt, live) {
     const s = this.state, now = Date.now();
-    for (const o of s.orders.filter((o) => o.expires <= now)) this.addLog(`📋 ${o.from}의 주문이 기한이 지나 떨어졌어요`);
+    for (const o of s.orders.filter((o) => o.expires <= now)) this.addLog('📋 {from}의 주문이 기한이 지나 떨어졌어요', { from: o.from });
     s.orders = s.orders.filter((o) => o.expires > now);
     // 주문은 게시판에 붙는 종이: 게시판이 없으면 붙어 있던 주문도 떨어짐 (보관함에 넣어도)
     if (!this.hasBoard && s.orders.length) {
@@ -680,7 +688,7 @@ export class Game {
       s.orderAcc -= 1;
       const o = this.makeOrder();
       s.orders.push(o);
-      this.addLog(`📋 새 주문: ${o.from} — ${orderText(o.items)}`);
+      this.addLog('📋 새 주문: {from} — {items}', { from: o.from, items: orderText(o.items) });
     }
   }
   orderReady(o) {
@@ -688,8 +696,8 @@ export class Game {
   }
   deliverOrder(id) {
     const s = this.state, o = s.orders.find((x) => x.id === id);
-    if (!o) return { ok: false, error: '없는 주문이에요' };
-    if (!this.orderReady(o)) return { ok: false, error: '창고에 작물이 모자라요' };
+    if (!o) return fail('없는 주문이에요');
+    if (!this.orderReady(o)) return fail('창고에 작물이 모자라요');
     let value = 0;
     for (const [cid, n] of Object.entries(o.items)) {
       s.stock[cid] -= n;
@@ -701,13 +709,13 @@ export class Game {
     s.lifetime.coins += Math.max(0, o.coins - value); // 웃돈만큼 레벨에도
     if (o.fert) { s.res.fert += o.fert; s.lifetime.fert += o.fert; }
     s.lifetime.orders = (s.lifetime.orders || 0) + 1;
-    this.addLog(`📋 ${o.from}에게 납품 완료! +${o.coins}🪙${o.fert ? ` +${o.fert}🧪` : ''}`);
+    this.addLog(o.fert ? '📋 {from}에게 납품 완료! +{coins}🪙 +{fert}🧪' : '📋 {from}에게 납품 완료! +{coins}🪙', { from: o.from, coins: o.coins, fert: o.fert });
     return { ok: true, coins: o.coins, fert: o.fert };
   }
   // 주문 거절: 떼어 내면 다음 주문이 조금 빨리 붙음
   declineOrder(id) {
     const s = this.state, o = s.orders.find((x) => x.id === id);
-    if (!o) return { ok: false, error: '없는 주문이에요' };
+    if (!o) return fail('없는 주문이에요');
     s.orders = s.orders.filter((x) => x !== o);
     s.orderAcc = Math.max(s.orderAcc, 0.5);
     return { ok: true };
@@ -737,7 +745,7 @@ export class Game {
       if (r.giftAcc < 1) continue;
       r.giftAcc = 0;
       r.gift = isCat(pet) ? { fert: PET_GIFT_FERT * h } : { coins: PET_GIFT_COINS * h };
-      if (!live) this.addLog(`🎁 ${jo(name, '이', '가')} ${isCat(pet) ? '사냥한 선물을' : '선물을'} 물어다 놓았어요`);
+      if (!live) this.addLog(isCat(pet) ? '🎁 {name|이} 사냥한 선물을 물어다 놓았어요' : '🎁 {name|이} 선물을 물어다 놓았어요', { name });
     }
   }
   petHome(uid) {
@@ -747,7 +755,7 @@ export class Game {
   // 쓰다듬기: 애정 +4 (같은 동물은 15초에 한 번). 반응은 화면이 늘 보여 줌
   petAnimal(uid) {
     const home = this.petHome(uid);
-    if (!home) return { ok: false, error: '여기엔 동물이 없어요' };
+    if (!home) return fail('여기엔 동물이 없어요');
     const r = this.petRecord(uid), now = Date.now(), before = petHearts(r.love);
     let gained = 0;
     if (now - r.patAt >= PET_PAT_COOLDOWN_MS) {
@@ -762,11 +770,11 @@ export class Game {
   // 간식: 🪙30, 애정 +12 (5분에 한 번)
   treatAnimal(uid) {
     const home = this.petHome(uid);
-    if (!home) return { ok: false, error: '여기엔 동물이 없어요' };
+    if (!home) return fail('여기엔 동물이 없어요');
     const s = this.state, r = this.petRecord(uid), now = Date.now(), before = petHearts(r.love);
     const wait = PET_TREAT_COOLDOWN_MS - (now - r.treatAt);
-    if (wait > 0) return { ok: false, error: `${jo(home.name, '은', '는')} 아직 배불러요 — ${Math.ceil(wait / 60_000)}분 뒤에 다시` };
-    if (s.coins < PET_TREAT_COST) return { ok: false, error: '🪙 코인이 부족해요' };
+    if (wait > 0) return fail('{name|은} 아직 배불러요 — {m}분 뒤에 다시', { name: home.name, m: Math.ceil(wait / 60_000) });
+    if (s.coins < PET_TREAT_COST) return fail('🪙 코인이 부족해요');
     s.coins -= PET_TREAT_COST;
     const gained = Math.min(100, r.love + PET_TREAT_LOVE) - r.love;
     r.love += gained;
@@ -776,18 +784,18 @@ export class Game {
   }
   heartLog(home, before, r) {
     const h = petHearts(r.love);
-    if (h > before) this.addLog(`💕 ${jo(home.name, '과', '와')} 더 친해졌어요 (하트 ${h}개)`);
+    if (h > before) this.addLog('💕 {name|과} 더 친해졌어요 (하트 {h}개)', { name: home.name, h });
   }
   // 물어 온 선물 받기
   collectGift(uid) {
     const home = this.petHome(uid);
     const r = home && this.state.pets[uid];
-    if (!r?.gift) return { ok: false, error: '받을 선물이 없어요' };
+    if (!r?.gift) return fail('받을 선물이 없어요');
     const s = this.state, g = r.gift;
     r.gift = null;
     if (g.coins) { s.coins += g.coins; s.lifetime.coins += g.coins; }
     if (g.fert) { s.res.fert += g.fert; s.lifetime.fert += g.fert; }
-    this.addLog(`🎁 ${jo(home.name, '이', '가')} ${isCat(home.pet) ? '사냥해서 ' : ''}${g.coins ? `🪙${g.coins}` : `🧪${g.fert}`}을 가져왔어요`);
+    this.addLog(isCat(home.pet) ? '🎁 {name|이} 사냥해서 {gift}을 가져왔어요' : '🎁 {name|이} {gift}을 가져왔어요', { name: home.name, gift: g.coins ? `🪙${g.coins}` : `🧪${g.fert}` });
     return { ok: true, gift: g };
   }
 
@@ -814,27 +822,27 @@ export class Game {
   // 다음 작물 예약: 칸이 기억하는 작물(last)을 바꿔 둠. 지금 자라는 건 그대로, 거둔 뒤 일꾼·파종기가 이걸 심음
   reservePlots(plots, cropId) {
     const s = this.state, c = CROP[cropId];
-    if (!c || !Array.isArray(plots)) return { ok: false, error: '잘못된 요청' };
-    if (c.level > this.level) return { ok: false, error: `레벨 ${c.level} 필요` };
+    if (!c || !Array.isArray(plots)) return fail('잘못된 요청');
+    if (c.level > this.level) return fail('레벨 {n} 필요', { n: c.level });
     const ids = [...new Set(plots)].filter((i) => isIndex(i, s.plots) && s.plots[i]);
-    if (!ids.length) return { ok: false, error: '예약할 밭이 없어요' };
+    if (!ids.length) return fail('예약할 밭이 없어요');
     let n = 0;
     for (const i of ids) if (s.plots[i].last !== cropId) { s.plots[i].last = cropId; n++; }
-    if (n) this.addLog(`🔖 밭 ${n}칸: 다음엔 ${c.emoji} ${c.name}`);
+    if (n) this.addLog('🔖 밭 {n}칸: 다음엔 {emoji} {name}', { n, emoji: c.emoji, name: c.name });
     return { ok: true, count: n };
   }
   // 갈아엎기: 자라는 작물을 버리고(씨앗값은 돌려받지 못함) 바로 새 작물을 심음
   replow(i, cropId) {
     const s = this.state, c = CROP[cropId];
-    if (!isIndex(i, s.plots) || !s.plots[i] || !c) return { ok: false, error: '잘못된 요청' };
+    if (!isIndex(i, s.plots) || !s.plots[i] || !c) return fail('잘못된 요청');
     const p = s.plots[i];
     if (!p.crop) return this.plant(i, cropId);
-    if (c.level > this.level) return { ok: false, error: `레벨 ${c.level} 필요` };
-    if (!this.canAfford(cropId)) return { ok: false, error: '자원이 모자라서 새로 심을 수 없어요' };
+    if (c.level > this.level) return fail('레벨 {n} 필요', { n: c.level });
+    if (!this.canAfford(cropId)) return fail('자원이 모자라서 새로 심을 수 없어요');
     const old = CROP[p.crop];
     s.plots[i] = emptyPlot(cropId);
     this.plant(i, cropId, true);
-    this.addLog(`⛏️ ${old.emoji} ${old.name} 갈아엎고 ${c.emoji} ${c.name} 심음`);
+    this.addLog('⛏️ {e1} {n1} 갈아엎고 {e2} {n2} 심음', { e1: old.emoji, n1: old.name, e2: c.emoji, n2: c.name });
     return { ok: true };
   }
   pickCrop(i, reserved = {}) {
@@ -862,7 +870,7 @@ export class Game {
       // 대신 심은 작물이어도 그 칸이 원래 심던 작물(last)은 기억 → 자원이 넉넉해지면 다시 원래 작물로
       if (!cropId || !this.plant(i, cropId, true, s.plots[i].last).ok) return;
       const c = CROP[cropId];
-      this.addLog(`🧑‍🌾 ${c.emoji} ${c.name} 심음`); // 일꾼이 심은 것도 일지에 (직접 심을 때처럼 씨앗 기억은 안 함)
+      this.addLog('🧑‍🌾 {emoji} {name} 심음', { emoji: c.emoji, name: c.name }); // 일꾼이 심은 것도 일지에 (직접 심을 때처럼 씨앗 기억은 안 함)
     };
     // 끝난 일 처리 (그사이 상황이 바뀌었으면 그냥 넘어감)
     for (const [id, job] of this.jobs) {
@@ -926,7 +934,7 @@ export class Game {
       case 'reset':
         this.state = freshState();
         return { ok: true };
-      default: return { ok: false, error: '알 수 없는 행동' };
+      default: return fail('알 수 없는 행동');
     }
   }
 
@@ -934,28 +942,28 @@ export class Game {
   // keepLast: 대신 심을 때 그 칸의 원래 작물 기억(last)을 바꾸지 않음
   plant(i, cropId, silent = false, keepLast = null) {
     const s = this.state;
-    if (!isIndex(i, s.plots)) return { ok: false, error: '잘못된 요청' };
+    if (!isIndex(i, s.plots)) return fail('잘못된 요청');
     const p = s.plots[i];
     const c = own(CROP, cropId);
-    if (!p || !c) return { ok: false, error: '잘못된 요청' };
-    if (p.crop) return { ok: false, error: '이미 작물이 있어요' };
-    if (c.level > this.level) return { ok: false, error: `레벨 ${c.level} 필요` };
+    if (!p || !c) return fail('잘못된 요청');
+    if (p.crop) return fail('이미 작물이 있어요');
+    if (c.level > this.level) return fail('레벨 {n} 필요', { n: c.level });
     for (const [k, v] of Object.entries(c.cost)) {
-      if (s.res[k] < v) return { ok: false, error: `${k === 'sun' ? '☀️ 햇빛' : '💧 물'}이 부족해요 — Claude 를 더 써보세요!` };
+      if (s.res[k] < v) return fail(k === 'sun' ? '☀️ 햇빛이 부족해요 — Claude 를 더 써보세요!' : '💧 물이 부족해요 — Claude 를 더 써보세요!');
     }
     for (const [k, v] of Object.entries(c.cost)) s.res[k] -= v;
     s.plots[i] = { crop: cropId, progress: 0, last: keepLast || cropId };
-    if (!silent) { s.seed = cropId; this.addLog(`${c.emoji} ${c.name} 심음`); } // 직접 심은 씨앗 = 일꾼이 새 칸에 심을 씨앗
+    if (!silent) { s.seed = cropId; this.addLog('{emoji} {name} 심음', { emoji: c.emoji, name: c.name }); } // 직접 심은 씨앗 = 일꾼이 새 칸에 심을 씨앗
     return { ok: true };
   }
 
   harvest(i, auto = false) {
     const s = this.state;
-    if (!isIndex(i, s.plots)) return { ok: false, error: '잘못된 요청' };
+    if (!isIndex(i, s.plots)) return fail('잘못된 요청');
     const p = s.plots[i];
-    if (!p || !p.crop) return { ok: false, error: '빈 밭이에요' };
+    if (!p || !p.crop) return fail('빈 밭이에요');
     const c = CROP[p.crop];
-    if (p.progress < c.grow) return { ok: false, error: '아직 자라는 중이에요' };
+    if (p.progress < c.grow) return fail('아직 자라는 중이에요');
     // 농장 레벨은 거둔 작물의 값으로 오름 (창고에 쌓아 둬도). 창고에 자리가 있으면 쌓고, 없으면 바로 판매
     const t = this.day; // 세기 전에 오늘 기록부터
     s.lifetime.coins += c.sell;
@@ -965,8 +973,8 @@ export class Game {
     if (!stored) s.coins += c.sell;
     const before = this.level;
     s.plots[i] = emptyPlot(p.last || c.id); // 대신 심었던 작물이어도 그 칸의 원래 작물을 기억
-    this.addLog(`${auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : ''}${c.emoji} ${c.name} 수확 ${stored ? '→ 📦 창고' : `+${c.sell}🪙`}`);
-    if (this.level > before) this.addLog(`🎉 농장 레벨 ${this.level} 달성!`);
+    this.addLog(stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: c.sell });
+    if (this.level > before) this.addLog('🎉 농장 레벨 {n} 달성!', { n: this.level });
     if (s.upgrades.autoPlant && !this.crewOut) { // 일꾼이 나와 있으면 파종도 일꾼이
       const next = this.pickCrop(i);
       if (next) this.plant(i, next, true, s.plots[i].last);
@@ -982,40 +990,40 @@ export class Game {
         n++;
       }
     });
-    return n ? { ok: true } : { ok: false, error: '수확할 작물이 없어요' };
+    return n ? { ok: true } : fail('수확할 작물이 없어요');
   }
 
   fertilize(i) {
     const s = this.state;
-    if (!isIndex(i, s.plots)) return { ok: false, error: '잘못된 요청' };
+    if (!isIndex(i, s.plots)) return fail('잘못된 요청');
     const p = s.plots[i];
-    if (!p || !p.crop) return { ok: false, error: '빈 밭이에요' };
+    if (!p || !p.crop) return fail('빈 밭이에요');
     const c = CROP[p.crop];
-    if (p.progress >= c.grow) return { ok: false, error: '이미 다 자랐어요' };
-    if (s.res.fert < c.fert) return { ok: false, error: `🧪 비료 ${c.fert}개 필요` };
+    if (p.progress >= c.grow) return fail('이미 다 자랐어요');
+    if (s.res.fert < c.fert) return fail('🧪 비료 {n}개 필요', { n: c.fert });
     s.res.fert -= c.fert;
     const r = this.fertPower;
     p.progress = Math.min(c.grow, p.progress + c.grow * r);
-    this.addLog(`🧪 ${c.name}에 비료 (성장 +${Math.round(r * 100)}%)`);
+    this.addLog('🧪 {name}에 비료 (성장 +{p}%)', { name: c.name, p: Math.round(r * 100) });
     return { ok: true };
   }
 
   upgrade(id) {
     const s = this.state;
     const u = own(UPGRADE, id);
-    if (!u) return { ok: false, error: '잘못된 업그레이드' };
+    if (!u) return fail('잘못된 업그레이드');
     const lv = s.upgrades[id];
-    if (lv >= this.maxLevel(id)) return { ok: false, error: id === 'plots' && lv < 6 * 4 ? '이 구획은 다 넓혔어요 — 상점에서 새 밭 구획을 사세요' : '최대 레벨이에요' };
+    if (lv >= this.maxLevel(id)) return fail(id === 'plots' && lv < 6 * 4 ? '이 구획은 다 넓혔어요 — 상점에서 새 밭 구획을 사세요' : '최대 레벨이에요');
     const need = this.upgradeNeed(id);
-    if (need) return { ok: false, error: need };
+    if (need) return fail(need.k, need.v);
     const cost = u.cost(lv);
-    if (s.coins < cost) return { ok: false, error: '🪙 코인이 부족해요' };
+    if (s.coins < cost) return fail('🪙 코인이 부족해요');
     s.coins -= cost;
     s.upgrades[id] = lv + 1;
     if (id === 'plots') s.plots.push(emptyPlot(), emptyPlot());
     if (id === 'solar') s.inventory.solar = (s.inventory.solar || 0) + 1;
     if (id === 'field') s.inventory.field = (s.inventory.field || 0) + 1;
-    this.addLog(`${u.emoji} ${u.name} Lv.${lv + 1}${id === 'solar' ? ' — 🔨 꾸미기에서 원하는 곳에 놓아 주세요' : ''}`);
+    this.addLog(id === 'solar' ? '{emoji} {name} Lv.{lv} — 🔨 꾸미기에서 원하는 곳에 놓아 주세요' : '{emoji} {name} Lv.{lv}', { emoji: u.emoji, name: u.name, lv: lv + 1 });
     return { ok: true };
   }
 
@@ -1023,12 +1031,12 @@ export class Game {
   buyDecor(id) {
     const s = this.state;
     const d = own(DECOR_BY_ID, id);
-    if (!d || d.cost == null) return { ok: false, error: '살 수 없는 장식이에요' };
-    if (d.max && s.decor.filter((x) => x.id === id).length + (s.inventory[id] || 0) >= d.max) return { ok: false, error: `${d.name}은(는) ${d.max}개만 있으면 돼요` };
-    if (s.coins < d.cost) return { ok: false, error: '🪙 코인이 부족해요' };
+    if (!d || d.cost == null) return fail('살 수 없는 장식이에요');
+    if (d.max && s.decor.filter((x) => x.id === id).length + (s.inventory[id] || 0) >= d.max) return fail('{name|은} {n}개만 있으면 돼요', { name: d.name, n: d.max });
+    if (s.coins < d.cost) return fail('🪙 코인이 부족해요');
     s.coins -= d.cost;
     s.inventory[id] = (s.inventory[id] || 0) + 1;
-    this.addLog(`🛒 ${d.name} 구매`);
+    this.addLog('🛒 {name} 구매', { name: d.name });
     return { ok: true };
   }
 
@@ -1048,9 +1056,9 @@ export class Game {
 
   placeDecor({ id, i, j, flip, size }) {
     const s = this.state;
-    if (!own(DECOR_BY_ID, id)) return { ok: false, error: '잘못된 장식' };
-    if (!(s.inventory[id] > 0)) return { ok: false, error: '가지고 있지 않아요 — 먼저 구매하세요' };
-    if (!this.freeTile(i, j, 0, footOf(id))) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    if (!own(DECOR_BY_ID, id)) return fail('잘못된 장식');
+    if (!(s.inventory[id] > 0)) return fail('가지고 있지 않아요 — 먼저 구매하세요');
+    if (!this.freeTile(i, j, 0, footOf(id))) return fail('여기엔 놓을 수 없어요');
     s.inventory[id] -= 1;
     const d = { id, i, j, flip: !!flip, uid: s.nextUid++ };
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size; // 나무 크기 단계 (그림 고르기는 화면 쪽)
@@ -1060,8 +1068,8 @@ export class Game {
 
   moveDecor({ uid, i, j, flip, size }) {
     const d = this.decorByUid(uid);
-    if (!d) return { ok: false, error: '없는 장식이에요' };
-    if (!this.freeTile(i, j, uid, footOf(d.id))) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    if (!d) return fail('없는 장식이에요');
+    if (!this.freeTile(i, j, uid, footOf(d.id))) return fail('여기엔 놓을 수 없어요');
     Object.assign(d, { i, j, flip: !!flip });
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size;
     return { ok: true };
@@ -1070,7 +1078,7 @@ export class Game {
   storeDecor(uid) {
     const s = this.state;
     const d = this.decorByUid(uid);
-    if (!d) return { ok: false, error: '없는 장식이에요' };
+    if (!d) return fail('없는 장식이에요');
     s.decor.splice(s.decor.indexOf(d), 1);
     s.inventory[d.id] = (s.inventory[d.id] || 0) + 1;
     return { ok: true };
@@ -1083,30 +1091,30 @@ export class Game {
   // 살 수 없는 이유 (없으면 null)
   upgradeNeed(id) {
     const s = this.state;
-    if (BUILDING_BY_ID[id] && !s.buildings[id]) return `🔨 꾸미기에서 ${BUILDING_BY_ID[id].name}${id === 'barn' ? '를' : '을'} 먼저 지어 주세요`;
+    if (BUILDING_BY_ID[id] && !s.buildings[id]) return msg('🔨 꾸미기에서 {name|을} 먼저 지어 주세요', { name: BUILDING_BY_ID[id].name });
     if (id !== 'field') return null;
-    if (s.inventory.field > 0) return '먼저 가지고 있는 밭 구획을 🔨 꾸미기에서 놓아 주세요';
-    if (s.plots.length < FIELD_PLOTS * s.fields.length) return '지금 밭을 16칸까지 다 넓혀야 해요 (밭 확장)';
+    if (s.inventory.field > 0) return msg('먼저 가지고 있는 밭 구획을 🔨 꾸미기에서 놓아 주세요');
+    if (s.plots.length < FIELD_PLOTS * s.fields.length) return msg('지금 밭을 16칸까지 다 넓혀야 해요 (밭 확장)');
     return null;
   }
 
   // 새 밭 구획 놓기 / 구획 옮기기 (겹침은 화면 쪽에서 확인)
   placeField({ i, j }) {
     const s = this.state;
-    if (!(s.inventory.field > 0)) return { ok: false, error: '가지고 있는 밭 구획이 없어요' };
-    if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    if (!(s.inventory.field > 0)) return fail('가지고 있는 밭 구획이 없어요');
+    if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) return fail('여기엔 놓을 수 없어요');
     // 앞 구획이 다 찼을 때만 살 수 있으므로 plots 길이 = 16 × 구획 수 → 새 구획 칸은 그 뒤에 붙는다
     s.plots.length = FIELD_PLOTS * s.fields.length;
     s.inventory.field -= 1;
     s.fields.push({ i, j });
     for (let n = 0; n < BASE_PLOTS; n++) s.plots.push(emptyPlot());
-    this.addLog(`🌾 새 밭 구획 (${s.fields.length}번째)`);
+    this.addLog('🌾 새 밭 구획 ({n}번째)', { n: s.fields.length });
     return { ok: true };
   }
   moveField({ index, i, j }) {
     const s = this.state;
-    if (!isIndex(index, s.fields)) return { ok: false, error: '없는 밭이에요' };
-    if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    if (!isIndex(index, s.fields)) return fail('없는 밭이에요');
+    if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) return fail('여기엔 놓을 수 없어요');
     Object.assign(s.fields[index], { i, j });
     return { ok: true };
   }
@@ -1115,40 +1123,40 @@ export class Game {
   buyBuilding(id) {
     const s = this.state;
     const b = own(BUILDING_BY_ID, id);
-    if (!b) return { ok: false, error: '살 수 없는 건물이에요' };
-    if (s.buildings[id] || s.inventory[id] > 0) return { ok: false, error: `${b.name}은(는) 하나만 지을 수 있어요` };
-    if (s.coins < b.cost) return { ok: false, error: '🪙 코인이 부족해요' };
+    if (!b) return fail('살 수 없는 건물이에요');
+    if (s.buildings[id] || s.inventory[id] > 0) return fail('{name|은} 하나만 지을 수 있어요', { name: b.name });
+    if (s.coins < b.cost) return fail('🪙 코인이 부족해요');
     s.coins -= b.cost;
     s.inventory[id] = 1;
-    this.addLog(`🛒 ${b.name} 구매 — 🔨 꾸미기에서 지을 곳에 놓아 주세요`);
+    this.addLog('🛒 {name} 구매 — 🔨 꾸미기에서 지을 곳에 놓아 주세요', { name: b.name });
     return { ok: true };
   }
   // 산 건물 짓기 (겹침은 화면 쪽에서 확인. 서버는 범위만). 처음 지으면 효과 Lv.1
   placeBuilding({ id, i, j, flip }) {
     const s = this.state;
     const b = own(BUILDING_BY_ID, id);
-    if (!b || !(s.inventory[id] > 0)) return { ok: false, error: '가지고 있는 건물이 없어요' };
-    if (s.buildings[id]) return { ok: false, error: '이미 지었어요' };
-    if (!Number.isFinite(i) || !Number.isFinite(j) || !inMap(i) || !inMap(j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    if (!b || !(s.inventory[id] > 0)) return fail('가지고 있는 건물이 없어요');
+    if (s.buildings[id]) return fail('이미 지었어요');
+    if (!Number.isFinite(i) || !Number.isFinite(j) || !inMap(i) || !inMap(j)) return fail('여기엔 놓을 수 없어요');
     s.inventory[id] -= 1;
     s.buildings[id] = { i, j, flip: !!flip };
     if (!s.upgrades[id]) s.upgrades[id] = 1;
-    this.addLog(`🏗️ ${b.name} 완공! ${b.perk} — 상점에서 Lv 를 올릴 수 있어요`);
+    this.addLog('🏗️ {name} 완공! {perk} — 상점에서 Lv 를 올릴 수 있어요', { name: b.name, perk: b.perk });
     return { ok: true };
   }
 
   // 건물 옮기기 (겹침은 화면 쪽에서 확인. 서버는 범위만)
   moveBuilding({ id, i, j, flip }) {
     const b = own(this.state.buildings, id);
-    if (!b) return { ok: false, error: '없는 건물이에요' };
-    if (!inMap(i) || !inMap(j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    if (!b) return fail('없는 건물이에요');
+    if (!inMap(i) || !inMap(j)) return fail('여기엔 놓을 수 없어요');
     Object.assign(b, { i, j, flip: !!flip });
     return { ok: true };
   }
 
   // 나무 베기: tiles = [[i, j], ...] → 그 칸의 숲 나무를 영구히 없앰
   clearTrees(tiles) {
-    if (!Array.isArray(tiles) || tiles.length > 2000) return { ok: false, error: '잘못된 요청' };
+    if (!Array.isArray(tiles) || tiles.length > 2000) return fail('잘못된 요청');
     let n = 0;
     for (const t of tiles) {
       if (!Array.isArray(t)) continue;
@@ -1163,7 +1171,7 @@ export class Game {
 
   // 길 칠하기: tiles = [[i, j, 'path' | 'stone' | null], ...]
   paintGround(tiles) {
-    if (!Array.isArray(tiles) || tiles.length > 500) return { ok: false, error: '잘못된 요청' };
+    if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
     const g = this.state.ground;
     for (const t of tiles) {
       if (!Array.isArray(t)) continue;
@@ -1244,5 +1252,5 @@ export class Game {
 function fmtDuration(sec) {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
-  return h ? `${h}시간 ${m}분` : `${m}분`;
+  return h ? msg('{h}시간 {m}분', { h, m }) : msg('{m}분', { m });
 }

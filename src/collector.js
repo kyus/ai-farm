@@ -273,7 +273,7 @@ export class DemoCollector extends EventEmitter {
     if (!w) return null;
     const now = Date.now();
     return {
-      title: `${w.project} 화면 다듬기`, cwd: w.project, branch: 'main', prompt: '데모예요 — 실제 Claude 세션이면 여기에 받은 요청이 보여요', promptAt: now - 95_000, lastAt: now, ended: false,
+      title: { k: '{p} 화면 다듬기', v: { p: w.project } }, cwd: w.project, branch: 'main', prompt: '데모예요 — 실제 Claude 세션이면 여기에 받은 요청이 보여요', promptAt: now - 95_000, lastAt: now, ended: false,
       now: { icon: '💻', text: '테스트 실행' },
       steps: [
         { at: now - 80_000, icon: '📖', text: '읽기 app.js', kind: 'tool' },
