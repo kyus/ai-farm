@@ -253,6 +253,10 @@ const IMG_TREES = {
   'pond': { src: '/assets/props/pond.webp', ax: 240, ay: 205, crown: 0 },
   'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
   'tree-apple': { src: '/assets/props/tree-apple.webp', ax: 190, ay: 410, crown: 0.36 },
+  // 자연 4차: 벚나무(큰 나무도 선명하게 2배 해상도)·버섯 군락·갈대. 앵커 = 밑동 가운데
+  'tree-cherry': { src: '/assets/props/tree-cherry.webp', ax: 400, ay: 840, crown: 0.36 },
+  'mushrooms': { src: '/assets/props/mushrooms.webp', ax: 128, ay: 222, crown: 0 },
+  'reeds': { src: '/assets/props/reeds.webp', ax: 141, ay: 296, crown: 0 },
   'doghouse': { src: '/assets/props/doghouse.webp', ax: 150, ay: 296, crown: 0 },
   // 주문 게시판. 앵커 = 두 기둥 밑동의 가운데. 판자 면은 오른쪽 아래를 봄 (뒤집기 R 로 왼쪽 아래)
   'order-board': { src: '/assets/props/order-board.webp', ax: 198, ay: 424, crown: 0 },
@@ -315,6 +319,9 @@ const TREE_VARIANTS = {
   'pond': { img: 'pond', w: 66 },
   'picnic': { img: 'picnic', w: 56 },
   'tree-apple': { img: 'tree-apple', w: 40 },
+  'tree-cherry': { img: 'tree-cherry', w: 42 },
+  'mushrooms': { img: 'mushrooms', w: 19 },
+  'reeds': { img: 'reeds', w: 24 },
   'doghouse': { img: 'doghouse', w: 22 },
   'order-board': { img: 'order-board', w: BOARD_W },
   ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { img: n, w: 22 }])),
@@ -343,7 +350,7 @@ const DECOR_ART = {
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
-  'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple',
+  'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
@@ -354,7 +361,7 @@ export const SIZE_SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.8, 2.2, 2.7
 export const SIZE_DEFAULT = SIZE_SCALES.indexOf(1);
 export const DECOR_SIZES = {};
 // 나무마다 고를 수 있는 단계 수: 숲 나무는 6배(아름드리·고목)까지, 사과나무는 1.5배까지
-const SIZE_STEPS = { 'tree-round': SIZE_SCALES.length, 'tree-pine': SIZE_SCALES.length, 'tree-orange': SIZE_SCALES.length, 'tree-yellow': SIZE_SCALES.length, 'tree-apple': SIZE_SCALES.indexOf(1.5) + 1 };
+const SIZE_STEPS = { 'tree-round': SIZE_SCALES.length, 'tree-pine': SIZE_SCALES.length, 'tree-orange': SIZE_SCALES.length, 'tree-yellow': SIZE_SCALES.length, 'tree-apple': SIZE_SCALES.indexOf(1.5) + 1, 'tree-cherry': SIZE_SCALES.indexOf(2.7) + 1 };
 for (const [id, steps] of Object.entries(SIZE_STEPS)) {
   const base = TREE_VARIANTS[DECOR_ART[id]];
   DECOR_SIZES[id] = SIZE_SCALES.slice(0, steps).map((k, n) => {
@@ -1748,6 +1755,13 @@ export class Scene {
         }
         ctx.restore();
       } });
+    } else if (d.id === 'tree-cherry') {
+      // 벚꽃잎: 나무 크기만큼 넓은 곳에서 하나씩 떨어져 팔랑이며 바람 쪽으로 흩날림 (밤엔 드물게)
+      const sc = SIZE_SCALES[Number.isInteger(d.size) && d.size < DECOR_SIZES[d.id].length ? d.size : SIZE_DEFAULT];
+      if (Math.random() < this.lastDt * (night ? 0.5 : 1.6) * Math.sqrt(sc)) {
+        const px = x + (Math.random() - 0.5) * 34 * sc, py = y - (16 + Math.random() * 20) * sc;
+        this.particles.push({ k: 'petal', x: px, y: py, fall: (10 + Math.random() * 10) * sc, life: 3.4, max: 3.4, seed: Math.random() * 6, rot: Math.random() * 6 });
+      }
     } else if (d.id === 'tree-apple') {
       // 8~14초마다 사과 하나가 떨어져 통통 튀고 잠깐 놓여 있다 사라짐 (나무 크기만큼 높이·퍼짐도 커짐)
       const sc = DECOR_SIZES[d.id] ? SIZE_SCALES[Number.isInteger(d.size) && d.size < DECOR_SIZES[d.id].length ? d.size : SIZE_DEFAULT] : 1;
@@ -2497,6 +2511,7 @@ export class Scene {
   // ---------- 그리기 ----------
   frame(dt) {
     this.t += dt;
+    this.lastDt = dt;
     const ctx = this.ctx;
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -2620,7 +2635,7 @@ export class Scene {
     const stall = bld('stall', STALL);
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
-    const fires = [], lamps = [], chimneys = [];
+    const fires = [], lamps = [], chimneys = [], shrooms = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
       if (this.edit && this.ghost?.uid === d.uid) return;
@@ -2648,6 +2663,7 @@ export class Scene {
         }
       } else draw.push({ base, f: () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip)) });
       this.decorFx(d, x, y, draw, night);
+      if (d.id === 'mushrooms') shrooms.push({ x, y, seed: (d.uid || 1) * 1.7 });
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
       if (d.id === 'jam-workshop') chimneys.push({ x: x + (d.flip ? -1 : 1) * JAM_CHIMNEY[0], y: y + JAM_CHIMNEY[1] });
       if (d.id === 'campfire') {
@@ -2783,6 +2799,18 @@ export class Scene {
       };
       for (const b of [house, barn, hall, stall]) if (!b.hidden) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + (b.m * gx) / S, b.y + gy / S, 14, 0.35);
       for (const l of lamps) glow(l.x, l.y, 22 + Math.sin(this.t * 3 + l.x) * 1.5, 0.5);
+      // 버섯 군락: 어둠 위에 분홍빛으로 숨 쉬듯 빛나고, 포자가 반짝이며 떠오름
+      for (const m of shrooms) {
+        const pulse = 0.7 + Math.sin(this.t * 1.6 + m.seed) * 0.3, cy = m.y - 5;
+        const g = ctx.createRadialGradient(m.x, cy, 1, m.x, cy, 16);
+        g.addColorStop(0, `rgba(255,150,170,${0.45 * pulse * light.night})`); g.addColorStop(1, 'rgba(255,150,170,0)');
+        ctx.fillStyle = g; ctx.fillRect(m.x - 16, cy - 16, 32, 32);
+        for (let k = 0; k < 5; k++) {
+          const c = (this.t * 0.22 + k / 5 + m.seed) % 1;
+          ctx.fillStyle = `rgba(255,225,200,${0.9 * Math.sin(c * Math.PI) * light.night})`;
+          ctx.beginPath(); ctx.arc(m.x + Math.sin(c * 6 + k * 2) * 4 + (k - 2) * 2.2, m.y - 6 - c * 16, 0.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
       // 반딧불: 밤 어둠 위에 연두빛으로. 고양이 집 둘레에도 몇 마리씩 떠다님
       if (light.night > 0.6) {
         for (const g of this.pets?.values() || []) {
@@ -2857,6 +2885,16 @@ export class Scene {
           ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = `rgba(255,255,255,${a * 0.5})`; // 위쪽 하이라이트로 몽글한 느낌
           ctx.beginPath(); ctx.arc(px - r * 0.3, py - r * 0.3, r * 0.5, 0, Math.PI * 2); ctx.fill();
+          break;
+        }
+        case 'petal': {
+          const k = 1 - p.life / p.max;
+          const px = p.x + k * 10 + Math.sin(k * 7 + p.seed) * 2.2, py = p.y + p.fall * k;
+          ctx.save(); ctx.globalAlpha = Math.min(1, k * 6) * Math.min(1, p.life / 0.6);
+          ctx.translate(px, py); ctx.rotate(p.rot + k * 5); ctx.scale(1, 0.55 + 0.45 * Math.abs(Math.sin(k * 9 + p.seed))); // 뒤집히며 팔랑
+          ctx.fillStyle = '#ffc3d6'; ctx.beginPath(); ctx.ellipse(0, 0, 0.9, 0.55, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ff9ebd'; ctx.beginPath(); ctx.ellipse(0.35, 0, 0.35, 0.25, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
           break;
         }
         case 'smoke': {
