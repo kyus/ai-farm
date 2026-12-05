@@ -6,7 +6,7 @@ import path from 'node:path';
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -43,6 +43,13 @@ export const MIGRATIONS = {
   // v3 → v4: 반려동물 애정도·선물 (집 장식 uid → 기록)
   3(s) {
     if (!s.pets || typeof s.pets !== 'object' || Array.isArray(s.pets)) s.pets = {};
+  },
+  // v4 → v5: 창고 재고 + 주문 게시판 (첫 주문은 바로 붙음)
+  4(s) {
+    if (!s.stock || typeof s.stock !== 'object' || Array.isArray(s.stock)) s.stock = {};
+    if (!Array.isArray(s.orders)) s.orders = [];
+    if (typeof s.orderAcc !== 'number') s.orderAcc = 1;
+    if (typeof s.nextOrder !== 'number') s.nextOrder = 1;
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -82,6 +89,12 @@ const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 // 누적 판매 코인 기준 농장 레벨
 // 창고: 비료 한 번에 앞당기는 성장 = 50% + Lv × 6%p. 마을회관: 오프라인 성장 한도 = 12시간 + Lv × 6시간
 export const FERT_BASE = 0.5, BARN_FERT_PER_LV = 0.06, HALL_HOURS_PER_LV = 6;
+// 창고 재고: 창고가 있으면 수확물이 바로 팔리지 않고 쌓임 (Lv 마다 200개). 넘치면 넘친 만큼 바로 판매
+export const STOCK_PER_LV = 200;
+// 주문 게시판: 빈자리가 있으면 15분마다 주문이 붙고 3~8시간 뒤 떨어짐. 납품하면 판매가 × (1.5 + 0.1 × 마을회관 Lv)
+export const ORDER_EVERY_S = 15 * 60;
+export const ORDER_LIFE_H = [3, 8];
+export const ORDER_MULT = 1.5, ORDER_MULT_PER_HALL = 0.1;
 export const LEVELS = [0, 80, 500, 2000, 7000, 20000, 60000, 150000];
 
 export const UPGRADES = [
@@ -95,12 +108,12 @@ export const UPGRADES = [
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
   { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '일꾼이 없어도 빈 밭에 바로 파종 (자원이 모이면 다시 시도)', max: 1,  cost: () => 1500 },
   // 효과 건물: 꾸미기에서 지으면 Lv.1, 상점에서 Lv.5 까지 (짓기 전엔 못 올림)
-  { id: 'barn',        name: '창고',          emoji: '🏚️', desc: `비료 한 번의 성장 +${BARN_FERT_PER_LV * 100}%p/Lv (기본 50%)`, max: 5, cost: (n) => Math.round(1200 * 2.2 ** n) },
-  { id: 'hall',        name: '마을회관',     emoji: '🏛️', desc: `주인이 없는 동안 마을 사람들이 밭을 돌봐 줘요 — 서버를 꺼 둔 동안 자라는 한도 +${HALL_HOURS_PER_LV}시간/Lv (기본 12시간)`, max: 5, cost: (n) => Math.round(2000 * 2.2 ** n) },
+  { id: 'barn',        name: '창고',          emoji: '🏚️', desc: `수확물 보관 +${STOCK_PER_LV}개/Lv · 비료 한 번의 성장 +${BARN_FERT_PER_LV * 100}%p/Lv (기본 50%)`, max: 5, cost: (n) => Math.round(1200 * 2.2 ** n) },
+  { id: 'hall',        name: '마을회관',     emoji: '🏛️', desc: `주인이 없는 동안 마을 사람들이 밭을 돌봐 줘요 — 서버를 꺼 둔 동안 자라는 한도 +${HALL_HOURS_PER_LV}시간/Lv (기본 12시간) · 주문 게시판 자리·보상↑`, max: 5, cost: (n) => Math.round(2000 * 2.2 ** n) },
 ];
 // 효과 건물 (꾸미기에서 사서 짓기). 지으면 같은 id 의 업그레이드가 Lv.1 이 된다
 export const BUILDINGS = [
-  { id: 'barn', name: '창고', cost: 2500, perk: `🧪 비료 효과 +${BARN_FERT_PER_LV * 100}%p/Lv`, short: '🧪 비료↑' },
+  { id: 'barn', name: '창고', cost: 2500, perk: `📦 수확물 보관 ${STOCK_PER_LV}개/Lv + 주문 게시판 · 🧪 비료 효과 +${BARN_FERT_PER_LV * 100}%p/Lv`, short: '📦 보관' },
   { id: 'hall', name: '마을회관', cost: 4000, perk: `🌙 오프라인 성장 +${HALL_HOURS_PER_LV}시간/Lv`, short: `🌙 +${HALL_HOURS_PER_LV}h` },
 ];
 const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
@@ -191,6 +204,9 @@ const PET_DECAY_AFTER_MS = 24 * 3600_000;    // 하루 넘게 안 돌보면
 const PET_DECAY_PER_DAY = 5;                 // 하루에 애정 5씩 줄어듦
 export const petHearts = (love) => Math.min(5, Math.floor((love || 0) / 20));
 const isCat = (pet) => pet.startsWith('cat-');
+// 주문하는 마을 사람들
+const ORDER_FROM = ['빵집 할머니', '식당 주인', '잼 가게', '학교 급식실', '이웃 농부', '여관 주인', '시장 상인', '축제 준비위원회'];
+const orderText = (items) => Object.entries(items).map(([id, n]) => `${CROP[id].emoji}${n}`).join(' ');
 // 받침에 맞는 조사: jo('푸들', '이', '가') → '푸들이'
 const jo = (w, withB, noB) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? withB : noB); };
 // 장식이 차지하는 칸 (n×n). foot 이 없으면 1칸
@@ -283,6 +299,10 @@ function freshState() {
     cleared: {}, // 벤 숲 칸 "i,j" → 1
     layoutVer: 2,
     pets: {}, // 반려동물 집 uid → { love, careAt, patAt, treatAt, giftAcc, gift }
+    stock: {}, // 창고 재고: 작물 id → 개수
+    orders: [], // 주문 게시판: { id, items: { 작물: 개수 }, coins, fert, expires }
+    orderAcc: 1, // 다음 주문까지 (1 이 되면 붙음)
+    nextOrder: 1,
   };
 }
 
@@ -471,8 +491,117 @@ export class Game {
       }
     }
     this.advancePets(dt, live);
+    this.advanceOrders(dt, live);
     // 자동 파종기: 빈 밭을 매번 다시 시도 (수확 순간 자원이 모자라 비었던 칸도 나중에 채워짐)
     if (s.upgrades.autoPlant && machines) s.plots.forEach((p, i) => { const c = !p.crop && this.pickCrop(i); if (c) this.plant(i, c, true, p.last); });
+  }
+
+  // ---- 창고 재고 ----
+  get stockCap() {
+    const s = this.state;
+    return s.buildings.barn ? Math.max(1, s.upgrades.barn || 0) * STOCK_PER_LV : 0;
+  }
+  get stockTotal() {
+    return Object.values(this.state.stock).reduce((a, b) => a + b, 0);
+  }
+  // 작물 n 개를 창고에 넣고 넣은 개수를 돌려줌 (자리가 없으면 0)
+  storeCrop(id, n = 1) {
+    const put = Math.max(0, Math.min(n, this.stockCap - this.stockTotal));
+    if (put) this.state.stock[id] = (this.state.stock[id] || 0) + put;
+    return put;
+  }
+  // 재고 팔기: crop 을 주면 그 작물만, 없으면 전부. (레벨용 누적은 수확할 때 이미 셈)
+  sellStock(crop) {
+    const s = this.state;
+    const ids = crop ? [crop] : Object.keys(s.stock);
+    let coins = 0, n = 0;
+    for (const id of ids) {
+      const c = CROP[id], k = s.stock[id] || 0;
+      if (!c || !k) continue;
+      coins += c.sell * k; n += k;
+      delete s.stock[id];
+    }
+    if (!n) return { ok: false, error: '팔 작물이 없어요' };
+    s.coins += coins;
+    this.addLog(`📦 창고에서 ${crop ? `${CROP[crop].emoji} ${CROP[crop].name} ` : ''}${n}개 판매 +${coins}🪙`);
+    return { ok: true, coins };
+  }
+
+  // ---- 주문 게시판 ----
+  get orderSlots() {
+    if (!this.stockCap) return 0;
+    const h = this.state.buildings.hall ? this.state.upgrades.hall || 0 : 0;
+    return 1 + (h >= 1) + (h >= 3) + (h >= 5);
+  }
+  get orderMult() {
+    const s = this.state;
+    return ORDER_MULT + ORDER_MULT_PER_HALL * (s.buildings.hall ? s.upgrades.hall || 0 : 0);
+  }
+  // 새 주문: 지금 키울 수 있는 작물 1~3가지, 창고 한도의 15~40% 쯤. 싼 작물일수록 많이
+  makeOrder(rand = Math.random) {
+    const s = this.state, lv = this.level;
+    const crops = CROPS.filter((c) => c.level <= lv);
+    const kinds = Math.min(crops.length, 1 + Math.floor(rand() * Math.min(3, 1 + this.orderSlots)));
+    const pool = [...crops], picked = [];
+    while (picked.length < kinds) picked.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+    const units = Math.max(6, Math.round(this.stockCap * (0.15 + rand() * 0.25)));
+    const w = picked.map((c) => 1 / Math.sqrt(c.sell)), sw = w.reduce((a, b) => a + b, 0);
+    const items = {};
+    let value = 0;
+    picked.forEach((c, k) => {
+      const n = Math.max(3, Math.round((units * w[k]) / sw));
+      items[c.id] = n;
+      value += n * c.sell;
+    });
+    const coins = Math.round((value * this.orderMult) / 10) * 10;
+    const fert = rand() < 0.3 ? Math.max(2, Math.ceil(units / 8)) : 0;
+    const life = ORDER_LIFE_H[0] + rand() * (ORDER_LIFE_H[1] - ORDER_LIFE_H[0]);
+    const who = ORDER_FROM[Math.floor(rand() * ORDER_FROM.length)];
+    return { id: s.nextOrder++, from: who, items, coins, fert, expires: Date.now() + life * 3600_000 };
+  }
+  advanceOrders(dt, live) {
+    const s = this.state, now = Date.now();
+    for (const o of s.orders.filter((o) => o.expires <= now)) this.addLog(`📋 ${o.from}의 주문이 기한이 지나 떨어졌어요`);
+    s.orders = s.orders.filter((o) => o.expires > now);
+    const slots = this.orderSlots;
+    if (!slots) return;
+    if (s.orders.length >= slots) { s.orderAcc = Math.min(s.orderAcc, 1); return; }
+    s.orderAcc += dt / ORDER_EVERY_S;
+    while (s.orderAcc >= 1 && s.orders.length < slots) {
+      s.orderAcc -= 1;
+      const o = this.makeOrder();
+      s.orders.push(o);
+      this.addLog(`📋 새 주문: ${o.from} — ${orderText(o.items)}`);
+    }
+  }
+  orderReady(o) {
+    return Object.entries(o.items).every(([id, n]) => (this.state.stock[id] || 0) >= n);
+  }
+  deliverOrder(id) {
+    const s = this.state, o = s.orders.find((x) => x.id === id);
+    if (!o) return { ok: false, error: '없는 주문이에요' };
+    if (!this.orderReady(o)) return { ok: false, error: '창고에 작물이 모자라요' };
+    let value = 0;
+    for (const [cid, n] of Object.entries(o.items)) {
+      s.stock[cid] -= n;
+      if (!s.stock[cid]) delete s.stock[cid];
+      value += n * CROP[cid].sell;
+    }
+    s.orders = s.orders.filter((x) => x !== o);
+    s.coins += o.coins;
+    s.lifetime.coins += Math.max(0, o.coins - value); // 웃돈만큼 레벨에도
+    if (o.fert) { s.res.fert += o.fert; s.lifetime.fert += o.fert; }
+    s.lifetime.orders = (s.lifetime.orders || 0) + 1;
+    this.addLog(`📋 ${o.from}에게 납품 완료! +${o.coins}🪙${o.fert ? ` +${o.fert}🧪` : ''}`);
+    return { ok: true, coins: o.coins, fert: o.fert };
+  }
+  // 주문 거절: 떼어 내면 다음 주문이 조금 빨리 붙음
+  declineOrder(id) {
+    const s = this.state, o = s.orders.find((x) => x.id === id);
+    if (!o) return { ok: false, error: '없는 주문이에요' };
+    s.orders = s.orders.filter((x) => x !== o);
+    s.orderAcc = Math.max(s.orderAcc, 0.5);
+    return { ok: true };
   }
 
   // ---- 반려동물 ----
@@ -572,6 +701,32 @@ export class Game {
   }
   // 실제로 심을 작물: 원래 심던 작물(seedFor)을 살 수 있으면 그것, 모자라면 지금 자원으로 살 수 있는 것 중 가장 비싸게 팔리는 것.
   // reserved: 다른 일꾼이 이미 맡아 둔 씨앗값. 아무것도 못 사면 null
+  // 다음 작물 예약: 칸이 기억하는 작물(last)을 바꿔 둠. 지금 자라는 건 그대로, 거둔 뒤 일꾼·파종기가 이걸 심음
+  reservePlots(plots, cropId) {
+    const s = this.state, c = CROP[cropId];
+    if (!c || !Array.isArray(plots)) return { ok: false, error: '잘못된 요청' };
+    if (c.level > this.level) return { ok: false, error: `레벨 ${c.level} 필요` };
+    const ids = [...new Set(plots)].filter((i) => isIndex(i, s.plots) && s.plots[i]);
+    if (!ids.length) return { ok: false, error: '예약할 밭이 없어요' };
+    let n = 0;
+    for (const i of ids) if (s.plots[i].last !== cropId) { s.plots[i].last = cropId; n++; }
+    if (n) this.addLog(`🔖 밭 ${n}칸: 다음엔 ${c.emoji} ${c.name}`);
+    return { ok: true, count: n };
+  }
+  // 갈아엎기: 자라는 작물을 버리고(씨앗값은 돌려받지 못함) 바로 새 작물을 심음
+  replow(i, cropId) {
+    const s = this.state, c = CROP[cropId];
+    if (!isIndex(i, s.plots) || !s.plots[i] || !c) return { ok: false, error: '잘못된 요청' };
+    const p = s.plots[i];
+    if (!p.crop) return this.plant(i, cropId);
+    if (c.level > this.level) return { ok: false, error: `레벨 ${c.level} 필요` };
+    if (!this.canAfford(cropId)) return { ok: false, error: '자원이 모자라서 새로 심을 수 없어요' };
+    const old = CROP[p.crop];
+    s.plots[i] = emptyPlot(cropId);
+    this.plant(i, cropId, true);
+    this.addLog(`⛏️ ${old.emoji} ${old.name} 갈아엎고 ${c.emoji} ${c.name} 심음`);
+    return { ok: true };
+  }
   pickCrop(i, reserved = {}) {
     const ok = (c) => c.level <= this.level && Object.entries(c.cost).every(([k, v]) => this.state.res[k] - (reserved[k] || 0) >= v);
     const want = CROP[this.seedFor(i)];
@@ -651,6 +806,11 @@ export class Game {
       case 'clearTrees': return this.clearTrees(action.tiles);
       case 'moveField': return this.moveField(action);
       case 'petAnimal': return this.petAnimal(action.uid);
+      case 'sellStock': return this.sellStock(action.crop);
+      case 'reservePlots': return this.reservePlots(action.plots, action.crop);
+      case 'replow': return this.replow(action.plot, action.crop);
+      case 'deliverOrder': return this.deliverOrder(action.id);
+      case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);
       case 'collectGift': return this.collectGift(action.uid);
       case 'reset':
@@ -686,12 +846,14 @@ export class Game {
     if (!p || !p.crop) return { ok: false, error: '빈 밭이에요' };
     const c = CROP[p.crop];
     if (p.progress < c.grow) return { ok: false, error: '아직 자라는 중이에요' };
-    s.coins += c.sell;
+    // 농장 레벨은 거둔 작물의 값으로 오름 (창고에 쌓아 둬도). 창고에 자리가 있으면 쌓고, 없으면 바로 판매
     s.lifetime.coins += c.sell;
     s.lifetime.harvests += 1;
+    const stored = this.storeCrop(c.id) > 0;
+    if (!stored) s.coins += c.sell;
     const before = this.level;
     s.plots[i] = emptyPlot(p.last || c.id); // 대신 심었던 작물이어도 그 칸의 원래 작물을 기억
-    this.addLog(`${auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : ''}${c.emoji} ${c.name} 수확 +${c.sell}🪙`);
+    this.addLog(`${auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : ''}${c.emoji} ${c.name} 수확 ${stored ? '→ 📦 창고' : `+${c.sell}🪙`}`);
     if (this.level > before) this.addLog(`🎉 농장 레벨 ${this.level} 달성!`);
     if (s.upgrades.autoPlant && !this.crewOut) { // 일꾼이 나와 있으면 파종도 일꾼이
       const next = this.pickCrop(i);
@@ -952,6 +1114,12 @@ export class Game {
         return [d.uid, { love: Math.round(r.love), hearts: petHearts(r.love), gift: r.gift, treatIn: Math.max(0, PET_TREAT_COOLDOWN_MS - (Date.now() - r.treatAt)) }];
       })),
       petTreatCost: PET_TREAT_COST,
+      // 창고·주문 게시판
+      stock: s.stock,
+      stockCap: this.stockCap,
+      orderSlots: this.orderSlots,
+      orders: s.orders.map((o) => ({ ...o, expiresIn: Math.max(0, o.expires - Date.now()), ready: this.orderReady(o) })),
+      nextOrderIn: this.orderSlots > s.orders.length ? Math.max(0, (1 - s.orderAcc) * ORDER_EVERY_S) : null,
       log: s.log,
     };
   }

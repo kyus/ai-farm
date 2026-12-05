@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, ORDER_EVERY_S } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -325,4 +325,121 @@ test('집을 치우면 그 동물 기록도 사라진다', () => {
   g.act({ type: 'storeDecor', uid: 9001 });
   g.advance(1, true);
   assert.equal(g.state.pets[9001], undefined);
+});
+
+// ---- 창고 재고·주문 게시판 ----
+function barnGame(lv = 1) {
+  const g = newGame();
+  g.state.buildings.barn = { i: 14, j: 5.8 };
+  g.state.upgrades.barn = lv;
+  return g;
+}
+
+test('창고가 없으면 수확하자마자 팔리고, 있으면 창고에 쌓인다', () => {
+  const g = newGame();
+  delete g.state.buildings.barn;
+  const c0 = g.state.coins;
+  ripe(g, 0); g.act({ type: 'harvest', plot: 0 });
+  assert.equal(g.state.coins - c0, carrot.sell);
+  const b = barnGame();
+  const b0 = b.state.coins, l0 = b.state.lifetime.coins;
+  ripe(b, 0); b.act({ type: 'harvest', plot: 0 });
+  assert.equal(b.state.coins, b0, '창고로 감');
+  assert.equal(b.state.stock.carrot, 1);
+  assert.equal(b.state.lifetime.coins - l0, carrot.sell, '레벨은 수확할 때 오름');
+});
+
+test('창고가 가득 차면 넘친 만큼 바로 판다', () => {
+  const g = barnGame();
+  g.state.stock = { tomato: STOCK_PER_LV };
+  const c0 = g.state.coins;
+  ripe(g, 0); g.act({ type: 'harvest', plot: 0 });
+  assert.equal(g.state.coins - c0, carrot.sell);
+  assert.equal(g.state.stock.carrot, undefined);
+  g.state.upgrades.barn = 2;
+  assert.equal(g.view().stockCap, STOCK_PER_LV * 2);
+});
+
+test('재고 팔기: 작물 하나 또는 전부', () => {
+  const g = barnGame();
+  g.state.stock = { carrot: 10, tomato: 2 };
+  const c0 = g.state.coins, l0 = g.state.lifetime.coins;
+  assert.equal(g.act({ type: 'sellStock', crop: 'carrot' }).coins, carrot.sell * 10);
+  assert.deepEqual(g.state.stock, { tomato: 2 });
+  g.act({ type: 'sellStock' });
+  assert.deepEqual(g.state.stock, {});
+  assert.equal(g.state.coins - c0, carrot.sell * 10 + CROPS[1].sell * 2);
+  assert.equal(g.state.lifetime.coins, l0, '판매는 레벨에 두 번 세지 않음');
+  assert.equal(g.act({ type: 'sellStock' }).ok, false);
+});
+
+test('주문: 창고가 있으면 붙고, 자리 수만큼만. 마을회관이 자리를 늘린다', () => {
+  const g = newGame();
+  delete g.state.buildings.barn;
+  g.advance(ORDER_EVERY_S * 5, true);
+  assert.equal(g.state.orders.length, 0, '창고 없으면 주문 없음');
+  const b = barnGame();
+  delete b.state.buildings.hall;
+  b.advance(1, true);
+  assert.equal(b.state.orders.length, 1, '첫 주문은 바로');
+  b.advance(ORDER_EVERY_S * 5, true);
+  assert.equal(b.state.orders.length, 1, '자리는 하나');
+  b.state.buildings.hall = { i: 23.6, j: 13.9 };
+  b.state.upgrades.hall = 5;
+  b.advance(ORDER_EVERY_S * 5, true);
+  assert.equal(b.state.orders.length, 4);
+  for (const o of b.state.orders) for (const [id, n] of Object.entries(o.items)) assert.ok(n >= 3 && CROPS.find((c) => c.id === id).level <= b.level);
+});
+
+test('납품: 재고가 다 있어야 하고, 웃돈을 받는다', () => {
+  const g = barnGame();
+  g.state.orders = [{ id: 7, from: '잼 가게', items: { carrot: 5 }, coins: 100, fert: 3, expires: Date.now() + 3600_000 }];
+  g.state.stock = { carrot: 4 };
+  assert.equal(g.view().orders[0].ready, false);
+  assert.equal(g.act({ type: 'deliverOrder', id: 7 }).ok, false);
+  g.state.stock.carrot = 6;
+  const c0 = g.state.coins, f0 = g.state.res.fert;
+  assert.ok(g.act({ type: 'deliverOrder', id: 7 }).ok);
+  assert.equal(g.state.coins - c0, 100);
+  assert.equal(g.state.res.fert - f0, 3);
+  assert.deepEqual(g.state.stock, { carrot: 1 });
+  assert.equal(g.state.orders.length, 0);
+  assert.equal(g.state.lifetime.orders, 1);
+});
+
+test('주문은 기한이 지나면 떨어지고, 거절하면 다음 주문이 빨리 온다', () => {
+  const g = barnGame();
+  g.state.orderAcc = 0;
+  g.state.orders = [{ id: 1, from: 'a', items: { carrot: 5 }, coins: 1, fert: 0, expires: Date.now() - 1 }, { id: 2, from: 'b', items: { carrot: 5 }, coins: 1, fert: 0, expires: Date.now() + 1e7 }];
+  g.advance(0.01, true);
+  assert.deepEqual(g.state.orders.map((o) => o.id), [2]);
+  assert.ok(g.act({ type: 'declineOrder', id: 2 }).ok);
+  g.advance(ORDER_EVERY_S * 0.5, true);
+  assert.equal(g.state.orders.length, 1);
+});
+
+// ---- 다음 작물 예약·갈아엎기 ----
+test('예약하면 지금 작물은 그대로, 거둔 뒤 예약한 작물을 심는다', () => {
+  const g = newGame();
+  g.state.lifetime.coins = 1e6; // 레벨 최대
+  g.state.upgrades.autoPlant = 1;
+  ripe(g, 0);
+  assert.equal(g.act({ type: 'reservePlots', plots: [0, 0, 1, 999], crop: 'pumpkin' }).ok, true);
+  assert.equal(g.state.plots[0].crop, carrot.id, '자라는 작물은 그대로');
+  g.act({ type: 'harvest', plot: 0 });
+  assert.equal(g.state.plots[0].crop, 'pumpkin', '자동 파종이 예약 작물을 심음');
+  assert.equal(g.act({ type: 'reservePlots', plots: [0], crop: 'nope' }).ok, false);
+});
+
+test('갈아엎기: 씨앗값을 내고 바로 새 작물, 자원이 모자라면 그대로', () => {
+  const g = newGame();
+  g.state.lifetime.coins = 1e6;
+  g.state.plots[0] = { crop: carrot.id, progress: 10, last: carrot.id };
+  const w0 = g.state.res.water;
+  assert.ok(g.act({ type: 'replow', plot: 0, crop: 'tomato' }).ok);
+  assert.deepEqual([g.state.plots[0].crop, g.state.plots[0].progress, g.state.plots[0].last], ['tomato', 0, 'tomato']);
+  assert.equal(w0 - g.state.res.water, CROPS[1].cost.water);
+  g.state.res = { sun: 0, water: 0, fert: 0 };
+  assert.equal(g.act({ type: 'replow', plot: 0, crop: 'corn' }).ok, false);
+  assert.equal(g.state.plots[0].crop, 'tomato', '못 심으면 엎지도 않음');
 });

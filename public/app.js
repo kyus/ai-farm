@@ -5,6 +5,7 @@ let state = null;
 let selectedCrop = localStorage.getItem('selectedCrop') || 'carrot';
 let hoverPlot = null;
 let hoverPet = null;
+let hoverBoard = false;
 let hoverPos = [0, 0];
 
 const fmt = (n) => {
@@ -144,12 +145,33 @@ const scene = new Scene($('farm'), {
     renderTooltip();
   },
   onPetClick: (uid, x, y) => onPetClick(uid, x, y),
+  // Shift + 클릭/끌기로 훑은 칸: 고른 씨앗으로 다음 작물 예약
+  async onReserve(plots) {
+    const c = cropOf(selectedCrop);
+    const r = await actResult({ type: 'reservePlots', plots, crop: selectedCrop });
+    if (r.ok) toast(r.count ? `🔖 밭 ${r.count}칸: 다음엔 ${c.emoji} ${c.name}` : `이미 ${c.name}(으)로 예약돼 있어요`);
+  },
+  onPlotMenu: (n, x, y) => openPlotMenu(n, x, y),
+  // 주문 게시판을 누르면 패널을 열고 창고·주문 칸으로
+  onBoardClick() {
+    setPanel(true);
+    const el = $('barn-panel');
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  },
+  onBoardHover(on, x, y) {
+    if (on === hoverBoard && !on) return;
+    hoverBoard = on;
+    hoverPos = [x, y];
+    renderTooltip();
+  },
   onPetHover(uid, x, y) {
     hoverPet = uid;
     hoverPos = [x, y];
     renderTooltip();
   },
 });
+scene.seed = selectedCrop;
 scene.start();
 
 // 캔버스 = 브라우저 창 전체. 논리 px 1 = CSS px scale (창 높이에 맞춰 1.5 ~ 3)
@@ -183,6 +205,7 @@ function update(s) {
   renderHud();
   renderSeeds();
   renderShop();
+  renderBarn();
   renderDecor();
   renderEditButton();
   renderLog();
@@ -275,6 +298,113 @@ function renderShop() {
     )
     .join(''));
 }
+
+// 받침에 맞는 조사: jo('딸기', '은', '는') → '딸기는'
+const jo = (w, withB, noB) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? withB : noB); };
+// ---------- 밭 메뉴 (우클릭): 다음 작물 예약 · 갈아엎기 ----------
+let plotMenu = null; // { n, x, y }
+function openPlotMenu(n, x, y) {
+  plotMenu = { n, x, y };
+  renderPlotMenu();
+}
+function closePlotMenu() {
+  plotMenu = null;
+  $('plot-menu').hidden = true;
+}
+function renderPlotMenu() {
+  const el = $('plot-menu');
+  if (!plotMenu || !state) return closePlotMenu();
+  const { n, x, y } = plotMenu, p = state.plots[n];
+  if (!p) return closePlotMenu();
+  const sel = cropOf(selectedCrop), cur = p.crop && cropOf(p.crop), next = p.last && cropOf(p.last);
+  const afford = Object.entries(sel.cost).every(([k, v]) => state.res[k] >= v);
+  const cost = `💧${sel.cost.water} ☀️${sel.cost.sun}`;
+  const seeds = state.crops.filter((c) => c.level <= state.level)
+    .map((c) => `<button class="seed${c.id === selectedCrop ? ' on' : ''}" data-seed="${c.id}" title="${c.name}">${c.emoji}</button>`).join('');
+  let head, rows = '';
+  if (!cur) {
+    head = `빈 밭${next ? ` <span class="muted">· 다음 ${next.emoji} ${next.name}</span>` : ''}`;
+    rows = `<button data-m="plant" ${afford ? '' : 'disabled'}>🌱 ${sel.emoji} ${sel.name} 심기 <span class="muted">${cost}</span></button>
+      <button data-m="reserve" ${p.last === selectedCrop ? 'disabled' : ''}>🔖 앞으로 이 칸엔 ${sel.emoji} ${sel.name}</button>`;
+  } else {
+    const pct = Math.min(100, Math.floor((p.progress / cur.grow) * 100));
+    const reserved = p.last && p.last !== p.crop;
+    head = `${cur.emoji} ${cur.name} ${pct}%${reserved ? ` <span class="muted">· 다음 ${next.emoji} ${next.name}</span>` : ''}`;
+    rows = `<button data-m="reserve" ${p.last === selectedCrop ? 'disabled' : ''}>🔖 거둔 뒤엔 ${sel.emoji} ${sel.name} 심기</button>
+      ${reserved ? `<button data-m="unreserve">↩️ 예약 취소 <span class="muted">(다음에도 ${cur.emoji})</span></button>` : ''}
+      <button data-m="replow" class="danger" ${afford ? '' : 'disabled title="자원이 모자라요"'}>⛏️ 지금 갈아엎고 ${sel.emoji} ${sel.name} 심기 <span class="muted">${cost} · ${jo(cur.name, '은', '는')} 버려져요</span></button>`;
+  }
+  el.innerHTML = iconize(`<div class="pm-head">${head}</div><div class="pm-seeds">${seeds}</div>${rows}
+    <div class="pm-tip muted">Shift+클릭/끌기: 고른 씨앗으로 여러 칸 예약</div>`);
+  el.hidden = false;
+  el.style.left = `${Math.min(x + 8, innerWidth - el.offsetWidth - 8)}px`;
+  el.style.top = `${Math.min(y + 8, innerHeight - el.offsetHeight - 8)}px`;
+}
+$('plot-menu').addEventListener('click', async (e) => {
+  const seed = e.target.closest('[data-seed]');
+  if (seed) { selectCrop(seed.dataset.seed); return renderPlotMenu(); }
+  const b = e.target.closest('[data-m]');
+  if (!b || b.disabled || !plotMenu) return;
+  const n = plotMenu.n, p = state.plots[n], sel = cropOf(selectedCrop);
+  closePlotMenu();
+  if (b.dataset.m === 'plant') act({ type: 'plant', plot: n, crop: selectedCrop });
+  else if (b.dataset.m === 'reserve') { if (await act({ type: 'reservePlots', plots: [n], crop: selectedCrop })) toast(`🔖 다음엔 ${sel.emoji} ${sel.name}`); }
+  else if (b.dataset.m === 'unreserve') act({ type: 'reservePlots', plots: [n], crop: p.crop });
+  else if (b.dataset.m === 'replow') act({ type: 'replow', plot: n, crop: selectedCrop });
+});
+addEventListener('pointerdown', (e) => { if (plotMenu && !$('plot-menu').contains(e.target)) closePlotMenu(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && plotMenu) closePlotMenu(); });
+
+// ---------- 창고 · 주문 게시판 ----------
+const stockTotal = () => Object.values(state.stock || {}).reduce((a, b) => a + b, 0);
+const mins = (ms) => (ms >= 3600_000 ? `${Math.floor(ms / 3600_000)}시간 ${Math.floor((ms % 3600_000) / 60_000)}분` : `${Math.max(1, Math.ceil(ms / 60_000))}분`);
+let barnKey = '';
+function renderBarn() {
+  const s = state;
+  const key = JSON.stringify([s.stock, s.stockCap, s.orders.map((o) => [o.id, o.ready, Math.ceil(o.expiresIn / 60_000)]), s.orderSlots, Math.ceil((s.nextOrderIn || 0) / 60)]);
+  if (key === barnKey) return;
+  barnKey = key;
+  if (!s.stockCap) {
+    $('stock').innerHTML = '<p class="muted barn-empty">🔨 꾸미기에서 <b>창고</b>를 지으면 수확물을 쌓아 두고, 마을 사람들의 주문에 납품해 웃돈을 받을 수 있어요.</p>';
+    $('orders').innerHTML = '';
+    return;
+  }
+  const total = stockTotal(), pct = Math.min(100, (total / s.stockCap) * 100);
+  const items = s.crops.filter((c) => s.stock[c.id]);
+  const value = items.reduce((a, c) => a + c.sell * s.stock[c.id], 0);
+  $('stock').innerHTML = iconize(`<div class="stock-head"><span>창고 <b>${fmt(total)}</b> / ${fmt(s.stockCap)}</span>
+      <div class="stock-bar${pct >= 100 ? ' full' : ''}"><i style="width:${pct}%"></i></div>
+      <button class="pbtn alt sell-all" ${total ? '' : 'disabled'} title="창고의 작물을 전부 팔아요">모두 팔기<small>+${fmt(value)}🪙</small></button></div>
+    ${pct >= 100 ? '<p class="muted stock-note">창고가 가득 찼어요 — 새로 거둔 작물은 바로 팔려요</p>' : ''}
+    <div class="stock-items">${items.length ? items.map((c) => `<button class="stock-chip" data-sell="${c.id}" title="${c.name} ${s.stock[c.id]}개 — 클릭: 전부 팔기 +${fmt(c.sell * s.stock[c.id])}🪙">
+      <span>${c.emoji}</span><b>${fmt(s.stock[c.id])}</b></button>`).join('') : '<span class="muted">비어 있어요 — 수확하면 여기에 쌓여요</span>'}</div>`);
+  const orders = s.orders.map((o) => `<div class="order${o.ready ? ' ready' : ''}">
+      <div class="o-head"><b>${o.from}</b><span class="muted">⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="주문 거절 (다음 주문이 조금 빨리 와요)">×</button></div>
+      <div class="o-items">${Object.entries(o.items).map(([id, n]) => {
+        const c = s.crops.find((x) => x.id === id), have = s.stock[id] || 0;
+        return `<span class="o-item${have >= n ? ' ok' : ''}" title="${c.name}: 창고 ${have} / 필요 ${n}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
+      }).join('')}</div>
+      <div class="o-foot"><span class="o-reward">보상 ${fmt(o.coins)}🪙${o.fert ? ` +${o.fert}🧪` : ''}</span>
+        <button class="pbtn" data-deliver="${o.id}" ${o.ready ? '' : 'disabled title="창고에 작물이 모자라요"'}>납품</button></div>
+    </div>`);
+  for (let k = s.orders.length; k < s.orderSlots; k++)
+    orders.push(`<div class="order wait muted">📋 빈자리 — 다음 주문까지 ${s.nextOrderIn != null ? mins(s.nextOrderIn * 1000) : '…'}</div>`);
+  const more = s.orderSlots < 4 ? `<p class="muted stock-note">🏛️ 마을회관${s.orderSlots === 1 ? '을 지으면' : ' 업그레이드로'} 주문 자리가 늘고 보상이 커져요</p>` : '';
+  $('orders').innerHTML = iconize(`<h3>📋 주문 ${s.orders.length}/${s.orderSlots}</h3>${orders.join('')}${more}`);
+}
+$('barn-panel').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-sell],[data-deliver],[data-decline],.sell-all');
+  if (!b || b.disabled) return;
+  if (b.dataset.deliver) {
+    const o = state.orders.find((x) => x.id === +b.dataset.deliver);
+    const r = await actResult({ type: 'deliverOrder', id: +b.dataset.deliver });
+    if (r.ok) toast(`📋 ${o.from}에게 납품! +${r.coins}🪙${r.fert ? ` +${r.fert}🧪` : ''}`);
+  } else if (b.dataset.decline) await act({ type: 'declineOrder', id: +b.dataset.decline });
+  else {
+    const r = await actResult({ type: 'sellStock', crop: b.dataset.sell });
+    if (r.ok) toast(`📦 판매 +${fmt(r.coins)}🪙`);
+  }
+});
 
 // ---------- 꾸미기 ----------
 let editing = false;
@@ -640,10 +770,13 @@ function renderLog() {
 function renderTooltip() {
   const tip = $('tooltip');
   const pet = hoverPet != null && petInfo(hoverPet);
-  if ((hoverPlot === null && !pet) || !state) { tip.style.display = 'none'; return; }
+  if ((hoverPlot === null && !pet && !hoverBoard) || !state) { tip.style.display = 'none'; return; }
   const p = state.plots[hoverPlot];
   let html;
-  if (pet) html = `<b>${pet.name}</b> ${heartsHtml(pet.hearts)}<br><span class="muted">${pet.gift ? `클릭: 🎁 선물 받기 (${pet.gift.coins ? `${pet.gift.coins}🪙` : `${pet.gift.fert}🧪`})` : '클릭: 쓰다듬기'}</span>`;
+  if (hoverBoard) {
+    const ready = state.orders.filter((o) => o.ready).length;
+    html = `<b>📋 주문 게시판</b> — 주문 ${state.orders.length}/${state.orderSlots}${ready ? ` · <b>납품 가능 ${ready}</b>` : ''}<br><span class="muted">창고 ${fmt(stockTotal())}/${fmt(state.stockCap)} · 클릭: 주문 보기</span>`;
+  } else if (pet) html = `<b>${pet.name}</b> ${heartsHtml(pet.hearts)}<br><span class="muted">${pet.gift ? `클릭: 🎁 선물 받기 (${pet.gift.coins ? `${pet.gift.coins}🪙` : `${pet.gift.fert}🧪`})` : '클릭: 쓰다듬기'}</span>`;
   else if (!p) html = '🔒 잠긴 밭<br><span class="muted">상점 › 밭 확장</span>';
   else if (!p.crop) {
     const c = cropOf(selectedCrop);
@@ -655,6 +788,8 @@ function renderTooltip() {
       const pct = Math.floor((p.progress / c.grow) * 100);
       html = `${c.name} ${pct}%<br>남은 시간 ${fmtTime((c.grow - p.progress) / state.speed)}<br><span class="muted">클릭: 비료 🧪${c.fert} (+${Math.round((state.fertPower || 0.5) * 100)}%)</span>`;
     }
+    const nx = p.last && p.last !== p.crop && cropOf(p.last);
+    html += `${nx ? `<br>🔖 다음: ${nx.emoji} ${nx.name}` : ''}<br><span class="muted">우클릭: 예약·갈아엎기</span>`;
   }
   tip.innerHTML = iconize(html);
   tip.style.display = 'block';
@@ -710,6 +845,7 @@ function selectCrop(id) {
   const c = cropOf(id);
   if (!c || c.level > state.level) return;
   selectedCrop = id;
+  scene.seed = id;
   localStorage.setItem('selectedCrop', id);
   renderSeeds();
 }

@@ -81,6 +81,14 @@ const sizeOf = (name, flip) => (flip ? { w: BLD_SIZE[name].d, d: BLD_SIZE[name].
 // 건물 앞벽 위의 한 점: t = 벽을 따라 0~1, out = 벽에서 바깥쪽으로 떨어진 거리
 const frontOf = (b, t, out = 0) => (b.flip ? { i: b.i + b.w + out, j: b.j + b.d * t } : { i: b.i + b.w * t, j: b.j + b.d + out });
 const door = () => frontOf(HOUSE, 0.4, 0.45); // 농가 문 앞
+// 옆벽(앞벽과 직각인 벽) 바깥 자리. 뒤집힌 건물은 앞·옆이 바뀜
+const sideOf = (b, t, out = 0) => frontOf({ ...b, flip: !b.flip }, t, out);
+// 창고 재고 상자 자리: 옆벽을 따라 3칸 × 2줄, 2층까지 (앞줄부터 채움)
+const CRATE_SPOTS = [[0.85, 0.5], [0.55, 0.5], [0.25, 0.5], [0.85, 1.05], [0.55, 1.05], [0.25, 1.05]];
+const CRATES_MAX = CRATE_SPOTS.length * 2;
+// 주문 게시판 자리 후보: 창고 앞 문 왼쪽 → 문 오른쪽 → 옆벽 끝. 장식·건물·밭이 없는 첫 자리. 그림 폭(논리 px)과 18px 기준 배율
+const BOARD_SPOTS = [[frontOf, 0.06, 1.35], [frontOf, 0.06, 2.3], [frontOf, 0.92, 1.3], [sideOf, 0.05, 1.3], [frontOf, -0.35, 0.9]];
+const BOARD_W = 24, BK = BOARD_W / 18;
 // 길 칠하기 붓
 export const BRUSHES = [
   { id: 'path', name: '흙길', tile: 'path' },
@@ -228,6 +236,8 @@ const IMG_TREES = {
   'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
   'tree-apple': { src: '/assets/props/tree-apple.webp', ax: 190, ay: 410, crown: 0.36 },
   'doghouse': { src: '/assets/props/doghouse.webp', ax: 150, ay: 296, crown: 0 },
+  // 주문 게시판 (창고 앞). 앵커 = 두 기둥 밑동의 가운데. 판자 면은 오른쪽 아래를 봄 → 창고 앞벽과 나란히 서게 뒤집어 그림
+  'order-board': { src: '/assets/props/order-board.webp', ax: 198, ay: 424, crown: 0 },
   // 반려동물 집: 강아지 집은 개집, 캣타워는 처음 캣타워와 같은 구도라 기준점이 같음
   ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 296, crown: 0 }])),
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
@@ -274,6 +284,7 @@ const TREE_VARIANTS = {
   'picnic': { img: 'picnic', w: 56 },
   'tree-apple': { img: 'tree-apple', w: 40 },
   'doghouse': { img: 'doghouse', w: 22 },
+  'order-board': { img: 'order-board', w: BOARD_W },
   ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { img: n, w: 22 }])),
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { img: n, w: 26 }])),
   'sunflower-bed': { img: 'sunflower-bed', w: 28 },
@@ -381,7 +392,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -401,6 +412,12 @@ export class Scene {
     this.ctx = canvas.getContext('2d');
     this.onPlotClick = onPlotClick;
     this.onPetClick = onPetClick;
+    this.onBoardClick = onBoardClick;
+    this.onReserve = onReserve;
+    this.onPlotMenu = onPlotMenu;
+    this.reserving = null; // Shift 를 누른 채 훑는 중인 밭 칸들
+    this.seed = null; // 씨앗 칸에서 고른 작물 (예약 미리보기용)
+    this.onBoardHover = onBoardHover;
     this.onPetHover = onPetHover;
     this.onHover = onHover;
     this.floatLayer = floatLayer;
@@ -437,6 +454,12 @@ export class Scene {
         this.paintAt(e);
         return;
       }
+      // Shift + 클릭/끌기: 지나간 밭 칸에 다음 작물 예약 (화면 이동 안 함)
+      if (!this.edit && e.shiftKey && this.plotAt(e) >= 0) {
+        this.reserving = new Set([this.plotAt(e)]);
+        canvas.setPointerCapture?.(e.pointerId);
+        return;
+      }
       this.drag = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y, moved: false };
       // 꾸미기에서 빈손으로 장식·건물·밭을 누르면: 끌면 그걸 들고 옮김 (빈 땅을 누르면 화면 이동)
       if (this.edit && !this.ghost) {
@@ -446,6 +469,7 @@ export class Scene {
     });
     window.addEventListener('pointermove', (e) => {
       if (this.painting) { this.editTile = this.tileAt(e); this.paintAt(e); return; }
+      if (this.reserving) { const n = this.plotAt(e); if (n >= 0 && this.state?.plots[n]) this.reserving.add(n); return; }
       const d = this.drag;
       if (!d) return;
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
@@ -467,6 +491,12 @@ export class Scene {
     });
     window.addEventListener('pointerup', (e) => {
       if (this.painting) { this.painting = false; this.onPaintEnd?.(); }
+      if (this.reserving) {
+        const plots = [...this.reserving];
+        this.reserving = null;
+        this.justDragged = true; setTimeout(() => (this.justDragged = false), 0);
+        this.onReserve?.(plots);
+      }
       if (this.drag?.carry) this.onDragDrop?.(this.tileAt(e));
       if (this.drag?.moved) { this.justDragged = true; setTimeout(() => (this.justDragged = false), 0); canvas.style.cursor = ''; }
       this.drag = null;
@@ -480,9 +510,18 @@ export class Scene {
     }, { passive: false });
     canvas.addEventListener('mousemove', (e) => { if (!this.drag?.moved) this.mouse(e); });
     canvas.addEventListener('mouseleave', () => { this.hover = -1; this.editTile = null; this.onHover(null); });
+    // 우클릭: 밭 메뉴 (다음 작물 예약·갈아엎기)
+    canvas.addEventListener('contextmenu', (e) => {
+      if (this.edit) return;
+      const n = this.plotAt(e);
+      if (n < 0 || !this.state?.plots[n]) return;
+      e.preventDefault();
+      this.onPlotMenu?.(n, e.clientX, e.clientY);
+    });
     canvas.addEventListener('click', (e) => {
       if (this.justDragged) return;
       if (this.edit) return this.onTileClick?.(this.tileAt(e));
+      if (this.boardAt(e)) return this.onBoardClick?.();
       // 동물이 밭보다 먼저 (밭 위를 지나가는 고양이도 쓰다듬을 수 있게)
       const g = this.petAt(e);
       if (g) return this.onPetClick?.(g.uid, e.clientX, e.clientY);
@@ -1093,6 +1132,9 @@ export class Scene {
       const d = pens[Math.floor(Math.random() * pens.length)];
       if (d) this.float(`🥛 +${(s.cowMilk - prev.cowMilk) * (s.cowCoins || 0)}🪙`, iso.x(d.i + 1, d.j + 1), iso.y(d.i + 1, d.j + 1) - 40, '#fff3c0');
     }
+    // 창고에 쌓였으면 수확물이 창고로 날아감 (아니면 판매대로)
+    const total = (x) => Object.values(x?.stock || {}).reduce((a, b) => a + b, 0);
+    const stored = total(s) > total(prev);
     // 일꾼이 맡아서 걸어간 칸은 이미 그 일꾼이 와 있으니 다른 사람을 또 보내지 않음
     const crewDid = new Set((prev.jobs || []).map((j) => j.plot));
     s.plots.forEach((p, n) => {
@@ -1100,7 +1142,7 @@ export class Scene {
       if (!q) return;
       const crop = q.crop && s.crops.find((c) => c.id === q.crop);
       const harvested = crop && q.progress >= crop.grow && (!p.crop || p.progress < q.progress);
-      if (harvested) this.harvestFx(n, crop, !crewDid.has(n));
+      if (harvested) this.harvestFx(n, crop, !crewDid.has(n), stored);
       else if (p.crop && !q.crop) this.plantFx(n, !crewDid.has(n));
       else if (crop && p.crop === q.crop && p.progress - q.progress > crop.grow * 0.3) this.fertFx(n);
     });
@@ -1201,11 +1243,11 @@ export class Scene {
     }
   }
 
-  harvestFx(n, crop, send = true) {
+  harvestFx(n, crop, send = true, stored = false) {
     const c = this.plotCenter(n);
-    const fp = frontOf(STALL, 0.46), ex = iso.x(fp.i, fp.j), ey = iso.y(fp.i, fp.j) - 14;
-    this.particles.push({ k: 'fly', name: `crop-${crop.id}-4`, sx: c.x, sy: c.y, ex, ey, t: 0, dur: 1.1, life: 1.1 });
-    this.float(`+${crop.sell}🪙`, c.x, c.y - 18, '#ffe066');
+    const fp = stored ? sideOf(BARN, 0.55, 0.7) : frontOf(STALL, 0.46), ex = iso.x(fp.i, fp.j), ey = iso.y(fp.i, fp.j) - 14;
+    this.particles.push({ k: 'fly', name: `crop-${crop.id}-4`, sx: c.x, sy: c.y, ex, ey, t: 0, dur: stored ? 1.4 : 1.1, life: stored ? 1.4 : 1.1 });
+    this.float(stored ? `📦 +1 ${crop.emoji}` : `+${crop.sell}🪙`, c.x, c.y - 18, stored ? '#ffe9c4' : '#ffe066');
     if (send) this.sendFarmer(n);
     if (Math.random() < 0.5) this.say(pick(SAYINGS.harvest));
   }
@@ -1712,12 +1754,126 @@ export class Scene {
       this.cv.style.cursor = this.ghost ? (this.ghost.brush ? 'cell' : 'none') : grab ? 'grab' : 'crosshair';
       return;
     }
-    const g = this.petAt(e);
+    const board = this.boardAt(e);
+    const g = board ? null : this.petAt(e);
+    this.onBoardHover?.(board, e.clientX, e.clientY);
     this.onPetHover?.(g ? g.uid : null, e.clientX, e.clientY);
-    const n = g ? -1 : this.plotAt(e);
+    const n = g || board ? -1 : this.plotAt(e);
     this.hover = n;
-    this.cv.style.cursor = g || n >= 0 ? 'pointer' : 'default';
+    this.cv.style.cursor = g || board || n >= 0 ? 'pointer' : 'default';
     this.onHover(n >= 0 ? n : null, e.clientX, e.clientY);
+  }
+  // 주문 게시판 위인지 (창고가 있을 때만)
+  boardAt(e) {
+    if (!this.state?.stockCap || (this.edit && this.ghost?.building === 'barn')) return false;
+    const p = this.toLocal(e), b = this.boardSpot(), x = iso.x(b.i, b.j), y = iso.y(b.i, b.j);
+    return Math.abs(p.x - x) < 9.5 * BK && p.y > y - 24 * BK && p.y < y + 1.5;
+  }
+  boardSpot() {
+    const s = this.state;
+    if (this._board?.s === s) return this._board.p;
+    const block = decorBlockSet(s?.decor);
+    const free = (p) => {
+      const i = Math.floor(p.i), j = Math.floor(p.j);
+      // 그 칸과 바로 앞(화면 아래) 칸들에 장식이 없어야 함 (앞의 가로등 같은 게 게시판을 가리지 않게)
+      return ![[0, 0], [1, 0], [0, 1], [1, 1]].some(([a, c]) => block.has(`${i + a},${j + c}`)) && fieldIndexAt(i, j, 1) < 0 &&
+        !Object.values(BLD).some((b) => p.i > b.i - 0.3 && p.i < b.i + b.w + 0.3 && p.j > b.j - 0.3 && p.j < b.j + b.d + 0.3);
+    };
+    const cands = BOARD_SPOTS.map(([f, t, out]) => f(BARN, t, out));
+    const p = cands.find(free) || cands[0];
+    this._board = { s, p };
+    return p;
+  }
+  // 창고 옆 재고 상자 + 앞의 주문 게시판을 그리기 목록에 넣음
+  pushBarnYard(draw, inView) {
+    const s = this.state, cap = s.stockCap;
+    const stock = Object.entries(s.stock || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    const total = stock.reduce((a, [, n]) => a + n, 0);
+    // 상자 수: 채운 만큼 (조금이라도 있으면 1개). 작물마다 개수 비율로 나눔 (많은 작물부터)
+    const crates = total ? Math.max(1, Math.min(CRATES_MAX, Math.ceil((total / cap) * CRATES_MAX))) : 0;
+    const kinds = [];
+    let left = crates;
+    stock.forEach(([id, n], k) => {
+      const want = k === stock.length - 1 ? left : Math.max(1, Math.round((n / total) * crates));
+      for (let m = 0; m < Math.min(want, left); m++) kinds.push(id);
+      left -= Math.min(want, left);
+    });
+    kinds.forEach((id, k) => {
+      const [t, out] = CRATE_SPOTS[k % CRATE_SPOTS.length], up = k >= CRATE_SPOTS.length;
+      const p = sideOf(BARN, t, out), x = iso.x(p.i, p.j), y = iso.y(p.i, p.j);
+      if (inView(x, y)) draw.push({ base: y + (up ? 0.01 : 0), f: () => this.drawCrate(x, y - (up ? 5.2 : 0), id) });
+    });
+    const b = this.boardSpot(), bx = iso.x(b.i, b.j), by = iso.y(b.i, b.j);
+    if (inView(bx, by)) draw.push({ base: by, f: () => this.drawBoard(bx, by, s.orders || []) });
+  }
+  // 예약 팻말: 작은 말뚝에 작물 그림이 든 동그란 표
+  drawReserve(x, y, crop, preview) {
+    const ctx = this.ctx;
+    ctx.save();
+    if (preview) ctx.globalAlpha = 0.75 + Math.sin(this.t * 8) * 0.2;
+    ctx.fillStyle = '#7a4c24'; ctx.fillRect(x - 0.35, y - 6, 0.7, 6);
+    ctx.beginPath(); ctx.arc(x, y - 7.5, 3, 0, Math.PI * 2);
+    ctx.fillStyle = preview ? '#fff2b8' : '#fffaf0'; ctx.fill();
+    ctx.lineWidth = 0.45; ctx.strokeStyle = '#6a3d12'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y - 7.5, 3, 0, Math.PI * 2); ctx.clip();
+    ctx.translate(x, y - 5.6); ctx.scale(0.3, 0.3);
+    this.drawSprite(`crop-${crop}-4`, 0, 0);
+    ctx.restore();
+  }
+  // 나무 상자 (위에 그 작물이 소복이)
+  drawCrate(x, y, crop) {
+    const ctx = this.ctx, w = 5.2, h = 2.6, H = 5;
+    ctx.save();
+    ctx.lineWidth = 0.35; ctx.strokeStyle = '#4a2c14'; ctx.lineJoin = 'round';
+    const face = (pts, c) => { ctx.beginPath(); pts.forEach(([a, b], k) => (k ? ctx.lineTo(x + a, y + b) : ctx.moveTo(x + a, y + b))); ctx.closePath(); ctx.fillStyle = c; ctx.fill(); ctx.stroke(); };
+    face([[-w, -h], [0, 0], [0, -H], [-w, -h - H]], '#a8703c');
+    face([[0, 0], [w, -h], [w, -h - H], [0, -H]], '#8a5a2c');
+    face([[0, -H], [w, -h - H], [0, -2 * h - H], [-w, -h - H]], '#6b4422');
+    // 판자 줄
+    ctx.strokeStyle = 'rgba(74,44,20,.6)'; ctx.lineWidth = 0.25;
+    ctx.beginPath(); ctx.moveTo(x - w, y - h - H / 2); ctx.lineTo(x, y - H / 2); ctx.lineTo(x + w, y - h - H / 2); ctx.stroke();
+    // 작물: 상자 위에 작게
+    ctx.translate(x, y - H - h + 1.6); ctx.scale(0.36, 0.36);
+    this.drawSprite(`crop-${crop}-4`, -4, 0);
+    this.drawSprite(`crop-${crop}-4`, 4, 0.5);
+    ctx.restore();
+  }
+  // 주문 게시판: 그림 위 판자 면에 주문마다 종이 한 장. 납품할 수 있는 주문이 있으면 지붕 위에 통통 튀는 '!'
+  drawBoard(x, y, orders) {
+    const ctx = this.ctx, m = BARN.flip ? 1 : -1; // 그림은 오른쪽 아래를 봄: 뒤집지 않은 창고 앞에선 좌우 반전
+    this.drawSprite('order-board', x, y, m < 0);
+    // 판자 면 (그림 기준 논리 px, 앵커에서): 왼쪽 위·오른쪽 위·왼쪽 아래
+    const TL = [-4.05 * BK, -10.95 * BK], TR = [4.85 * BK, -15.2 * BK], BL = [-4.05 * BK, -3.35 * BK];
+    const at = (u, v) => [x + m * (TL[0] + u * (TR[0] - TL[0]) + v * (BL[0] - TL[0])), y + TL[1] + u * (TR[1] - TL[1]) + v * (BL[1] - TL[1])];
+    const SPOTS = [[0.1, 0.14], [0.55, 0.1], [0.32, 0.5], [0.72, 0.46]];
+    orders.slice(0, 4).forEach((o, k) => {
+      const [u, v] = SPOTS[k], pw = 0.24, ph = 0.4, tw = (k % 2 ? -0.025 : 0.02);
+      const p = [at(u, v + tw), at(u + pw, v - tw), at(u + pw, v + ph - tw), at(u, v + ph + tw)];
+      ctx.save();
+      ctx.beginPath(); p.forEach(([a, b], n) => (n ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.closePath();
+      ctx.fillStyle = o.ready ? '#fff3b0' : '#fbf3e2'; ctx.fill();
+      ctx.lineWidth = 0.22; ctx.strokeStyle = '#8a6a44'; ctx.stroke();
+      // 글줄
+      ctx.strokeStyle = 'rgba(80,60,40,.55)'; ctx.lineWidth = 0.18;
+      for (const lv of [0.35, 0.55, 0.75]) {
+        const [a1, b1] = at(u + pw * 0.18, v + ph * lv), [a2, b2] = at(u + pw * 0.82, v + ph * lv);
+        ctx.beginPath(); ctx.moveTo(a1, b1); ctx.lineTo(a2, b2); ctx.stroke();
+      }
+      // 압정
+      const [qx, qy] = at(u + pw / 2, v + ph * 0.12);
+      ctx.fillStyle = o.ready ? '#3fae4a' : '#d33a31';
+      ctx.beginPath(); ctx.arc(qx, qy, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+    if (orders.some((o) => o.ready)) {
+      const b = Math.abs(Math.sin(this.t * 3.2)) * 1.6;
+      ctx.save();
+      ctx.translate(x, y - 24 * BK - b);
+      ctx.fillStyle = '#ffd84a'; ctx.strokeStyle = '#6a3d12'; ctx.lineWidth = 0.5;
+      ctx.beginPath(); ctx.arc(0, 0, 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#6a3d12'; ctx.fillRect(-0.4, -1.8, 0.8, 2.3); ctx.beginPath(); ctx.arc(0, 1.3, 0.45, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
   }
   // 마우스 아래 동물 (발 위치 기준 그림이 차지하는 대략의 상자). 여럿이면 앞(아래)에 있는 것
   petAt(e) {
@@ -1957,6 +2113,12 @@ export class Scene {
     const put = (name, x, y, base = y) => inView(x, y) && draw.push({ base, f: () => this.drawSprite(name, x, y) });
     if (s) {
       s.plots.forEach((p, n) => {
+        // 예약 표시: 거둔 뒤 심을 작물이 지금과 다르면 칸 앞 모서리에 작은 팻말 (훑는 중이면 고른 씨앗으로 미리보기)
+        const next = this.reserving?.has(n) && this.seed ? this.seed : p.crop && p.last && p.last !== p.crop ? p.last : null;
+        if (next) {
+          const pc = this.plotCenter(n);
+          if (inView(pc.x, pc.y)) draw.push({ base: pc.y + 6, f: () => this.drawReserve(pc.x + 6, pc.y + 6, next, this.reserving?.has(n)) });
+        }
         if (!p.crop) return;
         const c = s.crops.find((c) => c.id === p.crop);
         const ratio = p.progress / c.grow;
@@ -1978,6 +2140,7 @@ export class Scene {
     const house = bld(night ? 'house-night' : 'house', HOUSE);
     const barn = bld(this.bldArt('barn'), BARN);
     const hall = bld(this.bldArt('hall'), HALL);
+    if (s?.stockCap && !barn.hidden) this.pushBarnYard(draw, inView);
     const stall = bld('stall', STALL);
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
