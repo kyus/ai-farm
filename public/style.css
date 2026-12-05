@@ -416,6 +416,7 @@ kbd {
 .session-drawer .steps { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 60px; overflow: auto; display: flex; flex-direction: column; gap: 3px; }
 .session-drawer .steps li { display: grid; grid-template-columns: 20px 1fr auto; gap: 6px; align-items: baseline; padding: 4px 6px; border-radius: 8px; }
 .session-drawer .steps li:nth-child(odd) { background: rgba(234, 214, 168, .25); }
+.session-drawer .steps li.muted { display: block; background: none; } /* '아직 한 일이 없어요' 안내: 칸 나누지 않고 한 줄로 */
 .session-drawer .steps li.say .tx { color: #3c2a18; font-style: italic; }
 .session-drawer .steps li.running { background: #e8f5dc; }
 .session-drawer .steps li.failed .tx { color: #a2361f; }
