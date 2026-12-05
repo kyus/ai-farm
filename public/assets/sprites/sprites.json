@@ -228,6 +228,36 @@
    "h": 104,
    "ax": 48,
    "ay": 98
+  },
+  "crop-blueberry-0": {
+   "w": 80,
+   "h": 76,
+   "ax": 40,
+   "ay": 70
+  },
+  "crop-blueberry-1": {
+   "w": 80,
+   "h": 76,
+   "ax": 40,
+   "ay": 70
+  },
+  "crop-blueberry-2": {
+   "w": 80,
+   "h": 86,
+   "ax": 40,
+   "ay": 80
+  },
+  "crop-blueberry-3": {
+   "w": 88,
+   "h": 98,
+   "ax": 44,
+   "ay": 92
+  },
+  "crop-blueberry-4": {
+   "w": 96,
+   "h": 104,
+   "ax": 48,
+   "ay": 98
   }
  }
 }

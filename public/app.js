@@ -90,7 +90,7 @@ function renderPetCard(x, y) {
   const wait = p.treatIn > 0 ? t(' ({m}분 뒤)', { m: Math.ceil(p.treatIn / 60_000) }) : '';
   card.innerHTML = iconize(`<img class="face" src="/assets/props/pet-${p.pet}-face.webp" alt="">
     <div class="info"><b>${p.name}</b>${heartsHtml(p.hearts)}<span class="muted">${next}</span></div>
-    <button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${p.pet.startsWith('cat') ? '🐟' : '🦴'} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
+    <button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${p.pet.startsWith('cat') ? '🐟' : p.pet.startsWith('rabbit') ? '🥕' : '🦴'} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
     <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
   card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closePetCard(); };
   card.querySelector('.treat').onclick = async (e) => {
@@ -401,7 +401,9 @@ function renderHud() {
   $('fert').textContent = fmt(s.res.fert);
   $('level').textContent = `Lv.${s.level}`;
   if (s.nextLevel) {
-    $('level-bar').style.width = `${Math.min(100, (s.lifetime.coins / s.nextLevel) * 100)}%`;
+    // 이번 레벨 시작점부터 다음 레벨까지 얼마나 왔는지
+    const from = s.levelFrom || 0;
+    $('level-bar').style.width = `${Math.max(0, Math.min(100, ((s.lifetime.coins - from) / (s.nextLevel - from)) * 100))}%`;
     $('level-text').textContent = `${fmt(s.lifetime.coins)}/${fmt(s.nextLevel)}`;
   } else {
     $('level-bar').style.width = '100%';
@@ -452,7 +454,9 @@ function renderShop() {
         <span class="e">${u.emoji}</span>
         <div class="info">${u.name} ${u.max > 1 ? `<span class="muted">Lv.${u.level}/${u.max}</span>` : ''}<small>${u.desc}</small></div>
         ${u.cost === null
-          ? `<button class="pbtn" disabled ${u.more ? `title="${t('상점에서 새 밭 구획을 사서 놓으면 더 넓힐 수 있어요')}"` : ''}>${u.more ? `${t('새 구획')}<small>${t('필요')}</small>` : t('완료')}</button>`
+          ? u.nextAt
+            ? `<button class="pbtn" disabled title="${t('농장 레벨 {n}에 구획이 하나 더 열려요', { n: u.nextAt })}">Lv.${u.nextAt}<small>${t('필요')}</small></button>`
+            : `<button class="pbtn" disabled ${u.more ? `title="${t('상점에서 새 밭 구획을 사서 놓으면 더 넓힐 수 있어요')}"` : ''}>${u.more ? `${t('새 구획')}<small>${t('필요')}</small>` : t('완료')}</button>`
           : u.need
           ? `<button class="pbtn" disabled title="${u.need}">${fmt(u.cost)}🪙<small>${t(u.id === 'field' ? (state.inventory.field > 0 ? '놓기 대기' : '밭 16칸 필요') : state.inventory[u.id] > 0 ? '짓기 대기' : '🔨 먼저 짓기')}</small></button>`
           : `<button class="pbtn" data-upgrade="${u.id}" ${s.coins < u.cost ? `disabled title="${t('코인 {n} 부족', { n: fmt(u.cost - Math.floor(s.coins)) })}"` : ''}>${fmt(u.cost)}🪙${s.coins < u.cost ? `<small>${t('{n} 부족', { n: fmt(u.cost - Math.floor(s.coins)) })}</small>` : ''}</button>`}
@@ -675,8 +679,10 @@ function renderDecor(force) {
     const sel = g?.id === d.id && !g.uid;
     const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : t(d.cost == null ? (d.id === 'solar' ? '상점에서 태양광 패널 레벨을 올리면 생겨요' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
     // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
+    const locked = d.level && state.level < d.level;
     const buy = d.cost == null
       ? `<span class="buy-none">${t(d.id === 'solar' ? '상점 Lv' : '1개뿐')}</span>`
+      : locked ? `<button class="pbtn buy" disabled title="${t('농장 레벨 {n}부터 살 수 있어요', { n: d.level })}">🔒 Lv.${d.level}</button>`
       : `<button class="pbtn buy" data-buy="${d.id}" ${state.coins < d.cost ? 'disabled' : ''} title="${t('{name} 사기', { name: d.name })}">${d.cost}🪙 ${t('사기')}</button>`;
     const perk = d.id === 'solar' ? t('☀️ 상점 Lv') : d.short;
     return `<div class="dcell"><div class="slot ${perk ? 'effect' : ''} ${sel ? 'selected' : ''} ${n ? '' : 'none'}" data-decor="${d.id}" title="${d.name}${d.perk ? ` (${d.perk})` : ''}${d.desc ? ` — ${d.desc}` : ''} · ${tip}">

@@ -248,6 +248,7 @@ const IMG_TREES = {
   'windmill-axle': { src: '/assets/props/windmill-axle.webp', ax: 236, ay: 500, crown: 0 }, // 날개 뒤 굴대 (고정)
   'windmill-still': { src: '/assets/props/windmill-icon.webp', ax: 236, ay: 500, crown: 0 }, // 날개 달린 정지 그림 (꾸미기 화면)
   'cow-pen': { src: '/assets/props/cow-pen.webp', ax: 262, ay: 330, crown: 0 },
+  'jam-workshop': { src: '/assets/props/jam-workshop.webp', ax: 260, ay: 423, crown: 0 }, // 앵커 = 2×2 바닥 마름모 가운데
   'fountain': { src: '/assets/props/fountain.webp', ax: 210, ay: 330, crown: 0 },
   'pond': { src: '/assets/props/pond.webp', ax: 240, ay: 205, crown: 0 },
   'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
@@ -258,7 +259,9 @@ const IMG_TREES = {
   // 반려동물 집: 강아지 집은 개집, 캣타워는 처음 캣타워와 같은 구도라 기준점이 같음
   ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 296, crown: 0 }])),
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
-  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken']
+  // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
+  ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'rabbit-white', 'rabbit-lop']
     .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 262, crown: 0 },
   'woodpile': { src: '/assets/props/woodpile.webp', ax: 140, ay: 222, crown: 0 },
@@ -307,6 +310,7 @@ const TREE_VARIANTS = {
   'windmill-axle': { img: 'windmill-axle', w: 74 },
   'windmill-still': { img: 'windmill-still', w: 74 },
   'cow-pen': { img: 'cow-pen', w: 70 },
+  'jam-workshop': { img: 'jam-workshop', w: 66 },
   'fountain': { img: 'fountain', w: 56 },
   'pond': { img: 'pond', w: 66 },
   'picnic': { img: 'picnic', w: 56 },
@@ -315,6 +319,7 @@ const TREE_VARIANTS = {
   'order-board': { img: 'order-board', w: BOARD_W },
   ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { img: n, w: 22 }])),
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { img: n, w: 26 }])),
+  ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { img: n, w: 32 }])),
   'sunflower-bed': { img: 'sunflower-bed', w: 28 },
   'woodpile': { img: 'woodpile', w: 22 },
   'watering-can': { img: 'watering-can', w: 12 },
@@ -338,9 +343,9 @@ const DECOR_ART = {
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
-  'windmill': 'windmill', 'cow-pen': 'cow-pen', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple',
+  'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
-  'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
+  'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
@@ -379,6 +384,9 @@ const PETS = {
   'cat-gray': { cw: 170, ch: 164, ax: 85.5, ay: 160.8, s: 8.6 / 121.5, hunt: true },
   'cat-calico': { cw: 166, ch: 160, ax: 83.8, ay: 157.0, s: 8.6 / 121.2, hunt: true },
   'cat-black': { cw: 180, ch: 155, ax: 84.1, ay: 151.5, s: 8.6 / 118.5, hunt: true },
+  // 토끼: 1줄 깡충(걷기) 0~3, 2줄 멀리뛰기 4~7, 3줄 일어서기 8 · 세수 9 · 오물오물 10 · 잠 11. hop: 움직일 때 통통 튐
+  'rabbit-white': { cw: 113, ch: 126, ax: 56.5, ay: 123, s: 7 / 120, hop: true },
+  'rabbit-lop': { cw: 130, ch: 126, ax: 65, ay: 123, s: 7 / 120, hop: true },
 };
 // 닭 시트: 1줄 걷기 0~3, 2줄 서 있기 4 · 날개 퍼덕이며 뛰기 5~7, 3줄 모이 쪼기 8·9 · 앉기 10 · 졸기 11
 const CHICKEN = { cw: 126, ch: 130, ax: 62.4, ay: 127.0, s: 6.4 / 121.1 };
@@ -433,6 +441,8 @@ const SEATS = {
 };
 const seatFront = (d) => (d.flip ? { i: d.i + 1.5, j: d.j + 0.5 } : { i: d.i + 0.5, j: d.j + 1.5 });
 
+// 잼 공방 굴뚝 구멍: 장식 기준점(바닥 가운데)에서 화면 단위 거리 (그림 jam-workshop.webp 520px → 폭 66)
+const JAM_CHIMNEY = [117 * 66 / 520, -329 * 66 / 520];
 const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [0.707 * 1.15, 0.354 * 1.15, 0, 0.866 * 1.15], size: 1, period: 10, shadow: [26, 14] } };
 // 장식이 차지하는 칸 수(n×n): 서버 DECOR 의 foot (setState 에서 채움). 뒤쪽 모서리 (i, j) 부터
 let FOOT = {};
@@ -1385,6 +1395,12 @@ export class Scene {
       const d = pens[Math.floor(Math.random() * pens.length)];
       if (d) this.float(`🥛 +${(s.cowMilk - prev.cowMilk) * (s.cowCoins || 0)}🪙`, iso.x(d.i + 1, d.j + 1), iso.y(d.i + 1, d.j + 1) - 40, '#fff3c0');
     }
+    // 잼 공방이 잼을 팔면 공방 위에 +🪙
+    if ((s.jamMade || 0) > (prev.jamMade || 0)) {
+      const shops = (s.decor || []).filter((d) => d.id === 'jam-workshop');
+      const d = shops[Math.floor(Math.random() * shops.length)];
+      if (d) this.float(`🫙 +${s.jamLast || 0}🪙`, iso.x(d.i + 1, d.j + 1), iso.y(d.i + 1, d.j + 1) - 56, '#ffd0d8');
+    }
     // 창고에 쌓였으면 수확물이 창고로 날아감 (아니면 판매대로)
     const total = (x) => Object.values(x?.stock || {}).reduce((a, b) => a + b, 0);
     const stored = total(s) > total(prev);
@@ -1848,13 +1864,16 @@ export class Scene {
     const ctx = this.ctx, t = this.t + g.ph * 10, D = PETS[g.kind], H = g.hunt;
     const f = H ? HUNT[H.ph][0]
       : g.tgt ? (g.run ? 4 + (Math.floor(t * 12) % 4) : Math.floor(t * 8) % 4)
-      : g.pose === 'wag' ? 9 + (Math.floor(t * 6) % 2) : g.pose === 'nap' ? 11 : 8;
+      : g.pose === 'wag' ? (D.hop ? 9 + (Math.floor(t / 2.5) % 2) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? 11 : 8;
+    // 토끼: 한 동작 주기(4칸)마다 한 번 통통 뛰어오름. 오물거릴 땐 살짝 들썩
+    const hop = D.hop && g.tgt ? Math.sin(((t * (g.run ? 12 : 8)) % 4) / 4 * Math.PI) * (g.run ? 2 : 1.1)
+      : D.hop && f === 10 ? Math.abs(Math.sin(t * 9)) * 0.12 : 0;
     // 노릴 때 엉덩이를 씰룩씰룩
     const wiggle = H?.ph === 'stalk' && H.t > 0.5 ? Math.sin(this.t * 30) * 0.25 : 0;
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,.18)';
-    const lift = g.lift || 0;
-    ctx.beginPath(); ctx.ellipse(x, y, (f === 11 ? 4.6 : 3.8) * (1 - lift * 0.08), 1.3, 0, 0, Math.PI * 2); ctx.fill();
+    const lift = (g.lift || 0) + hop, sh = D.hop ? 0.72 : 1;
+    ctx.beginPath(); ctx.ellipse(x, y, (f === 11 ? 4.6 : 3.8) * sh * (1 - lift * 0.08), 1.3 * sh, 0, 0, Math.PI * 2); ctx.fill();
     ctx.translate(x + wiggle, y - lift);
     if (g.dir < 0) ctx.scale(-1, 1);
     ctx.imageSmoothingQuality = 'high';
@@ -1863,7 +1882,7 @@ export class Scene {
     if (H && (H.ph !== 'catch' || H.fly)) this.drawButterfly(g);
     // 간식: 입 앞에 뼈다귀(강아지)·생선(고양이)이 잠깐 보였다가 사라짐
     const R = g.react, rt = R ? this.t - R.t : 9;
-    if (R?.kind === 'treat' && rt < 1.6) this.drawTreat(x + g.dir * 4.2, y - 3.5 - lift, g.kind.startsWith('cat') ? 'fish' : 'bone', 1 - Math.max(0, rt - 1.1) / 0.5);
+    if (R?.kind === 'treat' && rt < 1.6) this.drawTreat(x + g.dir * 4.2, y - 3.5 - lift, g.kind.startsWith('cat') ? 'fish' : D.hop ? 'carrot' : 'bone', 1 - Math.max(0, rt - 1.1) / 0.5);
     // 하트: 여러 개가 흔들리며 떠오름 (간식은 더 많이)
     if (R && rt < 1.8) {
       const n = R.kind === 'pat' ? 3 : 5;
@@ -1892,7 +1911,12 @@ export class Scene {
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.lineWidth = 0.3; ctx.strokeStyle = '#4a2c14';
-    if (kind === 'bone') {
+    if (kind === 'carrot') {
+      ctx.fillStyle = '#f08a24';
+      ctx.beginPath(); ctx.moveTo(x - 1.6, y - 0.5); ctx.lineTo(x + 1.3, y); ctx.lineTo(x - 1.6, y + 0.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4caf3a';
+      for (const a of [-0.5, 0, 0.5]) { ctx.beginPath(); ctx.ellipse(x - 2.1, y + a * 0.6, 0.6, 0.22, a, 0, Math.PI * 2); ctx.fill(); }
+    } else if (kind === 'bone') {
       ctx.fillStyle = '#fff6e0';
       ctx.fillRect(x - 1.2, y - 0.35, 2.4, 0.7); ctx.strokeRect(x - 1.2, y - 0.35, 2.4, 0.7);
       for (const [a, b] of [[-1.3, -0.45], [-1.3, 0.45], [1.3, -0.45], [1.3, 0.45]]) { ctx.beginPath(); ctx.arc(x + a, y + b, 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
@@ -2547,7 +2571,7 @@ export class Scene {
     const stall = bld('stall', STALL);
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
-    const fires = [], lamps = [];
+    const fires = [], lamps = [], chimneys = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
       if (this.edit && this.ghost?.uid === d.uid) return;
@@ -2576,6 +2600,7 @@ export class Scene {
       } else draw.push({ base, f: () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip)) });
       this.decorFx(d, x, y, draw, night);
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
+      if (d.id === 'jam-workshop') chimneys.push({ x: x + (d.flip ? -1 : 1) * JAM_CHIMNEY[0], y: y + JAM_CHIMNEY[1] });
       if (d.id === 'campfire') {
         fires.push({ x, y });
         if (fire > 0.03) draw.push({ base: y + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) });
@@ -2645,6 +2670,10 @@ export class Scene {
     for (let n = Math.floor(rain * dt * 220 + Math.random()); n > 0; n--) {
       const gx = v.x + Math.random() * (v.w + 40) - 20, gy = v.y + Math.random() * (v.h + 20);
       this.particles.push({ k: 'rain', x: gx - 20, y: gy - 80 - Math.random() * 60, gx, gy, life: 3 });
+    }
+    // 잼 공방 굴뚝: 몽글몽글 피어올라 커지면서 바람에 밀려 흩어지는 연기 (비 오면 조금 진하게)
+    for (const c of chimneys) {
+      if (Math.random() < dt * 3.2) this.particles.push({ k: 'puff', x: c.x + (Math.random() - 0.5) * 2, y: c.y, life: 3.2 + Math.random(), max: 4.2, seed: Math.random() * 6, wet: rain > 0.5 });
     }
     const hs = house.sp;
     if (hs.m.smoke && !house.hidden && Math.random() < dt * 1.5) this.particles.push({ k: 'smoke', x: house.x + (house.m * hs.m.smoke[0]) / S, y: house.y + hs.m.smoke[1] / S, life: 2.8, max: 2.8 });
@@ -2765,6 +2794,16 @@ export class Scene {
           const k = 1 - p.life / p.max;
           ctx.fillStyle = k < 0.3 ? '#fff2a0' : k < 0.6 ? '#ffb030' : '#e0502a';
           ctx.beginPath(); ctx.arc(p.x + Math.sin(k * 9 + p.x) * 1.5, p.y - k * 12, Math.max(0.2, (1 - k) * 2.2), 0, Math.PI * 2); ctx.fill();
+          break;
+        }
+        case 'puff': {
+          const k = 1 - p.life / p.max, e = 1 - (1 - k) * (1 - k); // 처음엔 빨리, 위로 갈수록 느리게
+          const a = Math.min(1, k * 8) * (1 - k) * (p.wet ? 0.75 : 0.6);
+          const px = p.x + e * 12 + Math.sin(k * 5 + p.seed) * 1.6, py = p.y - e * 30, r = 1.6 + e * 4.2;
+          ctx.fillStyle = p.wet ? `rgba(160,158,165,${a})` : `rgba(242,238,240,${a})`;
+          ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = `rgba(255,255,255,${a * 0.5})`; // 위쪽 하이라이트로 몽글한 느낌
+          ctx.beginPath(); ctx.arc(px - r * 0.3, py - r * 0.3, r * 0.5, 0, Math.PI * 2); ctx.fill();
           break;
         }
         case 'smoke': {

@@ -103,6 +103,10 @@ export class Sfx {
         this.tone(t, { type: 'triangle', from: 260 * v, to: 140 * v, dur: 0.18, gain: 0.12 });
         this.hiss(t + 0.06, { dur: 0.35, gain: 0.07, type: 'lowpass', freq: 700, wobble: 9 });
         break;
+      case 'blueberry': // 톡톡톡: 작은 열매가 송이째 떨어짐
+        for (const [dt, f] of [[0, 1175], [0.05, 1397], [0.1, 1568]]) this.tone(t + dt, { type: 'triangle', from: f * v, to: f * 0.8 * v, dur: 0.07, gain: 0.2 });
+        this.hiss(t, { dur: 0.05, gain: 0.06, type: 'bandpass', freq: 3000 });
+        break;
       default:
         this.tone(t, { from: 700 * v, to: 350 * v, dur: 0.12, gain: 0.25 });
     }

@@ -193,8 +193,23 @@ const READY = {
     s += `<path d="M${cx + 30},62 q10,-8 4,-16" stroke="${G2}" stroke-width="2.5" fill="none"/>`;
     return cropDoc(96, 104, s);
   },
+  // 블루베리: 둥근 덤불에 남색 열매 송이 (열매마다 끝에 별 모양 꽃받침)
+  blueberry: () => {
+    const cx = 48; let s = `<path d="M${cx},100 v-14 M${cx - 10},100 q2,-10 6,-16 M${cx + 10},100 q-2,-10 -6,-16" stroke="#6b4a2b" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+    for (const [a, l, c] of [[-175, 34, G1], [-5, 34, G1], [-150, 32, G3], [-30, 32, G3], [-125, 30, G1], [-55, 30, G1], [-100, 26, G3], [-80, 26, G3]]) s += leaf(cx, 84, l, a, 11, c);
+    for (const [x, y, r] of [[48, 70, 22], [30, 80, 17], [66, 79, 17]]) s += `<circle cx="${x}" cy="${y}" r="${r}" fill="${G1}" stroke="${OL}" stroke-width="2.2"/>`;
+    for (const [x, y, r] of [[42, 62, 9], [60, 70, 7], [26, 76, 6]]) s += `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.6}" fill="${G3}"/>`;
+    const berry = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#3d4fa8" stroke="${OL}" stroke-width="2"/>` +
+      `<circle cx="${x - r * 0.35}" cy="${y - r * 0.35}" r="${r * 0.3}" fill="#9fb4ec" opacity=".8"/>` +
+      `<path d="M${x - 2},${y - r + 2} l2,1.5 l2,-1.5" stroke="#22285a" stroke-width="1.4" fill="none"/>`;
+    for (const [x, y] of [[26, 80], [34, 86], [22, 88]]) s += berry(x, y, 5.5);
+    for (const [x, y] of [[50, 64], [58, 70], [46, 72]]) s += berry(x, y, 5.5);
+    for (const [x, y] of [[70, 82], [76, 76], [66, 88]]) s += berry(x, y, 5);
+    s += `<ellipse cx="${cx}" cy="98" rx="24" ry="5" fill="#6b4226" stroke="${OL}" stroke-width="2"/>`;
+    return cropDoc(96, 104, s);
+  },
 };
-const HINT = { carrot: '#f08a24', tomato: '#e0412f', corn: '#f7d64a', strawberry: '#fffbe8', pumpkin: '#f08a24', watermelon: '#86c94c' };
+const HINT = { carrot: '#f08a24', tomato: '#e0412f', corn: '#f7d64a', strawberry: '#fffbe8', pumpkin: '#f08a24', watermelon: '#86c94c', blueberry: '#3d4fa8' };
 
 // ======================= 아이콘 =======================
 const ICONS = {
