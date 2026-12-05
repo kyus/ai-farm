@@ -202,8 +202,8 @@ const tierOf = (name, lv) => 1 + (BLD_TIERS[name] || []).filter((n) => (lv || 0)
 
 // 일러스트 나무: 이미지 + 밑동 앵커(px). 변형마다 폭(논리 px)·좌우반전·색조를 달리해 한 장으로 여러 그루를 만든다
 const IMG_TREES = {
-  round: { src: '/assets/nature/tree-round.webp', ax: 180, ay: 372, crown: 0.36 },
-  pine: { src: '/assets/nature/tree-pine.webp', ax: 152, ay: 410, crown: 0.3 },
+  round: { src: '/assets/nature/tree-round.webp', ax: 540, ay: 1117, crown: 0.36 }, // 큰 나무(6배)도 선명하게 원본 3배 해상도
+  pine: { src: '/assets/nature/tree-pine.webp', ax: 456, ay: 1231, crown: 0.3 },
   bush: { src: '/assets/nature/bush.webp', ax: 100, ay: 188, crown: 0.45 },
   well: { src: '/assets/buildings/well.webp', ax: 150, ay: 341, crown: 0 },
   scarecrow: { src: '/assets/props/scarecrow.webp', ax: 127, ay: 300, crown: 0 },
@@ -327,8 +327,9 @@ const DECOR_ART = {
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
-// 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 1.5배, 8단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
-export const SIZE_SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
+// 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
+// 단계 번호(d.size)는 예전 저장과 그대로 맞음 (0~7 은 예전 그대로, 8~ 가 새로 늘어난 큰 나무). 서버 game.js 의 TREE_SIZE_STEPS 와 개수를 맞출 것
+export const SIZE_SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.8, 2.2, 2.7, 3.3, 4, 5, 6];
 export const SIZE_DEFAULT = SIZE_SCALES.indexOf(1);
 export const DECOR_SIZES = {};
 for (const id of ['tree-round', 'tree-pine', 'tree-orange', 'tree-yellow']) {
@@ -706,7 +707,9 @@ export class Scene {
       const s = img.width / v.w;
       const lw = v.w, lh = img.height / s;
       const c = document.createElement('canvas');
-      c.width = Math.ceil(lw * k); c.height = Math.ceil(lh * k);
+      // 원본보다 크게 래스터화해 봐야 선명해지지 않으니 원본 크기까지만 (아주 큰 나무가 메모리를 많이 먹지 않게)
+      const kk = Math.min(k, img.width / lw);
+      c.width = Math.ceil(lw * kk); c.height = Math.ceil(lh * kk);
       const cx = c.getContext('2d');
       cx.imageSmoothingQuality = 'high';
       if (v.filter) cx.filter = v.filter;
@@ -2410,7 +2413,9 @@ export class Scene {
     decor.forEach((d) => {
       if (this.edit && this.ghost?.uid === d.uid) return;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
-      if (!inView(x, y)) return;
+      // 아주 큰 나무는 밑동이 화면 밖이어도 가지가 화면에 걸칠 수 있음 → 그림 크기만큼 넓게 봄
+      const big = this.sp[artOf(d)];
+      if (big && big.w > 80 ? !(x > v.x - big.w && x < v.x + v.w + big.w && y > v.y - 10 && y < v.y + v.h + big.h) : !inView(x, y)) return;
       const art = d.id === 'scarecrow' ? (blink ? 'scarecrow-on' : 'scarecrow-off') : artOf(d);
       // 납작한 장식은 깊이 정렬에서 맨 앞(=가장 먼저 그림) → 일꾼이 위를 걸어도 가려지지 않음
       // 여러 칸 장식은 건물처럼 앞 모서리 기준 (뒤쪽 칸 옆을 지나는 일꾼이 그림에 가려지게)

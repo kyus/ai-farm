@@ -242,6 +242,8 @@ const orderText = (items) => Object.entries(items).map(([id, n]) => `${CROP[id].
 // 받침에 맞는 조사: jo('푸들', '이', '가') → '푸들이'
 const jo = (w, withB, noB) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? withB : noB); };
 // 장식이 차지하는 칸 (n×n). foot 이 없으면 1칸
+// 나무 크기 단계 수 (화면 scene.js 의 SIZE_SCALES 개수와 같아야 함): 0.6배 ~ 6배
+export const TREE_SIZE_STEPS = 15;
 export const footOf = (id) => DECOR_BY_ID[id]?.foot || 1;
 // 처음부터 마을에 있던 우물·모닥불·상자·허수아비 (예전 고정 위치)
 const START_DECOR = [
@@ -1051,7 +1053,7 @@ export class Game {
     if (!this.freeTile(i, j, 0, footOf(id))) return { ok: false, error: '여기엔 놓을 수 없어요' };
     s.inventory[id] -= 1;
     const d = { id, i, j, flip: !!flip, uid: s.nextUid++ };
-    if (Number.isInteger(size) && size >= 0 && size < 8) d.size = size; // 나무 크기 8단계 (그림 고르기는 화면 쪽)
+    if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size; // 나무 크기 단계 (그림 고르기는 화면 쪽)
     s.decor.push(d);
     return { ok: true };
   }
@@ -1061,7 +1063,7 @@ export class Game {
     if (!d) return { ok: false, error: '없는 장식이에요' };
     if (!this.freeTile(i, j, uid, footOf(d.id))) return { ok: false, error: '여기엔 놓을 수 없어요' };
     Object.assign(d, { i, j, flip: !!flip });
-    if (Number.isInteger(size) && size >= 0 && size < 8) d.size = size;
+    if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size;
     return { ok: true };
   }
 
