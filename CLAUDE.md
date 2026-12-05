@@ -8,11 +8,12 @@
 2. 서버는 **백그라운드로** 띄운다 (계속 켜져 있어야 하는 프로그램이라 포그라운드로 띄우면 세션이 막힌다).
    클론 없이 쓰려면 npx, 레포를 이미 클론했다면 그 폴더에서 npm 으로:
    ```bash
-   nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm.log 2>&1 &   # 클론 없이
-   nohup npm run open > server.log 2>&1 &                                # 클론한 폴더에서
+   mkdir -p ~/.ai-farm
+   nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &   # 클론 없이
+   nohup npm run open > ~/.ai-farm/server.log 2>&1 &                         # 클론한 폴더에서
    ```
    `--open`: 뜨면 기본 브라우저로 농장을 연다
-3. 몇 초 뒤 로그(`~/.ai-farm.log` 또는 `server.log`)를 확인한다.
+3. 몇 초 뒤 로그(`~/.ai-farm/server.log`)를 확인한다.
    - `🌾 AI Farm → http://localhost:4317` 이 보이면 성공
    - `포트 4317 가 이미 사용 중` 이면 이미 켜져 있거나 다른 프로그램이 쓰는 중이다.
      `curl -s localhost:4317 >/dev/null` 로 이미 농장이 떠 있는지 먼저 보고, 아니면 `PORT=4318` 처럼 바꿔 띄운다
@@ -23,11 +24,19 @@
    - 서버를 켠 **뒤의** 사용량만 센다 (켜기 전 기록은 세지 않음)
    - 끌 때는 `Ctrl+C` 나 `kill <pid>` (정상 종료 때 저장된다)
 
+켜기·끄기·상태 확인·재시작의 정확한 명령은 `README.md` 의 '서버 켜기·끄기·상태 확인' 절을 그대로 따른다.
+요약 (기본 포트 4317):
+- 켜져 있나: `curl -s -o /dev/null -w "%{http_code}" http://localhost:4317` → 200 켜짐, 000 꺼짐
+- 끄기: `kill $(lsof -ti tcp:4317)` → 로그에 `💾 저장 완료` 가 찍히면 정상 종료
+- 재시작: 끄고 2초 기다린 뒤 다시 켜기. 이미 켜져 있으면 새로 띄우지 말고 사용자에게 알린다
+
 Claude 사용량 없이 화면만 보고 싶다면 `npm run demo` (포트 4318, 별도 저장 `~/.ai-farm/save-demo.json`).
 
 저장은 실행 방법과 상관없이 `~/.ai-farm/save.json` 이다 (`AI_FARM_HOME` 환경변수로 바꿀 수 있음).
 
 ## 하지 말 것
+
+- 사용자가 요청하기 전에는 커밋·푸시하지 않는다.
 
 - `~/.ai-farm/save.json` 을 지우거나 덮어쓰지 않는다. 사용자의 농장 저장이다. 초기화는 사용자가 원할 때만.
   레포의 `data/save.json` 은 예전 위치다. 새 위치로 복사된 뒤에도 백업으로 남겨 둔다.

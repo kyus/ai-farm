@@ -37,6 +37,70 @@ PORT=5000 npm start
 
 Node.js 20 이상이면 되고, 설치할 의존성은 없습니다.
 
+## 서버 켜기·끄기·상태 확인 (백그라운드)
+
+농장 서버는 **계속 켜 두는 프로그램**입니다. 터미널을 닫아도 돌도록 백그라운드로 띄우고,
+끌 때는 **정상 종료 신호(SIGTERM)** 로 꺼야 마지막 상태가 저장됩니다.
+아래 명령은 macOS·Linux 기준이고, 기본 포트 4317 을 씁니다(포트를 바꿨다면 4317 대신 그 번호).
+
+Claude Code 에는 이렇게 말하면 됩니다: "AI Farm 켜줘", "AI Farm 켜져 있는지 봐줘", "AI Farm 꺼줘", "AI Farm 재시작해줘".
+
+### 켜기
+
+먼저 이미 켜져 있는지 확인합니다(같은 포트로 두 번 띄우면 두 번째는 `포트 4317 가 이미 사용 중` 으로 바로 끝납니다).
+
+```bash
+mkdir -p ~/.ai-farm
+# 클론 없이 (npx)
+nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &
+# 또는 클론한 폴더 안에서
+nohup npm run open > ~/.ai-farm/server.log 2>&1 &
+```
+
+몇 초 뒤 로그에 `🌾 AI Farm → http://localhost:4317` 이 보이면 켜진 것입니다. `--open` 을 빼면 브라우저는 열지 않습니다.
+
+### 상태 확인
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:4317   # 200 이면 켜짐, 000 이면 꺼짐
+lsof -ti tcp:4317                                                 # 켜져 있으면 서버 PID 가 나옴
+tail -n 20 ~/.ai-farm/server.log                                   # 최근 로그 (수집된 사용량, 오류)
+```
+
+### 끄기
+
+```bash
+kill $(lsof -ti tcp:4317)
+```
+
+로그 끝에 `💾 저장 완료. 다음에 또 만나요!` 가 찍히면 저장하고 꺼진 것입니다. 포그라운드로 띄웠다면 `Ctrl+C` 와 같습니다.
+
+- `kill -9` 는 쓰지 마세요. 저장 없이 즉시 죽어서 마지막 저장(10초마다) 이후 분량이 사라집니다.
+- `pkill node` 나 `pkill -f server.js` 처럼 넓은 패턴은 다른 Node 프로그램까지 끌 수 있으니, 위처럼 **포트로 PID 를 찾아** 끄세요.
+
+### 재시작·업데이트
+
+끄고 다시 켜면 됩니다. 저장(`~/.ai-farm/save.json`)은 그대로 이어지고, 꺼져 있던 시간만큼(최대 12시간) 작물이 자랍니다.
+npx 로 켜면 켤 때 레포의 최신 버전을 받아 옵니다. 클론해서 쓴다면 `git pull` 후 다시 켭니다.
+
+```bash
+kill $(lsof -ti tcp:4317); sleep 2
+nohup npx --yes github:kyus/ai-farm > ~/.ai-farm/server.log 2>&1 &
+```
+
+### Windows (PowerShell)
+
+```powershell
+# 켜기 (창 없이)
+Start-Process -WindowStyle Hidden npx -ArgumentList '--yes','github:kyus/ai-farm','--open'
+# 상태 확인
+Get-NetTCPConnection -LocalPort 4317 -State Listen
+# 끄기
+Stop-Process -Id (Get-NetTCPConnection -LocalPort 4317 -State Listen).OwningProcess
+```
+
+Windows 의 `Stop-Process` 는 정상 종료 신호를 보내지 않아, 마지막 저장(10초마다) 이후 분량이 사라질 수 있습니다.
+
 ## 자원: Claude 사용량 환산
 
 | 자원 | 출처 | 환산 |
@@ -107,14 +171,92 @@ python3 tools/extract-sprite.py 이미지.png 이름 --width 768 [--holes] [--ou
 
 ## 구조
 
+### 데이터 흐름
+
 ```
-src/collector.js  Claude 기록 파일 tail → usage 이벤트 (2초 주기 폴링)
-src/game.js       게임 규칙·밸런스(CROPS, UPGRADES, usageToResources), 저장/로드
-src/server.js     HTTP + SSE(/events) + 행동 API(POST /api/action)
-public/scene.js   맵 배치, 에셋 로딩·래스터화, 깊이 정렬, 농부 AI, 파티클, 낮/밤
-public/assets/    tiles/ (바닥 타일), sprites/ (농부·작물·아이콘 SVG),
-                  buildings/ nature/ props/ (일러스트 WebP)
-tools/            build-tiles.mjs, build-sprites.mjs, extract-sprite.py — 에셋 생성·추출 스크립트
-public/app.js     HUD·핫바·상점·피드, 서버 연결
-~/.ai-farm/       세이브 파일 save.json (초기화하려면 서버를 끄고 삭제)
+~/.claude/projects/**/*.jsonl   Claude Code 대화 기록 (읽기만 함)
+        │  2초마다 새로 붙은 줄만 읽음
+        ▼
+src/collector.js   토큰 사용량 → usage 이벤트, 일하는 세션 목록(일꾼 수)
+        │
+        ▼
+src/game.js        usage → 자원 환산, 작물 성장, 모든 게임 규칙 (상태의 주인)
+        │  10초마다 / 종료 시 저장 → ~/.ai-farm/save.json
+        ▼
+src/server.js      127.0.0.1:4317
+        │  GET /events (SSE, 1초마다 상태 전송)      POST /api/action (플레이어 행동)
+        ▼                                                ▲
+public/app.js  ───── HUD·상점·핫바·꾸미기 모드 ─────────────┘
+public/scene.js      캔버스 렌더링 (맵·건물·일꾼·날씨) — 상태를 받아 그리기만 함
 ```
+
+**서버가 상태의 주인**이고 화면은 받아서 그리기만 합니다. 브라우저에서 하는 모든 행동(심기·수확·건물 이동·장식 배치…)은
+`POST /api/action` 으로 서버에 보내고, 서버가 규칙을 검사해 통과하면 상태를 바꿔 다시 보냅니다.
+그래서 탭을 여러 개 열어도, 새로고침해도 같은 농장이 보입니다.
+
+### 파일
+
+| 파일 | 하는 일 | 무언가를 바꾸고 싶을 때 |
+|---|---|---|
+| `src/collector.js` | 기록 파일 tail, 토큰 → usage 이벤트, 세션 감지(`activeSessions`), 데모용 가짜 사용량 | 사용량 인식 방식, 일꾼이 나오고 들어가는 조건 |
+| `src/game.js` | 작물 `CROPS`, 업그레이드 `UPGRADES`, 장식 상점 `DECOR`, 환산 `usageToResources`, 행동 처리(`act`), 저장/로드 | 밸런스·가격·새 작물·새 행동 |
+| `src/server.js` | HTTP 정적 파일, SSE, 행동 API, 저장 위치, `--open`·`--demo` 옵션 | 포트·실행 옵션 |
+| `public/index.html` | 화면 뼈대 (HUD, 오른쪽 패널, 꾸미기 바, 도움말 배너) | 화면 요소 추가 |
+| `public/style.css` | 모든 UI 스타일 | 색·크기·배치 |
+| `public/app.js` | 서버 연결, HUD·상점·피드, 꾸미기 모드(드래그·단축키 R/S/Esc), 도움말 배너 | 버튼·단축키·UI 동작 |
+| `public/scene.js` | 아이소메트릭 맵, 에셋 로딩, 깊이 정렬, 일꾼 AI·길찾기, 말풍선 `SAYINGS`, 모자 색 `HATS`, 장식 그림 `DECOR_ART`, 낮/밤·비 | 그림·애니메이션·일꾼 행동 |
+| `public/assets/` | `tiles/` 바닥, `sprites/` 농부·작물·아이콘(SVG), `buildings/` `nature/` `props/` 일러스트(WebP+PNG) | 그림 교체 |
+| `tools/` | `build-tiles.mjs` `build-sprites.mjs` (코드로 그리는 에셋), `extract-sprite.py` (생성 이미지 배경 제거·축소) | 에셋 다시 만들기 |
+| `~/.ai-farm/` | `save.json` 저장, `server.log` 로그 (초기화하려면 서버를 끄고 save.json 삭제) | — |
+
+행동(`POST /api/action` 의 `type`): `plant` `harvest` `harvestAll` `fertilize` `upgrade` `buyDecor` `placeDecor` `moveDecor`
+`storeDecor` `moveBuilding` `paintGround` `placeField` `moveField` `clearTrees` `reset`
+
+### 자주 하는 변경이 닿는 곳
+
+- **새 장식 소품** (4곳):
+  1. 그림: `tools/extract-sprite.py` 로 `public/assets/props/이름.webp/.png`
+  2. `public/scene.js` `IMG_TREES` 에 파일과 발 기준점(`ax`, `ay`: 그림에서 땅에 닿는 점)
+  3. `public/scene.js` `TREE_VARIANTS` 에 화면 너비(`w`)
+  4. `src/game.js` `DECOR` 에 이름·가격, `public/scene.js` `DECOR_ART` 에 id → 그림 연결
+
+  서버를 재시작하면 상점에 나옵니다. 일꾼이 밟고 지나가도 되는 소품이면 `scene.js` 의 `WALKABLE_DECOR` 에도 넣습니다
+- **새 작물**: `src/game.js` `CROPS` + `tools/build-sprites.mjs` 에 성장 단계 그림
+- **밸런스**: `src/game.js` 의 `usageToResources`(사용량 → 자원), `CROPS`(성장 시간·판매가), `UPGRADES`(가격·효과)
+- **일꾼 말풍선·모자**: `public/scene.js` 의 `SAYINGS`, `HATS`
+- `src/` 를 바꾸면 서버 재시작, `public/` 만 바꿨다면 브라우저 새로고침이면 됩니다
+
+## Claude Code 에게 이렇게 말하세요
+
+레포 폴더에서 Claude Code 를 열면 `CLAUDE.md` (작업 지침)를 자동으로 읽습니다. 아래 문장을 그대로 써도 됩니다.
+
+**설치·운영**
+
+| 하고 싶은 것 | 이렇게 말하기 |
+|---|---|
+| 처음 설치하고 켜기 | `npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘` |
+| 켜져 있는지 확인 | `AI Farm 켜져 있는지 봐줘` |
+| 끄기 | `AI Farm 꺼줘. kill -9 말고 정상 종료로` |
+| 재시작·업데이트 | `AI Farm 재시작해줘` (npx 는 켤 때 최신 버전을 받음) |
+| 로그 보기 | `AI Farm 로그 최근 거 보여줘` |
+| 사용량 없이 구경 | `AI Farm 데모 모드로 띄워줘` |
+| 저장 백업 | `~/.ai-farm/save.json 백업해줘` |
+| 처음부터 다시 | `AI Farm 끄고 저장 초기화해줘` (저장이 지워지니 백업부터 부탁하는 걸 추천) |
+
+**고치고 늘리기** (레포를 클론한 폴더에서)
+
+| 하고 싶은 것 | 이렇게 말하기 |
+|---|---|
+| 새 소품 추가 | `~/Downloads/fountain.png 를 장식 소품으로 추가해줘. 가격 300` |
+| 그림 교체 | `이 이미지로 헛간 그림 바꿔줘` (이미지를 첨부) |
+| 밸런스 조정 | `물이 너무 빨리 쌓여. 캐시 토큰 환산을 절반으로 줄여줘` |
+| 새 작물 | `수박 작물 추가해줘. 성장 20분, 판매가 높게` |
+| 일꾼 말투 | `일꾼이 퇴근할 때 하는 말에 사투리 몇 개 추가해줘` |
+| 버그 리포트 | `일꾼이 울타리를 뚫고 지나가. 고쳐줘` 처럼 **무엇이 어떻게 이상한지** 말하기 |
+
+**잘 부탁하는 요령**
+
+- **보이는 대로 말하기**: "농부가 상점 앞을 지나가는데 매대 뒤로 가려져"처럼 화면에서 본 것을 그대로 쓰면 원인을 빨리 찾습니다
+- **실제 저장 지키기**: 테스트는 임시 저장으로 따로 띄우게 되어 있습니다(`CLAUDE.md`). 그래도 큰 변경 전엔 `저장 백업해줘` 한 마디면 안전합니다
+- **확인 요청하기**: `고치고 데모로 띄워서 확인까지 해줘` 라고 하면 화면에서 동작을 확인한 뒤 알려 줍니다
+- **커밋은 직접 요청**: Claude Code 는 시키기 전엔 커밋·푸시하지 않습니다. 마음에 들면 `커밋하고 푸시해줘`
