@@ -69,6 +69,8 @@ Claude 사용량 없이 화면만 보고 싶다면 `npm run demo` (포트 4318, 
 - 운영 방법(켜기·끄기·포트·로그 위치)을 바꾸면 `plugin/skills/farm/SKILL.md` 도 함께 고치고 `plugin/.claude-plugin/plugin.json` 의 `version` 을 올린다.
   검사: `claude plugin validate .` 와 `claude plugin validate plugin`
 - 그림 에셋 추출: `python3 tools/extract-sprite.py 원본.png 이름 --width N [--holes] --out public/assets/props`
+  - 나뭇가지·물줄기 사이처럼 외곽과 이어지지 않은 흰 틈은 `--holes` 로 지운다. 좁은 틈이 남으면 `--hole-rim` 을 더한다
+    (둘레가 진한 외곽선인 작은 흰 영역만 지우고, 물속 반짝임처럼 둘레가 밝은 흰색은 남김). 바꾼 뒤엔 진한 배경에 얹어 틈을 눈으로 확인
   - 몸체와 움직이는 부품(풍차 날개 등)을 같은 캔버스에 따로 그렸다면 `--box x0,y0,x1,y1` 로 같은 영역을 잘라 앵커를 맞춘다 (`scene.js` 의 `SAILS` 참고).
     풍차 날개는 정면에서 본 십자 그림(`windmill-rotor`, 축 머리 포함·축 중심이 이미지 정중앙)을 화면에서 `SAILS.m` 으로 눕혀 돌리고,
     뒤쪽 굴대(`windmill-axle`)만 고정으로 그린다

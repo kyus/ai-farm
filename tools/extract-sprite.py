@@ -19,6 +19,9 @@ ap.add_argument('name')
 ap.add_argument('--width', type=int, default=768)
 ap.add_argument('--holes', action='store_true', help='외곽과 이어지지 않은 안쪽의 순백 영역(기둥 사이 빈 공간 등)도 배경으로')
 ap.add_argument('--hole-min', type=float, default=0.0004, help='--holes 로 지울 최소 면적(이미지 대비 비율)')
+ap.add_argument('--hole-rim', action='store_true',
+                help='--holes 와 함께: 최소 면적보다 작은 순백 영역도 둘레가 대부분 진한 외곽선이면 지움 '
+                     '(물줄기와 그릇 사이 같은 좁은 틈. 물속 반짝임처럼 둘레가 밝은 것은 남김)')
 ap.add_argument('--box', help='자를 영역 x0,y0,x1,y1 을 직접 지정 (같은 캔버스에 그린 부품들을 같은 기준으로 자를 때)')
 ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'public', 'assets', 'buildings'))
 a = ap.parse_args()
@@ -40,6 +43,17 @@ if a.holes:
         big = np.zeros(nh + 1, bool)
         big[1:] = sz > pure.size * a.hole_min
         bg |= big[lab_h]
+        if a.hole_rim:
+            # 작은 틈: 둘레 3px 띠의 60% 넘게가 진한 색(외곽선)이면 배경
+            for k, sl in enumerate(ndimage.find_objects(lab_h), 1):
+                if big[k] or sz[k - 1] < pure.size * 0.00002:
+                    continue
+                y0_, x0_ = max(0, sl[0].start - 4), max(0, sl[1].start - 4)
+                win = (slice(y0_, sl[0].stop + 4), slice(x0_, sl[1].stop + 4))
+                comp = lab_h[win] == k
+                rim = ndimage.binary_dilation(comp, iterations=3) & ~comp & ~pure[win]
+                if rim.any() and (lum[win][rim] < 120).mean() > 0.6:
+                    bg[win] |= comp
 # 외곽선에 닿아 있는 회색 잔여 픽셀까지 배경 쪽으로 2px 확장(밝은 것만)
 grow = ndimage.binary_dilation(bg, iterations=2) & (mn > 150) & (mx - mn < 40)
 bg |= grow

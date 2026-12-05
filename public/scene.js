@@ -323,7 +323,7 @@ const TREE_VARIANTS = {
   'water-pump': { img: 'water-pump', w: 20 },
   'tool-rack': { img: 'tool-rack', w: 24 },
   'swing': { img: 'swing', w: 32 },
-  'parasol-table': { img: 'parasol-table', w: 32 },
+  'parasol-table': { img: 'parasol-table', w: 40 },
   'rose-arch': { img: 'rose-arch', w: 30 },
   'lemonade-stand': { img: 'lemonade-stand', w: 34 },
   'hammock': { img: 'hammock', w: 34 },
