@@ -84,3 +84,29 @@ test('자동 파종기는 자원이 모자라 비었던 칸도 나중에 채운�
   g.advance(1, true);
   assert.equal(g.state.plots.filter((p) => p.crop).length, g.state.plots.length);
 });
+
+test('장비가 있어도 일꾼이 나와 있으면 일꾼이 수확·파종한다', () => {
+  const g = newGame();
+  g.state.upgrades.autoHarvest = 1;
+  g.state.upgrades.autoPlant = 1;
+  ripe(g, 0);
+  g.state.lastTick = Date.now() - 1000;
+  g.tick(W);
+  assert.equal(g.state.plots[0].crop, carrot.id, '장비가 먼저 거두지 않음');
+  assert.equal(g.view().jobs[0].kind, 'harvest');
+  g.farmWork(W, Date.now() + 5000);
+  assert.equal(g.state.plots[0].crop, null, '일꾼이 거둔 뒤 장비가 바로 심지 않음');
+  assert.equal(g.view().jobs[0].kind, 'plant');
+});
+
+test('일꾼이 없으면 장비가 바로 거두고 심는다', () => {
+  const g = newGame();
+  g.state.upgrades.autoHarvest = 1;
+  g.state.upgrades.autoPlant = 1;
+  ripe(g, 0);
+  g.state.lastTick = Date.now() - 1000;
+  const coins = g.state.coins;
+  g.tick([]);
+  assert.ok(g.state.coins > coins);
+  assert.equal(g.state.plots[0].crop, carrot.id, '다시 심김');
+});

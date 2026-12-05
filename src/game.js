@@ -304,7 +304,8 @@ export class Game {
     // 시스템 시계가 뒤로 돌아가면 dt 가 음수 → 작물이 거꾸로 자라지 않게 0 으로
     const dt = Math.min(OFFLINE_CAP_S, Math.max(0, (now - this.state.lastTick) / 1000));
     this.state.lastTick = now;
-    this.advance(dt, true);
+    this.crewOut = workers.length > 0;
+    this.advance(dt, true, this.crewOut);
     this.farmWork(workers, now);
     if (isRaining(now)) {
       const w = dt * this.rainWater;
@@ -313,18 +314,20 @@ export class Game {
     }
   }
 
-  advance(dt, live) {
+  // crewOut: 일꾼이 나와 있으면 자동 장비는 쉬고 일꾼이 직접 한다
+  advance(dt, live, crewOut = false) {
     const s = this.state;
+    const machines = !crewOut;
     const speed = live ? this.growthSpeed : 1 + 0.15 * s.upgrades.sprinkler;
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
       p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * speed);
-      if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest) {
+      if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machines) {
         this.harvest(i, true);
       }
     });
     // 자동 파종기: 빈 밭을 매번 다시 시도 (수확 순간 자원이 모자라 비었던 칸도 나중에 채워짐)
-    if (s.upgrades.autoPlant) s.plots.forEach((p, i) => !p.crop && this.plant(i, this.seedFor(i), true));
+    if (s.upgrades.autoPlant && machines) s.plots.forEach((p, i) => !p.crop && this.plant(i, this.seedFor(i), true));
   }
 
   // 빈 칸에 심을 작물: 그 칸에 마지막으로 심었던 것, 처음이면 플레이어가 마지막으로 심은 씨앗
@@ -433,7 +436,7 @@ export class Game {
     s.plots[i] = emptyPlot(c.id);
     this.addLog(`${auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : ''}${c.emoji} ${c.name} 수확 +${c.sell}🪙`);
     if (this.level > before) this.addLog(`🎉 농장 레벨 ${this.level} 달성!`);
-    if (s.upgrades.autoPlant) this.plant(i, c.id, true);
+    if (s.upgrades.autoPlant && !this.crewOut) this.plant(i, c.id, true); // 일꾼이 나와 있으면 파종도 일꾼이
     return { ok: true };
   }
 
