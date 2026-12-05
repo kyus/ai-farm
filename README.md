@@ -4,11 +4,34 @@
 서버를 켜두면 `~/.claude/projects/**/*.jsonl` (Claude Code 대화 기록)을 실시간으로 추적해서,
 새 응답이 생길 때마다 토큰 사용량을 자원으로 바꿔 농장에 넣어줍니다.
 
+## Claude Code 로 설치하기
+
+Claude Code 에 이렇게 말하면 실행부터 브라우저 열기까지 해 줍니다.
+
+```
+npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘
+```
+
+직접 실행한다면 터미널에 한 줄이면 됩니다 (클론 필요 없음, 켤 때마다 최신 버전):
+
+```bash
+npx github:kyus/ai-farm --open
+```
+
+코드를 고치며 쓰고 싶다면 클론해서 `npm run open`.
+
+- 필요한 것: Node.js 20 이상. `npm install` 은 필요 없습니다(의존성 없음).
+- 읽는 것: 내 컴퓨터의 `~/.claude/projects` 기록에서 **토큰 수와 작업 폴더 이름만** 읽습니다.
+  서버는 `127.0.0.1` 에만 열리고, 밖으로 보내는 데이터는 없습니다.
+- 농장 저장: `~/.ai-farm/save.json` (클론·npx 어느 쪽으로 실행해도 같은 저장을 씀, `AI_FARM_HOME` 으로 위치 변경)
+  예전 버전의 `data/save.json` 이 있으면 처음 켤 때 한 번 복사해 옵니다(원본은 그대로).
+
 ## 실행
 
 ```bash
 npm start          # http://localhost:4317
-npm run demo       # Claude 없이 가짜 사용량으로 테스트 (별도 세이브)
+npm run open       # 켜고 브라우저도 자동으로 열기 (= npm start -- --open)
+npm run demo       # Claude 없이 가짜 사용량으로 테스트 (별도 세이브 ~/.ai-farm/save-demo.json)
 PORT=5000 npm start
 ```
 
@@ -93,5 +116,5 @@ public/assets/    tiles/ (바닥 타일), sprites/ (농부·작물·아이콘 SV
                   buildings/ nature/ props/ (일러스트 WebP)
 tools/            build-tiles.mjs, build-sprites.mjs, extract-sprite.py — 에셋 생성·추출 스크립트
 public/app.js     HUD·핫바·상점·피드, 서버 연결
-data/save.json    세이브 파일 (초기화하려면 서버를 끄고 삭제)
+~/.ai-farm/       세이브 파일 save.json (초기화하려면 서버를 끄고 삭제)
 ```

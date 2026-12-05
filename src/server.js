@@ -1,7 +1,10 @@
+#!/usr/bin/env node
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
 import { Game } from './game.js';
 import { UsageCollector, DemoCollector } from './collector.js';
 
@@ -9,8 +12,28 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
 const PORT = Number(process.env.PORT) || 4317;
 const DEMO = process.argv.includes('--demo') || process.env.DEMO === '1';
+const OPEN = process.argv.includes('--open') || process.env.OPEN === '1';
 
-const game = new Game(path.join(ROOT, 'data', DEMO ? 'save-demo.json' : 'save.json'));
+// 기본 브라우저로 주소 열기 (실패해도 서버는 그대로)
+function openBrowser(url) {
+  const [cmd, args] =
+    process.platform === 'darwin' ? ['open', [url]]
+    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
+    : ['xdg-open', [url]];
+  execFile(cmd, args, (err) => err && console.log(`브라우저를 자동으로 열지 못했어요. 직접 여세요: ${url}`));
+}
+
+// 저장 위치: 코드 폴더가 아니라 사용자 홈(~/.ai-farm). npx 로 실행하면 코드는 캐시에 있어 지워질 수 있기 때문
+const SAVE_DIR = process.env.AI_FARM_HOME || path.join(os.homedir(), '.ai-farm');
+const SAVE_FILE = path.join(SAVE_DIR, DEMO ? 'save-demo.json' : 'save.json');
+// 예전 저장(레포 안 data/save.json)이 있고 새 위치엔 아직 없으면 한 번 복사해 옴 (원본은 그대로 둠)
+const OLD_SAVE = path.join(ROOT, 'data', 'save.json');
+if (!DEMO && !fs.existsSync(SAVE_FILE) && fs.existsSync(OLD_SAVE)) {
+  fs.mkdirSync(SAVE_DIR, { recursive: true });
+  fs.copyFileSync(OLD_SAVE, SAVE_FILE);
+  console.log(`📦 예전 저장을 옮겨 왔어요: ${OLD_SAVE} → ${SAVE_FILE}`);
+}
+const game = new Game(SAVE_FILE);
 const collector = DEMO ? new DemoCollector() : new UsageCollector();
 const clients = new Set();
 
@@ -90,7 +113,8 @@ server.on('error', (e) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   collector.start();
-  console.log(`🌾 AI Farm${DEMO ? ' (데모 모드)' : ''} → http://localhost:${PORT}`);
+  console.log(`🌾 AI Farm${DEMO ? ' (데모 모드)' : ''} → http://localhost:${PORT}  (저장: ${SAVE_FILE})`);
+  if (OPEN) openBrowser(`http://localhost:${PORT}`);
 });
 
 function shutdown() {

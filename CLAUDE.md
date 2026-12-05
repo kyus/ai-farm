@@ -1,0 +1,48 @@
+# AI Farm — Claude Code 작업 지침
+
+## 설치·실행을 부탁받았을 때
+
+이 앱은 의존성이 없는 Node 서버 하나다. **`npm install` 은 필요 없다.**
+
+1. `node -v` 로 20 이상인지 확인한다. 낮으면 사용자에게 Node 업데이트를 안내하고 멈춘다.
+2. 서버는 **백그라운드로** 띄운다 (계속 켜져 있어야 하는 프로그램이라 포그라운드로 띄우면 세션이 막힌다).
+   클론 없이 쓰려면 npx, 레포를 이미 클론했다면 그 폴더에서 npm 으로:
+   ```bash
+   nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm.log 2>&1 &   # 클론 없이
+   nohup npm run open > server.log 2>&1 &                                # 클론한 폴더에서
+   ```
+   `--open`: 뜨면 기본 브라우저로 농장을 연다
+3. 몇 초 뒤 로그(`~/.ai-farm.log` 또는 `server.log`)를 확인한다.
+   - `🌾 AI Farm → http://localhost:4317` 이 보이면 성공
+   - `포트 4317 가 이미 사용 중` 이면 이미 켜져 있거나 다른 프로그램이 쓰는 중이다.
+     `curl -s localhost:4317 >/dev/null` 로 이미 농장이 떠 있는지 먼저 보고, 아니면 `PORT=4318` 처럼 바꿔 띄운다
+4. 브라우저는 `--open` 이 열어 준다. 안 열렸다고 하면(로그에 '브라우저를 자동으로 열지 못했어요') 직접 연다:
+   macOS `open http://localhost:4317`, Linux `xdg-open ...`, Windows `start ...`. 포트를 바꿨다면 그 포트로
+5. 사용자에게 알려 줄 것:
+   - Claude Code 를 쓰면 자원이 들어오고, 일하는 세션 수만큼 일꾼이 나온다
+   - 서버를 켠 **뒤의** 사용량만 센다 (켜기 전 기록은 세지 않음)
+   - 끌 때는 `Ctrl+C` 나 `kill <pid>` (정상 종료 때 저장된다)
+
+Claude 사용량 없이 화면만 보고 싶다면 `npm run demo` (포트 4318, 별도 저장 `~/.ai-farm/save-demo.json`).
+
+저장은 실행 방법과 상관없이 `~/.ai-farm/save.json` 이다 (`AI_FARM_HOME` 환경변수로 바꿀 수 있음).
+
+## 하지 말 것
+
+- `~/.ai-farm/save.json` 을 지우거나 덮어쓰지 않는다. 사용자의 농장 저장이다. 초기화는 사용자가 원할 때만.
+  레포의 `data/save.json` 은 예전 위치다. 새 위치로 복사된 뒤에도 백업으로 남겨 둔다.
+- `kill -9` 로 끄지 않는다. 마지막 10초 분량의 저장이 사라질 수 있다.
+- 서버를 `0.0.0.0` 등 외부에 열지 않는다. 로컬 Claude 기록을 다루는 앱이라 `127.0.0.1` 고정이다.
+
+## 개발할 때
+
+- 구조와 게임 규칙은 `README.md` 의 '구조' 절을 본다. 서버가 상태의 주인이고(`src/game.js`), 화면은 `public/`
+- 서버 코드(`src/`)를 바꾸면 서버를 다시 띄워야 한다. `public/` 은 새로고침만 하면 된다
+- 테스트할 때는 실제 저장을 건드리지 말고 따로 띄운다. 가장 안전한 건 임시 폴더를 쓰는 것:
+  `AI_FARM_HOME=$(mktemp -d) PORT=4319 node src/server.js`
+  실제 농장을 복사해 보고 싶으면 `~/.ai-farm/save.json` 을 그 임시 폴더에 복사해 둔다
+- 테스트 서버를 끌 때는 포트로 찾아서 끈다 (`lsof -ti :4319 | xargs kill`).
+  `pkill -f "node src/server.js"` 같은 넓은 패턴은 사용자가 켜 둔 진짜 서버까지 끈다
+- `bin` 은 `src/server.js` (`#!/usr/bin/env node`). npx 실행을 확인하려면
+  `npm pack` 한 tgz 로 `npx --yes --package=<tgz> ai-farm` 을 띄워 본다
+- 그림 에셋 추출: `python3 tools/extract-sprite.py 원본.png 이름 --width N [--holes] --out public/assets/props`

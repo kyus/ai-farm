@@ -4,8 +4,10 @@
   "description": "로컬 Claude 사용량으로 자원을 모아 농장을 운영하는 방치형 게임",
   "type": "module",
   "private": true,
+  "bin": { "ai-farm": "src/server.js" },
   "scripts": {
     "start": "node src/server.js",
+    "open": "node src/server.js --open",
     "demo": "node src/server.js --demo"
   },
   "engines": { "node": ">=20" }
