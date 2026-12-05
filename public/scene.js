@@ -287,10 +287,10 @@ export function decorThumb(id) {
 // 날개 면은 비스듬히 보이므로 그림 속 두 팔의 방향(a, b: 축에서 팔 끝까지 평균 벡터)으로 면을 펴고 → 돌리고 → 다시 눕힌다
 // 뒤쪽 굴대(back)는 고정, 그 앞에 날개(축 머리 포함)를 돌려 그린다
 // 꾸미기 화면에서는 정지 그림(still) 한 장만 그린다 (테두리 필터가 무거워서 여러 장·회전을 피함)
-// size: 날개 크기 배율 (1 = 정면 그림 그대로)
+// size: 날개 크기 배율 (1 = 정면 그림 그대로), shadow: 탑 벽에 지는 날개 그림자의 밀림(원본 px, 빛이 왼쪽 위에서)
 // rotor: 정면 날개 그림, src: 몸체 원본 폭(px), (hx, hy): 원본 px 속 축 위치,
 // m: 정면 → 화면 (아이소메트릭 2:1 에서 탑 왼쪽 벽 면: 정면 x → 타일 i 축 (0.707, 0.354), 정면 y → 수직 0.866, ×1.15 크기)
-const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [0.707 * 1.15, 0.354 * 1.15, 0, 0.866 * 1.15], size: 1, period: 10 } };
+const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [0.707 * 1.15, 0.354 * 1.15, 0, 0.866 * 1.15], size: 1, period: 10, shadow: [26, 14] } };
 // 장식이 차지하는 칸 수(n×n): 서버 DECOR 의 foot (setState 에서 채움). 뒤쪽 모서리 (i, j) 부터
 let FOOT = {};
 export const footOf = (id) => FOOT[id] || 1;
@@ -603,23 +603,62 @@ export class Scene {
       ctx.drawImage(s.c, -s.ax, -s.ay, s.w, s.h);
       ctx.restore();
     }
-    if (SAILS[name]) this.drawSails(SAILS[name], x, y, flip);
+    if (SAILS[name]) this.drawSails(SAILS[name], x, y, flip, this.sp[name]);
   }
-  drawSails(S, x, y, flip) {
+  drawSails(S, x, y, flip, body) {
     const s = this.sp[S.back], img = this.spriteImgs[`img-tree-${S.rotor}`];
     if (!s || !img) return;
+    const k = s.w / S.src, ang = (this.t * Math.PI * 2) / S.period;
+    // 날개를 몸체 그림 좌표(왼쪽 위 = 0, 논리 px)에 그리는 변환. 뒤집은 풍차는 아래 drawImage 쪽에서 통째로 거울상
+    const place = (c, dx = 0, dy = 0) => {
+      c.translate(S.hx * k + dx, S.hy * k + dy);
+      c.scale(k, k);
+      c.transform(...S.m, 0, 0);
+      c.scale(S.size, S.size);
+      // 뒤집은 풍차는 거울상이라 화면에서 반대 방향으로 돈다 (날개 그림도 거울상이니 그게 맞는 방향)
+      c.rotate(ang);
+      c.drawImage(img, -img.width / 2, -img.height / 2);
+    };
+    const drawLocal = (canvas, w, h) => {
+      const ctx = this.ctx;
+      ctx.save(); ctx.translate(x, y);
+      if (flip) ctx.scale(-1, 1);
+      ctx.drawImage(canvas, -s.ax, -s.ay, w, h);
+      ctx.restore();
+    };
+    // 1) 날개 그림자: 왼쪽 위에서 오는 빛 → 오른쪽 아래로 밀린 날개 실루엣을 탑 그림 모양으로 잘라 얹음 (밤엔 없음)
+    const night = this.daylight().night;
+    if (body && night < 0.9) {
+      const sc = body.c.width / body.w;
+      const sh = (this.sailShadow ||= document.createElement('canvas'));
+      if (sh.width !== body.c.width || sh.height !== body.c.height) { sh.width = body.c.width; sh.height = body.c.height; }
+      const g = sh.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-over';
+      g.clearRect(0, 0, sh.width, sh.height);
+      g.setTransform(sc, 0, 0, sc, 0, 0);
+      // 뒤집은 풍차도 빛은 같은 쪽(왼쪽 위)에서 오도록, 거울상이 되기 전 좌표에서 x 오프셋을 반대로
+      place(g, (flip ? -1 : 1) * S.shadow[0] * k, S.shadow[1] * k);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = '#2a1a10';
+      g.fillRect(0, 0, sh.width, sh.height);
+      g.globalCompositeOperation = 'destination-in';
+      g.drawImage(body.c, 0, 0);
+      g.globalCompositeOperation = 'source-over';
+      this.ctx.save();
+      this.ctx.globalAlpha = 0.38 * (1 - night); // 카툰식 단색 음영 (그라데이션 없음)
+      drawLocal(sh, body.w, body.h);
+      this.ctx.restore();
+    }
+    // 2) 뒤쪽 굴대(고정) → 3) 날개
     this.drawSprite(S.back, x, y, flip);
-    const ctx = this.ctx, k = s.w / S.src;
+    const ctx = this.ctx;
     ctx.save();
     ctx.translate(x, y);
     if (flip) ctx.scale(-1, 1);
-    ctx.translate(-s.ax + S.hx * k, -s.ay + S.hy * k);
-    ctx.scale(k, k);
-    ctx.transform(...S.m, 0, 0);
-    ctx.scale(S.size, S.size);
-    // 뒤집은 풍차는 거울상이라 화면에서 반대 방향으로 돈다 (날개 그림도 거울상이니 그게 맞는 방향)
-    ctx.rotate((this.t * Math.PI * 2) / S.period);
-    ctx.drawImage(img, -img.width / 2, -img.height / 2);
+    ctx.translate(-s.ax, -s.ay);
+    place(ctx);
     ctx.restore();
   }
 
