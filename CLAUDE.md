@@ -23,6 +23,12 @@
    - Claude Code 를 쓰면 자원이 들어오고, 일하는 세션 수만큼 일꾼이 나온다
    - 서버를 켠 **뒤의** 사용량만 센다 (켜기 전 기록은 세지 않음)
    - 끌 때는 `Ctrl+C` 나 `kill <pid>` (정상 종료 때 저장된다)
+6. 끝으로 **플러그인 설치 여부를 사용자에게 묻는다**: "Claude Code 플러그인을 설치하면 어느 폴더에서든 '농장 켜줘/꺼줘' 로 쓸 수 있어요. 설치할까요?"
+   - 원하면 Claude Code 에 직접 입력할 한 줄을 알려 준다: `/plugin install ai-farm --marketplace kyus/ai-farm`
+   - 슬래시 명령은 사용자가 입력하는 것이다. Claude 가 `~/.claude/` 설정 폴더에 스킬 파일을 직접 복사하지 않는다
+
+**이미 켜져 있으면 새로 띄우지 않는다.** 켜져 있는지는 `curl -s http://localhost:4317/api/health` 가 `{"app":"ai-farm",...}` 를 주는지로 본다.
+`~/.ai-farm/server.json` 에 마지막으로 켠 서버의 포트·코드 폴더(`root`)·PID 가 있다.
 
 켜기·끄기·상태 확인·재시작의 정확한 명령은 `README.md` 의 '서버 켜기·끄기·상태 확인' 절을 그대로 따른다.
 요약 (기본 포트 4317):
@@ -54,4 +60,12 @@ Claude 사용량 없이 화면만 보고 싶다면 `npm run demo` (포트 4318, 
   `pkill -f "node src/server.js"` 같은 넓은 패턴은 사용자가 켜 둔 진짜 서버까지 끈다
 - `bin` 은 `src/server.js` (`#!/usr/bin/env node`). npx 실행을 확인하려면
   `npm pack` 한 tgz 로 `npx --yes --package=<tgz> ai-farm` 을 띄워 본다
+- **저장 구조를 바꿀 때** (필드 추가·이름 변경·배치 이동 등):
+  1. `src/game.js` 의 `SAVE_VERSION` 을 1 올린다
+  2. `MIGRATIONS[이전 버전]` 에 예전 저장 → 새 구조로 고치는 함수를 추가한다. **예전 마이그레이션은 고치거나 지우지 않는다**
+  3. 새 버전 저장 샘플을 `test/fixtures/save-v<새 버전>.json` 으로 남긴다 (개인 기록 `log` 는 비우고)
+  4. `npm test` 로 모든 예전 샘플이 새 버전까지 올라오는지 확인한다
+  - 불러올 때 버전이 낮으면 원본을 `save.v<N>.bak.json` 으로 백업하고 올린다. 더 높으면 서버를 띄우지 않는다(덮어쓰기 방지)
+- 운영 방법(켜기·끄기·포트·로그 위치)을 바꾸면 `plugin/skills/farm/SKILL.md` 도 함께 고치고 `plugin/.claude-plugin/plugin.json` 의 `version` 을 올린다.
+  검사: `claude plugin validate .` 와 `claude plugin validate plugin`
 - 그림 에셋 추출: `python3 tools/extract-sprite.py 원본.png 이름 --width N [--holes] --out public/assets/props`

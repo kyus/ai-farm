@@ -1,6 +1,61 @@
-// 농장 게임 로직 (서버 권한). 상태는 data/save.json 에 저장된다.
+// 농장 게임 로직 (서버 권한). 상태는 ~/.ai-farm/save.json 에 저장된다.
 import fs from 'node:fs';
 import path from 'node:path';
+
+// ---- 저장 버전 ----
+// 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
+// 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
+// test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
+export const SAVE_VERSION = 2;
+
+// MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
+// 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
+// 아직은 배치가 바뀐 적이 없어 상수를 그대로 쓴다.
+export const MIGRATIONS = {
+  // v1 → v2: 흩어져 있던 기본값 채우기를 한곳으로. 꾸미기·건물·밭·땅·벌목 칸, 예전 배치(layoutVer<2) 옮기기
+  1(s) {
+    if (!Array.isArray(s.decor)) s.decor = START_DECOR.filter((d) => d.id !== 'scarecrow').map((d) => ({ ...d }));
+    if (!s.inventory || typeof s.inventory !== 'object') s.inventory = {};
+    s.nextUid ||= 1;
+    for (const d of s.decor) {
+      d.uid ||= s.nextUid++;
+      d.flip = !!d.flip;
+    }
+    s.buildings = { ...structuredClone(START_BUILDINGS), ...s.buildings };
+    if (!Array.isArray(s.fields) || !s.fields.length) s.fields = structuredClone(START_FIELDS);
+    if (!s.ground) { s.ground = startGround(); s.groundVer = 1; }
+    if (!s.cleared || typeof s.cleared !== 'object') s.cleared = {};
+    if ((s.layoutVer || 0) < 2) {
+      if (!s.decor.some((d) => d.id === 'scarecrow')) s.decor.push({ id: 'scarecrow', i: 16, j: 11, flip: false, uid: s.nextUid++ });
+      // 이미 산 태양광 패널: 예전 자리에 그대로
+      for (const p of SOLAR_SPOTS.slice(0, s.upgrades?.solar || 0)) {
+        if (s.decor.some((d) => d.i === p.i && d.j === p.j)) s.inventory.solar = (s.inventory.solar || 0) + 1;
+        else s.decor.push({ id: 'solar', i: p.i, j: p.j, flip: false, uid: s.nextUid++ });
+      }
+      s.layoutVer = 2;
+    }
+  },
+};
+
+// 지금 코드보다 새 버전에서 만든 저장. 덮어쓰면 모르는 내용이 사라지므로 서버를 띄우지 않는다
+export class SaveTooNewError extends Error {
+  constructor(found) {
+    super(`저장(${found})이 이 프로그램(v${SAVE_VERSION})보다 새 버전에서 만들어졌어요. 최신 버전으로 업데이트해 주세요.`);
+    this.found = found;
+  }
+}
+
+// 저장 객체를 지금 버전까지 올린다. 반환: 원래 버전
+export function migrateSave(s) {
+  const from = Number.isInteger(s.version) ? s.version : 1; // version 이 없던 아주 예전 저장 = 1
+  if (from > SAVE_VERSION) throw new SaveTooNewError(`v${from}`);
+  for (let v = from; v < SAVE_VERSION; v++) {
+    if (!MIGRATIONS[v]) throw new Error(`v${v} → v${v + 1} 마이그레이션이 없어요`);
+    MIGRATIONS[v](s);
+    s.version = v + 1;
+  }
+  return from;
+}
 
 export const CROPS = [
   { id: 'carrot',     name: '당근',   emoji: '🥕', level: 1, cost: { water: 4,   sun: 6 },   grow: 60,   sell: 12,   fert: 1 },
@@ -22,8 +77,9 @@ export const UPGRADES = [
   { id: 'sprinkler',   name: '스프링클러',    emoji: '🚿', desc: '성장 속도 +15%',               max: 10, cost: (n) => Math.round(120 * 1.9 ** n) },
   { id: 'solar',       name: '태양광 패널',   emoji: '🔆', desc: '☀️ 수집량 +20%',               max: 10, cost: (n) => Math.round(150 * 1.9 ** n) },
   { id: 'reservoir',   name: '저수지',        emoji: '🛢️', desc: '💧 수집량 +20%',               max: 10, cost: (n) => Math.round(150 * 1.9 ** n) },
-  { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '다 자란 작물을 자동 수확',     max: 1,  cost: () => 600 },
-  { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '수확한 자리에 같은 작물 재파종', max: 1,  cost: () => 1500 },
+  // 일꾼(일하는 Claude 세션)이 없을 때도 농장이 돌게 하는 장비. 일꾼이 있으면 일꾼이 직접 한다
+  { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
+  { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '일꾼이 없어도 빈 밭에 바로 파종 (자원이 모이면 다시 시도)', max: 1,  cost: () => 1500 },
 ];
 const UPGRADE = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 // 요청에서 온 id 로 표를 찾을 때: '__proto__' 같은 상속 키는 없는 것으로 친다
@@ -115,7 +171,7 @@ export function usageToResources(u, upgrades) {
 
 function freshState() {
   return {
-    version: 1,
+    version: SAVE_VERSION,
     coins: 0,
     res: { sun: 30, water: 20, fert: 2 },
     lifetime: { coins: 0, harvests: 0, messages: 0, tokens: 0, sun: 0, water: 0, fert: 0 },
@@ -140,23 +196,32 @@ function emptyPlot(last = null) {
   return { crop: null, progress: 0, last };
 }
 
+// 일꾼 농사: 일감을 받은 일꾼이 밭까지 걸어가는 시간. 그 뒤에 실제로 수확·파종된다
+const JOB_WALK_MS = 4000;
+
 export class Game {
   constructor(file) {
     this.file = file;
     this.state = this.load();
+    this.jobs = new Map(); // 일꾼(세션 id) → { plot, kind: 'harvest'|'plant', crop, doneAt }  (저장하지 않음)
   }
 
   load() {
     let s = freshState();
-    try {
-      const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      // layoutVer 는 새 세이브 기본값(2)으로 덮지 않음 → 예전 세이브면 migrateLayout 이 옮겨 줌
-      s = { ...s, ...saved, upgrades: { ...s.upgrades, ...saved.upgrades }, layoutVer: saved.layoutVer || 0 };
-    } catch {}
+    const saved = this.readSave();
+    if (saved) {
+      // 먼저 저장 자체를 지금 버전으로 올리고(새 필드는 마이그레이션이 채움), 그다음 빠진 칸만 기본값으로
+      const from = migrateSave(saved);
+      if (from < SAVE_VERSION) {
+        const bak = this.file.replace(/\.json$/, '') + `.v${from}.bak.json`;
+        if (!fs.existsSync(bak)) fs.copyFileSync(this.file, bak); // 원본 그대로 백업 (이미 있으면 첫 백업을 지킴)
+        console.log(`🔧 저장을 v${from} → v${SAVE_VERSION} 로 올렸어요 (원본 백업: ${bak})`);
+      }
+      s = { ...s, ...saved, upgrades: { ...s.upgrades, ...saved.upgrades } };
+    }
     // 서버가 꺼져 있던 동안의 성장 (부스트 없이, 최대 12시간)
     const offline = Math.min((Date.now() - s.lastTick) / 1000, OFFLINE_CAP_S);
     this.state = s;
-    this.migrateLayout(s);
     // 시계가 거꾸로 가서 음수가 된 성장값 복구
     for (const p of s.plots) if (p.crop && !(p.progress >= 0)) p.progress = 0;
     if (offline > 0) this.advance(offline, false);
@@ -165,6 +230,25 @@ export class Game {
     }
     s.lastTick = Date.now();
     return s;
+  }
+
+  // 저장 읽기. 없으면 null. 깨진 파일이면 옆에 남겨 두고 새 농장으로 (그냥 덮어쓰면 복구할 길이 없음)
+  readSave() {
+    let text;
+    try {
+      text = fs.readFileSync(this.file, 'utf8');
+    } catch (e) {
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    }
+    try {
+      const saved = JSON.parse(text);
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
+    } catch {}
+    const broken = this.file.replace(/\.json$/, '') + `.broken-${Date.now()}.json`;
+    fs.copyFileSync(this.file, broken);
+    console.log(`⚠️ 저장 파일을 읽을 수 없어 새 농장으로 시작해요. 원래 파일은 남겨 뒀어요: ${broken}`);
+    return null;
   }
 
   save() {
@@ -214,12 +298,14 @@ export class Game {
   }
 
   // ---- 시간 진행 ----
-  tick() {
+  // workers: 지금 일하는 Claude 세션들 [{ id, project }] — 밖에 나와 있는 일꾼
+  tick(workers = []) {
     const now = Date.now();
     // 시스템 시계가 뒤로 돌아가면 dt 가 음수 → 작물이 거꾸로 자라지 않게 0 으로
     const dt = Math.min(OFFLINE_CAP_S, Math.max(0, (now - this.state.lastTick) / 1000));
     this.state.lastTick = now;
     this.advance(dt, true);
+    this.farmWork(workers, now);
     if (isRaining(now)) {
       const w = dt * this.rainWater;
       this.state.res.water += w;
@@ -237,6 +323,58 @@ export class Game {
         this.harvest(i, true);
       }
     });
+    // 자동 파종기: 빈 밭을 매번 다시 시도 (수확 순간 자원이 모자라 비었던 칸도 나중에 채워짐)
+    if (s.upgrades.autoPlant) s.plots.forEach((p, i) => !p.crop && this.plant(i, this.seedFor(i), true));
+  }
+
+  // 빈 칸에 심을 작물: 그 칸에 마지막으로 심었던 것, 처음이면 플레이어가 마지막으로 심은 씨앗
+  seedFor(i) {
+    const s = this.state;
+    const last = s.plots[i]?.last;
+    return last && CROP[last] && CROP[last].level <= this.level ? last : s.seed && CROP[s.seed] ? s.seed : CROPS[0].id;
+  }
+  canAfford(cropId) {
+    return Object.entries(CROP[cropId].cost).every(([k, v]) => this.state.res[k] >= v);
+  }
+
+  // 일꾼 농사: 밖에 있는 일꾼마다 한 번에 일 하나. 다 자란 칸 수확이 먼저, 그다음 빈 칸 파종.
+  // 일감을 받으면 JOB_WALK_MS 동안 걸어가고(화면에서 그 일꾼이 그 칸으로 감), 도착하면 실제로 한다.
+  farmWork(workers, now) {
+    const s = this.state;
+    const ids = new Set(workers.map((w) => w.id));
+    for (const id of [...this.jobs.keys()]) if (!ids.has(id)) this.jobs.delete(id); // 퇴근한 일꾼의 일은 취소
+    // 끝난 일 처리 (그사이 상황이 바뀌었으면 그냥 넘어감)
+    for (const [id, job] of this.jobs) {
+      if (now < job.doneAt) continue;
+      this.jobs.delete(id);
+      const p = s.plots[job.plot];
+      if (!p) continue;
+      if (job.kind === 'harvest' && p.crop && p.progress >= CROP[p.crop].grow) this.harvest(job.plot, 'crew');
+      else if (job.kind === 'plant' && !p.crop) this.plant(job.plot, job.crop, true);
+    }
+    // 쉬는 일꾼에게 새 일
+    const taken = new Set([...this.jobs.values()].map((j) => j.plot));
+    for (const w of workers) {
+      if (this.jobs.has(w.id)) continue;
+      let job = null;
+      const ripe = s.plots.findIndex((p, i) => !taken.has(i) && p.crop && p.progress >= CROP[p.crop].grow);
+      if (ripe >= 0) job = { plot: ripe, kind: 'harvest' };
+      else {
+        // 파종: 이미 다른 일꾼이 맡은 씨앗값까지 빼고 살 수 있을 때만
+        const reserved = { sun: 0, water: 0 };
+        for (const j of this.jobs.values()) if (j.kind === 'plant') for (const [k, v] of Object.entries(CROP[j.crop].cost)) reserved[k] += v;
+        const empty = s.plots.findIndex((p, i) => {
+          if (taken.has(i) || p.crop) return false;
+          const c = CROP[this.seedFor(i)];
+          return Object.entries(c.cost).every(([k, v]) => s.res[k] - reserved[k] >= v);
+        });
+        if (empty >= 0) job = { plot: empty, kind: 'plant', crop: this.seedFor(empty) };
+      }
+      if (!job) break; // 할 일이 없음
+      job.doneAt = now + JOB_WALK_MS;
+      this.jobs.set(w.id, job);
+      taken.add(job.plot);
+    }
   }
 
   // ---- 플레이어 행동 ----
@@ -264,29 +402,6 @@ export class Game {
   }
 
   // 예전 세이브 → 건물·길·허수아비·태양광을 옮길 수 있는 구조로
-  migrateLayout(s) {
-    if (!Array.isArray(s.decor)) s.decor = START_DECOR.filter((d) => d.id !== 'scarecrow').map((d) => ({ ...d }));
-    if (!s.inventory || typeof s.inventory !== 'object') s.inventory = {};
-    s.nextUid ||= 1;
-    for (const d of s.decor) {
-      d.uid ||= s.nextUid++;
-      d.flip = !!d.flip;
-    }
-    s.buildings = { ...structuredClone(START_BUILDINGS), ...s.buildings };
-    if (!Array.isArray(s.fields) || !s.fields.length) s.fields = structuredClone(START_FIELDS);
-    if (!s.ground) { s.ground = startGround(); s.groundVer = 1; }
-    if (!s.cleared || typeof s.cleared !== 'object') s.cleared = {};
-    if ((s.layoutVer || 0) < 2) {
-      if (!s.decor.some((d) => d.id === 'scarecrow')) s.decor.push({ id: 'scarecrow', i: 16, j: 11, flip: false, uid: s.nextUid++ });
-      // 이미 산 태양광 패널: 예전 자리에 그대로
-      for (const p of SOLAR_SPOTS.slice(0, s.upgrades.solar)) {
-        if (s.decor.some((d) => d.i === p.i && d.j === p.j)) s.inventory.solar = (s.inventory.solar || 0) + 1;
-        else s.decor.push({ id: 'solar', i: p.i, j: p.j, flip: false, uid: s.nextUid++ });
-      }
-      s.layoutVer = 2;
-    }
-  }
-
   plant(i, cropId, silent = false) {
     const s = this.state;
     if (!isIndex(i, s.plots)) return { ok: false, error: '잘못된 요청' };
@@ -300,7 +415,7 @@ export class Game {
     }
     for (const [k, v] of Object.entries(c.cost)) s.res[k] -= v;
     s.plots[i] = { crop: cropId, progress: 0, last: cropId };
-    if (!silent) this.addLog(`${c.emoji} ${c.name} 심음`);
+    if (!silent) { s.seed = cropId; this.addLog(`${c.emoji} ${c.name} 심음`); } // 직접 심은 씨앗 = 일꾼이 새 칸에 심을 씨앗
     return { ok: true };
   }
 
@@ -316,7 +431,7 @@ export class Game {
     s.lifetime.harvests += 1;
     const before = this.level;
     s.plots[i] = emptyPlot(c.id);
-    this.addLog(`${auto ? '🤖 ' : ''}${c.emoji} ${c.name} 수확 +${c.sell}🪙`);
+    this.addLog(`${auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : ''}${c.emoji} ${c.name} 수확 +${c.sell}🪙`);
     if (this.level > before) this.addLog(`🎉 농장 레벨 ${this.level} 달성!`);
     if (s.upgrades.autoPlant) this.plant(i, c.id, true);
     return { ok: true };
@@ -504,6 +619,8 @@ export class Game {
       weather: isRaining() ? 'rain' : 'clear',
       rainWater: this.rainWater,
       plots: s.plots,
+      // 일꾼이 맡은 일: 화면에서 그 일꾼을 그 칸으로 걸어가게 함
+      jobs: [...this.jobs].map(([worker, j]) => ({ worker, plot: j.plot, kind: j.kind })),
       upgrades: UPGRADES.map((u) => {
         const max = this.maxLevel(u.id), lv = s.upgrades[u.id];
         return {

@@ -246,6 +246,7 @@ export function decorThumb(id) {
 }
 const centerOf = (d) => ({ i: d.i + 0.5, j: d.j + 0.5 });
 // 일꾼이 밟고 지나가도 되는 장식 (나머지 장식 칸은 돌아감)
+// 바닥에 깔리는 납작한 장식: 일꾼이 밟고 지나가고, 서 있는 것(사람·나무·건물)보다 항상 아래에 그린다
 const WALKABLE_DECOR = new Set(['stepping-stones']);
 
 // 일꾼 모자 색: [밀짚 바탕, 밝은 면, 어두운 면, 가장 어두운 면, 띠, 띠 그림자]. 0번 = 원래 밀짚모자
@@ -884,13 +885,15 @@ export class Scene {
     }
     if (this.ready && this.groundKey !== this.groundStateKey()) this.buildGround();
     if (!prev) return;
+    // 일꾼이 맡아서 걸어간 칸은 이미 그 일꾼이 와 있으니 다른 사람을 또 보내지 않음
+    const crewDid = new Set((prev.jobs || []).map((j) => j.plot));
     s.plots.forEach((p, n) => {
       const q = prev.plots[n];
       if (!q) return;
       const crop = q.crop && s.crops.find((c) => c.id === q.crop);
       const harvested = crop && q.progress >= crop.grow && (!p.crop || p.progress < q.progress);
-      if (harvested) this.harvestFx(n, crop);
-      else if (p.crop && !q.crop) this.plantFx(n);
+      if (harvested) this.harvestFx(n, crop, !crewDid.has(n));
+      else if (p.crop && !q.crop) this.plantFx(n, !crewDid.has(n));
       else if (crop && p.crop === q.crop && p.progress - q.progress > crop.grow * 0.3) this.fertFx(n);
     });
   }
@@ -919,9 +922,13 @@ export class Scene {
   }
 
   // 밭 일: 밖에 있는 일꾼 중 가장 가까운 사람이 감. 아무도 없으면 집에서 한 명 잠깐 나옴
-  sendFarmer(n) {
+  // 밭 칸 n 을 돌보러 설 자리 (울타리 바깥 가까운 쪽)
+  plotStand(n) {
     const { i, j, f } = plotIJ(n);
-    const tgt = j - f.j >= 2 ? { i: i + 0.5, j: f.j + FN + 0.5 } : { i: f.i + FN + 0.5, j: j + 0.5 };
+    return j - f.j >= 2 ? { i: i + 0.5, j: f.j + FN + 0.5 } : { i: f.i + FN + 0.5, j: j + 0.5 };
+  }
+  sendFarmer(n) {
+    const tgt = this.plotStand(n);
     if (!this.workersOut().length) { this.manualUntil = this.t + 15; this.syncCrew(); }
     const w = this.workersOut().sort((a, b) => Math.hypot(a.i - tgt.i, a.j - tgt.j) - Math.hypot(b.i - tgt.i, b.j - tgt.j))[0];
     if (!w) return;
@@ -961,19 +968,19 @@ export class Scene {
     }
   }
 
-  harvestFx(n, crop) {
+  harvestFx(n, crop, send = true) {
     const c = this.plotCenter(n);
     const fp = frontOf(STALL, 0.46), ex = iso.x(fp.i, fp.j), ey = iso.y(fp.i, fp.j) - 14;
     this.particles.push({ k: 'fly', name: `crop-${crop.id}-4`, sx: c.x, sy: c.y, ex, ey, t: 0, dur: 1.1, life: 1.1 });
     this.float(`+${crop.sell}🪙`, c.x, c.y - 18, '#ffe066');
-    this.sendFarmer(n);
+    if (send) this.sendFarmer(n);
     if (Math.random() < 0.5) this.say(pick(SAYINGS.harvest));
   }
 
-  plantFx(n) {
+  plantFx(n, send = true) {
     const c = this.plotCenter(n);
     for (let k = 0; k < 10; k++) this.particles.push({ k: 'dust', x: c.x, y: c.y, vx: (Math.random() - 0.5) * 40, vy: -Math.random() * 30, life: 0.5 });
-    this.sendFarmer(n);
+    if (send) this.sendFarmer(n);
     if (Math.random() < 0.35) this.say(pick(SAYINGS.plant));
   }
 
@@ -1110,6 +1117,17 @@ export class Scene {
   }
   updateCrew(dt) {
     this.syncCrew();
+    // 서버가 일꾼에게 준 일(수확·파종): 그 일꾼을 그 칸으로. 서버는 걸어갈 시간 뒤에 실제로 한다
+    for (const job of this.state?.jobs || []) {
+      const w = this.crew.get(job.worker);
+      const key = `${job.kind}:${job.plot}`;
+      if (!w || w.goingHome || w.job === key) continue;
+      w.job = key;
+      w.queue = [this.plotStand(job.plot)];
+      w.tgt = null;
+      w.path = [];
+      w.wait = 0.8; // 도착하면 잠깐 서서 일함
+    }
     for (const f of [...this.crew.values()]) this.updateFarmer(f, dt);
   }
   updateFarmer(f, dt) {
@@ -1263,7 +1281,9 @@ export class Scene {
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
       if (!inView(x, y)) return;
       const art = d.id === 'scarecrow' ? (blink ? 'scarecrow-on' : 'scarecrow-off') : artOf(d);
-      draw.push({ base: y, f: () => this.drawSprite(art, x, y, d.flip) });
+      // 납작한 장식은 깊이 정렬에서 맨 앞(=가장 먼저 그림) → 일꾼이 위를 걸어도 가려지지 않음
+      const base = WALKABLE_DECOR.has(d.id) ? -1e6 + y : y;
+      draw.push({ base, f: () => this.drawSprite(art, x, y, d.flip) });
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
       if (d.id === 'campfire') {
         fires.push({ x, y });

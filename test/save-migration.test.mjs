@@ -1,0 +1,85 @@
+// 저장 마이그레이션 테스트: `npm test`
+// 버전을 올릴 때마다 그 버전의 저장 샘플을 fixtures/ 에 남겨 두면, 예전 저장이 모두 지금 버전까지 올라오는지 확인된다.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Game, SAVE_VERSION, SaveTooNewError } from '../src/game.js';
+
+const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-'));
+const quiet = (fn) => {
+  const log = console.log;
+  console.log = () => {};
+  try { return fn(); } finally { console.log = log; }
+};
+
+// 샘플 저장을 임시 폴더에 복사해 불러오고, 저장한 결과를 돌려줌
+function loadFixture(name) {
+  const dir = tmp();
+  const file = path.join(dir, 'save.json');
+  fs.copyFileSync(path.join(FIX, name), file);
+  const game = quiet(() => new Game(file));
+  game.save();
+  return { dir, file, game, saved: JSON.parse(fs.readFileSync(file, 'utf8')) };
+}
+
+for (const name of fs.readdirSync(FIX).filter((f) => f.endsWith('.json'))) {
+  test(`${name} → v${SAVE_VERSION} 로 올라오고 게임이 돈다`, () => {
+    const { game, saved } = loadFixture(name);
+    assert.equal(saved.version, SAVE_VERSION);
+    assert.ok(Array.isArray(saved.decor) && Array.isArray(saved.fields) && saved.ground && saved.buildings);
+    assert.equal(saved.layoutVer, 2);
+    assert.ok(new Set(saved.decor.map((d) => d.uid)).size === saved.decor.length, '장식 uid 가 겹치지 않아야 함');
+    assert.ok(game.view(), 'view() 가 깨지지 않아야 함');
+    game.tick();
+  });
+}
+
+test('예전 저장은 원본을 .v1.bak.json 으로 백업한다', () => {
+  const { dir } = loadFixture('save-v1.json');
+  const bak = path.join(dir, 'save.v1.bak.json');
+  assert.ok(fs.existsSync(bak));
+  assert.equal(JSON.parse(fs.readFileSync(bak, 'utf8')).version, 1);
+});
+
+test('예전 배치(layoutVer 없음)는 허수아비와 이미 산 태양광을 놓아 준다', () => {
+  const { saved } = loadFixture('save-v1-old-layout.json');
+  assert.ok(saved.decor.some((d) => d.id === 'scarecrow'));
+  assert.equal(saved.decor.filter((d) => d.id === 'solar').length + (saved.inventory.solar || 0), 2);
+  assert.equal(saved.coins, 120, '자원은 그대로');
+});
+
+test('지금 버전 저장은 백업을 만들지 않는다', () => {
+  const { dir } = loadFixture('save-v1.json'); // 이제 v2 로 저장됨
+  const again = quiet(() => new Game(path.join(dir, 'save.json')));
+  assert.equal(again.state.version, SAVE_VERSION);
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes('.bak')), ['save.v1.bak.json']);
+});
+
+test('더 새 버전 저장은 열지 않고, 파일도 건드리지 않는다', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'save.json');
+  const text = JSON.stringify({ version: SAVE_VERSION + 1, coins: 1 });
+  fs.writeFileSync(file, text);
+  assert.throws(() => new Game(file), SaveTooNewError);
+  assert.equal(fs.readFileSync(file, 'utf8'), text);
+});
+
+test('깨진 저장은 옆에 남겨 두고 새 농장으로 시작한다', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'save.json');
+  fs.writeFileSync(file, '{"coins": 12');
+  const game = quiet(() => new Game(file));
+  assert.equal(game.state.version, SAVE_VERSION);
+  const broken = fs.readdirSync(dir).filter((f) => f.startsWith('save.broken-'));
+  assert.equal(broken.length, 1);
+  assert.equal(fs.readFileSync(path.join(dir, broken[0]), 'utf8'), '{"coins": 12');
+});
+
+test('저장이 없으면 새 농장', () => {
+  const game = quiet(() => new Game(path.join(tmp(), 'save.json')));
+  assert.equal(game.state.version, SAVE_VERSION);
+});

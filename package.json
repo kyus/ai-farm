@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node src/server.js",
     "open": "node src/server.js --open",
-    "demo": "node src/server.js --demo"
+    "demo": "node src/server.js --demo",
+    "test": "node --test"
   },
   "engines": { "node": ">=20" }
 }

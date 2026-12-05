@@ -1,0 +1,14 @@
+{
+  "name": "ai-farm",
+  "owner": { "name": "kyus" },
+  "metadata": {
+    "description": "AI Farm: Claude Code 사용량으로 자라는 방치형 농장"
+  },
+  "plugins": [
+    {
+      "name": "ai-farm",
+      "source": "./plugin",
+      "description": "어느 폴더에서든 \"농장 켜줘 / 꺼줘 / 켜져 있어?\" 로 AI Farm 서버를 켜고 끄고 확인합니다."
+    }
+  ]
+}

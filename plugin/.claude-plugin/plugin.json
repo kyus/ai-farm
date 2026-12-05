@@ -1,0 +1,8 @@
+{
+  "name": "ai-farm",
+  "version": "0.1.0",
+  "description": "어느 폴더에서든 \"농장 켜줘 / 꺼줘 / 켜져 있어?\" 로 AI Farm 서버를 켜고 끄고 확인합니다.",
+  "author": { "name": "kyus" },
+  "repository": "https://github.com/kyus/ai-farm",
+  "keywords": ["game", "idle", "farm", "usage"]
+}

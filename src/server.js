@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
-import { Game } from './game.js';
+import { Game, SaveTooNewError } from './game.js';
 import { UsageCollector, DemoCollector } from './collector.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,7 +33,14 @@ if (!DEMO && !fs.existsSync(SAVE_FILE) && fs.existsSync(OLD_SAVE)) {
   fs.copyFileSync(OLD_SAVE, SAVE_FILE);
   console.log(`📦 예전 저장을 옮겨 왔어요: ${OLD_SAVE} → ${SAVE_FILE}`);
 }
-const game = new Game(SAVE_FILE);
+let game;
+try {
+  game = new Game(SAVE_FILE);
+} catch (e) {
+  if (!(e instanceof SaveTooNewError)) throw e;
+  console.error(`⛔ ${e.message}\n   npx 로 쓰면: npx --yes github:kyus/ai-farm  ·  클론했다면: git pull\n   저장(${SAVE_FILE})은 건드리지 않았어요.`);
+  process.exit(1);
+}
 const collector = DEMO ? new DemoCollector() : new UsageCollector();
 const clients = new Set();
 
@@ -56,7 +63,7 @@ collector.on('usage', (u) => {
 
 // 게임 루프: 1초마다 진행 + 상태 전송, 10초마다 저장
 setInterval(() => {
-  game.tick();
+  game.tick(collector.activeSessions());
   broadcast('state', view());
 }, 1000);
 setInterval(() => game.save(), 10_000);
@@ -67,6 +74,11 @@ const TEXT = new Set(['.html', '.js', '.css', '.svg', '.json']);
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
 
+  // 이 포트에 떠 있는 게 AI Farm 인지 확인용 (스킬·스크립트가 씀)
+  if (url.pathname === '/api/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(RUN_INFO));
+  }
   if (url.pathname === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write(`event: state\ndata: ${JSON.stringify(view())}\n\n`);
@@ -111,14 +123,28 @@ server.on('error', (e) => {
   throw e;
 });
 
+// 실행 정보: ~/.ai-farm/server.json (데모는 server-demo.json). 켤 때 쓰고, 정상 종료 때 stoppedAt 을 남긴다.
+// "농장 켜줘" 를 받은 Claude 가 어디서(클론·npx) 켰는지 알고 다음에도 같은 곳에서 띄울 수 있게.
+// 켜져 있는지는 이 파일이 아니라 /api/health 로 확인한다 (강제 종료되면 파일이 남으므로)
+const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const RUN_FILE = path.join(SAVE_DIR, DEMO ? 'server-demo.json' : 'server.json');
+const RUN_INFO = { app: 'ai-farm', version: PKG.version, pid: process.pid, port: PORT, url: `http://localhost:${PORT}`, demo: DEMO, root: ROOT, save: SAVE_FILE, startedAt: new Date().toISOString() };
+
 server.listen(PORT, '127.0.0.1', () => {
   collector.start();
+  fs.mkdirSync(SAVE_DIR, { recursive: true });
+  fs.writeFileSync(RUN_FILE, JSON.stringify(RUN_INFO, null, 2));
   console.log(`🌾 AI Farm${DEMO ? ' (데모 모드)' : ''} → http://localhost:${PORT}  (저장: ${SAVE_FILE})`);
   if (OPEN) openBrowser(`http://localhost:${PORT}`);
+  if (!DEMO) console.log(`💡 Claude Code 에서 어느 폴더에서든 "농장 켜줘/꺼줘" 로 쓰려면 플러그인 설치: /plugin install ai-farm --marketplace kyus/ai-farm`);
 });
 
 function shutdown() {
   game.save();
+  try {
+    if (JSON.parse(fs.readFileSync(RUN_FILE, 'utf8')).pid === process.pid)
+      fs.writeFileSync(RUN_FILE, JSON.stringify({ ...RUN_INFO, stoppedAt: new Date().toISOString() }, null, 2));
+  } catch {}
   console.log('\n💾 저장 완료. 다음에 또 만나요!');
   process.exit(0);
 }
