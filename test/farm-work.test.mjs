@@ -31,11 +31,11 @@ test('일꾼은 걸어갈 시간 뒤에 수확하고, 그다음 빈 칸에 심�
   assert.deepEqual(g.view().jobs, [{ worker: 's1', plot: 0, kind: 'harvest' }]);
   assert.equal(g.state.plots[0].crop, carrot.id, '도착 전엔 아직');
   g.farmWork(W, t + 6000);
-  assert.equal(g.state.plots[0].crop, null, '도착하면 수확');
-  assert.ok(g.state.coins >= carrot.sell);
+  assert.ok(g.state.coins >= carrot.sell, '도착하면 수확');
+  assert.deepEqual([g.state.plots[0].crop, g.state.plots[0].progress], [carrot.id, 0], '거둔 자리에 다시 심음');
   assert.equal(g.view().jobs[0].kind, 'plant', '이어서 빈 칸 파종을 맡음');
   g.farmWork(W, t + 12_000);
-  assert.ok(g.state.plots.filter((p) => p.crop).length >= 1);
+  assert.ok(g.state.plots.filter((p) => p.crop).length >= 2);
 });
 
 test('일꾼 여럿은 서로 다른 칸을 맡는다', () => {
@@ -95,8 +95,8 @@ test('장비가 있어도 일꾼이 나와 있으면 일꾼이 수확·파종한
   assert.equal(g.state.plots[0].crop, carrot.id, '장비가 먼저 거두지 않음');
   assert.equal(g.view().jobs[0].kind, 'harvest');
   g.farmWork(W, Date.now() + 6000);
-  assert.equal(g.state.plots[0].crop, null, '일꾼이 거둔 뒤 장비가 바로 심지 않음');
-  assert.equal(g.view().jobs[0].kind, 'plant');
+  assert.ok(g.state.log.some((l) => l.text.startsWith('🧑‍🌾') && l.text.includes('수확')), '일꾼이 거둠');
+  assert.ok(!g.state.log.some((l) => l.text.startsWith('🤖')), '장비는 쉼');
 });
 
 test('일꾼이 없으면 장비가 바로 거두고 심는다', () => {
@@ -109,4 +109,48 @@ test('일꾼이 없으면 장비가 바로 거두고 심는다', () => {
   g.tick([]);
   assert.ok(g.state.coins > coins);
   assert.equal(g.state.plots[0].crop, carrot.id, '다시 심김');
+});
+
+test('거둔 자리에 바로 다시 심는다', () => {
+  const g = newGame();
+  ripe(g, 0);
+  const t = Date.now();
+  g.farmWork(W, t);
+  g.farmWork(W, t + 6000);
+  assert.equal(g.state.plots[0].crop, carrot.id);
+  assert.equal(g.state.plots[0].progress, 0);
+});
+
+test('다 자란 칸이 계속 있어도 빈 칸 파종이 밀리지 않는다', () => {
+  const g = newGame();
+  g.state.plots.forEach((_, i) => ripe(g, i));
+  const last = g.state.plots.length - 1;
+  g.state.plots[last] = { crop: null, progress: 0, last: carrot.id };
+  let t = Date.now();
+  const kinds = [];
+  for (let k = 0; k < 4; k++) {
+    g.farmWork(W, t);
+    kinds.push(g.view().jobs[0].kind);
+    t += 6000;
+  }
+  assert.ok(kinds.includes('plant'), kinds.join(','));
+});
+
+test('원래 작물을 살 자원이 없으면 살 수 있는 것 중 가장 좋은 것을 심고, 원래 작물은 기억한다', () => {
+  const g = newGame();
+  g.state.lifetime.coins = 1e9; // 모든 작물 열림
+  const melon = CROPS.find((c) => c.id === 'watermelon'), corn = CROPS.find((c) => c.id === 'corn');
+  g.state.plots[0] = { crop: null, progress: 0, last: melon.id };
+  g.state.res = { sun: corn.cost.sun + 1, water: 1000, fert: 0 }; // 옥수수까지만 살 수 있음
+  const t = Date.now();
+  g.farmWork(W, t);
+  g.farmWork(W, t + 6000);
+  assert.equal(g.state.plots[0].crop, corn.id);
+  assert.equal(g.state.plots[0].last, melon.id, '원래 작물 기억');
+  // 다 자라서 거두고, 자원이 넉넉해지면 다시 수박
+  g.state.plots[0].progress = corn.grow;
+  g.state.res = { sun: 1000, water: 1000, fert: 0 };
+  g.farmWork(W, t + 12_000);
+  g.farmWork(W, t + 18_000);
+  assert.equal(g.state.plots[0].crop, melon.id);
 });

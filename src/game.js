@@ -327,7 +327,7 @@ export class Game {
       }
     });
     // 자동 파종기: 빈 밭을 매번 다시 시도 (수확 순간 자원이 모자라 비었던 칸도 나중에 채워짐)
-    if (s.upgrades.autoPlant && machines) s.plots.forEach((p, i) => !p.crop && this.plant(i, this.seedFor(i), true));
+    if (s.upgrades.autoPlant && machines) s.plots.forEach((p, i) => { const c = !p.crop && this.pickCrop(i); if (c) this.plant(i, c, true, p.last); });
   }
 
   // 빈 칸에 심을 작물: 그 칸에 마지막으로 심었던 것, 처음이면 플레이어가 마지막으로 심은 씨앗
@@ -336,44 +336,61 @@ export class Game {
     const last = s.plots[i]?.last;
     return last && CROP[last] && CROP[last].level <= this.level ? last : s.seed && CROP[s.seed] ? s.seed : CROPS[0].id;
   }
+  // 실제로 심을 작물: 원래 심던 작물(seedFor)을 살 수 있으면 그것, 모자라면 지금 자원으로 살 수 있는 것 중 가장 비싸게 팔리는 것.
+  // reserved: 다른 일꾼이 이미 맡아 둔 씨앗값. 아무것도 못 사면 null
+  pickCrop(i, reserved = {}) {
+    const ok = (c) => c.level <= this.level && Object.entries(c.cost).every(([k, v]) => this.state.res[k] - (reserved[k] || 0) >= v);
+    const want = CROP[this.seedFor(i)];
+    if (ok(want)) return want.id;
+    const best = CROPS.filter(ok).sort((a, b) => b.sell - a.sell)[0];
+    return best ? best.id : null;
+  }
   canAfford(cropId) {
     return Object.entries(CROP[cropId].cost).every(([k, v]) => this.state.res[k] >= v);
   }
 
-  // 일꾼 농사: 밖에 있는 일꾼마다 한 번에 일 하나. 다 자란 칸 수확이 먼저, 그다음 빈 칸 파종.
+  // 일꾼 농사: 밖에 있는 일꾼마다 한 번에 일 하나.
+  // - 수확: 다 자란 칸에 들어가 거두고, 자원이 되면 그 자리에 바로 다시 심고 나온다
+  // - 파종: 빈 칸에 심는다
+  // 다 자란 칸이 끊이지 않으면 파종이 영영 밀리므로, 심을 수 있는 빈 칸이 있으면 수확과 파종을 번갈아 맡는다.
   // 일감을 받으면 JOB_WALK_MS 동안 걸어가고(화면에서 그 일꾼이 그 칸으로 감), 도착하면 실제로 한다.
   farmWork(workers, now) {
     const s = this.state;
     const ids = new Set(workers.map((w) => w.id));
     for (const id of [...this.jobs.keys()]) if (!ids.has(id)) this.jobs.delete(id); // 퇴근한 일꾼의 일은 취소
+    this.lastKind ||= new Map();
+    const crewPlant = (i, cropId) => {
+      // 대신 심은 작물이어도 그 칸이 원래 심던 작물(last)은 기억 → 자원이 넉넉해지면 다시 원래 작물로
+      if (!cropId || !this.plant(i, cropId, true, s.plots[i].last).ok) return;
+      const c = CROP[cropId];
+      this.addLog(`🧑‍🌾 ${c.emoji} ${c.name} 심음`); // 일꾼이 심은 것도 일지에 (직접 심을 때처럼 씨앗 기억은 안 함)
+    };
     // 끝난 일 처리 (그사이 상황이 바뀌었으면 그냥 넘어감)
     for (const [id, job] of this.jobs) {
       if (now < job.doneAt) continue;
       this.jobs.delete(id);
       const p = s.plots[job.plot];
       if (!p) continue;
-      if (job.kind === 'harvest' && p.crop && p.progress >= CROP[p.crop].grow) this.harvest(job.plot, 'crew');
-      else if (job.kind === 'plant' && !p.crop) this.plant(job.plot, job.crop, true);
+      if (job.kind === 'harvest' && p.crop && p.progress >= CROP[p.crop].grow) {
+        this.harvest(job.plot, 'crew');
+        if (!s.plots[job.plot].crop) crewPlant(job.plot, this.pickCrop(job.plot)); // 거둔 자리에 바로 다시
+      } else if (job.kind === 'plant' && !p.crop) crewPlant(job.plot, job.crop);
     }
     // 쉬는 일꾼에게 새 일
     const taken = new Set([...this.jobs.values()].map((j) => j.plot));
     for (const w of workers) {
       if (this.jobs.has(w.id)) continue;
-      let job = null;
       const ripe = s.plots.findIndex((p, i) => !taken.has(i) && p.crop && p.progress >= CROP[p.crop].grow);
-      if (ripe >= 0) job = { plot: ripe, kind: 'harvest' };
-      else {
-        // 파종: 이미 다른 일꾼이 맡은 씨앗값까지 빼고 살 수 있을 때만
-        const reserved = { sun: 0, water: 0 };
-        for (const j of this.jobs.values()) if (j.kind === 'plant') for (const [k, v] of Object.entries(CROP[j.crop].cost)) reserved[k] += v;
-        const empty = s.plots.findIndex((p, i) => {
-          if (taken.has(i) || p.crop) return false;
-          const c = CROP[this.seedFor(i)];
-          return Object.entries(c.cost).every(([k, v]) => s.res[k] - reserved[k] >= v);
-        });
-        if (empty >= 0) job = { plot: empty, kind: 'plant', crop: this.seedFor(empty) };
-      }
-      if (!job) break; // 할 일이 없음
+      // 파종: 이미 다른 일꾼이 맡은 씨앗값까지 빼고 살 수 있을 때만
+      const reserved = { sun: 0, water: 0 };
+      for (const j of this.jobs.values()) if (j.kind === 'plant') for (const [k, v] of Object.entries(CROP[j.crop].cost)) reserved[k] += v;
+      const empty = s.plots.findIndex((p, i) => !taken.has(i) && !p.crop && this.pickCrop(i, reserved));
+      const plantJob = empty >= 0 ? { plot: empty, kind: 'plant', crop: this.pickCrop(empty, reserved) } : null;
+      const harvestJob = ripe >= 0 ? { plot: ripe, kind: 'harvest' } : null;
+      // 방금 수확했으면 이번엔 파종 먼저 (번갈아)
+      const job = this.lastKind.get(w.id) === 'harvest' ? plantJob || harvestJob : harvestJob || plantJob;
+      if (!job) continue; // 이 일꾼은 할 일이 없음
+      this.lastKind.set(w.id, job.kind);
       job.doneAt = now + JOB_WALK_MS;
       this.jobs.set(w.id, job);
       taken.add(job.plot);
@@ -405,7 +422,8 @@ export class Game {
   }
 
   // 예전 세이브 → 건물·길·허수아비·태양광을 옮길 수 있는 구조로
-  plant(i, cropId, silent = false) {
+  // keepLast: 대신 심을 때 그 칸의 원래 작물 기억(last)을 바꾸지 않음
+  plant(i, cropId, silent = false, keepLast = null) {
     const s = this.state;
     if (!isIndex(i, s.plots)) return { ok: false, error: '잘못된 요청' };
     const p = s.plots[i];
@@ -417,7 +435,7 @@ export class Game {
       if (s.res[k] < v) return { ok: false, error: `${k === 'sun' ? '☀️ 햇빛' : '💧 물'}이 부족해요 — Claude 를 더 써보세요!` };
     }
     for (const [k, v] of Object.entries(c.cost)) s.res[k] -= v;
-    s.plots[i] = { crop: cropId, progress: 0, last: cropId };
+    s.plots[i] = { crop: cropId, progress: 0, last: keepLast || cropId };
     if (!silent) { s.seed = cropId; this.addLog(`${c.emoji} ${c.name} 심음`); } // 직접 심은 씨앗 = 일꾼이 새 칸에 심을 씨앗
     return { ok: true };
   }
@@ -433,10 +451,13 @@ export class Game {
     s.lifetime.coins += c.sell;
     s.lifetime.harvests += 1;
     const before = this.level;
-    s.plots[i] = emptyPlot(c.id);
+    s.plots[i] = emptyPlot(p.last || c.id); // 대신 심었던 작물이어도 그 칸의 원래 작물을 기억
     this.addLog(`${auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : ''}${c.emoji} ${c.name} 수확 +${c.sell}🪙`);
     if (this.level > before) this.addLog(`🎉 농장 레벨 ${this.level} 달성!`);
-    if (s.upgrades.autoPlant && !this.crewOut) this.plant(i, c.id, true); // 일꾼이 나와 있으면 파종도 일꾼이
+    if (s.upgrades.autoPlant && !this.crewOut) { // 일꾼이 나와 있으면 파종도 일꾼이
+      const next = this.pickCrop(i);
+      if (next) this.plant(i, next, true, s.plots[i].last);
+    }
     return { ok: true };
   }
 
