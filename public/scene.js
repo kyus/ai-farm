@@ -291,7 +291,7 @@ const TREE_VARIANTS = {
   campfire: { img: 'campfire', w: 30 },
   solar: { img: 'solar', w: 30 },
   // 꾸미기 소품 2차 (논리 폭 px, 칸 폭 = 32)
-  'bench': { img: 'bench', w: 30 },
+  'bench': { img: 'bench', w: 24 },
   'stepping-stones': { img: 'stepping-stones', w: 28 },
   'signpost': { img: 'signpost', w: 20 },
   'beehive': { img: 'beehive', w: 22 },
