@@ -546,6 +546,8 @@ export class Scene {
     // 드래그: 화면 이동 (4px 넘게 움직이면 클릭으로 치지 않음)
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      // 누른 순간 아래에 있던 일꾼 (떼기 전에 걸어 나가도 그 일꾼을 연다)
+      this.downWorker = this.edit ? null : this.workerAt(e);
       // 길 칠하기: 누른 채 끌면 지나가는 칸을 칠함 (이때는 화면 이동 안 함)
       if (this.edit && this.ghost?.brush) {
         this.painting = true;
@@ -608,8 +610,8 @@ export class Scene {
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
       this.zoomAt(Math.exp(-dy * 0.0015), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
     }, { passive: false });
-    canvas.addEventListener('mousemove', (e) => { if (!this.drag?.moved) this.mouse(e); });
-    canvas.addEventListener('mouseleave', () => { this.hover = -1; this.editTile = null; this.onHover(null); });
+    canvas.addEventListener('mousemove', (e) => { this.lastPtr = { clientX: e.clientX, clientY: e.clientY }; if (!this.drag?.moved) this.mouse(e); });
+    canvas.addEventListener('mouseleave', () => { this.lastPtr = null; this.hoverWorker = null; this.hover = -1; this.editTile = null; this.onHover(null); });
     // 우클릭: 밭 메뉴 (다음 작물 예약·갈아엎기)
     canvas.addEventListener('contextmenu', (e) => {
       if (this.edit) return;
@@ -623,7 +625,8 @@ export class Scene {
       if (this.edit) return this.onTileClick?.(this.tileAt(e));
       if (this.boardAt(e)) return this.onBoardClick?.();
       // Claude 세션 일꾼: 지금 무슨 일을 하는지 보기
-      const wk = this.workerAt(e);
+      const wk = this.workerAt(e) || this.downWorker;
+      this.downWorker = null;
       if (wk) return this.onWorkerClick?.(wk.key, wk.project);
       // 동물이 밭보다 먼저 (밭 위를 지나가는 고양이도 쓰다듬을 수 있게)
       const g = this.petAt(e);
@@ -2176,13 +2179,20 @@ export class Scene {
   }
   // 마우스 아래 동물 (발 위치 기준 그림이 차지하는 대략의 상자). 여럿이면 앞(아래)에 있는 것
   // 마우스 아래 Claude 세션 일꾼 (직접 일하러 나온 'me' 는 세션이 없어서 제외). 여럿 겹치면 앞(아래)쪽
+  drawPickRing(x, y) {
+    const ctx = this.ctx, a = 0.65 + Math.sin(this.t * 6) * 0.25;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255,236,140,${a})`; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.ellipse(x, y, 6.2, 2.6, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
   workerAt(e) {
     const p = this.toLocal(e);
     let best = null;
     for (const f of this.crew.values()) {
       if (f.key === 'me') continue;
       const x = iso.x(f.i, f.j), y = iso.y(f.i, f.j), dx = p.x - x, dy = p.y - y;
-      if (Math.abs(dx) < 6 && dy > -20 && dy < 2 && (!best || y > best.y)) best = { f, y };
+      if (Math.abs(dx) < 7.5 && dy > -22 && dy < 3 && (!best || y > best.y)) best = { f, y };
     }
     return best?.f || null;
   }
@@ -2298,6 +2308,10 @@ export class Scene {
   }
   updateCrew(dt) {
     this.syncCrew();
+    // 마우스를 올려 둔 일꾼은 그 자리에 멈춰 기다림 (밭에서 바삐 오가는 일꾼도 누르기 쉽게). 커서가 가만히 있어도 매 프레임 다시 봄
+    const hov = this.lastPtr && !this.edit && !this.drag?.moved ? this.workerAt(this.lastPtr) : null;
+    this.hoverWorker = hov?.key ?? null;
+    if (hov && this.cv.style.cursor !== 'pointer') this.cv.style.cursor = 'pointer';
     // 서버가 일꾼에게 준 일(수확·파종): 그 일꾼을 그 칸으로. 서버는 걸어갈 시간 뒤에 실제로 한다
     for (const job of this.state?.jobs || []) {
       const w = this.crew.get(job.worker);
@@ -2312,6 +2326,7 @@ export class Scene {
     for (const f of [...this.crew.values()]) this.updateFarmer(f, dt);
   }
   updateFarmer(f, dt) {
+    if (f.key === this.hoverWorker && !f.seat && !f.goingHome) { f.frame = 0; return; }
     const home = this.passDest(door());
     if (!f.tgt) {
       if (f.queue.length) this.walkTo(f, f.queue.shift());
@@ -2631,7 +2646,11 @@ export class Scene {
         if (seat.over) draw.push({ base: seat.base + 0.001, f: seat.over });
         // 해먹에서 낮잠: 머리 위로 z z z
         if (seat.lie) { const u = 32.55 / 124, hx = seat.x + seat.lie.hx * 26 * u, hy = seat.y + seat.lie.hy * 26 * u; draw.push({ base: 1e9, f: () => this.drawZzz(hx, hy + 2, { dir: seat.m, ph: 0.3 }) }); }
-      } else put(`farmer-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, fx, fy, this.actorBase(f.i, f.j, fy));
+      } else {
+        // 마우스를 올린 일꾼: 발밑에 반짝이는 고리
+        if (f.key === this.hoverWorker) draw.push({ base: -1e6 + fy, f: () => this.drawPickRing(fx, fy) });
+        put(`farmer-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, fx, fy, this.actorBase(f.i, f.j, fy));
+      }
       if (f.bubble) {
         const p = this.screenPct(fx, fy - 20);
         f.bubble.style.left = `${p.l}%`;
