@@ -110,6 +110,9 @@ const isIndex = (n, arr) => Number.isInteger(n) && n >= 0 && n < arr.length;
 export const COOP_FERT_EVERY_S = 120;
 // 벌통: 벌통 중심에서 HIVE_RANGE 칸 안의 밭 칸은 꽃가루받이로 성장 +HIVE_BONUS (벌통 여러 개면 겹쳐서 최대 HIVE_MAX)
 export const HIVE_RANGE = 3, HIVE_BONUS = 0.2, HIVE_MAX = 0.4;
+// 풍차: 💧 물 수집 +15% (2대까지), 해바라기 화단: ☀️ 햇빛 수집 +5% (4개까지), 소 목장: 🥛 우유를 팔아 🪙 (목장마다 3분에 한 번)
+export const MILL_WATER = 0.15, MILL_MAX = 2, SUNFLOWER_SUN = 0.05, SUNFLOWER_MAX = 4;
+export const COW_EVERY_S = 180, COW_COINS = 150;
 const FIELD_N = 4; // 밭 구획 한 변 칸 수 (화면 scene.js 의 FN 과 같음)
 // 칸 번호 → 그 칸의 타일 좌표 (화면의 plotIJ 와 같은 규칙)
 export function plotTile(fields, n) {
@@ -146,11 +149,24 @@ export const DECOR = [
   { id: 'flower-bed', name: '꽃밭 상자', cat: 'nature', cost: 100 },
   { id: 'flower-pot', name: '화분', cat: 'nature', cost: 25 },
   { id: 'lamp-post', name: '가로등', cat: 'village', cost: 150 },
+  // 3차: 풍차·소 목장·해바라기는 효과, 나머지는 꾸미기. foot: 차지하는 칸(n×n)
+  { id: 'windmill', name: '풍차', cat: 'fx', cost: 3000, foot: 2, perk: `💧 물 수집 +${MILL_WATER * 100}% (${MILL_MAX}대까지)`, short: `💧 +${MILL_WATER * 100}%` },
+  { id: 'cow-pen', name: '소 목장', cat: 'fx', cost: 2500, foot: 2, perk: `🥛 우유 → ${COW_COINS}🪙 / ${COW_EVERY_S / 60}분`, short: `🪙 ${COW_COINS}/${COW_EVERY_S / 60}분` },
+  { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: `☀️ 햇빛 수집 +${SUNFLOWER_SUN * 100}% (${SUNFLOWER_MAX}개까지)`, short: `☀️ +${SUNFLOWER_SUN * 100}%` },
+  { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
+  { id: 'pond', name: '연못', cat: 'nature', cost: 600, foot: 2 },
+  { id: 'woodpile', name: '장작더미', cat: 'farm', cost: 45 },
+  { id: 'watering-can', name: '물뿌리개', cat: 'farm', cost: 25 },
+  { id: 'doghouse', name: '개집', cat: 'village', cost: 350 },
+  { id: 'fountain', name: '분수', cat: 'village', cost: 1200, foot: 2 },
+  { id: 'picnic', name: '피크닉 매트', cat: 'village', cost: 120, foot: 2 },
   // 살 수 없는 것: 허수아비(하나뿐), 태양광 패널(상점 레벨을 올리면 한 대씩 생김)
   { id: 'scarecrow',   name: '허수아비', cat: 'farm',   cost: null },
   { id: 'solar',       name: '태양광 패널', cat: 'fx', cost: null },
 ];
 const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
+// 장식이 차지하는 칸 (n×n). foot 이 없으면 1칸
+export const footOf = (id) => DECOR_BY_ID[id]?.foot || 1;
 // 처음부터 마을에 있던 우물·모닥불·상자·허수아비 (예전 고정 위치)
 const START_DECOR = [
   { id: 'well', i: 7, j: 19 },
@@ -201,10 +217,11 @@ export function isRaining(now = Date.now()) {
 }
 
 // Claude 토큰 → 자원 환산
-export function usageToResources(u, upgrades) {
+// bonus: 장식 효과로 더해지는 비율 (풍차 water, 해바라기 sun)
+export function usageToResources(u, upgrades, bonus = {}) {
   return {
-    sun: (u.output / 25) * (1 + 0.2 * upgrades.solar),
-    water: (u.cacheRead / 4000 + u.input / 200 + u.toolUses * 0.5) * (1 + 0.2 * upgrades.reservoir),
+    sun: (u.output / 25) * (1 + 0.2 * upgrades.solar + (bonus.sun || 0)),
+    water: (u.cacheRead / 4000 + u.input / 200 + u.toolUses * 0.5) * (1 + 0.2 * upgrades.reservoir + (bonus.water || 0)),
     fert: u.cacheWrite / 8000,
   };
 }
@@ -311,7 +328,12 @@ export class Game {
   }
 
   get rainWater() {
-    return RAIN_WATER_PER_S * (1 + 0.2 * this.state.upgrades.reservoir);
+    return RAIN_WATER_PER_S * (1 + 0.2 * this.state.upgrades.reservoir + this.decorBonus.water);
+  }
+  // 놓인 장식이 주는 수집 보너스
+  get decorBonus() {
+    const n = (id) => this.state.decor.filter((d) => d.id === id).length;
+    return { water: Math.min(MILL_MAX, n('windmill')) * MILL_WATER, sun: Math.min(SUNFLOWER_MAX, n('sunflower-bed')) * SUNFLOWER_SUN };
   }
 
   // 비료 한 번에 앞당기는 성장 비율 (창고 Lv 마다 +6%p)
@@ -332,7 +354,7 @@ export class Game {
   // ---- 실시간 수집 ----
   onUsage(u) {
     const s = this.state;
-    const gain = usageToResources(u, s.upgrades);
+    const gain = usageToResources(u, s.upgrades, this.decorBonus);
     for (const k of Object.keys(gain)) {
       s.res[k] += gain[k];
       s.lifetime[k] += gain[k];
@@ -384,6 +406,19 @@ export class Game {
         s.lifetime.fert += n;
         this.coopEggs = (this.coopEggs || 0) + n;
         if (!live) this.addLog(`🐔 닭장에서 비료 ${n}개가 모였어요`);
+      }
+    }
+    // 소 목장: 목장마다 COW_EVERY_S 초에 우유 한 번 → 코인 (화면용 카운터 cowMilk)
+    const pens = s.decor.filter((d) => d.id === 'cow-pen').length;
+    if (pens) {
+      this.cowAcc = (this.cowAcc || 0) + (dt * pens) / COW_EVERY_S;
+      const n = Math.floor(this.cowAcc);
+      if (n > 0) {
+        this.cowAcc -= n;
+        s.coins += n * COW_COINS;
+        s.lifetime.coins += n * COW_COINS;
+        this.cowMilk = (this.cowMilk || 0) + n;
+        if (!live) this.addLog(`🐄 소 목장에서 우유 ${n}번 → +${n * COW_COINS}🪙`);
       }
     }
     // 자동 파종기: 빈 밭을 매번 다시 시도 (수확 순간 자원이 모자라 비었던 칸도 나중에 채워짐)
@@ -593,9 +628,14 @@ export class Game {
   }
 
   // 화면 쪽에서 건물·길·밭을 이미 걸러서 보낸다. 서버는 범위와 겹침만 확인
-  freeTile(i, j, exceptUid = 0) {
-    if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) return false;
-    return !this.state.decor.some((d) => d.uid !== exceptUid && d.i === i && d.j === j);
+  // n: 놓을 장식의 발자국 (n×n 칸, 뒤쪽 모서리 i,j 부터)
+  freeTile(i, j, exceptUid = 0, n = 1) {
+    if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j) || !inMap(i + n - 1) || !inMap(j + n - 1)) return false;
+    return !this.state.decor.some((d) => {
+      if (d.uid === exceptUid) return false;
+      const m = footOf(d.id);
+      return i < d.i + m && d.i < i + n && j < d.j + m && d.j < j + n;
+    });
   }
   decorByUid(uid) {
     return Number.isInteger(uid) ? this.state.decor.find((d) => d.uid === uid) : undefined;
@@ -605,7 +645,7 @@ export class Game {
     const s = this.state;
     if (!own(DECOR_BY_ID, id)) return { ok: false, error: '잘못된 장식' };
     if (!(s.inventory[id] > 0)) return { ok: false, error: '가지고 있지 않아요 — 먼저 구매하세요' };
-    if (!this.freeTile(i, j)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    if (!this.freeTile(i, j, 0, footOf(id))) return { ok: false, error: '여기엔 놓을 수 없어요' };
     s.inventory[id] -= 1;
     const d = { id, i, j, flip: !!flip, uid: s.nextUid++ };
     if (Number.isInteger(size) && size >= 0 && size < 8) d.size = size; // 나무 크기 8단계 (그림 고르기는 화면 쪽)
@@ -616,7 +656,7 @@ export class Game {
   moveDecor({ uid, i, j, flip, size }) {
     const d = this.decorByUid(uid);
     if (!d) return { ok: false, error: '없는 장식이에요' };
-    if (!this.freeTile(i, j, uid)) return { ok: false, error: '여기엔 놓을 수 없어요' };
+    if (!this.freeTile(i, j, uid, footOf(d.id))) return { ok: false, error: '여기엔 놓을 수 없어요' };
     Object.assign(d, { i, j, flip: !!flip });
     if (Number.isInteger(size) && size >= 0 && size < 8) d.size = size;
     return { ok: true };
@@ -772,6 +812,9 @@ export class Game {
       offlineCapH: offlineCapOf(s) / 3600,
       hive: this.hiveBonus(), // 칸마다 벌통 성장 보너스 (화면에서 벌이 날아갈 칸)
       hiveRange: HIVE_RANGE,
+      cowMilk: this.cowMilk || 0,
+      cowCoins: COW_COINS, // 소 목장이 우유를 판 횟수 (늘면 화면에서 +🪙 표시)
+      decorBonus: this.decorBonus,
       coopEggs: this.coopEggs || 0, // 닭장이 비료를 낳은 횟수 (늘면 화면에서 +🧪 표시)
       log: s.log,
     };

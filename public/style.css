@@ -152,7 +152,7 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 .decorbar .slot .count { position: absolute; right: 5px; top: 3px; font-size: 12px; font-weight: 700; }
 .decorbar .slot.none img { opacity: .55; }
 .dcell { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
-.decorbar .buy { font-size: 13px; padding: 0 4px; height: 26px; line-height: 1; }
+.decorbar .buy { font-size: 12.5px; padding: 0 2px; height: 26px; line-height: 1; white-space: nowrap; letter-spacing: -.4px; }
 .decorbar .buy-none { font-size: 12px; font-weight: 600; color: #fff6e2; text-align: center; height: 26px; line-height: 26px; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
 .decorbar .slot.brush { justify-content: center; gap: 8px; }
 .decorbar .slot.brush img { width: 48px; height: 34px; }

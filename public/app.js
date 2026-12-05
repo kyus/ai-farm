@@ -1,4 +1,4 @@
-import { Scene, decorThumb, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT } from './scene.js';
+import { Scene, decorThumb, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 let state = null;
@@ -379,7 +379,7 @@ async function onDecorTile(t) {
     setGhost(null);
     return ok;
   }
-  if (!scene.canPlace(t.i, t.j, g.uid || 0)) return toast('여기엔 놓을 수 없어요');
+  if (!scene.canPlace(t.i, t.j, g.uid || 0, footOf(g.id))) return toast('여기엔 놓을 수 없어요');
   if (g.uid) {
     const ok = await act({ type: 'moveDecor', uid: g.uid, i: t.i, j: t.j, flip: g.flip, size: g.size });
     setGhost(null);

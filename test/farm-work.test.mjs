@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -232,4 +232,37 @@ test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 
     if (d.perk || d.id === 'solar') assert.equal(d.cat, 'fx', `${d.id} 는 효과가 있으니 fx`);
   }
   for (const c of DECOR_CATS) assert.ok(DECOR.some((d) => d.cat === c.id), `빈 분류 ${c.id}`);
+});
+
+test('풍차는 물, 해바라기는 햇빛 수집을 늘리고 한도까지만 쌓인다', () => {
+  const g = newGame();
+  const u = { input: 2000, output: 2500, cacheRead: 0, cacheWrite: 0, toolUses: 0, at: Date.now() };
+  const base = g.onUsage(u);
+  let uid = 950;
+  for (let k = 0; k < 3; k++) g.state.decor.push({ id: 'windmill', i: 30 + k * 3, j: 30, uid: uid++, flip: false });
+  for (let k = 0; k < 5; k++) g.state.decor.push({ id: 'sunflower-bed', i: 30 + k, j: 35, uid: uid++, flip: false });
+  assert.deepEqual(g.view().decorBonus, { water: 0.3, sun: 0.2 }, '풍차 2대·해바라기 4개까지만');
+  const more = g.onUsage(u);
+  // 새 농장은 태양광·저수지 Lv0 → 물 ×1.3, 햇빛 ×1.2
+  assert.ok(Math.abs(more.water / base.water - 1.3) < 1e-9);
+  assert.ok(Math.abs(more.sun / base.sun - 1.2) < 1e-9);
+});
+
+test('소 목장은 3분마다 우유를 팔아 코인을 번다 (서버를 꺼 둔 동안도)', () => {
+  const g = newGame();
+  g.state.decor.push({ id: 'cow-pen', i: 30, j: 30, uid: 960, flip: false });
+  const c0 = g.state.coins;
+  g.advance(COW_EVERY_S * 2 + 1, false);
+  assert.equal(g.state.coins - c0 >= COW_COINS * 2, true);
+  assert.equal(g.view().cowMilk, 2);
+});
+
+test('2×2 장식은 네 칸을 차지해서 겹쳐 놓을 수 없다', () => {
+  const g = newGame();
+  g.state.coins = 1e6;
+  assert.ok(g.act({ type: 'buyDecor', id: 'pond' }).ok);
+  assert.ok(g.act({ type: 'buyDecor', id: 'bench' }).ok);
+  assert.ok(g.act({ type: 'placeDecor', id: 'pond', i: 30, j: 30 }).ok);
+  assert.equal(g.act({ type: 'placeDecor', id: 'bench', i: 31, j: 31 }).ok, false, '연못 발자국 안');
+  assert.equal(g.act({ type: 'placeDecor', id: 'bench', i: 32, j: 31 }).ok, true, '바로 옆은 됨');
 });

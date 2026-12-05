@@ -19,6 +19,7 @@ ap.add_argument('name')
 ap.add_argument('--width', type=int, default=768)
 ap.add_argument('--holes', action='store_true', help='외곽과 이어지지 않은 안쪽의 순백 영역(기둥 사이 빈 공간 등)도 배경으로')
 ap.add_argument('--hole-min', type=float, default=0.0004, help='--holes 로 지울 최소 면적(이미지 대비 비율)')
+ap.add_argument('--box', help='자를 영역 x0,y0,x1,y1 을 직접 지정 (같은 캔버스에 그린 부품들을 같은 기준으로 자를 때)')
 ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'public', 'assets', 'buildings'))
 a = ap.parse_args()
 
@@ -66,6 +67,8 @@ rgb[band] = outline
 ys, xs = np.nonzero(alpha > 0.02)
 m = 6
 y0, y1, x0, x1 = max(0, ys.min() - m), min(img.shape[0], ys.max() + m + 1), max(0, xs.min() - m), min(img.shape[1], xs.max() + m + 1)
+if a.box:
+    x0, y0, x1, y1 = map(int, a.box.split(','))
 rgba = np.dstack([rgb, alpha * 255])[y0:y1, x0:x1].clip(0, 255).astype(np.uint8)
 im = Image.fromarray(rgba, 'RGBA')
 w = a.width
