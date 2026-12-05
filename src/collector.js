@@ -82,6 +82,14 @@ export class UsageCollector extends EventEmitter {
     this.timer = null;
     this.sessions = new Map(); // 세션 id → { last, project, since }
     this.pendingWork = new Map(); // tool_use id → { kinds, project, session } (결과를 기다리는 커밋·푸시·테스트)
+    this.mainFile = new Map(); // 세션 id → 그 세션의 대화 기록 파일 (일꾼을 클릭하면 요약해서 보여 줌)
+  }
+
+  // 일꾼 id(세션 id 앞 8자) → 대화 기록 파일. 일을 마치고 들어간 세션도 찾을 수 있게 따로 기억
+  sessionFile(shortId) {
+    if (!/^[0-9a-f-]{8}$/i.test(shortId || '')) return null;
+    for (const [sid, file] of this.mainFile) if (sid.startsWith(shortId)) return file;
+    return null;
   }
 
   // 지금 일하는 세션들 (먼저 시작한 순). 일꾼 수 = 이 길이
@@ -162,6 +170,10 @@ export class UsageCollector extends EventEmitter {
     const lines = (entry.rest + buf.toString('utf8')).split('\n');
     entry.rest = lines.pop(); // 아직 완성되지 않은 마지막 줄
     const { sid, main } = sessionOf(this.root, file);
+    if (main && !this.mainFile.has(sid)) {
+      this.mainFile.set(sid, file);
+      if (this.mainFile.size > 200) this.mainFile.delete(this.mainFile.keys().next().value);
+    }
     for (const line of lines) {
       let rec;
       try {
@@ -254,6 +266,23 @@ export class DemoCollector extends EventEmitter {
         toolUses: Math.floor(Math.random() * 3),
       });
     }, 3000);
+  }
+  // 데모 일꾼을 클릭했을 때 보여 줄 가짜 진행 상황
+  sessionInfo(id) {
+    const w = this.activeSessions().find((x) => x.id === id);
+    if (!w) return null;
+    const now = Date.now();
+    return {
+      title: `${w.project} 화면 다듬기`, cwd: w.project, branch: 'main', prompt: '데모예요 — 실제 Claude 세션이면 여기에 받은 요청이 보여요', promptAt: now - 95_000, lastAt: now, ended: false,
+      now: { icon: '💻', text: '테스트 실행' },
+      steps: [
+        { at: now - 80_000, icon: '📖', text: '읽기 app.js', kind: 'tool' },
+        { at: now - 60_000, icon: '✏️', text: '고치기 style.css', kind: 'tool' },
+        { at: now - 30_000, icon: '💬', text: '버튼 색을 바꿨어요. 테스트를 돌려 볼게요.', kind: 'say' },
+        { at: now - 5_000, icon: '💻', text: '테스트 실행', kind: 'tool', running: true },
+      ],
+      hidden: 0,
+    };
   }
   stop() {
     clearInterval(this.timer);

@@ -97,6 +97,80 @@ function hidePetCardLater(ms) {
     petCardUid = null;
   }, ms);
 }
+// ---------- 일꾼(Claude 세션)을 누르면: 지금 무슨 일을 하는지 오른쪽 서랍으로 ----------
+// 서버가 그 세션의 대화 기록 끝부분을 요약해 줌 (제목·받은 요청·한 일). 열려 있는 동안 2초마다 새로 받음
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ago = (t) => {
+  if (!t) return '';
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  return s < 10 ? '방금' : s < 60 ? `${s}초 전` : s < 3600 ? `${Math.floor(s / 60)}분 전` : `${Math.floor(s / 3600)}시간 전`;
+};
+let session = null; // { id, project, data, timer }
+async function openSession(id, project) {
+  closePetCard();
+  if (session?.id === id) return closeSession(); // 같은 일꾼을 다시 누르면 닫힘
+  closeSession();
+  session = { id, project, data: null, error: null };
+  $('session-drawer').hidden = false;
+  requestAnimationFrame(() => $('session-drawer').classList.add('open'));
+  renderSession(true);
+  await loadSession();
+  session && (session.timer = setInterval(loadSession, 2000));
+}
+async function loadSession() {
+  const s = session;
+  if (!s) return;
+  try {
+    const r = await fetch(`/api/session?id=${encodeURIComponent(s.id)}`);
+    const j = await r.json();
+    if (session !== s) return;
+    if (r.ok) { s.data = j; s.error = null; } else s.error = j.error || '기록을 읽지 못했어요';
+  } catch { if (session === s) s.error = '농장 서버에 연결하지 못했어요'; }
+  renderSession();
+}
+function closeSession() {
+  if (!session) return;
+  clearInterval(session.timer);
+  session = null;
+  const d = $('session-drawer');
+  d.classList.remove('open');
+  setTimeout(() => { if (!session) d.hidden = true; }, 220);
+}
+function renderSession(first) {
+  if (!session) return;
+  const d = session.data, list = $('session-drawer').querySelector('.steps');
+  // 맨 아래(최신)를 보고 있었으면 새 단계가 붙어도 계속 맨 아래로
+  const stick = first || !list || list.scrollHeight - list.scrollTop - list.clientHeight < 30;
+  const keep = list?.scrollTop || 0;
+  const working = d && d.active && !d.ended;
+  const status = !d ? '' : working ? '<span class="st on">● 일하는 중</span>' : d.active ? '<span class="st">잠깐 쉬는 중</span>' : '<span class="st off">일을 마쳤어요</span>';
+  const steps = (d?.steps || []).map((x) => `<li class="${x.kind}${x.running && working ? ' running' : ''}${x.failed ? ' failed' : ''}">
+      <span class="ic">${x.icon}</span><span class="tx">${esc(x.text)}</span><time>${ago(x.at)}</time></li>`).join('');
+  $('session-drawer').innerHTML = `
+    <header>
+      <div class="who"><b>🧑‍🌾 ${esc(d?.cwd || session.project || 'Claude')}</b>${status}</div>
+      <button class="close" title="닫기 (Esc)" aria-label="닫기">×</button>
+    </header>
+    ${d?.title ? `<h3>${esc(d.title)}</h3>` : ''}
+    <div class="meta">${d?.branch && d.branch !== 'HEAD' ? `🌿 ${esc(d.branch)}` : ''}${d?.promptAt ? ` · 시작 ${ago(d.promptAt)}` : ''}${d?.lastAt ? ` · 마지막 활동 ${ago(d.lastAt)}` : ''}</div>
+    ${session.error ? `<div class="err">${esc(session.error)}</div>` : !d ? '<div class="muted">불러오는 중…</div>' : `
+    <section class="ask"><div class="lbl">받은 요청</div><p>${d.prompt ? esc(d.prompt) : '<span class="muted">요청이 기록 앞쪽에 있어서 찾지 못했어요</span>'}</p></section>
+    ${working && d.now ? `<div class="now"><span class="spin"></span>${d.now.icon} ${esc(d.now.text)}</div>` : working ? '<div class="now"><span class="spin"></span>💭 생각하는 중</div>' : ''}
+    <div class="lbl">한 일${d.hidden ? ` <span class="muted">(앞의 ${d.hidden}개 생략)</span>` : ''}</div>
+    <ol class="steps">${steps || '<li class="muted">아직 한 일이 없어요</li>'}</ol>`}
+    <footer class="muted">내 컴퓨터의 Claude Code 기록을 읽어 보여 줘요 · 밖으로 보내지 않아요</footer>`;
+  const nl = $('session-drawer').querySelector('.steps');
+  if (nl) nl.scrollTop = stick ? nl.scrollHeight : keep;
+}
+$('session-drawer').addEventListener('click', (e) => { if (e.target.closest('.close')) closeSession(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && session) closeSession(); });
+// 서랍 바깥(맵 빈 곳 등)을 누르면 닫힘. 일꾼을 누른 거면 openSession 이 알아서 바꿔 줌
+addEventListener('pointerdown', (e) => {
+  if (!session || $('session-drawer').contains(e.target)) return;
+  if (e.target === scene?.cv && scene.workerAt(e)) return;
+  closeSession();
+}, true);
+
 async function onPetClick(uid, x, y) {
   const p = petInfo(uid);
   if (!p) return;
@@ -145,6 +219,7 @@ const scene = new Scene($('farm'), {
     renderTooltip();
   },
   onPetClick: (uid, x, y) => onPetClick(uid, x, y),
+  onWorkerClick: (id, project) => openSession(id, project),
   // Shift + 클릭/끌기로 훑은 칸: 고른 씨앗으로 다음 작물 예약
   async onReserve(plots) {
     const c = cropOf(selectedCrop);

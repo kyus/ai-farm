@@ -393,7 +393,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -413,6 +413,7 @@ export class Scene {
     this.ctx = canvas.getContext('2d');
     this.onPlotClick = onPlotClick;
     this.onPetClick = onPetClick;
+    this.onWorkerClick = onWorkerClick;
     this.onBoardClick = onBoardClick;
     this.onReserve = onReserve;
     this.onPlotMenu = onPlotMenu;
@@ -523,6 +524,9 @@ export class Scene {
       if (this.justDragged) return;
       if (this.edit) return this.onTileClick?.(this.tileAt(e));
       if (this.boardAt(e)) return this.onBoardClick?.();
+      // Claude 세션 일꾼: 지금 무슨 일을 하는지 보기
+      const wk = this.workerAt(e);
+      if (wk) return this.onWorkerClick?.(wk.key, wk.project);
       // 동물이 밭보다 먼저 (밭 위를 지나가는 고양이도 쓰다듬을 수 있게)
       const g = this.petAt(e);
       if (g) return this.onPetClick?.(g.uid, e.clientX, e.clientY);
@@ -1783,6 +1787,12 @@ export class Scene {
       return;
     }
     const board = this.boardAt(e);
+    const wk = board ? null : this.workerAt(e);
+    if (wk) {
+      this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
+      this.hover = -1; this.cv.style.cursor = 'pointer';
+      return;
+    }
     const g = board ? null : this.petAt(e);
     this.onBoardHover?.(board, e.clientX, e.clientY);
     this.onPetHover?.(g ? g.uid : null, e.clientX, e.clientY);
@@ -1890,6 +1900,17 @@ export class Scene {
     }
   }
   // 마우스 아래 동물 (발 위치 기준 그림이 차지하는 대략의 상자). 여럿이면 앞(아래)에 있는 것
+  // 마우스 아래 Claude 세션 일꾼 (직접 일하러 나온 'me' 는 세션이 없어서 제외). 여럿 겹치면 앞(아래)쪽
+  workerAt(e) {
+    const p = this.toLocal(e);
+    let best = null;
+    for (const f of this.crew.values()) {
+      if (f.key === 'me') continue;
+      const x = iso.x(f.i, f.j), y = iso.y(f.i, f.j), dx = p.x - x, dy = p.y - y;
+      if (Math.abs(dx) < 6 && dy > -20 && dy < 2 && (!best || y > best.y)) best = { f, y };
+    }
+    return best?.f || null;
+  }
   petAt(e) {
     if (!this.pets) return null;
     const p = this.toLocal(e);

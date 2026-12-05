@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { Game, SaveTooNewError } from './game.js';
 import { UsageCollector, DemoCollector } from './collector.js';
+import { sessionDetail } from './session.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -85,6 +86,22 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify(RUN_INFO));
+  }
+  // 일꾼(세션)이 지금 무슨 일을 하는지: 대화 기록 끝부분 요약.
+  // 대화 내용이 담겨 있어서, 다른 사이트가 주소를 바꿔치기해(DNS 리바인딩) 읽어 가지 못하게 Host 를 확인한다
+  if (url.pathname === '/api/session') {
+    const host = String(req.headers.host || '').replace(/:\d+$/, '');
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) return res.writeHead(403).end('forbidden');
+    const id = url.searchParams.get('id') || '';
+    let body;
+    try {
+      if (collector.sessionInfo) body = collector.sessionInfo(id);
+      else { const file = collector.sessionFile(id); body = file && sessionDetail(file); }
+    } catch (e) { body = null; }
+    if (!body) { res.writeHead(404, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: '이 일꾼의 기록을 찾지 못했어요' })); }
+    const active = collector.activeSessions().some((w) => w.id === id);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ id, active, ...body }));
   }
   if (url.pathname === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
