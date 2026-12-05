@@ -65,6 +65,7 @@ body {
 h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3d6; text-shadow: 0 2px 0 #5a3519, 0 0 10px rgba(0, 0, 0, .25); }
 .brand { display: flex; flex-direction: column; gap: 4px; }
 .level { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: #fff3d6; }
+.level-next { cursor: help; padding: 1px 7px; border-radius: 9px; background: rgba(255, 220, 140, .18); border: 1px solid rgba(255, 220, 140, .35); white-space: nowrap; }
 .bar { width: 120px; height: 10px; background: rgba(40, 20, 6, .55); border-radius: 999px; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .4); }
 .bar > div { height: 100%; border-radius: 999px; background: linear-gradient(#a8e86c, #5aa832); transition: width .5s; }
 .resources { display: flex; gap: 8px; flex: 1; flex-wrap: wrap; }

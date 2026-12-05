@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, ORDER_EVERY_S } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, ORDER_EVERY_S, LEVELS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -266,6 +266,7 @@ test('소 목장은 3분마다 우유를 팔아 코인을 번다 (서버를 꺼 
 test('2×2 장식은 네 칸을 차지해서 겹쳐 놓을 수 없다', () => {
   const g = newGame();
   g.state.coins = 1e6;
+  g.state.lifetime.coins = LEVELS[4]; // 연못은 Lv.5 부터
   assert.ok(g.act({ type: 'buyDecor', id: 'pond' }).ok);
   assert.ok(g.act({ type: 'buyDecor', id: 'bench' }).ok);
   assert.ok(g.act({ type: 'placeDecor', id: 'pond', i: 30, j: 30 }).ok);
@@ -450,6 +451,7 @@ test('주문 게시판을 놓아야 의뢰가 들어오고, 게시판은 하나�
   g.advance(ORDER_EVERY_S * 3, true);
   assert.equal(g.state.orders.length, 0, '게시판 없으면 주문 없음');
   g.state.coins = 1e5;
+  g.state.lifetime.coins = LEVELS[4]; // 게시판은 Lv.5 부터
   assert.ok(g.act({ type: 'buyDecor', id: 'order-board' }).ok);
   assert.equal(g.act({ type: 'buyDecor', id: 'order-board' }).ok, false, '두 번째는 못 삼');
   assert.ok(g.act({ type: 'placeDecor', id: 'order-board', i: 41, j: 41 }).ok);

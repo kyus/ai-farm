@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, LEVELS, FIELD_UNLOCK, JAM_EVERY_S, JAM_MULT } from '../src/game.js';
+import { Game, CROPS, LEVELS, FIELD_UNLOCK, JAM_EVERY_S, JAM_MULT, DECOR, DECOR_LEVELS, CAP_FROM, levelGift, levelUnlocks } from '../src/game.js';
 
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json'));
 const blueberry = CROPS.find((c) => c.id === 'blueberry');
@@ -77,4 +77,45 @@ test('잼 공방: Lv.13 부터 사고, 창고 딸기·블루베리를 2배 값 �
   g.advanceJam(JAM_EVERY_S * 5, true); // 남은 딸기 하나만, 당근은 그대로
   assert.deepEqual(g.state.stock, { carrot: 5 });
   assert.equal(g.view().jamMade, 2);
+});
+
+test('장식은 적힌 레벨부터 살 수 있고, 이미 산 것은 그대로 놓을 수 있다', () => {
+  const g = newGame();
+  g.state.coins = 1e6;
+  for (const ids of Object.values(DECOR_LEVELS)) for (const id of ids) assert.ok(DECOR.find((d) => d.id === id), id);
+  assert.equal(g.act({ type: 'buyDecor', id: 'windmill' }).ok, false, 'Lv.1 엔 풍차 못 삼');
+  assert.ok(g.act({ type: 'buyDecor', id: 'bench' }).ok, '기본 소품은 Lv.1 부터');
+  g.state.inventory.windmill = 1; // 예전에 산 풍차
+  assert.ok(g.act({ type: 'placeDecor', id: 'windmill', i: 30, j: 30 }).ok);
+  g.state.lifetime.coins = LEVELS[6]; // Lv.7
+  assert.ok(g.act({ type: 'buyDecor', id: 'windmill' }).ok);
+});
+
+test('Lv.11 부터 레벨마다 스프링클러·태양광·저수지 한도 +1', () => {
+  const g = newGame();
+  const max = (id) => g.view().upgrades.find((u) => u.id === id).max;
+  g.state.lifetime.coins = LEVELS[CAP_FROM - 1];
+  assert.deepEqual(['sprinkler', 'solar', 'reservoir'].map(max), [10, 10, 10]);
+  g.state.upgrades.solar = 10;
+  assert.equal(g.view().upgrades.find((u) => u.id === 'solar').nextAt, CAP_FROM + 1);
+  g.state.lifetime.coins = LEVELS[19];
+  assert.deepEqual(['sprinkler', 'solar', 'reservoir'].map(max), [20, 20, 20]);
+  assert.equal(g.view().upgrades.find((u) => u.id === 'solar').nextAt, null);
+  assert.deepEqual(['barn', 'hall'].map(max), [7, 7], '창고·마을회관은 Lv.12·17, Lv.14·18 에 +1');
+  g.state.lifetime.coins = LEVELS[12]; // Lv.13
+  assert.deepEqual(['barn', 'hall'].map(max), [6, 5]);
+});
+
+test('레벨이 오르면 선물을 받고, 다음 레벨 미리보기가 있다', () => {
+  const g = newGame();
+  g.state.lifetime.coins = LEVELS[9] - 1; // 수확 한 번이면 Lv.10
+  g.state.plots[0] = { crop: 'carrot', progress: CROPS[0].grow, last: 'carrot' };
+  const coins = g.state.coins, fert = g.state.res.fert, life = g.state.lifetime.coins;
+  g.act({ type: 'harvest', plot: 0 });
+  assert.equal(g.level, 10);
+  assert.equal(g.state.coins - coins, levelGift(10).coins + CROPS[0].sell);
+  assert.equal(g.state.res.fert - fert, levelGift(10).fert);
+  assert.equal(g.state.lifetime.coins - life, CROPS[0].sell, '선물은 누적 수익에 안 셈');
+  for (let n = 2; n <= LEVELS.length; n++) assert.ok(levelUnlocks(n).length > 0, `Lv.${n} 에 열리는 것이 있음`);
+  assert.ok(g.view().nextUnlocks.length > 0);
 });

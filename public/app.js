@@ -441,8 +441,11 @@ $('edit-callout').querySelector('.x').addEventListener('click', () => {
   $('edit-callout').hidden = true;
 });
 
+let seenLevel = 0;
 function renderHud() {
   const s = state;
+  if (seenLevel && s.level > seenLevel) toast(t('🎉 농장 레벨 {n} 달성! 선물이 도착했어요 🎁', { n: s.level }));
+  seenLevel = s.level;
   $('coins').textContent = fmt(s.coins);
   $('sun').textContent = fmt(s.res.sun);
   $('water').textContent = fmt(s.res.water);
@@ -453,7 +456,13 @@ function renderHud() {
     const from = s.levelFrom || 0;
     $('level-bar').style.width = `${Math.max(0, Math.min(100, ((s.lifetime.coins - from) / (s.nextLevel - from)) * 100))}%`;
     $('level-text').textContent = `${fmt(s.lifetime.coins)}/${fmt(s.nextLevel)}`;
+    // 다음 레벨에 열리는 것 미리보기: 작은 🎁 표 + 마우스를 올리면 목록
+    const nx = $('level-next'), list = (s.nextUnlocks || []).map((m) => `· ${tr(m)}`).join('\n');
+    nx.hidden = !list;
+    nx.textContent = `🎁 Lv.${s.level + 1}`;
+    nx.title = `${t('다음 레벨에 열려요')}\n${list}`;
   } else {
+    $('level-next').hidden = true;
     $('level-bar').style.width = '100%';
     $('level-text').textContent = 'MAX';
   }
@@ -503,7 +512,7 @@ function renderShop() {
         <div class="info">${u.name} ${u.max > 1 ? `<span class="muted">Lv.${u.level}/${u.max}</span>` : ''}<small>${u.desc}</small></div>
         ${u.cost === null
           ? u.nextAt
-            ? `<button class="pbtn" disabled title="${t('농장 레벨 {n}에 구획이 하나 더 열려요', { n: u.nextAt })}">Lv.${u.nextAt}<small>${t('필요')}</small></button>`
+            ? `<button class="pbtn" disabled title="${t(u.id === 'field' ? '농장 레벨 {n}에 구획이 하나 더 열려요' : '농장 레벨 {n}에 한 단계 더 올릴 수 있어요', { n: u.nextAt })}">Lv.${u.nextAt}<small>${t('필요')}</small></button>`
             : `<button class="pbtn" disabled ${u.more ? `title="${t('상점에서 새 밭 구획을 사서 놓으면 더 넓힐 수 있어요')}"` : ''}>${u.more ? `${t('새 구획')}<small>${t('필요')}</small>` : t('완료')}</button>`
           : u.need
           ? `<button class="pbtn" disabled title="${u.need}">${fmt(u.cost)}🪙<small>${t(u.id === 'field' ? (state.inventory.field > 0 ? '놓기 대기' : '밭 16칸 필요') : state.inventory[u.id] > 0 ? '짓기 대기' : '🔨 먼저 짓기')}</small></button>`

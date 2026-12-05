@@ -242,6 +242,36 @@ export const DECOR = [
   { id: 'scarecrow',   name: '허수아비', cat: 'farm',   cost: null },
   { id: 'solar',       name: '태양광 패널', cat: 'fx', cost: null },
 ];
+// 레벨마다 열리는 장식: 처음엔 기본 소품만, 레벨이 오를 때마다 새 시설·동물·나무가 하나둘 열림 (적힌 레벨부터 살 수 있음).
+// 이미 산 것은 그대로 두고 놓기·옮기기도 그대로 — 사는 것만 막는다
+export const DECOR_LEVELS = {
+  2: ['beehive', 'picnic', 'weathervane', 'cat-tower'],
+  3: ['chicken-coop', 'well', 'lamp-post', 'swing', 'sunflower-bed'],
+  4: ['rose-arch', 'hammock', 'parasol-table', 'lemonade-stand', 'doghouse-corgi', 'cat-tower-calico'],
+  5: ['order-board', 'pond', 'water-pump', 'rabbit-hutch', 'cat-tower-gray'],
+  6: ['fountain', 'tree-apple', 'doghouse-poodle', 'rabbit-hutch-lop'],
+  7: ['windmill', 'tree-cherry', 'cat-tower-black'],
+  8: ['cow-pen'],
+};
+for (const [lv, ids] of Object.entries(DECOR_LEVELS)) for (const id of ids) DECOR.find((d) => d.id === id).level = Number(lv);
+// Lv.11~20: 레벨마다 스프링클러·태양광·저수지 한도 +1 (기본 10 → Lv.20 에 20)
+export const CAP_FROM = 10, CAP_UPGRADES = ['sprinkler', 'solar', 'reservoir'];
+// 창고·마을회관은 이 레벨들에서 한도 +1 (기본 5 → 7)
+export const BUILDING_CAP = { barn: [12, 17], hall: [14, 18] };
+// 레벨이 오를 때마다 선물: 그 레벨 문턱의 3% 코인 + 비료 (방치해도 레벨업이 반가운 일이 되게)
+export const levelGift = (n) => ({ coins: Math.max(50, Math.round(LEVELS[n - 1] * 0.03)), fert: 5 * n });
+// n 레벨에 열리는 것 (기록·다음 레벨 미리보기에 씀)
+export function levelUnlocks(n) {
+  const out = [];
+  for (const c of CROPS) if (c.level === n) out.push(msg('{emoji} 새 작물: {name}', { emoji: c.emoji, name: c.name }));
+  if (FIELD_UNLOCK.includes(n)) out.push(msg('🌾 밭 구획 +1'));
+  const ds = DECOR.filter((d) => d.level === n);
+  if (ds.length) out.push(msg('🔨 새 꾸미기: {names}', { names: ds.map((d) => d.name).join(', ') }));
+  for (const [id, lvs] of Object.entries(BUILDING_CAP)) if (lvs.includes(n)) out.push(msg('{emoji} {name} 한도 +1', { emoji: UPGRADE[id].emoji, name: UPGRADE[id].name }));
+  if (n > CAP_FROM) out.push(msg('🚿🔆🛢️ 설비 한도 +1'));
+  if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
+  return out;
+}
 const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
 
 // ---- 반려동물: 쓰다듬기·간식으로 애정이 쌓이고, 하트가 있으면 가끔 선물을 물어 옴 ----
@@ -1126,6 +1156,8 @@ export class Game {
   maxLevel(id) {
     if (id === 'plots') return 6 * this.state.fields.length;
     if (id === 'field') return UPGRADE.field.max + FIELD_UNLOCK.filter((n) => this.level >= n).length;
+    if (CAP_UPGRADES.includes(id)) return UPGRADE[id].max + Math.max(0, this.level - CAP_FROM);
+    if (BUILDING_CAP[id]) return UPGRADE[id].max + BUILDING_CAP[id].filter((n) => this.level >= n).length;
     return UPGRADE[id].max;
   }
   // 레벨이 올랐으면 기록에 남기고, 그 레벨에 열린 것도 함께 알림
@@ -1134,6 +1166,13 @@ export class Game {
       this.addLog('🎉 농장 레벨 {n} 달성!', { n });
       for (const c of CROPS) if (c.level === n) this.addLog('{emoji} 새 작물: {name|을} 심을 수 있어요', { emoji: c.emoji, name: c.name });
       if (FIELD_UNLOCK.includes(n)) this.addLog('🌾 밭 구획을 하나 더 살 수 있어요 (상점)');
+      const ds = DECOR.filter((d) => d.level === n);
+      if (ds.length) this.addLog('🔨 꾸미기에 새로 열렸어요: {names}', { names: ds.map((d) => d.name).join(', ') });
+      for (const [id, lvs] of Object.entries(BUILDING_CAP)) if (lvs.includes(n)) this.addLog('{emoji} {name|을} 한 단계 더 올릴 수 있어요 (상점)', { emoji: UPGRADE[id].emoji, name: UPGRADE[id].name });
+      if (n > CAP_FROM) this.addLog('🚿 스프링클러·태양광·저수지를 한 단계 더 올릴 수 있어요 (상점)');
+      // 선물: 판매가 아니라 누적 수익(레벨)에는 안 셈
+      const g = levelGift(n);
+      if (n > 1) { this.state.coins += g.coins; this.state.res.fert += g.fert; this.addLog('🎁 레벨 {n} 선물: +{c}🪙 · 🧪 +{f}', { n, c: g.coins.toLocaleString('en-US'), f: g.fert }); }
     }
   }
   // 살 수 없는 이유 (없으면 null)
@@ -1243,6 +1282,7 @@ export class Game {
       achTotal: ACHIEVEMENTS.length,
       level: this.level,
       nextLevel: LEVELS[this.level] ?? null,
+      nextUnlocks: this.level < LEVELS.length ? levelUnlocks(this.level + 1) : [],
       levelFrom: LEVELS[this.level - 1],
       boosted: this.boosted,
       speed: this.growthSpeed,
@@ -1260,7 +1300,10 @@ export class Game {
           // 밭 확장이 이 구획에서 끝났지만 구획을 더 살 수 있으면 '다음 구획' 안내
           more: u.id === 'plots' && lv >= max && s.upgrades.field < this.maxLevel('field'),
           // 구획 한도를 다 채웠지만 더 높은 레벨에 하나 더 열리면 그 레벨
-          nextAt: u.id === 'field' && lv >= max ? FIELD_UNLOCK.find((n) => n > this.level) ?? null : null,
+          nextAt: lv < max ? null
+            : u.id === 'field' ? FIELD_UNLOCK.find((n) => n > this.level) ?? null
+            : CAP_UPGRADES.includes(u.id) && this.level < LEVELS.length ? Math.max(this.level, CAP_FROM) + 1
+            : BUILDING_CAP[u.id] ? BUILDING_CAP[u.id].find((n) => n > this.level) ?? null : null,
         };
       }),
       fields: s.fields,
