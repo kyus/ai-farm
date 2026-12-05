@@ -267,17 +267,16 @@ const BUILDING_THUMB = { barn: '/assets/buildings/barn.webp', hall: '/assets/bui
 // 새로 지을 건물을 들 때: 커서가 건물 발자국 가운데쯤 오게
 const newBuildingGhost = (id) => ({ building: id, isNew: true, di: -1, dj: -1, flip: false });
 let decorKey = '';
-// 꾸미기 줄은 탭 셋: 길·도구 / 효과 있는 것 / 그냥 꾸미기. 마지막 탭을 기억
-const DECOR_TABS = [
-  { id: 'tools', name: '🧰 길·도구', desc: '누른 채 끌어서 길·바닥을 칠하거나 숲을 벱니다' },
-  { id: 'fx', name: '✨ 효과', desc: '농사를 돕는 건물과 시설 — 사서 맵에 놓으면 효과가 생겨요' },
-  { id: 'plain', name: '🌼 꾸미기', desc: '효과 없이 보기 좋은 장식 — 사서 맵으로 끌어다 놓기' },
-];
-let decorTab = DECOR_TABS.some((t) => t.id === localStorage.getItem('decorTab')) ? localStorage.getItem('decorTab') : 'fx';
+// 꾸미기 줄의 탭: 길·도구(붓) + 서버의 장식 분류(state.decorCats). 마지막 탭·'보유한 것만'을 기억
+const TOOLS_TAB = { id: 'tools', name: '🧰 길·도구', desc: '누른 채 끌어서 길·바닥을 칠하거나 숲을 벱니다' };
+const decorTabs = () => [TOOLS_TAB, ...(state?.decorCats ?? [])];
+let decorTab = localStorage.getItem('decorTab') || 'fx';
+let decorOwned = localStorage.getItem('decorOwned') === '1';
 function renderDecor(force) {
   if (!editing || !state) return;
   const g = scene.ghost;
-  const key = JSON.stringify([decorTab, state.inventory, Math.floor(state.coins), g?.id, g?.uid, g?.brush, g?.building, g?.field, g?.newField, Object.keys(state.buildings)]);
+  if (!decorTabs().some((t) => t.id === decorTab)) decorTab = 'fx'; // 예전에 기억한 탭이 없어졌으면
+  const key = JSON.stringify([decorTab, decorOwned, state.inventory, Math.floor(state.coins), g?.id, g?.uid, g?.brush, g?.building, g?.field, g?.newField, Object.keys(state.buildings)]);
   if (key === decorKey && !force) return;
   decorKey = key;
   const brushes = BRUSHES.map((b) => `<div class="dcell"><div class="slot brush ${g?.brush === b.id ? 'selected' : ''}" data-brush="${b.id}" title="${b.id === 'axe' ? '나무 베기 — 누른 채 끌면 3×3 칸씩 숲을 벱니다' : `${b.name} 붓 — 누른 채 끌어서 칠하기`}">
@@ -296,7 +295,7 @@ function renderDecor(force) {
         <span class="count">${n ? '×1' : ''}</span>
         <img src="${BUILDING_THUMB[b.id]}" alt="${b.name}" />
         <span>${b.name}</span>${perkLine(b.short)}</div>${buy}</div>`;
-  }).join('');
+  });
   const decorCell = (d) => {
     const n = state.inventory[d.id] || 0, t = decorThumb(d.id);
     const sel = g?.id === d.id && !g.uid;
@@ -311,20 +310,25 @@ function renderDecor(force) {
         <img src="${t.src}" style="filter:${t.filter}" alt="${d.name}" />
         <span>${d.name}</span>${perkLine(perk)}</div>${buy}</div>`;
   };
-  const hasPerk = (d) => d.perk || d.id === 'solar';
-  const effectDecor = state.decorCatalog.filter(hasPerk).map(decorCell).join('');
-  const plainDecor = state.decorCatalog.filter((d) => !hasPerk(d)).map(decorCell).join('');
   const nf = state.inventory.field || 0;
   const field = `<div class="dcell"><div class="slot ${g?.newField ? 'selected' : ''} ${nf ? '' : 'none'}" data-field="1" title="밭 구획 · ${nf ? '클릭해서 놓기' : '상점에서 새 밭 구획을 사면 생겨요. 놓인 밭은 맵에서 클릭해서 옮기세요'}">
       <span class="count">${nf ? `×${nf}` : ''}</span><img src="/assets/tiles/soil.svg" alt="밭" /><span>밭 구획</span>${perkLine('🌾 4×4')}</div><span class="buy-none">상점</span></div>`;
-  // 탭마다 놓을 수 있는(인벤토리에 있는) 개수를 배지로
-  const held = (ids) => ids.reduce((a, id) => a + (state.inventory[id] || 0), 0);
-  const fxIds = ['field', ...state.buildingCatalog.map((b) => b.id), ...state.decorCatalog.filter(hasPerk).map((d) => d.id)];
-  const plainIds = state.decorCatalog.filter((d) => !hasPerk(d)).map((d) => d.id);
-  const counts = { tools: 0, fx: held(fxIds), plain: held(plainIds) };
-  $('decor-tabs').innerHTML = DECOR_TABS.map((t) => `<button class="dtab ${t.id} ${t.id === decorTab ? 'on' : ''}" data-tab="${t.id}">${t.name}${counts[t.id] ? `<b class="n">${counts[t.id]}</b>` : ''}</button>`).join('');
-  $('decor-desc').textContent = DECOR_TABS.find((t) => t.id === decorTab).desc;
-  const body = { tools: brushes, fx: field + buildings + effectDecor, plain: plainDecor }[decorTab];
+  // 탭별 칸: [보유 개수, html]. 'fx' 탭엔 밭 구획·효과 건물이 앞에 옴
+  const has = (id) => state.inventory[id] || 0;
+  const cells = (cat) => [
+    ...(cat === 'fx' ? [[nf, field], ...state.buildingCatalog.map((b, k) => [has(b.id), buildings[k]])] : []),
+    ...state.decorCatalog.filter((d) => d.cat === cat).map((d) => [has(d.id), decorCell(d)]),
+  ];
+  const counts = Object.fromEntries(decorTabs().map((t) => [t.id, t.id === 'tools' ? 0 : cells(t.id).reduce((a, [n]) => a + n, 0)]));
+  $('decor-tabs').innerHTML = decorTabs().map((t) => `<button class="dtab ${t.id === 'fx' ? 'fx' : ''} ${t.id === decorTab ? 'on' : ''}" data-tab="${t.id}" title="${t.desc}">${t.name}${counts[t.id] ? `<b class="n">${counts[t.id]}</b>` : ''}</button>`).join('');
+  $('decor-owned').classList.toggle('on', decorOwned);
+  $('decor-owned').hidden = decorTab === 'tools';
+  let body;
+  if (decorTab === 'tools') body = brushes;
+  else {
+    const list = cells(decorTab).filter(([n]) => !decorOwned || n > 0).map(([, h]) => h);
+    body = list.join('') || `<div class="decor-empty">이 분류엔 보유한 것이 없어요 — '보유한 것만'을 끄면 살 수 있는 것이 보여요</div>`;
+  }
   const slots = $('decor-slots');
   const keep = slots.dataset.tab === decorTab ? slots.scrollLeft : 0;
   slots.innerHTML = iconize(body);
@@ -474,6 +478,11 @@ $('decor-done').addEventListener('click', () => setEditing(false));
 $('decor-store').addEventListener('click', storeHeld);
 $('decor-flip').addEventListener('click', flipHeld);
 $('decor-size').addEventListener('click', () => sizeHeld(1));
+$('decor-owned').addEventListener('click', () => {
+  decorOwned = !decorOwned;
+  localStorage.setItem('decorOwned', decorOwned ? '1' : '0');
+  renderDecor(true);
+});
 $('decor-tabs').addEventListener('click', (e) => {
   const t = e.target.closest('[data-tab]');
   if (!t) return;

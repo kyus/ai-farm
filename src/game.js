@@ -117,30 +117,38 @@ export function plotTile(fields, n) {
   return { i: f.i + (m % FIELD_N), j: f.j + Math.floor(m / FIELD_N) };
 }
 
+// 꾸미기 분류: 꾸미기 줄의 탭이 이 순서로 생긴다. 새 장식은 DECOR 에 cat 하나만 정하면 됨
+// (길·도구 탭은 화면 쪽 붓이라 여기엔 없음. 'fx' 탭엔 밭 구획·효과 건물(BUILDINGS)도 함께 나옴)
+export const DECOR_CATS = [
+  { id: 'fx',      name: '✨ 효과',      desc: '농사를 돕는 건물과 시설 — 사서 맵에 놓으면 효과가 생겨요' },
+  { id: 'nature',  name: '🌳 자연',      desc: '나무·덤불·꽃' },
+  { id: 'farm',    name: '🪵 농장 소품', desc: '나무통·상자·건초·손수레 같은 농장 살림' },
+  { id: 'village', name: '🪑 마을·쉼터', desc: '벤치·우물·모닥불·가로등 같은 마을 시설' },
+];
 export const DECOR = [
-  { id: 'bush',        name: '덤불',       cost: 20 },
-  { id: 'barrel',      name: '나무통',     cost: 30 },
-  { id: 'crate',       name: '나무 상자',  cost: 30 },
-  { id: 'tree-round',  name: '둥근 나무',  cost: 60 },
-  { id: 'tree-pine',   name: '소나무',     cost: 60 },
-  { id: 'tree-orange', name: '단풍나무',   cost: 120 },
-  { id: 'tree-yellow', name: '은행나무',   cost: 120 },
-  { id: 'campfire',    name: '모닥불',     cost: 250 },
-  { id: 'well',        name: '우물',       cost: 500 },
-  { id: 'bench', name: '벤치', cost: 80 },
-  { id: 'stepping-stones', name: '디딤돌', cost: 15 },
-  { id: 'signpost', name: '이정표', cost: 40 },
-  { id: 'beehive', name: '벌통', cost: 200, perk: `주변 ${HIVE_RANGE}칸 밭 성장 +${HIVE_BONUS * 100}%`, short: `🌱 +${HIVE_BONUS * 100}%` },
-  { id: 'chicken-coop', name: '닭장', cost: 600, perk: `🧪 비료 1 / ${COOP_FERT_EVERY_S / 60}분`, short: `🧪 1/${COOP_FERT_EVERY_S / 60}분` },
-  { id: 'wheelbarrow', name: '손수레', cost: 60 },
-  { id: 'mailbox', name: '우체통', cost: 50 },
-  { id: 'hay-bales', name: '건초 더미', cost: 40 },
-  { id: 'flower-bed', name: '꽃밭 상자', cost: 100 },
-  { id: 'flower-pot', name: '화분', cost: 25 },
-  { id: 'lamp-post', name: '가로등', cost: 150 },
+  { id: 'bush',        name: '덤불', cat: 'nature',       cost: 20 },
+  { id: 'barrel',      name: '나무통', cat: 'farm',     cost: 30 },
+  { id: 'crate',       name: '나무 상자', cat: 'farm',  cost: 30 },
+  { id: 'tree-round',  name: '둥근 나무', cat: 'nature',  cost: 60 },
+  { id: 'tree-pine',   name: '소나무', cat: 'nature',     cost: 60 },
+  { id: 'tree-orange', name: '단풍나무', cat: 'nature',   cost: 120 },
+  { id: 'tree-yellow', name: '은행나무', cat: 'nature',   cost: 120 },
+  { id: 'campfire',    name: '모닥불', cat: 'village',     cost: 250 },
+  { id: 'well',        name: '우물', cat: 'village',       cost: 500 },
+  { id: 'bench', name: '벤치', cat: 'village', cost: 80 },
+  { id: 'stepping-stones', name: '디딤돌', cat: 'village', cost: 15 },
+  { id: 'signpost', name: '이정표', cat: 'village', cost: 40 },
+  { id: 'beehive', name: '벌통', cat: 'fx', cost: 200, perk: `주변 ${HIVE_RANGE}칸 밭 성장 +${HIVE_BONUS * 100}%`, short: `🌱 +${HIVE_BONUS * 100}%` },
+  { id: 'chicken-coop', name: '닭장', cat: 'fx', cost: 600, perk: `🧪 비료 1 / ${COOP_FERT_EVERY_S / 60}분`, short: `🧪 1/${COOP_FERT_EVERY_S / 60}분` },
+  { id: 'wheelbarrow', name: '손수레', cat: 'farm', cost: 60 },
+  { id: 'mailbox', name: '우체통', cat: 'farm', cost: 50 },
+  { id: 'hay-bales', name: '건초 더미', cat: 'farm', cost: 40 },
+  { id: 'flower-bed', name: '꽃밭 상자', cat: 'nature', cost: 100 },
+  { id: 'flower-pot', name: '화분', cat: 'nature', cost: 25 },
+  { id: 'lamp-post', name: '가로등', cat: 'village', cost: 150 },
   // 살 수 없는 것: 허수아비(하나뿐), 태양광 패널(상점 레벨을 올리면 한 대씩 생김)
-  { id: 'scarecrow',   name: '허수아비',   cost: null },
-  { id: 'solar',       name: '태양광 패널', cost: null },
+  { id: 'scarecrow',   name: '허수아비', cat: 'farm',   cost: null },
+  { id: 'solar',       name: '태양광 패널', cat: 'fx', cost: null },
 ];
 const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
 // 처음부터 마을에 있던 우물·모닥불·상자·허수아비 (예전 고정 위치)
@@ -758,6 +766,7 @@ export class Game {
       groundVer: s.groundVer,
       cleared: s.cleared,
       decorCatalog: DECOR,
+      decorCats: DECOR_CATS,
       buildingCatalog: BUILDINGS,
       fertPower: this.fertPower,
       offlineCapH: offlineCapOf(s) / 3600,
