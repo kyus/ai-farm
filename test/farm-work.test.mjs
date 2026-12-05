@@ -457,3 +457,10 @@ test('주문 게시판을 놓아야 의뢰가 들어오고, 게시판은 하나�
   assert.equal(g.state.orders.length, 1);
   assert.equal(g.view().hasBoard, true);
 });
+
+test('게시판이 없으면 붙어 있던 주문도 떨어진다', () => {
+  const g = barnGame(1, false);
+  g.state.orders = [{ id: 1, from: 'a', items: { carrot: 5 }, coins: 1, fert: 0, expires: Date.now() + 1e7 }];
+  g.advance(0.1, true);
+  assert.equal(g.state.orders.length, 0);
+});

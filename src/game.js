@@ -577,6 +577,11 @@ export class Game {
     const s = this.state, now = Date.now();
     for (const o of s.orders.filter((o) => o.expires <= now)) this.addLog(`📋 ${o.from}의 주문이 기한이 지나 떨어졌어요`);
     s.orders = s.orders.filter((o) => o.expires > now);
+    // 주문은 게시판에 붙는 종이: 게시판이 없으면 붙어 있던 주문도 떨어짐 (보관함에 넣어도)
+    if (!this.hasBoard && s.orders.length) {
+      s.orders = [];
+      this.addLog('📋 게시판이 없어서 붙어 있던 주문이 떨어졌어요 — 꾸미기에서 게시판을 놓으면 다시 받아요');
+    }
     const slots = this.orderSlots;
     if (!slots) return;
     if (s.orders.length >= slots) { s.orderAcc = Math.min(s.orderAcc, 1); return; }

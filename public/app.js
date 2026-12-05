@@ -391,7 +391,6 @@ function renderBarn() {
       <div class="o-foot"><span class="o-reward">보상 ${fmt(o.coins)}🪙${o.fert ? ` +${o.fert}🧪` : ''}</span>
         <button class="pbtn" data-deliver="${o.id}" ${o.ready ? '' : 'disabled title="창고에 작물이 모자라요"'}>납품</button></div>
     </div>`);
-  if (!s.hasBoard) orders.push('<div class="order wait muted">📋 게시판을 치워서 새 의뢰가 오지 않아요 — 다시 놓으면 받아요</div>');
   for (let k = s.orders.length; k < s.orderSlots; k++)
     orders.push(`<div class="order wait muted">📋 빈자리 — 다음 주문까지 ${s.nextOrderIn != null ? mins(s.nextOrderIn * 1000) : '…'}</div>`);
   const more = s.hasBoard && s.orderSlots < 4 ? `<p class="muted stock-note">🏛️ 마을회관${s.orderSlots === 1 ? '을 지으면' : ' 업그레이드로'} 주문 자리가 늘고 보상이 커져요</p>` : '';
