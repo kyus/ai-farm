@@ -2197,12 +2197,16 @@ export class Scene {
     for (const k of [`${i},${j}`, `${a},${c}`]) { const t = this.archAt?.get(k); if (t && t !== ax) return false; }
     return true;
   }
+  // 아치 안이 목적지면 통로 한가운데 줄로 (벽 속에 서지 않게). 도착 판정도 이 자리로 해야 함 (집 문 앞 아치 등)
+  passDest(dest) {
+    const t = archMap(this.state?.decor).get(`${Math.floor(dest.i)},${Math.floor(dest.j)}`);
+    if (t === 'i') return { ...dest, j: Math.floor(dest.j) + 0.5 };
+    if (t === 'j') return { ...dest, i: Math.floor(dest.i) + 0.5 };
+    return dest;
+  }
   walkTo(f, dest) {
     const start = { i: f.i, j: f.j };
-    // 아치 안이 목적지면 통로 한가운데 줄로 (벽 속에 서지 않게)
-    const t = archMap(this.state?.decor).get(`${Math.floor(dest.i)},${Math.floor(dest.j)}`);
-    if (t === 'i') dest = { ...dest, j: Math.floor(dest.j) + 0.5 };
-    else if (t === 'j') dest = { ...dest, i: Math.floor(dest.i) + 0.5 };
+    dest = this.passDest(dest);
     // 지금 칸 중심으로 먼저 맞춘 뒤 칸 길을 따라감 (울타리 선을 비스듬히 가로지르지 않게)
     const path = this.findPath(start, dest);
     if (path === null) { f.tgt = null; f.path = []; f.wait = 1 + Math.random() * 2; return; } // 갈 수 없는 곳: 잠깐 쉬고 다른 데로
@@ -2227,7 +2231,7 @@ export class Scene {
     for (const f of [...this.crew.values()]) this.updateFarmer(f, dt);
   }
   updateFarmer(f, dt) {
-    const home = door();
+    const home = this.passDest(door());
     if (!f.tgt) {
       if (f.queue.length) this.walkTo(f, f.queue.shift());
       else if (f.wait > 0) { f.wait -= dt; f.frame = 0; return; }
@@ -2402,8 +2406,10 @@ export class Scene {
       if (ARCH_SPLIT[art] && this.partsOf(art)) {
         // 아치: 먼 벽은 입구 면 뒤쪽 깊이, 나머지는 입구 면 앞쪽 깊이 → 안을 지나는 일꾼이 그 사이에 그려짐
         const L = this.partsOf(art), k = ARCH_SPLIT[art].depth * 8;
-        draw.push({ base: y - k, f: () => this.drawLayer(art, L.far, x, y, d.flip) });
-        draw.push({ base: y + k, f: () => this.drawLayer(art, L.near, x, y, d.flip) });
+        // 먼 벽도 아치 뒤에 있는 건물보다는 앞 (건물 앞 일꾼이 받는 깊이 actorBase 보다 살짝 먼저 → 안의 일꾼은 그 위)
+        const lift = this.actorBase(c.i, c.j, y - k);
+        draw.push({ base: lift > y - k ? lift - 0.005 : y - k, f: () => this.drawLayer(art, L.far, x, y, d.flip) });
+        draw.push({ base: Math.max(y + k, this.actorBase(c.i, c.j, y + k)), f: () => this.drawLayer(art, L.near, x, y, d.flip) });
       } else draw.push({ base, f: () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip)) });
       this.decorFx(d, x, y, draw, night);
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
