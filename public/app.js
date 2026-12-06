@@ -4,7 +4,7 @@ import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
 import { Sfx } from './sfx.js';
 const sfx = new Sfx();
-import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, nextCropOf } from './scene.js';
+import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, nextCropOf, treatOf } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html 에 적힌 글자(한국어 원문)를 고른 언어로: 글자 조각·title 등은 그대로 사전에서 찾고,
@@ -90,7 +90,7 @@ function renderPetCard(x, y) {
   const wait = p.treatIn > 0 ? t(' ({m}분 뒤)', { m: Math.ceil(p.treatIn / 60_000) }) : '';
   card.innerHTML = iconize(`<img class="face" src="/assets/props/pet-${p.pet}-face.webp" alt="">
     <div class="info"><b>${p.name}</b>${heartsHtml(p.hearts)}<span class="muted">${next}</span></div>
-    <button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${p.pet.startsWith('cat') ? '🐟' : p.pet.startsWith('rabbit') ? '🥕' : '🦴'} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
+    <button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${{ fish: '🐟', carrot: '🥕', bone: '🦴' }[treatOf(p.pet)]} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
     <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
   card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closePetCard(); };
   card.querySelector('.treat').onclick = async (e) => {

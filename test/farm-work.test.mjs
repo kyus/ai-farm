@@ -633,28 +633,41 @@ test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보�
   assert.equal(g.state.coins, coins, '코인은 안 씀');
   for (const id of Object.keys(tr.want)) assert.equal(g.state.stock[id], 1);
   assert.equal(g.act({ type: 'merchantTrade', k: tr.k }).ok, false, '한 번만');
-  // 아직 없는 반려동물부터 내놓음
-  const pets = g.state.merchant.trades.map((x) => x.item).filter((id) => id.startsWith('doghouse') || id.startsWith('cat-tower') || id.startsWith('rabbit'));
-  assert.ok(pets.length >= 1);
+  // 상인 전용 반려동물 1마리, 코인으로 살 수 있는 물건은 안 내놓음
+  const items = g.state.merchant.trades.map((x) => DECOR.find((d) => d.id === x.item));
+  assert.equal(items.filter((d) => d.pet).length, 1);
+  assert.ok(items.every((d) => d.merchant && d.cost == null));
   g.state.merchant.until = now - 1;
   assert.equal(g.act({ type: 'merchantTrade', k: 1 }).ok, false, '떠난 뒤엔 못 바꿈');
 });
 
-test('떠돌이 상인: 희귀품은 한 번에 2개까지, 아직 없는 것부터, 코인으로는 못 삼', () => {
+test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아직 없는 것부터, 코인으로는 못 삼', () => {
   const g = barnGame(5, true);
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
-  const rares = DECOR.filter((d) => d.merchant && !d.noTrade).map((d) => d.id);
-  assert.ok(rares.length >= 7 && rares.includes('fox-den'));
+  const rares = DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet).map((d) => d.id);
+  const pets = DECOR.filter((d) => d.merchant && d.pet).map((d) => d.id);
+  assert.ok(rares.length >= 6);
+  assert.deepEqual(pets.sort(), ['fawn-nest', 'fox-den', 'hedgehog-burrow', 'raccoon-log']);
   for (let k = 0; k < 30; k++) {
     const items = g.makeTrades().map((x) => x.item);
-    assert.equal(items.filter((id) => rares.includes(id)).length, MERCHANT_RARES);
     assert.equal(items.length, MERCHANT_TRADES);
+    assert.equal(items.filter((id) => rares.includes(id)).length, MERCHANT_RARES);
+    assert.equal(items.filter((id) => pets.includes(id)).length, 1);
   }
-  // 하나 빼고 다 가지고 있으면 그 하나는 꼭 나옴
-  for (const id of rares.slice(1)) g.state.inventory[id] = 1;
-  for (let k = 0; k < 20; k++) assert.ok(g.makeTrades().some((x) => x.item === rares[0]));
+  // 하나 빼고 다 가지고 있으면 그 하나는 꼭 나옴 (희귀품·반려동물 각각)
+  for (const id of [...rares.slice(1), ...pets.slice(1)]) g.state.inventory[id] = 1;
+  for (let k = 0; k < 20; k++) {
+    const items = g.makeTrades().map((x) => x.item);
+    assert.ok(items.includes(rares[0]) && items.includes(pets[0]));
+  }
+  // 상인 전용 반려동물을 다 가졌으면 그 자리엔 희귀품
+  g.state.inventory[pets[0]] = 1;
+  for (let k = 0; k < 20; k++) {
+    const items = g.makeTrades().map((x) => x.item);
+    assert.equal(items.filter((id) => rares.includes(id)).length, MERCHANT_TRADES);
+  }
   g.state.coins = 1e9;
-  assert.equal(g.act({ type: 'buyDecor', id: 'fox-den' }).ok, false, '상점에선 못 삼');
+  for (const id of pets) assert.equal(g.act({ type: 'buyDecor', id }).ok, false, '상점에선 못 삼');
 });
 
 test('소원 우물: 놓여 있으면 코인을 내고 날씨를 10분 정함 (기다림 없이 다시 빌 수 있음)', () => {

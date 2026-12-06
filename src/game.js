@@ -289,6 +289,9 @@ export const DECOR = [
   { id: 'rabbit-hutch-lop', name: '롭이어 토끼 집', cat: 'pets', cost: 450, pet: 'rabbit-lop', petName: '롭이어 토끼', perk: '귀가 처진 롭이어 토끼 한 마리 입양', short: '🐰 입양' },
   // 떠돌이 상인 전용 희귀품 (merchant: true, 코인으로는 못 삼 — 상인에게 작물로 바꿔야 생김)
   { id: 'fox-den', name: '여우 굴', cat: 'pets', cost: null, merchant: true, pet: 'fox', petName: '여우', perk: '여우 한 마리 입양 (떠돌이 상인 전용)', short: '🦊 입양' },
+  { id: 'raccoon-log', name: '너구리 통나무', cat: 'pets', cost: null, merchant: true, pet: 'raccoon', petName: '너구리', perk: '너구리 한 마리 입양 (떠돌이 상인 전용)', short: '🦝 입양' },
+  { id: 'hedgehog-burrow', name: '고슴도치 굴', cat: 'pets', cost: null, merchant: true, pet: 'hedgehog', petName: '고슴도치', perk: '고슴도치 한 마리 입양 (떠돌이 상인 전용)', short: '🦔 입양' },
+  { id: 'fawn-nest', name: '아기 사슴 쉼터', cat: 'pets', cost: null, merchant: true, pet: 'deer', petName: '아기 사슴', perk: '아기 사슴 한 마리 입양 (떠돌이 상인 전용)', short: '🦌 입양' },
   { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
   { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% ({n}개까지)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
@@ -325,7 +328,7 @@ export const MERCHANT_STAY_S = 40 * 60;
 export const MERCHANT_GAP_S = [3 * 3600, 5 * 3600]; // 떠난 뒤 다음 방문까지 (사이 무작위)
 export const MERCHANT_FIRST_S = 60; // 처음 열렸을 땐 곧 찾아옴
 export const MERCHANT_TRADES = 3;
-export const MERCHANT_RARES = 2; // 그중 희귀품 자리
+export const MERCHANT_RARES = 2; // 그중 희귀품 자리, 남은 자리는 상인 전용 반려동물
 export const CAP_FROM = 10, CAP_UPGRADES = ['sprinkler', 'solar', 'reservoir'];
 // 창고·마을회관은 이 레벨들에서 한도 +1 (기본 5 → 7)
 export const BUILDING_CAP = { barn: [12, 17], hall: [14, 18] };
@@ -949,19 +952,20 @@ export class Game {
     s.merchant = { id: (s.merchantVisits = (s.merchantVisits || 0) + 1), arrived: now, until: now + MERCHANT_STAY_S * 1000, trades };
     this.addLog('🛒 떠돌이 상인이 왔어요! 귀한 물건을 작물과 바꿔 준대요');
   }
-  // 상인이 내놓는 교환 MERCHANT_TRADES 개: 상인 전용 희귀품(MERCHANT_RARES 개까지) → 아직 없는 반려동물 → 그 밖의 꾸미기.
+  // 상인이 내놓는 교환 MERCHANT_TRADES 개: 상인 전용 희귀품 MERCHANT_RARES 개 + 아직 없는 상인 전용 반려동물 1마리.
+  // 상인 전용 반려동물을 다 가졌으면 그 자리엔 희귀품을 하나 더 (그것도 다 가졌어도 다시 내놓음 — 여러 개 놓을 수 있음)
   // 값은 창고 작물 1~2가지 (지금 키울 수 있는 것), 개수는 창고 한도에 맞춤
   makeTrades(rand = Math.random) {
     const s = this.state, lv = this.level, cap = this.stockCap || STOCK_PER_LV;
     const owned = (id) => s.decor.some((d) => d.id === id) || s.inventory[id] > 0;
     const shuffle = (a) => { for (let k = a.length - 1; k > 0; k--) { const r = Math.floor(rand() * (k + 1)); [a[k], a[r]] = [a[r], a[k]]; } return a; };
     const ok = (d) => (!d.level || d.level <= lv) && !d.max && ['pets', 'nature', 'village', 'farm'].includes(d.cat);
-    // 희귀품은 한 번에 MERCHANT_RARES 개까지 (아직 없는 것부터), 나머지 자리는 아직 없는 반려동물 → 그 밖의 꾸미기
-    const rareAll = DECOR.filter((d) => d.merchant && !d.noTrade && ok(d));
-    const rare = [...shuffle(rareAll.filter((d) => !owned(d.id))), ...shuffle(rareAll.filter((d) => owned(d.id)))].slice(0, MERCHANT_RARES);
-    const pets = shuffle(DECOR.filter((d) => !d.merchant && d.cat === 'pets' && ok(d) && !owned(d.id)));
-    const rest = shuffle(DECOR.filter((d) => !d.merchant && d.cost != null && ok(d) && !pets.includes(d)));
-    const items = [...rare, ...pets, ...rest].slice(0, MERCHANT_TRADES);
+    // 코인으로 살 수 있는 꾸미기·반려동물 집은 내놓지 않음 (상점에서 사는 게 훨씬 싸서)
+    const fresh = (list) => [...shuffle(list.filter((d) => !owned(d.id))), ...shuffle(list.filter((d) => owned(d.id)))];
+    const rare = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet && ok(d)));
+    const pets = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && d.pet && ok(d)));
+    const newPet = pets.filter((d) => !owned(d.id)).slice(0, MERCHANT_TRADES - MERCHANT_RARES);
+    const items = [...rare.slice(0, MERCHANT_RARES), ...newPet, ...rare.slice(MERCHANT_RARES), ...pets].filter((d, k, a) => a.indexOf(d) === k).slice(0, MERCHANT_TRADES);
     const crops = CROPS.filter((c) => c.level <= lv);
     return items.map((d, k) => {
       const kinds = Math.min(crops.length, 1 + Math.floor(rand() * 2));
