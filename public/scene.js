@@ -1248,6 +1248,8 @@ export class Scene {
   // ghost: { id, flip } 새 장식 | { id, flip, uid } 장식 옮기는 중 | { building, di, dj } 건물 옮기는 중 | { brush } 길 칠하기
   setEdit(on) {
     this.edit = on;
+    // 꾸미기를 켜면 떠 있던 글자·말풍선도 치움 (꾸미기 중엔 모든 움직임 정지)
+    if (on) for (const el of this.floatLayer.querySelectorAll('.pfloat, .bubble')) el.remove();
     this.ghost = null;
     this.hover = -1;
     this.cv.style.cursor = on ? 'crosshair' : 'default';
@@ -2098,6 +2100,7 @@ export class Scene {
 
 
   float(text, x, y, color) {
+    if (this.edit) return; // 꾸미기 중엔 떠오르는 글자 없음
     const el = document.createElement('div');
     el.className = 'pfloat';
     el.innerHTML = text.replace(/🪙|☀\uFE0F?|💧/gu, (m) => `<img class="ic" src="/assets/sprites/icon-${m === '🪙' ? 'coin' : m === '💧' ? 'water' : 'sun'}.svg" alt="">`);
@@ -2111,6 +2114,7 @@ export class Scene {
 
   // 말풍선: who 를 주면 그 일꾼이, 아니면 밖에 있는 일꾼 중 아무나
   say(text, who) {
+    if (this.edit) return; // 꾸미기 중엔 말풍선 없음
     text = tr(text); // 말풍선 문장은 원문(한국어)이 키
     const out = this.workersOut();
     const w = who && !who.goingHome ? who : out[Math.floor(Math.random() * out.length)];
@@ -2553,13 +2557,16 @@ export class Scene {
 
   // ---------- 그리기 ----------
   frame(dt) {
+    // 꾸미기 중엔 장면 시간을 멈춤 → 일꾼·동물·풍차·연기·물결 등 모든 움직임이 정지 (화면 이동·확대만 실제 시간으로)
+    const camDt = dt;
+    if (this.edit) dt = 0;
     this.t += dt;
     this.lastDt = dt;
     const ctx = this.ctx;
     ctx.setTransform(this.k, 0, 0, this.k, 0, 0);
     ctx.clearRect(0, 0, W, H);
     if (!this.ready) return;
-    this.followCam(dt);
+    this.followCam(camDt);
     const v = this.view(), z = this.cam.z;
     ctx.setTransform(this.k * z, 0, 0, this.k * z, -v.x * this.k * z, -v.y * this.k * z);
     this.drawGround(v);
@@ -2885,6 +2892,7 @@ export class Scene {
 
   drawParticles(dt) {
     const ctx = this.ctx;
+    if (this.edit) this.particles = []; // 꾸미기 중엔 반짝이·흙먼지 같은 효과 없음
     this.particles = this.particles.filter((p) => (p.life -= dt) > 0);
     for (const p of this.particles) {
       switch (p.k) {
