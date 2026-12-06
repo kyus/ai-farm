@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -763,4 +763,35 @@ test('수정 정원: 햇빛 수집 +15% (2개까지), 해바라기와 더해짐'
   assert.ok(Math.abs(g.decorBonus.sun - CRYSTAL_SUN * CRYSTAL_MAX) < 1e-9, '2개까지만');
   add('sunflower-bed', 3);
   assert.ok(Math.abs(g.decorBonus.sun - (CRYSTAL_SUN * CRYSTAL_MAX + SUNFLOWER_SUN)) < 1e-9);
+});
+
+test('공방은 주문 게시판에 걸린 주문 몫은 남기고 그보다 많은 재료만 쓴다', () => {
+  const g = barnGame(5, true);
+  g.state.decor.push({ uid: 9901, id: 'cheese-workshop', i: 40, j: 40 });
+  g.state.orders = [{ id: 1, from: '여관 주인', items: { milk: 3 }, coins: 1, fert: 0, expires: Date.now() + 3600_000 }];
+  g.state.stock = { milk: 3 };
+  g.advanceWorkshops(600, true);
+  assert.equal(g.state.stock.milk, 3, '주문 몫뿐이면 치즈를 만들지 않음');
+  g.state.stock.milk = 5;
+  g.advanceWorkshops(600, true);
+  assert.equal(g.state.stock.milk, 3, '넘치는 2병만 치즈로');
+  g.state.orders = [];
+  g.advanceWorkshops(600, true);
+  assert.equal(g.state.stock.milk || 0, 0, '주문이 없으면 다 씀');
+});
+
+test('주문의 우유는 기한 동안 목장이 만들 수 있는 양의 절반까지만', () => {
+  const g = barnGame(5, true);
+  g.state.lifetime.coins = LEVELS[14];
+  g.state.decor.push({ uid: 9902, id: 'cow-pen', i: 40, j: 40 }, { uid: 9903, id: 'cow-pen', i: 44, j: 40 });
+  let seen = 0;
+  for (let k = 0; k < 400; k++) {
+    const o = g.makeOrder(), n = o.items.milk;
+    if (!n) continue;
+    seen++;
+    const lifeS = (o.expires - Date.now()) / 1000;
+    assert.ok(n <= Math.max(3, Math.ceil((2 * lifeS * GOODS_ORDER_SHARE) / COW_EVERY_S)), `우유 ${n}병, 기한 ${(lifeS / 3600).toFixed(1)}시간`);
+  }
+  assert.ok(seen > 0);
+  assert.ok(g.stockCap * 0.3 > (2 * ORDER_LIFE_H[1] * 3600 * GOODS_ORDER_SHARE) / COW_EVERY_S, '창고 크기로만 정하면 넘쳤을 상황');
 });

@@ -203,6 +203,8 @@ export const HIVE_RANGE = 3, HIVE_BONUS = 0.2, HIVE_MAX = 0.4;
 export const MILL_WATER = 0.15, MILL_MAX = 2, SUNFLOWER_SUN = 0.05, SUNFLOWER_MAX = 4;
 // 수정 정원(상인 전용 희귀품): 햇빛 수집 +CRYSTAL_SUN, CRYSTAL_MAX 개까지 (해바라기와 더해짐)
 export const CRYSTAL_SUN = 0.15, CRYSTAL_MAX = 2;
+// 주문에 나오는 우유는 기한 동안 목장이 만들 수 있는 양의 GOODS_ORDER_SHARE 까지
+export const GOODS_ORDER_SHARE = 0.5;
 export const COW_EVERY_S = 180, COW_COINS = GOODS.find((g) => g.id === 'milk').sell;
 // 잼 공방 (Lv.13): 공방마다 JAM_EVERY_S 초에 창고의 딸기·블루베리 하나를 잼으로 → 작물 값의 JAM_MULT 배 코인
 export const JAM_EVERY_S = 60, JAM_MULT = 2, JAM_FRUITS = ['blueberry', 'strawberry'];
@@ -759,15 +761,18 @@ export class Game {
     if (s.upgrades.autoPlant && machines) s.plots.forEach((p, i) => { const c = !p.crop && this.pickCrop(i); if (c) this.plant(i, c, true, p.last); });
   }
 
-  // 공방 (잼·치즈·빵): 창고에 재료가 있을 때만 일함 (재료가 없을 땐 시간을 쌓아 두지 않음)
+  // 공방 (잼·치즈·빵): 창고에 재료가 있을 때만 일함 (재료가 없을 땐 시간을 쌓아 두지 않음).
+  // 주문 게시판에 걸린 주문에 필요한 몫은 남기고 그보다 많은 것만 씀 (우유가 주문에 모이기 전에 치즈가 되지 않게)
   advanceWorkshops(dt, live) {
     const s = this.state;
     this.craftAcc ||= {};
     this.crafted ||= {};
+    const need = {};
+    for (const o of s.orders) for (const [id, n] of Object.entries(o.items)) need[id] = (need[id] || 0) + n;
     for (const [wid, w] of Object.entries(WORKSHOPS)) {
       const shops = s.decor.filter((d) => d.id === wid).length;
       if (!shops) continue;
-      const has = () => w.inputs.find((id) => (s.stock[id] || 0) > 0);
+      const has = () => w.inputs.find((id) => (s.stock[id] || 0) > (need[id] || 0));
       if (!has()) { this.craftAcc[wid] = 0; continue; }
       this.craftAcc[wid] = (this.craftAcc[wid] || 0) + (dt * shops) / w.every;
       let n = 0, coins = 0, id;
@@ -863,16 +868,19 @@ export class Game {
     // 개수: 창고 한도의 8~20% 를 가짓수로 나눈 뒤, 토마토보다 비싼 작물일수록 적게 (√(40/판매가) 배, 싼 작물도 1배까지)
     // 주문 4개가 다 차도 창고의 대부분은 비어 있게
     const units = Math.max(6, Math.round(this.stockCap * (0.08 + rand() * 0.12)));
+    const life = ORDER_LIFE_H[0] + rand() * (ORDER_LIFE_H[1] - ORDER_LIFE_H[0]);
+    // 우유처럼 목장에서 천천히 나오는 물건은 기한 동안 만들 수 있는 양의 절반까지만 (작물처럼 창고 크기로 정하면 못 채움)
+    const pens = s.decor.filter((d) => d.id === 'cow-pen').length;
+    const madeCap = (c) => (c.from === 'cow-pen' ? Math.floor((pens * life * 3600 * GOODS_ORDER_SHARE) / COW_EVERY_S) : Infinity);
     const items = {};
     let value = 0;
     picked.forEach((c) => {
-      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.3), Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell)))));
+      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.3), madeCap(c), Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell)))));
       items[c.id] = n;
       value += n * c.sell;
     });
     const coins = Math.round((value * this.orderMult) / 10) * 10;
     const fert = rand() < 0.3 ? Math.max(2, Math.ceil(units / 8)) : 0;
-    const life = ORDER_LIFE_H[0] + rand() * (ORDER_LIFE_H[1] - ORDER_LIFE_H[0]);
     const who = ORDER_FROM[Math.floor(rand() * ORDER_FROM.length)];
     return { id: s.nextOrder++, from: who, items, coins, fert, expires: Date.now() + life * 3600_000 };
   }
