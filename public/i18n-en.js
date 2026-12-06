@@ -589,6 +589,7 @@ export const EN = {
   '꾸미기': 'Decorate',
   '흙길': 'Dirt path',
   '돌바닥': 'Stone floor',
+  '낙엽': 'Fallen leaves',
   '지우기': 'Erase',
   '나무 베기': 'Chop trees',
   '나무 베기 — 누른 채 끌면 3×3 칸씩 숲을 벱니다': 'Chop trees — drag to clear the forest 3×3 tiles at a time',

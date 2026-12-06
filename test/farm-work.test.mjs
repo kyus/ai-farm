@@ -795,3 +795,12 @@ test('주문의 우유는 기한 동안 목장이 만들 수 있는 양의 절�
   assert.ok(seen > 0);
   assert.ok(g.stockCap * 0.3 > (2 * ORDER_LIFE_H[1] * 3600 * GOODS_ORDER_SHARE) / COW_EVERY_S, '창고 크기로만 정하면 넘쳤을 상황');
 });
+
+test('길 칠하기: 낙엽도 칠하고 지울 수 있고, 모르는 종류는 무시', () => {
+  const g = barnGame(5, true);
+  assert.ok(g.act({ type: 'paintGround', tiles: [[30, 30, 'leaves'], [31, 30, 'lava']] }).ok);
+  assert.equal(g.state.ground['30,30'], 'leaves');
+  assert.equal(g.state.ground['31,30'], undefined);
+  g.act({ type: 'paintGround', tiles: [[30, 30, null]] });
+  assert.equal(g.state.ground['30,30'], undefined);
+});

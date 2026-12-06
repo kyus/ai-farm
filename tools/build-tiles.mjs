@@ -253,6 +253,29 @@ tiles['sand'] = (() => {
 // ---------------- 이음매 없는(flat) 변형 ----------------
 // 게임 바닥용: 외곽선·베벨·옆면 없이 윗면만. 이웃 타일과 자연스럽게 이어진다.
 // 경계선은 게임 렌더러가 지형 종류가 바뀌는 곳에만 그린다.
+// 낙엽: 흙 위에 주황·빨강·노랑·갈색 잎이 흩어져 겹쳐 있음 (잎은 바닥에 눕혀 세로로 납작하게)
+const LEAF_COLS = ['#e07a2c', '#c9501f', '#f0b43a', '#a8582a', '#d9902f', '#b8402a', '#e8a33a'];
+function leaf(r, x, y, sz) {
+  const col = LEAF_COLS[Math.floor(r() * LEAF_COLS.length)], a = r() * 360, L = (7 + r() * 4.5) * sz, W = L * (0.45 + r() * 0.2);
+  const dark = shadeHex(col, 0.68);
+  return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(1,.58) rotate(${a.toFixed(0)})">` +
+    `<path d="M0,${-L} Q${W},${-L * 0.2} 0,${L} Q${-W},${-L * 0.2} 0,${-L}z" fill="${col}" stroke="${dark}" stroke-width=".7"/>` +
+    `<path d="M0,${-L * 0.8} L0,${L * 1.25}" stroke="${dark}" stroke-width=".7" stroke-linecap="round"/></g>`;
+}
+function leavesBody(r) {
+  let body = '';
+  for (let k = 0; k < 4; k++) body += blob(r, 'rgba(90,55,25,.18)');
+  // 아래층은 어둡고 바랜 잎, 위층은 선명한 잎이 바닥을 거의 덮음
+  for (let k = 0; k < 26; k++) { const [x, y] = P(r() * 1.1 - 0.05, r() * 1.1 - 0.05); body += `<g opacity=".55">${leaf(r, x, y, 0.8 + r() * 0.4)}</g>`; }
+  for (let k = 0; k < 30; k++) { const [x, y] = P(r() * 1.1 - 0.05, r() * 1.1 - 0.05); body += leaf(r, x, y, 0.75 + r() * 0.45); }
+  return body;
+}
+const LEAF_VARIANTS = 3;
+for (let v = 0; v < LEAF_VARIANTS; v++) {
+  tiles[v ? `leaves-${v}` : 'leaves'] = tile({ id: v ? `leaves-${v}` : 'leaves', top: '#8e6436', topLight: '#a0743f', topDark: '#7a552d', side: '#7a5530', sideDark: '#5f4024', bevel: 0.05,
+    body: leavesBody(rng(4100 + v * 29)), sideDeco: sideLines('rgba(0,0,0,.15)', [0.45, 0.8]) });
+}
+
 function flatTile(id, color, body) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}" viewBox="0 0 ${SW} ${SH}">
   <defs><clipPath id="${id}-c"><polygon points="${pts(T, R, B, L)}"/></clipPath></defs>
@@ -303,7 +326,7 @@ function waterBody(r) {
   return body;
 }
 
-const FLAT = { grass: ['#6db441', (r) => grassBody(r, false), 3], 'grass-flowers': ['#6db441', (r) => grassBody(r, true), 2], path: ['#c69660', pathBody, 3], sand: ['#dcc08a', sandBody, 2], water: ['#2a68ad', waterBody, 3] };
+const FLAT = { leaves: ['#8e6436', leavesBody, 3], grass: ['#6db441', (r) => grassBody(r, false), 3], 'grass-flowers': ['#6db441', (r) => grassBody(r, true), 2], path: ['#c69660', pathBody, 3], sand: ['#dcc08a', sandBody, 2], water: ['#2a68ad', waterBody, 3] };
 const flatVariants = {};
 for (const [name, [color, bodyFn, count]] of Object.entries(FLAT)) {
   flatVariants[name] = count;

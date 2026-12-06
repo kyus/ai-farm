@@ -385,7 +385,7 @@ const SOLAR_SPOTS = [0, 1].flatMap((r) => [0, 1, 2, 3, 4].map((c) => ({ i: 17 + 
 // 건물 위치(뒤쪽 모서리 i, j). 크기·모양은 화면(scene.js)이 안다
 // 처음엔 농가와 판매대만. 창고·마을회관은 꾸미기에서 사서 짓는다 (BUILDINGS)
 const START_BUILDINGS = { house: { i: 8, j: 14 }, stall: { i: 12.4, j: 15.4 } };
-// 길·광장: "i,j" → 'path'(흙길) | 'stone'(돌바닥). 예전에 코드로 그리던 길을 그대로 옮김
+// 길·광장: "i,j" → 'path'(흙길) | 'stone'(돌바닥) | 'leaves'(낙엽). 예전에 코드로 그리던 길을 그대로 옮김
 function startGround() {
   const g = {};
   for (let i = -5; i < 40; i++) for (let j = -5; j < 40; j++) {
@@ -1588,7 +1588,7 @@ export class Game {
     return { ok: true };
   }
 
-  // 길 칠하기: tiles = [[i, j, 'path' | 'stone' | null], ...]
+  // 길 칠하기: tiles = [[i, j, 'path' | 'stone' | 'leaves' | null], ...]
   paintGround(tiles) {
     if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
     const g = this.state.ground;
@@ -1596,7 +1596,7 @@ export class Game {
       if (!Array.isArray(t)) continue;
       const [i, j, kind] = t;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
-      if (kind === 'path' || kind === 'stone') g[`${i},${j}`] = kind;
+      if (kind === 'path' || kind === 'stone' || kind === 'leaves') g[`${i},${j}`] = kind;
       else if (kind === null) delete g[`${i},${j}`];
     }
     this.state.groundVer = (this.state.groundVer || 0) + 1;

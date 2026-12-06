@@ -103,6 +103,7 @@ const BOARD_W = 24, BK = BOARD_W / 18;
 export const BRUSHES = [
   { id: 'path', name: '흙길', tile: 'path' },
   { id: 'stone', name: '돌바닥', tile: 'stone' },
+  { id: 'leaves', name: '낙엽', tile: 'leaves' }, // 돌바닥처럼 장식을 위에 놓을 수 있음
   { id: 'erase', name: '지우기', tile: 'grass' },
   { id: 'axe', name: '나무 베기', tile: null }, // 3×3 칸의 숲 나무를 벰
 ];
@@ -1322,11 +1323,13 @@ export class Scene {
     const g = this.groundAt(i, j);
     if (g === 'stone') return hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad';
     if (g === 'path') return 'path';
+    if (g === 'leaves') return 'leaves';
     return 'grass';
   }
 
   tileImage(t, i, j) {
     if (GRID_TILES) {
+      if (t === 'leaves') { const v = Math.floor(hash(i, j, 35) * 3); return v ? `leaves-${v}` : 'leaves'; } // 낙엽 3가지를 섞어 반복이 안 보이게
       if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < 0.08) return 'grass-flowers';
       return t;
     }
