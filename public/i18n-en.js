@@ -121,6 +121,7 @@ export const EN = {
   "소원 우물이 없어요": "You don't have a wishing well",
   "🌧️ 소원 우물에 빌었더니 비가 내려요 (10분)": "🌧️ You wished at the well and it started raining (10 min)",
   "잘못된 계절": "Unknown season",
+  "🏮 밤샘 중이에요: 집 창문에 불이 모두 켜졌어요": "🏮 Burning the midnight oil: every window in the house is lit",
   "농장 불러오는 중": "Loading the farm",
   "농장 문을 여는 중…": "Opening the farm gate…",
   "그림을 꺼내는 중…": "Unpacking the pictures…",

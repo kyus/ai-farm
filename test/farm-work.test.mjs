@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -739,6 +739,21 @@ test('눈사람: 겨울에만 빈 땅에 만들고, 겨울이 끝나면 녹았�
   assert.equal(g.freeTile(30, 30), true, '녹은 자리엔 다시 놓을 수 있음');
   g.meltSnowmen(dec + 1000 + SNOWMAN_MELT_MS);
   assert.equal(g.state.snowmen.length, 0);
+});
+
+test('밤샘: 저녁 7시~새벽 5시에 일한 시간을 그날 밤으로 모으고, 다음 밤엔 0 부터', () => {
+  const g = newGame();
+  const at = (d, h) => new Date(2026, 11, d, h, 30).getTime();
+  assert.equal(isLateHour(at(6, 18)), false);
+  assert.equal(isLateHour(at(6, 23)) && isLateHour(at(7, 3)), true);
+  assert.equal(nightOf(at(6, 23)), nightOf(at(7, 3)), '자정을 넘겨도 같은 밤');
+  g.addLateNight(at(6, 23), 600);
+  g.addLateNight(at(7, 2), LATE_ALL_S);
+  assert.equal(g.lateNightSec(at(7, 4)), 600 + LATE_ALL_S);
+  assert.ok(g.state.log.some((l) => l.text.includes('창문에 불이 모두')), '다 켜지면 일지');
+  assert.equal(g.lateNightSec(at(7, 20)), 0, '다음 밤은 새로');
+  g.addLateNight(at(7, 20), 60);
+  assert.equal(g.lateNightSec(at(7, 21)), 60);
 });
 
 test('눈사람 도감: 8종을 다 만들면 수집가 업적, 예전 저장의 눈사람은 도감에 들어감', () => {

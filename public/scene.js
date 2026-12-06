@@ -178,6 +178,7 @@ const IMG_BUILDINGS = {
   house: {
     src: '/assets/buildings/house-farm.webp', def: HOUSE, front: [392, 761], left: [70, 600],
     glows: [[125, 430], [235, 470], [118, 592], [345, 300], [440, 485], [570, 495], [660, 462], [268, 642]], smoke: [535, 70],
+    lamps: [7], // 유리창이 아니라 등불인 불빛 (창문 칠하기에서 뺌)
   },
   barn: {
     src: '/assets/buildings/barn.webp', def: BARN, front: [348, 640], left: [76, 504], glows: [[190, 300]],
@@ -400,6 +401,14 @@ const TREE_VARIANTS = {
   'snow-duck': { img: 'snow-duck', w: 15.6 },
   'snowman-melted': { img: 'snowman-melted', w: 21.1 },
 };
+// 일꾼 랜턴: 농부 그림(80×124, 논리 1/4)의 앞쪽 손 위치 (방향 → 걷기 프레임 0·1 → 발밑 기준 [dx, dy])
+const LANTERN_HAND = {
+  down: [[7.4, -6.5], [7.4, -6.5]], up: [[7.4, -6.5], [7.4, -6.5]],
+  right: [[5.4, -5.5], [5.4, -7.5]], left: [[5.4, -5.5], [5.4, -7.5]], // 왼쪽 그림도 앞쪽 손이 오른편
+};
+// 집 창문 불: 기본으로 켜 둘 개수와, 하나씩 켜지는 순서 (house 의 glows 번호)
+const HOUSE_LIT_BASE = 3;
+const HOUSE_WINDOW_ORDER = [7, 0, 4, 2, 5, 1, 6, 3];
 // 눈사람 생김새 번호(look) → 그림 (look % 개수, season.js 의 SNOWMAN_KINDS 순서)
 const SNOWMEN = SNOWMAN_KINDS.map((k) => k.art);
 
@@ -585,6 +594,32 @@ const HATS = [
 function recolor(svg, to) {
   const map = new Map(HAT_SRC.map((c, n) => [c, to[n]]));
   return svg.replace(/#[0-9a-fA-F]{6}\b/g, (c) => map.get(c.toLowerCase()) ?? c);
+}
+
+// 창문 유리를 불 켠 색으로 칠한 조각들: 불빛 자리(이미지 px, 창 아래 화분쯤) 위쪽 상자에서 어두운 푸른 회색 유리만 골라 노랗게.
+// 반환 [{ c, x, y } | null] (x·y·크기는 건물 캔버스 px). 유리가 안 보이는 자리(문 등불)는 null
+function windowPanes(src, glows, f, lamps = []) {
+  const cx = src.getContext('2d', { willReadFrequently: true });
+  return glows.map(([gx, gy], k) => {
+    if (lamps.includes(k)) return null;
+    const x0 = Math.max(0, Math.floor((gx - 26) * f)), y0 = Math.max(0, Math.floor((gy - 50) * f));
+    const x1 = Math.min(src.width, Math.ceil((gx + 26) * f)), y1 = Math.min(src.height, Math.ceil((gy + 4) * f));
+    if (x1 - x0 < 2 || y1 - y0 < 2) return null;
+    const im = cx.getImageData(x0, y0, x1 - x0, y1 - y0), d = im.data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2], l = r * 0.3 + g * 0.59 + b * 0.11;
+      const glass = d[i + 3] > 200 && l > 26 && l < 105 && b >= r - 4 && b > g - 8 && Math.max(r, g, b) - Math.min(r, g, b) < 42;
+      if (!glass) { d[i + 3] = 0; continue; }
+      const v = Math.min(1, l / 90);
+      d[i] = 255; d[i + 1] = 196 + 50 * v; d[i + 2] = 96 + 90 * v; d[i + 3] = 235; n++;
+    }
+    if (n < 8 * f * f) return null;
+    const c = document.createElement('canvas');
+    c.width = x1 - x0; c.height = y1 - y0;
+    c.getContext('2d').putImageData(im, 0, 0);
+    return { c, x: x0, y: y0 };
+  });
 }
 
 async function loadImage(src) {
@@ -1042,6 +1077,7 @@ export class Scene {
       cx.drawImage(img, 0, 0, c.width, c.height);
       const rel = ([x, y]) => [((x - axp) / s) * S, ((y - ayp) / s) * S];
       const sp = { c, w: lw, h: lh, ax: axp / s, ay: ayp / s, ds: 1, m: { glows: b.glows.map(rel), smoke: b.smoke && rel(b.smoke) } };
+      if (name === 'house') sp.panes = windowPanes(c, b.glows, c.width / img.width, b.lamps);
       this.sp[name] = sp;
       this.sp[`${name}-night`] = sp;
     }
@@ -2744,6 +2780,29 @@ export class Scene {
     }
   }
 
+  // 집 창문 몇 개 켤지: 기본 HOUSE_LIT_BASE + 오늘 밤 일한 15분마다 하나. 바뀌면 초당 0.5개씩 서서히 (새 창이 깜빡이며 켜짐)
+  houseLit(dt, lateSec, max) {
+    const want = Math.min(max, HOUSE_LIT_BASE + Math.floor(lateSec / (15 * 60)));
+    if (this.litN == null) this.litN = want;
+    this.litN += Math.max(-dt * 0.5, Math.min(dt * 0.5, want - this.litN));
+    return this.litN;
+  }
+  // 일꾼 손에 든 랜턴 (손 위치 x, y 에 매달려 ang 만큼 흔들림)
+  drawLantern(x, y, ang, a) {
+    const ctx = this.ctx;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(ang); ctx.scale(1.3, 1.3);
+    ctx.lineJoin = 'round'; ctx.strokeStyle = '#2a1a12'; ctx.lineWidth = 0.35;
+    ctx.beginPath(); ctx.moveTo(0, -0.2); ctx.lineTo(0, 0.9); ctx.stroke(); // 고리
+    ctx.fillStyle = '#4a3122';
+    ctx.beginPath(); ctx.moveTo(-0.65, 0.8); ctx.lineTo(0.65, 0.8); ctx.lineTo(1.15, 1.6); ctx.lineTo(-1.15, 1.6); ctx.closePath(); ctx.fill(); ctx.stroke(); // 뚜껑
+    const fl = 0.85 + Math.sin(this.t * 11 + x) * 0.08;
+    ctx.fillStyle = `rgba(255,${Math.round(200 * fl)},90,1)`; ctx.fillRect(-0.95, 1.6, 1.9, 2.3); // 유리 속 불빛
+    ctx.fillStyle = '#fff4c4'; ctx.beginPath(); ctx.ellipse(0, 2.85, 0.42, 0.72 * fl, 0, 0, Math.PI * 2); ctx.fill(); // 불꽃
+    ctx.strokeRect(-0.95, 1.6, 1.9, 2.3);
+    ctx.fillStyle = '#4a3122'; ctx.fillRect(-1.2, 3.9, 2.4, 0.6); ctx.strokeRect(-1.2, 3.9, 2.4, 0.6); // 받침
+    ctx.restore();
+  }
+
   // ---------- 시간 ----------
   daylight() {
     const d = new Date();
@@ -3217,6 +3276,9 @@ export class Scene {
     }
     // 일꾼마다: 그림 + 말풍선 + 이름표(어느 프로젝트 세션인지)
     const many = this.crew.size > 1;
+    // 밤: 일꾼이 랜턴을 들고 나옴 (해 질 녘부터 서서히). 불빛은 아래 낮/밤에서
+    const lanternA = Math.max(0, Math.min(1, (light.night - 0.3) * 3));
+    const lanterns = [];
     for (const f of this.crew.values()) {
       const seat = f.seat && !f.tgt ? this.seatPose(f) : null;
       const fx = seat ? seat.x : iso.x(f.i, f.j), fy = seat ? seat.y + 3.2 : iso.y(f.i, f.j);
@@ -3229,6 +3291,13 @@ export class Scene {
         // 마우스를 올린 일꾼: 발밑에 반짝이는 고리
         if (f.key === this.hoverWorker || (this.flash?.key === f.key && this.t - this.flash.t < 2.5)) draw.push({ base: -1e6 + fy, f: () => this.drawPickRing(fx, fy) });
         put(`farmer-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, fx, fy, this.actorBase(f.i, f.j, fy));
+        if (lanternA > 0 && inView(fx, fy)) {
+          const [hx, hy] = LANTERN_HAND[f.dir]?.[f.frame & 1] || LANTERN_HAND.down[0];
+          const lx = fx + hx, ly = fy + hy, ph = (f.key.length * 1.7) % 6.28;
+          const ang = Math.sin(this.t * 5.5 + ph) * (f.tgt ? 0.32 : 0.07);
+          lanterns.push({ x: lx - Math.sin(ang) * 3.6, y: ly + 3.6, ph });
+          draw.push({ base: this.actorBase(f.i, f.j, fy) + 0.001, f: () => this.drawLantern(lx, ly, ang, lanternA) });
+        }
       }
       if (f.bubble) {
         const p = this.screenPct(fx, fy - 20);
@@ -3330,7 +3399,26 @@ export class Scene {
         g.addColorStop(0, `rgba(255,190,90,${a * light.night})`); g.addColorStop(1, 'rgba(255,190,90,0)');
         ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
       };
-      for (const b of [house, barn, hall, stall]) if (!b.hidden) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + (b.m * gx) / S, b.y + gy / S, 14, 0.35);
+      for (const b of [barn, hall, stall]) if (!b.hidden) for (const [gx, gy] of b.sp.m.glows || []) glow(b.x + (b.m * gx) / S, b.y + gy / S, 14, 0.35);
+      // 집 창문: 기본 몇 개만 켜져 있고, 오늘 밤 Claude 와 일한 만큼 하나씩 더 켜짐 (새로 켜지는 창은 깜빡이며)
+      if (!house.hidden) {
+        const sp = house.sp, gl = sp.m.glows || [], lit = this.houseLit(dt, s?.lateNight || 0, gl.length), q = sp.w / sp.c.width;
+        gl.forEach(([gx, gy], n) => {
+          const r = HOUSE_WINDOW_ORDER.indexOf(n), a = Math.max(0, Math.min(1, lit - (r < 0 ? n : r)));
+          if (a <= 0) return;
+          const fl = a < 1 ? 0.75 + 0.25 * Math.sin(this.t * 37 + n) : 1; // 막 켜지는 창은 깜빡깜빡
+          const p = sp.panes?.[n];
+          if (p) { // 유리를 불 켠 색으로 (어둠 위에 그대로)
+            ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a * fl * light.night;
+            ctx.translate(house.x, house.y); ctx.scale(house.m, 1);
+            ctx.drawImage(p.c, -sp.ax + p.x * q, -sp.ay + p.y * q, p.c.width * q, p.c.height * q);
+            ctx.restore();
+          }
+          glow(house.x + (house.m * gx) / S, house.y + gy / S, 14, 0.35 * a * fl);
+        });
+      }
+      // 일꾼 랜턴 불빛 (살짝 일렁임)
+      for (const l of lanterns) glow(l.x, l.y, 17 + Math.sin(this.t * 9 + l.ph) * 0.8 + Math.sin(this.t * 23 + l.ph) * 0.5, 0.55 * lanternA);
       for (const l of lamps) glow(l.x, l.y, 22 + Math.sin(this.t * 3 + l.x) * 1.5, 0.5);
       // 버섯 군락: 어둠 위에 분홍빛으로 숨 쉬듯 빛나고, 포자가 반짝이며 떠오름
       for (const m of shrooms) {

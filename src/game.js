@@ -13,7 +13,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -121,6 +121,10 @@ export const MIGRATIONS = {
   15(s) {
     s.snowmenSeen ??= {};
     for (const m of s.snowmen || []) s.snowmenSeen[snowmanKind(m.look).id] ??= m.at || Date.now();
+  },
+  // v16 → v17: 밤샘 기록 (그날 밤 Claude 와 일한 초). 화면이 집 창문 불을 하나씩 켬
+  16(s) {
+    s.lateNight ??= { night: '', sec: 0 };
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -484,6 +488,11 @@ export const SEASON_WISH_MULT = 3;
 // 겨울이 끝나면(계절 소원으로 바뀌어도) 녹기 시작해 웅덩이·당근 코만 남고, SNOWMAN_MELT_MS 뒤 사라짐
 export const SNOWMAN_MAX = 6;
 export const SNOWMAN_MELT_MS = 24 * 3600_000;
+// 밤샘: 저녁 7시 ~ 새벽 5시에 일한 시간. 하룻밤은 저녁 7시에 시작해 다음 날 아침까지 (날짜 = 7시간 전의 날짜)
+export const isLateHour = (t) => { const h = new Date(t).getHours(); return h >= 19 || h < 5; };
+export const nightOf = (t) => localDay(t - 7 * 3600_000);
+export const LATE_WINDOW_S = 15 * 60; // 이만큼 일할 때마다 집 창문 불 하나 더
+export const LATE_ALL_S = 5 * LATE_WINDOW_S; // 이만큼이면 창문이 다 켜짐 (기본 3개 + 5개)
 
 // Claude 토큰 → 자원 환산
 // bonus: 장식 효과로 더해지는 비율 (풍차 water, 해바라기 sun)
@@ -527,6 +536,7 @@ function freshState() {
     nextMerchantAt: 0, // 다음 방문 시각 (0: 아직 안 정함 → 열리면 곧 옴)
     wish: null, // 소원 우물: { weather: 'rain'|'clear', until: 끝나는 시각, next: 다시 빌 수 있는 시각 }
     seasonWish: null, // 소원 우물로 정한 계절: { season, until } (끝나면 날짜대로)
+    lateNight: { night: '', sec: 0 }, // 밤샘: 그날 밤(nightOf) 일한 초
     snowmenSeen: {}, // 눈사람 도감: { 종류 id: 처음 만든 시각 }
     snowmen: [], // 겨울 눈사람: { i, j, at: 만든 시각, look: 생김새 번호, melted: 녹기 시작한 시각 (겨울이 아니면) }
   };
@@ -725,6 +735,19 @@ export class Game {
     return { icon: R.icon, text: R.text, gain, coins: R.coins, sun: R.sun, water: R.water };
   }
 
+  // 밤샘 시간 더하기 (새 밤이면 0 부터). 창문이 다 켜지는 순간 일지에 한 줄
+  addLateNight(now, dt) {
+    const L = (this.state.lateNight ||= { night: '', sec: 0 }), night = nightOf(now);
+    if (L.night !== night) Object.assign(L, { night, sec: 0 });
+    const before = L.sec;
+    L.sec += dt;
+    if (before < LATE_ALL_S && L.sec >= LATE_ALL_S) this.addLog('🏮 밤샘 중이에요: 집 창문에 불이 모두 켜졌어요');
+  }
+  lateNightSec(now = Date.now()) {
+    const L = this.state.lateNight;
+    return L && L.night === nightOf(now) ? Math.floor(L.sec) : 0;
+  }
+
   // ---- 시간 진행 ----
   // workers: 지금 일하는 Claude 세션들 [{ id, project }] — 밖에 나와 있는 일꾼
   tick(workers = []) {
@@ -738,6 +761,7 @@ export class Game {
     if (workers.length) {
       L.workSec = (L.workSec || 0) + dt;
       if (new Date(now).getHours() < 5) L.nightSec = (L.nightSec || 0) + dt;
+      if (isLateHour(now)) this.addLateNight(now, dt);
       L.maxCrew = Math.max(L.maxCrew || 0, workers.length);
     }
     this.advance(dt, true, this.crewOut);
@@ -1806,6 +1830,7 @@ export class Game {
       crops: CROPS,
       decor: s.decor,
       snowmen: s.snowmen,
+      lateNight: this.lateNightSec(), // 오늘 밤 일한 초 (화면: 일꾼 랜턴·집 창문 불)
       inventory: s.inventory,
       buildings: s.buildings,
       ground: s.ground,
