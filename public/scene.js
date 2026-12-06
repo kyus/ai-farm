@@ -1,6 +1,7 @@
 // 아이소메트릭 농장 씬: SVG 에셋(assets/tiles, assets/sprites)을 화면 배율로 래스터화해 그린다.
 // 화면(캔버스)의 논리 크기. 브라우저 창 크기에 따라 setSize 가 바꾼다
 import { tr } from './i18n.js';
+import { currentSeason, treeFilter, seasonTreeArt, recolorBlossom, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
 export let H = 270;
 const OX = 214, OY = -88;
@@ -221,6 +222,10 @@ const growOf = (name) => BLD_GROW[BLD_TIER[name] > 1 ? `${name}-${BLD_TIER[name]
 const IMG_TREES = {
   round: { src: '/assets/nature/tree-round.webp', ax: 540, ay: 1117, crown: 0.36 }, // 큰 나무(6배)도 선명하게 원본 3배 해상도
   pine: { src: '/assets/nature/tree-pine.webp', ax: 456, ay: 1231, crown: 0.3 },
+  // 겨울 그림 (season.js 의 seasonTreeArt 가 겨울에 round·bush·사과·벚꽃나무 대신 고름)
+  'tree-winter-bare': { src: '/assets/nature/tree-winter-bare.webp', ax: 510, ay: 1249, crown: 0.36 },
+  'tree-winter-snow': { src: '/assets/nature/tree-winter-snow.webp', ax: 610, ay: 1291, crown: 0.36 },
+  'bush-winter': { src: '/assets/nature/bush-winter.webp', ax: 301, ay: 480, crown: 0.45 },
   bush: { src: '/assets/nature/bush.webp', ax: 100, ay: 188, crown: 0.45 },
   well: { src: '/assets/buildings/well.webp', ax: 150, ay: 341, crown: 0 },
   scarecrow: { src: '/assets/props/scarecrow.webp', ax: 127, ay: 300, crown: 0 },
@@ -617,7 +622,7 @@ export class Scene {
     }
     this.fence = this.buildFence();
     this.clouds = [0, 1, 2, 3, 4, 5].map((n) => ({ x: WORLD.x0 + n * 150, y: WORLD.y0 + 60 + ((n * 170) % 460), r: 50 + (n % 3) * 10, v: 4 + (n % 3) }));
-    this.critters = [0, 1, 2, 3].map((n) => ({ i: 6 + n * 4, j: 12 + (n % 2) * 6, ph: n * 2 }));
+    this.critters = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => (n < 4 ? { i: 6 + n * 4, j: 12 + (n % 2) * 6, ph: n * 2 } : { i: 8 + (n - 4) * 4, j: 16 + (n % 2) * 5, ph: n * 1.3 })); // 계절마다 앞에서부터 몇 마리 (critterCount)
     // 일꾼들: 일하는 Claude 세션마다 한 명 (key = 세션 id). 세션이 없으면 모두 농가 안에서 쉼
     this.crew = new Map();
     this.manualUntil = -1; // 직접 심기·수확할 때 아무도 없으면 잠깐 나오는 농부
@@ -748,8 +753,62 @@ export class Scene {
         }));
       }),
     ]);
+    this.origImgs = { ...this.spriteImgs };
+    this.season = null;
     this.rasterize();
     this.ready = true;
+    this.setSeason(currentSeason(this.state?.season));
+  }
+
+  // ---------- 계절 ----------
+  // 색조는 래스터화할 때 필터로. 겨울 눈·여름/가을 벚꽃나무 잎 색은 원본 그림마다 계절판을 한 번 만들어 두고(this.seasonImgs)
+  // 원본 대신 씀 → 확대·축소로 다시 래스터화해도 다시 계산하지 않음. 만드는 동안은 눈 없는 그림 그대로
+  async setSeason(next) {
+    // 같은 계절을 만드는 중이면 다시 시작하지 않음 (화면 갱신마다 불림)
+    if (!this.ready || next === (this.seasonWant ?? this.season)) return;
+    this.seasonWant = next;
+    const gen = (this.seasonGen = (this.seasonGen || 0) + 1);
+    Object.assign(this.spriteImgs, this.origImgs);
+    // 계절판 원본 그림 (계절마다 한 번 만들어 둠): 겨울 눈, 여름·가을 벚꽃나무 잎 색
+    const jobs = next === 'winter' ? this.winterTargets().map(([key, opt]) => [key, (img) => winterImage(img, opt.k, { ...opt, name: key })])
+      : next === 'summer' || next === 'autumn' ? [['img-tree-tree-cherry', (img) => recolorBlossom(img, next)]] : [];
+    const done = ((this.seasonImgs ||= {})[next] ||= {});
+    for (const [key, make] of jobs) {
+      if (done[key] || !this.origImgs[key]) continue;
+      await new Promise((r) => setTimeout(r, 0)); // 그리는 틈틈이 (화면이 멈추지 않게)
+      if (gen !== this.seasonGen) return;
+      done[key] = make(this.origImgs[key]);
+    }
+    if (gen !== this.seasonGen) return;
+    Object.assign(this.spriteImgs, done);
+    this.season = next;
+    this.partCache = {};
+    this.tileK = null; // 바닥 타일도 계절판으로 다시
+    this.rasterize();
+    this.onSeason?.(next);
+  }
+  // 눈을 얹을 원본 그림: [키, { k: 원본 px / 논리 px, roof: 지붕 칠하기, mult: 눈 두께 배율 }]
+  // 사람·동물·작물(svg)·움직이는 날개·요정은 빼고. 가게 차양·치즈 공방처럼 빨강·노랑이 지붕이 아닌 건물은 지붕 칠하기 없이
+  winterTargets() {
+    const out = [];
+    const ROOF = /^(well|wishing-well|chicken-coop|golden-coop|windmill|windmill-still|cow-pen|jam-workshop|bakery|doghouse|cat-tower|rabbit-hutch|fairy-house)/;
+    for (const n of Object.keys(IMG_BUILDINGS)) {
+      const img = this.origImgs[`img-${n}`], sp = this.sp[n];
+      if (img && sp) out.push([`img-${n}`, { k: img.width / sp.w, roof: n !== 'stall' && 'all' }]);
+    }
+    // 그림마다 흔히 쓰는 크기(크기 단계 @n 을 뺀 변형들의 가운데값)를 기준으로 눈 두께를 잡음
+    const ws = {}, minW = {};
+    for (const [name, v] of Object.entries(TREE_VARIANTS)) if (v.img && !v.raw && !name.includes('@')) (ws[v.img] ||= []).push(v.w);
+    for (const [img, list] of Object.entries(ws)) { list.sort((a, b) => a - b); minW[img] = list[Math.floor(list.length / 2)]; }
+    for (const n of Object.keys(IMG_TREES)) {
+      if (/^(windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜
+      const img = this.origImgs[`img-tree-${n}`];
+      if (!img) continue;
+      const k = n === 'fence' ? 14 : minW[n] ? img.width / minW[n] : 0;
+      if (!k) continue;
+      out.push([`img-tree-${n}`, { k, roof: ROOF.test(n), mult: n === 'round' || n === 'bush' || n === 'pine' ? 1.8 : 1 }]);
+    }
+    return out;
   }
 
   setScale(cssScale) {
@@ -865,16 +924,19 @@ export class Scene {
     // 일러스트 나무
     for (const [name, v] of Object.entries(TREE_VARIANTS)) {
       if (IMG_TREES[v.img].raw) continue;
-      const t = IMG_TREES[v.img], img = this.spriteImgs[`img-tree-${v.img}`];
-      const s = img.width / v.w;
-      const lw = v.w, lh = img.height / s;
+      // 겨울엔 잎 나무·덤불을 겨울 그림으로 (원래 그림과 같은 높이로 맞춤)
+      const wk = seasonTreeArt(this.season, name, v);
+      const key = wk || v.img, t = IMG_TREES[key], img = this.spriteImgs[`img-tree-${key}`], ref = this.spriteImgs[`img-tree-${v.img}`];
+      const s = wk ? img.height / ((v.w * ref.height) / ref.width) : img.width / v.w;
+      const lw = img.width / s, lh = img.height / s;
       const c = document.createElement('canvas');
       // 원본보다 크게 래스터화해 봐야 선명해지지 않으니 원본 크기까지만 (아주 큰 나무가 메모리를 많이 먹지 않게)
       const kk = Math.min(k, img.width / lw);
       c.width = Math.ceil(lw * kk); c.height = Math.ceil(lh * kk);
       const cx = c.getContext('2d');
       cx.imageSmoothingQuality = 'high';
-      if (v.filter) cx.filter = v.filter;
+      const f = wk ? '' : [v.filter, treeFilter(this.season, name, v)].filter(Boolean).join(' ');
+      if (f) cx.filter = f;
       if (v.flip) { cx.translate(c.width, 0); cx.scale(-1, 1); }
       cx.drawImage(img, 0, 0, c.width, c.height);
       const ax = (v.flip ? img.width - t.ax : t.ax) / s;
@@ -1330,11 +1392,11 @@ export class Scene {
   tileImage(t, i, j) {
     if (GRID_TILES) {
       if (t === 'leaves') { const v = Math.floor(hash(i, j, 35) * 3); return v ? `leaves-${v}` : 'leaves'; } // 낙엽 3가지를 섞어 반복이 안 보이게
-      if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < 0.08) return 'grass-flowers';
+      if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < flowerRate(this.season)) return 'grass-flowers';
       return t;
     }
     const fv = this.tileMeta.flatVariants || {};
-    if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < 0.08 && fv['grass-flowers']) return `grass-flowers-flat-${Math.floor(hash(i, j, 33) * fv['grass-flowers'])}`;
+    if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < flowerRate(this.season) && fv['grass-flowers']) return `grass-flowers-flat-${Math.floor(hash(i, j, 33) * fv['grass-flowers'])}`;
     if (fv[t]) return `${t}-flat-${Math.floor(hash(i, j, 34) * fv[t])}`;
     return t;
   }
@@ -1355,7 +1417,10 @@ export class Scene {
         c.width = Math.ceil(tw * k); c.height = Math.ceil(th * k);
         const cx = c.getContext('2d');
         cx.imageSmoothingQuality = 'high';
+        const gf = grassFilter(this.season, name);
+        if (gf) cx.filter = gf;
         cx.drawImage(this.tileImgs[name], 0, 0, c.width, c.height);
+        if (this.season === 'winter') snowTile(c, name, k, { x: (TWs / 2 + pad) * f, y: (pad - 0.6) * f, w: (TWs + 2.4) * f, h: (THs + 1.2) * f });
         this.tileCache[name] = c;
       }
       return this.tileCache[name];
@@ -1413,7 +1478,7 @@ export class Scene {
   }
 
   groundStateKey() {
-    return `${this.state?.plots.length || 0}:${this.state?.boosted ? 1 : 0}:${this.state?.groundVer || 0}:${JSON.stringify(FIELDS)}`;
+    return `${this.season}:${this.state?.plots.length || 0}:${this.state?.boosted ? 1 : 0}:${this.state?.groundVer || 0}:${JSON.stringify(FIELDS)}`;
   }
 
   // ---------- 정적 오브젝트 ----------
@@ -1840,14 +1905,14 @@ export class Scene {
         }
         ctx.restore();
       } });
-    } else if (d.id === 'tree-cherry') {
+    } else if (d.id === 'tree-cherry' && this.season !== 'summer' && this.season !== 'autumn' && this.season !== 'winter') {
       // 벚꽃잎: 나무 크기만큼 넓은 곳에서 하나씩 떨어져 팔랑이며 바람 쪽으로 흩날림 (밤엔 드물게)
       const sc = SIZE_SCALES[Number.isInteger(d.size) && d.size < DECOR_SIZES[d.id].length ? d.size : SIZE_DEFAULT];
       if (Math.random() < this.lastDt * (night ? 0.5 : 1.6) * Math.sqrt(sc)) {
         const px = x + (Math.random() - 0.5) * 34 * sc, py = y - (16 + Math.random() * 20) * sc;
         this.particles.push({ k: 'petal', x: px, y: py, fall: (10 + Math.random() * 10) * sc, life: 3.4, max: 3.4, seed: Math.random() * 6, rot: Math.random() * 6 });
       }
-    } else if (d.id === 'tree-apple') {
+    } else if (d.id === 'tree-apple' && this.season !== 'winter') {
       // 8~14초마다 사과 하나가 떨어져 통통 튀고 잠깐 놓여 있다 사라짐 (나무 크기만큼 높이·퍼짐도 커짐)
       const sc = DECOR_SIZES[d.id] ? SIZE_SCALES[Number.isInteger(d.size) && d.size < DECOR_SIZES[d.id].length ? d.size : SIZE_DEFAULT] : 1;
       this.apples ||= new Map();
@@ -3020,8 +3085,10 @@ export class Scene {
       this.lastRainFloat = this.t;
       this.float(`+💧${(s.rainWater * 10).toFixed(1)}`, iso.x(POND.i, POND.j), iso.y(POND.i, POND.j) - 14, '#bfe6ff');
     }
-    // 빗줄기
-    for (let n = Math.floor(rain * dt * 220 + Math.random()); n > 0; n--) {
+    // 계절에 날리는 것 (겨울엔 늘 눈, 비 오는 날은 함박눈)
+    if (!this.edit) seasonParticles(this.season, this.particles, v, dt, rain);
+    // 빗줄기 (겨울엔 눈으로 대신)
+    if (this.season !== 'winter') for (let n = Math.floor(rain * dt * 220 + Math.random()); n > 0; n--) {
       const gx = v.x + Math.random() * (v.w + 40) - 20, gy = v.y + Math.random() * (v.h + 20);
       this.particles.push({ k: 'rain', x: gx - 20, y: gy - 80 - Math.random() * 60, gx, gy, life: 3 });
     }
@@ -3048,8 +3115,10 @@ export class Scene {
       ctx.closePath(); ctx.stroke();
     }
 
-    // 비: 흐린 하늘
-    if (rain > 0.01) { ctx.fillStyle = `rgba(55,65,90,${0.3 * rain})`; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); }
+    // 비: 흐린 하늘 (겨울 눈 오는 날은 하얗게 흐림)
+    if (rain > 0.01) { ctx.fillStyle = this.season === 'winter' ? `rgba(200,212,230,${0.22 * rain})` : `rgba(55,65,90,${0.3 * rain})`; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); }
+    // 계절 색감
+    if (seasonTint[this.season]) { ctx.fillStyle = seasonTint[this.season]; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); }
     // 구름 그림자
     ctx.fillStyle = `rgba(10,30,20,${0.08 + rain * 0.1})`;
     for (const c of this.clouds) {
@@ -3060,7 +3129,7 @@ export class Scene {
     }
 
     // 나비 / 반딧불
-    for (const b of this.critters) {
+    for (const b of this.critters.slice(0, critterCount(this.season))) {
       b.ph += dt;
       const bx = iso.x(b.i, b.j) + Math.sin(b.ph * 0.7) * 40, by = iso.y(b.i, b.j) + Math.sin(b.ph * 1.3) * 12 - 10;
       if (light.night > 0.6) this.bugs.push({ x: bx, y: by, a: 0.5 + 0.5 * Math.sin(b.ph * 4) });
@@ -3139,6 +3208,7 @@ export class Scene {
     if (this.edit) this.particles = []; // 꾸미기 중엔 반짝이·흙먼지 같은 효과 없음
     this.particles = this.particles.filter((p) => (p.life -= dt) > 0);
     for (const p of this.particles) {
+      if (drawSeasonParticle(ctx, p, dt, this.t)) continue;
       switch (p.k) {
         case 'rain':
           if (p.y < p.gy) {

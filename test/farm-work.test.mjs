@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -688,6 +688,27 @@ test('소원 우물: 놓여 있으면 코인을 내고 날씨를 10분 정함 (�
   assert.equal(g.wishView(now + 3000).weather, 'clear');
   assert.equal(g.state.coins, 0);
   assert.equal(g.makeWish('rain', now + 4000).ok, false, '코인이 모자라면 못 빎');
+});
+
+test('계절 소원: 날씨 소원의 3배 값으로 1시간 동안 그 계절, 끝나면 날짜대로', async () => {
+  const { seasonOfDate } = await import('../public/season.js');
+  const g = barnGame(5, true);
+  const now = new Date(2026, 11, 6, 12).getTime(); // 12월 → 겨울
+  assert.equal(g.seasonAt(now), 'winter');
+  assert.equal(g.makeSeasonWish('spring', now).ok, false, '우물이 없으면 못 빎');
+  g.state.decor.push({ id: 'wishing-well', i: 30, j: 30, flip: false, uid: 9999 });
+  assert.equal(g.makeSeasonWish('monsoon', now).ok, false);
+  assert.equal(g.seasonWishCost, g.wishCost * SEASON_WISH_MULT);
+  g.state.coins = g.seasonWishCost;
+  assert.equal(g.makeSeasonWish('spring', now).ok, true);
+  assert.equal(g.state.coins, 0);
+  assert.equal(g.seasonAt(now + 1000), 'spring');
+  assert.equal(g.view().season, g.seasonAt(), '화면에 지금 계절');
+  assert.deepEqual([g.wishView(now + 1000).season, g.wishView(now + 1000).naturalSeason], ['spring', 'winter']);
+  assert.equal(g.seasonAt(now + SEASON_WISH_MS + 1), seasonOfDate(new Date(now + SEASON_WISH_MS + 1)), '1시간 뒤엔 날짜대로');
+  assert.equal(g.wishView(now + SEASON_WISH_MS + 1).season, null);
+  assert.equal(g.makeSeasonWish('summer', now + 2000).ok, false, '코인이 모자라면 못 빎');
+  assert.equal(g.act({ type: 'seasonWish', season: 'summer' }).ok, false);
 });
 
 test('요정의 집: FAIRY_EVERY_S 마다 자라는 밭 하나에 물·비료를 번갈아 줌 (비료는 안 듦)', () => {

@@ -2,6 +2,7 @@ import { t, tr, getLang, initLang, setLang } from './i18n.js';
 initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장한 선택 → 브라우저 언어)
 import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
+import { SEASONS, SEASON_INFO, currentSeason } from './season.js';
 import { Sfx } from './sfx.js';
 const sfx = new Sfx();
 import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, nextCropOf, treatOf } from './scene.js';
@@ -305,15 +306,27 @@ function renderWishCard(x, y) {
   const now = w.weather ? t(w.weather === 'rain' ? '🌧️ 소원대로 비가 와요 ({m}분 남음)' : '☀️ 소원대로 맑아요 ({m}분 남음)', { m: minLeft(w.leftMs) })
     : t(w.natural === 'rain' ? '지금은 비가 와요' : '지금은 맑아요');
   const rest = t('코인을 던져 날씨를 빌어 보세요 (10분 동안)');
+  const seasons = w.seasonCost != null; // 서버가 계절 소원을 알 때만 (예전 서버면 날씨만)
+  const sNow = !seasons ? '' : w.season ? t('{icon} 소원대로 {name}이에요 ({m}분 남음)', { icon: SEASON_INFO[w.season].icon, name: t(SEASON_INFO[w.season].name), m: minLeft(w.seasonLeftMs) })
+    : t('지금은 {name}이에요 (날짜대로)', { name: t(SEASON_INFO[w.naturalSeason].name) });
+  const sOff = state.coins < w.seasonCost ? 'disabled' : '';
   const off = state.coins < w.cost ? 'disabled' : '';
   card.innerHTML = iconize(`<img class="face well" src="/assets/props/wishing-well.webp" alt="">
     <div class="info"><b>${t('소원 우물')}</b><span>${now}</span><span class="muted">${rest}</span>
-      <div class="wish-btns"><button class="pbtn" data-wish="clear" ${off}>☀️ ${t('맑게')} ${w.cost.toLocaleString()}🪙</button><button class="pbtn" data-wish="rain" ${off}>🌧️ ${t('비 내리게')} ${w.cost.toLocaleString()}🪙</button></div></div>
+      <div class="wish-btns"><button class="pbtn" data-wish="clear" ${off}>☀️ ${t('맑게')} ${w.cost.toLocaleString()}🪙</button><button class="pbtn" data-wish="rain" ${off}>🌧️ ${t('비 내리게')} ${w.cost.toLocaleString()}🪙</button></div>
+      ${!seasons ? '' : `<span class="wish-sep">${sNow}</span><span class="muted">${t('계절을 빌면 1시간 동안 그 계절이에요 · {c}🪙', { c: w.seasonCost.toLocaleString() })}</span>
+      <div class="wish-btns">${SEASONS.map((k) => `<button class="pbtn" data-season="${k}" ${sOff || (k === (w.season || w.naturalSeason) ? 'disabled' : '')} title="${t(SEASON_INFO[k].name)}">${SEASON_INFO[k].icon} ${t(SEASON_INFO[k].name)}</button>`).join('')}</div>`}</div>
     <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
   card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeWishCard(); };
   for (const b of card.querySelectorAll('[data-wish]')) b.onclick = async (e) => {
     e.stopPropagation();
     if (await act({ type: 'makeWish', weather: b.dataset.wish })) toast(t(b.dataset.wish === 'rain' ? '🌧️ 비가 내리기 시작해요 (10분)' : '☀️ 하늘이 맑아졌어요 (10분)'));
+    renderWishCard();
+  };
+  for (const b of card.querySelectorAll('[data-season]')) b.onclick = async (e) => {
+    e.stopPropagation();
+    const info = SEASON_INFO[b.dataset.season];
+    if (await act({ type: 'seasonWish', season: b.dataset.season })) toast(t('{icon} {name}이 왔어요 (1시간)', { icon: info.icon, name: t(info.name) }));
     renderWishCard();
   };
   if (x == null) return;
@@ -509,6 +522,7 @@ function update(s) {
   if (petCardUid != null) renderPetCard();
   if (wishCardOpen) renderWishCard();
   maybeRecap();
+  renderSeason();
 }
 // 하루 결산: 자정이 지나 지난 하루가 생기면(켜 둔 채 넘겨도, 다음 날 처음 열어도) 한 번 띄움. 본 날은 브라우저에 기억
 let recapBusy = false;
@@ -1509,6 +1523,26 @@ $('shop').addEventListener('click', (e) => {
   if (b) act({ type: 'upgrade', id: b.dataset.upgrade });
 });
 $('harvest-all').addEventListener('click', () => act({ type: 'harvestAll' }));
+
+// 계절: 서버가 알려 줌 (날짜대로, 소원 우물에 빌면 1시간 동안 그 계절). 상단 표시는 지금 계절과 소원 남은 시간.
+// 누르면 소원 우물 카드를 염 (우물이 있을 때)
+function renderSeason() {
+  const s = currentSeason(state?.season), info = SEASON_INFO[s], w = state?.wish;
+  const wished = w?.season && w.season === s;
+  $('season-btn').hidden = false;
+  $('season-btn').innerHTML = `${info.icon} ${t(info.name)}${wished ? `<small>${t('소원 {m}분', { m: minLeft(w.seasonLeftMs) })}</small>` : ''}`;
+  $('season-btn').title = wished ? t('계절: 소원 우물로 바꾼 계절이에요 (끝나면 날짜대로)') : t('계절: 날짜대로 바뀌어요 · 소원 우물에서 다른 계절을 빌 수 있어요');
+  $('season-btn').classList.toggle('clickable', !!state?.decor?.some((d) => d.id === 'wishing-well'));
+  scene.setSeason(s);
+}
+$('season-btn').addEventListener('click', (e) => {
+  if (!state?.decor?.some((d) => d.id === 'wishing-well')) return;
+  e.stopPropagation();
+  const r = $('season-btn').getBoundingClientRect();
+  wishCardOpen = true;
+  renderWishCard(r.left - 14, r.bottom + 120);
+});
+setInterval(() => renderSeason(), 60_000); // 자정에 달이 바뀌면 계절도
 
 setInterval(() => {
   $('clock').textContent = new Date().toLocaleTimeString(getLang() === 'ko' ? 'ko-KR' : 'en-US', { hour: '2-digit', minute: '2-digit' });

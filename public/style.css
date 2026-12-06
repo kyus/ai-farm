@@ -90,6 +90,10 @@ h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3
 .status.active { background: linear-gradient(#ffcf70, #ffaa3c); color: var(--wood-darker); }
 .status.active .dot { background: #ff4b2b; box-shadow: 0 0 6px #ff6b3b; animation: blink 1s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .3; } }
+.season-btn { font: 400 14px/1 var(--game); color: #fff3d6; background: rgba(0, 0, 0, .18); border: 1px solid rgba(255, 243, 214, .35); border-radius: 999px; padding: 4px 10px; cursor: default; white-space: nowrap; text-shadow: 0 1px 0 rgba(0, 0, 0, .3); }
+.season-btn.clickable { cursor: pointer; }
+.season-btn.clickable:hover { background: rgba(0, 0, 0, .28); }
+.season-btn small { font: 11px/1 var(--sans); opacity: .75; margin-left: 3px; }
 .clock { font: 400 15px/1 var(--game); color: #fff3d6; min-width: 90px; text-align: right; text-shadow: 0 1px 0 rgba(0, 0, 0, .3); }
 
 /* ---- 레이아웃 ---- */
@@ -265,6 +269,7 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .wish-card .info { gap: 2px; font-size: 13px; }
 .wish-card .wish-btns { display: flex; gap: 6px; margin-top: 4px; }
 .wish-card .wish-btns .pbtn { font-size: 13px; padding: 5px 9px; white-space: nowrap; }
+.wish-card .wish-sep { margin-top: 8px; padding-top: 6px; border-top: 1px dashed rgba(0, 0, 0, .15); }
 .pet-card .face { width: 44px; height: 44px; border-radius: 50%; background: #fff8e8; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(60, 35, 15, .35); }
 .pet-card .info { display: flex; flex-direction: column; }
 .pet-card .treat { white-space: nowrap; font-size: 13px; padding: 6px 10px; }
