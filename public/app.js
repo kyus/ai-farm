@@ -466,6 +466,8 @@ const scene = new Scene($('farm'), {
   onMerchantClick: () => openMerchantShop(),
   onWellClick: (x, y) => { wishCardOpen = true; renderWishCard(x, y); },
   onWorkshopClick: (id, x, y) => { workCardId = id; renderWorkCard(x, y); },
+  // Claude 세션이 턴을 끝내 일꾼이 집으로 갈 때: 따-다!
+  onWorkDone: () => sfx.tada(),
   // 주문 게시판을 누르면 패널을 열고 창고·주문 칸으로
   onBoardClick() {
     setPanel(true);

@@ -120,6 +120,19 @@ export class Sfx {
     this.tone(t + 0.06, { from: 2093, dur: 0.28, gain: 0.11 });
     this.tone(t + 0.06, { from: 3136, dur: 0.18, gain: 0.05 });
   }
+  // Claude 가 일을 끝냄: 따-다! (짧은 앞꾸밈음 + 길게 울리는 C 장조 화음, 끝에 반짝)
+  tada() {
+    const t = this.slot();
+    if (t == null) return;
+    const warm = { type: 'lowpass', freq: 3200 };
+    for (const f of [392, 494, 587]) this.tone(t, { type: 'triangle', from: f, dur: 0.13, gain: 0.09, filter: warm }); // 따 (G 화음)
+    const t2 = t + 0.15;
+    for (const [f, g] of [[523, 0.11], [659, 0.09], [784, 0.08], [1047, 0.07]]) {
+      this.tone(t2, { type: 'triangle', from: f, dur: 0.9, gain: g, attack: 0.01, filter: warm }); // 다~ (C 화음)
+      this.tone(t2, { type: 'sine', from: f * 2, dur: 0.5, gain: g * 0.25 }); // 살짝 밝게
+    }
+    for (let k = 0; k < 3; k++) this.tone(t2 + 0.12 + k * 0.07, { from: 2093 * 1.26 ** k, dur: 0.18, gain: 0.04 }); // 반짝
+  }
   // 창고 상자에 쏙: 톡
   crate(delay) {
     const t = this.slot(delay);

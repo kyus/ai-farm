@@ -654,7 +654,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onWorkshopClick, onSnowman, onLoad }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onWorkshopClick, onWorkDone, onSnowman, onLoad }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -676,6 +676,7 @@ export class Scene {
     this.onPetClick = onPetClick;
     this.onWorkerClick = onWorkerClick;
     this.onWorkshopClick = onWorkshopClick;
+    this.onWorkDone = onWorkDone;
     this.onHarvestSound = onHarvestSound;
     this.onBoardClick = onBoardClick;
     this.onMerchantClick = onMerchantClick;
@@ -1924,7 +1925,7 @@ export class Scene {
     for (const w of this.crew.values()) {
       if (want.has(w.key) || w.goingHome) continue;
       // 세션 일꾼은 한마디 하고 잠깐 섰다가 집으로
-      if (w.key !== 'me') this.say(pick(this.daylight().night > 0.5 ? SAYINGS.homeNight : SAYINGS.home), w);
+      if (w.key !== 'me') { this.say(pick(this.daylight().night > 0.5 ? SAYINGS.homeNight : SAYINGS.home), w); this.onWorkDone?.(w.key); }
       w.goingHome = true; w.queue = []; w.tgt = null; w.path = []; w.frame = 0; w.wait = w.key !== 'me' ? 1.2 : 0; // 잠깐 뒤 goingHome 이 집으로 데려감
     }
   }
