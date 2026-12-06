@@ -396,7 +396,8 @@ const PETS = {
   'cat-gray': { cw: 170, ch: 164, ax: 85.5, ay: 160.8, s: 8.6 / 121.5, hunt: true },
   'cat-calico': { cw: 166, ch: 160, ax: 83.8, ay: 157.0, s: 8.6 / 121.2, hunt: true },
   'cat-black': { cw: 180, ch: 155, ax: 84.1, ay: 151.5, s: 8.6 / 118.5, hunt: true },
-  // 토끼: 1줄 깡충(걷기) 0~3, 2줄 멀리뛰기 4~7, 3줄 일어서기 8 · 세수 9 · 오물오물 10 · 잠 11. hop: 움직일 때 통통 튐
+  // 토끼: 1줄 깡충(걷기) 0~3, 2줄 멀리뛰기 4~7, 3줄 일어서기 8 · 세수 9 · 오물오물 10 · 잠 11,
+  // 4줄 세수 동작 12~15, 5줄 오물오물 동작 16~19 (흰 토끼는 원본 4번째 세수 칸이 뭉개져 15 = 13). hop: 움직일 때 통통 튐
   'rabbit-white': { cw: 113, ch: 126, ax: 56.5, ay: 123, s: 7 / 120, hop: true },
   'rabbit-lop': { cw: 130, ch: 126, ax: 65, ay: 123, s: 7 / 120, hop: true },
 };
@@ -460,6 +461,9 @@ const CHIMNEYS = {
   'cheese-workshop': [115 * 66 / 520, -343 * 66 / 520],
 };
 // 공방이 물건을 팔면 공방 위에 뜨는 그림 (서버 WORKSHOPS 의 emoji 와 같게)
+// 토끼 쉬는 동작 순서 (아틀라스 4·5줄): 세수는 입 → 눈 → 귀 → 눈 → 귀 → 내려놓기, 오물오물은 물기·씹기를 되풀이하다 삼킴
+const RABBIT_GROOM = [12, 13, 14, 13, 14, 15];
+const RABBIT_MUNCH = [16, 17, 16, 17, 18, 18, 19, 18, 19, 19];
 const CRAFT_EMOJI = { 'jam-workshop': '🫙', 'cheese-workshop': '🧀', 'bakery': '🥖' };
 const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [0.707 * 1.15, 0.354 * 1.15, 0, 0.866 * 1.15], size: 1, period: 10, shadow: [26, 14] } };
 // 장식이 차지하는 칸 수(n×n): 서버 DECOR 의 foot (setState 에서 채움). 뒤쪽 모서리 (i, j) 부터
@@ -1920,6 +1924,12 @@ export class Scene {
     for (const k of [...this.pets.keys()]) if (!live.has(k)) this.pets.delete(k);
     return out;
   }
+  // 토끼가 쉴 때: 세수(앞발로 입·눈·귀를 차례로 문지름)와 오물오물(풀 물기 → 씹기 → 삼키기)을 번갈아 몇 초씩
+  rabbitIdle(t) {
+    const phase = t % 10;
+    if (phase < 4) return RABBIT_GROOM[Math.floor(phase * 3) % RABBIT_GROOM.length]; // 세수 4초 (초당 3칸)
+    return RABBIT_MUNCH[Math.floor(phase * 5) % RABBIT_MUNCH.length]; // 오물오물 6초 (초당 5칸)
+  }
   // 동물 (발 위치 x, y): 시트에서 동작 칸을 골라 그림. dir: 1 오른쪽을 봄 (그림 그대로), -1 좌우 반전
   drawPet(x, y, g) {
     const img = this.spriteImgs[`img-tree-pet-${g.kind}`];
@@ -1927,10 +1937,10 @@ export class Scene {
     const ctx = this.ctx, t = this.t + g.ph * 10, D = PETS[g.kind], H = g.hunt;
     const f = H ? HUNT[H.ph][0]
       : g.tgt ? (g.run ? 4 + (Math.floor(t * 12) % 4) : Math.floor(t * 8) % 4)
-      : g.pose === 'wag' ? (D.hop ? 9 + (Math.floor(t / 2.5) % 2) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? 11 : 8;
+      : g.pose === 'wag' ? (D.hop ? this.rabbitIdle(t) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? 11 : 8;
     // 토끼: 한 동작 주기(4칸)마다 한 번 통통 뛰어오름. 오물거릴 땐 살짝 들썩
     const hop = D.hop && g.tgt ? Math.sin(((t * (g.run ? 12 : 8)) % 4) / 4 * Math.PI) * (g.run ? 2 : 1.1)
-      : D.hop && f === 10 ? Math.abs(Math.sin(t * 9)) * 0.12 : 0;
+      : D.hop && f >= 16 ? Math.abs(Math.sin(t * 9)) * 0.12 : 0;
     // 노릴 때 엉덩이를 씰룩씰룩
     const wiggle = H?.ph === 'stalk' && H.t > 0.5 ? Math.sin(this.t * 30) * 0.25 : 0;
     ctx.save();
