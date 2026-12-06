@@ -711,12 +711,17 @@ function renderPlotMenu() {
   const field = Math.floor(n / 16), fieldPlots = state.plots.map((_, k) => k).filter((k) => Math.floor(k / 16) === field);
   const fieldOn = fieldPlots.every((k) => state.plots[k].auto);
   const pick = cropOf(state.smartPick);
+  // 자동 파종 멈춤: 이 칸 / 이 밭 구획(16칸) 전체. 멈춘 칸은 일꾼·파종기가 안 심음 (수확은 함)
+  const hold = !!p.hold, fieldHold = fieldPlots.every((k) => state.plots[k].hold);
+  rows += `<div class="pm-sep"></div>
+    <button data-m="hold" data-on="${hold ? 0 : 1}">${hold ? '🌱' : '✋'} ${t(hold ? '이 칸 자동 파종 다시' : '이 칸 자동 파종 멈추기')}</button>
+    <button data-m="hold-field" data-on="${fieldHold ? 0 : 1}">${fieldHold ? '🌱' : '✋'} ${t(fieldHold ? '이 밭 전체 자동 파종 다시' : '이 밭 전체(4×4) 자동 파종 멈추기')}</button>`;
   rows += unlocked
     ? `<div class="pm-sep"></div>
-      <button data-m="auto" data-on="${auto ? 0 : 1}">🤖 ${t(auto ? '이 칸 알아서 심기 그만' : '이 칸만 알아서 심기')}${auto && pick && !next ? ` <span class="muted">${t('(지금이면 {emoji})', { emoji: pick.emoji })}</span>` : ''}</button>
+      <button data-m="auto" data-on="${auto ? 0 : 1}">🤖 ${t(auto ? '이 칸 알아서 심기 그만' : '이 칸만 알아서 심기')}${auto && hold ? ` <span class="muted">${t('(✋ 멈춤 중)')}</span>` : auto && pick && !next ? ` <span class="muted">${t('(지금이면 {emoji})', { emoji: pick.emoji })}</span>` : ''}</button>
       <button data-m="auto-field" data-on="${fieldOn ? 0 : 1}">🤖 ${t(fieldOn ? '이 밭 전체 알아서 심기 그만' : '이 밭 전체(4×4) 알아서 심기')}</button>`
     : `<div class="pm-sep"></div><button disabled>🔒 ${t('농장 레벨 {n}: 🤖 알아서 심기', { n: state.autoPickLevel })}</button>`;
-  el.innerHTML = iconize(`<div class="pm-head">${head}${auto ? ` <span class="pm-auto">🤖</span>` : ''}</div><div class="pm-seeds">${seeds}</div>${rows}
+  el.innerHTML = iconize(`<div class="pm-head">${head}${auto ? ` <span class="pm-auto">🤖</span>` : ''}${hold ? ` <span class="pm-auto" title="${t('자동 파종 멈춤')}">✋</span>` : ''}</div><div class="pm-seeds">${seeds}</div>${rows}
     <div class="pm-tip muted">${t('Shift+클릭/끌기: 고른 씨앗으로 여러 칸 예약')}</div>`);
   el.hidden = false;
   el.style.left = `${Math.min(x + 8, innerWidth - el.offsetWidth - 8)}px`;
@@ -734,6 +739,10 @@ $('plot-menu').addEventListener('click', async (e) => {
   else if (b.dataset.m === 'unreserve') act({ type: 'reservePlots', plots: [n], crop: null });
   else if (b.dataset.m === 'auto') act({ type: 'setPlotAuto', plots: [n], on: b.dataset.on === '1' });
   else if (b.dataset.m === 'auto-field') act({ type: 'setPlotAuto', plots: state.plots.map((_, k) => k).filter((k) => Math.floor(k / 16) === Math.floor(n / 16)), on: b.dataset.on === '1' });
+  else if (b.dataset.m === 'hold' || b.dataset.m === 'hold-field') {
+    const on = b.dataset.on === '1', plots = b.dataset.m === 'hold' ? [n] : state.plots.map((_, k) => k).filter((k) => Math.floor(k / 16) === Math.floor(n / 16));
+    if (await act({ type: 'setPlotHold', plots, on })) toast(t(on ? '✋ 자동 파종 멈춤 — 수확만 하고, 빈 칸은 직접 심을 때까지 비워 둬요' : '🌱 자동 파종 다시 — 일꾼이 빈 칸에 심어요'));
+  }
   else if (b.dataset.m === 'replow') act({ type: 'replow', plot: n, crop: selectedCrop });
 });
 addEventListener('pointerdown', (e) => { if (plotMenu && !$('plot-menu').contains(e.target)) closePlotMenu(); }, true);
@@ -1459,8 +1468,16 @@ function renderTooltip() {
   } else if (pet) html = `<b>${pet.name}</b> ${heartsHtml(pet.hearts)}<br><span class="muted">${pet.gift ? t('클릭: 🎁 선물 받기 ({gift})', { gift: pet.gift.coins ? `${pet.gift.coins}🪙` : `${pet.gift.fert}🧪` }) : t('클릭: 쓰다듬기')}</span>`;
   else if (!p) html = `🔒 ${t('잠긴 밭')}<br><span class="muted">${t('상점 › 밭 확장')}</span>`;
   else if (!p.crop) {
-    const c = cropOf(selectedCrop);
-    html = `${t('빈 밭')}<br><span class="muted">${t('클릭: {name} 심기', { name: c.name })} (💧${c.cost.water} ☀️${c.cost.sun})</span>`;
+    // 다음에 심을 작물: 예약 → (🤖 알아서면 지금 고를 작물) → 기억한 작물
+    const pa = p.auto && state.level >= state.autoPickLevel;
+    const c = cropOf(selectedCrop), pin = cropOf(p.pin || (pa ? state.smartPick : p.last) || state.crops[0].id);
+    // 예약하고 기다리는 빈 칸: 무엇이 모자라 아직 못 심었는지
+    const lack = pin ? Object.entries(pin.cost).filter(([k, v]) => state.res[k] < v).map(([k]) => (k === 'sun' ? '☀️' : '💧')).join('') : '';
+    html = `${t('빈 밭')}${p.hold ? ` ✋` : ''}`
+      + (pin && !p.hold ? `<br>${p.pin ? '🔖' : pa ? '🤖' : '🌱'} ${t('다음: {emoji} {name}', { emoji: pin.emoji, name: pin.name })}${lack ? ` <span class="muted">· ${t('{r} 모이면 심어요', { r: lack })}</span>` : ''}` : '')
+      + (p.hold ? `<br><span class="muted">${t('✋ 자동 파종 멈춤 — 직접 심을 때까지 비워 둬요')}</span>` : '')
+      + (p.hold && pa ? `<br><span class="muted">${t('🤖 알아서 심기 — ✋ 멈춤 중이라 쉬어요')}</span>` : '')
+      + `<br><span class="muted">${t('클릭: {name} 심기', { name: c.name })} (💧${c.cost.water} ☀️${c.cost.sun})</span>`;
   } else {
     const c = cropOf(p.crop);
     if (p.progress >= c.grow) html = `${t('{name} — 수확 가능!', { name: c.name })}<br><span class="muted">${t('클릭')}: +${c.sell}🪙</span>`;
@@ -1469,7 +1486,9 @@ function renderTooltip() {
       html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / state.speed) })}<br><span class="muted">${t('클릭: 비료 🧪{n} (+{p}%)', { n: c.fert, p: Math.round((state.fertPower || 0.5) * 100) })}</span>`;
     }
     const pa = p.auto && state.level >= state.autoPickLevel, nid = nextCropOf(p, pa), nx = nid && cropOf(nid);
-    html += `${nx ? `<br>🔖 ${t('다음: {emoji} {name}', { emoji: nx.emoji, name: nx.name })}` : ''}<br><span class="muted">${t('우클릭: 예약·갈아엎기')}</span>`;
+    html += `${nx ? `<br>🔖 ${t('다음: {emoji} {name}', { emoji: nx.emoji, name: nx.name })}` : ''}`
+      + (p.hold ? `<br><span class="muted">${t(pa ? '🤖 알아서 심기 — ✋ 멈춤 중이라 쉬어요' : '✋ 자동 파종 멈춤 — 거둔 뒤엔 비워 둬요')}</span>` : '')
+      + `<br><span class="muted">${t('우클릭: 예약·갈아엎기')}</span>`;
   }
   tip.innerHTML = iconize(html);
   tip.style.display = 'block';

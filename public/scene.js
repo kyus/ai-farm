@@ -2664,19 +2664,23 @@ export class Scene {
   }
   // 예약 팻말: 작은 말뚝에 작물 그림이 든 동그란 표
   // 알아서 심기 칸 표시: 땅에 놓인 작은 노란 동그라미 + 🤖
-  drawAutoMark(x, y) {
+  // (자동 파종 멈춘 칸도 같은 모양에 ✋)
+  drawAutoMark(x, y, icon = '🤖', fill = '#ffd36a', edge = '#8a5a12', alpha = 1) {
     const ctx = this.ctx;
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, y + 0.6, 2.6, 1.1, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffd36a'; ctx.strokeStyle = '#8a5a12'; ctx.lineWidth = 0.35;
+    ctx.fillStyle = fill; ctx.strokeStyle = edge; ctx.lineWidth = 0.35;
     ctx.beginPath(); ctx.arc(x, y - 1.4, 2.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.font = '3px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('🤖', x, y - 1.25);
+    ctx.fillText(icon, x, y - 1.25);
     ctx.restore();
   }
-  drawReserve(x, y, crop, preview) {
+  // ghost: 예약은 아니고 기억한 작물(반투명·작게), lack: 모자란 자원 표시 (깜빡이는 작은 표)
+  drawReserve(x, y, crop, preview, { ghost = false, lack = '' } = {}) {
     const ctx = this.ctx;
     ctx.save();
+    if (ghost) { ctx.translate(x, y); ctx.scale(0.8, 0.8); ctx.translate(-x, -y); ctx.globalAlpha = 0.55; }
     if (preview) ctx.globalAlpha = 0.75 + Math.sin(this.t * 8) * 0.2;
     ctx.fillStyle = '#7a4c24'; ctx.fillRect(x - 0.35, y - 6, 0.7, 6);
     ctx.beginPath(); ctx.arc(x, y - 7.5, 3, 0, Math.PI * 2);
@@ -2686,6 +2690,16 @@ export class Scene {
     ctx.translate(x, y - 5.6); ctx.scale(0.3, 0.3);
     this.drawSprite(`crop-${crop}-4`, 0, 0);
     ctx.restore();
+    if (lack) {
+      ctx.save();
+      ctx.globalAlpha = 0.65 + Math.sin(this.t * 4) * 0.35;
+      const bx = x + (ghost ? 2.6 : 3.1), by = y - (ghost ? 8.2 : 9.6);
+      ctx.fillStyle = '#fff4d6'; ctx.strokeStyle = '#b5522c'; ctx.lineWidth = 0.35;
+      ctx.beginPath(); ctx.arc(bx, by, 1.55 + (lack.length > 2 ? 0.5 : 0), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = `${lack.length > 2 ? 1.5 : 2}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(lack, bx, by + 0.1);
+      ctx.restore();
+    }
   }
   // 나무 상자 (위에 그 작물이 소복이)
   drawCrate(x, y, crop) {
@@ -3149,15 +3163,32 @@ export class Scene {
       s.plots.forEach((p, n) => {
         // 예약 표시: 거둔 뒤 심을 작물이 지금과 다르면 칸 앞 모서리에 작은 팻말 (훑는 중이면 고른 씨앗으로 미리보기)
         const auto = !!p.auto && s.level >= s.autoPickLevel;
-        const next = this.reserving?.has(n) && this.seed ? this.seed : (p.crop || auto) && nextCropOf(p, auto);
+        // 자라는 칸·알아서 칸: 예약이 있을 때만 팻말. 빈 칸은 아래에서 따로 (다음에 심을 작물)
+        const next = this.reserving?.has(n) && this.seed ? this.seed : p.crop ? nextCropOf(p, auto) : null;
         // 알아서 심기 칸: 칸 왼쪽 모서리에 작은 🤖 표
         if (auto) {
           const pc = this.plotCenter(n);
-          if (inView(pc.x, pc.y)) draw.push({ base: pc.y + 5, f: () => this.drawAutoMark(pc.x - 9, pc.y + 2.5) });
+          // 자동 파종을 멈춘 칸이면 알아서 심기는 쉬는 중 → 흐리게
+          if (inView(pc.x, pc.y)) draw.push({ base: pc.y + 5, f: () => this.drawAutoMark(pc.x - 9, pc.y + 2.5, '🤖', '#ffd36a', '#8a5a12', p.hold ? 0.35 : 1) });
+        }
+        // 자동 파종 멈춘 칸: 칸 오른쪽 모서리에 작은 ✋ 표
+        if (p.hold) {
+          const pc = this.plotCenter(n);
+          if (inView(pc.x, pc.y)) draw.push({ base: pc.y + 5, f: () => this.drawAutoMark(pc.x + 9, pc.y + 2.5, '✋', '#f3dcc4', '#8a4a22') });
         }
         if (next) {
           const pc = this.plotCenter(n);
           if (inView(pc.x, pc.y)) draw.push({ base: pc.y + 6, f: () => this.drawReserve(pc.x + 6, pc.y + 6, next, this.reserving?.has(n)) });
+        }
+        // 빈 칸: 다음에 심을 작물 팻말. 직접 예약(pin)은 진하게, 기억한 작물·알아서 고를 작물은 반투명 작게.
+        // 그 작물을 살 자원이 모자라면 모자란 것(☀️·💧)이 팻말 옆에서 깜빡임. ✋ 멈춘 칸은 안 심으니 팻말 없음
+        if (!p.crop && !p.hold && !(this.reserving?.has(n) && this.seed)) {
+          const id = p.pin || (auto ? s.smartPick : p.last) || s.crops[0].id, c = s.crops.find((x) => x.id === id);
+          const pc = this.plotCenter(n);
+          if (c && inView(pc.x, pc.y)) {
+            const lack = Object.entries(c.cost).filter(([k, v]) => s.res[k] < v).map(([k]) => (k === 'sun' ? '☀️' : '💧')).join('');
+            draw.push({ base: pc.y + 6, f: () => this.drawReserve(pc.x + 6, pc.y + 6, id, false, { ghost: !p.pin, lack }) });
+          }
         }
         if (!p.crop) return;
         const c = s.crops.find((c) => c.id === p.crop);

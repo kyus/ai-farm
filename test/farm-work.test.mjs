@@ -434,6 +434,41 @@ test('예약하면 지금 작물은 그대로, 거둔 뒤 예약한 작물을 �
   assert.equal(g.act({ type: 'reservePlots', plots: [0], crop: 'nope' }).ok, false);
 });
 
+test('예약한 칸: 예약 작물을 살 자원이 없으면 다른 작물로 대신 심지 않고 기다린다', () => {
+  const g = newGame();
+  g.state.lifetime.coins = 1e6;
+  g.state.upgrades.autoPlant = 1;
+  ripe(g, 0);
+  g.act({ type: 'reservePlots', plots: [0], crop: 'strawberry' });
+  g.state.res = { sun: 30, water: 1000, fert: 0 }; // 딸기(햇빛 40)는 못 사고, 옥수수(22)는 삼
+  g.act({ type: 'harvest', plot: 0 });
+  assert.equal(g.state.plots[0].crop, null, '옥수수로 대신 심지 않음');
+  assert.equal(g.state.plots[0].pin, 'strawberry', '예약은 그대로');
+  g.state.res.sun = 100;
+  g.advance(1, true, false);
+  assert.equal(g.state.plots[0].crop, 'strawberry', '자원이 모이면 예약 작물');
+});
+
+test('칸마다 자동 파종 멈춤: 멈춘 칸은 일꾼·파종기가 안 심고(수확은 함), 다른 칸은 그대로, 직접 심기는 됨', () => {
+  const g = newGame();
+  g.state.lifetime.coins = 1e6;
+  g.state.upgrades.autoPlant = 1;
+  ripe(g, 0); ripe(g, 1);
+  assert.equal(g.act({ type: 'setPlotHold', plots: [0, 0, 999], on: true }).count, 1);
+  g.act({ type: 'harvest', plot: 0 });
+  g.act({ type: 'harvest', plot: 1 });
+  assert.equal(g.state.plots[0].crop, null, '멈춘 칸은 수확 뒤 다시 심지 않음');
+  assert.equal(g.state.plots[0].hold, true, '수확해도 멈춤은 그대로');
+  assert.ok(g.state.plots[1].crop, '다른 칸은 다시 심음');
+  g.advance(1, true, false);
+  g.farmWork([{ id: 'w1' }], Date.now());
+  assert.equal(g.state.plots[0].crop, null, '파종기·일꾼도 안 심음');
+  assert.ok(g.act({ type: 'plant', plot: 0, crop: 'tomato' }).ok, '직접 심기는 됨');
+  assert.equal(g.state.plots[0].hold, true, '심어도 멈춤은 그대로');
+  g.act({ type: 'setPlotHold', plots: [0], on: false });
+  assert.equal(g.state.plots[0].hold, undefined);
+});
+
 test('갈아엎기: 씨앗값을 내고 바로 새 작물, 자원이 모자라면 그대로', () => {
   const g = newGame();
   g.state.lifetime.coins = 1e6;

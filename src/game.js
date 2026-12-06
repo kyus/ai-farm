@@ -13,7 +13,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 17;
+export const SAVE_VERSION = 18;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -125,6 +125,10 @@ export const MIGRATIONS = {
   // v16 → v17: 밤샘 기록 (그날 밤 Claude 와 일한 초). 화면이 집 창문 불을 하나씩 켬
   16(s) {
     s.lateNight ??= { night: '', sec: 0 };
+  },
+  // v17 → v18: 칸마다 자동 파종 멈춤 표시 plots[].hold (없으면 예전처럼 자동 파종). 고칠 값은 없음
+  17(s) {
+    for (const p of s.plots || []) if (p && p.hold !== true) delete p.hold;
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -544,10 +548,12 @@ function freshState() {
 
 // last: 칸이 기억하는 작물 (일꾼·파종기가 다시 심음), pin: 플레이어가 예약한 다음 작물 (그 작물을 한 번 심으면 지움)
 // auto: 이 칸은 알아서 심기 (Lv.AUTO_PICK_LEVEL 부터 동작)
-function emptyPlot(last = null, pin = null, auto = false) {
+// hold: 자동 파종 멈춤 (일꾼·파종기가 이 칸엔 안 심음, 수확은 함)
+function emptyPlot(last = null, pin = null, auto = false, hold = false) {
   const p = { crop: null, progress: 0, last };
   if (pin) p.pin = pin;
   if (auto) p.auto = true;
+  if (hold) p.hold = true;
   return p;
 }
 
@@ -1402,6 +1408,22 @@ export class Game {
     if (n && c) this.addLog('🔖 밭 {n}칸: 다음엔 {emoji} {name}', { n, emoji: c.emoji, name: c.name });
     return { ok: true, count: n };
   }
+  // 칸마다 자동 파종 멈추기(on)·다시 하기. 멈춘 칸은 일꾼·파종기가 심지 않고(수확은 함), 직접 심기만
+  setPlotHold(plots, on) {
+    const s = this.state;
+    if (!Array.isArray(plots)) return fail('잘못된 요청');
+    const ids = [...new Set(plots)].filter((i) => isIndex(i, s.plots) && s.plots[i]);
+    if (!ids.length) return fail('잘못된 요청');
+    let n = 0;
+    for (const i of ids) {
+      const p = s.plots[i];
+      if (!!p.hold === on) continue;
+      if (on) p.hold = true; else delete p.hold;
+      n++;
+    }
+    if (n) this.addLog(on ? '✋ 밭 {n}칸: 자동 파종 멈춤' : '🌱 밭 {n}칸: 자동 파종 다시', { n });
+    return { ok: true, count: n };
+  }
   // 갈아엎기: 자라는 작물을 버리고(씨앗값은 돌려받지 못함) 바로 새 작물을 심음
   replow(i, cropId) {
     const s = this.state, c = CROP[cropId];
@@ -1411,15 +1433,17 @@ export class Game {
     if (c.level > this.level) return fail('레벨 {n} 필요', { n: c.level });
     if (!this.canAfford(cropId)) return fail('자원이 모자라서 새로 심을 수 없어요');
     const old = CROP[p.crop];
-    s.plots[i] = emptyPlot(cropId, null, p.auto);
+    s.plots[i] = emptyPlot(cropId, null, p.auto, p.hold);
     this.plant(i, cropId, true);
     this.addLog('⛏️ {e1} {n1} 갈아엎고 {e2} {n2} 심음', { e1: old.emoji, n1: old.name, e2: c.emoji, n2: c.name });
     return { ok: true };
   }
   pickCrop(i, reserved = {}) {
+    if (this.state.plots[i]?.hold) return null; // 이 칸은 자동 파종 멈춤
     const ok = (c) => c.level <= this.level && Object.entries(c.cost).every(([k, v]) => this.state.res[k] - (reserved[k] || 0) >= v);
     const want = CROP[this.seedFor(i)];
     if (ok(want)) return want.id;
+    if (this.state.plots[i]?.pin === want.id) return null; // 예약한 칸은 다른 작물로 대신 심지 않고 자원이 모일 때까지 기다림
     const best = CROPS.filter(ok).sort((a, b) => b.sell - a.sell)[0];
     return best ? best.id : null;
   }
@@ -1497,6 +1521,7 @@ export class Game {
       case 'petAnimal': return this.petAnimal(action.uid);
       case 'sellStock': return this.sellStock(action.crop ?? null, action.n ?? null, !!action.keep);
       case 'reservePlots': return this.reservePlots(action.plots, action.crop);
+      case 'setPlotHold': return this.setPlotHold(action.plots, !!action.on);
       case 'setPlotAuto': return this.setPlotAuto(action.plots, action.on);
       case 'replow': return this.replow(action.plot, action.crop);
       case 'deliverOrder': return this.deliverOrder(action.id);
@@ -1533,6 +1558,7 @@ export class Game {
     s.plots[i] = { crop: cropId, progress: 0, last: keepLast || cropId };
     if (p.pin && p.pin !== cropId) s.plots[i].pin = p.pin; // 예약한 작물을 심을 때까지 예약은 남김
     if (p.auto) s.plots[i].auto = true;
+    if (p.hold) s.plots[i].hold = true;
     if (!silent) { s.seed = cropId; this.addLog('{emoji} {name} 심음', { emoji: c.emoji, name: c.name }); } // 직접 심은 씨앗 = 일꾼이 새 칸에 심을 씨앗
     return { ok: true };
   }
@@ -1552,7 +1578,7 @@ export class Game {
     t.crops[c.id] = (t.crops[c.id] || 0) + 1;
     const stored = this.storeCrop(c.id) > 0;
     if (!stored) s.coins += c.sell;
-    s.plots[i] = emptyPlot(p.last || c.id, p.pin, p.auto); // 대신 심었던 작물이어도 그 칸의 원래 작물·예약·알아서를 기억
+    s.plots[i] = emptyPlot(p.last || c.id, p.pin, p.auto, p.hold); // 대신 심었던 작물이어도 그 칸의 원래 작물·예약·알아서·파종 멈춤을 기억
     this.addLog(stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: c.sell });
     this.noteLevel(before);
     if (s.upgrades.autoPlant && !this.crewOut) { // 일꾼이 나와 있으면 파종도 일꾼이
