@@ -2788,7 +2788,7 @@ export class Scene {
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
     const fires = [], lamps = [], chimneys = [], shrooms = [];
-    const starLamps = [], queenHouses = [];
+    const starLamps = [], queenHouses = [], crystals = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
       if (this.edit && this.ghost?.uid === d.uid) return;
@@ -2817,6 +2817,7 @@ export class Scene {
       } else draw.push({ base, f: () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip)) });
       this.decorFx(d, x, y, draw, night);
       if (d.id === 'mushrooms') shrooms.push({ x, y, seed: (d.uid || 1) * 1.7 });
+      if (d.id === 'crystal-garden') crystals.push({ x: x - (d.flip ? -1 : 1) * 0.8, y: y - 12, seed: (d.uid || 1) * 1.9 }); // 수정 한가운데
       if (d.id === 'fairy-house-queen') queenHouses.push({ x, y, flip: d.flip, seed: (d.uid || 1) * 1.3 });
       if (d.id === 'rainbow-mushrooms') { shrooms.push({ x, y: y - 4, seed: (d.uid || 1) * 1.7, rainbow: true }); }
       if (d.id === 'star-lamp') starLamps.push({ x: x - (d.flip ? -1 : 1) * 6.1, y: y - 22.3, seed: (d.uid || 1) * 2.3 }); // 별빛 가로등 등불
@@ -3009,6 +3010,7 @@ export class Scene {
     }
     this.drawShroomSparkles(shrooms, light.night);
     this.drawQueenHouses(queenHouses, light.night);
+    this.drawCrystals(crystals, light.night, rain);
   }
 
   drawParticles(dt) {
@@ -3388,6 +3390,35 @@ export class Scene {
         ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.35, 0.6, 0, 0, Math.PI * 2); ctx.fill();
       } else if (p.kind === 'bless') this.drawTwinkle(p.x, p.y, 0.55, 0.95 * Math.min(1, (p.gy - p.y) / 3), p.hue < 0.6 ? '255,215,110' : '255,180,220');
       else this.drawTwinkle(p.x, p.y, 0.4, 0.9, p.hue < 0.5 ? '255,220,90' : '190,240,120');
+    }
+  }
+
+  // 수정 정원(햇빛 수집 +): 낮엔 둘레의 햇빛 알갱이가 수정으로 빨려 들어가며 반짝, 밤엔 보라·청록 빛이 은은하게
+  drawCrystals(list, night, rain) {
+    if (this.edit || !list.length) return;
+    const ctx = this.ctx, t = this.t, day = (1 - night) * Math.max(0, 1 - rain);
+    for (const c of list) {
+      if (day > 0.02) {
+        for (let k = 0; k < 7; k++) {
+          const u = t * 0.45 + k / 7 + c.seed, n = Math.floor(u), p = u - n; // p: 0 → 1 (바깥 → 수정)
+          const ang = hash(n, k, 41) * Math.PI * 2, r0 = 13 + hash(k, n, 42) * 8, r = r0 * (1 - p) ** 1.4;
+          const x = c.x + Math.cos(ang) * r, y = c.y + Math.sin(ang) * r * 0.6 - (1 - p) * 4;
+          const a = Math.sin(p * Math.PI) * day;
+          ctx.fillStyle = `rgba(255,214,90,${0.85 * a})`;
+          ctx.beginPath(); ctx.arc(x, y, 0.55 + (1 - p) * 0.35, 0, Math.PI * 2); ctx.fill();
+          if (p > 0.85) this.drawTwinkle(c.x + (k - 3) * 1.2, c.y - 2 + (k % 2) * 2, 0.9, (1 - p) / 0.15 * 0.9 * day, '255,250,215');
+        }
+      }
+      if (night > 0) {
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = 0.75 + Math.sin(t * 1.3 + c.seed) * 0.25;
+        for (const [dx, col] of [[-3, '190,140,255'], [3, '110,230,215']]) {
+          const g = ctx.createRadialGradient(c.x + dx, c.y, 0.5, c.x + dx, c.y, 15);
+          g.addColorStop(0, `rgba(${col},${0.45 * pulse * night})`); g.addColorStop(1, `rgba(${col},0)`);
+          ctx.fillStyle = g; ctx.fillRect(c.x + dx - 15, c.y - 15, 30, 30);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
     }
   }
 

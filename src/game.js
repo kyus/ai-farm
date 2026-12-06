@@ -201,6 +201,8 @@ export const FAIRY_HOUSES = ['fairy-house', 'fairy-house-queen'];
 export const HIVE_RANGE = 3, HIVE_BONUS = 0.2, HIVE_MAX = 0.4;
 // 풍차: 💧 물 수집 +15% (2대까지), 해바라기 화단: ☀️ 햇빛 수집 +5% (4개까지), 소 목장: 🥛 우유를 팔아 🪙 (목장마다 3분에 한 번)
 export const MILL_WATER = 0.15, MILL_MAX = 2, SUNFLOWER_SUN = 0.05, SUNFLOWER_MAX = 4;
+// 수정 정원(상인 전용 희귀품): 햇빛 수집 +CRYSTAL_SUN, CRYSTAL_MAX 개까지 (해바라기와 더해짐)
+export const CRYSTAL_SUN = 0.15, CRYSTAL_MAX = 2;
 export const COW_EVERY_S = 180, COW_COINS = GOODS.find((g) => g.id === 'milk').sell;
 // 잼 공방 (Lv.13): 공방마다 JAM_EVERY_S 초에 창고의 딸기·블루베리 하나를 잼으로 → 작물 값의 JAM_MULT 배 코인
 export const JAM_EVERY_S = 60, JAM_MULT = 2, JAM_FRUITS = ['blueberry', 'strawberry'];
@@ -289,7 +291,7 @@ export const DECOR = [
   { id: 'fox-den', name: '여우 굴', cat: 'pets', cost: null, merchant: true, pet: 'fox', petName: '여우', perk: '여우 한 마리 입양 (떠돌이 상인 전용)', short: '🦊 입양' },
   { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
-  { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true },
+  { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% ({n}개까지)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
   { id: 'star-lamp', name: '별빛 가로등', cat: 'village', cost: null, merchant: true },
   { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true },
   { id: 'fairy-house', name: '요정의 집', cat: 'village', cost: null, merchant: true },
@@ -563,7 +565,10 @@ export class Game {
   // 놓인 장식이 주는 수집 보너스
   get decorBonus() {
     const n = (id) => this.state.decor.filter((d) => d.id === id).length;
-    return { water: Math.min(MILL_MAX, n('windmill')) * MILL_WATER, sun: Math.min(SUNFLOWER_MAX, n('sunflower-bed')) * SUNFLOWER_SUN };
+    return {
+      water: Math.min(MILL_MAX, n('windmill')) * MILL_WATER,
+      sun: Math.min(SUNFLOWER_MAX, n('sunflower-bed')) * SUNFLOWER_SUN + Math.min(CRYSTAL_MAX, n('crystal-garden')) * CRYSTAL_SUN,
+    };
   }
 
   // 비료 한 번에 앞당기는 성장 비율 (창고 Lv 마다 +6%p)

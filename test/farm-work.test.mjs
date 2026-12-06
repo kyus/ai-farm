@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -231,7 +231,8 @@ test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 
     assert.ok(cats.has(d.cat), `${d.id} 의 cat '${d.cat}' 이 DECOR_CATS 에 없음`);
     // 동물(pet)을 입양하는 집은 반려동물 탭에만, 반려동물 탭엔 집만
     if (d.pet) assert.equal(d.cat, 'pets', `${d.id} 는 반려동물 집이니 pets`);
-    else if (d.perk || d.id === 'solar') assert.equal(d.cat, 'fx', `${d.id} 는 효과가 있으니 fx`);
+    // 상인 전용 희귀품은 효과가 있어도 생김새대로의 탭에 (살 수 없고 가지고 있을 때만 보이므로)
+    else if ((d.perk || d.id === 'solar') && !d.merchant) assert.equal(d.cat, 'fx', `${d.id} 는 효과가 있으니 fx`);
     if (d.cat === 'pets') assert.ok(d.pet, `${d.id} 는 입양할 동물(pet)이 없음`);
   }
   // 집마다 다른 동물
@@ -736,4 +737,17 @@ test('여왕 요정: 물은 2배, 비료 차례엔 둘레 한 칸 안의 자라�
     assert.ok(Math.abs(t.i - at.i) <= 1 && Math.abs(t.j - at.j) <= 1);
     assert.ok(Math.abs(g.state.plots[k].progress - Math.min(crop.grow, before[k] + FAIRY_EVERY_S + crop.grow * FAIRY_FERT)) < 1e-6);
   }
+});
+
+test('수정 정원: 햇빛 수집 +15% (2개까지), 해바라기와 더해짐', () => {
+  const g = barnGame(5, true);
+  g.state.decor = g.state.decor.filter((d) => d.id !== 'crystal-garden' && d.id !== 'sunflower-bed');
+  const add = (id, k) => g.state.decor.push({ id, i: 40 + k, j: 40, flip: false, uid: 8000 + k + (id === 'crystal-garden' ? 0 : 50) });
+  assert.equal(g.decorBonus.sun, 0);
+  add('crystal-garden', 0);
+  assert.ok(Math.abs(g.decorBonus.sun - CRYSTAL_SUN) < 1e-9);
+  add('crystal-garden', 1); add('crystal-garden', 2);
+  assert.ok(Math.abs(g.decorBonus.sun - CRYSTAL_SUN * CRYSTAL_MAX) < 1e-9, '2개까지만');
+  add('sunflower-bed', 3);
+  assert.ok(Math.abs(g.decorBonus.sun - (CRYSTAL_SUN * CRYSTAL_MAX + SUNFLOWER_SUN)) < 1e-9);
 });
