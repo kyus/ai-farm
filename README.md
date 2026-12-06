@@ -6,6 +6,12 @@
 
 ![AI Farm 홍보영상](docs/promo-poster.jpg)
 
+| 🌸 봄 | ☀️ 여름 | 🍂 가을 | ❄️ 겨울 | 🌙 겨울밤 |
+|:---:|:---:|:---:|:---:|:---:|
+| ![봄](docs/seasons/spring.jpg) | ![여름](docs/seasons/summer.jpg) | ![가을](docs/seasons/autumn.jpg) | ![겨울](docs/seasons/winter.jpg) | ![겨울밤](docs/seasons/winter-night.jpg) |
+
+계절은 날짜대로 바뀌고(소원 우물로 1시간 동안 바꿀 수도 있어요), 저녁이면 건물·가로등에 불이 들어와요.
+
 ## Claude Code 로 설치하기
 
 Claude Code 에 이렇게 말하면 실행부터 브라우저 열기까지 해 줍니다.
