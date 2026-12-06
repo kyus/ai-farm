@@ -268,7 +268,7 @@ const IMG_TREES = {
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
   // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
-  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'rabbit-white', 'rabbit-lop']
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'rabbit-white', 'rabbit-lop', 'fox']
     .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 262, crown: 0 },
   'woodpile': { src: '/assets/props/woodpile.webp', ax: 140, ay: 222, crown: 0 },
@@ -285,6 +285,14 @@ const IMG_TREES = {
   'lemonade-stand': { src: '/assets/props/lemonade-stand.webp', ax: 168, ay: 238, crown: 0 },
   'hammock': { src: '/assets/props/hammock.webp', ax: 152, ay: 252, crown: 0 },
   'merchant-wagon': { src: '/assets/props/merchant-wagon.webp', ax: 200, ay: 318, crown: 0 },
+  // 떠돌이 상인 전용 희귀품
+  'fox-den': { src: '/assets/props/fox-den.webp', ax: 160, ay: 168, crown: 0 },
+  'golden-coop': { src: '/assets/props/golden-coop.webp', ax: 160, ay: 300, crown: 0 },
+  'rainbow-mushrooms': { src: '/assets/props/rainbow-mushrooms.webp', ax: 160, ay: 262, crown: 0 },
+  'crystal-garden': { src: '/assets/props/crystal-garden.webp', ax: 160, ay: 290, crown: 0 },
+  'star-lamp': { src: '/assets/props/star-lamp.webp', ax: 228, ay: 700, crown: 0 },
+  'wishing-well': { src: '/assets/props/wishing-well.webp', ax: 170, ay: 380, crown: 0 },
+  'fairy-house': { src: '/assets/props/fairy-house.webp', ax: 165, ay: 335, crown: 0 },
 };
 const TREE_VARIANTS = {
   'tree-round-0': { img: 'round', w: 34 },
@@ -347,6 +355,13 @@ const TREE_VARIANTS = {
   'lemonade-stand': { img: 'lemonade-stand', w: 46 },
   'hammock': { img: 'hammock', w: 48 },
   'merchant-wagon': { img: 'merchant-wagon', w: 50 }, // 떠돌이 상인 마차 (장식 아님: 상인이 와 있을 때만)
+  'fox-den': { img: 'fox-den', w: 34 },
+  'golden-coop': { img: 'golden-coop', w: 30 },
+  'rainbow-mushrooms': { img: 'rainbow-mushrooms', w: 24 },
+  'crystal-garden': { img: 'crystal-garden', w: 26 },
+  'star-lamp': { img: 'star-lamp', w: 19 },
+  'wishing-well': { img: 'wishing-well', w: 38 },
+  'fairy-house': { img: 'fairy-house', w: 38 },
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
 };
@@ -360,6 +375,7 @@ const DECOR_ART = {
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
+  'fox-den': 'fox-den', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'fairy-house': 'fairy-house',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
@@ -402,6 +418,8 @@ const PETS = {
   // 4줄 세수 동작 12~15, 5줄 오물오물 동작 16~19 (흰 토끼는 원본 4번째 세수 칸이 뭉개져 15 = 13). hop: 움직일 때 통통 튐
   'rabbit-white': { cw: 113, ch: 126, ax: 56.5, ay: 123, s: 7 / 120, hop: true },
   'rabbit-lop': { cw: 130, ch: 126, ax: 65, ay: 123, s: 7 / 120, hop: true },
+  // 여우 (떠돌이 상인 전용): 강아지와 같은 4열×3줄 (걷기·뛰기·앉기/꼬리/잠)
+  fox: { cw: 127, ch: 120, ax: 63.5, ay: 117, s: 9 / 110 },
 };
 // 닭 시트: 1줄 걷기 0~3, 2줄 서 있기 4 · 날개 퍼덕이며 뛰기 5~7, 3줄 모이 쪼기 8·9 · 앉기 10 · 졸기 11
 const CHICKEN = { cw: 126, ch: 130, ax: 62.4, ay: 127.0, s: 6.4 / 121.1 };

@@ -977,7 +977,8 @@ function renderDecor(force) {
     const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : t(d.cost == null ? (d.id === 'solar' ? '상점에서 태양광 패널 레벨을 올리면 생겨요' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
     // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
     const locked = d.level && state.level < d.level;
-    const buy = d.cost == null
+    const buy = d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
+      : d.cost == null
       ? `<span class="buy-none">${t(d.id === 'solar' ? '상점 Lv' : '1개뿐')}</span>`
       : locked ? `<button class="pbtn buy" disabled title="${t('농장 레벨 {n}부터 살 수 있어요', { n: d.level })}">🔒 Lv.${d.level}</button>`
       : `<button class="pbtn buy" data-buy="${d.id}" ${state.coins < d.cost ? 'disabled' : ''} title="${t('{name} 사기', { name: d.name })}">${d.cost}🪙 ${t('사기')}</button>`;
@@ -994,7 +995,8 @@ function renderDecor(force) {
   const has = (id) => state.inventory[id] || 0;
   const cells = (cat) => [
     ...(cat === 'fx' ? [[nf, field], ...state.buildingCatalog.map((b, k) => [has(b.id), buildings[k]])] : []),
-    ...state.decorCatalog.filter((d) => d.cat === cat).map((d) => [has(d.id), decorCell(d)]),
+    // 상인 전용 희귀품은 가지고 있을 때만 (보관함에 있거나 놓여 있으면)
+    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || has(d.id) || state.decor.some((x) => x.id === d.id))).map((d) => [has(d.id), decorCell(d)]),
   ];
   const counts = Object.fromEntries(decorTabs().map((tb) => [tb.id, tb.id === 'tools' ? 0 : cells(tb.id).reduce((a, [n]) => a + n, 0)]));
   $('decor-tabs').innerHTML = decorTabs().map((tb) => `<button class="dtab ${tb.id === 'fx' ? 'fx' : ''} ${tb.id === decorTab ? 'on' : ''}" data-tab="${tb.id}" title="${tb.desc}">${tb.name}${counts[tb.id] ? `<b class="n">${counts[tb.id]}</b>` : ''}</button>`).join('');

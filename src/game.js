@@ -272,6 +272,14 @@ export const DECOR = [
   { id: 'cat-tower-black', name: '검은 고양이 집', cat: 'pets', cost: 450, pet: 'cat-black', petName: '검은 고양이', perk: '검은 고양이 한 마리 입양', short: '🐱 입양' },
   { id: 'rabbit-hutch', name: '흰 토끼 집', cat: 'pets', cost: 400, pet: 'rabbit-white', petName: '흰 토끼', perk: '흰 토끼 한 마리 입양', short: '🐰 입양' },
   { id: 'rabbit-hutch-lop', name: '롭이어 토끼 집', cat: 'pets', cost: 450, pet: 'rabbit-lop', petName: '롭이어 토끼', perk: '귀가 처진 롭이어 토끼 한 마리 입양', short: '🐰 입양' },
+  // 떠돌이 상인 전용 희귀품 (merchant: true, 코인으로는 못 삼 — 상인에게 작물로 바꿔야 생김)
+  { id: 'fox-den', name: '여우 굴', cat: 'pets', cost: null, merchant: true, pet: 'fox', petName: '여우', perk: '여우 한 마리 입양 (떠돌이 상인 전용)', short: '🦊 입양' },
+  { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
+  { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
+  { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true },
+  { id: 'star-lamp', name: '별빛 가로등', cat: 'village', cost: null, merchant: true },
+  { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true },
+  { id: 'fairy-house', name: '요정의 집', cat: 'village', cost: null, merchant: true },
   { id: 'fountain', name: '분수', cat: 'village', cost: 1200, foot: 2 },
   { id: 'picnic', name: '피크닉 매트', cat: 'village', cost: 120, foot: 2 },
   // 살 수 없는 것: 허수아비(하나뿐), 태양광 패널(상점 레벨을 올리면 한 대씩 생김)
@@ -300,6 +308,7 @@ export const MERCHANT_STAY_S = 40 * 60;
 export const MERCHANT_GAP_S = [3 * 3600, 5 * 3600]; // 떠난 뒤 다음 방문까지 (사이 무작위)
 export const MERCHANT_FIRST_S = 60; // 처음 열렸을 땐 곧 찾아옴
 export const MERCHANT_TRADES = 3;
+export const MERCHANT_RARES = 2; // 그중 희귀품 자리
 export const CAP_FROM = 10, CAP_UPGRADES = ['sprinkler', 'solar', 'reservoir'];
 // 창고·마을회관은 이 레벨들에서 한도 +1 (기본 5 → 7)
 export const BUILDING_CAP = { barn: [12, 17], hall: [14, 18] };
@@ -845,14 +854,16 @@ export class Game {
     s.merchant = { id: (s.merchantVisits = (s.merchantVisits || 0) + 1), arrived: now, until: now + MERCHANT_STAY_S * 1000, trades };
     this.addLog('🛒 떠돌이 상인이 왔어요! 귀한 물건을 작물과 바꿔 준대요');
   }
-  // 상인이 내놓는 교환: 상인 전용 희귀품 → 아직 없는 반려동물 → 그 밖의 꾸미기 순으로 MERCHANT_TRADES 개.
+  // 상인이 내놓는 교환 MERCHANT_TRADES 개: 상인 전용 희귀품(MERCHANT_RARES 개까지) → 아직 없는 반려동물 → 그 밖의 꾸미기.
   // 값은 창고 작물 1~2가지 (지금 키울 수 있는 것), 개수는 창고 한도에 맞춤
   makeTrades(rand = Math.random) {
     const s = this.state, lv = this.level, cap = this.stockCap || STOCK_PER_LV;
     const owned = (id) => s.decor.some((d) => d.id === id) || s.inventory[id] > 0;
     const shuffle = (a) => { for (let k = a.length - 1; k > 0; k--) { const r = Math.floor(rand() * (k + 1)); [a[k], a[r]] = [a[r], a[k]]; } return a; };
     const ok = (d) => (!d.level || d.level <= lv) && !d.max && ['pets', 'nature', 'village', 'farm'].includes(d.cat);
-    const rare = shuffle(DECOR.filter((d) => d.merchant && ok(d)));
+    // 희귀품은 한 번에 MERCHANT_RARES 개까지 (아직 없는 것부터), 나머지 자리는 아직 없는 반려동물 → 그 밖의 꾸미기
+    const rareAll = DECOR.filter((d) => d.merchant && ok(d));
+    const rare = [...shuffle(rareAll.filter((d) => !owned(d.id))), ...shuffle(rareAll.filter((d) => owned(d.id)))].slice(0, MERCHANT_RARES);
     const pets = shuffle(DECOR.filter((d) => !d.merchant && d.cat === 'pets' && ok(d) && !owned(d.id)));
     const rest = shuffle(DECOR.filter((d) => !d.merchant && d.cost != null && ok(d) && !pets.includes(d)));
     const items = [...rare, ...pets, ...rest].slice(0, MERCHANT_TRADES);
