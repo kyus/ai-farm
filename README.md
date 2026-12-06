@@ -461,3 +461,13 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 - **실제 저장 지키기**: 테스트는 임시 저장으로 따로 띄우게 되어 있습니다(`CLAUDE.md`). 그래도 큰 변경 전엔 `저장 백업해줘` 한 마디면 안전합니다
 - **확인 요청하기**: `고치고 데모로 띄워서 확인까지 해줘` 라고 하면 화면에서 동작을 확인한 뒤 알려 줍니다
 - **커밋은 직접 요청**: Claude Code 는 시키기 전엔 커밋·푸시하지 않습니다. 마음에 들면 `커밋하고 푸시해줘`
+
+## 라이선스
+
+- **코드**: [MIT](LICENSE) — 자유롭게 쓰고 고치고 배포할 수 있어요 (저작권 표시만 남기기)
+- **그림** (`public/assets/` 의 그림, `docs/` 스크린샷): [CC BY-NC 4.0](LICENSE-ASSETS.md) — 출처를 밝히면 비영리로 자유롭게, 상업적 이용은 따로 문의
+- **폰트**: Jua · Pretendard(Farm Sans) 는 SIL OFL 1.1 ([LICENSE-ASSETS.md](LICENSE-ASSETS.md))
+
+**개인정보**: Claude Code 대화 기록(`~/.claude/projects`)은 내 컴퓨터 안에서 사용량을 세는 데만 읽습니다. 서버는 `127.0.0.1` 에만 열리고, 기록이나 농장 저장을 밖으로 보내지 않습니다.
+
+**상표**: AI Farm 은 Anthropic 과 관련 없는 비공식 프로젝트입니다. Claude 와 Claude Code 는 Anthropic 의 상표입니다.

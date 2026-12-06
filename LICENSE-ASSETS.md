@@ -1,0 +1,33 @@
+# 그림·폰트 라이선스 (Assets License)
+
+AI Farm 의 **소스 코드**는 [MIT](LICENSE) 입니다. 그림과 폰트는 코드와 따로 아래 라이선스를 따릅니다.
+
+## 그림 — CC BY-NC 4.0
+
+다음 폴더의 그림(건물·나무·소품·동물·초상화·타일·작물·아이콘 등)과 스크린샷:
+
+- `public/assets/buildings/`, `public/assets/nature/`, `public/assets/portraits/`,
+  `public/assets/props/`, `public/assets/sprites/`, `public/assets/tiles/`
+- `docs/` (홍보 포스터·계절 스크린샷)
+
+Copyright (c) 2026 kyus — [Creative Commons Attribution-NonCommercial 4.0 International](https://creativecommons.org/licenses/by-nc/4.0/) (CC BY-NC 4.0)
+
+- **할 수 있는 것**: 복사·배포·수정해서 다시 쓰기 (개인 프로젝트, 팬 작품, 비영리 배포 등)
+- **조건**: 출처 표시 — 예) `그림: AI Farm (https://github.com/kyus/ai-farm), CC BY-NC 4.0`, 바꿨다면 바꿨다고 밝히기
+- **안 되는 것**: 상업적 이용 (그림을 판매하거나 유료 제품·광고에 쓰기)
+
+상업적으로 쓰고 싶다면 저장소 이슈로 따로 문의해 주세요. 저작권자는 이 라이선스와 별개로 그림을 상업적으로 쓰거나 다른 조건으로 허락할 수 있습니다.
+
+일부 그림은 생성형 AI(Gemini)로 만든 이미지를 배경 제거·다듬기·조합해서 만들었습니다.
+
+## 폰트 — SIL Open Font License 1.1
+
+`public/assets/fonts/` 의 폰트는 원작자의 OFL 1.1 을 그대로 따릅니다 (전문: 같은 폴더의 `OFL-*.txt`).
+
+- `jua.woff2` — [Jua](https://fonts.google.com/specimen/Jua) (`OFL-Jua.txt`)
+- `farm-sans.woff2` — [Pretendard](https://github.com/orioncactus/pretendard) 의 글자를 줄인 판.
+  OFL 의 예약 글꼴 이름 규정에 따라 **Farm Sans** 로 이름을 바꿨습니다 (`OFL-Pretendard.txt`)
+
+## 상표
+
+AI Farm 은 Anthropic 과 관련 없는 비공식 프로젝트입니다. Claude 와 Claude Code 는 Anthropic 의 상표입니다.
