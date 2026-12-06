@@ -137,6 +137,18 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     return `<div class="ach-head">🏆 ${t('{done} / {all} 달성', { done, all: list.length })}${data.streak ? ` · 📅 ${t('{n}일 연속 출근', { n: data.streak })}` : ''}</div><div class="ach-grid">${cards}</div>`;
   }
 
+  // 눈사람 도감: 겨울에 빈 눈밭을 더블클릭해 만든 눈사람 종류 (무작위). 못 만든 종류는 실루엣과 ???
+  function renderSnow() {
+    const list = data.snowmen, got = list.filter((k) => k.at).length;
+    const cards = list.map((k) => `
+      <div class="snow-card ${k.at ? 'got' : ''}">
+        <img src="/assets/props/${k.art}.webp" alt="">
+        <b>${k.at ? esc(tr(k.name)) : '???'}</b>
+        <span>${k.at ? t('{date} 처음 만듦', { date: new Date(k.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US') }) : t('아직 못 만났어요')}</span>
+      </div>`).join('');
+    return `<div class="ach-head snow-head">⛄ ${t('{got} / {all} 종류 · 겨울에 빈 눈밭을 더블클릭하면 무작위로 하나가 만들어져요', { got, all: list.length })}</div><div class="snow-grid">${cards}</div>`;
+  }
+
   // 오늘 그림: 지금 농장 화면을 크레파스 느낌으로 옮겨 그림
   function paintFarm() {
     const c = $('diary').querySelector('.farm-pic');
@@ -153,10 +165,11 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
           <div class="tabs">
             <button class="${tab === 'diary' ? 'on' : ''}" data-tab="diary">📔 ${t('그림일기')}</button>
             <button class="${tab === 'ach' ? 'on' : ''}" data-tab="ach">🏆 ${t('업적')} <b>${data ? `${done}/${data.achievements.length}` : ''}</b></button>
+            ${data?.snowmen ? `<button class="${tab === 'snow' ? 'on' : ''}" data-tab="snow">⛄ ${t('눈사람 도감')} <b>${data.snowmen.filter((k) => k.at).length}/${data.snowmen.length}</b></button>` : ''}
           </div>
           <button class="close" title="${t('닫기 (Esc)')}" aria-label="${t('닫기')}">×</button>
         </header>
-        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : iconize(renderAch())}</div>
+        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : tab === 'snow' && data.snowmen ? renderSnow() : iconize(renderAch())}</div>
       </div>`;
     if (data && tab === 'diary' && page === 0) paintFarm();
   }

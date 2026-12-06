@@ -2,7 +2,7 @@ import { t, tr, getLang, initLang, setLang } from './i18n.js';
 initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장한 선택 → 브라우저 언어)
 import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
-import { SEASONS, SEASON_INFO, currentSeason } from './season.js';
+import { SEASONS, SEASON_INFO, SNOWMAN_KINDS, currentSeason } from './season.js';
 import { Sfx } from './sfx.js';
 const sfx = new Sfx();
 import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, nextCropOf, treatOf } from './scene.js';
@@ -369,6 +369,15 @@ const scene = new Scene($('farm'), {
     renderTooltip();
   },
   onPetClick: (uid, x, y) => onPetClick(uid, x, y),
+  // 겨울에 빈 눈밭 더블클릭
+  async onSnowman(i, j) {
+    const r = await actResult({ type: 'buildSnowman', i, j });
+    if (!r.ok) return;
+    const k = SNOWMAN_KINDS.find((x) => x.id === r.kind), name = k ? t(k.name) : '';
+    if (r.first && r.seen === 1) toast(t('⛄ 첫 눈사람: {name}! 일기장 눈사람 도감에 모여요 (꾸미기 중에 누르면 치워요)', { name }));
+    else if (r.first) toast(t('⛄ 새 눈사람: {name}! 눈사람 도감 {n}/{all}', { name, n: r.seen, all: SNOWMAN_KINDS.length }));
+    else toast(t('⛄ {name} 완성!', { name }));
+  },
   onWorkerClick: (id, project) => openSession(id, project),
   onHarvestSound(crop, stored, flyTime) {
     sfx.harvest(crop);
@@ -1165,6 +1174,9 @@ async function onDecorTile(tile) {
   const g = scene.ghost;
   if (g?.brush) return; // 칠하기는 누르는 순간 처리됨
   if (!g) {
+    // 꾸미기 중 눈사람을 누르면 치움
+    const sm = scene.snowmanAt(tile);
+    if (sm) { if (await act({ type: 'removeSnowman', i: sm.i, j: sm.j })) toast(t('⛄ 눈사람을 치웠어요')); return; }
     const pk = scene.pickAt(tile.x, tile.y, tile.i, tile.j);
     if (pk?.kind === 'decor') return setGhost({ ...pk.d });
     const b = pk?.kind === 'building' ? pk.name : null;
@@ -1535,6 +1547,12 @@ function renderSeason() {
   $('season-btn').title = wished ? t('계절: 소원 우물로 바꾼 계절이에요 (끝나면 날짜대로)') : t('계절: 날짜대로 바뀌어요 · 소원 우물에서 다른 계절을 빌 수 있어요');
   $('season-btn').classList.toggle('clickable', !!state?.decor?.some((d) => d.id === 'wishing-well'));
   scene.setSeason(s);
+  // 겨울이 오면 (겨울마다 한 번) 눈사람 만드는 법 알려 주기
+  const winterKey = `ai-farm-snow-hint-${new Date().getFullYear() - (new Date().getMonth() < 2 ? 1 : 0)}`;
+  if (s === 'winter' && state && !localStorage.getItem(winterKey)) {
+    localStorage.setItem(winterKey, '1');
+    toast(t('❄️ 겨울이에요! 빈 눈밭을 더블클릭하면 눈사람을 만들 수 있어요'));
+  }
 }
 $('season-btn').addEventListener('click', (e) => {
   if (!state?.decor?.some((d) => d.id === 'wishing-well')) return;

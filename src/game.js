@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardText } from './records.js';
 import { t, msg } from '../public/i18n.js';
-import { SEASONS, seasonOfDate } from '../public/season.js';
+import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
 const ko = (k, v) => t(k, v, 'ko');
@@ -13,7 +13,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 16;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -112,6 +112,15 @@ export const MIGRATIONS = {
   // v13 → v14: 소원 우물로 정한 계절 ({ season, until })
   13(s) {
     s.seasonWish ??= null;
+  },
+  // v14 → v15: 겨울 눈사람 ({ i, j, at, look, melted })
+  14(s) {
+    s.snowmen ??= [];
+  },
+  // v15 → v16: 눈사람 도감 (만들어 본 종류 → 처음 만든 시각). 이미 만든 눈사람은 도감에 넣음
+  15(s) {
+    s.snowmenSeen ??= {};
+    for (const m of s.snowmen || []) s.snowmenSeen[snowmanKind(m.look).id] ??= m.at || Date.now();
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -471,6 +480,10 @@ export const WISH_WEATHERS = ['clear', 'rain'];
 // 계절 소원: SEASON_WISH_MS 동안 그 계절 (끝나면 날짜대로). 값은 날씨 소원의 SEASON_WISH_MULT 배
 export const SEASON_WISH_MS = 60 * 60_000;
 export const SEASON_WISH_MULT = 3;
+// 눈사람: 겨울에 빈 땅(장식을 놓을 수 있는 칸)에 만듦. 한 번에 SNOWMAN_MAX 개까지.
+// 겨울이 끝나면(계절 소원으로 바뀌어도) 녹기 시작해 웅덩이·당근 코만 남고, SNOWMAN_MELT_MS 뒤 사라짐
+export const SNOWMAN_MAX = 6;
+export const SNOWMAN_MELT_MS = 24 * 3600_000;
 
 // Claude 토큰 → 자원 환산
 // bonus: 장식 효과로 더해지는 비율 (풍차 water, 해바라기 sun)
@@ -514,6 +527,8 @@ function freshState() {
     nextMerchantAt: 0, // 다음 방문 시각 (0: 아직 안 정함 → 열리면 곧 옴)
     wish: null, // 소원 우물: { weather: 'rain'|'clear', until: 끝나는 시각, next: 다시 빌 수 있는 시각 }
     seasonWish: null, // 소원 우물로 정한 계절: { season, until } (끝나면 날짜대로)
+    snowmenSeen: {}, // 눈사람 도감: { 종류 id: 처음 만든 시각 }
+    snowmen: [], // 겨울 눈사람: { i, j, at: 만든 시각, look: 생김새 번호, melted: 녹기 시작한 시각 (겨울이 아니면) }
   };
 }
 
@@ -671,6 +686,7 @@ export class Game {
       days: s.days,
       streak: this.streak,
       achievements: ACHIEVEMENTS.map((a) => ({ id: a.id, icon: a.icon, name: a.name, desc: a.desc, goal: a.goal, unit: a.unit || '', value: Math.min(a.goal, a.value(this)), at: s.achievements[a.id] || 0, reward: rewardText(a.reward) })),
+      snowmen: SNOWMAN_KINDS.map((k) => ({ ...k, at: s.snowmenSeen?.[k.id] || 0 })), // 눈사람 도감
     };
   }
 
@@ -716,6 +732,7 @@ export class Game {
     // 시스템 시계가 뒤로 돌아가면 dt 가 음수 → 작물이 거꾸로 자라지 않게 0 으로
     const dt = Math.min(offlineCapOf(this.state), Math.max(0, (now - this.state.lastTick) / 1000));
     this.state.lastTick = now;
+    this.meltSnowmen(now);
     this.crewOut = workers.length > 0;
     const L = this.state.lifetime;
     if (workers.length) {
@@ -990,6 +1007,32 @@ export class Game {
     s.seasonWish = { season, until: now + SEASON_WISH_MS };
     this.addLog({ spring: '🌸 소원 우물에 빌었더니 봄이 왔어요 (1시간)', summer: '☀️ 소원 우물에 빌었더니 여름이 왔어요 (1시간)', autumn: '🍂 소원 우물에 빌었더니 가을이 왔어요 (1시간)', winter: '❄️ 소원 우물에 빌었더니 겨울이 왔어요 (1시간)' }[season]);
     return { ok: true };
+  }
+  // 눈사람 만들기 (화면이 밭·건물·길·물을 이미 걸러서 보냄 — 서버는 범위·장식·다른 눈사람과 겹침만 확인)
+  buildSnowman(i, j, now = Date.now(), rand = Math.random) {
+    const s = this.state;
+    if (this.seasonAt(now) !== 'winter') return fail('눈사람은 겨울에만 만들 수 있어요');
+    if (!this.freeTile(i, j)) return fail('여기엔 만들 수 없어요');
+    if (s.snowmen.filter((m) => !m.melted).length >= SNOWMAN_MAX) return fail('눈사람은 {n}개까지 만들 수 있어요', { n: SNOWMAN_MAX });
+    s.snowmen = s.snowmen.filter((m) => m.i !== i || m.j !== j); // 녹은 자리엔 다시 만들 수 있음
+    const look = Math.floor(rand() * 1000), kind = snowmanKind(look), first = !s.snowmenSeen[kind.id];
+    s.snowmen.push({ i, j, at: now, look, melted: 0 });
+    if (first) s.snowmenSeen[kind.id] = now;
+    this.addLog(first ? '⛄ 새 눈사람: {name} (도감 {n}/{all})' : '⛄ {name|을} 만들었어요', { name: kind.name, n: Object.keys(s.snowmenSeen).length, all: SNOWMAN_KINDS.length });
+    return { ok: true, kind: kind.id, first, seen: Object.keys(s.snowmenSeen).length };
+  }
+  removeSnowman(i, j) {
+    const s = this.state, n = s.snowmen.length;
+    s.snowmen = s.snowmen.filter((m) => m.i !== i || m.j !== j);
+    return n === s.snowmen.length ? fail('눈사람이 없어요') : { ok: true };
+  }
+  // 겨울이 아니면 녹기 시작, 다 녹은 지 오래면 치움
+  meltSnowmen(now = Date.now()) {
+    const s = this.state;
+    if (!s.snowmen.length) return;
+    const winter = this.seasonAt(now) === 'winter';
+    for (const m of s.snowmen) if (!winter && !m.melted) m.melted = now;
+    s.snowmen = s.snowmen.filter((m) => !m.melted || now - m.melted < SNOWMAN_MELT_MS);
   }
   wishView(now = Date.now()) {
     const w = this.state.wish, sw = this.state.seasonWish, swOn = sw && now < sw.until;
@@ -1436,6 +1479,8 @@ export class Game {
       case 'merchantTrade': return this.merchantTrade(action.k);
       case 'makeWish': return this.makeWish(action.weather);
       case 'seasonWish': return this.makeSeasonWish(action.season);
+      case 'buildSnowman': return this.buildSnowman(action.i, action.j);
+      case 'removeSnowman': return this.removeSnowman(action.i, action.j);
       case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);
       case 'collectGift': return this.collectGift(action.uid);
@@ -1556,6 +1601,7 @@ export class Game {
   // n: 놓을 장식의 발자국 (n×n 칸, 뒤쪽 모서리 i,j 부터)
   freeTile(i, j, exceptUid = 0, n = 1) {
     if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j) || !inMap(i + n - 1) || !inMap(j + n - 1)) return false;
+    if ((this.state.snowmen || []).some((m) => !m.melted && i <= m.i && m.i < i + n && j <= m.j && m.j < j + n)) return false;
     return !this.state.decor.some((d) => {
       if (d.uid === exceptUid) return false;
       const m = footOf(d.id);
@@ -1759,6 +1805,7 @@ export class Game {
       fields: s.fields,
       crops: CROPS,
       decor: s.decor,
+      snowmen: s.snowmen,
       inventory: s.inventory,
       buildings: s.buildings,
       ground: s.ground,

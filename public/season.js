@@ -410,3 +410,17 @@ export function addBeanie(svg) {
 }
 // 겨울 일꾼 차림: 목도리 + 털모자
 export const winterOutfit = (svg, dir) => addBeanie(addScarf(svg, dir));
+
+// ---------- 눈사람 종류 ----------
+// 생김새 번호(look) % 개수 → 종류. 서버(도감 기록)와 화면(그림·이름)이 함께 씀. 순서를 바꾸면 예전 눈사람 종류가 바뀌니 뒤에만 덧붙임
+export const SNOWMAN_KINDS = [
+  { id: 'tophat', name: '실크해트 눈사람', art: 'snowman-tophat' },
+  { id: 'beanie', name: '털모자 눈사람', art: 'snowman-beanie' },
+  { id: 'bucket', name: '양동이 눈사람', art: 'snowman-bucket' },
+  { id: 'plain', name: '수수한 눈사람', art: 'snowman-plain' },
+  { id: 'earmuffs', name: '귀마개 눈사람', art: 'snowman-earmuffs' },
+  { id: 'bunny', name: '눈토끼', art: 'snowman-bunny' },
+  { id: 'sprout', name: '새싹 눈사람', art: 'snowman-sprout' },
+  { id: 'duck', name: '눈오리', art: 'snow-duck' },
+];
+export const snowmanKind = (look) => SNOWMAN_KINDS[(look || 0) % SNOWMAN_KINDS.length];

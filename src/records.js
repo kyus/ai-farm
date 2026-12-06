@@ -57,6 +57,9 @@ export const ACHIEVEMENTS = [
   { id: 'pat-50', icon: '🐾', name: '쓰담쓰담', desc: '반려동물 쓰다듬기 50번', value: L('pats'), goal: 50, reward: { coins: 2000 } },
   { id: 'pet-best', icon: '💕', name: '단짝', desc: '반려동물 하트 5개 채우기', value: (g) => g.bestHearts, goal: 5, reward: { coins: 5000 } },
   { id: 'decor-30', icon: '🏡', name: '꾸미기 장인', desc: '장식 30개 놓기', value: (g) => g.state.decor.length, goal: 30, reward: { coins: 5000 } },
+  // 겨울
+  { id: 'snowman-1', icon: '⛄', name: '첫 눈사람', desc: '겨울에 눈사람 만들기', value: (g) => Object.keys(g.state.snowmenSeen || {}).length, goal: 1, reward: { coins: 500 } },
+  { id: 'snowman-all', icon: '☃️', name: '눈사람 수집가', desc: '눈사람 8종 모두 만들기 (눈사람 도감)', value: (g) => Object.keys(g.state.snowmenSeen || {}).length, goal: 8, reward: { coins: 20000, fert: 20 } },
 ];
 
 export function rewardText(r = {}) {

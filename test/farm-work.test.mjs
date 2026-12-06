@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -709,6 +709,45 @@ test('계절 소원: 날씨 소원의 3배 값으로 1시간 동안 그 계절, 
   assert.equal(g.wishView(now + SEASON_WISH_MS + 1).season, null);
   assert.equal(g.makeSeasonWish('summer', now + 2000).ok, false, '코인이 모자라면 못 빎');
   assert.equal(g.act({ type: 'seasonWish', season: 'summer' }).ok, false);
+});
+
+test('눈사람: 겨울에만 빈 땅에 만들고, 겨울이 끝나면 녹았다가 하루 뒤 사라짐', () => {
+  const g = barnGame(5, true);
+  const dec = new Date(2026, 11, 6, 12).getTime(), apr = new Date(2027, 3, 6, 12).getTime();
+  assert.equal(g.buildSnowman(30, 30, apr).ok, false, '봄엔 못 만듦');
+  const r0 = g.buildSnowman(30, 30, dec, () => 0.0005); // look 0 → 실크해트
+  assert.deepEqual([r0.ok, r0.kind, r0.first, r0.seen], [true, 'tophat', true, 1], '처음 만난 종류는 도감에');
+  assert.equal(g.buildSnowman(30, 30, dec).ok, false, '같은 자리엔 하나');
+  assert.equal(g.buildSnowman(29, 29, dec, () => 0.0005).first, false, '이미 본 종류');
+  g.removeSnowman(29, 29);
+  assert.equal(g.diaryView().snowmen.filter((k) => k.at).length, 1);
+  assert.equal(g.diaryView().snowmen.length, 8);
+  g.state.decor.push({ id: 'well', i: 31, j: 31, flip: false, uid: 9990 });
+  assert.equal(g.buildSnowman(31, 31, dec).ok, false, '장식 자리엔 못 만듦');
+  assert.equal(g.freeTile(30, 30), false, '눈사람 자리에 장식을 놓을 수 없음');
+  for (let k = 1; k < SNOWMAN_MAX; k++) assert.equal(g.buildSnowman(20, 20 + k, dec).ok, true);
+  assert.equal(g.buildSnowman(25, 25, dec).ok, false, `${SNOWMAN_MAX}개까지`);
+  assert.equal(g.removeSnowman(20, 21).ok, true, '치우기');
+  assert.equal(g.state.snowmen.length, SNOWMAN_MAX - 1);
+  assert.ok(g.view().snowmen.length > 0);
+  // 계절 소원으로 봄이 되면 녹기 시작 → 하루 뒤 사라짐
+  g.state.seasonWish = { season: 'spring', until: dec + 3600_000 };
+  g.meltSnowmen(dec + 1000);
+  assert.ok(g.state.snowmen.every((m) => m.melted === dec + 1000));
+  g.meltSnowmen(dec + 2000);
+  assert.equal(g.state.snowmen[0].melted, dec + 1000, '녹기 시작한 시각은 그대로');
+  assert.equal(g.freeTile(30, 30), true, '녹은 자리엔 다시 놓을 수 있음');
+  g.meltSnowmen(dec + 1000 + SNOWMAN_MELT_MS);
+  assert.equal(g.state.snowmen.length, 0);
+});
+
+test('눈사람 도감: 8종을 다 만들면 수집가 업적, 예전 저장의 눈사람은 도감에 들어감', () => {
+  const g = barnGame(5, true);
+  const dec = new Date(2026, 11, 6, 12).getTime();
+  for (let k = 0; k < 8; k++) { assert.equal(g.buildSnowman(20 + k, 20, dec, () => (k + 0.5) / 1000).ok, true); g.removeSnowman(20 + k, 20); }
+  assert.equal(Object.keys(g.state.snowmenSeen).length, 8);
+  const got = g.checkAchievements().map((a) => a.id);
+  assert.ok(got.includes('snowman-1') && got.includes('snowman-all'));
 });
 
 test('요정의 집: FAIRY_EVERY_S 마다 자라는 밭 하나에 물·비료를 번갈아 줌 (비료는 안 듦)', () => {

@@ -1,7 +1,7 @@
 // 아이소메트릭 농장 씬: SVG 에셋(assets/tiles, assets/sprites)을 화면 배율로 래스터화해 그린다.
 // 화면(캔버스)의 논리 크기. 브라우저 창 크기에 따라 setSize 가 바꾼다
 import { tr } from './i18n.js';
-import { winterOutfit, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
+import { SNOWMAN_KINDS, snowmanKind, winterOutfit, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
 export let H = 270;
 const OX = 214, OY = -88;
@@ -304,6 +304,16 @@ const IMG_TREES = {
   'fairy-house': { src: '/assets/props/fairy-house.webp', ax: 165, ay: 335, crown: 0 },
   fairy: { src: '/assets/props/fairy.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 요정 동작 시트 (FAIRY)
   'fairy-queen': { src: '/assets/props/fairy-queen.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 여왕 요정 (FAIRY_QUEEN)
+  // 겨울 눈사람 (SNOWMEN: 생김새 번호 → 그림). 녹은 모습은 하나를 좌우만 바꿔 씀
+  'snowman-tophat': { src: '/assets/props/snowman-tophat.webp', ax: 135, ay: 351, crown: 0 },
+  'snowman-beanie': { src: '/assets/props/snowman-beanie.webp', ax: 114, ay: 323, crown: 0 },
+  'snowman-bucket': { src: '/assets/props/snowman-bucket.webp', ax: 122, ay: 340, crown: 0 },
+  'snowman-plain': { src: '/assets/props/snowman-plain.webp', ax: 105, ay: 288, crown: 0 },
+  'snowman-earmuffs': { src: '/assets/props/snowman-earmuffs.webp', ax: 119, ay: 286, crown: 0 },
+  'snowman-bunny': { src: '/assets/props/snowman-bunny.webp', ax: 116, ay: 318, crown: 0 },
+  'snowman-sprout': { src: '/assets/props/snowman-sprout.webp', ax: 100, ay: 285, crown: 0 },
+  'snow-duck': { src: '/assets/props/snow-duck.webp', ax: 130, ay: 266, crown: 0 },
+  'snowman-melted': { src: '/assets/props/snowman-melted.webp', ax: 140, ay: 127, crown: 0 },
 };
 const TREE_VARIANTS = {
   'tree-round-0': { img: 'round', w: 34 },
@@ -379,7 +389,19 @@ const TREE_VARIANTS = {
   'fairy-house-queen': { img: 'fairy-house', w: 38 }, // 여왕 요정의 집: 같은 그림 + 반짝이
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
+  // 눈사람: 한 시트에서 뗀 그림이라 모두 같은 배율(그림 px × 0.075)로 → 서로 키 차이가 그대로 (실크해트 키 약 27). 눈오리는 따로 받은 그림이라 키 약 17
+  'snowman-tophat': { img: 'snowman-tophat', w: 19.4 },
+  'snowman-beanie': { img: 'snowman-beanie', w: 17.4 },
+  'snowman-bucket': { img: 'snowman-bucket', w: 20.2 },
+  'snowman-plain': { img: 'snowman-plain', w: 15.8 },
+  'snowman-earmuffs': { img: 'snowman-earmuffs', w: 19.2 },
+  'snowman-bunny': { img: 'snowman-bunny', w: 15.4 },
+  'snowman-sprout': { img: 'snowman-sprout', w: 14.3 },
+  'snow-duck': { img: 'snow-duck', w: 15.6 },
+  'snowman-melted': { img: 'snowman-melted', w: 21.1 },
 };
+// 눈사람 생김새 번호(look) → 그림 (look % 개수, season.js 의 SNOWMAN_KINDS 순서)
+const SNOWMEN = SNOWMAN_KINDS.map((k) => k.art);
 
 // 꾸미기 장식 → 그릴 스프라이트 (서버 DECOR 의 id 와 같다)
 const DECOR_ART = {
@@ -518,9 +540,10 @@ export const footOf = (id) => FOOT[id] || 1;
 const HOLD_PICK_MS = 350;
 // 요정 동작 시트: 4열×3줄 (1줄 날기, 2줄 물뿌리개, 3줄 비료 주머니), 오른쪽을 봄. 그림 한가운데가 몸 중심
 // spout: 물뿌리개 주둥이 / 주머니 손 위치(칸 안 px). alt: 땅 위로 떠 있는 높이, speed: 나는 속도(월드/초)
-const FAIRY = { cw: 104, ch: 120, s: 11 / 120, water: [100, 93], fert: [76, 88], alt: 12, speed: 34, work: 2.6 };
+// c0: 시트의 첫 칸(0·4·8번)만 몸이 오른쪽으로 치우쳐 그려져 있어, 그릴 때 그만큼 왼쪽으로 당김 (날갯짓 때 움찔대지 않게)
+const FAIRY = { cw: 104, ch: 120, c0: 6, s: 11 / 120, water: [100, 93], fert: [76, 88], alt: 12, speed: 34, work: 2.6 };
 // 여왕 요정: 같은 배치 (3줄은 지팡이로 축복), 조금 더 큼. 날기 줄은 다리를 늘어뜨린 자세라 맴돌 때도 날갯짓을 보여 줌
-const FAIRY_QUEEN = { cw: 113, ch: 120, s: 12.5 / 120, water: [103, 95], fert: [105, 55], bless: [105, 55], alt: 13, speed: 30, work: 3.4 };
+const FAIRY_QUEEN = { cw: 113, ch: 120, c0: 6.4, s: 12.5 / 120, water: [103, 95], fert: [105, 55], bless: [105, 55], alt: 13, speed: 30, work: 3.4 };
 const fairyDim = (F) => (F.queen ? FAIRY_QUEEN : FAIRY);
 // 여왕 요정의 집 창문 자리 (fairy-house.webp 그림 px, 320 폭 그림을 38 폭으로)
 const QUEEN_HOUSE = { img: 320, w: 38, ax: 165, ay: 335, windows: [[100, 110], [226, 110], [225, 232], [104, 244]] };
@@ -572,7 +595,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onSnowman }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -597,6 +620,7 @@ export class Scene {
     this.onBoardClick = onBoardClick;
     this.onMerchantClick = onMerchantClick;
     this.onWellClick = onWellClick;
+    this.onSnowman = onSnowman;
     this.onReserve = onReserve;
     this.onPlotMenu = onPlotMenu;
     this.reserving = null; // Shift 를 누른 채 훑는 중인 밭 칸들
@@ -722,8 +746,18 @@ export class Scene {
       // 동물이 밭보다 먼저 (밭 위를 지나가는 고양이도 쓰다듬을 수 있게)
       const g = this.petAt(e);
       if (g) return this.onPetClick?.(g.uid, e.clientX, e.clientY);
+      // 눈사람: 누르면 흔들흔들
+      const sm = this.snowmanAt(this.tileAt(e));
+      if (sm) return void (this.snowPoke = { key: `${sm.i},${sm.j}`, t: this.t });
       const n = this.plotAt(e);
       if (n >= 0) this.onPlotClick(n);
+    });
+    // 겨울: 빈 눈밭(장식을 놓을 수 있는 칸)을 더블클릭하면 눈사람
+    canvas.addEventListener('dblclick', (e) => {
+      if (this.edit || this.season !== 'winter') return;
+      const tl = this.tileAt(e);
+      if (this.snowmanAt(tl) || !this.canPlace(tl.i, tl.j)) return;
+      this.onSnowman?.(tl.i, tl.j);
     });
     this.load();
   }
@@ -758,10 +792,18 @@ export class Scene {
       }),
     ]);
     this.origImgs = { ...this.spriteImgs };
-    this.season = null;
+    // 첫 화면부터 지금 계절로: 서버 상태(계절)를 잠깐 기다리고, 그 계절 그림을 다 만든 뒤에 처음 그림
+    // (기본 그림이 보였다가 계절로 바뀌는 깜빡임 없이)
+    for (let k = 0; k < 50 && !this.state; k++) await new Promise((r) => setTimeout(r, 100));
+    const first = currentSeason(this.state?.season);
+    this.rasterize(); // 그림 크기(this.sp)를 먼저 잼 — 계절판 그림의 눈 두께가 이 크기를 기준으로 함 (아직 화면엔 안 그림)
+    Object.assign(this.spriteImgs, await this.seasonImages(first));
+    this.season = this.seasonWant = first;
+    this.partCache = {};
+    this.tileK = null; // 크기를 재느라 만든 계절 없는 바닥·조각 그림은 버리고 계절판으로 다시
     this.rasterize();
     this.ready = true;
-    this.setSeason(currentSeason(this.state?.season));
+    this.onSeason?.(first);
   }
 
   // ---------- 계절 ----------
@@ -772,24 +814,29 @@ export class Scene {
     if (!this.ready || next === (this.seasonWant ?? this.season)) return;
     this.seasonWant = next;
     const gen = (this.seasonGen = (this.seasonGen || 0) + 1);
-    Object.assign(this.spriteImgs, this.origImgs);
-    // 계절판 원본 그림 (계절마다 한 번 만들어 둠): 겨울 눈, 여름·가을 벚꽃나무 잎 색
-    const jobs = next === 'winter' ? this.winterTargets().map(([key, opt]) => [key, (img) => winterImage(img, opt.k, { ...opt, name: key })])
-      : next === 'summer' || next === 'autumn' ? [['img-tree-tree-cherry', (img) => recolorBlossom(img, next)]] : [];
-    const done = ((this.seasonImgs ||= {})[next] ||= {});
-    for (const [key, make] of jobs) {
-      if (done[key] || !this.origImgs[key]) continue;
-      await new Promise((r) => setTimeout(r, 0)); // 그리는 틈틈이 (화면이 멈추지 않게)
-      if (gen !== this.seasonGen) return;
-      done[key] = make(this.origImgs[key]);
-    }
-    if (gen !== this.seasonGen) return;
-    Object.assign(this.spriteImgs, done, next === 'winter' ? this.scarfImgs : {});
+    const imgs = await this.seasonImages(next, () => gen === this.seasonGen);
+    if (!imgs || gen !== this.seasonGen) return;
+    Object.assign(this.spriteImgs, this.origImgs, imgs);
     this.season = next;
     this.partCache = {};
     this.tileK = null; // 바닥 타일도 계절판으로 다시
     this.rasterize();
     this.onSeason?.(next);
+  }
+  // 그 계절에 원본 대신 쓸 그림 { 키: 그림 } (계절마다 한 번 만들어 둠): 겨울 눈·일꾼 겨울 차림, 여름·가을 벚꽃나무 잎 색.
+  // 오래 걸리면(겨울 ~2초) 30ms 마다 쉬어 화면이 멈추지 않게. alive() 가 false 가 되면(그새 다른 계절로) 그만둠
+  async seasonImages(next, alive = () => true) {
+    const jobs = next === 'winter' ? this.winterTargets().map(([key, opt]) => [key, (img) => winterImage(img, opt.k, { ...opt, name: key })])
+      : next === 'summer' || next === 'autumn' ? [['img-tree-tree-cherry', (img) => recolorBlossom(img, next)]] : [];
+    const done = ((this.seasonImgs ||= {})[next] ||= {});
+    let rest = performance.now();
+    for (const [key, make] of jobs) {
+      if (done[key] || !this.origImgs[key]) continue;
+      if (performance.now() - rest > 30) { await new Promise((r) => setTimeout(r, 0)); rest = performance.now(); }
+      if (!alive()) return null;
+      done[key] = make(this.origImgs[key]);
+    }
+    return { ...done, ...(next === 'winter' ? this.scarfImgs : {}) };
   }
   // 눈을 얹을 원본 그림: [키, { k: 원본 px / 논리 px, roof: 지붕 칠하기, mult: 눈 두께 배율 }]
   // 사람·동물·작물(svg)·움직이는 날개·요정은 빼고. 가게 차양·치즈 공방처럼 빨강·노랑이 지붕이 아닌 건물은 지붕 칠하기 없이
@@ -805,7 +852,7 @@ export class Scene {
     for (const [name, v] of Object.entries(TREE_VARIANTS)) if (v.img && !v.raw && !name.includes('@')) (ws[v.img] ||= []).push(v.w);
     for (const [img, list] of Object.entries(ws)) { list.sort((a, b) => a - b); minW[img] = list[Math.floor(list.length / 2)]; }
     for (const n of Object.keys(IMG_TREES)) {
-      if (/^(windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜
+      if (/^(windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜
       const img = this.origImgs[`img-tree-${n}`];
       if (!img) continue;
       const k = n === 'fence' ? 14 : minW[n] ? img.width / minW[n] : 0;
@@ -1234,11 +1281,109 @@ export class Scene {
       if (Math.floor(dr.i) === a && Math.floor(dr.j) === c && !(arch && passAxis(flip) === doorAxis)) return false;
       if ((this.groundAt(a, c) === 'path' && !PASS_UNDER.has(id)) || pondDist(a, c) < 1.9) return false;
     }
+    if ((this.state?.snowmen || []).some((m) => !m.melted && i <= m.i && m.i < i + n && j <= m.j && m.j < j + n)) return false;
     return !(this.state?.decor || []).some((d) => {
       if (d.uid === exceptUid) return false;
       const m = footOf(d.id);
       return i < d.i + m && d.i < i + n && j < d.j + m && d.j < j + n;
     });
+  }
+  // 눈사람 (안 녹은 것): 그 칸이거나, 그 칸 위로 솟은 몸통을 누른 경우
+  snowmanAt(tl) {
+    return (this.state?.snowmen || []).find((m) => {
+      if (m.melted) return false;
+      const x = iso.x(m.i + 0.5, m.j + 0.5), y = iso.y(m.i + 0.5, m.j + 0.5);
+      return (m.i === tl.i && m.j === tl.j) || (Math.abs(tl.x - x) < 7 && tl.y < y + 2 && tl.y > y - 27);
+    }) || null;
+  }
+  // 이 계절을 기준으로 눈사람 그리기. 만든 직후엔 뽕 하고 커지고, 누르면 흔들, 겨울이 끝나면 웅덩이와 당근 코만 남음
+  drawSnowman(m, x, y) {
+    const art = m.melted ? 'snowman-melted' : SNOWMEN[(m.look || 0) % SNOWMEN.length], flip = !!((m.look || 0) >> 3 & 1);
+    if (this.sp[art]) {
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.translate(x, y);
+      if (!m.melted) {
+        ctx.fillStyle = 'rgba(40,60,90,.18)'; ctx.beginPath(); ctx.ellipse(0, 0.4, 7, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+        const age = (Date.now() - m.at) / 600, k = age >= 1 ? 1 : Math.max(0.05, 1 + 2.7 * Math.pow(age - 1, 3) + 1.7 * Math.pow(age - 1, 2));
+        const p = this.snowPoke?.key === `${m.i},${m.j}` ? this.t - this.snowPoke.t : 99;
+        ctx.rotate(p < 2 ? Math.sin(p * 16) * 0.14 * Math.exp(-p * 2.6) : 0);
+        ctx.scale(k, k);
+      }
+      this.drawSprite(art, 0, 0, flip);
+      ctx.restore();
+      return;
+    }
+    // 그림을 아직 못 불러왔으면 코드로 그린 눈사람
+    this.drawSnowmanShape(m, x, y);
+  }
+  drawSnowmanShape(m, x, y) {
+    const ctx = this.ctx, L = m.look || 0, O = '#2a1a12';
+    const COLORS = ['#d9473a', '#3f7fbf', '#4f9a52', '#e0a82e', '#9b59b6'];
+    const col = COLORS[(L >> 2) % COLORS.length], hat = L % 3, flip = L & 1 ? -1 : 1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (m.melted) {
+      ctx.fillStyle = 'rgba(196,224,246,.8)'; ctx.strokeStyle = 'rgba(110,150,190,.55)'; ctx.lineWidth = 0.5;
+      ctx.beginPath(); ctx.ellipse(0, 0, 8, 3.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f4f8fc'; ctx.beginPath(); ctx.ellipse(-1.5 * flip, -0.4, 3.6, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#6b4325'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-6 * flip, 0.6); ctx.lineTo(-1.5 * flip, 1.6); ctx.stroke();
+      ctx.fillStyle = col; ctx.strokeStyle = O; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.ellipse(3.5 * flip, -0.6, 2.6, 0.9, 0.3 * flip, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f08a24'; ctx.beginPath(); ctx.moveTo(0.5, 0.4); ctx.lineTo(4 * flip, 1.4); ctx.lineTo(0.6, 1.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#2b2b33'; for (const [a, b] of [[-3.4, 1.4], [-2.4, 2.1], [1.6, -1.6]]) { ctx.beginPath(); ctx.arc(a * flip, b, 0.5, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      return;
+    }
+    // 그림자
+    ctx.fillStyle = 'rgba(40,60,90,.18)'; ctx.beginPath(); ctx.ellipse(0, 0.4, 7.4, 2.8, 0, 0, Math.PI * 2); ctx.fill();
+    const age = (Date.now() - m.at) / 600, k = age >= 1 ? 1 : Math.max(0.05, 1 + 2.7 * Math.pow(age - 1, 3) + 1.7 * Math.pow(age - 1, 2));
+    const p = this.snowPoke?.key === `${m.i},${m.j}` ? this.t - this.snowPoke.t : 99;
+    ctx.rotate(p < 2 ? Math.sin(p * 16) * 0.14 * Math.exp(-p * 2.6) : 0);
+    ctx.scale(k, k);
+    const ball = (cx, cy, r) => {
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = '#c9d8ea'; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      ctx.fillStyle = '#f7fafd'; ctx.beginPath(); ctx.arc(cx - r * 0.2, cy - r * 0.22, r * 0.9, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = O; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    };
+    // 나뭇가지 팔 (몸통 뒤)
+    const wave = Math.sin(this.t * 1.6 + L) * 0.6;
+    ctx.strokeStyle = '#6b4325'; ctx.lineWidth = 0.85;
+    ctx.beginPath(); ctx.moveTo(-3.8, -15); ctx.lineTo(-9, -18.5 - (L % 5) * 0.3); ctx.moveTo(-7.4, -17.4); ctx.lineTo(-8.4, -19.6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3.8, -15); ctx.lineTo(9, -19 + wave); ctx.moveTo(7.6, -17.8 + wave * 0.7); ctx.lineTo(9.4, -17 + wave); ctx.stroke();
+    ball(0, -5.8, 6.2);
+    ball(0, -14.6, 4.6);
+    // 단추
+    ctx.fillStyle = '#2b2b33';
+    for (const b of [-16.4, -14.4, -12.4]) { ctx.beginPath(); ctx.arc(0, b, 0.5, 0, Math.PI * 2); ctx.fill(); }
+    ball(0, -21.6, 3.7);
+    // 목도리
+    ctx.fillStyle = col; ctx.strokeStyle = O; ctx.lineWidth = 0.45;
+    ctx.beginPath(); ctx.roundRect(-3.9, -18.9, 7.8, 1.9, 0.9); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(1.4 * flip - (flip < 0 ? 1.8 : 0), -17.6, 1.8, 3.8, 0.5); ctx.fill(); ctx.stroke();
+    // 얼굴: 숯 눈·입, 당근 코
+    ctx.fillStyle = '#2b2b33';
+    for (const [a, b] of [[-1.2, -22.4], [1.2, -22.4]]) { ctx.beginPath(); ctx.arc(a, b, 0.48, 0, Math.PI * 2); ctx.fill(); }
+    for (const a of [-1.4, -0.5, 0.5, 1.4]) { ctx.beginPath(); ctx.arc(a, -19.9 - Math.abs(a) * 0.25, 0.28, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#f08a24'; ctx.lineWidth = 0.35;
+    ctx.beginPath(); ctx.moveTo(0, -21.8); ctx.lineTo(3.6 * flip, -21.1); ctx.lineTo(0, -20.9); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // 모자: 0 검은 실크해트 · 1 양동이 · 2 방울 털모자 (목도리 색)
+    ctx.lineWidth = 0.5; ctx.strokeStyle = O;
+    if (hat === 0) {
+      ctx.fillStyle = '#2f2b33'; ctx.beginPath(); ctx.ellipse(0, -24.6, 4.4, 1.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(-2.6, -29.6, 5.2, 5, 0.6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = col; ctx.fillRect(-2.6, -25.9, 5.2, 1);
+    } else if (hat === 1) {
+      ctx.fillStyle = '#8fa3b8'; ctx.beginPath(); ctx.moveTo(-3.4, -24.4); ctx.lineTo(-2.4, -28.6); ctx.lineTo(2.4, -28.6); ctx.lineTo(3.4, -24.4); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.moveTo(-1.6, -27.6); ctx.lineTo(-2.2, -25.2); ctx.stroke();
+    } else {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, -24.4, 3.4, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff4dc'; ctx.beginPath(); ctx.roundRect(-3.7, -25, 7.4, 1.5, 0.7); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -28.2, 1.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
   }
   // 건물 발자국 [ci, ci+w) × [cj, cj+d) 이 밭·물·다른 건물·장식과 겹치지 않아야 함
   // (ci, cj): 저장 자리(1단계 집터의 뒤쪽 모서리). 커진 단계는 뒤·옆으로 옮겨진 실제 발자국으로 검사
@@ -2956,6 +3101,25 @@ export class Scene {
     }
     for (const seg of this.fence) draw.push({ base: seg.base, f: () => this.drawFenceSeg(seg) });
     for (const tr of trees) draw.push({ base: tr.y, f: () => this.drawSprite(tr.name, tr.x, tr.y) });
+    for (const m of s?.snowmen || []) {
+      const x = iso.x(m.i + 0.5, m.j + 0.5), y = iso.y(m.i + 0.5, m.j + 0.5);
+      if (inView(x, y)) draw.push({ base: m.melted ? -1e6 + y : y, f: () => this.drawSnowman(m, x, y) });
+    }
+    // 누른 눈사람 머리 위에 이름표 (2.5초)
+    {
+      const P = this.snowPoke, m = P && this.t - P.t < 2.5 && (s?.snowmen || []).find((q) => `${q.i},${q.j}` === P.key && !q.melted);
+      if (m && !this.snowTag) { this.snowTag = document.createElement('div'); this.snowTag.className = 'wtag snow-tag'; this.floatLayer.append(this.snowTag); }
+      if (this.snowTag) {
+        if (!m) { this.snowTag.remove(); this.snowTag = null; }
+        else {
+          const name = `⛄ ${tr(snowmanKind(m.look).name)}`;
+          if (this.snowTag.textContent !== name) this.snowTag.textContent = name;
+          const p = this.screenPct(iso.x(m.i + 0.5, m.j + 0.5), iso.y(m.i + 0.5, m.j + 0.5) - 31);
+          this.snowTag.style.left = `${p.l}%`; this.snowTag.style.top = `${p.t}%`;
+          this.snowTag.style.opacity = Math.min(1, (2.5 - (this.t - P.t)) * 3);
+        }
+      }
+    }
     const bld = (name, def) => {
       const x = iso.x(def.i, def.j), y = iso.y(def.i, def.j);
       const hidden = this.edit && this.ghost?.building === name.replace(/-night|-\d$/g, ''); // 옮기는 중이면 원래 자리에서 숨김
@@ -3570,7 +3734,8 @@ export class Scene {
     if (F.dir < 0) ctx.scale(-1, 1);
     ctx.imageSmoothingQuality = 'high';
     const w = FD.cw * FD.s, h = FD.ch * FD.s;
-    ctx.drawImage(img, (f % 4) * FD.cw, Math.floor(f / 4) * FD.ch, FD.cw, FD.ch, -w / 2, -h / 2, w, h);
+    const off = f % 4 === 0 ? -FD.c0 * FD.s : 0;
+    ctx.drawImage(img, (f % 4) * FD.cw, Math.floor(f / 4) * FD.ch, FD.cw, FD.ch, -w / 2 + off, -h / 2, w, h);
     ctx.restore();
     // 날아다닐 때 뒤로 작은 반짝이가 남음
     if (!J || J.ph !== 'work') {
