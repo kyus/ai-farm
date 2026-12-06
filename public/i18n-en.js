@@ -33,6 +33,7 @@ export const EN = {
   '마을회관': 'Town hall',
   '판매대': 'Market stall',
   '농장 Lv.{n}': 'Farm Lv.{n}',
+  '화면을 한 번 클릭하면 효과음이 켜져요': 'Click the page once to turn on sound effects',
   '🐄 한 곳에서 {m}분마다 🥛 우유 한 병': '🐄 One bottle of 🥛 milk every {m} min per pen',
   '{n}곳이라 시간당 {h}병': '{n} pens: {h} bottles/hour',
   '시간당 {h}병': '{h} bottles/hour',

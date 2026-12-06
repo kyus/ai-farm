@@ -466,8 +466,6 @@ const scene = new Scene($('farm'), {
   onMerchantClick: () => openMerchantShop(),
   onWellClick: (x, y) => { wishCardOpen = true; renderWishCard(x, y); },
   onWorkshopClick: (id, x, y) => { workCardId = id; renderWorkCard(x, y); },
-  // Claude 세션이 턴을 끝내 일꾼이 집으로 갈 때: 8비트 승리 소리 (sfx.tada)
-  onWorkDone: () => sfx.tada(),
   // 주문 게시판을 누르면 패널을 열고 창고·주문 칸으로
   onBoardClick() {
     setPanel(true);
@@ -530,14 +528,23 @@ if (localStorage.getItem('bgm') === '1') {
 renderMusic();
 // 🔔 효과음 (수확 소리): 기본 켜짐. 소리는 브라우저 정책상 한 번 클릭한 뒤부터 남
 sfx.on = localStorage.getItem('sfx') !== '0';
-function renderSfx() { $('sfx-btn').textContent = sfx.on ? '🔔' : '🔕'; }
+// 아직 이 탭에서 한 번도 누르지 않아 소리가 잠겨 있으면 흐리게 + 안내 (일 끝 알림도 그때까진 안 남)
+function renderSfx() {
+  const b = $('sfx-btn'), locked = sfx.on && sfx.ctx?.state !== 'running';
+  b.textContent = sfx.on ? '🔔' : '🔕';
+  b.classList.toggle('locked', locked);
+  b.title = locked ? t('화면을 한 번 클릭하면 효과음이 켜져요') : t('효과음 켜기/끄기 (작물마다 다른 수확 소리)');
+}
 $('sfx-btn').addEventListener('click', () => {
   sfx.on = !sfx.on;
   localStorage.setItem('sfx', sfx.on ? '1' : '0');
   if (sfx.on) sfx.harvest('strawberry'); // 켰다는 걸 들려줌
   renderSfx();
 });
-addEventListener('pointerdown', () => sfx.on && sfx.ensure(), { capture: true, once: true });
+// 브라우저는 페이지를 누르거나 키를 친 뒤에만 소리를 허락함: 그때 소리를 깨워 둠 (그 뒤로는 탭이 뒤에 있어도 남)
+const unlockSfx = () => { if (sfx.on && sfx.ctx?.state !== 'running') { sfx.ensure(); setTimeout(renderSfx, 50); } };
+addEventListener('pointerdown', unlockSfx, true);
+addEventListener('keydown', unlockSfx, true);
 renderSfx();
 
 // 🏆 그림일기·업적 창
@@ -589,11 +596,17 @@ function localize(s) {
   s.buildingCatalog?.forEach((b) => L(b, ['name', 'perk', 'short']));
   s.orders?.forEach((o) => L(o, ['from']));
 }
+let workerIds = null; // 바로 전 상태의 일하는 세션 id들 (처음 받은 상태에선 소리 없음)
 function update(s) {
   localize(s);
   // 아직 서버에 안 보낸 칠하기는 유지
   for (const [k, [, , kind]] of pendingPaint) kind ? (s.ground[k] = kind) : delete s.ground[k];
   for (const k of pendingChop.keys()) s.cleared[k] = 1;
+  // 일 끝: 일하던 Claude 세션이 목록에서 빠지면 8비트 승리 소리. 화면 그리기(탭이 뒤에 있으면 멈춤)가 아니라
+  // 서버가 보내는 상태로 판단해서, 농장 탭이 뒤에 있어도 바로 울림
+  const ids = new Set((s.workers || []).map((w) => w.id));
+  if (workerIds && [...workerIds].some((id) => !ids.has(id))) sfx.tada();
+  workerIds = ids;
   state = s;
   scene.setState(s);
   renderHud();
@@ -1584,6 +1597,7 @@ function onWork(w) {
 function connect() {
   const es = new EventSource('/events');
   es.addEventListener('state', (e) => update(JSON.parse(e.data)));
+  es.addEventListener('error', () => { workerIds = null; }); // 서버가 다시 켜지면 일꾼 목록이 비므로 그건 '일 끝'이 아님
   es.addEventListener('usage', (e) => onUsage(JSON.parse(e.data)));
   es.addEventListener('work', (e) => onWork(JSON.parse(e.data)));
   es.addEventListener('achievement', (e) => diary.onAchievement(JSON.parse(e.data)));

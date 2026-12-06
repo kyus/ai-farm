@@ -658,6 +658,7 @@ kbd {
 /* 🎵 배경음악 버튼 + 크기 막대 (켜져 있을 때 마우스를 올리면 막대가 펼쳐짐) */
 .music { display: flex; align-items: center; gap: 4px; }
 #music-btn, #sfx-btn { font-size: 13px; padding: 4px 8px; }
+#sfx-btn.locked { opacity: .5; }
 #music-vol { width: 0; opacity: 0; transition: width .2s, opacity .2s; accent-color: var(--wood); }
 .music.on:hover #music-vol, .music.on:focus-within #music-vol { width: 70px; opacity: 1; }
 
