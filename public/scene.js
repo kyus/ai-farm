@@ -595,7 +595,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onSnowman }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onSnowman, onLoad }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -621,6 +621,7 @@ export class Scene {
     this.onMerchantClick = onMerchantClick;
     this.onWellClick = onWellClick;
     this.onSnowman = onSnowman;
+    this.onLoad = onLoad; // 처음 불러오기 진행: (0~1, 단계 'files'|'state'|'season'|'done')
     this.onReserve = onReserve;
     this.onPlotMenu = onPlotMenu;
     this.reserving = null; // Shift 를 누른 채 훑는 중인 밭 칸들
@@ -764,6 +765,8 @@ export class Scene {
 
   // ---------- 에셋 ----------
   async load() {
+    const report = (p, phase) => this.onLoad?.(Math.min(1, p), phase);
+    report(0.02, 'files');
     const [tm, sm] = await Promise.all([
       fetch(`${TILE_DIR}/tiles.json`).then((r) => r.json()),
       fetch(`${SPRITE_DIR}/sprites.json`).then((r) => r.json()),
@@ -772,7 +775,10 @@ export class Scene {
     this.spriteMeta = sm;
     this.tileImgs = {};
     this.spriteImgs = {};
-    await Promise.all([
+    // 그림 파일: 하나 받을 때마다 진행 막대를 채움 (전체의 0.05~0.7)
+    let got = 0, total = 0;
+    const track = (list) => { total = list.length; return list.map((p) => p.then((v) => { report(0.05 + (0.65 * ++got) / total, 'files'); return v; })); };
+    await Promise.all(track([
       ...tm.tiles.map(async (n) => (this.tileImgs[n] = await loadImage(`${TILE_DIR}/${n}.svg`))),
       ...Object.keys(sm.sprites).map(async (n) => (this.spriteImgs[n] = await loadImage(`${SPRITE_DIR}/${n}.svg`))),
       ...Object.entries(IMG_BUILDINGS).map(async ([n, b]) => (this.spriteImgs[`img-${n}`] = await loadImage(b.src))),
@@ -790,19 +796,23 @@ export class Scene {
           sm.sprites[`${n}~${k + 1}`] = sm.sprites[n];
         }));
       }),
-    ]);
+    ]));
     this.origImgs = { ...this.spriteImgs };
     // 첫 화면부터 지금 계절로: 서버 상태(계절)를 잠깐 기다리고, 그 계절 그림을 다 만든 뒤에 처음 그림
     // (기본 그림이 보였다가 계절로 바뀌는 깜빡임 없이)
+    if (!this.state) report(0.72, 'state');
     for (let k = 0; k < 50 && !this.state; k++) await new Promise((r) => setTimeout(r, 100));
     const first = currentSeason(this.state?.season);
+    report(0.75, 'season');
+    await new Promise((r) => setTimeout(r, 0)); // 막대가 한 번 그려지게
     this.rasterize(); // 그림 크기(this.sp)를 먼저 잼 — 계절판 그림의 눈 두께가 이 크기를 기준으로 함 (아직 화면엔 안 그림)
-    Object.assign(this.spriteImgs, await this.seasonImages(first));
+    Object.assign(this.spriteImgs, await this.seasonImages(first, undefined, (f) => report(0.75 + 0.2 * f, 'season')));
     this.season = this.seasonWant = first;
     this.partCache = {};
     this.tileK = null; // 크기를 재느라 만든 계절 없는 바닥·조각 그림은 버리고 계절판으로 다시
     this.rasterize();
     this.ready = true;
+    report(1, 'done');
     this.onSeason?.(first);
   }
 
@@ -825,14 +835,15 @@ export class Scene {
   }
   // 그 계절에 원본 대신 쓸 그림 { 키: 그림 } (계절마다 한 번 만들어 둠): 겨울 눈·일꾼 겨울 차림, 여름·가을 벚꽃나무 잎 색.
   // 오래 걸리면(겨울 ~2초) 30ms 마다 쉬어 화면이 멈추지 않게. alive() 가 false 가 되면(그새 다른 계절로) 그만둠
-  async seasonImages(next, alive = () => true) {
+  async seasonImages(next, alive = () => true, onStep) {
     const jobs = next === 'winter' ? this.winterTargets().map(([key, opt]) => [key, (img) => winterImage(img, opt.k, { ...opt, name: key })])
       : next === 'summer' || next === 'autumn' ? [['img-tree-tree-cherry', (img) => recolorBlossom(img, next)]] : [];
     const done = ((this.seasonImgs ||= {})[next] ||= {});
-    let rest = performance.now();
+    let rest = performance.now(), n = 0;
     for (const [key, make] of jobs) {
+      n++;
       if (done[key] || !this.origImgs[key]) continue;
-      if (performance.now() - rest > 30) { await new Promise((r) => setTimeout(r, 0)); rest = performance.now(); }
+      if (performance.now() - rest > 30) { onStep?.(n / jobs.length); await new Promise((r) => setTimeout(r, 0)); rest = performance.now(); }
       if (!alive()) return null;
       done[key] = make(this.origImgs[key]);
     }

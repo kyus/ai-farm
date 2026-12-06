@@ -340,7 +340,34 @@ addEventListener('pointerdown', (e) => { if (wishCardOpen && !$('wish-card').con
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && wishCardOpen) closeWishCard(); });
 
 // ---------- 씬 ----------
+// 처음 불러오기 화면: 진행 막대·단계 글자, 다 되면 걷어냄
+const LOAD_TIPS = [
+  'Claude 와 일하면 밭에 일꾼이 나와요',
+  '숫자 키로 씨앗을 고르고, 빈 밭을 눌러 심어요',
+  '우클릭으로 수확 예약 · Shift+끌기로 여러 칸',
+  'E 를 누르면 꾸미기, D 를 누르면 일기장',
+  '반려동물을 쓰다듬으면 하트가 차올라요',
+  '소원 우물에 동전을 던지면 날씨나 계절이 바뀌어요',
+  '겨울엔 빈 눈밭을 더블클릭해 눈사람을 만들어요',
+];
+$('ld-tip').textContent = `💡 ${t(LOAD_TIPS[Math.floor(Math.random() * LOAD_TIPS.length)])}`;
+const LOAD_PHASES = { files: '그림을 꺼내는 중…', state: '농장 소식을 듣는 중…', season: '계절을 입히는 중…', done: '다 됐어요!' };
+let loadPct = 0;
+function onLoad(p, phase) {
+  loadPct = Math.max(loadPct, Math.round(p * 100)); // 뒤로 가지 않게
+  $('ld-fill').style.width = `${Math.max(2, loadPct)}%`;
+  $('ld-farmer').style.left = `${Math.max(2, loadPct)}%`;
+  $('loading').setAttribute('aria-valuenow', loadPct);
+  const label = phase === 'season' && state?.season === 'winter' ? '눈을 쌓는 중…' : LOAD_PHASES[phase];
+  if (label) $('ld-phase').textContent = t(label);
+  if (phase === 'done') requestAnimationFrame(() => setTimeout(() => {
+    $('loading').classList.add('done');
+    setTimeout(() => $('loading').remove(), 600);
+  }, 250));
+}
+
 const scene = new Scene($('farm'), {
+  onLoad,
   floatLayer: $('floats'),
   onPlotClick(i) {
     if (!state) return;
