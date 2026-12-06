@@ -12,7 +12,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -96,6 +96,10 @@ export const MIGRATIONS = {
   10(s) {
     s.merchant = null;
     s.nextMerchantAt = 0;
+  },
+  // v12: 소원 우물로 정한 날씨 ({ weather, until, next })
+  11(s) {
+    s.wish = null;
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -407,6 +411,10 @@ function hash(a, b = 0, c = 0) {
 export function isRaining(now = Date.now()) {
   return hash(Math.floor(now / WEATHER_SLOT_MS), 7, 99) < RAIN_CHANCE;
 }
+// 소원 우물(상인 전용 희귀품)을 누르면 날씨를 WISH_MS 동안 정할 수 있음. 다시 빌려면 WISH_COOLDOWN_MS (빈 때부터)
+export const WISH_MS = 10 * 60_000;
+export const WISH_COOLDOWN_MS = 60 * 60_000;
+export const WISH_WEATHERS = ['clear', 'rain'];
 
 // Claude 토큰 → 자원 환산
 // bonus: 장식 효과로 더해지는 비율 (풍차 water, 해바라기 sun)
@@ -448,6 +456,7 @@ function freshState() {
     nextOrder: 1,
     merchant: null, // 떠돌이 상인: { id, arrived, until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
     nextMerchantAt: 0, // 다음 방문 시각 (0: 아직 안 정함 → 열리면 곧 옴)
+    wish: null, // 소원 우물: { weather: 'rain'|'clear', until: 끝나는 시각, next: 다시 빌 수 있는 시각 }
   };
 }
 
@@ -660,7 +669,7 @@ export class Game {
     this.day; // 자정이 지났으면 어제 일기를 넘김
     // 이번에 해금한 업적: 서버가 화면에 알림으로 보냄
     this.unlocked = this.checkAchievements();
-    if (isRaining(now)) {
+    if (this.rainingAt(now)) {
       const w = dt * this.rainWater;
       this.state.res.water += w;
       this.state.lifetime.water += w;
@@ -837,6 +846,32 @@ export class Game {
   }
   // ---- 떠돌이 상인 ----
   // 서버가 켜져 있을 때만 옴 (꺼져 있던 동안 왔다 간 셈은 치지 않음). 떠날 시각이 지나면 떠나고 다음 방문을 정함
+  // 지금 비가 오나: 소원 우물로 정한 날씨가 있으면 그것, 아니면 30분 단위 날씨
+  rainingAt(now = Date.now()) {
+    const w = this.state.wish;
+    if (w && now < w.until) return w.weather === 'rain';
+    return isRaining(now);
+  }
+  // 소원 우물에 소원 빌기: 우물이 놓여 있어야 하고, 한 번 빌면 WISH_COOLDOWN_MS 뒤에 다시
+  makeWish(weather, now = Date.now()) {
+    const s = this.state;
+    if (!WISH_WEATHERS.includes(weather)) return fail('잘못된 날씨');
+    if (!s.decor.some((d) => d.id === 'wishing-well')) return fail('소원 우물이 없어요');
+    if (s.wish && now < s.wish.next) return fail('소원 우물이 아직 쉬는 중이에요');
+    s.wish = { weather, until: now + WISH_MS, next: now + WISH_COOLDOWN_MS };
+    this.addLog(weather === 'rain' ? '🌧️ 소원 우물에 빌었더니 비가 내려요 (10분)' : '☀️ 소원 우물에 빌었더니 하늘이 맑아졌어요 (10분)');
+    return { ok: true };
+  }
+  wishView(now = Date.now()) {
+    const w = this.state.wish;
+    return {
+      weather: w && now < w.until ? w.weather : null,
+      leftMs: w ? Math.max(0, w.until - now) : 0,
+      readyIn: w ? Math.max(0, w.next - now) : 0,
+      natural: isRaining(now) ? 'rain' : 'clear',
+    };
+  }
+
   advanceMerchant(now = Date.now(), rand = Math.random) {
     const s = this.state;
     if (this.level < MERCHANT_LEVEL) return;
@@ -1212,6 +1247,7 @@ export class Game {
       case 'replow': return this.replow(action.plot, action.crop);
       case 'deliverOrder': return this.deliverOrder(action.id);
       case 'merchantTrade': return this.merchantTrade(action.k);
+      case 'makeWish': return this.makeWish(action.weather);
       case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);
       case 'collectGift': return this.collectGift(action.uid);
@@ -1509,7 +1545,8 @@ export class Game {
       levelFrom: LEVELS[this.level - 1],
       boosted: this.boosted,
       speed: this.growthSpeed,
-      weather: isRaining() ? 'rain' : 'clear',
+      weather: this.rainingAt() ? 'rain' : 'clear',
+      wish: this.wishView(),
       rainWater: this.rainWater,
       plots: s.plots,
       // 일꾼이 맡은 일: 화면에서 그 일꾼을 그 칸으로 걸어가게 함

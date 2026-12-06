@@ -494,6 +494,11 @@ let FOOT = {};
 export const footOf = (id) => FOOT[id] || 1;
 // 꾸미기: 장식을 이만큼 꾹 누르고 있으면 집어 듦 (그보다 먼저 끌면 화면 이동)
 const HOLD_PICK_MS = 350;
+// 색상(0~360) → 'r,g,b' (밝은 파스텔: 채도 0.7, 명도 0.75)
+function hslRgb(h) {
+  const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (0.75 - 0.25 * 0.7 * 4 * Math.max(-1, Math.min(k - 3, 9 - k, 1)) / 4)); };
+  return `${f(0)},${f(8)},${f(4)}`;
+}
 const centerOf = (d) => { const n = footOf(d.id); return { i: d.i + n / 2, j: d.j + n / 2 }; };
 const footTiles = (d) => { const n = footOf(d.id), out = []; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) out.push([d.i + a, d.j + c]); return out; };
 const inFoot = (d, i, j) => { const n = footOf(d.id); return i >= d.i && i < d.i + n && j >= d.j && j < d.j + n; };
@@ -537,7 +542,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -561,6 +566,7 @@ export class Scene {
     this.onHarvestSound = onHarvestSound;
     this.onBoardClick = onBoardClick;
     this.onMerchantClick = onMerchantClick;
+    this.onWellClick = onWellClick;
     this.onReserve = onReserve;
     this.onPlotMenu = onPlotMenu;
     this.reserving = null; // Shift 를 누른 채 훑는 중인 밭 칸들
@@ -678,6 +684,7 @@ export class Scene {
       if (this.edit) return this.onTileClick?.(this.tileAt(e));
       if (this.boardAt(e)) return this.onBoardClick?.();
       if (this.merchantAt(e)) return this.onMerchantClick?.();
+      if (this.wellAt(e)) return this.onWellClick?.(e.clientX, e.clientY);
       // Claude 세션 일꾼: 지금 무슨 일을 하는지 보기
       const wk = this.workerAt(e) || this.downWorker;
       this.downWorker = null;
@@ -2178,6 +2185,11 @@ export class Scene {
       return;
     }
     const g = board ? null : this.petAt(e);
+    if (!g && !board && this.wellAt(e)) {
+      this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
+      this.hover = -1; this.cv.style.cursor = 'pointer';
+      return;
+    }
     this.onBoardHover?.(board, e.clientX, e.clientY);
     this.onPetHover?.(g ? g.uid : null, e.clientX, e.clientY);
     const n = g || board ? -1 : this.plotAt(e);
@@ -2215,6 +2227,19 @@ export class Scene {
     if (!w || !s || !this.state?.merchant) return false;
     const p = this.toLocal(e);
     return p.x > w.x - s.ax && p.x < w.x - s.ax + s.w && p.y > w.y - s.ay && p.y < w.y - s.ay + s.h;
+  }
+  // 마우스 아래 소원 우물 (꾸미기 중이 아닐 때): 그림 사각형 안
+  wellAt(e) {
+    if (this.edit) return null;
+    const s = this.sp['wishing-well'];
+    if (!s) return null;
+    const p = this.toLocal(e);
+    return (this.state?.decor || []).find((d) => {
+      if (d.id !== 'wishing-well') return false;
+      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+      const x0 = d.flip ? x - (s.w - s.ax) : x - s.ax;
+      return p.x > x0 && p.x < x0 + s.w && p.y > y - s.ay && p.y < y - s.ay + s.h;
+    }) || null;
   }
   // 화면을 한 점(월드 좌표)으로 부드럽게 옮김 (상인 마차 등)
   focusPoint(x, y, z = 1.8) {
@@ -2752,6 +2777,7 @@ export class Scene {
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
     const fires = [], lamps = [], chimneys = [], shrooms = [];
+    const starLamps = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
       if (this.edit && this.ghost?.uid === d.uid) return;
@@ -2780,6 +2806,8 @@ export class Scene {
       } else draw.push({ base, f: () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip)) });
       this.decorFx(d, x, y, draw, night);
       if (d.id === 'mushrooms') shrooms.push({ x, y, seed: (d.uid || 1) * 1.7 });
+      if (d.id === 'rainbow-mushrooms') { shrooms.push({ x, y: y - 4, seed: (d.uid || 1) * 1.7, rainbow: true }); }
+      if (d.id === 'star-lamp') starLamps.push({ x: x - (d.flip ? -1 : 1) * 6.1, y: y - 22.3, seed: (d.uid || 1) * 2.3 }); // 별빛 가로등 등불
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
       const ch = CHIMNEYS[d.id];
       if (ch) chimneys.push({ x: x + (d.flip ? -1 : 1) * ch[0], y: y + ch[1] });
@@ -2920,12 +2948,25 @@ export class Scene {
       for (const m of shrooms) {
         const pulse = 0.7 + Math.sin(this.t * 1.6 + m.seed) * 0.3, cy = m.y - 5;
         const g = ctx.createRadialGradient(m.x, cy, 1, m.x, cy, 16);
-        g.addColorStop(0, `rgba(255,150,170,${0.45 * pulse * light.night})`); g.addColorStop(1, 'rgba(255,150,170,0)');
+        // 무지개 버섯은 빛깔이 천천히 바뀜
+        const col = m.rainbow ? hslRgb((this.t * 25 + m.seed * 40) % 360) : '255,150,170';
+        g.addColorStop(0, `rgba(${col},${0.45 * pulse * light.night})`); g.addColorStop(1, `rgba(${col},0)`);
         ctx.fillStyle = g; ctx.fillRect(m.x - 16, cy - 16, 32, 32);
         for (let k = 0; k < 5; k++) {
           const c = (this.t * 0.22 + k / 5 + m.seed) % 1;
           ctx.fillStyle = `rgba(255,225,200,${0.9 * Math.sin(c * Math.PI) * light.night})`;
           ctx.beginPath(); ctx.arc(m.x + Math.sin(c * 6 + k * 2) * 4 + (k - 2) * 2.2, m.y - 6 - c * 16, 0.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      // 별빛 가로등: 보통 가로등보다 밝고 크게 일렁이는 빛 + 둘레에서 반짝이는 작은 별
+      for (const l of starLamps) {
+        const tw = 0.85 + Math.sin(this.t * 5.3 + l.seed) * 0.1 + Math.sin(this.t * 13.1 + l.seed * 3) * 0.05;
+        glow(l.x, l.y, 30 * tw, 0.6 * tw);
+        glow(l.x, l.y, 9, 0.5);
+        for (let k = 0; k < 4; k++) {
+          const c = (this.t * 0.45 + k / 4 + l.seed) % 1, a = Math.sin(c * Math.PI) ** 2 * light.night;
+          const ang = k * 1.9 + l.seed + Math.floor(this.t * 0.45 + k / 4 + l.seed) * 2.4, r = 6 + (k % 2) * 5;
+          this.drawTwinkle(l.x + Math.cos(ang) * r, l.y + Math.sin(ang) * r * 0.8, 1.2 + (k % 2) * 0.6, a);
         }
       }
       // 반딧불: 밤 어둠 위에 연두빛으로. 고양이 집 둘레에도 몇 마리씩 떠다님
@@ -2948,6 +2989,7 @@ export class Scene {
       if (fire > 0.03) for (const { x: fx0, y } of fires) glow(fx0, y - 7, (40 + Math.sin(this.t * 9) * 2 + Math.sin(this.t * 23) * 1.5) * (0.5 + fire * 0.5), (0.42 + Math.sin(this.t * 13) * 0.05) * fire);
       ctx.globalCompositeOperation = 'source-over';
     }
+    this.drawShroomSparkles(shrooms, light.night);
   }
 
   drawParticles(dt) {
@@ -3207,6 +3249,35 @@ export class Scene {
   }
 
   // 일렁이는 카툰 불꽃: 혀 모양 불꽃 3겹(바깥 주황 → 노랑 → 흰 노랑), 높이·휘어짐이 계속 출렁인다
+  // 무지개 버섯: 둘레에서 무지갯빛 작은 별이 하나씩 반짝였다 사라짐 (낮에도, 밤엔 더 밝게)
+  drawShroomSparkles(shrooms, night) {
+    if (this.edit) return;
+    const ctx = this.ctx, t = this.t;
+    if (night > 0) ctx.globalCompositeOperation = 'lighter';
+    for (const m of shrooms) {
+      if (!m.rainbow) continue;
+      for (let k = 0; k < 7; k++) {
+        const sp = 0.55 + (k % 3) * 0.12, c = t * sp + k / 7 + m.seed, n = Math.floor(c);
+        const a = Math.sin((c - n) * Math.PI) ** 3; // 짧게 반짝
+        // 반짝일 때마다 자리를 바꿈 (버섯 둘레 타원 위·안)
+        const ang = hash(n, k, Math.floor(m.seed * 10)) * Math.PI * 2, r = 7 + hash(k, n, 5) * 9;
+        const x = m.x + Math.cos(ang) * r, y = m.y - 6 + Math.sin(ang) * r * 0.55 - hash(n, k, 9) * 6;
+        this.drawTwinkle(x, y, 0.8 + (k % 2) * 0.5, a * (0.8 + 0.2 * night), hslRgb((k * 52 + n * 37) % 360));
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  // 네 갈래로 빛나는 작은 별 (반짝임)
+  drawTwinkle(x, y, r, a, col = '255,248,215') {
+    if (a <= 0.01) return;
+    const ctx = this.ctx;
+    ctx.fillStyle = `rgba(${col},${a})`;
+    ctx.beginPath();
+    ctx.moveTo(x, y - r * 2); ctx.quadraticCurveTo(x, y, x + r * 2, y); ctx.quadraticCurveTo(x, y, x, y + r * 2);
+    ctx.quadraticCurveTo(x, y, x - r * 2, y); ctx.quadraticCurveTo(x, y, x, y - r * 2);
+    ctx.fill();
+  }
+
   // 날씨: 30분 단위로 약 20% 확률로 비 (서버와 같은 규칙, 비 오는 동안 💧 자동 수집) (같은 시간대엔 새로고침해도 같은 날씨). ?weather=rain|clear 로 고정 가능
   weatherTarget() {
     const q = new URLSearchParams(location.search).get('weather');

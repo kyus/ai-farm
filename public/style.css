@@ -255,6 +255,10 @@ aside { display: flex; flex-direction: column; gap: 16px; }
   padding: 8px 10px; font-size: 13px; line-height: 1.4;
 }
 .pet-card[hidden] { display: none; }
+.wish-card .face.well { object-fit: contain; background: #e8f3ff; padding: 2px; }
+.wish-card .info { gap: 2px; font-size: 13px; }
+.wish-card .wish-btns { display: flex; gap: 6px; margin-top: 4px; }
+.wish-card .wish-btns .pbtn { font-size: 13px; padding: 5px 9px; white-space: nowrap; }
 .pet-card .face { width: 44px; height: 44px; border-radius: 50%; background: #fff8e8; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(60, 35, 15, .35); }
 .pet-card .info { display: flex; flex-direction: column; }
 .pet-card .treat { white-space: nowrap; font-size: 13px; padding: 6px 10px; }

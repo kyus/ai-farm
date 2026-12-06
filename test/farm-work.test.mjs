@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COOLDOWN_MS, isRaining } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -654,4 +654,19 @@ test('떠돌이 상인: 희귀품은 한 번에 2개까지, 아직 없는 것부
   for (let k = 0; k < 20; k++) assert.ok(g.makeTrades().some((x) => x.item === rares[0]));
   g.state.coins = 1e9;
   assert.equal(g.act({ type: 'buyDecor', id: 'fox-den' }).ok, false, '상점에선 못 삼');
+});
+
+test('소원 우물: 놓여 있으면 날씨를 10분 정하고, 1시간 뒤에 다시 빌 수 있음', () => {
+  const g = barnGame(5, true);
+  const now = Date.now();
+  assert.equal(g.makeWish('rain', now).ok, false, '우물이 없으면 못 빎');
+  g.state.decor.push({ id: 'wishing-well', i: 30, j: 30, flip: false, uid: 9999 });
+  assert.equal(g.makeWish('snow', now).ok, false);
+  assert.equal(g.makeWish('rain', now).ok, true);
+  assert.equal(g.rainingAt(now + 1000), true);
+  assert.equal(g.rainingAt(now + WISH_MS + 1000), isRaining(now + WISH_MS + 1000), '10분 뒤엔 원래 날씨');
+  assert.equal(g.makeWish('clear', now + WISH_MS + 1000).ok, false, '쉬는 중');
+  assert.equal(g.makeWish('clear', now + WISH_COOLDOWN_MS).ok, true);
+  assert.equal(g.rainingAt(now + WISH_COOLDOWN_MS + 1000), false);
+  assert.equal(g.wishView(now + WISH_COOLDOWN_MS).weather, 'clear');
 });

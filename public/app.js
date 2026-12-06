@@ -270,6 +270,35 @@ async function onPetClick(uid, x, y) {
   renderPetCard(x, y);
 }
 
+// ---------- 소원 우물: 누르면 날씨를 10분 동안 정함 (한 번 빌면 1시간 쉼) ----------
+let wishCardOpen = false;
+const minLeft = (ms) => Math.max(1, Math.ceil(ms / 60_000));
+function renderWishCard(x, y) {
+  const card = $('wish-card'), w = state?.wish;
+  if (!wishCardOpen || !w) { card.hidden = true; wishCardOpen = false; return; }
+  const now = w.weather ? t(w.weather === 'rain' ? '🌧️ 소원대로 비가 와요 ({m}분 남음)' : '☀️ 소원대로 맑아요 ({m}분 남음)', { m: minLeft(w.leftMs) })
+    : t(w.natural === 'rain' ? '지금은 비가 와요' : '지금은 맑아요');
+  const rest = w.readyIn > 0 ? t('{m}분 뒤에 다시 빌 수 있어요', { m: minLeft(w.readyIn) }) : t('날씨를 빌어 보세요 (10분 동안)');
+  const off = w.readyIn > 0 ? 'disabled' : '';
+  card.innerHTML = `<img class="face well" src="/assets/props/wishing-well.webp" alt="">
+    <div class="info"><b>${t('소원 우물')}</b><span>${now}</span><span class="muted">${rest}</span>
+      <div class="wish-btns"><button class="pbtn" data-wish="clear" ${off}>☀️ ${t('맑게')}</button><button class="pbtn" data-wish="rain" ${off}>🌧️ ${t('비 내리게')}</button></div></div>
+    <button class="close" title="${t('닫기 (Esc)')}">×</button>`;
+  card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeWishCard(); };
+  for (const b of card.querySelectorAll('[data-wish]')) b.onclick = async (e) => {
+    e.stopPropagation();
+    if (await act({ type: 'makeWish', weather: b.dataset.wish })) toast(t(b.dataset.wish === 'rain' ? '🌧️ 비가 내리기 시작해요 (10분)' : '☀️ 하늘이 맑아졌어요 (10분)'));
+    renderWishCard();
+  };
+  if (x == null) return;
+  card.hidden = false;
+  card.style.left = `${Math.min(x + 14, innerWidth - 300)}px`;
+  card.style.top = `${Math.max(8, y - 110)}px`;
+}
+function closeWishCard() { wishCardOpen = false; $('wish-card').hidden = true; }
+addEventListener('pointerdown', (e) => { if (wishCardOpen && !$('wish-card').contains(e.target)) closeWishCard(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && wishCardOpen) closeWishCard(); });
+
 // ---------- 씬 ----------
 const scene = new Scene($('farm'), {
   floatLayer: $('floats'),
@@ -313,6 +342,7 @@ const scene = new Scene($('farm'), {
   },
   onPlotMenu: (n, x, y) => openPlotMenu(n, x, y),
   onMerchantClick: () => openMerchantShop(),
+  onWellClick: (x, y) => { wishCardOpen = true; renderWishCard(x, y); },
   // 주문 게시판을 누르면 패널을 열고 창고·주문 칸으로
   onBoardClick() {
     setPanel(true);
@@ -451,6 +481,7 @@ function update(s) {
   renderLog();
   renderTooltip();
   if (petCardUid != null) renderPetCard();
+  if (wishCardOpen) renderWishCard();
 }
 
 // 꾸미기 버튼: 놓을 것이 있으면 개수 배지, 새로 지을 수 있는 효과 건물이 있으면 '!' + 은은한 빛
