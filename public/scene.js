@@ -294,6 +294,7 @@ const IMG_TREES = {
   'wishing-well': { src: '/assets/props/wishing-well.webp', ax: 170, ay: 380, crown: 0 },
   'fairy-house': { src: '/assets/props/fairy-house.webp', ax: 165, ay: 335, crown: 0 },
   fairy: { src: '/assets/props/fairy.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 요정 동작 시트 (FAIRY)
+  'fairy-queen': { src: '/assets/props/fairy-queen.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 여왕 요정 (FAIRY_QUEEN)
 };
 const TREE_VARIANTS = {
   'tree-round-0': { img: 'round', w: 34 },
@@ -363,6 +364,7 @@ const TREE_VARIANTS = {
   'star-lamp': { img: 'star-lamp', w: 19 },
   'wishing-well': { img: 'wishing-well', w: 38 },
   'fairy-house': { img: 'fairy-house', w: 38 },
+  'fairy-house-queen': { img: 'fairy-house', w: 38 }, // 여왕 요정의 집: 같은 그림 + 반짝이
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
 };
@@ -376,7 +378,7 @@ const DECOR_ART = {
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
-  'fox-den': 'fox-den', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'fairy-house': 'fairy-house',
+  'fox-den': 'fox-den', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
@@ -498,6 +500,11 @@ const HOLD_PICK_MS = 350;
 // 요정 동작 시트: 4열×3줄 (1줄 날기, 2줄 물뿌리개, 3줄 비료 주머니), 오른쪽을 봄. 그림 한가운데가 몸 중심
 // spout: 물뿌리개 주둥이 / 주머니 손 위치(칸 안 px). alt: 땅 위로 떠 있는 높이, speed: 나는 속도(월드/초)
 const FAIRY = { cw: 104, ch: 120, s: 11 / 120, water: [100, 93], fert: [76, 88], alt: 12, speed: 34, work: 2.6 };
+// 여왕 요정: 같은 배치 (3줄은 지팡이로 축복), 조금 더 큼. 날기 줄은 다리를 늘어뜨린 자세라 맴돌 때도 날갯짓을 보여 줌
+const FAIRY_QUEEN = { cw: 113, ch: 120, s: 12.5 / 120, water: [103, 95], fert: [105, 55], bless: [105, 55], alt: 13, speed: 30, work: 3.4 };
+const fairyDim = (F) => (F.queen ? FAIRY_QUEEN : FAIRY);
+// 여왕 요정의 집 창문 자리 (fairy-house.webp 그림 px, 320 폭 그림을 38 폭으로)
+const QUEEN_HOUSE = { img: 320, w: 38, ax: 165, ay: 335, windows: [[100, 110], [226, 110], [225, 232], [104, 244]] };
 // 색상(0~360) → 'r,g,b' (밝은 파스텔: 채도 0.7, 명도 0.75)
 function hslRgb(h) {
   const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (0.75 - 0.25 * 0.7 * 4 * Math.max(-1, Math.min(k - 3, 9 - k, 1)) / 4)); };
@@ -2781,7 +2788,7 @@ export class Scene {
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
     const fires = [], lamps = [], chimneys = [], shrooms = [];
-    const starLamps = [];
+    const starLamps = [], queenHouses = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
       if (this.edit && this.ghost?.uid === d.uid) return;
@@ -2810,6 +2817,7 @@ export class Scene {
       } else draw.push({ base, f: () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip)) });
       this.decorFx(d, x, y, draw, night);
       if (d.id === 'mushrooms') shrooms.push({ x, y, seed: (d.uid || 1) * 1.7 });
+      if (d.id === 'fairy-house-queen') queenHouses.push({ x, y, flip: d.flip, seed: (d.uid || 1) * 1.3 });
       if (d.id === 'rainbow-mushrooms') { shrooms.push({ x, y: y - 4, seed: (d.uid || 1) * 1.7, rainbow: true }); }
       if (d.id === 'star-lamp') starLamps.push({ x: x - (d.flip ? -1 : 1) * 6.1, y: y - 22.3, seed: (d.uid || 1) * 2.3 }); // 별빛 가로등 등불
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
@@ -3000,6 +3008,7 @@ export class Scene {
       ctx.globalCompositeOperation = 'source-over';
     }
     this.drawShroomSparkles(shrooms, light.night);
+    this.drawQueenHouses(queenHouses, light.night);
   }
 
   drawParticles(dt) {
@@ -3280,7 +3289,7 @@ export class Scene {
   // 요정 상태 갱신. 집마다 한 명 (F.x, F.y: 땅 위 자리, 그림은 F.alt 만큼 위)
   updateFairies(dt, decor) {
     const M = (this.fairies ??= new Map()), log = this.state?.fairy || [];
-    const houses = decor.filter((d) => d.id === 'fairy-house');
+    const houses = decor.filter((d) => d.id === 'fairy-house' || d.id === 'fairy-house-queen');
     for (const uid of M.keys()) if (!houses.some((d) => d.uid === uid)) M.delete(uid);
     // 처음 그릴 땐 지난 방문은 건너뜀 (새로고침해도 다시 날아가지 않게)
     if (this.fairySeen == null) this.fairySeen = Math.max(0, ...log.map((e) => e.n));
@@ -3295,15 +3304,19 @@ export class Scene {
       let F = M.get(d.uid);
       if (!F) M.set(d.uid, (F = { x: hx, y: hy + 1, alt: 18, dir: 1, ph: (d.uid % 7) * 0.9, queue: [], job: null, parts: [] }));
       F.home = { x: hx, y: hy + 1 };
+      F.queen = d.id === 'fairy-house-queen';
+      const FD = fairyDim(F);
       if (!F.job && F.queue.length) {
-        const e = F.queue.shift(), { i, j } = plotIJ(e.plot), [sx] = FAIRY[e.kind];
+        const e = F.queue.shift(), { i, j } = plotIJ(e.plot), [sx] = FD[e.kind];
         const px = iso.x(i + 0.5, j + 0.5), py = iso.y(i + 0.5, j + 0.5);
+        // 축복 받는 밭들 (여왕): 가루가 그 밭들 위로 내려앉음
+        const spots = (e.plots || [e.plot]).map((k) => { const q = plotIJ(k); return { x: iso.x(q.i + 0.5, q.j + 0.5), y: iso.y(q.i + 0.5, q.j + 0.5) }; });
         // 주둥이(손)가 밭 한가운데 위에 오도록 몸을 왼쪽에 둠
-        F.job = { ...e, px, py, at: { x: px - (sx - FAIRY.cw / 2) * FAIRY.s, y: py }, ph: 'go', t: 0 };
+        F.job = { ...e, px, py, spots, at: { x: px - (sx - FD.cw / 2) * FD.s, y: py }, ph: 'go', t: 0 };
       }
       const J = F.job;
       const fly = (to, alt) => {
-        const dx = to.x - F.x, dy = to.y - F.y, dist = Math.hypot(dx, dy), step = FAIRY.speed * dt;
+        const dx = to.x - F.x, dy = to.y - F.y, dist = Math.hypot(dx, dy), step = FD.speed * dt;
         F.alt += (alt - F.alt) * Math.min(1, dt * 3);
         if (dist > 0.3) F.dir = dx >= 0 ? 1 : -1;
         if (dist <= step) { F.x = to.x; F.y = to.y; return true; }
@@ -3318,36 +3331,40 @@ export class Scene {
         F.alt += (20 + Math.sin(t * 1.7 + F.ph) * 1.5 - F.alt) * Math.min(1, dt * 2);
         if (Math.abs(dx) > 0.05) F.dir = dx > 0 ? 1 : -1;
       } else if (J.ph === 'go') {
-        if (fly(J.at, FAIRY.alt)) { J.ph = 'work'; J.t = 0; F.dir = 1; }
+        if (fly(J.at, FD.alt)) { J.ph = 'work'; J.t = 0; F.dir = 1; }
       } else if (J.ph === 'work') {
         J.t += dt;
-        F.alt = FAIRY.alt + Math.sin(J.t * 4) * 0.4;
+        F.alt = FD.alt + Math.sin(J.t * 4) * 0.4;
         // 물방울·비료 가루: 주둥이(손)에서 떨어져 밭에 닿으면 사라짐
-        const [sx, sy] = FAIRY[J.kind];
-        const ox = F.x + (sx - FAIRY.cw / 2) * FAIRY.s, oy = F.y - F.alt + (sy - FAIRY.ch / 2) * FAIRY.s;
+        const [sx, sy] = FD[J.kind];
+        const ox = F.x + (sx - FD.cw / 2) * FD.s, oy = F.y - F.alt + (sy - FD.ch / 2) * FD.s;
         if (dt > 0 && Math.random() < dt * (J.kind === 'water' ? 14 : 18)) {
-          F.parts.push({ x: ox + (Math.random() - 0.5) * 0.8, y: oy, vx: J.kind === 'water' ? 3 + Math.random() * 3 : (Math.random() - 0.3) * 4, vy: J.kind === 'water' ? 2 : 1 + Math.random() * 2, gy: J.py + (Math.random() - 0.5) * 3, kind: J.kind, hue: Math.random() });
+          F.parts.push({ x: ox + (Math.random() - 0.5) * 0.8, y: oy, vx: J.kind === 'water' ? 3 + Math.random() * 3 : (Math.random() - 0.3) * 4, vy: J.kind === 'water' ? 2 : 1 + Math.random() * 2, gy: J.py + (Math.random() - 0.5) * 3, kind: J.kind === 'water' ? 'water' : 'fert', hue: Math.random() });
         }
-        if (J.t > FAIRY.work) J.ph = 'back';
+        // 여왕의 축복: 둘레 밭마다 위에서 금빛·분홍 반짝이가 내려앉음
+        if (J.kind === 'bless' && dt > 0) for (const p of J.spots) {
+          if (Math.random() < dt * 5) F.parts.push({ x: p.x + (Math.random() - 0.5) * 12, y: p.y - 14 - Math.random() * 6, vx: 0, vy: 2, gy: p.y + (Math.random() - 0.5) * 4, kind: 'bless', hue: Math.random() });
+        }
+        if (J.t > FD.work) J.ph = 'back';
       } else if (fly(F.home, 20)) F.job = null;
       // 떨어지는 알갱이
       for (let k = F.parts.length - 1; k >= 0; k--) {
         const p = F.parts[k];
-        p.vy += (p.kind === 'water' ? 60 : 14) * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        p.vy += (p.kind === 'water' ? 60 : p.kind === 'bless' ? 6 : 14) * dt; p.x += p.vx * dt; p.y += p.vy * dt;
         if (p.y >= p.gy) F.parts.splice(k, 1);
       }
     }
     return M.values();
   }
   drawFairy(F) {
-    const img = this.spriteImgs['img-tree-fairy'];
+    const img = this.spriteImgs[F.queen ? 'img-tree-fairy-queen' : 'img-tree-fairy'];
     if (!img) return;
-    const ctx = this.ctx, t = this.t + F.ph, J = F.job;
+    const ctx = this.ctx, t = this.t + F.ph, J = F.job, FD = fairyDim(F);
     const row = J?.ph === 'work' ? (J.kind === 'water' ? 1 : 2) : 0;
     // 날기 4칸은 날아갈 때만 오가며(0→1→2→3→2→1) 돌림 (마지막 칸에서 첫 칸으로 튀지 않게).
     // 집 둘레를 천천히 맴돌 땐 다리가 버둥거려 보이지 않게 한 칸에 멈추고 몸만 둥실거림
     const pp = [0, 1, 2, 3, 2, 1];
-    const f = row ? row * 4 + pp[Math.floor(t * 6) % 6] : J ? pp[Math.floor(t * 8) % 6] : 0;
+    const f = row ? row * 4 + pp[Math.floor(t * 6) % 6] : J ? pp[Math.floor(t * 8) % 6] : F.queen ? pp[Math.floor(t * 4) % 6] : 0;
     // 땅에 비친 작은 그림자 (높이 떠 있을수록 옅게)
     ctx.fillStyle = `rgba(0,0,0,${0.12 - F.alt * 0.003})`;
     ctx.beginPath(); ctx.ellipse(F.x, F.y, 2.6, 0.9, 0, 0, Math.PI * 2); ctx.fill();
@@ -3355,22 +3372,65 @@ export class Scene {
     ctx.translate(F.x, F.y - F.alt);
     if (F.dir < 0) ctx.scale(-1, 1);
     ctx.imageSmoothingQuality = 'high';
-    const w = FAIRY.cw * FAIRY.s, h = FAIRY.ch * FAIRY.s;
-    ctx.drawImage(img, (f % 4) * FAIRY.cw, Math.floor(f / 4) * FAIRY.ch, FAIRY.cw, FAIRY.ch, -w / 2, -h / 2, w, h);
+    const w = FD.cw * FD.s, h = FD.ch * FD.s;
+    ctx.drawImage(img, (f % 4) * FD.cw, Math.floor(f / 4) * FD.ch, FD.cw, FD.ch, -w / 2, -h / 2, w, h);
     ctx.restore();
     // 날아다닐 때 뒤로 작은 반짝이가 남음
     if (!J || J.ph !== 'work') {
       for (let k = 0; k < 3; k++) {
         const c = (t * 1.3 + k / 3) % 1;
-        this.drawTwinkle(F.x - F.dir * (3 + c * 6), F.y - F.alt + 1 + Math.sin(t * 3 + k) * 1.5, 0.55, (1 - c) * 0.8, hslRgb((k * 120 + t * 60) % 360));
+        this.drawTwinkle(F.x - F.dir * (3 + c * 6), F.y - F.alt + 1 + Math.sin(t * 3 + k) * 1.5, 0.55, (1 - c) * 0.8, F.queen ? (k % 2 ? '255,215,110' : '255,190,220') : hslRgb((k * 120 + t * 60) % 360));
       }
     }
     for (const p of F.parts) {
       if (p.kind === 'water') {
         ctx.fillStyle = 'rgba(120,190,255,.9)';
         ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.35, 0.6, 0, 0, Math.PI * 2); ctx.fill();
-      } else this.drawTwinkle(p.x, p.y, 0.4, 0.9, p.hue < 0.5 ? '255,220,90' : '190,240,120');
+      } else if (p.kind === 'bless') this.drawTwinkle(p.x, p.y, 0.55, 0.95 * Math.min(1, (p.gy - p.y) / 3), p.hue < 0.6 ? '255,215,110' : '255,180,220');
+      else this.drawTwinkle(p.x, p.y, 0.4, 0.9, p.hue < 0.5 ? '255,220,90' : '190,240,120');
     }
+  }
+
+  // 여왕 요정의 집: 지붕·벽 둘레에서 금빛·분홍 별이 번갈아 반짝이고, 밤엔 집 전체가 은은하게 빛남
+  drawQueenHouses(list, night) {
+    if (this.edit || !list.length) return;
+    const ctx = this.ctx, t = this.t;
+    ctx.globalCompositeOperation = night > 0 ? 'lighter' : 'source-over';
+    for (const h of list) {
+      if (night > 0) {
+        const glow = (x, y, r, a, col) => {
+          const g = ctx.createRadialGradient(x, y, 0.5, x, y, r);
+          g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
+          ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        };
+        // 집 둘레 금빛 (숨 쉬듯)
+        const pulse = 0.8 + Math.sin(t * 1.4 + h.seed) * 0.2, cy = h.y - 20;
+        glow(h.x, cy, 46, 0.55 * pulse * night, '255,205,130');
+        // 창문 불빛: 버섯 지붕 두 창 · 오른쪽 아래 창 · 문 창 (그림 px → 월드, 뒤집으면 좌우 반대)
+        const k = QUEEN_HOUSE.w / QUEEN_HOUSE.img;
+        QUEEN_HOUSE.windows.forEach(([px, py], n) => {
+          const wx = h.x + (h.flip ? -1 : 1) * (px - QUEEN_HOUSE.ax) * k, wy = h.y + (py - QUEEN_HOUSE.ay) * k;
+          const fl = 0.85 + Math.sin(t * 7 + n * 2.1 + h.seed) * 0.08 + Math.sin(t * 17 + n) * 0.05;
+          glow(wx, wy, 8 * fl, 0.4 * night * fl, '255,200,110');
+          glow(wx, wy, 2.4, 0.7 * night, '255,240,180');
+        });
+        // 요정 가루: 집 둘레를 천천히 떠다니는 금빛 점
+        for (let n = 0; n < 8; n++) {
+          const a = t * (0.18 + (n % 3) * 0.05) + n * 0.79 + h.seed;
+          const x = h.x + Math.sin(a) * (16 + (n % 4) * 4), y = h.y - 14 - (n % 3) * 9 + Math.cos(a * 1.3 + n) * 6;
+          const b = (0.55 + 0.45 * Math.sin(t * 3 + n * 1.7)) * night;
+          glow(x, y, 4, 0.7 * b, '255,225,140');
+          glow(x, y, 0.9, b, '255,250,220');
+        }
+      }
+      for (let k = 0; k < 9; k++) {
+        const c = t * (0.5 + (k % 3) * 0.13) + k / 9 + h.seed, n = Math.floor(c);
+        const a = Math.sin((c - n) * Math.PI) ** 3 * (0.85 + 0.15 * night);
+        const x = h.x + (hash(n, k, 21) - 0.5) * 40, y = h.y - 4 - hash(k, n, 22) * 42;
+        this.drawTwinkle(x, y, 0.8 + (k % 3) * 0.35, a, k % 3 === 2 ? '255,185,220' : '255,220,120');
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   // 네 갈래로 빛나는 작은 별 (반짝임)

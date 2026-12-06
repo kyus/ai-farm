@@ -193,6 +193,10 @@ export const COOP_FERT_EVERY_S = 120;
 export const FAIRY_EVERY_S = 45;
 export const FAIRY_WATER = 0.15;
 export const FAIRY_FERT = 0.25;
+// 여왕 요정: 요정의 집을 받을 때 이 확률로 여왕 요정의 집. 물은 일반 요정의 2배,
+// 비료 차례엔 '여왕의 축복'으로 그 밭과 둘레(한 칸 안) 자라는 밭 모두에 FAIRY_FERT
+export const FAIRY_QUEEN_CHANCE = 0.05;
+export const FAIRY_HOUSES = ['fairy-house', 'fairy-house-queen'];
 // 벌통: 벌통 중심에서 HIVE_RANGE 칸 안의 밭 칸은 꽃가루받이로 성장 +HIVE_BONUS (벌통 여러 개면 겹쳐서 최대 HIVE_MAX)
 export const HIVE_RANGE = 3, HIVE_BONUS = 0.2, HIVE_MAX = 0.4;
 // 풍차: 💧 물 수집 +15% (2대까지), 해바라기 화단: ☀️ 햇빛 수집 +5% (4개까지), 소 목장: 🥛 우유를 팔아 🪙 (목장마다 3분에 한 번)
@@ -289,6 +293,8 @@ export const DECOR = [
   { id: 'star-lamp', name: '별빛 가로등', cat: 'village', cost: null, merchant: true },
   { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true },
   { id: 'fairy-house', name: '요정의 집', cat: 'village', cost: null, merchant: true },
+  // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
+  { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true },
   { id: 'fountain', name: '분수', cat: 'village', cost: 1200, foot: 2 },
   { id: 'picnic', name: '피크닉 매트', cat: 'village', cost: 120, foot: 2 },
   // 살 수 없는 것: 허수아비(하나뿐), 태양광 패널(상점 레벨을 올리면 한 대씩 생김)
@@ -710,7 +716,7 @@ export class Game {
       }
     }
     // 요정의 집: 쌓인 만큼 요정이 밭을 돌봄 (화면은 fairyLog 를 보고 요정을 그 밭으로 날려 보냄)
-    const houses = s.decor.filter((d) => d.id === 'fairy-house');
+    const houses = s.decor.filter((d) => FAIRY_HOUSES.includes(d.id));
     if (houses.length) {
       this.fairyAcc = (this.fairyAcc || 0) + (dt * houses.length) / FAIRY_EVERY_S;
       let n = 0;
@@ -869,12 +875,23 @@ export class Game {
     const s = this.state;
     const growing = s.plots.map((p, i) => [p, i]).filter(([p]) => p?.crop && p.progress < CROP[p.crop].grow * 0.97);
     if (!growing.length) return false;
-    const [p, plot] = growing[Math.floor(rand() * growing.length)];
-    const kind = (this.fairyKind = this.fairyKind === 'water' ? 'fert' : 'water');
-    const g = CROP[p.crop].grow;
-    p.progress = Math.min(g, p.progress + g * (kind === 'water' ? FAIRY_WATER : FAIRY_FERT));
+    const [, plot] = growing[Math.floor(rand() * growing.length)];
     const house = houses[(this.fairySeq = (this.fairySeq || 0) + 1) % houses.length];
-    if (live) this.fairyLog = [...(this.fairyLog || []).slice(-4), { n: this.fairySeq, uid: house.uid, plot, kind }];
+    const queen = house.id === 'fairy-house-queen';
+    // 집마다 물 → 비료(여왕은 축복) 차례를 따로 셈
+    const turns = (this.fairyTurn ??= {});
+    const water = (turns[house.uid] = !turns[house.uid]);
+    const kind = water ? 'water' : queen ? 'bless' : 'fert';
+    const grow = (k, r) => { const p = s.plots[k], g = CROP[p.crop].grow; p.progress = Math.min(g, p.progress + g * r); };
+    let plots = [plot];
+    if (kind === 'water') grow(plot, FAIRY_WATER * (queen ? 2 : 1));
+    else if (kind === 'fert') grow(plot, FAIRY_FERT);
+    else {
+      const at = plotTile(s.fields, plot);
+      plots = growing.map(([, k]) => k).filter((k) => { const t = plotTile(s.fields, k); return Math.abs(t.i - at.i) <= 1 && Math.abs(t.j - at.j) <= 1; });
+      for (const k of plots) grow(k, FAIRY_FERT);
+    }
+    if (live) this.fairyLog = [...(this.fairyLog || []).slice(-4), { n: this.fairySeq, uid: house.uid, plot, kind, plots }];
     return true;
   }
 
@@ -935,7 +952,7 @@ export class Game {
     const shuffle = (a) => { for (let k = a.length - 1; k > 0; k--) { const r = Math.floor(rand() * (k + 1)); [a[k], a[r]] = [a[r], a[k]]; } return a; };
     const ok = (d) => (!d.level || d.level <= lv) && !d.max && ['pets', 'nature', 'village', 'farm'].includes(d.cat);
     // 희귀품은 한 번에 MERCHANT_RARES 개까지 (아직 없는 것부터), 나머지 자리는 아직 없는 반려동물 → 그 밖의 꾸미기
-    const rareAll = DECOR.filter((d) => d.merchant && ok(d));
+    const rareAll = DECOR.filter((d) => d.merchant && !d.noTrade && ok(d));
     const rare = [...shuffle(rareAll.filter((d) => !owned(d.id))), ...shuffle(rareAll.filter((d) => owned(d.id)))].slice(0, MERCHANT_RARES);
     const pets = shuffle(DECOR.filter((d) => !d.merchant && d.cat === 'pets' && ok(d) && !owned(d.id)));
     const rest = shuffle(DECOR.filter((d) => !d.merchant && d.cost != null && ok(d) && !pets.includes(d)));
@@ -953,7 +970,7 @@ export class Game {
       return { k, item: d.id, want, done: false };
     });
   }
-  merchantTrade(k) {
+  merchantTrade(k, rand = Math.random) {
     const s = this.state, m = s.merchant;
     if (!m || Date.now() >= m.until) return fail('떠돌이 상인이 이미 떠났어요');
     const tr = m.trades.find((x) => x.k === k);
@@ -962,10 +979,13 @@ export class Game {
     for (const [id, n] of Object.entries(tr.want)) if ((s.stock[id] || 0) < n) return fail('📦 창고에 {name|이} 모자라요', { name: ITEM[id].name });
     for (const [id, n] of Object.entries(tr.want)) { s.stock[id] -= n; if (!s.stock[id]) delete s.stock[id]; }
     tr.done = true;
-    s.inventory[tr.item] = (s.inventory[tr.item] || 0) + 1;
-    const d = DECOR_BY_ID[tr.item];
-    this.addLog('🛒 떠돌이 상인과 교환: {name} → 🔨 꾸미기 보관함', { name: d.name });
-    return { ok: true, item: tr.item };
+    // 요정의 집은 아주 가끔 여왕 요정의 집으로
+    const queen = tr.item === 'fairy-house' && rand() < FAIRY_QUEEN_CHANCE;
+    const item = queen ? 'fairy-house-queen' : tr.item;
+    s.inventory[item] = (s.inventory[item] || 0) + 1;
+    const d = DECOR_BY_ID[item];
+    this.addLog(queen ? '👑 떠돌이 상인과 교환: 아주 드문 {name}이 왔어요! → 🔨 꾸미기 보관함' : '🛒 떠돌이 상인과 교환: {name} → 🔨 꾸미기 보관함', { name: d.name });
+    return { ok: true, item, queen };
   }
 
   advanceOrders(dt, live) {

@@ -793,6 +793,24 @@ function showThanks(from, coins, fert) {
   el.hidden = false;
   thanksTimer = setTimeout(closeThanks, 4200);
 }
+// 여왕 요정의 집을 받았을 때: 감사 카드처럼 화면 가운데에 크게 (반짝이 더 많이, 누를 때까지)
+function showQueen() {
+  const el = $('thanks');
+  const sparks = Array.from({ length: 14 }, (_, k) => {
+    const a = (k / 14) * Math.PI * 2, d = 120 + Math.random() * 70;
+    return `<span class="spark" style="--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d * 0.7}px;animation-delay:${0.1 + Math.random() * 0.3}s">${k % 3 ? '✨' : '👑'}</span>`;
+  }).join('');
+  el.innerHTML = `<div class="card queen" title="${t('클릭해서 닫기')}">${sparks}
+    <div class="person"><img src="/assets/portraits/fairy-queen.webp" alt=""></div>
+    <div class="body">
+      <div class="who">👑 ${t('여왕 요정의 집')}</div>
+      <div class="say">${t('어머, 반가워요! 이 집엔 제가 살게요. 밭은 제가 듬뿍 돌봐 드릴게요 — 가끔은 둘레 밭까지 한꺼번에 축복해 드리죠!')}
+        <small class="note">${t('아주 드물게 찾아오는 여왕 요정이에요 · 🔨 꾸미기 보관함에서 놓아 주세요')}</small></div>
+    </div></div>`;
+  clearTimeout(thanksTimer);
+  el.classList.remove('out');
+  el.hidden = false;
+}
 $('thanks').addEventListener('click', (e) => {
   // 상인 도착 알림: 누르면 닫고 마차 쪽으로 화면을 옮김
   if (merchantNotice) {
@@ -896,7 +914,8 @@ $('merchant-shop').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-trade]');
   if (!b || b.disabled) return;
   const r = await actResult({ type: 'merchantTrade', k: +b.dataset.trade });
-  if (r.ok) toast(t('🛒 {name}! 🔨 꾸미기 보관함에 넣었어요', { name: decorOf(r.item)?.name || '' }));
+  if (r.ok && r.queen) { closeMerchantShop(); showQueen(); }
+  else if (r.ok) toast(t('🛒 {name}! 🔨 꾸미기 보관함에 넣었어요', { name: decorOf(r.item)?.name || '' }));
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && merchantOpen) closeMerchantShop(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closeThanks(); });
@@ -994,6 +1013,7 @@ const TOOLS_TAB = { id: 'tools', get name() { return t('🧰 길·도구'); }, g
 const decorTabs = () => [TOOLS_TAB, ...(state?.decorCats ?? [])];
 let decorTab = localStorage.getItem('decorTab') || 'fx';
 let decorOwned = localStorage.getItem('decorOwned') === '1';
+const FAIRY_FACE = { 'fairy-house': 'fairy-face', 'fairy-house-queen': 'fairy-queen-face' };
 function renderDecor(force) {
   if (!editing || !state) return;
   const g = scene.ghost;
@@ -1030,8 +1050,10 @@ function renderDecor(force) {
       : locked ? `<button class="pbtn buy" disabled title="${t('농장 레벨 {n}부터 살 수 있어요', { n: d.level })}">🔒 Lv.${d.level}</button>`
       : `<button class="pbtn buy" data-buy="${d.id}" ${state.coins < d.cost ? 'disabled' : ''} title="${t('{name} 사기', { name: d.name })}">${d.cost}🪙 ${t('사기')}</button>`;
     const perk = d.id === 'solar' ? t('☀️ 상점 Lv') : d.short;
-    return `<div class="dcell"><div class="slot ${perk ? 'effect' : ''} ${sel ? 'selected' : ''} ${n ? '' : 'none'}" data-decor="${d.id}" title="${d.name}${d.perk ? ` (${d.perk})` : ''}${d.desc ? ` — ${d.desc}` : ''} · ${tip}">
-        <span class="count">${n ? `×${n}` : ''}</span>${d.pet ? `<img class="pet-badge" src="/assets/props/pet-${d.pet}-face.webp" alt="" />` : ''}
+    // 누가 사는 집인지: 반려동물 집은 그 동물, 요정의 집은 요정 얼굴. 여왕 요정의 집은 금빛 테두리
+    const face = d.pet ? `pet-${d.pet}-face` : FAIRY_FACE[d.id];
+    return `<div class="dcell"><div class="slot ${perk ? 'effect' : ''} ${sel ? 'selected' : ''} ${n ? '' : 'none'} ${d.id === 'fairy-house-queen' ? 'queen' : ''}" data-decor="${d.id}" title="${d.name}${d.perk ? ` (${d.perk})` : ''}${d.desc ? ` — ${d.desc}` : ''} · ${tip}">
+        <span class="count">${n ? `×${n}` : ''}</span>${face ? `<img class="pet-badge" src="/assets/props/${face}.webp" alt="" />` : ''}
         <img src="${th.src}" style="filter:${th.filter}" alt="${d.name}" />
         <span>${d.name}</span>${perkLine(perk)}</div>${buy}</div>`;
   };

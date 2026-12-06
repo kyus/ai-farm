@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -642,7 +642,7 @@ test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보�
 test('떠돌이 상인: 희귀품은 한 번에 2개까지, 아직 없는 것부터, 코인으로는 못 삼', () => {
   const g = barnGame(5, true);
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
-  const rares = DECOR.filter((d) => d.merchant).map((d) => d.id);
+  const rares = DECOR.filter((d) => d.merchant && !d.noTrade).map((d) => d.id);
   assert.ok(rares.length >= 7 && rares.includes('fox-den'));
   for (let k = 0; k < 30; k++) {
     const items = g.makeTrades().map((x) => x.item);
@@ -698,4 +698,42 @@ test('요정의 집: FAIRY_EVERY_S 마다 자라는 밭 하나에 물·비료를
   g.state.plots[i].crop = null;
   g.advance(FAIRY_EVERY_S, true);
   assert.equal(g.fairyLog.length, 2);
+});
+
+test('여왕 요정: 요정의 집을 바꿀 때 아주 가끔 여왕 요정의 집이 오고, 상인이 따로 내놓지는 않음', () => {
+  const g = barnGame(5, true);
+  g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
+  for (let k = 0; k < 50; k++) assert.ok(!g.makeTrades().some((x) => x.item === 'fairy-house-queen'));
+  const trade = (r) => {
+    g.state.merchant = { id: 1, arrived: Date.now(), until: Date.now() + 60_000, trades: [{ k: 0, item: 'fairy-house', want: {}, done: false }] };
+    return g.merchantTrade(0, () => r);
+  };
+  const a = trade(FAIRY_QUEEN_CHANCE + 0.01);
+  assert.equal(a.item, 'fairy-house'); assert.equal(a.queen, false);
+  const b = trade(FAIRY_QUEEN_CHANCE / 2);
+  assert.equal(b.item, 'fairy-house-queen'); assert.equal(b.queen, true);
+  assert.equal(g.state.inventory['fairy-house-queen'], 1);
+});
+
+test('여왕 요정: 물은 2배, 비료 차례엔 둘레 한 칸 안의 자라는 밭 모두에 축복', () => {
+  const g = barnGame(5, true);
+  const crop = CROPS[CROPS.length - 1];
+  g.state.plots.forEach((p) => { if (p) { p.crop = crop.id; p.progress = 0; } });
+  g.state.decor.push({ id: 'fairy-house-queen', i: 30, j: 30, flip: false, uid: 9997 });
+  g.fairyAcc = 0;
+  g.advance(FAIRY_EVERY_S, true);
+  const w = g.fairyLog.at(-1);
+  assert.equal(w.kind, 'water');
+  assert.ok(Math.abs(g.state.plots[w.plot].progress - FAIRY_EVERY_S - crop.grow * FAIRY_WATER * 2) < 1e-6, '물 2배');
+  const before = g.state.plots.map((p) => p?.progress);
+  g.advance(FAIRY_EVERY_S, true);
+  const b = g.fairyLog.at(-1);
+  assert.equal(b.kind, 'bless');
+  assert.ok(b.plots.length > 1, '둘레까지');
+  const at = plotTile(g.state.fields, b.plot);
+  for (const k of b.plots) {
+    const t = plotTile(g.state.fields, k);
+    assert.ok(Math.abs(t.i - at.i) <= 1 && Math.abs(t.j - at.j) <= 1);
+    assert.ok(Math.abs(g.state.plots[k].progress - Math.min(crop.grow, before[k] + FAIRY_EVERY_S + crop.grow * FAIRY_FERT)) < 1e-6);
+  }
 });
