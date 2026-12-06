@@ -844,36 +844,52 @@ function closeMerchantShop() {
   merchantOpen = false;
   $('merchant-shop').hidden = true;
 }
+// 창 틀(물건 목록)은 상인·교환 완료·언어가 바뀔 때만 새로 그림. 재고 숫자·교환 버튼·남은 시간은 제자리에서 바꿈
+// (재고는 수확할 때마다 바뀌는데, 그때마다 창을 새로 그리면 나타나는 애니메이션이 다시 돌아 깜빡임)
 function renderMerchantShop() {
   const m = state.merchant, el = $('merchant-shop');
   if (!m) { closeMerchantShop(); return; }
-  const key = JSON.stringify([m.id, m.trades, state.stock, Math.ceil(m.leavesIn / 60_000), getLang()]);
-  if (key === merchantKey && !el.hidden) return;
-  merchantKey = key;
-  const rows = m.trades.map((tr) => {
-    const d = decorOf(tr.item);
-    if (!d) return '';
-    const th = decorThumb(d.id);
-    const want = Object.entries(tr.want).map(([id, n]) => {
-      const c = itemOf(id), have = state.stock[id] || 0;
-      return `<span class="${have >= n ? 'ok' : ''}">${c ? c.emoji : ''}${fmt(Math.min(have, n))}/${fmt(n)}</span>`;
-    }).join(' ');
-    const ready = Object.entries(tr.want).every(([id, n]) => (state.stock[id] || 0) >= n);
-    return `<div class="mtrade${tr.done ? ' done' : ''}">
-      <img class="thumb" src="${th.src}" style="filter:${th.filter}" alt="">
-      <div class="info"><b>${d.merchant ? '✨ ' : ''}${d.name}</b><small>${d.perk || ''}</small>${tr.done ? '' : `<div class="want">${want}</div>`}</div>
-      ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}" ${ready ? '' : 'disabled'}>${t('교환')}</button>`}
-    </div>`;
-  }).join('');
-  el.innerHTML = `<div class="ms-card">
-    <button class="close" title="${t('닫기')}">✕</button>
-    <div class="ms-head"><img src="/assets/portraits/traveling-merchant.webp" alt=""><div>
-      <b>🛒 ${t('떠돌이 상인')}</b>
-      <div class="say">${t('코인은 됐네, 자네 창고의 작물이면 충분하지. 마음에 드는 게 있나?')}</div>
-      <small class="muted">${t('{m} 뒤에 떠나요', { m: leftMin(m.leavesIn) })} · ${t('받은 물건은 🔨 꾸미기 보관함으로')}</small>
-    </div></div>
-    <div class="ms-list">${rows}</div></div>`;
-  el.hidden = false;
+  const key = JSON.stringify([m.id, m.trades.map((tr) => tr.done), getLang()]);
+  if (key !== merchantKey || el.hidden) {
+    merchantKey = key;
+    const rows = m.trades.map((tr) => {
+      const d = decorOf(tr.item);
+      if (!d) return '';
+      const th = decorThumb(d.id);
+      const want = Object.entries(tr.want).map(([id]) => `<span data-want="${id}"></span>`).join(' ');
+      return `<div class="mtrade${tr.done ? ' done' : ''}">
+        <img class="thumb" src="${th.src}" style="filter:${th.filter}" alt="">
+        <div class="info"><b>${d.merchant ? '✨ ' : ''}${d.name}</b><small>${d.perk || ''}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
+        ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('교환')}</button>`}
+      </div>`;
+    }).join('');
+    el.innerHTML = `<div class="ms-card">
+      <button class="close" title="${t('닫기')}">✕</button>
+      <div class="ms-head"><img src="/assets/portraits/traveling-merchant.webp" alt=""><div>
+        <b>🛒 ${t('떠돌이 상인')}</b>
+        <div class="say">${t('코인은 됐네, 자네 창고의 작물이면 충분하지. 마음에 드는 게 있나?')}</div>
+        <small class="muted"><span class="ms-left"></span> · ${t('받은 물건은 🔨 꾸미기 보관함으로')}</small>
+      </div></div>
+      <div class="ms-list">${rows}</div></div>`;
+    el.hidden = false;
+  }
+  // 바뀌는 부분만
+  el.querySelector('.ms-left').textContent = t('{m} 뒤에 떠나요', { m: leftMin(m.leavesIn) });
+  for (const tr of m.trades) {
+    if (tr.done) continue;
+    let ready = true;
+    for (const [id, n] of Object.entries(tr.want)) {
+      const sp = el.querySelector(`.want[data-k="${tr.k}"] [data-want="${id}"]`);
+      const have = state.stock[id] || 0, c = itemOf(id);
+      if (have < n) ready = false;
+      if (!sp) continue;
+      const html = `${c ? c.emoji : ''}${fmt(Math.min(have, n))}/${fmt(n)}`;
+      if (sp.innerHTML !== html) sp.innerHTML = html;
+      sp.classList.toggle('ok', have >= n);
+    }
+    const btn = el.querySelector(`[data-trade="${tr.k}"]`);
+    if (btn) btn.disabled = !ready;
+  }
 }
 $('merchant-shop').addEventListener('click', async (e) => {
   if (e.target === $('merchant-shop') || e.target.closest('.close')) return closeMerchantShop();
