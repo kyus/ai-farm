@@ -12,7 +12,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 10;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -80,6 +80,17 @@ export const MIGRATIONS = {
   // v8: 일지 한 줄이 번역할 원문 키(k)·값(v)을 함께 가짐. 예전 줄은 한국어 text 만 있으니 그대로 둠 (화면이 원문으로 보여 줌)
   7(s) {
     s.log = Array.isArray(s.log) ? s.log.filter((l) => l && typeof l.text === 'string') : [];
+  },
+  // v9: 알아서 심기 모드 (처음엔 꺼짐 — 예전처럼 칸마다 기억한 작물을 심음) + 다음 작물 예약(pin)을 따로 기억.
+  // 자라는 작물과 기억한 작물이 다른 칸 = 아직 심지 않은 예약 → pin 으로 옮겨 둠 (알아서 심기를 켜도 한 번은 예약대로)
+  8(s) {
+    s.autoPick = false;
+    for (const p of s.plots || []) if (p && p.crop && p.last && p.last !== p.crop) p.pin = p.last;
+  },
+  // v10: 알아서 심기가 농장 전체 스위치에서 밭 칸마다(p.auto)로 바뀜. 전체를 켜 두었던 농장은 모든 칸을 켬
+  9(s) {
+    if (s.autoPick) for (const p of s.plots || []) if (p) p.auto = true;
+    delete s.autoPick;
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -270,6 +281,8 @@ export const DECOR_LEVELS = {
 };
 for (const [lv, ids] of Object.entries(DECOR_LEVELS)) for (const id of ids) DECOR.find((d) => d.id === id).level = Number(lv);
 // Lv.11~20: 레벨마다 스프링클러·태양광·저수지 한도 +1 (기본 10 → Lv.20 에 20)
+// 알아서 심기: 이 레벨부터 밭 칸마다 켤 수 있음 (우클릭 메뉴)
+export const AUTO_PICK_LEVEL = 11;
 export const CAP_FROM = 10, CAP_UPGRADES = ['sprinkler', 'solar', 'reservoir'];
 // 창고·마을회관은 이 레벨들에서 한도 +1 (기본 5 → 7)
 export const BUILDING_CAP = { barn: [12, 17], hall: [14, 18] };
@@ -282,6 +295,7 @@ export function levelUnlocks(n) {
   if (FIELD_UNLOCK.includes(n)) out.push(msg('🌾 밭 구획 +1'));
   const ds = DECOR.filter((d) => d.level === n);
   if (ds.length) out.push(msg('🔨 새 꾸미기: {names}', { names: ds.map((d) => d.name).join(', ') }));
+  if (n === AUTO_PICK_LEVEL) out.push(msg('🤖 알아서 심기 (밭 칸마다)'));
   for (const [id, lvs] of Object.entries(BUILDING_CAP)) if (lvs.includes(n)) out.push(msg('{emoji} {name} 한도 +1', { emoji: UPGRADE[id].emoji, name: UPGRADE[id].name }));
   if (n > CAP_FROM) out.push(msg('🚿🔆🛢️ 설비 한도 +1'));
   if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
@@ -407,8 +421,13 @@ function freshState() {
   };
 }
 
-function emptyPlot(last = null) {
-  return { crop: null, progress: 0, last };
+// last: 칸이 기억하는 작물 (일꾼·파종기가 다시 심음), pin: 플레이어가 예약한 다음 작물 (그 작물을 한 번 심으면 지움)
+// auto: 이 칸은 알아서 심기 (Lv.AUTO_PICK_LEVEL 부터 동작)
+function emptyPlot(last = null, pin = null, auto = false) {
+  const p = { crop: null, progress: 0, last };
+  if (pin) p.pin = pin;
+  if (auto) p.auto = true;
+  return p;
 }
 
 // 일꾼 농사: 일감을 받은 일꾼이 밭까지 걸어가는 시간. 그 뒤에 실제로 수확·파종된다
@@ -906,21 +925,79 @@ export class Game {
   // 빈 칸에 심을 작물: 그 칸에 마지막으로 심었던 것, 처음이면 플레이어가 마지막으로 심은 씨앗
   seedFor(i) {
     const s = this.state;
+    // 알아서 심기: 예약한 칸은 예약한 작물을 한 번, 나머지는 그때그때 가장 이득인 작물
+    const p = s.plots[i];
+    if (p?.auto && this.level >= AUTO_PICK_LEVEL) return p.pin && CROP[p.pin] && CROP[p.pin].level <= this.level ? p.pin : this.smartCrop(i);
     const last = s.plots[i]?.last;
     return last && CROP[last] && CROP[last].level <= this.level ? last : s.seed && CROP[s.seed] ? s.seed : CROPS[0].id;
+  }
+  // 알아서 심기: 밭 한 칸이 1초에 버는 값(판매가 ÷ 자라는 시간)이 가장 큰 작물.
+  // 주문 품목은 창고 + 자라는 밭(+ 일꾼이 심으러 가는 칸)으로 모자라면 먼저, 공방 재료는 모자랄 때만 공방 배율을 쳐 줌
+  // → 평소엔 가장 비싼 작물, 주문이 있거나 공방이 재료를 기다리면 그만큼 섞어 심음. i: 고르는 칸 (그 칸은 세지 않음)
+  smartCrop(i = -1) {
+    const s = this.state, lv = this.level;
+    const crops = CROPS.filter((c) => c.level <= lv);
+    const have = { ...s.stock };
+    s.plots.forEach((p, k) => { if (k !== i && p.crop) have[p.crop] = (have[p.crop] || 0) + 1; });
+    for (const j of this.jobs.values()) if (j.kind === 'plant' && j.plot !== i) have[j.crop] = (have[j.crop] || 0) + 1;
+    const speed = 1 + 0.15 * s.upgrades.sprinkler;
+    const mult = {};
+    const bump = (id, m) => { mult[id] = Math.max(mult[id] || 1, m); };
+    for (const [wid, w] of Object.entries(WORKSHOPS)) {
+      const shops = s.decor.filter((d) => d.id === wid).length;
+      const ins = w.inputs.filter((id) => CROP[id] && CROP[id].level <= lv);
+      if (!shops || !ins.length) continue;
+      // 한 번 자라는 동안 공방이 쓰는 양만큼은 공방 값으로 (그보다 많이 있으면 그냥 판매가)
+      const pipe = ins.reduce((a, id) => a + (have[id] || 0), 0);
+      for (const id of ins) if (pipe < (shops * CROP[id].grow) / speed / w.every) bump(id, w.mult);
+    }
+    // 주문: 기한이 가까운 주문부터, 창고 + 자라는 밭으로 모자란 품목을 먼저 채움 (값이 싸도 — 웃돈·비료·레벨 보너스)
+    if (this.stockCap) {
+      for (const o of [...s.orders].sort((a, b) => a.expires - b.expires)) {
+        const miss = Object.entries(o.items).find(([id, n]) => CROP[id] && CROP[id].level <= lv && (have[id] || 0) < n);
+        if (miss) return miss[0];
+      }
+    }
+    const value = (c) => (c.sell * (mult[c.id] || 1)) / c.grow;
+    return crops.sort((a, b) => value(b) - value(a))[0].id;
+  }
+  // 칸마다 알아서 심기 켜기/끄기 (Lv.AUTO_PICK_LEVEL 부터)
+  setPlotAuto(plots, on) {
+    const s = this.state;
+    if (this.level < AUTO_PICK_LEVEL) return fail('농장 레벨 {n}부터 쓸 수 있어요', { n: AUTO_PICK_LEVEL });
+    if (!Array.isArray(plots)) return fail('잘못된 요청');
+    const ids = [...new Set(plots)].filter((i) => isIndex(i, s.plots) && s.plots[i]);
+    if (!ids.length) return fail('잘못된 요청');
+    let n = 0;
+    for (const i of ids) {
+      const p = s.plots[i];
+      if (!!p.auto === !!on) continue;
+      if (on) p.auto = true; else delete p.auto;
+      n++;
+    }
+    if (n) this.addLog(on ? '🤖 밭 {n}칸: 알아서 심기 켬' : '🤖 밭 {n}칸: 알아서 심기 끔', { n });
+    return { ok: true, count: n };
   }
   // 실제로 심을 작물: 원래 심던 작물(seedFor)을 살 수 있으면 그것, 모자라면 지금 자원으로 살 수 있는 것 중 가장 비싸게 팔리는 것.
   // reserved: 다른 일꾼이 이미 맡아 둔 씨앗값. 아무것도 못 사면 null
   // 다음 작물 예약: 칸이 기억하는 작물(last)을 바꿔 둠. 지금 자라는 건 그대로, 거둔 뒤 일꾼·파종기가 이걸 심음
+  // cropId 가 null 이면 예약 취소 (기억은 지금 자라는 작물로, 알아서 심기면 다시 알아서)
   reservePlots(plots, cropId) {
-    const s = this.state, c = CROP[cropId];
-    if (!c || !Array.isArray(plots)) return fail('잘못된 요청');
-    if (c.level > this.level) return fail('레벨 {n} 필요', { n: c.level });
+    const s = this.state, c = cropId == null ? null : own(CROP, cropId);
+    if ((cropId != null && !c) || !Array.isArray(plots)) return fail('잘못된 요청');
+    if (c && c.level > this.level) return fail('레벨 {n} 필요', { n: c.level });
     const ids = [...new Set(plots)].filter((i) => isIndex(i, s.plots) && s.plots[i]);
     if (!ids.length) return fail('예약할 밭이 없어요');
     let n = 0;
-    for (const i of ids) if (s.plots[i].last !== cropId) { s.plots[i].last = cropId; n++; }
-    if (n) this.addLog('🔖 밭 {n}칸: 다음엔 {emoji} {name}', { n, emoji: c.emoji, name: c.name });
+    for (const i of ids) {
+      const p = s.plots[i];
+      if (!c || c.id === p.crop) { // 취소 (또는 지금 작물로 되돌림)
+        if (p.pin || (p.crop && p.last !== p.crop)) { delete p.pin; if (p.crop) p.last = p.crop; n++; }
+        continue;
+      }
+      if (p.last !== c.id || p.pin !== c.id) { p.last = c.id; p.pin = c.id; n++; }
+    }
+    if (n && c) this.addLog('🔖 밭 {n}칸: 다음엔 {emoji} {name}', { n, emoji: c.emoji, name: c.name });
     return { ok: true, count: n };
   }
   // 갈아엎기: 자라는 작물을 버리고(씨앗값은 돌려받지 못함) 바로 새 작물을 심음
@@ -932,7 +1009,7 @@ export class Game {
     if (c.level > this.level) return fail('레벨 {n} 필요', { n: c.level });
     if (!this.canAfford(cropId)) return fail('자원이 모자라서 새로 심을 수 없어요');
     const old = CROP[p.crop];
-    s.plots[i] = emptyPlot(cropId);
+    s.plots[i] = emptyPlot(cropId, null, p.auto);
     this.plant(i, cropId, true);
     this.addLog('⛏️ {e1} {n1} 갈아엎고 {e2} {n2} 심음', { e1: old.emoji, n1: old.name, e2: c.emoji, n2: c.name });
     return { ok: true };
@@ -1018,6 +1095,7 @@ export class Game {
       case 'petAnimal': return this.petAnimal(action.uid);
       case 'sellStock': return this.sellStock(action.crop);
       case 'reservePlots': return this.reservePlots(action.plots, action.crop);
+      case 'setPlotAuto': return this.setPlotAuto(action.plots, action.on);
       case 'replow': return this.replow(action.plot, action.crop);
       case 'deliverOrder': return this.deliverOrder(action.id);
       case 'declineOrder': return this.declineOrder(action.id);
@@ -1045,6 +1123,8 @@ export class Game {
     }
     for (const [k, v] of Object.entries(c.cost)) s.res[k] -= v;
     s.plots[i] = { crop: cropId, progress: 0, last: keepLast || cropId };
+    if (p.pin && p.pin !== cropId) s.plots[i].pin = p.pin; // 예약한 작물을 심을 때까지 예약은 남김
+    if (p.auto) s.plots[i].auto = true;
     if (!silent) { s.seed = cropId; this.addLog('{emoji} {name} 심음', { emoji: c.emoji, name: c.name }); } // 직접 심은 씨앗 = 일꾼이 새 칸에 심을 씨앗
     return { ok: true };
   }
@@ -1064,7 +1144,7 @@ export class Game {
     t.crops[c.id] = (t.crops[c.id] || 0) + 1;
     const stored = this.storeCrop(c.id) > 0;
     if (!stored) s.coins += c.sell;
-    s.plots[i] = emptyPlot(p.last || c.id); // 대신 심었던 작물이어도 그 칸의 원래 작물을 기억
+    s.plots[i] = emptyPlot(p.last || c.id, p.pin, p.auto); // 대신 심었던 작물이어도 그 칸의 원래 작물·예약·알아서를 기억
     this.addLog(stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: c.sell });
     this.noteLevel(before);
     if (s.upgrades.autoPlant && !this.crewOut) { // 일꾼이 나와 있으면 파종도 일꾼이
@@ -1193,6 +1273,7 @@ export class Game {
       if (FIELD_UNLOCK.includes(n)) this.addLog('🌾 밭 구획을 하나 더 살 수 있어요 (상점)');
       const ds = DECOR.filter((d) => d.level === n);
       if (ds.length) this.addLog('🔨 꾸미기에 새로 열렸어요: {names}', { names: ds.map((d) => d.name).join(', ') });
+      if (n === AUTO_PICK_LEVEL) this.addLog('🤖 알아서 심기가 열렸어요 — 밭을 우클릭해서 한 칸이나 밭 전체(4×4)에 켤 수 있어요');
       for (const [id, lvs] of Object.entries(BUILDING_CAP)) if (lvs.includes(n)) this.addLog('{emoji} {name|을} 한 단계 더 올릴 수 있어요 (상점)', { emoji: UPGRADE[id].emoji, name: UPGRADE[id].name });
       if (n > CAP_FROM) this.addLog('🚿 스프링클러·태양광·저수지를 한 단계 더 올릴 수 있어요 (상점)');
       // 선물: 판매가 아니라 누적 수익(레벨)에는 안 셈
@@ -1307,6 +1388,8 @@ export class Game {
       achTotal: ACHIEVEMENTS.length,
       level: this.level,
       nextLevel: LEVELS[this.level] ?? null,
+      autoPickLevel: AUTO_PICK_LEVEL,
+      smartPick: this.level >= AUTO_PICK_LEVEL && s.plots.some((p) => p.auto) ? this.smartCrop() : null, // 알아서 칸이 지금 비면 심을 작물
       nextUnlocks: this.level < LEVELS.length ? levelUnlocks(this.level + 1) : [],
       levelFrom: LEVELS[this.level - 1],
       boosted: this.boosted,

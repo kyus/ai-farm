@@ -83,3 +83,22 @@ test('저장이 없으면 새 농장', () => {
   const game = quiet(() => new Game(path.join(tmp(), 'save.json')));
   assert.equal(game.state.version, SAVE_VERSION);
 });
+
+test('v8 → v9: 아직 심지 않은 다음 작물 예약은 pin 으로 옮겨지고, 알아서 심기는 꺼진 채', () => {
+  const dir = tmp(), file = path.join(dir, 'save.json');
+  const raw = JSON.parse(fs.readFileSync(path.join(FIX, 'save-v8.json'), 'utf8'));
+  raw.plots[0] = { crop: 'carrot', progress: 0, last: 'tomato' };
+  raw.plots[1] = { crop: 'carrot', progress: 0, last: 'carrot' };
+  fs.writeFileSync(file, JSON.stringify(raw));
+  const g = quiet(() => new Game(file));
+  assert.equal(g.state.autoPick, undefined);
+  assert.equal(g.state.plots[0].auto, undefined, '처음엔 꺼진 채');
+  assert.equal(g.state.plots[0].pin, 'tomato');
+  assert.equal(g.state.plots[1].pin, undefined);
+});
+
+test('v9 → v10: 농장 전체 알아서 심기를 켜 두었으면 모든 칸이 켜짐', () => {
+  const { game } = loadFixture('save-v9.json'); // 샘플은 autoPick: true
+  assert.equal(game.state.autoPick, undefined);
+  assert.ok(game.state.plots.every((p) => p.auto === true));
+});

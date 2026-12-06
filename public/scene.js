@@ -464,6 +464,9 @@ const CHIMNEYS = {
 // 토끼 쉬는 동작 순서 (아틀라스 4·5줄): 세수는 입 → 눈 → 귀 → 눈 → 귀 → 내려놓기, 오물오물은 물기·씹기를 되풀이하다 삼킴
 const RABBIT_GROOM = [12, 13, 14, 13, 14, 15];
 const RABBIT_MUNCH = [16, 17, 16, 17, 18, 18, 19, 18, 19, 19];
+// 칸의 다음 작물 예약: 알아서 심기가 켜져 있으면 플레이어가 예약한 것(pin)만, 꺼져 있으면 기억한 작물(last)이 지금과 다를 때
+// (빈 칸은 꺼져 있으면 기억한 작물 그대로)
+export const nextCropOf = (p, auto) => auto ? (p.pin && p.pin !== p.crop ? p.pin : null) : p.crop ? (p.last && p.last !== p.crop ? p.last : null) : p.last;
 const CRAFT_EMOJI = { 'jam-workshop': '🫙', 'cheese-workshop': '🧀', 'bakery': '🥖' };
 const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [0.707 * 1.15, 0.354 * 1.15, 0, 0.866 * 1.15], size: 1, period: 10, shadow: [26, 14] } };
 // 장식이 차지하는 칸 수(n×n): 서버 DECOR 의 foot (setState 에서 채움). 뒤쪽 모서리 (i, j) 부터
@@ -2180,6 +2183,17 @@ export class Scene {
     });
   }
   // 예약 팻말: 작은 말뚝에 작물 그림이 든 동그란 표
+  // 알아서 심기 칸 표시: 땅에 놓인 작은 노란 동그라미 + 🤖
+  drawAutoMark(x, y) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(x, y + 0.6, 2.6, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd36a'; ctx.strokeStyle = '#8a5a12'; ctx.lineWidth = 0.35;
+    ctx.beginPath(); ctx.arc(x, y - 1.4, 2.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.font = '3px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🤖', x, y - 1.25);
+    ctx.restore();
+  }
   drawReserve(x, y, crop, preview) {
     const ctx = this.ctx;
     ctx.save();
@@ -2628,7 +2642,13 @@ export class Scene {
     if (s) {
       s.plots.forEach((p, n) => {
         // 예약 표시: 거둔 뒤 심을 작물이 지금과 다르면 칸 앞 모서리에 작은 팻말 (훑는 중이면 고른 씨앗으로 미리보기)
-        const next = this.reserving?.has(n) && this.seed ? this.seed : p.crop && p.last && p.last !== p.crop ? p.last : null;
+        const auto = !!p.auto && s.level >= s.autoPickLevel;
+        const next = this.reserving?.has(n) && this.seed ? this.seed : (p.crop || auto) && nextCropOf(p, auto);
+        // 알아서 심기 칸: 칸 왼쪽 모서리에 작은 🤖 표
+        if (auto) {
+          const pc = this.plotCenter(n);
+          if (inView(pc.x, pc.y)) draw.push({ base: pc.y + 5, f: () => this.drawAutoMark(pc.x - 9, pc.y + 2.5) });
+        }
         if (next) {
           const pc = this.plotCenter(n);
           if (inView(pc.x, pc.y)) draw.push({ base: pc.y + 6, f: () => this.drawReserve(pc.x + 6, pc.y + 6, next, this.reserving?.has(n)) });

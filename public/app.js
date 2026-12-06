@@ -4,7 +4,7 @@ import { createDiary } from './diary.js';
 import { Music } from './music.js';
 import { Sfx } from './sfx.js';
 const sfx = new Sfx();
-import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER } from './scene.js';
+import { Scene, decorThumb, buildingSrc, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, nextCropOf } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html 에 적힌 글자(한국어 원문)를 고른 언어로: 글자 조각·title 등은 그대로 사전에서 찾고,
@@ -538,7 +538,8 @@ function renderPlotMenu() {
   if (!plotMenu || !state) return closePlotMenu();
   const { n, x, y } = plotMenu, p = state.plots[n];
   if (!p) return closePlotMenu();
-  const sel = cropOf(selectedCrop), cur = p.crop && cropOf(p.crop), next = p.last && cropOf(p.last);
+  const unlocked = state.level >= state.autoPickLevel, auto = unlocked && !!p.auto, nid = nextCropOf(p, auto);
+  const sel = cropOf(selectedCrop), cur = p.crop && cropOf(p.crop), next = nid && cropOf(nid);
   const afford = Object.entries(sel.cost).every(([k, v]) => state.res[k] >= v);
   const cost = `💧${sel.cost.water} ☀️${sel.cost.sun}`;
   const seeds = state.crops.filter((c) => c.level <= state.level)
@@ -547,16 +548,26 @@ function renderPlotMenu() {
   if (!cur) {
     head = `${t('빈 밭')}${next ? ` <span class="muted">· ${t('다음 {emoji} {name}', { emoji: next.emoji, name: next.name })}</span>` : ''}`;
     rows = `<button data-m="plant" ${afford ? '' : 'disabled'}>🌱 ${t('{emoji} {name} 심기', { emoji: sel.emoji, name: sel.name })} <span class="muted">${cost}</span></button>
-      <button data-m="reserve" ${p.last === selectedCrop ? 'disabled' : ''}>🔖 ${t('앞으로 이 칸엔 {emoji} {name}', { emoji: sel.emoji, name: sel.name })}</button>`;
+      <button data-m="reserve" ${nid === selectedCrop ? 'disabled' : ''}>🔖 ${t(auto ? '다음 한 번은 {emoji} {name}' : '앞으로 이 칸엔 {emoji} {name}', { emoji: sel.emoji, name: sel.name })}</button>
+      ${auto && next ? `<button data-m="unreserve">↩️ ${t('예약 취소')} <span class="muted">${t('(🤖 알아서)')}</span></button>` : ''}`;
   } else {
     const pct = Math.min(100, Math.floor((p.progress / cur.grow) * 100));
-    const reserved = p.last && p.last !== p.crop;
+    const reserved = !!next;
     head = `${cur.emoji} ${cur.name} ${pct}%${reserved ? ` <span class="muted">· ${t('다음 {emoji} {name}', { emoji: next.emoji, name: next.name })}</span>` : ''}`;
-    rows = `<button data-m="reserve" ${p.last === selectedCrop ? 'disabled' : ''}>🔖 ${t('거둔 뒤엔 {emoji} {name} 심기', { emoji: sel.emoji, name: sel.name })}</button>
-      ${reserved ? `<button data-m="unreserve">↩️ ${t('예약 취소')} <span class="muted">${t('(다음에도 {emoji})', { emoji: cur.emoji })}</span></button>` : ''}
+    rows = `<button data-m="reserve" ${nid === selectedCrop ? 'disabled' : ''}>🔖 ${t('거둔 뒤엔 {emoji} {name} 심기', { emoji: sel.emoji, name: sel.name })}</button>
+      ${reserved ? `<button data-m="unreserve">↩️ ${t('예약 취소')} <span class="muted">${auto ? t('(🤖 알아서)') : t('(다음에도 {emoji})', { emoji: cur.emoji })}</span></button>` : ''}
       <button data-m="replow" class="danger" ${afford ? '' : `disabled title="${t('자원이 모자라요')}"`}>⛏️ ${t('지금 갈아엎고 {emoji} {name} 심기', { emoji: sel.emoji, name: sel.name })} <span class="muted">${cost} · ${t('{name|은} 버려져요', { name: cur.name })}</span></button>`;
   }
-  el.innerHTML = iconize(`<div class="pm-head">${head}</div><div class="pm-seeds">${seeds}</div>${rows}
+  // 알아서 심기 (Lv 해금): 이 칸 / 이 칸이 있는 밭 구획(16칸) 전체 켜기·끄기
+  const field = Math.floor(n / 16), fieldPlots = state.plots.map((_, k) => k).filter((k) => Math.floor(k / 16) === field);
+  const fieldOn = fieldPlots.every((k) => state.plots[k].auto);
+  const pick = cropOf(state.smartPick);
+  rows += unlocked
+    ? `<div class="pm-sep"></div>
+      <button data-m="auto" data-on="${auto ? 0 : 1}">🤖 ${t(auto ? '이 칸 알아서 심기 그만' : '이 칸만 알아서 심기')}${auto && pick && !next ? ` <span class="muted">${t('(지금이면 {emoji})', { emoji: pick.emoji })}</span>` : ''}</button>
+      <button data-m="auto-field" data-on="${fieldOn ? 0 : 1}">🤖 ${t(fieldOn ? '이 밭 전체 알아서 심기 그만' : '이 밭 전체(4×4) 알아서 심기')}</button>`
+    : `<div class="pm-sep"></div><button disabled>🔒 ${t('농장 레벨 {n}: 🤖 알아서 심기', { n: state.autoPickLevel })}</button>`;
+  el.innerHTML = iconize(`<div class="pm-head">${head}${auto ? ` <span class="pm-auto">🤖</span>` : ''}</div><div class="pm-seeds">${seeds}</div>${rows}
     <div class="pm-tip muted">${t('Shift+클릭/끌기: 고른 씨앗으로 여러 칸 예약')}</div>`);
   el.hidden = false;
   el.style.left = `${Math.min(x + 8, innerWidth - el.offsetWidth - 8)}px`;
@@ -571,7 +582,9 @@ $('plot-menu').addEventListener('click', async (e) => {
   closePlotMenu();
   if (b.dataset.m === 'plant') act({ type: 'plant', plot: n, crop: selectedCrop });
   else if (b.dataset.m === 'reserve') { if (await act({ type: 'reservePlots', plots: [n], crop: selectedCrop })) toast(t('🔖 다음엔 {emoji} {name}', { emoji: sel.emoji, name: sel.name })); }
-  else if (b.dataset.m === 'unreserve') act({ type: 'reservePlots', plots: [n], crop: p.crop });
+  else if (b.dataset.m === 'unreserve') act({ type: 'reservePlots', plots: [n], crop: null });
+  else if (b.dataset.m === 'auto') act({ type: 'setPlotAuto', plots: [n], on: b.dataset.on === '1' });
+  else if (b.dataset.m === 'auto-field') act({ type: 'setPlotAuto', plots: state.plots.map((_, k) => k).filter((k) => Math.floor(k / 16) === Math.floor(n / 16)), on: b.dataset.on === '1' });
   else if (b.dataset.m === 'replow') act({ type: 'replow', plot: n, crop: selectedCrop });
 });
 addEventListener('pointerdown', (e) => { if (plotMenu && !$('plot-menu').contains(e.target)) closePlotMenu(); }, true);
@@ -1017,7 +1030,7 @@ function renderTooltip() {
       const pct = Math.floor((p.progress / c.grow) * 100);
       html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / state.speed) })}<br><span class="muted">${t('클릭: 비료 🧪{n} (+{p}%)', { n: c.fert, p: Math.round((state.fertPower || 0.5) * 100) })}</span>`;
     }
-    const nx = p.last && p.last !== p.crop && cropOf(p.last);
+    const pa = p.auto && state.level >= state.autoPickLevel, nid = nextCropOf(p, pa), nx = nid && cropOf(nid);
     html += `${nx ? `<br>🔖 ${t('다음: {emoji} {name}', { emoji: nx.emoji, name: nx.name })}` : ''}<br><span class="muted">${t('우클릭: 예약·갈아엎기')}</span>`;
   }
   tip.innerHTML = iconize(html);

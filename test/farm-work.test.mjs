@@ -495,3 +495,65 @@ test('소 목장이 있을 때만 주문에 우유가 나온다', () => {
   g.state.decor.push({ uid: 991, id: 'cow-pen', i: 40, j: 40 });
   assert.equal(seen(200).has('milk'), true);
 });
+
+test('알아서 심기: 평소엔 가장 이득인 작물, 주문에 모자란 품목은 먼저, 공방이 기다리면 재료', () => {
+  const g = barnGame(1, false);
+  g.state.lifetime.coins = LEVELS[9]; // Lv.10 (블루베리까지)
+  g.state.res = { sun: 1e6, water: 1e6, fert: 0 };
+  g.state.plots.forEach((p, i) => { g.state.plots[i] = { crop: null, progress: 0, last: 'carrot' }; });
+  assert.equal(g.seedFor(0), 'carrot', '꺼져 있으면 칸이 기억한 작물');
+  const all = g.state.plots.map((_, i) => i);
+  assert.equal(g.act({ type: 'setPlotAuto', plots: all, on: true }).ok, false, 'Lv.10 에선 아직 못 켬');
+  g.state.lifetime.coins = LEVELS[10]; // Lv.11
+  assert.ok(g.act({ type: 'setPlotAuto', plots: all, on: true }).ok);
+  assert.equal(g.seedFor(0), 'blueberry', '켜면 한 칸이 버는 값이 가장 큰 블루베리');
+  g.state.orders = [{ id: 1, from: '이웃', items: { tomato: 2 }, coins: 100, fert: 0, expires: Date.now() + 3600e3 }];
+  assert.equal(g.seedFor(0), 'tomato', '주문에 모자란 토마토 먼저');
+  g.state.stock = { tomato: 2 };
+  assert.equal(g.seedFor(0), 'blueberry', '창고에 다 있으면 다시 블루베리');
+  g.state.orders = [];
+  g.state.lifetime.coins = LEVELS[14]; // Lv.15: 빵집
+  g.state.decor.push({ uid: 950, id: 'bakery', i: 40, j: 40 });
+  assert.equal(g.seedFor(0), 'pumpkin', '빵집이 재료를 기다리면 호박 (2.5배 값)');
+  g.state.stock.pumpkin = 1000;
+  assert.equal(g.seedFor(0), 'blueberry', '호박이 넉넉하면 다시 블루베리');
+  // 자동 파종기도 같은 선택을 씀
+  g.state.upgrades.autoPlant = 1;
+  g.advance(1, true);
+  assert.equal(g.state.plots[0].crop, 'blueberry');
+});
+
+test('알아서 심기 중 예약: 예약한 칸은 예약한 작물을 한 번 심고 다시 알아서, 취소하면 바로 알아서', () => {
+  const g = barnGame(1, false);
+  g.state.lifetime.coins = LEVELS[9];
+  g.state.res = { sun: 1e6, water: 1e6, fert: 0 };
+  g.state.plots.forEach((p, i) => { g.state.plots[i] = { crop: 'carrot', progress: 0, last: 'carrot' }; });
+  // 켜기 전에 예약 (꺼져 있을 때의 예약도 pin 으로 남음)
+  assert.ok(g.act({ type: 'reservePlots', plots: [0, 1], crop: 'tomato' }).ok);
+  g.state.lifetime.coins = LEVELS[10];
+  g.act({ type: 'setPlotAuto', plots: [0, 1, 2, 3], on: true });
+  // 켠 뒤에도 예약 가능
+  assert.ok(g.act({ type: 'reservePlots', plots: [2], crop: 'corn' }).ok);
+  const ripe = (i) => { g.state.plots[i].progress = 1e9; g.harvest(i); };
+  [0, 1, 2, 3].forEach(ripe);
+  assert.deepEqual([0, 1, 2, 3].map((i) => g.seedFor(i)), ['tomato', 'tomato', 'corn', 'blueberry']);
+  g.plant(0, g.seedFor(0), true, g.state.plots[0].last);
+  assert.equal(g.state.plots[0].crop, 'tomato');
+  assert.equal(g.state.plots[0].pin, undefined, '예약한 작물을 심으면 예약은 끝');
+  ripe(0);
+  assert.equal(g.seedFor(0), 'blueberry', '그다음부터 다시 알아서');
+  // 취소 (crop: null)
+  assert.ok(g.act({ type: 'reservePlots', plots: [1], crop: null }).ok);
+  assert.equal(g.seedFor(1), 'blueberry');
+  // 예약한 작물을 살 자원이 없어 다른 걸 대신 심어도 예약은 남음
+  g.state.res = { sun: 12, water: 18, fert: 0 }; // 옥수수(💧30 ☀️22)는 못 사고 토마토까진 됨
+  g.plant(2, g.pickCrop(2), true, g.state.plots[2].last);
+  assert.notEqual(g.state.plots[2].crop, 'corn');
+  assert.equal(g.state.plots[2].pin, 'corn');
+  // 끄면 예약·기억한 작물대로
+  g.act({ type: 'setPlotAuto', plots: [3], on: false });
+  ripe(3);
+  assert.equal(g.seedFor(3), 'carrot', '끈 칸은 원래 기억한 작물');
+  assert.equal(g.seedFor(5), 'carrot', '켜지 않은 칸은 처음부터 기억한 작물');
+  assert.equal(g.state.plots[1].auto, true, '수확·심기를 거쳐도 칸의 알아서 표시는 남음');
+});
