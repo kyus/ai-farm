@@ -137,8 +137,11 @@ const ITEM = { ...CROP, ...Object.fromEntries(GOODS.map((g) => [g.id, g])) };
 // 누적 판매 코인 기준 농장 레벨
 // 창고: 비료 한 번에 앞당기는 성장 = 50% + Lv × 6%p. 마을회관: 오프라인 성장 한도 = 12시간 + Lv × 6시간
 export const FERT_BASE = 0.5, BARN_FERT_PER_LV = 0.06, HALL_HOURS_PER_LV = 6;
-// 창고 재고: 창고가 있으면 수확물이 바로 팔리지 않고 쌓임 (Lv 마다 200개). 넘치면 넘친 만큼 바로 판매
-export const STOCK_PER_LV = 200;
+// 창고 재고: 창고가 있으면 수확물이 바로 팔리지 않고 쌓임. 넘치면 넘친 만큼 바로 판매
+// 보관 한도는 레벨마다 크게 늘어남 (밭이 수십 칸으로 늘면 수확량도 커서). Lv6·7 은 농장 레벨 12·17 에 열림
+export const STOCK_CAPS = [200, 500, 1000, 2000, 3500, 5500, 8000];
+export const STOCK_PER_LV = STOCK_CAPS[0]; // Lv.1 한도 (예전 이름 그대로)
+const stockCapText = STOCK_CAPS.map((n) => n.toLocaleString('en-US')).join('→');
 // 주문 게시판: 빈자리가 있으면 15분마다 주문이 붙고 3~8시간 뒤 떨어짐. 납품하면 판매가 × (1.5 + 0.1 × 마을회관 Lv)
 export const ORDER_EVERY_S = 15 * 60;
 export const ORDER_LIFE_H = [3, 8];
@@ -159,12 +162,12 @@ export const UPGRADES = [
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
   { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '일꾼이 없어도 빈 밭에 바로 파종 (자원이 모이면 다시 시도)', max: 1,  cost: () => 1500 },
   // 효과 건물: 꾸미기에서 지으면 Lv.1, 상점에서 Lv.5 까지 (짓기 전엔 못 올림)
-  { id: 'barn',        name: '창고',          emoji: '🏚️', desc: msg('수확물 보관 +{n}개/Lv · 비료 한 번의 성장 +{p}%p/Lv (기본 50%)', { n: STOCK_PER_LV, p: BARN_FERT_PER_LV * 100 }), max: 5, cost: (n) => Math.round(1200 * 2.2 ** n) },
+  { id: 'barn',        name: '창고',          emoji: '🏚️', desc: msg('수확물 보관 {caps}개 (Lv마다) · 비료 한 번의 성장 +{p}%p/Lv (기본 50%)', { caps: stockCapText, p: BARN_FERT_PER_LV * 100 }), max: 5, cost: (n) => Math.round(1200 * 2.2 ** n) },
   { id: 'hall',        name: '마을회관',     emoji: '🏛️', desc: msg('주인이 없는 동안 마을 사람들이 밭을 돌봐 줘요 — 서버를 꺼 둔 동안 자라는 한도 +{h}시간/Lv (기본 12시간) · 주문 게시판 자리·보상↑', { h: HALL_HOURS_PER_LV }), max: 5, cost: (n) => Math.round(2000 * 2.2 ** n) },
 ];
 // 효과 건물 (꾸미기에서 사서 짓기). 지으면 같은 id 의 업그레이드가 Lv.1 이 된다
 export const BUILDINGS = [
-  { id: 'barn', name: '창고', cost: 2500, perk: msg('📦 수확물 보관 {n}개/Lv + 주문 게시판 · 🧪 비료 효과 +{p}%p/Lv', { n: STOCK_PER_LV, p: BARN_FERT_PER_LV * 100 }), short: '📦 보관' },
+  { id: 'barn', name: '창고', cost: 2500, perk: msg('📦 수확물 보관 {n}개부터 (상점에서 Lv↑) + 주문 게시판 · 🧪 비료 효과 +{p}%p/Lv', { n: STOCK_PER_LV, p: BARN_FERT_PER_LV * 100 }), short: '📦 보관' },
   { id: 'hall', name: '마을회관', cost: 4000, perk: msg('🌙 오프라인 성장 +{h}시간/Lv', { h: HALL_HOURS_PER_LV }), short: `🌙 +${HALL_HOURS_PER_LV}h` },
 ];
 const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
@@ -721,7 +724,9 @@ export class Game {
   // ---- 창고 재고 ----
   get stockCap() {
     const s = this.state;
-    return s.buildings.barn ? Math.max(1, s.upgrades.barn || 0) * STOCK_PER_LV : 0;
+    if (!s.buildings.barn) return 0;
+    const lv = Math.max(1, s.upgrades.barn || 0);
+    return STOCK_CAPS[Math.min(lv, STOCK_CAPS.length) - 1];
   }
   get stockTotal() {
     return Object.values(this.state.stock).reduce((a, b) => a + b, 0);
@@ -789,12 +794,13 @@ export class Game {
     const kinds = Math.min(crops.length, 1 + Math.floor(rand() * Math.min(3, 1 + this.orderSlots)));
     const pool = [...crops], picked = [];
     while (picked.length < kinds) picked.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
-    // 개수: 창고 한도의 15~40% 를 가짓수로 나눈 뒤, 비싼 작물일수록 적게 (토마토 기준 √(40/판매가) 배)
-    const units = Math.max(6, Math.round(this.stockCap * (0.15 + rand() * 0.25)));
+    // 개수: 창고 한도의 8~20% 를 가짓수로 나눈 뒤, 토마토보다 비싼 작물일수록 적게 (√(40/판매가) 배, 싼 작물도 1배까지)
+    // 주문 4개가 다 차도 창고의 대부분은 비어 있게
+    const units = Math.max(6, Math.round(this.stockCap * (0.08 + rand() * 0.12)));
     const items = {};
     let value = 0;
     picked.forEach((c) => {
-      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.6), Math.round((units / kinds) * Math.sqrt(40 / c.sell))));
+      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.3), Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell)))));
       items[c.id] = n;
       value += n * c.sell;
     });

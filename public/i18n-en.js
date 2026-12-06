@@ -32,10 +32,10 @@ export const EN = {
   '창고': 'Barn',
   '마을회관': 'Town hall',
   '판매대': 'Market stall',
-  '수확물 보관 +{n}개/Lv · 비료 한 번의 성장 +{p}%p/Lv (기본 50%)': 'Crop storage +{n}/Lv · fertilizer growth +{p}%p/Lv (base 50%)',
+  '수확물 보관 {caps}개 (Lv마다) · 비료 한 번의 성장 +{p}%p/Lv (기본 50%)': 'Crop storage {caps} (by Lv) · fertilizer growth +{p}%p/Lv (base 50%)',
   '주인이 없는 동안 마을 사람들이 밭을 돌봐 줘요 — 서버를 꺼 둔 동안 자라는 한도 +{h}시간/Lv (기본 12시간) · 주문 게시판 자리·보상↑':
     'Villagers tend the fields while you are away — offline growth cap +{h}h/Lv (base 12h) · more order slots and bigger rewards',
-  '📦 수확물 보관 {n}개/Lv + 주문 게시판 · 🧪 비료 효과 +{p}%p/Lv': '📦 Stores {n} crops/Lv + order board · 🧪 fertilizer +{p}%p/Lv',
+  '📦 수확물 보관 {n}개부터 (상점에서 Lv↑) + 주문 게시판 · 🧪 비료 효과 +{p}%p/Lv': '📦 Stores {n} crops to start (upgrade in shop) + order board · 🧪 fertilizer +{p}%p/Lv',
   '📦 보관': '📦 Storage',
   '🌙 오프라인 성장 +{h}시간/Lv': '🌙 Offline growth +{h}h/Lv',
 

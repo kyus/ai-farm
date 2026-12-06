@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -359,7 +359,7 @@ test('창고가 가득 차면 넘친 만큼 바로 판다', () => {
   assert.equal(g.state.coins - c0, carrot.sell);
   assert.equal(g.state.stock.carrot, undefined);
   g.state.upgrades.barn = 2;
-  assert.equal(g.view().stockCap, STOCK_PER_LV * 2);
+  assert.equal(g.view().stockCap, STOCK_CAPS[1]);
 });
 
 test('재고 팔기: 작물 하나 또는 전부', () => {
@@ -578,4 +578,20 @@ test('창고 부분 판매: 개수만큼, 주문·공방 몫 남기고', () => {
   assert.deepEqual(g.state.stock, { strawberry: jamKeep, carrot: 6 });
   assert.equal(g.act({ type: 'sellStock', crop: 'carrot', keep: true }).ok, false, '남길 몫뿐이면 못 팖');
   assert.ok(g.act({ type: 'sellStock', crop: 'carrot' }).ok, '그냥 팔기는 다 팔림');
+});
+
+test('창고 한도: 레벨마다 크게 늘고, 주문은 한도의 일부만', () => {
+  const g = barnGame(5, true);
+  assert.equal(g.stockCap, STOCK_CAPS[4]);
+  g.state.upgrades.barn = 7;
+  assert.equal(g.stockCap, STOCK_CAPS[6]);
+  g.state.upgrades.barn = 99;
+  assert.equal(g.stockCap, STOCK_CAPS[STOCK_CAPS.length - 1], '표 끝을 넘으면 마지막 한도');
+  g.state.upgrades.barn = 5;
+  g.state.lifetime.coins = 1e9;
+  for (let k = 0; k < 200; k++) {
+    const o = g.makeOrder();
+    const total = Object.values(o.items).reduce((a, b) => a + b, 0);
+    assert.ok(total <= g.stockCap * 0.25, `주문 하나 ${total}개 ≤ 한도의 25%`);
+  }
 });
