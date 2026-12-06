@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COOLDOWN_MS, isRaining } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COOLDOWN_MS, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -669,4 +669,28 @@ test('소원 우물: 놓여 있으면 날씨를 10분 정하고, 1시간 뒤에 
   assert.equal(g.makeWish('clear', now + WISH_COOLDOWN_MS).ok, true);
   assert.equal(g.rainingAt(now + WISH_COOLDOWN_MS + 1000), false);
   assert.equal(g.wishView(now + WISH_COOLDOWN_MS).weather, 'clear');
+});
+
+test('요정의 집: FAIRY_EVERY_S 마다 자라는 밭 하나에 물·비료를 번갈아 줌 (비료는 안 듦)', () => {
+  const g = barnGame(5, true);
+  const crop = CROPS[CROPS.length - 1];
+  g.state.plots.forEach((p) => { if (p) { p.crop = null; p.progress = 0; } });
+  const i = g.state.plots.findIndex((p) => p);
+  Object.assign(g.state.plots[i], { crop: crop.id, progress: 0 });
+  g.state.decor.push({ id: 'fairy-house', i: 30, j: 30, flip: false, uid: 9998 });
+  const fert = g.state.res.fert;
+  g.fairyAcc = 0;
+  const before = g.state.plots[i].progress;
+  g.advance(FAIRY_EVERY_S, true);
+  const grew = g.state.plots[i].progress - before - FAIRY_EVERY_S; // 저절로 자란 만큼 빼고 (속도 1)
+  assert.ok(Math.abs(grew - crop.grow * FAIRY_WATER) < 1e-6, `물: ${grew}`);
+  assert.deepEqual(g.fairyLog.map((x) => [x.uid, x.plot, x.kind]), [[9998, i, 'water']]);
+  const mid = g.state.plots[i].progress;
+  g.advance(FAIRY_EVERY_S, true);
+  assert.ok(Math.abs(g.state.plots[i].progress - mid - FAIRY_EVERY_S - crop.grow * FAIRY_FERT) < 1e-6, '다음은 비료');
+  assert.equal(g.state.res.fert >= fert, true, '비료 자원은 쓰지 않음');
+  // 자라는 밭이 없으면 아무것도 안 함
+  g.state.plots[i].crop = null;
+  g.advance(FAIRY_EVERY_S, true);
+  assert.equal(g.fairyLog.length, 2);
 });

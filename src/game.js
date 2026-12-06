@@ -188,6 +188,11 @@ const isIndex = (n, arr) => Number.isInteger(n) && n >= 0 && n < arr.length;
 // 꾸미기: 코인으로 사서 인벤토리에 두고, 꾸미기 모드에서 타일 한 칸에 하나씩 놓는다
 // 닭장: 맵에 놓인 닭장 하나당 이 시간마다 비료 1 (서버를 꺼 둔 동안도 최대 12시간까지)
 export const COOP_FERT_EVERY_S = 120;
+// 요정의 집(상인 전용 희귀품): 집마다 FAIRY_EVERY_S 초에 한 번 요정이 자라는 밭 하나를 돌봄.
+// 물 주기와 비료 주기를 번갈아 하며 그 작물 성장 시간의 FAIRY_WATER / FAIRY_FERT 만큼 자라게 함 (비료는 들지 않음)
+export const FAIRY_EVERY_S = 45;
+export const FAIRY_WATER = 0.15;
+export const FAIRY_FERT = 0.25;
 // 벌통: 벌통 중심에서 HIVE_RANGE 칸 안의 밭 칸은 꽃가루받이로 성장 +HIVE_BONUS (벌통 여러 개면 겹쳐서 최대 HIVE_MAX)
 export const HIVE_RANGE = 3, HIVE_BONUS = 0.2, HIVE_MAX = 0.4;
 // 풍차: 💧 물 수집 +15% (2대까지), 해바라기 화단: ☀️ 햇빛 수집 +5% (4개까지), 소 목장: 🥛 우유를 팔아 🪙 (목장마다 3분에 한 번)
@@ -702,6 +707,17 @@ export class Game {
         if (!live) this.addLog('🐔 닭장에서 비료 {n}개가 모였어요', { n });
       }
     }
+    // 요정의 집: 쌓인 만큼 요정이 밭을 돌봄 (화면은 fairyLog 를 보고 요정을 그 밭으로 날려 보냄)
+    const houses = s.decor.filter((d) => d.id === 'fairy-house');
+    if (houses.length) {
+      this.fairyAcc = (this.fairyAcc || 0) + (dt * houses.length) / FAIRY_EVERY_S;
+      let n = 0;
+      while (this.fairyAcc >= 1) {
+        this.fairyAcc -= 1;
+        if (this.fairyVisit(houses, live)) n++;
+      }
+      if (!live && n) this.addLog('🧚 요정이 밭 {n}곳에 물과 비료를 줬어요', { n });
+    }
     // 소 목장: 목장마다 COW_EVERY_S 초에 우유 한 번. 창고에 자리가 있으면 🥛 재고로, 아니면 바로 판매
     // (작물처럼 만든 순간 누적 수익에 셈. 화면용 카운터 cowMilk, 그중 창고로 간 것 cowStored)
     const pens = s.decor.filter((d) => d.id === 'cow-pen').length;
@@ -846,6 +862,20 @@ export class Game {
   }
   // ---- 떠돌이 상인 ----
   // 서버가 켜져 있을 때만 옴 (꺼져 있던 동안 왔다 간 셈은 치지 않음). 떠날 시각이 지나면 떠나고 다음 방문을 정함
+  // 요정 한 번: 아직 자라는 밭 하나를 골라 물(+FAIRY_WATER) 또는 비료(+FAIRY_FERT). 집은 돌아가며 보냄
+  fairyVisit(houses, live, rand = Math.random) {
+    const s = this.state;
+    const growing = s.plots.map((p, i) => [p, i]).filter(([p]) => p?.crop && p.progress < CROP[p.crop].grow * 0.97);
+    if (!growing.length) return false;
+    const [p, plot] = growing[Math.floor(rand() * growing.length)];
+    const kind = (this.fairyKind = this.fairyKind === 'water' ? 'fert' : 'water');
+    const g = CROP[p.crop].grow;
+    p.progress = Math.min(g, p.progress + g * (kind === 'water' ? FAIRY_WATER : FAIRY_FERT));
+    const house = houses[(this.fairySeq = (this.fairySeq || 0) + 1) % houses.length];
+    if (live) this.fairyLog = [...(this.fairyLog || []).slice(-4), { n: this.fairySeq, uid: house.uid, plot, kind }];
+    return true;
+  }
+
   // 지금 비가 오나: 소원 우물로 정한 날씨가 있으면 그것, 아니면 30분 단위 날씨
   rainingAt(now = Date.now()) {
     const w = this.state.wish;
@@ -1578,6 +1608,7 @@ export class Game {
       decorCats: DECOR_CATS,
       buildingCatalog: BUILDINGS,
       fertPower: this.fertPower,
+      fairy: this.fairyLog || [],
       offlineCapH: offlineCapOf(s) / 3600,
       hive: this.hiveBonus(), // 칸마다 벌통 성장 보너스 (화면에서 벌이 날아갈 칸)
       hiveRange: HIVE_RANGE,

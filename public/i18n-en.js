@@ -110,6 +110,7 @@ export const EN = {
   '귀가 처진 롭이어 토끼 한 마리 입양': 'Adopt a floppy-eared lop rabbit',
   '🐰 입양': '🐰 Adopt',
   '🦊 입양': '🦊 Adopt',
+  "🧚 요정이 밭 {n}곳에 물과 비료를 줬어요": "🧚 The fairy watered and fertilized {n} plots",
   "잘못된 날씨": "Invalid weather",
   "소원 우물이 없어요": "You don't have a wishing well",
   "소원 우물이 아직 쉬는 중이에요": "The wishing well is still resting",

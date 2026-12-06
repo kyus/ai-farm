@@ -293,6 +293,7 @@ const IMG_TREES = {
   'star-lamp': { src: '/assets/props/star-lamp.webp', ax: 228, ay: 700, crown: 0 },
   'wishing-well': { src: '/assets/props/wishing-well.webp', ax: 170, ay: 380, crown: 0 },
   'fairy-house': { src: '/assets/props/fairy-house.webp', ax: 165, ay: 335, crown: 0 },
+  fairy: { src: '/assets/props/fairy.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 요정 동작 시트 (FAIRY)
 };
 const TREE_VARIANTS = {
   'tree-round-0': { img: 'round', w: 34 },
@@ -494,6 +495,9 @@ let FOOT = {};
 export const footOf = (id) => FOOT[id] || 1;
 // 꾸미기: 장식을 이만큼 꾹 누르고 있으면 집어 듦 (그보다 먼저 끌면 화면 이동)
 const HOLD_PICK_MS = 350;
+// 요정 동작 시트: 4열×3줄 (1줄 날기, 2줄 물뿌리개, 3줄 비료 주머니), 오른쪽을 봄. 그림 한가운데가 몸 중심
+// spout: 물뿌리개 주둥이 / 주머니 손 위치(칸 안 px). alt: 땅 위로 떠 있는 높이, speed: 나는 속도(월드/초)
+const FAIRY = { cw: 104, ch: 120, s: 11 / 120, water: [100, 93], fert: [76, 88], alt: 12, speed: 34, work: 2.6 };
 // 색상(0~360) → 'r,g,b' (밝은 파스텔: 채도 0.7, 명도 0.75)
 function hslRgb(h) {
   const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (0.75 - 0.25 * 0.7 * 4 * Math.max(-1, Math.min(k - 3, 9 - k, 1)) / 4)); };
@@ -2831,6 +2835,12 @@ export class Scene {
       if (!g.tgt && !g.hunt && g.pose === 'nap') draw.push({ base: 1e9, f: () => this.drawZzz(x, y, g) });
       if (this.state?.pets?.[g.uid]?.gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - 11.5 - (g.lift || 0), this.t + g.ph * 5) });
     }
+    // 요정: 요정의 집 위를 맴돌다가 서버가 알려 준 밭으로 날아가 물·비료를 주고 돌아옴.
+    // 날아다니니 어떤 그림 뒤에도 가려지지 않게 맨 위에 그림
+    for (const F of this.updateFairies(dt, decor)) {
+      if (!inView(F.x, F.y)) continue;
+      draw.push({ base: 1e9 - 1 + F.y * 1e-6, f: () => this.drawFairy(F) });
+    }
     // 일꾼마다: 그림 + 말풍선 + 이름표(어느 프로젝트 세션인지)
     const many = this.crew.size > 1;
     for (const f of this.crew.values()) {
@@ -3267,6 +3277,102 @@ export class Scene {
     }
     ctx.globalCompositeOperation = 'source-over';
   }
+  // 요정 상태 갱신. 집마다 한 명 (F.x, F.y: 땅 위 자리, 그림은 F.alt 만큼 위)
+  updateFairies(dt, decor) {
+    const M = (this.fairies ??= new Map()), log = this.state?.fairy || [];
+    const houses = decor.filter((d) => d.id === 'fairy-house');
+    for (const uid of M.keys()) if (!houses.some((d) => d.uid === uid)) M.delete(uid);
+    // 처음 그릴 땐 지난 방문은 건너뜀 (새로고침해도 다시 날아가지 않게)
+    if (this.fairySeen == null) this.fairySeen = Math.max(0, ...log.map((e) => e.n));
+    for (const e of log) {
+      if (e.n <= this.fairySeen) continue;
+      this.fairySeen = e.n;
+      M.get(e.uid)?.queue.push(e);
+    }
+    const t = this.t;
+    for (const d of houses) {
+      const c = centerOf(d), hx = iso.x(c.i, c.j), hy = iso.y(c.i, c.j);
+      let F = M.get(d.uid);
+      if (!F) M.set(d.uid, (F = { x: hx, y: hy + 1, alt: 18, dir: 1, ph: (d.uid % 7) * 0.9, queue: [], job: null, parts: [] }));
+      F.home = { x: hx, y: hy + 1 };
+      if (!F.job && F.queue.length) {
+        const e = F.queue.shift(), { i, j } = plotIJ(e.plot), [sx] = FAIRY[e.kind];
+        const px = iso.x(i + 0.5, j + 0.5), py = iso.y(i + 0.5, j + 0.5);
+        // 주둥이(손)가 밭 한가운데 위에 오도록 몸을 왼쪽에 둠
+        F.job = { ...e, px, py, at: { x: px - (sx - FAIRY.cw / 2) * FAIRY.s, y: py }, ph: 'go', t: 0 };
+      }
+      const J = F.job;
+      const fly = (to, alt) => {
+        const dx = to.x - F.x, dy = to.y - F.y, dist = Math.hypot(dx, dy), step = FAIRY.speed * dt;
+        F.alt += (alt - F.alt) * Math.min(1, dt * 3);
+        if (dist > 0.3) F.dir = dx >= 0 ? 1 : -1;
+        if (dist <= step) { F.x = to.x; F.y = to.y; return true; }
+        F.x += (dx / dist) * step; F.y += (dy / dist) * step;
+        return false;
+      };
+      if (!J) {
+        // 집 둘레를 천천히 맴돎
+        const a = t * 0.6 + F.ph, to = { x: hx + Math.sin(a) * 7, y: hy + 1 + Math.cos(a) * 2.5 };
+        const dx = to.x - F.x;
+        F.x += dx * Math.min(1, dt * 2); F.y += (to.y - F.y) * Math.min(1, dt * 2);
+        F.alt += (20 + Math.sin(t * 1.7 + F.ph) * 1.5 - F.alt) * Math.min(1, dt * 2);
+        if (Math.abs(dx) > 0.05) F.dir = dx > 0 ? 1 : -1;
+      } else if (J.ph === 'go') {
+        if (fly(J.at, FAIRY.alt)) { J.ph = 'work'; J.t = 0; F.dir = 1; }
+      } else if (J.ph === 'work') {
+        J.t += dt;
+        F.alt = FAIRY.alt + Math.sin(J.t * 4) * 0.4;
+        // 물방울·비료 가루: 주둥이(손)에서 떨어져 밭에 닿으면 사라짐
+        const [sx, sy] = FAIRY[J.kind];
+        const ox = F.x + (sx - FAIRY.cw / 2) * FAIRY.s, oy = F.y - F.alt + (sy - FAIRY.ch / 2) * FAIRY.s;
+        if (dt > 0 && Math.random() < dt * (J.kind === 'water' ? 14 : 18)) {
+          F.parts.push({ x: ox + (Math.random() - 0.5) * 0.8, y: oy, vx: J.kind === 'water' ? 3 + Math.random() * 3 : (Math.random() - 0.3) * 4, vy: J.kind === 'water' ? 2 : 1 + Math.random() * 2, gy: J.py + (Math.random() - 0.5) * 3, kind: J.kind, hue: Math.random() });
+        }
+        if (J.t > FAIRY.work) J.ph = 'back';
+      } else if (fly(F.home, 20)) F.job = null;
+      // 떨어지는 알갱이
+      for (let k = F.parts.length - 1; k >= 0; k--) {
+        const p = F.parts[k];
+        p.vy += (p.kind === 'water' ? 60 : 14) * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.y >= p.gy) F.parts.splice(k, 1);
+      }
+    }
+    return M.values();
+  }
+  drawFairy(F) {
+    const img = this.spriteImgs['img-tree-fairy'];
+    if (!img) return;
+    const ctx = this.ctx, t = this.t + F.ph, J = F.job;
+    const row = J?.ph === 'work' ? (J.kind === 'water' ? 1 : 2) : 0;
+    // 날기 4칸은 날아갈 때만 오가며(0→1→2→3→2→1) 돌림 (마지막 칸에서 첫 칸으로 튀지 않게).
+    // 집 둘레를 천천히 맴돌 땐 다리가 버둥거려 보이지 않게 한 칸에 멈추고 몸만 둥실거림
+    const pp = [0, 1, 2, 3, 2, 1];
+    const f = row ? row * 4 + pp[Math.floor(t * 6) % 6] : J ? pp[Math.floor(t * 8) % 6] : 0;
+    // 땅에 비친 작은 그림자 (높이 떠 있을수록 옅게)
+    ctx.fillStyle = `rgba(0,0,0,${0.12 - F.alt * 0.003})`;
+    ctx.beginPath(); ctx.ellipse(F.x, F.y, 2.6, 0.9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.translate(F.x, F.y - F.alt);
+    if (F.dir < 0) ctx.scale(-1, 1);
+    ctx.imageSmoothingQuality = 'high';
+    const w = FAIRY.cw * FAIRY.s, h = FAIRY.ch * FAIRY.s;
+    ctx.drawImage(img, (f % 4) * FAIRY.cw, Math.floor(f / 4) * FAIRY.ch, FAIRY.cw, FAIRY.ch, -w / 2, -h / 2, w, h);
+    ctx.restore();
+    // 날아다닐 때 뒤로 작은 반짝이가 남음
+    if (!J || J.ph !== 'work') {
+      for (let k = 0; k < 3; k++) {
+        const c = (t * 1.3 + k / 3) % 1;
+        this.drawTwinkle(F.x - F.dir * (3 + c * 6), F.y - F.alt + 1 + Math.sin(t * 3 + k) * 1.5, 0.55, (1 - c) * 0.8, hslRgb((k * 120 + t * 60) % 360));
+      }
+    }
+    for (const p of F.parts) {
+      if (p.kind === 'water') {
+        ctx.fillStyle = 'rgba(120,190,255,.9)';
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, 0.35, 0.6, 0, 0, Math.PI * 2); ctx.fill();
+      } else this.drawTwinkle(p.x, p.y, 0.4, 0.9, p.hue < 0.5 ? '255,220,90' : '190,240,120');
+    }
+  }
+
   // 네 갈래로 빛나는 작은 별 (반짝임)
   drawTwinkle(x, y, r, a, col = '255,248,215') {
     if (a <= 0.01) return;
