@@ -86,6 +86,15 @@ test('잼 공방: Lv.13 부터 사고, 창고 딸기·블루베리를 2배 값 �
   g.advanceWorkshops(JAM_EVERY_S * 5, true); // 남은 딸기 하나만, 당근은 그대로
   assert.deepEqual(g.state.stock, { carrot: 5 });
   assert.equal(g.view().jamMade, 2);
+  // 공방을 누르면 보이는 상태: 무엇으로 무엇을, 지금 일하는지, 창고 재료
+  g.state.stock = { blueberry: 3 };
+  g.state.orders = [{ id: 1, from: '이웃', items: { blueberry: 1 }, coins: 1, fert: 0, expires: Date.now() + 3600e3 }];
+  const w = g.view().workshops['jam-workshop'];
+  assert.deepEqual([w.shops, w.made, w.every, w.count, w.working], [1, '잼', JAM_EVERY_S, 2, 'blueberry']);
+  assert.deepEqual(w.inputs.map((x) => [x.id, x.have, x.keep, x.coins]), [['blueberry', 3, 1, CROPS.find((c) => c.id === 'blueberry').sell * JAM_MULT], ['strawberry', 0, 0, CROPS.find((c) => c.id === 'strawberry').sell * JAM_MULT]]);
+  g.state.stock = { blueberry: 1 };
+  assert.equal(g.view().workshops['jam-workshop'].working, null, '주문 몫뿐이면 재료를 기다림');
+  assert.equal(g.view().workshops['bakery'], undefined, '안 지은 공방은 없음');
 });
 
 test('장식은 적힌 레벨부터 살 수 있고, 이미 산 것은 그대로 놓을 수 있다', () => {

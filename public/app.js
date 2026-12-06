@@ -335,6 +335,52 @@ function renderWishCard(x, y) {
   card.style.left = `${Math.min(x + 14, innerWidth - 300)}px`;
   card.style.top = `${Math.max(8, y - 110)}px`;
 }
+// ---------- 공방·소 목장: 누르면 무엇으로 무엇을 만드는지, 지금 일하는지, 재료가 창고에 얼마나 있는지 ----------
+let workCardId = null;
+const perHour = (every, n) => Math.round((3600 / every) * n);
+function workCardHtml(id) {
+  const s = state, name = tr(s.decorCatalog.find((c) => c.id === id)?.name || '');
+  const head = (extra = '') => `<img class="face shop" src="/assets/props/${id}.webp" alt=""><div class="info"><b>${name}</b>${extra}`;
+  if (id === 'cow-pen') {
+    if (!s.cowPens) return null;
+    const m = s.cowEvery / 60, n = s.cowPens, milk = s.stock?.milk || 0;
+    const cheese = s.workshops?.['cheese-workshop'];
+    return head(`<span class="recipe">${t('🐄 한 곳에서 {m}분마다 🥛 우유 한 병', { m })}</span>
+      <span class="muted">${n > 1 ? t('{n}곳이라 시간당 {h}병', { n, h: perHour(s.cowEvery, n) }) : t('시간당 {h}병', { h: perHour(s.cowEvery, n) })}</span>
+      <span class="state">${s.stockCap ? t('📦 창고에 우유 {n}병', { n: milk.toLocaleString() }) : t('창고가 없어서 짜자마자 {c}🪙에 팔려요', { c: s.goods.find((g) => g.id === 'milk').sell })}</span>
+      <span class="muted">${cheese ? t('🧀 치즈 공방이 창고 우유를 치즈로 만들어요 (×{x} 값)', { x: cheese.mult }) : t('🧀 치즈 공방을 지으면 우유를 치즈로 비싸게 팔아요')}</span></div>`);
+  }
+  const w = s.workshops?.[id];
+  if (!w) return null;
+  const made = `${w.emoji} ${tr(w.made)}`;
+  const ins = w.inputs.map((x) => `${x.emoji} ${tr(x.name)}`).join(' · ');
+  const speed = w.every < 60 ? t('{s}초마다 하나씩', { s: w.every }) : t('{m}분마다 하나씩', { m: w.every / 60 });
+  const rate = w.shops > 1 ? t('{n}곳이라 시간당 {h}개', { n: w.shops, h: perHour(w.every, w.shops) }) : t('시간당 {h}개', { h: perHour(w.every, w.shops) });
+  const cur = w.inputs.find((x) => x.id === w.working);
+  const state1 = cur
+    ? `<span class="state">${t('⚙️ {name|으로} {made|을} 만드는 중', { name: `${cur.emoji} ${tr(cur.name)}`, made: tr(w.made) })}</span><div class="bar"><i style="width:${Math.round(w.progress * 100)}%"></i></div>`
+    : `<span class="state">${s.stockCap ? t('💤 재료를 기다려요 — 창고에 재료가 들어오면 다시 일해요') : t('📦 창고가 있어야 재료를 모아 일해요')}</span>`;
+  const rows = w.inputs.map((x) => `<li class="${x.locked ? 'off' : ''} ${x.id === w.working ? 'now' : ''}"><span><b>${x.emoji} ${tr(x.name)}</b> ${x.locked ? t('농장 Lv.{n}부터', { n: x.level }) : t('창고 {n}개', { n: x.have.toLocaleString() })}${x.keep ? ` <span class="muted">${t('(주문 몫 {n}개는 남김)', { n: x.keep.toLocaleString() })}</span>` : ''}</span><span>${t('하나에 +{c}🪙', { c: x.coins.toLocaleString() })}</span></li>`).join('');
+  const milkTip = id === 'cheese-workshop' && !s.cowPens ? `<span class="muted">${t('🐄 소 목장이 있어야 우유가 들어와요')}</span>` : '';
+  return head(`<span class="recipe">${ins} → ${made} <span class="muted">(${t('재료 값 ×{x}', { x: w.mult })})</span></span>
+    <span class="muted">${speed} · ${rate}</span>${state1}${milkTip}
+    <ul class="ins">${rows}</ul>
+    ${w.count ? `<span class="muted">${t('서버를 켠 뒤로 {n}개 만들었어요', { n: w.count.toLocaleString() })}</span>` : ''}</div>`);
+}
+function renderWorkCard(x, y) {
+  const card = $('work-card'), html = workCardId && workCardHtml(workCardId);
+  if (!html) { card.hidden = true; workCardId = null; return; }
+  card.innerHTML = iconize(`${html}<button class="close" title="${t('닫기 (Esc)')}">×</button>`);
+  card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeWorkCard(); };
+  if (x == null) return;
+  card.hidden = false;
+  card.style.left = `${Math.min(x + 14, innerWidth - 360)}px`;
+  card.style.top = `${Math.max(8, Math.min(y - 110, innerHeight - card.offsetHeight - 8))}px`;
+}
+function closeWorkCard() { workCardId = null; $('work-card').hidden = true; }
+addEventListener('pointerdown', (e) => { if (workCardId && !$('work-card').contains(e.target)) closeWorkCard(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && workCardId) closeWorkCard(); });
+
 function closeWishCard() { wishCardOpen = false; $('wish-card').hidden = true; }
 addEventListener('pointerdown', (e) => { if (wishCardOpen && !$('wish-card').contains(e.target)) closeWishCard(); }, true);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && wishCardOpen) closeWishCard(); });
@@ -419,6 +465,7 @@ const scene = new Scene($('farm'), {
   onPlotMenu: (n, x, y) => openPlotMenu(n, x, y),
   onMerchantClick: () => openMerchantShop(),
   onWellClick: (x, y) => { wishCardOpen = true; renderWishCard(x, y); },
+  onWorkshopClick: (id, x, y) => { workCardId = id; renderWorkCard(x, y); },
   // 주문 게시판을 누르면 패널을 열고 창고·주문 칸으로
   onBoardClick() {
     setPanel(true);
@@ -558,6 +605,7 @@ function update(s) {
   renderTooltip();
   if (petCardUid != null) renderPetCard();
   if (wishCardOpen) renderWishCard();
+  if (workCardId) renderWorkCard();
   maybeRecap();
   renderSeason();
 }

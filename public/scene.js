@@ -593,6 +593,8 @@ const decorBlockSet = (decor, pass = true) => new Set((decor || []).filter((d) =
 const WALKABLE_DECOR = new Set(['stepping-stones', 'picnic']);
 // 밑으로 지나다니는 장식: 길 위에도 세울 수 있고, 일꾼·동물이 통과함 (그림은 보통 깊이 정렬)
 export const PASS_UNDER = new Set(['rose-arch']);
+// 눌러서 상태 카드를 여는 생산 건물
+const WORKSHOP_IDS = new Set(['jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen']);
 // 통로 장식은 한쪽 방향으로만 지나감: 그림 그대로면 i 축(오른쪽 아래 ↔ 왼쪽 위), 뒤집으면 j 축. 옆은 벽·기둥이라 못 지나감
 const passAxis = (flip) => (flip ? 'j' : 'i');
 const archMap = (decor) => new Map((decor || []).filter((d) => PASS_UNDER.has(d.id)).map((d) => [`${d.i},${d.j}`, passAxis(d.flip)]));
@@ -652,7 +654,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onSnowman, onLoad }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onWorkshopClick, onSnowman, onLoad }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -673,6 +675,7 @@ export class Scene {
     this.onPlotClick = onPlotClick;
     this.onPetClick = onPetClick;
     this.onWorkerClick = onWorkerClick;
+    this.onWorkshopClick = onWorkshopClick;
     this.onHarvestSound = onHarvestSound;
     this.onBoardClick = onBoardClick;
     this.onMerchantClick = onMerchantClick;
@@ -804,6 +807,9 @@ export class Scene {
       // 동물이 밭보다 먼저 (밭 위를 지나가는 고양이도 쓰다듬을 수 있게)
       const g = this.petAt(e);
       if (g) return this.onPetClick?.(g.uid, e.clientX, e.clientY);
+      // 공방(잼·치즈·빵)·소 목장: 무엇으로 무엇을 만드는지, 지금 상태
+      const ws = this.workshopAt(e);
+      if (ws) return this.onWorkshopClick?.(ws.id, e.clientX, e.clientY);
       // 눈사람: 누르면 흔들흔들
       const sm = this.snowmanAt(this.tileAt(e));
       if (sm) return void (this.snowPoke = { key: `${sm.i},${sm.j}`, t: this.t });
@@ -2734,7 +2740,7 @@ export class Scene {
       return;
     }
     const g = board ? null : this.petAt(e);
-    if (!g && !board && this.wellAt(e)) {
+    if (!g && !board && (this.wellAt(e) || this.workshopAt(e))) {
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -2789,6 +2795,18 @@ export class Scene {
       const x0 = d.flip ? x - (s.w - s.ax) : x - s.ax;
       return p.x > x0 && p.x < x0 + s.w && p.y > y - s.ay && p.y < y - s.ay + s.h;
     }) || null;
+  }
+  // 마우스 아래 공방·소 목장 (그림의 불투명한 곳만. 꾸미기 중엔 없음)
+  workshopAt(e) {
+    if (this.edit) return null;
+    const p = this.toLocal(e);
+    let best = null, base = -Infinity;
+    for (const d of this.state?.decor || []) {
+      if (!WORKSHOP_IDS.has(d.id)) continue;
+      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+      if (y > base && this.spriteHit(artOf(d), x, y, d.flip, p.x, p.y)) { best = d; base = y; }
+    }
+    return best;
   }
   // 화면을 한 점(월드 좌표)으로 부드럽게 옮김 (상인 마차 등)
   focusPoint(x, y, z = 1.8) {

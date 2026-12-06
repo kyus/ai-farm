@@ -300,6 +300,18 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .wish-card .info { gap: 2px; font-size: 13px; }
 .wish-card .wish-btns { display: flex; gap: 6px; margin-top: 4px; }
 .wish-card .wish-btns .pbtn { font-size: 13px; padding: 5px 9px; white-space: nowrap; }
+.work-card { align-items: flex-start; max-width: 340px; }
+.work-card .face.shop { object-fit: contain; border-radius: 10px; background: #fff3dc; padding: 2px; width: 52px; height: 52px; }
+.work-card .info { gap: 3px; min-width: 0; }
+.work-card .recipe { font-weight: 700; }
+.work-card .state { margin-top: 3px; }
+.work-card .bar { height: 6px; border-radius: 3px; background: rgba(110, 68, 34, .15); overflow: hidden; margin: 2px 0 4px; }
+.work-card .bar i { display: block; height: 100%; background: linear-gradient(90deg, #8fd16a, #4fa83a); transition: width .9s linear; }
+.work-card .ins { list-style: none; margin: 2px 0 0; padding: 6px 0 0; border-top: 1px dashed rgba(110, 68, 34, .3); display: grid; gap: 3px; font-size: 12px; }
+.work-card .ins li { display: flex; justify-content: space-between; gap: 10px; }
+.work-card .ins li > span:last-child { white-space: nowrap; }
+.work-card .ins li.off { opacity: .45; }
+.work-card .ins li.now b { color: #3c8a2a; }
 .wish-card .wish-sep { margin-top: 8px; padding-top: 6px; border-top: 1px dashed rgba(0, 0, 0, .15); }
 .pet-card .face { width: 44px; height: 44px; border-radius: 50%; background: #fff8e8; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(60, 35, 15, .35); }
 .pet-card .info { display: flex; flex-direction: column; }

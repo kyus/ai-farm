@@ -900,6 +900,29 @@ export class Game {
     }
   }
 
+  // 공방마다 지금 상태 (화면에서 공방을 누르면 보여 줌): 무엇으로 무엇을, 얼마나 빨리, 지금 일하는지, 재료가 창고에 몇 개
+  workshopView() {
+    const s = this.state, lv = this.level, need = {};
+    for (const o of s.orders) for (const [id, n] of Object.entries(o.items)) need[id] = (need[id] || 0) + n;
+    const out = {};
+    for (const [wid, w] of Object.entries(WORKSHOPS)) {
+      const shops = s.decor.filter((d) => d.id === wid).length;
+      if (!shops) continue;
+      const inputs = w.inputs.map((id) => ({
+        id, emoji: ITEM[id].emoji, name: ITEM[id].name, have: s.stock[id] || 0, keep: need[id] || 0,
+        coins: Math.round(ITEM[id].sell * w.mult), locked: !!(CROP[id] && CROP[id].level > lv), level: CROP[id]?.level || 1,
+      }));
+      const next = inputs.find((x) => x.have > x.keep); // advanceWorkshops 와 같은 규칙
+      const c = this.crafted?.[wid];
+      out[wid] = {
+        shops, every: w.every, mult: w.mult, emoji: w.emoji, made: w.made, inputs,
+        working: next ? next.id : null, progress: next ? (this.craftAcc?.[wid] || 0) % 1 : 0,
+        count: c?.made || 0, last: c?.last || 0,
+      };
+    }
+    return out;
+  }
+
   // ---- 창고 재고 ----
   get stockCap() {
     const s = this.state;
@@ -1895,6 +1918,8 @@ export class Game {
       // 공방마다 만든 개수·마지막 판매 코인 (개수가 늘면 화면에서 공방 위에 +🪙)
       crafted: this.crafted || {},
       jamMade: this.crafted?.['jam-workshop']?.made || 0,
+      workshops: this.workshopView(),
+      cowPens: s.decor.filter((d) => d.id === 'cow-pen').length, cowEvery: COW_EVERY_S,
       decorBonus: this.decorBonus,
       coopEggs: this.coopEggs || 0, // 닭장이 비료를 낳은 횟수 (늘면 화면에서 +🧪 표시)
       // 반려동물: 집 uid → 애정·하트·물어 온 선물·간식까지 남은 시간
