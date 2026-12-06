@@ -1,5 +1,6 @@
 // 🔔 효과음: 음원 파일 없이 Web Audio 로 합성. 작물마다 수확 소리가 다르고, 판매대(코인)·창고(상자)에 닿는 소리
 // 한꺼번에 여러 칸을 거두면 뭉개지지 않게 간격을 두고, 짧은 시간에 너무 많으면 몇 개만 냄
+const TADA_GAIN = 1.5; // 일 끝 알림이라 수확·코인 소리보다 또렷하게 (가장 큰 곳 0.4 쯤, 아래 tada)
 export class Sfx {
   constructor() {
     this.ctx = null;
@@ -120,18 +121,25 @@ export class Sfx {
     this.tone(t + 0.06, { from: 2093, dur: 0.28, gain: 0.11 });
     this.tone(t + 0.06, { from: 3136, dur: 0.18, gain: 0.05 });
   }
-  // Claude 가 일을 끝냄: 따-다! (짧은 앞꾸밈음 + 길게 울리는 C 장조 화음, 끝에 반짝)
+  // Claude 가 일을 끝냄: 8비트 승리 소리 — 네모파로 도미솔도미솔 빠르게 올라가 높은 화음에서 띠링~ 떨림 + 아래 낮은 도
   tada() {
-    const t = this.slot();
+    const t = this.slot(0.03); // 바로 지금(currentTime)에 걸면 첫 음 머리가 잘릴 수 있어 살짝 뒤에
     if (t == null) return;
-    const warm = { type: 'lowpass', freq: 3200 };
-    for (const f of [392, 494, 587]) this.tone(t, { type: 'triangle', from: f, dur: 0.13, gain: 0.09, filter: warm }); // 따 (G 화음)
-    const t2 = t + 0.15;
-    for (const [f, g] of [[523, 0.11], [659, 0.09], [784, 0.08], [1047, 0.07]]) {
-      this.tone(t2, { type: 'triangle', from: f, dur: 0.9, gain: g, attack: 0.01, filter: warm }); // 다~ (C 화음)
-      this.tone(t2, { type: 'sine', from: f * 2, dur: 0.5, gain: g * 0.25 }); // 살짝 밝게
-    }
-    for (let k = 0; k < 3; k++) this.tone(t2 + 0.12 + k * 0.07, { from: 2093 * 1.26 ** k, dur: 0.18, gain: 0.04 }); // 반짝
+    const c = this.ctx, bus = c.createGain();
+    bus.gain.value = TADA_GAIN;
+    bus.connect(this.out);
+    const note = (type, f, at, dur, peak, vib = 0) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(peak, at + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      if (vib) { const v = c.createOscillator(), vg = c.createGain(); v.frequency.value = vib; vg.gain.value = f * 0.01; v.connect(vg).connect(o.frequency); v.start(at); v.stop(at + dur + 0.05); }
+      o.connect(g).connect(bus); o.start(at); o.stop(at + dur + 0.05);
+    };
+    const run = [523, 659, 784, 1047, 1319, 1568]; // 도미솔 도미솔
+    run.forEach((f, k) => note('square', f, t + k * 0.055, 0.12, 0.09));
+    const t2 = t + run.length * 0.055;
+    for (const f of [1047, 1319, 1568, 2093]) note('square', f, t2, 0.9, 0.06, 7);
+    note('triangle', 131, t2, 0.9, 0.25);
   }
   // 창고 상자에 쏙: 톡
   crate(delay) {
