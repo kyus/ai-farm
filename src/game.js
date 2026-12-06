@@ -968,7 +968,8 @@ export class Game {
     if (s.coins < cost) return fail('🪙 코인이 부족해요');
     s.coins -= cost;
     s.wish = { weather, until: now + WISH_MS };
-    this.addLog(weather === 'rain' ? '🌧️ 소원 우물에 빌었더니 비가 내려요 (10분)' : '☀️ 소원 우물에 빌었더니 하늘이 맑아졌어요 (10분)');
+    const snow = this.seasonAt(now) === 'winter'; // 겨울엔 비 대신 눈 (효과는 같음)
+    this.addLog(weather === 'rain' ? (snow ? '❄️ 소원 우물에 빌었더니 눈이 내려요 (10분)' : '🌧️ 소원 우물에 빌었더니 비가 내려요 (10분)') : '☀️ 소원 우물에 빌었더니 하늘이 맑아졌어요 (10분)');
     return { ok: true };
   }
   // 지금 계절: 소원 우물로 정한 계절이 있으면 그것, 아니면 날짜(이 컴퓨터 시간)대로

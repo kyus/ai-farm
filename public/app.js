@@ -303,8 +303,9 @@ const minLeft = (ms) => Math.max(1, Math.ceil(ms / 60_000));
 function renderWishCard(x, y) {
   const card = $('wish-card'), w = state?.wish;
   if (!wishCardOpen || !w) { card.hidden = true; wishCardOpen = false; return; }
-  const now = w.weather ? t(w.weather === 'rain' ? '🌧️ 소원대로 비가 와요 ({m}분 남음)' : '☀️ 소원대로 맑아요 ({m}분 남음)', { m: minLeft(w.leftMs) })
-    : t(w.natural === 'rain' ? '지금은 비가 와요' : '지금은 맑아요');
+  const snow = currentSeason(state.season) === 'winter'; // 겨울엔 비 대신 눈 (효과는 같음)
+  const now = w.weather ? t(w.weather === 'rain' ? (snow ? '❄️ 소원대로 눈이 와요 ({m}분 남음)' : '🌧️ 소원대로 비가 와요 ({m}분 남음)') : '☀️ 소원대로 맑아요 ({m}분 남음)', { m: minLeft(w.leftMs) })
+    : t(w.natural === 'rain' ? (snow ? '지금은 눈이 와요' : '지금은 비가 와요') : '지금은 맑아요');
   const rest = t('코인을 던져 날씨를 빌어 보세요 (10분 동안)');
   const seasons = w.seasonCost != null; // 서버가 계절 소원을 알 때만 (예전 서버면 날씨만)
   const sNow = !seasons ? '' : w.season ? t('{icon} 소원대로 {name}이에요 ({m}분 남음)', { icon: SEASON_INFO[w.season].icon, name: t(SEASON_INFO[w.season].name), m: minLeft(w.seasonLeftMs) })
@@ -313,14 +314,14 @@ function renderWishCard(x, y) {
   const off = state.coins < w.cost ? 'disabled' : '';
   card.innerHTML = iconize(`<img class="face well" src="/assets/props/wishing-well.webp" alt="">
     <div class="info"><b>${t('소원 우물')}</b><span>${now}</span><span class="muted">${rest}</span>
-      <div class="wish-btns"><button class="pbtn" data-wish="clear" ${off}>☀️ ${t('맑게')} ${w.cost.toLocaleString()}🪙</button><button class="pbtn" data-wish="rain" ${off}>🌧️ ${t('비 내리게')} ${w.cost.toLocaleString()}🪙</button></div>
+      <div class="wish-btns"><button class="pbtn" data-wish="clear" ${off}>☀️ ${t('맑게')} ${w.cost.toLocaleString()}🪙</button><button class="pbtn" data-wish="rain" ${off}>${snow ? `❄️ ${t('눈 내리게')}` : `🌧️ ${t('비 내리게')}`} ${w.cost.toLocaleString()}🪙</button></div>
       ${!seasons ? '' : `<span class="wish-sep">${sNow}</span><span class="muted">${t('계절을 빌면 1시간 동안 그 계절이에요 · {c}🪙', { c: w.seasonCost.toLocaleString() })}</span>
       <div class="wish-btns">${SEASONS.map((k) => `<button class="pbtn" data-season="${k}" ${sOff || (k === (w.season || w.naturalSeason) ? 'disabled' : '')} title="${t(SEASON_INFO[k].name)}">${SEASON_INFO[k].icon} ${t(SEASON_INFO[k].name)}</button>`).join('')}</div>`}</div>
     <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
   card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeWishCard(); };
   for (const b of card.querySelectorAll('[data-wish]')) b.onclick = async (e) => {
     e.stopPropagation();
-    if (await act({ type: 'makeWish', weather: b.dataset.wish })) toast(t(b.dataset.wish === 'rain' ? '🌧️ 비가 내리기 시작해요 (10분)' : '☀️ 하늘이 맑아졌어요 (10분)'));
+    if (await act({ type: 'makeWish', weather: b.dataset.wish })) toast(t(b.dataset.wish === 'rain' ? (snow ? '❄️ 눈이 내리기 시작해요 (10분)' : '🌧️ 비가 내리기 시작해요 (10분)') : '☀️ 하늘이 맑아졌어요 (10분)'));
     renderWishCard();
   };
   for (const b of card.querySelectorAll('[data-season]')) b.onclick = async (e) => {
