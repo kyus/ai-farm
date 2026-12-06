@@ -160,6 +160,8 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 .decorbar .slot.none img { opacity: .55; }
 /* 여왕 요정의 집: 금빛 테두리가 은은하게 반짝임, 얼굴 뱃지도 금테 */
 .decorbar .slot.queen { border-color: #f2c14e; box-shadow: 0 0 0 2px #f2c14e, 0 0 10px rgba(255, 205, 90, .75); animation: queen-glow 2.4s ease-in-out infinite; }
+.thanks .card.treasure .person img { width: 240px; height: 240px; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 0 14px rgba(255, 215, 110, .85)); }
+.thanks .who .who-face { width: 26px; height: 26px; border-radius: 50%; vertical-align: middle; margin: -4px 6px -2px -6px; border: 2px solid #fff; background: #fff8e8; }
 .decorbar .slot.queen img.pet-badge { border-color: #f2c14e; }
 @keyframes queen-glow { 50% { box-shadow: 0 0 0 2px #ffe08a, 0 0 16px rgba(255, 215, 110, 1); } }
 .dcell { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
@@ -272,6 +274,17 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 }
 .pet-card .close:hover { background: #ffe3c2; }
 .hearts { color: #ff5d7a; letter-spacing: 1px; }
+/* 반려동물 카드 아래: 하트 단계마다 열리는 것 + 이름 짓기 */
+#pet-card { flex-wrap: wrap; max-width: 330px; }
+#pet-card .pet-more { flex-basis: 100%; border-top: 1px dashed rgba(110, 68, 34, .3); padding-top: 6px; }
+#pet-card .perks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12px; }
+#pet-card .perks li { color: #a8957a; }
+#pet-card .perks li.on { color: #4a2f17; }
+#pet-card .perks .need { display: inline-block; min-width: 26px; color: #d9c7a8; font-weight: 700; }
+#pet-card .perks li.on .need { color: #ff5d7a; }
+#pet-card .pet-name { display: flex; gap: 6px; margin-top: 6px; }
+#pet-card .pet-name input { flex: 1; min-width: 0; padding: 4px 8px; border: 2px solid var(--edge); border-radius: 8px; font: inherit; background: #fffdf6; }
+#pet-card .pet-name .pbtn { font-size: 12px; padding: 4px 10px; }
 .hearts i { font-style: normal; color: #d9c7a8; }
 /* 주문 납품: 화면 가운데에 주문한 사람이 농장 위에 나와 말풍선으로 인사 (상자 없이). 잠깐 떴다 사라짐, 누르면 바로 닫힘 */
 .thanks { position: fixed; inset: 0; z-index: 28; display: grid; place-items: center; pointer-events: none;

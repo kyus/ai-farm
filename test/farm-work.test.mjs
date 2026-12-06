@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -803,4 +803,93 @@ test('길 칠하기: 낙엽도 칠하고 지울 수 있고, 모르는 종류는 
   assert.equal(g.state.ground['31,30'], undefined);
   g.act({ type: 'paintGround', tiles: [[30, 30, null]] });
   assert.equal(g.state.ground['30,30'], undefined);
+});
+
+// ---- 반려동물 하트 단계 ----
+function skillGame(id, love = 100) {
+  const g = barnGame(5, true);
+  const t = plotTile(g.state.fields, 0);
+  const uid = 7700 + Math.floor(Math.random() * 99);
+  g.state.decor.push({ id, i: t.i - 1, j: t.j, flip: false, uid });
+  g.petRecord(uid).love = love;
+  return { g, uid };
+}
+
+test('하트 5개 능력: 모든 종에 설명이 있음', () => {
+  const species = new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]));
+  for (const sp of species) assert.ok(PET_SKILLS[sp], sp);
+});
+
+test('하트 5개 강아지: 10분마다 밭의 작물 하나를 더 물어 옴 (하트 4개면 안 함)', () => {
+  const { g, uid } = skillGame('doghouse');
+  g.state.plots[0] = { crop: 'tomato', progress: 1 };
+  g.state.stock = {};
+  g.advancePets(DOG_FETCH_S - 1, true);
+  assert.equal(g.state.stock.tomato || 0, 0);
+  g.advancePets(2, true);
+  assert.equal(g.state.stock.tomato, 1);
+  assert.equal(g.view().petFx.at(-1).uid, uid);
+  assert.match(JSON.stringify(g.state.log[0]), /물어 왔어요/, '켜 둔 동안에도 일지에 남음');
+  g.petRecord(uid).love = 99;
+  g.advancePets(DOG_FETCH_S * 2, true);
+  assert.equal(g.state.stock.tomato, 1);
+});
+
+test('하트 5개 고양이: 밤에 생긴 선물은 2배', () => {
+  const { g, uid } = skillGame('cat-tower');
+  const night = new Date(); night.setHours(23, 0, 0, 0);
+  const day = new Date(); day.setHours(12, 0, 0, 0);
+  g.advancePets(PET_GIFT_EVERY_S + 1, true, night.getTime());
+  assert.deepEqual(g.petRecord(uid).gift, { fert: PET_GIFT_FERT * 5 * CAT_NIGHT_MULT, why: 'night' }, '능력으로 늘어난 선물엔 이유');
+  assert.ok(g.act({ type: 'collectGift', uid }).ok);
+  assert.match(g.state.log[0].text || JSON.stringify(g.state.log[0]), /밤새|🌙/);
+  g.advancePets(PET_GIFT_EVERY_S + 1, true, day.getTime());
+  assert.deepEqual(g.petRecord(uid).gift, { fert: PET_GIFT_FERT * 5 }, '낮엔 보통 선물');
+});
+
+test('하트 5개 토끼: 집 둘레 밭이 빨리 자람, 고슴도치: 비료 효과 +10%', () => {
+  const a = skillGame('rabbit-hutch'), b = skillGame('rabbit-hutch', 99);
+  for (const g of [a.g, b.g]) { g.state.plots[0] = { crop: 'tomato', progress: 0 }; g.advance(10, true); }
+  assert.ok(Math.abs(a.g.state.plots[0].progress / b.g.state.plots[0].progress - (1 + RABBIT_GROW)) < 0.01);
+  const h = skillGame('hedgehog-burrow'), n = skillGame('hedgehog-burrow', 99);
+  for (const g of [h.g, n.g]) { g.state.plots[0] = { crop: 'pumpkin', progress: 0 }; g.state.res.fert = 100; assert.ok(g.act({ type: 'fertilize', plot: 0 }).ok); }
+  assert.ok(Math.abs(h.g.state.plots[0].progress / n.g.state.plots[0].progress - (1 + HEDGEHOG_FERT)) < 1e-9);
+});
+
+test('하트 5개 여우: 떠돌이 상인이 더 빨리 다시 옴', () => {
+  const gaps = [];
+  for (const love of [100, 0]) {
+    const { g } = skillGame('fox-den', love);
+    g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
+    const now = Date.now();
+    g.state.merchant = { id: 1, arrived: now - 1000, until: now - 1, trades: [] };
+    g.advanceMerchant(now, () => 0);
+    gaps.push(g.state.nextMerchantAt - now);
+  }
+  assert.equal(gaps[0], Math.round(gaps[1] * FOX_MERCHANT_GAP));
+});
+
+test('하트 5개 너구리: 선물 3배, 가끔 상인 전용 희귀품을 보관함으로', () => {
+  const { g, uid } = skillGame('raccoon-log');
+  let k = 0;
+  g.advancePets(PET_GIFT_EVERY_S + 1, true, Date.now(), () => 0.9);
+  assert.deepEqual(g.petRecord(uid).gift, { coins: PET_GIFT_COINS * 5 * RACCOON_COIN_MULT, why: 'shiny' });
+  g.petRecord(uid).gift = null;
+  g.advancePets(PET_GIFT_EVERY_S + 1, true, Date.now(), () => (k++ ? 0.5 : 0));
+  const item = g.petRecord(uid).gift.item;
+  assert.ok(DECOR.find((d) => d.id === item)?.merchant);
+  const inv = g.state.inventory[item] || 0;
+  assert.ok(g.act({ type: 'collectGift', uid }).ok);
+  assert.equal(g.state.inventory[item], inv + 1);
+});
+
+test('이름 짓기: 하트 4개부터, 길이 제한·꺾쇠 제거, 빈 이름이면 원래대로', () => {
+  const { g, uid } = skillGame('doghouse', 79);
+  assert.equal(g.act({ type: 'namePet', uid, name: '바둑이' }).ok, false);
+  g.petRecord(uid).love = 80;
+  assert.equal(g.act({ type: 'namePet', uid, name: '  <b>바둑이</b>  ' }).name, 'b바둑이/b');
+  assert.equal(g.act({ type: 'namePet', uid, name: '가'.repeat(30) }).name.length, PET_NAME_MAX);
+  assert.equal(g.view().pets[uid].name.length, PET_NAME_MAX);
+  assert.equal(g.act({ type: 'namePet', uid, name: '' }).name, null);
+  assert.equal(g.act({ type: 'namePet', uid, name: 5 }).ok, false);
 });

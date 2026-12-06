@@ -79,20 +79,42 @@ function petInfo(uid) {
   const d = state?.decor.find((x) => x.uid === uid);
   const c = d && state.decorCatalog.find((x) => x.id === d.id);
   const p = state?.pets?.[uid];
-  return c?.pet && p ? { uid, name: c.petName, pet: c.pet, ...p } : null;
+  return c?.pet && p ? { uid, kind: c.petName, pet: c.pet, ...p, name: p.name || c.petName } : null;
 }
 const heartsHtml = (n) => `<span class="hearts">${'♥'.repeat(n)}<i>${'♥'.repeat(5 - n)}</i></span>`;
 let petCardUid = null;
+// 하트 단계마다 열리는 것 (잠긴 건 흐리게)
+function petPerksHtml(p) {
+  const at = state.petHeartsAt, sp = p.pet.split('-')[0];
+  const rows = [
+    [at.joy, t('쓰다듬으면 폴짝폴짝 기뻐해요')],
+    [at.buddy, t('쉬는 일꾼 옆에 와서 같이 쉬어요')],
+    [at.name, t('이름 지어 주기')],
+    [at.skill, tr(state.petSkills[sp] || '')],
+  ];
+  return `<ul class="perks">${rows.map(([h, text]) => `<li class="${p.hearts >= h ? 'on' : ''}"><span class="need">♥${h}</span>${text}</li>`).join('')}</ul>`;
+}
 function renderPetCard(x, y) {
   const card = $('pet-card'), p = petCardUid != null && petInfo(petCardUid);
   if (!p) { card.hidden = true; petCardUid = null; return; }
+  if (x == null && card.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // 이름을 쓰는 중엔 다시 그리지 않음
   const next = p.hearts < 5 ? t('다음 하트까지 {n}', { n: 20 - (p.love % 20) }) : t('최고로 친해요!');
   const wait = p.treatIn > 0 ? t(' ({m}분 뒤)', { m: Math.ceil(p.treatIn / 60_000) }) : '';
+  const canName = p.hearts >= state.petHeartsAt.name;
   card.innerHTML = iconize(`<img class="face" src="/assets/props/pet-${p.pet}-face.webp" alt="">
-    <div class="info"><b>${p.name}</b>${heartsHtml(p.hearts)}<span class="muted">${next}</span></div>
+    <div class="info"><b>${esc(p.name)}${p.name !== p.kind ? ` <span class="muted">(${tr(p.kind)})</span>` : ''}</b>${heartsHtml(p.hearts)}<span class="muted">${next}</span></div>
     <button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${{ fish: '🐟', carrot: '🥕', bone: '🦴' }[treatOf(p.pet)]} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
+    <div class="pet-more">${petPerksHtml(p)}
+      ${canName ? `<form class="pet-name"><input maxlength="10" placeholder="${t('이름 짓기')}" value="${p.name !== p.kind ? esc(p.name) : ''}" /><button class="pbtn alt">${t('저장')}</button></form>` : ''}</div>
     <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
   card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closePetCard(); };
+  const form = card.querySelector('.pet-name');
+  if (form) form.onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await actResult({ type: 'namePet', uid: p.uid, name: form.querySelector('input').value });
+    if (r.ok) { form.querySelector('input').blur(); scene.petReact(p.uid, 'pat'); }
+    renderPetCard();
+  };
   card.querySelector('.treat').onclick = async (e) => {
     e.stopPropagation();
     const r = await actResult({ type: 'treatAnimal', uid: p.uid });
@@ -118,7 +140,7 @@ function hidePetCardLater(ms) {
   clearTimeout(hidePetCardLater.t);
   hidePetCardLater.t = setTimeout(() => {
     const card = $('pet-card');
-    if (card.matches(':hover')) return hidePetCardLater(1500);
+    if (card.matches(':hover') || card.contains(document.activeElement)) return hidePetCardLater(1500);
     card.hidden = true;
     petCardUid = null;
   }, ms);
@@ -259,7 +281,11 @@ async function onPetClick(uid, x, y) {
     const r = await actResult({ type: 'collectGift', uid });
     if (r.ok) {
       scene.petReact(uid, 'gift');
-      toast(t('🎁 {name}의 선물: {gift}', { name: p.name, gift: r.gift.coins ? `+${r.gift.coins}🪙` : `+${r.gift.fert}🧪` }));
+      const item = r.gift.item && state.decorCatalog.find((d) => d.id === r.gift.item);
+      // 하트 5개 능력으로 늘어난 선물은 이유를 덧붙임
+      const why = r.gift.why === 'night' ? t(' (🌙 밤새 창고를 지켜서 ×2)') : r.gift.why === 'shiny' && !item ? t(' (✨ 반짝이 줍기 ×3)') : '';
+      if (item) return showPetTreasure(p, item);
+      toast(t('🎁 {name}의 선물: {gift}', { name: p.name, gift: item ? `✨ ${tr(item.name)}` : r.gift.coins ? `+${r.gift.coins}🪙` : `+${r.gift.fert}🧪` }) + why);
     }
     return;
   }
@@ -806,6 +832,24 @@ function showQueen() {
       <div class="who">👑 ${t('여왕 요정의 집')}</div>
       <div class="say">${t('어머, 반가워요! 이 집엔 제가 살게요. 밭은 제가 듬뿍 돌봐 드릴게요 — 가끔은 둘레 밭까지 한꺼번에 축복해 드리죠!')}
         <small class="note">${t('아주 드물게 찾아오는 여왕 요정이에요 · 🔨 꾸미기 보관함에서 놓아 주세요')}</small></div>
+    </div></div>`;
+  clearTimeout(thanksTimer);
+  el.classList.remove('out');
+  el.hidden = false;
+}
+// 하트 5개 너구리가 상인 전용 희귀품을 주워 왔을 때: 감사 카드처럼 화면 가운데에 그 물건을 크게 (누를 때까지)
+function showPetTreasure(p, item) {
+  const el = $('thanks');
+  const sparks = Array.from({ length: 12 }, (_, k) => {
+    const a = (k / 12) * Math.PI * 2, d = 115 + Math.random() * 60;
+    return `<span class="spark" style="--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d * 0.7}px;animation-delay:${0.1 + Math.random() * 0.3}s">✨</span>`;
+  }).join('');
+  el.innerHTML = `<div class="card treasure" title="${t('클릭해서 닫기')}">${sparks}
+    <div class="person"><img src="${decorThumb(item.id).src}" alt=""></div>
+    <div class="body">
+      <div class="who"><img class="who-face" src="/assets/props/pet-${p.pet}-face.webp" alt="">${esc(p.name)} · ✨ ${t('반짝이는 걸 주워 왔어요!')}</div>
+      <div class="say"><b>${tr(item.name)}</b> — ${t('떠돌이 상인에게서만 구할 수 있는 귀한 물건이에요.')}
+        <small class="note">${t('🔨 꾸미기 보관함에 넣어 뒀어요')}</small></div>
     </div></div>`;
   clearTimeout(thanksTimer);
   el.classList.remove('out');

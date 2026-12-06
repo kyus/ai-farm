@@ -12,7 +12,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -100,6 +100,13 @@ export const MIGRATIONS = {
   // v12: 소원 우물로 정한 날씨 ({ weather, until, next })
   11(s) {
     s.wish = null;
+  },
+  // v12 → v13: 반려동물 기록에 이름(하트 4개부터 지어 줌)과 하트 5개 능력의 쌓인 시간
+  12(s) {
+    for (const r of Object.values(s.pets || {})) {
+      r.name ??= null;
+      r.skillAcc ??= 0;
+    }
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -364,6 +371,27 @@ export const PET_GIFT_FERT = 2;              // 고양이(사냥): 🧪 2 × 하
 const PET_DECAY_AFTER_MS = 24 * 3600_000;    // 하루 넘게 안 돌보면
 const PET_DECAY_PER_DAY = 5;                 // 하루에 애정 5씩 줄어듦
 export const petHearts = (love) => Math.min(5, Math.floor((love || 0) / 20));
+// 하트 단계마다 열리는 것: 2 기쁨 동작, 3 쉬는 일꾼 옆에 와서 앉기·낮잠, 4 이름 짓기, 5 종마다 다른 능력
+export const PET_JOY_HEARTS = 2, PET_BUDDY_HEARTS = 3, PET_NAME_HEARTS = 4, PET_SKILL_HEARTS = 5;
+export const PET_NAME_MAX = 10;
+export const petSpecies = (pet) => pet.split('-')[0]; // dog-corgi → dog
+// 하트 5개 능력
+export const DOG_FETCH_S = 10 * 60;      // 강아지: 10분마다 밭에서 작물 하나를 더 물어 옴
+export const CAT_NIGHT_MULT = 2;         // 고양이: 밤(19시~6시)에 창고를 지켜 그때 생긴 선물이 2배
+export const RABBIT_GROW = 0.15, PET_SKILL_RANGE = 2.5; // 토끼: 집 둘레 밭 성장 +15% / 고슴도치: 둘레 밭 비료 +10%
+export const HEDGEHOG_FERT = 0.1;
+export const FOX_MERCHANT_GAP = 0.8;     // 여우: 떠돌이 상인이 다시 오기까지 시간 ×0.8
+export const RACCOON_COIN_MULT = 3, RACCOON_RARE_CHANCE = 0.05; // 너구리: 선물이 3배, 가끔 상인 전용 희귀품
+export const PET_SKILLS = {
+  dog: '🐶 10분마다 밭에서 작물 하나를 더 물어 와요',
+  cat: '🐱 밤엔 창고를 지켜요 — 밤에 생긴 선물 2배',
+  rabbit: '🐰 집 둘레 밭이 15% 빨리 자라요',
+  fox: '🦊 떠돌이 상인이 더 자주 와요',
+  raccoon: '🦝 반짝이는 물건을 주워 와요 — 선물 3배, 가끔 희귀품',
+  hedgehog: '🦔 집 둘레 밭의 비료 효과 +10%',
+  deer: '🦌 지나간 자리에 들꽃이 피어요',
+};
+const nightHour = (now) => { const h = new Date(now).getHours(); return h >= 19 || h < 6; };
 const isCat = (pet) => pet.startsWith('cat-');
 // 주문하는 마을 사람들
 // 주문하는 마을 사람 (납품하면 화면 가운데에 초상화와 한마디: app.js 의 VILLAGERS 와 이름을 맞출 것)
@@ -705,9 +733,10 @@ export class Game {
     const machines = !crewOut;
     const speed = live ? this.growthSpeed : 1 + 0.15 * s.upgrades.sprinkler;
     const hive = this.hiveBonus();
+    const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => (this.petSkillNear('rabbit', i) ? RABBIT_GROW : 0)) : null;
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
-      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * speed * (1 + hive[i]));
+      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * speed * (1 + hive[i] + (rabbit?.[i] || 0)));
       if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machines) {
         this.harvest(i, true);
       }
@@ -946,7 +975,7 @@ export class Game {
   advanceMerchant(now = Date.now(), rand = Math.random) {
     const s = this.state;
     if (this.level < MERCHANT_LEVEL) return;
-    const gap = () => (MERCHANT_GAP_S[0] + rand() * (MERCHANT_GAP_S[1] - MERCHANT_GAP_S[0])) * 1000;
+    const gap = () => (MERCHANT_GAP_S[0] + rand() * (MERCHANT_GAP_S[1] - MERCHANT_GAP_S[0])) * 1000 * (this.hasSkilledPet('fox') ? FOX_MERCHANT_GAP : 1);
     if (s.merchant && now >= s.merchant.until) {
       s.merchant = null;
       s.nextMerchantAt = now + gap();
@@ -1061,26 +1090,71 @@ export class Game {
     return this.state.decor.flatMap((d) => { const c = DECOR_BY_ID[d.id]; return c?.pet ? [{ d, pet: c.pet, name: c.petName }] : []; });
   }
   petRecord(uid) {
-    return (this.state.pets[uid] ||= { love: 0, careAt: 0, patAt: 0, treatAt: 0, giftAcc: 0, gift: null });
+    return (this.state.pets[uid] ||= { love: 0, careAt: 0, patAt: 0, treatAt: 0, giftAcc: 0, gift: null, name: null, skillAcc: 0 });
   }
   // 선물 쌓기·애정 줄이기. 치운 집의 기록은 지움 (다시 놓으면 새 동물)
-  advancePets(dt, live) {
-    const s = this.state, now = Date.now();
+  advancePets(dt, live, now = Date.now(), rand = Math.random) {
+    const s = this.state;
     s.pets ||= {};
     const homes = this.petHomes();
     const alive = new Set(homes.map((h) => String(h.d.uid)));
     for (const k of Object.keys(s.pets)) if (!alive.has(k)) delete s.pets[k];
-    for (const { d, pet, name } of homes) {
-      const r = this.petRecord(d.uid);
+    for (const { d, pet, name: kind } of homes) {
+      const r = this.petRecord(d.uid), name = r.name || kind, sp = petSpecies(pet);
       if (r.careAt && now - r.careAt > PET_DECAY_AFTER_MS) r.love = Math.max(0, r.love - (dt * PET_DECAY_PER_DAY) / 86400);
       const h = petHearts(r.love);
+      if (h >= PET_SKILL_HEARTS && sp === 'dog') this.dogFetch(d, r, name, dt, live, rand);
       if (!h || r.gift) continue;
       r.giftAcc += dt / PET_GIFT_EVERY_S;
       if (r.giftAcc < 1) continue;
       r.giftAcc = 0;
-      r.gift = isCat(pet) ? { fert: PET_GIFT_FERT * h } : { coins: PET_GIFT_COINS * h };
+      const skill = h >= PET_SKILL_HEARTS;
+      // why: 하트 5개 능력으로 늘어난 선물 (받을 때 알림·일지에 이유를 적고, 머리 위 🎁 가 금빛으로 반짝임)
+      if (isCat(pet)) r.gift = skill && nightHour(now) ? { fert: PET_GIFT_FERT * h * CAT_NIGHT_MULT, why: 'night' } : { fert: PET_GIFT_FERT * h };
+      else if (skill && sp === 'raccoon') {
+        const rares = DECOR.filter((x) => x.merchant && !x.noTrade && !x.pet);
+        r.gift = rand() < RACCOON_RARE_CHANCE ? { item: rares[Math.floor(rand() * rares.length)].id, why: 'shiny' } : { coins: PET_GIFT_COINS * h * RACCOON_COIN_MULT, why: 'shiny' };
+      } else r.gift = { coins: PET_GIFT_COINS * h };
       if (!live) this.addLog(isCat(pet) ? '🎁 {name|이} 사냥한 선물을 물어다 놓았어요' : '🎁 {name|이} 선물을 물어다 놓았어요', { name });
     }
+  }
+  // 강아지 (하트 5개): DOG_FETCH_S 마다 작물이 있는 밭에서 그 작물 하나를 더 물어 옴 (창고에, 자리가 없으면 판매)
+  dogFetch(d, r, name, dt, live, rand) {
+    const s = this.state;
+    r.skillAcc = (r.skillAcc || 0) + dt / DOG_FETCH_S;
+    if (r.skillAcc < 1) return;
+    r.skillAcc = 0;
+    const planted = s.plots.map((p, i) => (p.crop ? i : -1)).filter((i) => i >= 0);
+    if (!planted.length) return;
+    const plot = planted[Math.floor(rand() * planted.length)], crop = s.plots[plot].crop;
+    const before = this.level;
+    if (!this.storeCrop(crop, 1)) s.coins += CROP[crop].sell;
+    s.lifetime.coins += CROP[crop].sell;
+    this.noteLevel(before);
+    this.petFxSeq = (this.petFxSeq || 0) + 1;
+    if (live) this.petFx = [...(this.petFx || []).slice(-4), { n: this.petFxSeq, uid: d.uid, kind: 'fetch', plot, crop, emoji: CROP[crop].emoji }];
+    this.addLog('🐶 {name|이} 밭에서 {crop}{emoji} 하나를 더 물어 왔어요', { name, crop: CROP[crop].name, emoji: CROP[crop].emoji });
+  }
+  // 하트 5개 토끼(성장)·고슴도치(비료) 집 둘레 PET_SKILL_RANGE 칸 안의 밭인지
+  petSkillNear(species, n) {
+    const s = this.state, t = plotTile(s.fields, n);
+    return this.petHomes().some(({ d, pet }) => petSpecies(pet) === species && petHearts(s.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS &&
+      Math.hypot(d.i + 0.5 - (t.i + 0.5), d.j + 0.5 - (t.j + 0.5)) <= PET_SKILL_RANGE);
+  }
+  hasSkilledPet(species) {
+    return this.petHomes().some(({ d, pet }) => petSpecies(pet) === species && petHearts(this.state.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS);
+  }
+  // 이름 짓기 (하트 4개부터). 빈 이름이면 원래 이름으로
+  namePet(uid, raw) {
+    const home = this.petHome(uid);
+    if (!home) return fail('여기엔 동물이 없어요');
+    const r = this.petRecord(uid);
+    if (petHearts(r.love) < PET_NAME_HEARTS) return fail('하트 {n}개부터 이름을 지어 줄 수 있어요', { n: PET_NAME_HEARTS });
+    if (raw != null && typeof raw !== 'string') return fail('잘못된 요청');
+    const name = [...String(raw || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim()].slice(0, PET_NAME_MAX).join('');
+    r.name = name || null;
+    if (name) this.addLog('🏷️ {kind}에게 \'{name}\' 이름을 지어 줬어요', { kind: home.name, name });
+    return { ok: true, name: r.name };
   }
   petHome(uid) {
     const d = this.decorByUid(uid), c = d && DECOR_BY_ID[d.id];
@@ -1118,7 +1192,7 @@ export class Game {
   }
   heartLog(home, before, r) {
     const h = petHearts(r.love);
-    if (h > before) this.addLog('💕 {name|과} 더 친해졌어요 (하트 {h}개)', { name: home.name, h });
+    if (h > before) this.addLog('💕 {name|과} 더 친해졌어요 (하트 {h}개)', { name: r.name || home.name, h });
   }
   // 물어 온 선물 받기
   collectGift(uid) {
@@ -1129,7 +1203,12 @@ export class Game {
     r.gift = null;
     if (g.coins) { s.coins += g.coins; s.lifetime.coins += g.coins; }
     if (g.fert) { s.res.fert += g.fert; s.lifetime.fert += g.fert; }
-    this.addLog(isCat(home.pet) ? '🎁 {name|이} 사냥해서 {gift}을 가져왔어요' : '🎁 {name|이} {gift}을 가져왔어요', { name: home.name, gift: g.coins ? `🪙${g.coins}` : `🧪${g.fert}` });
+    if (g.item) s.inventory[g.item] = (s.inventory[g.item] || 0) + 1;
+    const name = r.name || home.name;
+    if (g.item) this.addLog('✨ {name|이} 반짝이는 {item}을 주워 왔어요! (🔨 꾸미기 보관함)', { name, item: DECOR_BY_ID[g.item].name });
+    else if (g.why === 'night') this.addLog('🎁 {name|이} 밤새 창고를 지키며 사냥한 {gift}을 가져왔어요 (🌙 ×{m})', { name, gift: `🧪${g.fert}`, m: CAT_NIGHT_MULT });
+    else if (g.why === 'shiny') this.addLog('🎁 {name|이} 반짝이는 것들을 주워 {gift}을 가져왔어요 (✨ ×{m})', { name, gift: `🪙${g.coins}`, m: RACCOON_COIN_MULT });
+    else this.addLog(isCat(home.pet) ? '🎁 {name|이} 사냥해서 {gift}을 가져왔어요' : '🎁 {name|이} {gift}을 가져왔어요', { name, gift: g.coins ? `🪙${g.coins}` : `🧪${g.fert}` });
     return { ok: true, gift: g };
   }
 
@@ -1326,6 +1405,7 @@ export class Game {
       case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);
       case 'collectGift': return this.collectGift(action.uid);
+      case 'namePet': return this.namePet(action.uid, action.name);
       case 'reset':
         this.state = freshState();
         return { ok: true };
@@ -1399,7 +1479,7 @@ export class Game {
     if (p.progress >= c.grow) return fail('이미 다 자랐어요');
     if (s.res.fert < c.fert) return fail('🧪 비료 {n}개 필요', { n: c.fert });
     s.res.fert -= c.fert;
-    const r = this.fertPower;
+    const r = this.fertPower * (this.petSkillNear('hedgehog', i) ? 1 + HEDGEHOG_FERT : 1);
     p.progress = Math.min(c.grow, p.progress + c.grow * r);
     this.addLog('🧪 {name}에 비료 (성장 +{p}%)', { name: c.name, p: Math.round(r * 100) });
     return { ok: true };
@@ -1654,6 +1734,7 @@ export class Game {
       buildingCatalog: BUILDINGS,
       fertPower: this.fertPower,
       fairy: this.fairyLog || [],
+      petFx: this.petFx || [], // 하트 5개 강아지가 작물을 물어 온 밭 (화면이 강아지를 그 밭에 다녀오게 함)
       offlineCapH: offlineCapOf(s) / 3600,
       hive: this.hiveBonus(), // 칸마다 벌통 성장 보너스 (화면에서 벌이 날아갈 칸)
       hiveRange: HIVE_RANGE,
@@ -1669,9 +1750,11 @@ export class Game {
       // 반려동물: 집 uid → 애정·하트·물어 온 선물·간식까지 남은 시간
       pets: Object.fromEntries(this.petHomes().map(({ d }) => {
         const r = this.petRecord(d.uid);
-        return [d.uid, { love: Math.round(r.love), hearts: petHearts(r.love), gift: r.gift, treatIn: Math.max(0, PET_TREAT_COOLDOWN_MS - (Date.now() - r.treatAt)) }];
+        return [d.uid, { love: Math.round(r.love), hearts: petHearts(r.love), gift: r.gift, name: r.name || null, treatIn: Math.max(0, PET_TREAT_COOLDOWN_MS - (Date.now() - r.treatAt)) }];
       })),
       petTreatCost: PET_TREAT_COST,
+      petSkills: PET_SKILLS,
+      petHeartsAt: { joy: PET_JOY_HEARTS, buddy: PET_BUDDY_HEARTS, name: PET_NAME_HEARTS, skill: PET_SKILL_HEARTS },
       // 창고·주문 게시판
       stock: s.stock,
       stockKeep: this.stockKeep(), // 팔 때 남겨 둘 주문·공방 몫

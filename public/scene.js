@@ -421,7 +421,7 @@ const PETS = {
   'dog-corgi': { cw: 141, ch: 132, ax: 74.9, ay: 129.0, s: 9 / 117 },
   'dog-poodle': { cw: 137, ch: 120, ax: 73.2, ay: 116.5, s: 8.6 / 106.5 },
   'cat-orange': { cw: 167, ch: 158, ax: 85.2, ay: 154.4, s: 8.6 / 118.2, hunt: true },
-  'cat-gray': { cw: 170, ch: 164, ax: 85.5, ay: 160.8, s: 8.6 / 121.5, hunt: true },
+  'cat-gray': { cw: 164, ch: 159, ax: 84.8, ay: 155.8, s: 8.6 / 121.5, hunt: true }, // 칸 크기 = 시트 656×636 ÷ 4
   'cat-calico': { cw: 166, ch: 160, ax: 83.8, ay: 157.0, s: 8.6 / 121.2, hunt: true },
   'cat-black': { cw: 180, ch: 155, ax: 84.1, ay: 151.5, s: 8.6 / 118.5, hunt: true },
   // 토끼: 1줄 깡충(걷기) 0~3, 2줄 멀리뛰기 4~7, 3줄 일어서기 8 · 세수 9 · 오물오물 10 · 잠 11,
@@ -1909,6 +1909,13 @@ export class Scene {
     }
     const live = new Set();
     this.decorBlock = decorBlockSet(this.state?.decor, false);
+    const hearts = (uid) => this.state?.pets?.[uid]?.hearts || 0;
+    const buddies = this.petBuddies(homes, hearts, night > 0.6);
+    // 하트 5개 강아지가 작물을 물어 온 밭 (서버 petFx): 처음 그릴 땐 지난 일은 건너뜀
+    const fx = this.state?.petFx || [];
+    if (this.petFxSeen == null) this.petFxSeen = Math.max(0, ...fx.map((e) => e.n));
+    const fetches = new Map();
+    for (const e of fx) if (e.n > this.petFxSeen) { this.petFxSeen = e.n; fetches.set(e.uid, e); }
     // 갈 수 있는 곳: 발 둘레 0.35칸까지 막힌 칸·밭이 없어야 (모닥불 돌처럼 그림이 칸보다 큰 것 위로 올라가지 않게)
     const free = (i, j) => [[0, 0], [-0.35, 0], [0.35, 0], [0, -0.35], [0, 0.35]].every(([a, b]) => {
       const ti = Math.floor(i + a), tj = Math.floor(j + b);
@@ -1952,10 +1959,33 @@ export class Scene {
         g = { ...door, uid: d.uid, kind: petOf[d.id], tgt: null, wait: 1.5, dir: 1, fi: 0, fj: 1, pose: 'sit', run: false, hunt: null, ph: Math.random() };
         this.pets.set(key, g);
       }
-      // 막힌 곳에 있으면(집 주변에 뭘 새로 놓았을 때 등) 집 앞으로
-      if (!g.hunt && !free(g.i, g.j)) Object.assign(g, door, { tgt: null });
+      g.hearts = hearts(d.uid);
+      const fe = fetches.get(d.uid);
+      if (fe) { const q = plotIJ(fe.plot); g.fetch = { to: { i: q.i + 0.5, j: q.j + 0.5 }, back: door, emoji: fe.emoji, carry: false }; g.hunt = null; }
+      const B = !g.fetch && !g.hunt ? buddies.get(d.uid) : null;
+      // 막힌 곳에 있으면(집 주변에 뭘 새로 놓았을 때 등) 집 앞으로 (밭에 다녀오거나 일꾼 옆에 가 있을 땐 그대로)
+      if (!g.hunt && !g.fetch && !B && !free(g.i, g.j)) Object.assign(g, door, { tgt: null });
       g.home = { i: d.i + 0.5, j: d.j + 0.5 };
-      if (owl && !PETS[g.kind].hunt) {
+      const walkTo = (p, speed) => {
+        const di = p.i - g.i, dj = p.j - g.j, dist = Math.hypot(di, dj), step = speed * dt;
+        face(g, p.i, p.j);
+        if (dist <= step) { g.i = p.i; g.j = p.j; return true; }
+        g.fi = di / dist; g.fj = dj / dist; g.i += g.fi * step; g.j += g.fj * step;
+        return false;
+      };
+      if (g.fetch) {
+        // 하트 5개 강아지: 밭까지 뛰어가 작물을 물고 집 앞으로 돌아옴
+        const F = g.fetch;
+        g.tgt = F.carry ? F.back : F.to; g.run = true; g.wait = 0;
+        if (walkTo(g.tgt, 3.2)) {
+          if (!F.carry) F.carry = true;
+          else { g.fetch = null; g.tgt = null; g.pose = 'wag'; g.wait = 2.5; g.react = { kind: 'gift', t: this.t }; }
+        }
+      } else if (B) {
+        // 하트 3개: 쉬는 일꾼 옆으로 걸어가 같이 앉거나(벤치) 낮잠(해먹)
+        g.tgt = Math.hypot(B.i - g.i, B.j - g.j) > 0.05 ? B : null; g.run = false;
+        if (!g.tgt || walkTo(B, 1.3)) { g.tgt = null; g.pose = B.nap ? 'nap' : 'sit'; g.wait = 1; face(g, B.wi, B.wj); }
+      } else if (owl && !PETS[g.kind].hunt) {
         // 밤: 강아지는 집 앞으로 돌아가 엎드려 잠
         Object.assign(g, door, { tgt: null, hunt: null, pose: 'nap', wait: 2 });
       } else if (g.hunt) {
@@ -1987,10 +2017,51 @@ export class Scene {
           } else rest(g);
         } else { g.i += (di / dist) * step; g.j += (dj / dist) * step; }
       }
+      if (g.kind === 'deer' && g.hearts >= 5 && g.tgt) {
+        g.flowerAcc = (g.flowerAcc || 0) + dt;
+        if (g.flowerAcc > 0.8) { g.flowerAcc = 0; this.dropFlower(g.i, g.j); }
+      }
       out.push(g);
     }
     for (const k of [...this.pets.keys()]) if (!live.has(k)) this.pets.delete(k);
     return out;
+  }
+  // 하트 3개 이상 동물: 쉬고 있는(앉거나 해먹에 누운) 일꾼마다 가까운 동물 둘까지 옆자리로 (집에서 9칸 안).
+  // 밤에 자러 가는 강아지는 빼고. 돌려줌: 집 uid → { i, j: 갈 자리, wi, wj: 일꾼 자리, nap }
+  petBuddies(homes, hearts, owl) {
+    const out = new Map(), used = new Set();
+    const rest = [...(this.crew?.values() || [])].filter((f) => f.seat && !f.tgt);
+    const SIDE = [[0.55, 0.35], [-0.35, 0.55]];
+    for (const f of rest) {
+      const nap = this.state?.decor?.find((x) => x.uid === f.seat.uid)?.id === 'hammock';
+      const near = homes.filter((d) => !used.has(d.uid) && hearts(d.uid) >= 3 && !(owl && !PETS[this.petOf[d.id]]?.hunt) && Math.hypot(d.i - f.i, d.j - f.j) < 9)
+        .sort((a, b) => Math.hypot(a.i - f.i, a.j - f.j) - Math.hypot(b.i - f.i, b.j - f.j)).slice(0, 2);
+      near.forEach((d, k) => { used.add(d.uid); out.set(d.uid, { i: f.i + SIDE[k][0], j: f.j + SIDE[k][1], wi: f.i, wj: f.j, nap }); });
+    }
+    return out;
+  }
+  // 하트 5개 아기 사슴이 지나간 자리의 들꽃: 피어났다가 40초쯤 뒤 시듦
+  dropFlower(i, j) {
+    const F = (this.wildflowers ||= []);
+    const cols = ['#ffffff', '#ffd84a', '#ff9ec0', '#c7a6ff', '#9fd7ff'];
+    F.push({ i: i + (Math.random() - 0.5) * 0.3, j: j + (Math.random() - 0.5) * 0.3, t: this.t, col: cols[Math.floor(Math.random() * cols.length)], n: 1 + Math.floor(Math.random() * 3) });
+    if (F.length > 60) F.shift();
+  }
+  drawWildflower(w) {
+    const ctx = this.ctx, age = this.t - w.t, life = 40;
+    if (age > life) return;
+    const grow = Math.min(1, age / 0.6), fade = Math.min(1, (life - age) / 6), x = iso.x(w.i, w.j), y = iso.y(w.i, w.j);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    for (let k = 0; k < w.n; k++) {
+      const fx = x + (k - (w.n - 1) / 2) * 2, fy = y - (k % 2) * 0.7, h = 2 * grow, r = 0.75 * grow;
+      ctx.strokeStyle = '#3f8a2c'; ctx.lineWidth = 0.3;
+      ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy - h); ctx.stroke();
+      ctx.fillStyle = w.col;
+      for (let p = 0; p < 5; p++) { const a = (p / 5) * Math.PI * 2; ctx.beginPath(); ctx.ellipse(fx + Math.cos(a) * r * 0.9, fy - h + Math.sin(a) * r * 0.6, r * 0.6, r * 0.45, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#e8a020'; ctx.beginPath(); ctx.arc(fx, fy - h, r * 0.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
   // 토끼가 쉴 때: 세수(앞발로 입·눈·귀를 차례로 문지름)와 오물오물(풀 물기 → 씹기 → 삼키기)을 번갈아 몇 초씩
   // 서성일 때 (act 동물): 7초 주기 중 2초만 4줄 동작(12~15, 초당 4칸 × 두 번), 나머지는 기본 자세 8.
@@ -2027,13 +2098,18 @@ export class Scene {
     const wiggle = H?.ph === 'stalk' && H.t > 0.5 ? Math.sin(this.t * 30) * 0.25 : 0;
     ctx.save();
     ctx.fillStyle = 'rgba(0,0,0,.18)';
-    const lift = (g.lift || 0) + hop, sh = D.hop ? 0.72 : 1;
+    // 하트 2개 이상: 쓰다듬거나 간식을 주면 폴짝폴짝 두 번 뛰며 기뻐함
+    const R0 = g.react, jt = R0 && g.hearts >= 2 ? this.t - R0.t : 9;
+    const joy = jt < 1 ? Math.abs(Math.sin(jt * Math.PI * 2)) * 2 : 0;
+    const lift = (g.lift || 0) + hop + joy, sh = D.hop ? 0.72 : 1;
     ctx.beginPath(); ctx.ellipse(x, y, (f === 11 ? 4.6 : 3.8) * sh * (1 - lift * 0.08), 1.3 * sh, 0, 0, Math.PI * 2); ctx.fill();
     ctx.translate(x + wiggle, y - lift);
     if (g.dir < 0) ctx.scale(-1, 1);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, -D.ax * D.s, -D.ay * D.s, D.cw * D.s, D.ch * D.s);
     ctx.restore();
+    // 하트 5개 강아지: 밭에서 물고 오는 작물
+    if (g.fetch?.carry) { ctx.save(); ctx.font = '4px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(g.fetch.emoji, x + g.dir * 3.6, y - 3 - lift); ctx.restore(); }
     if (H && (H.ph !== 'catch' || H.fly)) this.drawButterfly(g);
     // 간식: 입 앞에 뼈다귀(강아지)·생선(고양이)이 잠깐 보였다가 사라짐
     const R = g.react, rt = R ? this.t - R.t : 9;
@@ -2084,8 +2160,18 @@ export class Scene {
     ctx.restore();
   }
   // 물어 온 선물: 머리 위에서 통통 튀는 선물 상자 (누르면 받음)
-  drawGift(x, y, t) {
+  // special: 하트 5개 능력으로 늘어난 선물 — 둘레에 금빛 빛무리와 반짝이
+  drawGift(x, y, t, special = false) {
     const ctx = this.ctx, b = Math.abs(Math.sin(t * 3)) * 1.2;
+    if (special) {
+      const g = ctx.createRadialGradient(x, y - b - 0.6, 0.5, x, y - b - 0.6, 5);
+      g.addColorStop(0, `rgba(255,220,90,${0.55 + Math.sin(t * 4) * 0.15})`); g.addColorStop(1, 'rgba(255,220,90,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - 5, y - b - 5.6, 10, 10); ctx.restore();
+      for (let k = 0; k < 3; k++) {
+        const a = t * 1.6 + (k * Math.PI * 2) / 3, tw = (Math.sin(t * 5 + k * 2) + 1) / 2;
+        this.drawTwinkle(x + Math.cos(a) * 3.4, y - b - 0.6 + Math.sin(a) * 2.2, 0.5 + tw * 0.5, 0.4 + tw * 0.6, '255,236,140');
+      }
+    }
     ctx.save();
     ctx.translate(x, y - b);
     ctx.lineWidth = 0.35; ctx.strokeStyle = '#4a2410';
@@ -2867,12 +2953,17 @@ export class Scene {
       if (c.act === 'sleep' && !c.tgt && c.hue === 0) draw.push({ base: 1e9, f: () => this.drawZzz(x, y, c) });
     }
     // 강아지·고양이: 개집·캣타워마다 한 마리가 근처를 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠 (밤엔 집 앞에서 잠)
+    for (const w of this.wildflowers || []) {
+      const y = iso.y(w.i, w.j);
+      if (inView(iso.x(w.i, w.j), y) && this.t - w.t < 40) draw.push({ base: y - 0.5, f: () => this.drawWildflower(w) });
+    }
     for (const g of this.updatePets(dt, decor, light.night)) {
       const x = iso.x(g.i, g.j), y = iso.y(g.i, g.j);
       if (!inView(x, y)) continue;
       draw.push({ base: y, f: () => this.drawPet(x, y, g) });
       if (!g.tgt && !g.hunt && g.pose === 'nap') draw.push({ base: 1e9, f: () => this.drawZzz(x, y, g) });
-      if (this.state?.pets?.[g.uid]?.gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - 11.5 - (g.lift || 0), this.t + g.ph * 5) });
+      const gift = this.state?.pets?.[g.uid]?.gift;
+      if (gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - 11.5 - (g.lift || 0), this.t + g.ph * 5, !!gift.why) });
     }
     // 요정: 요정의 집 위를 맴돌다가 서버가 알려 준 밭으로 날아가 물·비료를 주고 돌아옴.
     // 날아다니니 어떤 그림 뒤에도 가려지지 않게 맨 위에 그림
