@@ -452,6 +452,14 @@ export function decorThumb(id) {
 // 동물 동작 시트: 4열, 칸 cw×ch px, 칸 안 발 기준점 (ax, ay), s: 논리 px / 시트 px. 그림은 오른쪽을 봄
 // 1줄 걷기 0~3, 2줄 뛰기 4~7, 3줄 앉기 8 · 꼬리 흔들기 9·10 · 자기 11
 // 고양이만 4줄 사냥: 뛰어오르기 12 · 날기 13 · 잡기 14 · 노리기(웅크림) 15
+// 개집 문(그림 px, 300×325): 아치 안쪽 왼쪽 L·오른쪽 R, 아치 꼭대기 T, 바닥(벽 따라 기울어짐) 왼쪽 BL·오른쪽 BR.
+// 밤에 강아지가 들어가 방석 위에서 자는 모습을 이 문 모양으로 잘라 그림 (뒤집은 집은 문이 오른쪽 면)
+const NAP_SNOUT = 57; // 강아지 잠 그림(11번 칸)에서 코끝이 발 기준점보다 앞쪽으로 떨어진 거리(px)
+const DOG_DOORS = {
+  'doghouse': { L: 63, R: 114, T: 178, BL: 262, BR: 288 },
+  'doghouse-corgi': { L: 70, R: 118, T: 178, BL: 262, BR: 282 },
+  'doghouse-poodle': { L: 70, R: 117, T: 178, BL: 262, BR: 276 },
+};
 const PETS = {
   'dog-brown': { cw: 135, ch: 119, ax: 74.1, ay: 115.5, s: 9 / 104.2 },
   'dog-corgi': { cw: 141, ch: 132, ax: 74.9, ay: 129.0, s: 9 / 117 },
@@ -2210,7 +2218,9 @@ export class Scene {
       live.add(key);
       let g = this.pets.get(key);
       // 집 앞(막혔으면 옆·뒤, 그래도 없으면 2칸 안 아무 데나)의 빈칸 가운데: 처음 나오는 곳이자 밤에 자는 곳
-      let door = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]
+      // 개집은 문이 난 면 앞부터 (뒤집으면 오른쪽 면)
+      const den = DOG_DOORS[d.id];
+      let door = (den && d.flip ? [[1, 0], [0, 1]] : [[0, 1], [1, 0]]).concat([[-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]])
         .map(([a, b]) => ({ i: d.i + a + 0.5, j: d.j + b + 0.5 })).find((p) => free(p.i, p.j));
       for (let r = 2; !door && r <= 2; r++)
         for (let a = -r; a <= r && !door; a++) for (let b = -r; b <= r && !door; b++)
@@ -2225,8 +2235,20 @@ export class Scene {
       if (fe) { const q = plotIJ(fe.plot); g.fetch = { to: { i: q.i + 0.5, j: q.j + 0.5 }, back: door, emoji: fe.emoji, carry: false }; g.hunt = null; }
       const B = !g.fetch && !g.hunt ? buddies.get(d.uid) : null;
       // 막힌 곳에 있으면(집 주변에 뭘 새로 놓았을 때 등) 집 앞으로 (밭에 다녀오거나 일꾼 옆에 가 있을 땐 그대로)
-      if (!g.hunt && !g.fetch && !B && !free(g.i, g.j)) Object.assign(g, door, { tgt: null });
+      // 문턱 ↔ 문 앞을 오가는 중엔 집 그림 안쪽(막힌 칸)을 지나도 됨
+      if (g.sill && !g.tgt && !g.inside && !owl) g.sill = false;
+      if (!g.sill && !g.inside && !g.hunt && !g.fetch && !B && !free(g.i, g.j)) Object.assign(g, door, { tgt: null });
       g.home = { i: d.i + 0.5, j: d.j + 0.5 };
+      if (den) { // 개집 그림 자리 (안에서 잘 때 문 모양으로 잘라 그림)
+        const c = centerOf(d), n = footOf(d.id), y = iso.y(c.i, c.j);
+        g.den = { id: d.id, art: artOf(d), flip: !!d.flip, x: iso.x(c.i, c.j), y, base: n > 1 ? iso.y(d.i + n, d.j + n) - 4 : y };
+      }
+      // 문턱: 문이 난 면 앞 칸(door)과 집 가운데 사이, 집 벽 바로 앞 (들어가고 나올 때 여기서 얼굴과 몸이 서로 겹쳐 바뀜).
+      // 문 앞 칸이 막혀 다른 칸으로 나와 있으면 문턱 없이 그 자리에서
+      const front = den && (d.flip ? door.i === d.i + 1.5 && door.j === d.j + 0.5 : door.i === d.i + 0.5 && door.j === d.j + 1.5);
+      const fp = front && this.denFace(g), sill = fp ? iso.inv(fp.x, fp.y) : door;
+      // 아침이 되었거나 물어 올 일이 생기면: 문턱에서 나와 문 앞까지 걸어 나감 (얼굴은 사라지고 몸이 나타남)
+      if (g.inside && (!owl || g.fetch)) { g.inside = false; g.outAt = this.t; Object.assign(g, sill, { tgt: g.fetch ? null : door, sill: true, run: false, wait: 0, pose: 'wag' }); }
       const walkTo = (p, speed) => {
         const di = p.i - g.i, dj = p.j - g.j, dist = Math.hypot(di, dj), step = speed * dt;
         face(g, p.i, p.j);
@@ -2247,8 +2269,13 @@ export class Scene {
         g.tgt = Math.hypot(B.i - g.i, B.j - g.j) > 0.05 ? B : null; g.run = false;
         if (!g.tgt || walkTo(B, 1.3)) { g.tgt = null; g.pose = B.nap ? 'nap' : 'sit'; g.wait = 1; face(g, B.wi, B.wj); }
       } else if (owl && !PETS[g.kind].hunt) {
-        // 밤: 강아지는 집 앞으로 돌아가 엎드려 잠
-        Object.assign(g, door, { tgt: null, hunt: null, pose: 'nap', wait: 2 });
+        // 밤: 집 앞으로 걸어 돌아가 — 강아지는 개집 안 방석에서, 나머지는 집 앞에 엎드려 잠
+        g.hunt = null;
+        if (g.inside) { g.tgt = null; g.pose = 'nap'; }
+        else if (!g.sill && Math.hypot(door.i - g.i, door.j - g.j) > 0.05) { g.tgt = door; g.run = false; if (walkTo(door, 1.3)) g.tgt = null; }
+        else if (den && Math.hypot(sill.i - g.i, sill.j - g.j) > 0.05) { g.sill = true; g.tgt = sill; g.run = false; if (walkTo(sill, 1)) g.tgt = null; }
+        else if (den) { g.tgt = null; g.sill = false; g.pose = 'sit'; g.inside = true; g.inAt = this.t; } // 문턱에서 몸이 사라지며 얼굴이 나타남
+        else { g.tgt = null; g.pose = 'nap'; g.wait = 2; }
       } else if (g.hunt) {
         // 사냥: 웅크려 노리다 → 뛰어올라 → 날아서 → 앞발로 잡음
         const H = g.hunt;
@@ -2478,6 +2505,52 @@ export class Scene {
     ctx.restore();
   }
   // 잘 때: 머리 위로 'z' 세 개가 차례로 떠오르며 커지고 사라짐 (개집 등에 가리지 않게 맨 위에 그림)
+  // 개집에서 자는 강아지: 밖에서와 같은 크기로 문 안쪽에 엎드려, 문 아치 안으로 얼굴(코끝·눈·앞발)이 보임.
+  // 아치 밖(바깥쪽 문설주·문 위 벽·지붕)은 그대로 덮고, 몸통은 안쪽 문설주 뒤로 들어가 안 보임.
+  // 머리는 문 쪽(집 그림에서 문 면은 왼쪽 아래를 봄 → 왼쪽, 뒤집은 집은 scale(m) 으로 오른쪽). 숨 쉬듯 살짝 오르내림
+  withAlpha(a, f) { const ctx = this.ctx; ctx.save(); ctx.globalAlpha *= a; f(); ctx.restore(); }
+  // 개집 문 자리 (화면 논리 좌표): x·y = 문턱 가운데, top = 아치 꼭대기 아래, m = 집 방향. 클릭·z z z·선물·하트·드나드는 문턱에 씀
+  denFace(g) {
+    const D = g.den, s = this.sp[D.art], img = this.spriteImgs[`img-tree-${D.art}`], door = DOG_DOORS[D.id];
+    if (!s || !img || !door) return null;
+    const k = s.w / img.width, m = D.flip ? -1 : 1, { L, R, T, BL, BR } = door;
+    const at = (x, y) => ({ x: D.x + m * (x * k - s.ax), y: D.y + y * k - s.ay });
+    const f = at((L + R) / 2, (BL + BR) / 2);
+    return { x: f.x, y: f.y, top: at(0, T + 12).y, m };
+  }
+  drawDogInside(g, alpha = 1) {
+    const D = g.den, s = this.sp[D.art], img = this.spriteImgs[`img-tree-${D.art}`], pimg = this.spriteImgs[`img-tree-pet-${g.kind}`];
+    const P = PETS[g.kind], door = DOG_DOORS[D.id];
+    if (!s || !img || !pimg || !door) return;
+    const ctx = this.ctx, k = s.w / img.width, m = D.flip ? -1 : 1;
+    const { L, R, T, BL, BR } = door, sl = (BR - BL) / (R - L);
+    const sc = P.s / k, br = 1 + Math.sin(this.t * 2.2 + g.ph * 10) * 0.03;
+    // 코끝을 바깥쪽 문설주 바로 안에, 턱·앞발은 문턱 높이에
+    const ox = L + 3 + NAP_SNOUT * sc, oy = BL + 4;
+    g.inXY = this.denFace(g);
+    ctx.save();
+    ctx.translate(D.x, D.y); ctx.scale(m, 1); ctx.translate(-s.ax, -s.ay); ctx.scale(k, k);
+    ctx.globalAlpha *= alpha;
+    // 문 아치 안쪽만 (앞발이 문턱에 걸치게 바닥은 조금 더 아래까지)
+    ctx.beginPath();
+    ctx.moveTo(L, BL + 6); ctx.lineTo(L, T + 24);
+    ctx.bezierCurveTo(L, T - 7, R, T - 7 + sl * (R - L) * 0.5, R, T + 24 + sl * (R - L) * 0.45);
+    ctx.lineTo(R, BR + 6); ctx.closePath(); ctx.clip();
+    ctx.translate(ox, oy); ctx.scale(-sc, sc * br);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(pimg, (11 % 4) * P.cw, Math.floor(11 / 4) * P.ch, P.cw, P.ch, -P.ax, -P.ay, P.cw, P.ch);
+    ctx.restore();
+    // 쓰다듬기·간식: 문 위로 하트
+    const Rc = g.react, rt = Rc ? this.t - Rc.t : 9;
+    if (Rc && rt < 1.8) {
+      const n = Rc.kind === 'pat' ? 3 : 5;
+      for (let q0 = 0; q0 < n; q0++) {
+        const q = rt / 1.8 - q0 * 0.12;
+        if (q <= 0 || q >= 1) continue;
+        this.drawHeart(g.inXY.x + (q0 - (n - 1) / 2) * 2.2 + Math.sin((q + q0) * 9) * 0.7, g.inXY.top - 2 - q * 8, 1.1 + q * 0.4, 1 - q * q);
+      }
+    }
+  }
   drawZzz(x, y, g) {
     const ctx = this.ctx, t = this.t + g.ph * 10;
     {
@@ -2780,7 +2853,8 @@ export class Scene {
     let best = null;
     for (const g of this.pets.values()) {
       if (!g.uid) continue;
-      const x = iso.x(g.i, g.j), y = iso.y(g.i, g.j) - (g.lift || 0);
+      // 개집 안에서 자면 문 자리
+      const x = g.inside && g.inXY ? g.inXY.x : iso.x(g.i, g.j), y = g.inside && g.inXY ? g.inXY.y + 1 : iso.y(g.i, g.j) - (g.lift || 0);
       const dx = p.x - x, dy = p.y - y;
       if (Math.abs(dx) < 5.5 && dy > -11 && dy < 2 && (!best || y > best.y)) best = { g, y };
     }
@@ -3292,9 +3366,24 @@ export class Scene {
       if (inView(iso.x(w.i, w.j), y) && this.t - w.t < 40) draw.push({ base: y - 0.5, f: () => this.drawWildflower(w) });
     }
     for (const g of this.updatePets(dt, decor, light.night)) {
+      // 들어갈 때(문턱에서 몸 → 얼굴)·나올 때(얼굴 → 몸) 0.5초 동안 서로 겹쳐 바뀜
+      const FADE = 0.5, uin = g.inside ? Math.min(1, (this.t - (g.inAt || 0)) / FADE) : 1;
+      const uout = !g.inside && g.den && g.outAt != null ? Math.min(1, (this.t - g.outAt) / FADE) : 1;
+      if (g.den && (g.inside || uout < 1) && inView(g.den.x, g.den.y)) draw.push({ base: g.den.base + 0.001, f: () => this.drawDogInside(g, g.inside ? uin : 1 - uout) });
+      if (g.inside && g.den) {
+        // 개집 안에서 자는 강아지: 집 바로 다음에 문 안쪽으로, z z z 와 선물은 문 위에
+        if (!inView(g.den.x, g.den.y)) continue;
+        if (uin < 1) { const x = iso.x(g.i, g.j), y = iso.y(g.i, g.j); const sit = { ...g, pose: 'sit', tgt: null, hunt: null, react: null }; draw.push({ base: Math.max(y, g.den.base + 0.0005), f: () => this.withAlpha(1 - uin, () => this.drawPet(x, y, sit)) }); } // 사라지는 몸은 앉은 모습으로
+        draw.push({ base: 1e9, f: () => g.inXY && this.drawZzz(g.inXY.x + g.inXY.m * 3, g.inXY.top + 6, { dir: -g.inXY.m, ph: g.ph }) });
+        const gift = this.state?.pets?.[g.uid]?.gift;
+        if (gift) draw.push({ base: 1e9, f: () => g.inXY && this.drawGift(g.inXY.x, g.inXY.top - 3, this.t + g.ph * 5, !!gift.why) });
+        continue;
+      }
+      if (uout >= 1) g.inXY = null;
       const x = iso.x(g.i, g.j), y = iso.y(g.i, g.j);
       if (!inView(x, y)) continue;
-      draw.push({ base: y, f: () => this.drawPet(x, y, g) });
+      // 문턱을 오갈 땐 집 그림 위에 (문 안으로 걸어 들어가고 나오는 모습)
+      draw.push({ base: g.sill && g.den ? Math.max(y, g.den.base + 0.0005) : y, f: () => (uout < 1 ? this.withAlpha(uout, () => this.drawPet(x, y, g)) : this.drawPet(x, y, g)) });
       if (!g.tgt && !g.hunt && g.pose === 'nap') draw.push({ base: 1e9, f: () => this.drawZzz(x, y, g) });
       const gift = this.state?.pets?.[g.uid]?.gift;
       if (gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - 11.5 - (g.lift || 0), this.t + g.ph * 5, !!gift.why) });
