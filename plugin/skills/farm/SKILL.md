@@ -1,6 +1,6 @@
 ---
 name: farm
-description: AI Farm(Claude Code 사용량으로 자라는 방치형 농장 게임) 서버를 켜고, 끄고, 켜져 있는지 확인하고, 브라우저로 연다. 사용자가 "농장 켜줘", "농장 열어줘", "농장 꺼줘", "농장 켜져 있어?", "농장 재시작", "AI Farm 띄워줘", "farm 로그 보여줘" 처럼 AI Farm 이나 '농장' 서버를 다루길 원하면 이 스킬을 사용할 것. 실제 농사·작물·밭 같은 현실 농업 질문에는 쓰지 않는다.
+description: AI Farm(Claude Code 사용량으로 자라는 방치형 농장 게임) 서버를 켜고, 끄고, 켜져 있는지 확인하고, 브라우저로 연다. 사용자가 "농장 켜줘", "농장 열어줘", "농장 꺼줘", "농장 켜져 있어?", "농장 재시작", "AI Farm 띄워줘", "farm 로그 보여줘", 영어로 "start the farm", "open AI Farm", "stop the farm", "is the farm running?", "restart AI Farm" 처럼 AI Farm 이나 '농장'(farm) 서버를 다루길 원하면 이 스킬을 사용할 것. 사용자가 영어로 말하면 영어로 답한다. 실제 농사·작물·밭 같은 현실 농업 질문에는 쓰지 않는다.
 ---
 
 # AI Farm 켜기·끄기·확인

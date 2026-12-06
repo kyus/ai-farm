@@ -197,7 +197,14 @@ server.listen(PORT, '127.0.0.1', () => {
   fs.writeFileSync(RUN_FILE, JSON.stringify(RUN_INFO, null, 2));
   console.log(`🌾 AI Farm${DEMO ? ' (데모 모드)' : ''} → http://localhost:${PORT}  (저장: ${SAVE_FILE})`);
   if (OPEN) openBrowser(`http://localhost:${PORT}`);
-  if (!DEMO) console.log(`💡 Claude Code 에서 어느 폴더에서든 "농장 켜줘/꺼줘" 로 쓰려면 플러그인 설치: /plugin install ai-farm --marketplace kyus/ai-farm`);
+  // 다음에 켜는 방법: 설치를 도운 Claude 가 로그를 읽고 사용자에게 전할 수 있게 (플러그인이 없으면 새 세션은 '농장 켜줘' 를 모름)
+  if (!DEMO) {
+    const viaNpx = /[\\/]_npx[\\/]/.test(ROOT);
+    console.log(viaNpx
+      ? `💡 다음에 켤 때: 아무 폴더의 Claude Code 에 "npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘" (터미널이면 npx github:kyus/ai-farm --open)`
+      : `💡 다음에 켤 때: 이 폴더(${ROOT})에서 Claude Code 에 "농장 켜줘" (터미널이면 이 폴더에서 npm run open)`);
+    console.log(`💡 플러그인을 설치하면 어느 폴더에서든 "농장 켜줘/꺼줘" 만으로 돼요: /plugin install ai-farm --marketplace kyus/ai-farm`);
+  }
 });
 
 function shutdown() {

@@ -1,5 +1,13 @@
 # 그림·폰트 라이선스 (Assets License)
 
+> **English summary** — The source code is [MIT](LICENSE). The art (images in `public/assets/buildings`, `nature`, `portraits`,
+> `props`, `sprites`, `tiles`, and the screenshots in `docs/`) is © 2026 kyus under
+> [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): share and adapt it for non-commercial purposes with credit
+> (e.g. `Art: AI Farm (https://github.com/kyus/ai-farm), CC BY-NC 4.0`, noting any changes). For commercial use, open an issue to ask —
+> the copyright holder may also use or license the art commercially. Some art was made by editing and combining images generated with
+> Gemini. Fonts in `public/assets/fonts/` keep their SIL Open Font License 1.1 (Jua; Pretendard, renamed **Farm Sans** as the OFL requires).
+> AI Farm is an unofficial project, not affiliated with Anthropic. Claude and Claude Code are trademarks of Anthropic.
+
 AI Farm 의 **소스 코드**는 [MIT](LICENSE) 입니다. 그림과 폰트는 코드와 따로 아래 라이선스를 따릅니다.
 
 ## 그림 — CC BY-NC 4.0

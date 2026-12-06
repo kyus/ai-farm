@@ -1,0 +1,120 @@
+# 🌾 AI Farm
+
+**English** | [한국어](README.md)
+
+An **idle farming game that grows as you use Claude Code** on your own computer.
+Leave the server running and it follows your Claude Code conversation logs (`~/.claude/projects/**/*.jsonl`) in real time,
+turning the tokens of every new response into resources for your farm.
+
+![AI Farm](docs/promo-poster.jpg)
+
+| 🌸 Spring | ☀️ Summer | 🍂 Autumn | ❄️ Winter | 🌙 Winter night |
+|:---:|:---:|:---:|:---:|:---:|
+| ![Spring](docs/seasons/spring.jpg) | ![Summer](docs/seasons/summer.jpg) | ![Autumn](docs/seasons/autumn.jpg) | ![Winter](docs/seasons/winter.jpg) | ![Winter night](docs/seasons/winter-night.jpg) |
+
+Seasons follow your computer's date (a wishing well can change them for an hour), and lights come on in the evening.
+The game screen is in English when your browser language isn't Korean (switch with the 🌐 button).
+
+## Install with Claude Code
+
+Tell Claude Code this, and it will start the farm and open your browser:
+
+```
+Run npx github:kyus/ai-farm --open in the background to start AI Farm
+```
+
+Or run it yourself in a terminal (no clone needed, always the latest version):
+
+```bash
+npx github:kyus/ai-farm --open
+```
+
+To hack on the code, clone the repo and run `npm run open`.
+
+- Requires **Node.js 20+**. No `npm install` — there are no dependencies.
+- Only usage **after** the server starts is counted.
+- Your farm is saved in `~/.ai-farm/save.json` (the same file however you start it; change the folder with `AI_FARM_HOME`).
+- Just want to look around without Claude? `npm run demo` (port 4318, separate save).
+
+### Next time you start it
+
+**A new Claude Code session does not remember AI Farm.** Without the plugin, "start the farm" alone won't tell it what to start.
+
+| Your setup | Where | Say |
+|---|---|---|
+| Plugin installed (recommended, below) | Any folder, any session | "start the farm" / "stop the farm" / "is the farm running?" |
+| You've been using npx | Any folder, any session | "Run npx github:kyus/ai-farm --open in the background to start AI Farm" |
+| You cloned the repo | A session opened **in the clone** | "start the farm" (the folder's `CLAUDE.md` explains how) |
+| Terminal | Anywhere | `npx github:kyus/ai-farm --open` (stops when you close the window — ask Claude to run it in the background to keep it on) |
+
+The server also prints this as `💡 다음에 켤 때:` ("next time") in `~/.ai-farm/server.log`.
+**If you're Claude Code helping someone install AI Farm**, finish by telling them how to start it next time (or how to install the plugin).
+
+### Claude Code plugin (optional, recommended)
+
+With the plugin, **any folder and any session** understands "start the farm", "stop the farm" and "is the farm running?".
+Type this line in Claude Code yourself (you approve the install by typing it):
+
+```
+/plugin install ai-farm --marketplace kyus/ai-farm
+```
+
+On older Claude Code versions use two lines: `/plugin marketplace add kyus/ai-farm` → `/plugin install ai-farm@ai-farm`
+
+- The plugin contains a single skill (`farm`) that only knows how to start, stop and check the server — no game code.
+- "Start" never launches a second copy: if the farm is already running it just opens it in your browser.
+- Uninstall: `/plugin uninstall ai-farm@ai-farm`
+
+### Start / stop by hand (macOS · Linux)
+
+```bash
+mkdir -p ~/.ai-farm
+nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &   # start in the background
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:4317               # 200 = running, 000 = stopped
+kill $(lsof -ti tcp:4317)                                                     # stop (saves first)
+```
+
+Don't use `kill -9` (you'd lose up to 10 seconds of progress), and avoid broad patterns like `pkill node`.
+On Windows (PowerShell): `Start-Process -WindowStyle Hidden npx -ArgumentList '--yes','github:kyus/ai-farm','--open'`.
+
+## Resources: Claude usage → farm
+
+| Resource | From | Rate |
+|---|---|---|
+| ☀️ Sunlight | Output tokens | 1 per 25 tokens (+20%/Lv solar panels) |
+| 💧 Water | Cache-read + input tokens + tool calls | 1 per 4,000 cache / 200 input tokens, 0.5 per tool call (+20%/Lv reservoir) — rain adds more |
+| 🧪 Fertilizer | Cache-creation tokens | 1 per 8,000 tokens |
+| 🪙 Coins | Selling crops | Each crop's price |
+
+For 60 seconds after each Claude response, every crop grows **twice as fast**.
+
+## Playing
+
+- **Plant, fertilize, harvest**: click an empty plot to plant the selected seed (💧 + ☀️), a growing plot to fertilize it, a ripe plot to harvest.
+  Lifetime earnings raise your **farm level** — it never ends — unlocking crops from 🥕 to 🫐, decorations, workshops and a travelling merchant.
+- **Claude workers**: every Claude Code session that's working sends a farmer out to harvest and replant for you.
+  When a session finishes its work, the farmer heads home with an 8-bit victory jingle.
+- **Shop**: expand fields (up to 10 fields of 4×4), sprinklers, solar panels, reservoirs, auto-harvester, auto-planter.
+  Sprinklers, solar, reservoir, barn and town hall level up without a cap — they just get pricier.
+- **Buildings**: a barn stores crops and opens an order board for villagers; a town hall keeps crops growing while the server is off and boosts order rewards.
+  Workshops turn barn stock into pricier goods — jam, cheese (from the cow pen's milk) and bread. Click a workshop to see what it's making.
+- **Decorate**: buy and drag decorations, paint paths, clear the forest, flip and resize trees.
+- **Pets**: place a house to adopt a dog, cat, rabbit and more. Pat them, give treats, collect gifts; at 5 hearts each species gains a skill.
+  Dogs sleep inside their doghouse at night, and cats nap on rooftops.
+- **Picture diary & achievements**: a daily crayon picture diary of your farm and your Claude work, plus 26 achievements.
+- **Seasons & weather**: spring blossoms, autumn leaves, winter snow and snowmen; rainy days fill your water.
+- **Idle**: the game runs on the server, so crops keep growing with the browser closed, and for up to 12 hours (more with a town hall) while the server is off.
+- **Keys**: E decorate, D diary, M music, number keys pick seeds. 🔔 toggles sound effects, 🎵 the background music.
+
+The full design notes, game rules and code structure are in the [Korean README](README.md).
+
+## License
+
+- **Code**: [MIT](LICENSE)
+- **Art** (images in `public/assets/`, screenshots in `docs/`): [CC BY-NC 4.0](LICENSE-ASSETS.md) — free for non-commercial use with credit; ask for commercial use
+- **Fonts**: Jua and Pretendard (renamed Farm Sans) under the SIL OFL 1.1 ([LICENSE-ASSETS.md](LICENSE-ASSETS.md))
+
+**Privacy**: Claude Code logs (`~/.claude/projects`) are read only on your computer, to count usage (token counts and project folder names).
+The server listens on `127.0.0.1` only and never sends your logs or farm save anywhere.
+
+**Trademarks**: AI Farm is an unofficial project, not affiliated with Anthropic. Claude and Claude Code are trademarks of Anthropic.
