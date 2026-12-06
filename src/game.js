@@ -173,35 +173,66 @@ export const GOODS = [
 const ITEM = { ...CROP, ...Object.fromEntries(GOODS.map((g) => [g.id, g])) };
 
 // 누적 판매 코인 기준 농장 레벨
-// 창고: 비료 한 번에 앞당기는 성장 = 50% + Lv × 6%p. 마을회관: 오프라인 성장 한도 = 12시간 + Lv × 6시간
-export const FERT_BASE = 0.5, BARN_FERT_PER_LV = 0.06, HALL_HOURS_PER_LV = 6;
+// 창고: 비료 한 번에 앞당기는 성장 = 50% + Lv × 6%p (100% 면 비료 한 번에 다 자람 — 그 위로는 안 오름)
+// 마을회관: 오프라인 성장 한도 = 12시간 + Lv × 6시간 (최대 72시간 — 며칠씩 꺼 둔 뒤 한꺼번에 쏟아지지 않게)
+export const FERT_BASE = 0.5, BARN_FERT_PER_LV = 0.06, FERT_MAX = 1, HALL_HOURS_PER_LV = 6, OFFLINE_MAX_H = 72;
 // 창고 재고: 창고가 있으면 수확물이 바로 팔리지 않고 쌓임. 넘치면 넘친 만큼 바로 판매
-// 보관 한도는 레벨마다 크게 늘어남 (밭이 수십 칸으로 늘면 수확량도 커서). Lv6·7 은 농장 레벨 12·17 에 열림
+// 보관 한도는 레벨마다 크게 늘어남 (밭이 수십 칸으로 늘면 수확량도 커서). Lv.7 까지는 표, 그 위로는 레벨마다 1.5배
 export const STOCK_CAPS = [200, 500, 1000, 2000, 3500, 5500, 8000];
+export const stockCapAt = (lv) => {
+  const n = Math.max(1, lv);
+  return n <= STOCK_CAPS.length ? STOCK_CAPS[n - 1] : Math.round((STOCK_CAPS.at(-1) * 1.5 ** (n - STOCK_CAPS.length)) / 500) * 500;
+};
 export const STOCK_PER_LV = STOCK_CAPS[0]; // Lv.1 한도 (예전 이름 그대로)
-const stockCapText = STOCK_CAPS.map((n) => n.toLocaleString('en-US')).join('→');
 // 주문 게시판: 빈자리가 있으면 15분마다 주문이 붙고 3~8시간 뒤 떨어짐. 납품하면 판매가 × (1.5 + 0.1 × 마을회관 Lv)
 export const ORDER_EVERY_S = 15 * 60;
 export const ORDER_LIFE_H = [3, 8];
 export const ORDER_MULT = 1.5, ORDER_MULT_PER_HALL = 0.1;
+// 마을회관 Lv 마다 늘어나는 주문 자리: 이 레벨들에서 +1 (기본 1, 최대 6)
+export const ORDER_SLOT_AT = [1, 3, 5, 8, 12];
+export const orderSlotsAt = (hall) => 1 + ORDER_SLOT_AT.filter((n) => hall >= n).length;
+export const fertPowerAt = (barn) => Math.min(FERT_MAX, FERT_BASE + barn * BARN_FERT_PER_LV);
+export const offlineHoursAt = (hall) => Math.min(OFFLINE_MAX_H, 12 + hall * HALL_HOURS_PER_LV);
+const fmtN = (n) => n.toLocaleString('en-US');
+// 새 밭 구획: 처음에 3개(처음 밭 포함 4구획), 이 농장 레벨들에서 하나씩 더 → 처음 밭 포함 최대 10구획.
+// 구획마다 밭 확장 값이 4배씩 비싸지므로(구획 7~10: 약 2,400만·9,600만·3.9억·15억) 레벨 문턱(Lv.20 3,500만 → Lv.32 45억)과 맞춤
+export const FIELD_UNLOCK = [10, 16, 20, 24, 28, 32];
+export const FIELD_START = 3;
 // Lv.1~8 은 빨리, Lv.9 부터는 한 레벨에 약 1.5배 (많이 쓰는 날 하루 40~60만 코인 기준으로 Lv.20 까지 약 석 달)
+// 레벨 끝은 없음: Lv.20 위로는 표 대신 levelNeed 가 계속 1.5배씩 (유효숫자 3자리로 반올림)
 export const LEVELS = [0, 80, 500, 2000, 7000, 20000, 60000, 150000, 400e3, 600e3, 900e3, 1.35e6, 2e6, 3e6, 4.5e6, 6.8e6, 10e6, 15e6, 23e6, 35e6];
-// 이 레벨이 되면 밭 구획 한도 +1 (기본은 상점 '새 밭 구획' 의 max)
-export const FIELD_UNLOCK = [10, 16];
+const round3 = (x) => { const k = 10 ** Math.max(0, Math.floor(Math.log10(x)) - 2); return Math.round(x / k) * k; };
+// n 레벨이 되는 데 필요한 누적 코인
+export const levelNeed = (n) => (n <= LEVELS.length ? LEVELS[Math.max(1, n) - 1] : round3(LEVELS.at(-1) * 1.5 ** (n - LEVELS.length)));
+// 업그레이드 값: 예전 한도(knee)까지는 원래 배율, 그 위로는 농장 레벨 곡선(1.5배)에 가까운 배율 — 레벨 하나 오를 때 하나쯤 올릴 수 있게
+const costCurve = (base, r, knee, r2) => (n) => Math.round(base * r ** Math.min(n, knee) * r2 ** Math.max(0, n - knee));
 
 export const UPGRADES = [
   // 밭 확장: 구획마다 6레벨(4칸 → 16칸). 새 구획의 확장은 앞 구획보다 4배씩 비쌈
   { id: 'plots',       name: '밭 확장',       emoji: '🟫', desc: '밭 +2칸',                      max: 6,  cost: (n) => Math.round(60 * 2.2 ** (n % 6) * 4 ** Math.floor(n / 6)) },
-  { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기', max: 3,  cost: (n) => Math.round(8000 * 3.5 ** n) },
-  { id: 'sprinkler',   name: '스프링클러',    emoji: '🚿', desc: '성장 속도 +15%',               max: 10, cost: (n) => Math.round(120 * 1.9 ** n) },
-  { id: 'solar',       name: '태양광 패널',   emoji: '🔆', desc: '☀️ 수집량 +20%',               max: 10, cost: (n) => Math.round(150 * 1.9 ** n) },
-  { id: 'reservoir',   name: '저수지',        emoji: '🛢️', desc: '💧 수집량 +20%',               max: 10, cost: (n) => Math.round(150 * 1.9 ** n) },
+  // max: Infinity 는 끝없이 올릴 수 있는 것 (샌드박스). 값이 점점 비싸지는 것이 유일한 한도
+  { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기 (처음 밭 포함 최대 10구획)', max: FIELD_START + FIELD_UNLOCK.length, cost: costCurve(8000, 3.5, 5, 2) },
+  { id: 'sprinkler',   name: '스프링클러',    emoji: '🚿', desc: '성장 속도 +15%',               max: Infinity, cost: costCurve(120, 1.9, 20, 1.5) },
+  { id: 'solar',       name: '태양광 패널',   emoji: '🔆', desc: '☀️ 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
+  { id: 'reservoir',   name: '저수지',        emoji: '🛢️', desc: '💧 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
   // 일꾼(일하는 Claude 세션)이 없을 때도 농장이 돌게 하는 장비. 일꾼이 있으면 일꾼이 직접 한다
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
   { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '일꾼이 없어도 빈 밭에 바로 파종 (자원이 모이면 다시 시도)', max: 1,  cost: () => 1500 },
-  // 효과 건물: 꾸미기에서 지으면 Lv.1, 상점에서 Lv.5 까지 (짓기 전엔 못 올림)
-  { id: 'barn',        name: '창고',          emoji: '🏚️', desc: msg('수확물 보관 {caps}개 (Lv마다) · 비료 한 번의 성장 +{p}%p/Lv (기본 50%)', { caps: stockCapText, p: BARN_FERT_PER_LV * 100 }), max: 5, cost: (n) => Math.round(1200 * 2.2 ** n) },
-  { id: 'hall',        name: '마을회관',     emoji: '🏛️', desc: msg('주인이 없는 동안 마을 사람들이 밭을 돌봐 줘요 — 서버를 꺼 둔 동안 자라는 한도 +{h}시간/Lv (기본 12시간) · 주문 게시판 자리·보상↑', { h: HALL_HOURS_PER_LV }), max: 5, cost: (n) => Math.round(2000 * 2.2 ** n) },
+  // 효과 건물: 꾸미기에서 지으면 Lv.1, 상점에서 끝없이 (짓기 전엔 못 올림). 설명은 지금 → 다음 레벨 값만 (상점 줄이 넘치지 않게)
+  { id: 'barn',        name: '창고',          emoji: '🏚️',
+    desc: (lv) => {
+      const f = (n) => Math.round(fertPowerAt(n) * 100);
+      return f(lv) < f(lv + 1)
+        ? msg('📦 보관 {a}→{b}개 · 🧪 비료 성장 {f}→{g}%', { a: fmtN(stockCapAt(lv)), b: fmtN(stockCapAt(lv + 1)), f: f(lv), g: f(lv + 1) })
+        : msg('📦 보관 {a}→{b}개 · 🧪 비료 한 번에 다 자람', { a: fmtN(stockCapAt(lv)), b: fmtN(stockCapAt(lv + 1)) });
+    }, max: Infinity, cost: costCurve(1200, 2.2, 7, 1.6) },
+  { id: 'hall',        name: '마을회관',     emoji: '🏛️',
+    desc: (lv) => {
+      const h = (n) => offlineHoursAt(n), m = (n) => (ORDER_MULT + ORDER_MULT_PER_HALL * n).toFixed(1), slots = orderSlotsAt(lv + 1) - orderSlotsAt(lv);
+      const v = { a: h(lv), b: h(lv + 1), c: m(lv), d: m(lv + 1) };
+      if (h(lv) < h(lv + 1)) return slots ? msg('🌙 꺼 둔 동안 성장 {a}→{b}시간 · 📋 주문 보상 ×{c}→×{d}, 자리 +1', v) : msg('🌙 꺼 둔 동안 성장 {a}→{b}시간 · 📋 주문 보상 ×{c}→×{d}', v);
+      return slots ? msg('🌙 꺼 둔 동안 성장 {a}시간 · 📋 주문 보상 ×{c}→×{d}, 자리 +1', v) : msg('🌙 꺼 둔 동안 성장 {a}시간 · 📋 주문 보상 ×{c}→×{d}', v);
+    }, max: Infinity, cost: costCurve(2000, 2.2, 7, 1.6) },
 ];
 // 효과 건물 (꾸미기에서 사서 짓기). 지으면 같은 id 의 업그레이드가 Lv.1 이 된다
 export const BUILDINGS = [
@@ -349,7 +380,6 @@ export const DECOR_LEVELS = {
   8: ['cow-pen'],
 };
 for (const [lv, ids] of Object.entries(DECOR_LEVELS)) for (const id of ids) DECOR.find((d) => d.id === id).level = Number(lv);
-// Lv.11~20: 레벨마다 스프링클러·태양광·저수지 한도 +1 (기본 10 → Lv.20 에 20)
 // 알아서 심기: 이 레벨부터 밭 칸마다 켤 수 있음 (우클릭 메뉴)
 export const AUTO_PICK_LEVEL = 11;
 // 떠돌이 상인: 농장 Lv.MERCHANT_LEVEL 부터 몇 시간마다 마차를 끌고 와서 MERCHANT_STAY_S 동안 머묾.
@@ -360,11 +390,8 @@ export const MERCHANT_GAP_S = [3 * 3600, 5 * 3600]; // 떠난 뒤 다음 방문�
 export const MERCHANT_FIRST_S = 60; // 처음 열렸을 땐 곧 찾아옴
 export const MERCHANT_TRADES = 3;
 export const MERCHANT_RARES = 2; // 그중 희귀품 자리, 남은 자리는 상인 전용 반려동물
-export const CAP_FROM = 10, CAP_UPGRADES = ['sprinkler', 'solar', 'reservoir'];
-// 창고·마을회관은 이 레벨들에서 한도 +1 (기본 5 → 7)
-export const BUILDING_CAP = { barn: [12, 17], hall: [14, 18] };
 // 레벨이 오를 때마다 선물: 그 레벨 문턱의 3% 코인 + 비료 (방치해도 레벨업이 반가운 일이 되게)
-export const levelGift = (n) => ({ coins: Math.max(50, Math.round(LEVELS[n - 1] * 0.03)), fert: 5 * n });
+export const levelGift = (n) => ({ coins: Math.max(50, Math.round(levelNeed(n) * 0.03)), fert: 5 * n });
 // n 레벨에 열리는 것 (기록·다음 레벨 미리보기에 씀)
 export function levelUnlocks(n) {
   const out = [];
@@ -374,8 +401,6 @@ export function levelUnlocks(n) {
   if (ds.length) out.push(msg('🔨 새 꾸미기: {names}', { names: ds.map((d) => d.name).join(', ') }));
   if (n === AUTO_PICK_LEVEL) out.push(msg('🤖 알아서 심기 (밭 칸마다)'));
   if (n === MERCHANT_LEVEL) out.push(msg('🛒 떠돌이 상인 (가끔 찾아와요)'));
-  for (const [id, lvs] of Object.entries(BUILDING_CAP)) if (lvs.includes(n)) out.push(msg('{emoji} {name} 한도 +1', { emoji: UPGRADE[id].emoji, name: UPGRADE[id].name }));
-  if (n > CAP_FROM) out.push(msg('🚿🔆🛢️ 설비 한도 +1'));
   if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
   return out;
 }
@@ -456,7 +481,7 @@ const FIELD_PLOTS = 16; // 구획 하나 = 4×4
 const START_FIELDS = [{ i: 16, j: 12 }];
 const BOOST_WINDOW_MS = 60_000; // 마지막 Claude 활동 후 이 시간 동안 성장 x2
 const OFFLINE_CAP_S = 12 * 3600; // 기본 오프라인 성장 한도. 마을회관이 늘려 줌 (offlineCap)
-const offlineCapOf = (s) => OFFLINE_CAP_S + (s.buildings?.hall ? (s.upgrades?.hall || 0) * HALL_HOURS_PER_LV * 3600 : 0);
+const offlineCapOf = (s) => (s.buildings?.hall ? offlineHoursAt(s.upgrades?.hall || 0) * 3600 : OFFLINE_CAP_S);
 const RAIN_WATER_PER_S = 0.15; // 비 오는 동안 초당 💧 (저수지 보너스 적용) → 30분 비 ≈ 270
 const WEATHER_SLOT_MS = 30 * 60_000;
 const RAIN_CHANCE = 0.2;
@@ -622,9 +647,7 @@ export class Game {
 
   get level() {
     let lv = 1;
-    LEVELS.forEach((need, i) => {
-      if (this.state.lifetime.coins >= need) lv = i + 1;
-    });
+    while (this.state.lifetime.coins >= levelNeed(lv + 1)) lv++;
     return lv;
   }
 
@@ -647,7 +670,7 @@ export class Game {
   // 비료 한 번에 앞당기는 성장 비율 (창고 Lv 마다 +6%p)
   get fertPower() {
     const s = this.state;
-    return FERT_BASE + (s.buildings.barn ? (s.upgrades.barn || 0) * BARN_FERT_PER_LV : 0);
+    return s.buildings.barn ? fertPowerAt(s.upgrades.barn || 0) : FERT_BASE;
   }
 
   get growthSpeed() {
@@ -881,8 +904,7 @@ export class Game {
   get stockCap() {
     const s = this.state;
     if (!s.buildings.barn) return 0;
-    const lv = Math.max(1, s.upgrades.barn || 0);
-    return STOCK_CAPS[Math.min(lv, STOCK_CAPS.length) - 1];
+    return stockCapAt(s.upgrades.barn || 0);
   }
   get stockTotal() {
     return Object.values(this.state.stock).reduce((a, b) => a + b, 0);
@@ -935,8 +957,7 @@ export class Game {
   // 주문 자리: 창고(재고)와 주문 게시판이 둘 다 있어야 의뢰가 들어옴
   get orderSlots() {
     if (!this.stockCap || !this.hasBoard) return 0;
-    const h = this.state.buildings.hall ? this.state.upgrades.hall || 0 : 0;
-    return 1 + (h >= 1) + (h >= 3) + (h >= 5);
+    return orderSlotsAt(this.state.buildings.hall ? this.state.upgrades.hall || 0 : 0);
   }
   get orderMult() {
     const s = this.state;
@@ -1003,7 +1024,7 @@ export class Game {
     return isRaining(now);
   }
   get wishCost() {
-    const next = LEVELS[this.level] ?? LEVELS[LEVELS.length - 1];
+    const next = levelNeed(this.level + 1);
     return Math.max(WISH_COST_MIN, Math.round((next * WISH_COST_RATE) / 100) * 100);
   }
   // 소원 우물에 소원 빌기: 우물이 놓여 있어야 하고 wishCost 코인을 냄. 비는 순간부터 WISH_MS 동안 그 날씨
@@ -1619,7 +1640,7 @@ export class Game {
     const u = own(UPGRADE, id);
     if (!u) return fail('잘못된 업그레이드');
     const lv = s.upgrades[id];
-    if (lv >= this.maxLevel(id)) return fail(id === 'plots' && lv < 6 * 4 ? '이 구획은 다 넓혔어요 — 상점에서 새 밭 구획을 사세요' : '최대 레벨이에요');
+    if (lv >= this.maxLevel(id)) return fail(id === 'plots' ? '이 구획은 다 넓혔어요 — 상점에서 새 밭 구획을 사세요' : '최대 레벨이에요');
     const need = this.upgradeNeed(id);
     if (need) return fail(need.k, need.v);
     const cost = u.cost(lv);
@@ -1693,11 +1714,10 @@ export class Game {
   }
 
   // 밭 확장 한도는 놓인 구획 수에 따라 늘어남
+  // 지금 올릴 수 있는 레벨 한도 (Infinity = 끝없음). 밭 확장은 놓은 구획 수, 새 밭 구획은 농장 레벨에 달림
   maxLevel(id) {
     if (id === 'plots') return 6 * this.state.fields.length;
-    if (id === 'field') return UPGRADE.field.max + FIELD_UNLOCK.filter((n) => this.level >= n).length;
-    if (CAP_UPGRADES.includes(id)) return UPGRADE[id].max + Math.max(0, this.level - CAP_FROM);
-    if (BUILDING_CAP[id]) return UPGRADE[id].max + BUILDING_CAP[id].filter((n) => this.level >= n).length;
+    if (id === 'field') return FIELD_START + FIELD_UNLOCK.filter((n) => this.level >= n).length;
     return UPGRADE[id].max;
   }
   // 레벨이 올랐으면 기록에 남기고, 그 레벨에 열린 것도 함께 알림
@@ -1710,8 +1730,6 @@ export class Game {
       if (ds.length) this.addLog('🔨 꾸미기에 새로 열렸어요: {names}', { names: ds.map((d) => d.name).join(', ') });
       if (n === AUTO_PICK_LEVEL) this.addLog('🤖 알아서 심기가 열렸어요 — 밭을 우클릭해서 한 칸이나 밭 전체(4×4)에 켤 수 있어요');
       if (n === MERCHANT_LEVEL) this.addLog('🛒 이제 떠돌이 상인이 가끔 찾아와요 — 창고 작물로 귀한 꾸미기·반려동물을 바꿔 줘요');
-      for (const [id, lvs] of Object.entries(BUILDING_CAP)) if (lvs.includes(n)) this.addLog('{emoji} {name|을} 한 단계 더 올릴 수 있어요 (상점)', { emoji: UPGRADE[id].emoji, name: UPGRADE[id].name });
-      if (n > CAP_FROM) this.addLog('🚿 스프링클러·태양광·저수지를 한 단계 더 올릴 수 있어요 (상점)');
       // 선물: 판매가 아니라 누적 수익(레벨)에는 안 셈
       const g = levelGift(n);
       if (n > 1) { this.state.coins += g.coins; this.state.res.fert += g.fert; this.addLog('🎁 레벨 {n} 선물: +{c}🪙 · 🧪 +{f}', { n, c: g.coins.toLocaleString('en-US'), f: g.fert }); }
@@ -1823,11 +1841,11 @@ export class Game {
       achDone: Object.keys(s.achievements || {}).length,
       achTotal: ACHIEVEMENTS.length,
       level: this.level,
-      nextLevel: LEVELS[this.level] ?? null,
+      nextLevel: levelNeed(this.level + 1),
       autoPickLevel: AUTO_PICK_LEVEL,
       smartPick: this.level >= AUTO_PICK_LEVEL && s.plots.some((p) => p.auto) ? this.smartCrop() : null, // 알아서 칸이 지금 비면 심을 작물
-      nextUnlocks: this.level < LEVELS.length ? levelUnlocks(this.level + 1) : [],
-      levelFrom: LEVELS[this.level - 1],
+      nextUnlocks: levelUnlocks(this.level + 1),
+      levelFrom: levelNeed(this.level),
       boosted: this.boosted,
       speed: this.growthSpeed,
       weather: this.rainingAt() ? 'rain' : 'clear',
@@ -1840,16 +1858,14 @@ export class Game {
       upgrades: UPGRADES.map((u) => {
         const max = this.maxLevel(u.id), lv = s.upgrades[u.id];
         return {
-          id: u.id, name: u.name, emoji: u.emoji, desc: u.desc, max, level: lv,
+          id: u.id, name: u.name, emoji: u.emoji, desc: typeof u.desc === 'function' ? u.desc(lv) : u.desc, level: lv,
+          max: Number.isFinite(UPGRADE[u.id].max) ? (u.id === 'plots' ? max : UPGRADE[u.id].max) : null, // 끝까지의 한도 (null = 끝없음)
           cost: lv < max ? u.cost(lv) : null,
           need: this.upgradeNeed(u.id),
-          // 밭 확장이 이 구획에서 끝났지만 구획을 더 살 수 있으면 '다음 구획' 안내
-          more: u.id === 'plots' && lv >= max && s.upgrades.field < this.maxLevel('field'),
-          // 구획 한도를 다 채웠지만 더 높은 레벨에 하나 더 열리면 그 레벨
-          nextAt: lv < max ? null
-            : u.id === 'field' ? FIELD_UNLOCK.find((n) => n > this.level) ?? null
-            : CAP_UPGRADES.includes(u.id) && this.level < LEVELS.length ? Math.max(this.level, CAP_FROM) + 1
-            : BUILDING_CAP[u.id] ? BUILDING_CAP[u.id].find((n) => n > this.level) ?? null : null,
+          // 밭 확장이 이 구획에서 끝났지만 구획을 더 살 수 있으면 '새 구획' 안내
+          more: u.id === 'plots' && lv >= max && s.upgrades.field < UPGRADE.field.max,
+          // 새 밭 구획: 지금 한도를 다 샀으면 다음 구획이 열리는 농장 레벨
+          nextAt: u.id === 'field' && lv >= max ? FIELD_UNLOCK.find((n) => n > this.level) ?? null : null,
         };
       }),
       fields: s.fields,
@@ -1894,6 +1910,7 @@ export class Game {
       stockKeep: this.stockKeep(), // 팔 때 남겨 둘 주문·공방 몫
       stockCap: this.stockCap,
       orderSlots: this.orderSlots,
+      moreOrderSlots: this.orderSlots < orderSlotsAt(Infinity),
       hasBoard: this.hasBoard,
       orders: s.orders.map((o) => ({ ...o, expiresIn: Math.max(0, o.expires - Date.now()), ready: this.orderReady(o) })),
       merchant: s.merchant && Date.now() < s.merchant.until ? { ...s.merchant, leavesIn: s.merchant.until - Date.now() } : null,

@@ -621,8 +621,8 @@ test('창고 한도: 레벨마다 크게 늘고, 주문은 한도의 일부만',
   assert.equal(g.stockCap, STOCK_CAPS[4]);
   g.state.upgrades.barn = 7;
   assert.equal(g.stockCap, STOCK_CAPS[6]);
-  g.state.upgrades.barn = 99;
-  assert.equal(g.stockCap, STOCK_CAPS[STOCK_CAPS.length - 1], '표 끝을 넘으면 마지막 한도');
+  g.state.upgrades.barn = 8;
+  assert.equal(g.stockCap, 12000, '표 끝을 넘으면 레벨마다 1.5배');
   g.state.upgrades.barn = 5;
   g.state.lifetime.coins = 1e9;
   for (let k = 0; k < 200; k++) {

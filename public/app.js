@@ -658,10 +658,10 @@ function renderShop() {
     .map(
       (u) => `<div class="shop-item">
         <span class="e">${u.emoji}</span>
-        <div class="info">${u.name} ${u.max > 1 ? `<span class="muted">Lv.${u.level}/${u.max}</span>` : ''}<small>${u.desc}</small></div>
+        <div class="info">${u.name} ${u.max === null ? `<span class="muted">Lv.${u.level}</span>` : u.max > 1 ? `<span class="muted">Lv.${u.level}/${u.max}</span>` : ''}<small>${u.desc}</small></div>
         ${u.cost === null
           ? u.nextAt
-            ? `<button class="pbtn" disabled title="${t(u.id === 'field' ? '농장 레벨 {n}에 구획이 하나 더 열려요' : '농장 레벨 {n}에 한 단계 더 올릴 수 있어요', { n: u.nextAt })}">Lv.${u.nextAt}<small>${t('필요')}</small></button>`
+            ? `<button class="pbtn" disabled title="${t('농장 레벨 {n}에 구획이 하나 더 열려요', { n: u.nextAt })}">${t('농장 Lv.{n}', { n: u.nextAt })}<small>${t('필요')}</small></button>`
             : `<button class="pbtn" disabled ${u.more ? `title="${t('상점에서 새 밭 구획을 사서 놓으면 더 넓힐 수 있어요')}"` : ''}>${u.more ? `${t('새 구획')}<small>${t('필요')}</small>` : t('완료')}</button>`
           : u.need
           ? `<button class="pbtn" disabled title="${u.need}">${fmt(u.cost)}🪙<small>${t(u.id === 'field' ? (state.inventory.field > 0 ? '놓기 대기' : '밭 16칸 필요') : state.inventory[u.id] > 0 ? '짓기 대기' : '🔨 먼저 짓기')}</small></button>`
@@ -791,7 +791,7 @@ function renderBarn() {
     </div>`);
   for (let k = s.orders.length; k < s.orderSlots; k++)
     orders.push(`<div class="order wait muted">📋 ${t('빈자리 — 다음 주문까지 {t}', { t: s.nextOrderIn != null ? mins(s.nextOrderIn * 1000) : '…' })}</div>`);
-  const more = s.hasBoard && s.orderSlots < 4 ? `<p class="muted stock-note">${t(s.orderSlots === 1 ? '🏛️ 마을회관을 지으면 주문 자리가 늘고 보상이 커져요' : '🏛️ 마을회관 업그레이드로 주문 자리가 늘고 보상이 커져요')}</p>` : '';
+  const more = s.hasBoard && s.moreOrderSlots ? `<p class="muted stock-note">${t(s.orderSlots === 1 ? '🏛️ 마을회관을 지으면 주문 자리가 늘고 보상이 커져요' : '🏛️ 마을회관 업그레이드로 주문 자리가 늘고 보상이 커져요')}</p>` : '';
   $('orders').innerHTML = iconize(`<h3>📋 ${t('주문')} ${s.orders.length}/${s.orderSlots || '-'}</h3>${orders.join('')}${more}`);
 }
 // ---------- 창고 판매 창: 창고 칸을 누르면 몇 개 팔지 고름 (Shift+클릭은 바로 전부) ----------

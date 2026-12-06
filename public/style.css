@@ -270,9 +270,9 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .shop-item { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid rgba(201, 164, 108, .45); }
 .shop-item:first-child { border-top: none; }
 .shop-item .e { font-size: 20px; }
-.shop-item .info { flex: 1; font-size: 13.5px; font-weight: 700; line-height: 1.4; }
+.shop-item .info { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 700; line-height: 1.4; } /* 긴 설명이 버튼을 밀어내지 않게 */
 .shop-item .info .muted { font-weight: 500; }
-.shop-item .info small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.4; }
+.shop-item .info small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; } /* 낱말은 통째로 넘기고, 띄어쓰기 없는 아주 긴 줄만 중간에서 줄바꿈 */
 .shop-item .pbtn { font-size: 13px; padding: 5px 9px; white-space: nowrap; }
 .feed { list-style: none; margin: 0; padding: 0; max-height: 150px; overflow: auto; font-size: 12.5px; line-height: 1.6; }
 .feed li { padding: 2px 0; border-bottom: 1px solid rgba(201, 164, 108, .3); }
