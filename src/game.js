@@ -416,9 +416,11 @@ function hash(a, b = 0, c = 0) {
 export function isRaining(now = Date.now()) {
   return hash(Math.floor(now / WEATHER_SLOT_MS), 7, 99) < RAIN_CHANCE;
 }
-// 소원 우물(상인 전용 희귀품)을 누르면 날씨를 WISH_MS 동안 정할 수 있음. 다시 빌려면 WISH_COOLDOWN_MS (빈 때부터)
+// 소원 우물(상인 전용 희귀품)을 누르면 코인을 내고 날씨를 WISH_MS 동안 정함 (기다림 없이 언제든 다시 빌 수 있음).
+// 값은 다음 레벨까지 필요한 누적 코인의 WISH_COST_RATE (레벨이 오를수록 비싸짐, 최소 WISH_COST_MIN)
 export const WISH_MS = 10 * 60_000;
-export const WISH_COOLDOWN_MS = 60 * 60_000;
+export const WISH_COST_RATE = 0.005;
+export const WISH_COST_MIN = 1000;
 export const WISH_WEATHERS = ['clear', 'rain'];
 
 // Claude 토큰 → 자원 환산
@@ -882,13 +884,19 @@ export class Game {
     if (w && now < w.until) return w.weather === 'rain';
     return isRaining(now);
   }
-  // 소원 우물에 소원 빌기: 우물이 놓여 있어야 하고, 한 번 빌면 WISH_COOLDOWN_MS 뒤에 다시
+  get wishCost() {
+    const next = LEVELS[this.level] ?? LEVELS[LEVELS.length - 1];
+    return Math.max(WISH_COST_MIN, Math.round((next * WISH_COST_RATE) / 100) * 100);
+  }
+  // 소원 우물에 소원 빌기: 우물이 놓여 있어야 하고 wishCost 코인을 냄. 비는 순간부터 WISH_MS 동안 그 날씨
   makeWish(weather, now = Date.now()) {
     const s = this.state;
     if (!WISH_WEATHERS.includes(weather)) return fail('잘못된 날씨');
     if (!s.decor.some((d) => d.id === 'wishing-well')) return fail('소원 우물이 없어요');
-    if (s.wish && now < s.wish.next) return fail('소원 우물이 아직 쉬는 중이에요');
-    s.wish = { weather, until: now + WISH_MS, next: now + WISH_COOLDOWN_MS };
+    const cost = this.wishCost;
+    if (s.coins < cost) return fail('🪙 코인이 부족해요');
+    s.coins -= cost;
+    s.wish = { weather, until: now + WISH_MS };
     this.addLog(weather === 'rain' ? '🌧️ 소원 우물에 빌었더니 비가 내려요 (10분)' : '☀️ 소원 우물에 빌었더니 하늘이 맑아졌어요 (10분)');
     return { ok: true };
   }
@@ -897,7 +905,7 @@ export class Game {
     return {
       weather: w && now < w.until ? w.weather : null,
       leftMs: w ? Math.max(0, w.until - now) : 0,
-      readyIn: w ? Math.max(0, w.next - now) : 0,
+      cost: this.wishCost,
       natural: isRaining(now) ? 'rain' : 'clear',
     };
   }

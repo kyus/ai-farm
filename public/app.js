@@ -278,12 +278,12 @@ function renderWishCard(x, y) {
   if (!wishCardOpen || !w) { card.hidden = true; wishCardOpen = false; return; }
   const now = w.weather ? t(w.weather === 'rain' ? '🌧️ 소원대로 비가 와요 ({m}분 남음)' : '☀️ 소원대로 맑아요 ({m}분 남음)', { m: minLeft(w.leftMs) })
     : t(w.natural === 'rain' ? '지금은 비가 와요' : '지금은 맑아요');
-  const rest = w.readyIn > 0 ? t('{m}분 뒤에 다시 빌 수 있어요', { m: minLeft(w.readyIn) }) : t('날씨를 빌어 보세요 (10분 동안)');
-  const off = w.readyIn > 0 ? 'disabled' : '';
-  card.innerHTML = `<img class="face well" src="/assets/props/wishing-well.webp" alt="">
+  const rest = t('코인을 던져 날씨를 빌어 보세요 (10분 동안)');
+  const off = state.coins < w.cost ? 'disabled' : '';
+  card.innerHTML = iconize(`<img class="face well" src="/assets/props/wishing-well.webp" alt="">
     <div class="info"><b>${t('소원 우물')}</b><span>${now}</span><span class="muted">${rest}</span>
-      <div class="wish-btns"><button class="pbtn" data-wish="clear" ${off}>☀️ ${t('맑게')}</button><button class="pbtn" data-wish="rain" ${off}>🌧️ ${t('비 내리게')}</button></div></div>
-    <button class="close" title="${t('닫기 (Esc)')}">×</button>`;
+      <div class="wish-btns"><button class="pbtn" data-wish="clear" ${off}>☀️ ${t('맑게')} ${w.cost.toLocaleString()}🪙</button><button class="pbtn" data-wish="rain" ${off}>🌧️ ${t('비 내리게')} ${w.cost.toLocaleString()}🪙</button></div></div>
+    <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
   card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeWishCard(); };
   for (const b of card.querySelectorAll('[data-wish]')) b.onclick = async (e) => {
     e.stopPropagation();
