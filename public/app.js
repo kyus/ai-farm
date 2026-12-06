@@ -766,7 +766,7 @@ function editHelp() {
   $('decor-flip').disabled = !canFlip;
   $('decor-size').disabled = !tree;
   $('decor-store').disabled = !(decor && g.uid);
-  if (!g) return `${t('아래 장식을 맵으로 끌어다 놓기 · 맵의 장식·건물·밭을 끌어서 옮기기 · 빈 땅 끌기: 화면 이동')} · ${K('Esc')} ${t('꾸미기 끝내기')}`;
+  if (!g) return `${t('아래 장식을 맵으로 끌어다 놓기 · 맵의 장식·건물·밭: 클릭하거나 꾹 눌러 집기 · 끌기: 화면 이동')} · ${K('Esc')} ${t('꾸미기 끝내기')}`;
   if (g.brush === 'axe') return `🪓 ${t('누른 채 끌면 주황색 칸의 나무를 벱니다')} · ${K('Esc')} ${t('내려놓기')}`;
   if (g.brush) return `${t('누른 채 끌어서 칠하기')} · ${K('Esc')} ${t('붓 내려놓기')}`;
   const parts = [t('초록 칸에 놓기')];

@@ -472,6 +472,8 @@ const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', stil
 // 장식이 차지하는 칸 수(n×n): 서버 DECOR 의 foot (setState 에서 채움). 뒤쪽 모서리 (i, j) 부터
 let FOOT = {};
 export const footOf = (id) => FOOT[id] || 1;
+// 꾸미기: 장식을 이만큼 꾹 누르고 있으면 집어 듦 (그보다 먼저 끌면 화면 이동)
+const HOLD_PICK_MS = 350;
 const centerOf = (d) => { const n = footOf(d.id); return { i: d.i + n / 2, j: d.j + n / 2 }; };
 const footTiles = (d) => { const n = footOf(d.id), out = []; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) out.push([d.i + a, d.j + c]); return out; };
 const inFoot = (d, i, j) => { const n = footOf(d.id); return i >= d.i && i < d.i + n && j >= d.j && j < d.j + n; };
@@ -588,10 +590,20 @@ export class Scene {
         return;
       }
       this.drag = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y, moved: false };
-      // 꾸미기에서 빈손으로 장식·건물·밭을 누르면: 끌면 그걸 들고 옮김 (빈 땅을 누르면 화면 이동)
+      // 꾸미기에서 빈손으로 장식·건물·밭을 눌렀을 때: 끌면 화면 이동(장식 위에서도),
+      // 움직이지 않고 HOLD_PICK_MS 동안 꾹 누르고 있으면 그걸 집어 들고, 그대로 끌어 옮김 (그냥 클릭해도 집힘)
       if (this.edit && !this.ghost) {
         const t = this.tileAt(e);
-        if (this.pickAt(t.x, t.y, t.i, t.j)) this.drag.pickTile = t;
+        if (this.pickAt(t.x, t.y, t.i, t.j)) {
+          const d = this.drag;
+          d.hold = setTimeout(() => {
+            if (this.drag !== d || d.moved) return;
+            d.moved = d.carry = true;
+            canvas.setPointerCapture?.(e.pointerId);
+            this.onDragPick?.(t);
+            this.mouse(this.lastPtr || e);
+          }, HOLD_PICK_MS);
+        }
       }
     });
     window.addEventListener('pointermove', (e) => {
@@ -602,14 +614,7 @@ export class Scene {
       const dx = e.clientX - d.x, dy = e.clientY - d.y;
       if (d.carry) { this.mouse(e); return; } // 들고 끄는 중: 미리보기만 따라감
       if (!d.moved && Math.hypot(dx, dy) < 4) return;
-      if (!d.moved && d.pickTile) {
-        d.moved = d.carry = true;
-        canvas.setPointerCapture?.(e.pointerId);
-        this.onDragPick?.(d.pickTile);
-        this.mouse(e);
-        return;
-      }
-      if (!d.moved) { d.moved = true; this.follow = null; canvas.setPointerCapture?.(e.pointerId); }
+      if (!d.moved) { clearTimeout(d.hold); d.moved = true; this.follow = null; canvas.setPointerCapture?.(e.pointerId); }
       const r = canvas.getBoundingClientRect(), per = W / r.width / this.cam.z; // 화면 px → 월드 px
       this.cam.x = d.cx - dx * per;
       this.cam.y = d.cy - dy * per;
@@ -624,6 +629,7 @@ export class Scene {
         this.justDragged = true; setTimeout(() => (this.justDragged = false), 0);
         this.onReserve?.(plots);
       }
+      clearTimeout(this.drag?.hold);
       if (this.drag?.carry) this.onDragDrop?.(this.tileAt(e));
       if (this.drag?.moved) { this.justDragged = true; setTimeout(() => (this.justDragged = false), 0); canvas.style.cursor = ''; }
       this.drag = null;

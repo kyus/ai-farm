@@ -508,7 +508,7 @@ export const EN = {
   '창고를 지어야 의뢰를 받을 수 있어요 (납품할 작물을 쌓아 둘 곳)': 'Build a barn to take orders (somewhere to store crops for delivery)',
 
   // ── 꾸미기
-  '아래 장식을 맵으로 끌어다 놓기 · 맵의 장식·건물·밭을 끌어서 옮기기 · 빈 땅 끌기: 화면 이동': 'Drag items below onto the map · drag decorations, buildings and fields to move them · drag empty ground: pan',
+  '아래 장식을 맵으로 끌어다 놓기 · 맵의 장식·건물·밭: 클릭하거나 꾹 눌러 집기 · 끌기: 화면 이동': 'Drag items below onto the map · Map items, buildings, fields: click or press and hold to pick up · Drag: move the view',
   '꾸미기 끝내기': 'finish decorating',
   '누른 채 끌면 주황색 칸의 나무를 벱니다': 'Drag to chop the trees on the orange tiles',
   '내려놓기': 'put down',
