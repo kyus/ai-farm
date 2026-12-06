@@ -289,6 +289,29 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 @keyframes thanks-say { from { transform: translateX(-12px) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes thanks-out { to { transform: translateY(16px); opacity: 0; } }
 @keyframes thanks-spark { from { transform: translate(0, 0) scale(.4); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 0; } }
+/* 상인 도착 알림의 '구경하러 가기' 버튼 */
+.thanks .go { align-self: flex-start; margin-left: 6px; font-size: 15px; padding: 6px 16px; }
+/* 떠돌이 상인 교환 창 */
+.merchant-shop { position: fixed; inset: 0; z-index: 27; display: grid; place-items: center; background: rgba(20, 10, 2, .3); }
+.merchant-shop[hidden] { display: none; }
+.ms-card { position: relative; width: min(440px, 92vw); max-height: 84vh; overflow: auto; padding: 14px; border-radius: 16px;
+  background: linear-gradient(#fffaf0, #f6e8c8); border: 3px solid var(--edge); box-shadow: 0 14px 40px rgba(30, 16, 4, .45); animation: thanks-say .3s ease-out both; }
+.ms-card .close { position: absolute; top: 8px; right: 8px; border: 0; background: #fff3dc; border-radius: 50%; width: 26px; height: 26px; cursor: pointer; }
+.ms-head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.ms-head img { width: 96px; height: 110px; object-fit: contain; object-position: bottom; flex: none; }
+.ms-head b { font: 400 18px/1.2 var(--game); color: #5a3a10; }
+.ms-head .say { margin: 4px 0; padding: 8px 10px; border-radius: 12px; background: #fff; border: 1px solid #e2c99a; font: 400 14px/1.4 var(--game); color: #4a2c14; }
+.ms-head small { font-size: 12px; }
+.ms-list { display: flex; flex-direction: column; gap: 8px; }
+.mtrade { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: #fffdf6; border: 1px solid #e2c99a; }
+.mtrade.done { opacity: .55; }
+.mtrade .thumb { width: 54px; height: 54px; object-fit: contain; flex: none; }
+.mtrade .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mtrade .info b { font: 400 15px/1.2 var(--game); color: #4a2c14; }
+.mtrade .info small { font-size: 11.5px; color: #8a6a3a; }
+.mtrade .want { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; color: #a05a2a; }
+.mtrade .want .ok { color: #3f8a2a; font-weight: 600; }
+.mtrade .sold { font: 400 13px/1 var(--game); color: #4f9a2c; white-space: nowrap; }
 #toast {
   position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px); z-index: 30;
   background: rgba(58, 36, 16, .94); color: #fff4dc; padding: 10px 20px; border: 2px solid var(--gold); border-radius: 999px;

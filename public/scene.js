@@ -284,6 +284,7 @@ const IMG_TREES = {
   'rose-arch': { src: '/assets/props/rose-arch.webp', ax: 148, ay: 272, crown: 0 },
   'lemonade-stand': { src: '/assets/props/lemonade-stand.webp', ax: 168, ay: 238, crown: 0 },
   'hammock': { src: '/assets/props/hammock.webp', ax: 152, ay: 252, crown: 0 },
+  'merchant-wagon': { src: '/assets/props/merchant-wagon.webp', ax: 200, ay: 318, crown: 0 },
 };
 const TREE_VARIANTS = {
   'tree-round-0': { img: 'round', w: 34 },
@@ -345,6 +346,7 @@ const TREE_VARIANTS = {
   'rose-arch': { img: 'rose-arch', w: 30 },
   'lemonade-stand': { img: 'lemonade-stand', w: 46 },
   'hammock': { img: 'hammock', w: 48 },
+  'merchant-wagon': { img: 'merchant-wagon', w: 50 }, // 떠돌이 상인 마차 (장식 아님: 상인이 와 있을 때만)
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
 };
@@ -517,7 +519,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -540,6 +542,7 @@ export class Scene {
     this.onWorkerClick = onWorkerClick;
     this.onHarvestSound = onHarvestSound;
     this.onBoardClick = onBoardClick;
+    this.onMerchantClick = onMerchantClick;
     this.onReserve = onReserve;
     this.onPlotMenu = onPlotMenu;
     this.reserving = null; // Shift 를 누른 채 훑는 중인 밭 칸들
@@ -656,6 +659,7 @@ export class Scene {
       if (this.justDragged) return;
       if (this.edit) return this.onTileClick?.(this.tileAt(e));
       if (this.boardAt(e)) return this.onBoardClick?.();
+      if (this.merchantAt(e)) return this.onMerchantClick?.();
       // Claude 세션 일꾼: 지금 무슨 일을 하는지 보기
       const wk = this.workerAt(e) || this.downWorker;
       this.downWorker = null;
@@ -744,12 +748,13 @@ export class Scene {
     this.flash = { key, t: this.t };
   }
   followCam(dt) {
-    const F = this.follow, f = F && this.crew.get(F.key);
+    const F = this.follow, f = F && !F.pt && this.crew.get(F.key);
     if (!F) return;
-    if (!f) { this.follow = null; return; }
+    if (!f && !F.pt) { this.follow = null; return; }
     F.t += dt;
-    const c = this.cam, seat = f.seat && !f.tgt ? this.seatPose(f) : null;
-    const wx = seat ? seat.x : iso.x(f.i, f.j), wy = (seat ? seat.y : iso.y(f.i, f.j)) - 10;
+    if (F.pt && F.t > 2) { this.follow = null; return; } // 한 점으로 옮기기는 2초 뒤 끝 (그 뒤엔 자유롭게)
+    const c = this.cam, seat = f && f.seat && !f.tgt ? this.seatPose(f) : null;
+    const wx = F.pt ? F.pt.x : seat ? seat.x : iso.x(f.i, f.j), wy = F.pt ? F.pt.y : (seat ? seat.y : iso.y(f.i, f.j)) - 10;
     // 너무 멀리 빠져 있으면 조금 당겨서 봄 (처음 1초 동안)
     const zt = Math.max(F.z0, Math.min(Z_MAX, 1.6));
     const k = 1 - Math.exp(-dt * (F.t < 1.2 ? 4 : 8));
@@ -2163,6 +2168,40 @@ export class Scene {
     this.onHover(n >= 0 ? n : null, e.clientX, e.clientY);
   }
   // 마우스 아래 주문 게시판 장식 (꾸미기 중이 아닐 때)
+  // 떠돌이 상인 마차 자리: 판매대 앞쪽에서 가까운, 막히지 않은 4×4 빈 땅 가운데 (상인이 올 때마다 한 번 정함)
+  merchantSpot() {
+    const m = this.state?.merchant;
+    if (!m) return (this.mSpot = null);
+    if (this.mSpot?.id === m.id) return this.mSpot;
+    const block = decorBlockSet(this.state.decor, false), cleared = this.state.cleared || {};
+    const free = (i, j) => !block.has(`${i},${j}`) && !this.blockedTile(i, j) && fieldIndexAt(i, j, 1) < 0
+      && this.tileType(i, j) !== 'water' && !(this.treeTiles?.has(`${i},${j}`) && !cleared[`${i},${j}`]);
+    const ci = Math.floor(STALL.i + STALL.w / 2), cj = Math.floor(STALL.j + STALL.d + 2);
+    let at = null;
+    for (let r = 0; r < 24 && !at; r++) {
+      for (let di = -r; di <= r && !at; di++) for (let dj = -r; dj <= r && !at; dj++) {
+        if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+        const i = ci + di, j = cj + dj;
+        // 그림이 2칸보다 넓어서 둘레까지 4×4 가 비어 있는 곳 (옆 장식과 겹쳐 보이지 않게), 마차는 가운데
+        let ok = true;
+        for (let a = 0; a < 4 && ok; a++) for (let b = 0; b < 4 && ok; b++) ok = free(i + a, j + b);
+        if (ok) at = { i: i + 2, j: j + 2 };
+      }
+    }
+    if (!at) at = { i: ci, j: cj };
+    return (this.mSpot = { id: m.id, ...at, x: iso.x(at.i, at.j), y: iso.y(at.i, at.j) });
+  }
+  merchantAt(e) {
+    if (this.edit) return false;
+    const w = this.mSpot, s = w && this.sp['merchant-wagon'];
+    if (!w || !s || !this.state?.merchant) return false;
+    const p = this.toLocal(e);
+    return p.x > w.x - s.ax && p.x < w.x - s.ax + s.w && p.y > w.y - s.ay && p.y < w.y - s.ay + s.h;
+  }
+  // 화면을 한 점(월드 좌표)으로 부드럽게 옮김 (상인 마차 등)
+  focusPoint(x, y, z = 1.8) {
+    this.follow = { pt: { x, y }, t: 0, z0: Math.max(this.cam.z, z) };
+  }
   boardAt(e) {
     if (this.edit) return false;
     const p = this.toLocal(e);
@@ -2689,6 +2728,9 @@ export class Scene {
     const hall = bld(this.bldArt('hall'), HALL);
     if (s?.stockCap && !barn.hidden) this.pushBarnYard(draw, inView);
     const stall = bld('stall', STALL);
+    // 떠돌이 상인 마차: 와 있는 동안만, 판매대 근처 빈 땅에
+    const wagon = this.merchantSpot();
+    if (wagon && inView(wagon.x, wagon.y)) draw.push({ base: wagon.y, f: () => this.drawSprite('merchant-wagon', wagon.x, wagon.y, false) });
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
     const fires = [], lamps = [], chimneys = [], shrooms = [];

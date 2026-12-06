@@ -12,7 +12,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -91,6 +91,11 @@ export const MIGRATIONS = {
   9(s) {
     if (s.autoPick) for (const p of s.plots || []) if (p) p.auto = true;
     delete s.autoPick;
+  },
+  // v11: 떠돌이 상인 (지금 와 있는 상인, 다음에 올 시각)
+  10(s) {
+    s.merchant = null;
+    s.nextMerchantAt = 0;
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -288,6 +293,13 @@ for (const [lv, ids] of Object.entries(DECOR_LEVELS)) for (const id of ids) DECO
 // Lv.11~20: 레벨마다 스프링클러·태양광·저수지 한도 +1 (기본 10 → Lv.20 에 20)
 // 알아서 심기: 이 레벨부터 밭 칸마다 켤 수 있음 (우클릭 메뉴)
 export const AUTO_PICK_LEVEL = 11;
+// 떠돌이 상인: 농장 Lv.MERCHANT_LEVEL 부터 몇 시간마다 마차를 끌고 와서 MERCHANT_STAY_S 동안 머묾.
+// 코인 대신 창고 작물을 받고 꾸미기·반려동물을 내줌. 상인만 파는 희귀품(DECOR 의 merchant: true)을 먼저 내놓음
+export const MERCHANT_LEVEL = 12;
+export const MERCHANT_STAY_S = 40 * 60;
+export const MERCHANT_GAP_S = [3 * 3600, 5 * 3600]; // 떠난 뒤 다음 방문까지 (사이 무작위)
+export const MERCHANT_FIRST_S = 60; // 처음 열렸을 땐 곧 찾아옴
+export const MERCHANT_TRADES = 3;
 export const CAP_FROM = 10, CAP_UPGRADES = ['sprinkler', 'solar', 'reservoir'];
 // 창고·마을회관은 이 레벨들에서 한도 +1 (기본 5 → 7)
 export const BUILDING_CAP = { barn: [12, 17], hall: [14, 18] };
@@ -301,6 +313,7 @@ export function levelUnlocks(n) {
   const ds = DECOR.filter((d) => d.level === n);
   if (ds.length) out.push(msg('🔨 새 꾸미기: {names}', { names: ds.map((d) => d.name).join(', ') }));
   if (n === AUTO_PICK_LEVEL) out.push(msg('🤖 알아서 심기 (밭 칸마다)'));
+  if (n === MERCHANT_LEVEL) out.push(msg('🛒 떠돌이 상인 (가끔 찾아와요)'));
   for (const [id, lvs] of Object.entries(BUILDING_CAP)) if (lvs.includes(n)) out.push(msg('{emoji} {name} 한도 +1', { emoji: UPGRADE[id].emoji, name: UPGRADE[id].name }));
   if (n > CAP_FROM) out.push(msg('🚿🔆🛢️ 설비 한도 +1'));
   if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
@@ -424,6 +437,8 @@ function freshState() {
     orders: [], // 주문 게시판: { id, items: { 작물: 개수 }, coins, fert, expires }
     orderAcc: 1, // 다음 주문까지 (1 이 되면 붙음)
     nextOrder: 1,
+    merchant: null, // 떠돌이 상인: { id, arrived, until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
+    nextMerchantAt: 0, // 다음 방문 시각 (0: 아직 안 정함 → 열리면 곧 옴)
   };
 }
 
@@ -632,6 +647,7 @@ export class Game {
     }
     this.advance(dt, true, this.crewOut);
     this.farmWork(workers, now);
+    this.advanceMerchant(now);
     this.day; // 자정이 지났으면 어제 일기를 넘김
     // 이번에 해금한 업적: 서버가 화면에 알림으로 보냄
     this.unlocked = this.checkAchievements();
@@ -810,6 +826,64 @@ export class Game {
     const who = ORDER_FROM[Math.floor(rand() * ORDER_FROM.length)];
     return { id: s.nextOrder++, from: who, items, coins, fert, expires: Date.now() + life * 3600_000 };
   }
+  // ---- 떠돌이 상인 ----
+  // 서버가 켜져 있을 때만 옴 (꺼져 있던 동안 왔다 간 셈은 치지 않음). 떠날 시각이 지나면 떠나고 다음 방문을 정함
+  advanceMerchant(now = Date.now(), rand = Math.random) {
+    const s = this.state;
+    if (this.level < MERCHANT_LEVEL) return;
+    const gap = () => (MERCHANT_GAP_S[0] + rand() * (MERCHANT_GAP_S[1] - MERCHANT_GAP_S[0])) * 1000;
+    if (s.merchant && now >= s.merchant.until) {
+      s.merchant = null;
+      s.nextMerchantAt = now + gap();
+      this.addLog('🛒 떠돌이 상인이 다음 마을로 떠났어요');
+    }
+    if (s.merchant) return;
+    if (!s.nextMerchantAt) { s.nextMerchantAt = now + MERCHANT_FIRST_S * 1000; return; }
+    if (now < s.nextMerchantAt) return;
+    const trades = this.makeTrades(rand);
+    if (!trades.length) { s.nextMerchantAt = now + gap(); return; }
+    s.merchant = { id: (s.merchantVisits = (s.merchantVisits || 0) + 1), arrived: now, until: now + MERCHANT_STAY_S * 1000, trades };
+    this.addLog('🛒 떠돌이 상인이 왔어요! 귀한 물건을 작물과 바꿔 준대요');
+  }
+  // 상인이 내놓는 교환: 상인 전용 희귀품 → 아직 없는 반려동물 → 그 밖의 꾸미기 순으로 MERCHANT_TRADES 개.
+  // 값은 창고 작물 1~2가지 (지금 키울 수 있는 것), 개수는 창고 한도에 맞춤
+  makeTrades(rand = Math.random) {
+    const s = this.state, lv = this.level, cap = this.stockCap || STOCK_PER_LV;
+    const owned = (id) => s.decor.some((d) => d.id === id) || s.inventory[id] > 0;
+    const shuffle = (a) => { for (let k = a.length - 1; k > 0; k--) { const r = Math.floor(rand() * (k + 1)); [a[k], a[r]] = [a[r], a[k]]; } return a; };
+    const ok = (d) => (!d.level || d.level <= lv) && !d.max && ['pets', 'nature', 'village', 'farm'].includes(d.cat);
+    const rare = shuffle(DECOR.filter((d) => d.merchant && ok(d)));
+    const pets = shuffle(DECOR.filter((d) => !d.merchant && d.cat === 'pets' && ok(d) && !owned(d.id)));
+    const rest = shuffle(DECOR.filter((d) => !d.merchant && d.cost != null && ok(d) && !pets.includes(d)));
+    const items = [...rare, ...pets, ...rest].slice(0, MERCHANT_TRADES);
+    const crops = CROPS.filter((c) => c.level <= lv);
+    return items.map((d, k) => {
+      const kinds = Math.min(crops.length, 1 + Math.floor(rand() * 2));
+      const pool = [...crops], want = {};
+      // 희귀품은 창고의 15%, 그 밖은 6% 어치 (토마토 기준 개수 → 작물값에 맞춰)
+      const units = Math.max(10, Math.round(cap * (d.merchant ? 0.15 : 0.06)));
+      for (let n = 0; n < kinds; n++) {
+        const c = pool.splice(Math.floor(rand() * pool.length), 1)[0];
+        want[c.id] = Math.max(5, Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell))));
+      }
+      return { k, item: d.id, want, done: false };
+    });
+  }
+  merchantTrade(k) {
+    const s = this.state, m = s.merchant;
+    if (!m || Date.now() >= m.until) return fail('떠돌이 상인이 이미 떠났어요');
+    const tr = m.trades.find((x) => x.k === k);
+    if (!tr) return fail('잘못된 요청');
+    if (tr.done) return fail('이미 바꾼 물건이에요');
+    for (const [id, n] of Object.entries(tr.want)) if ((s.stock[id] || 0) < n) return fail('📦 창고에 {name|이} 모자라요', { name: ITEM[id].name });
+    for (const [id, n] of Object.entries(tr.want)) { s.stock[id] -= n; if (!s.stock[id]) delete s.stock[id]; }
+    tr.done = true;
+    s.inventory[tr.item] = (s.inventory[tr.item] || 0) + 1;
+    const d = DECOR_BY_ID[tr.item];
+    this.addLog('🛒 떠돌이 상인과 교환: {name} → 🔨 꾸미기 보관함', { name: d.name });
+    return { ok: true, item: tr.item };
+  }
+
   advanceOrders(dt, live) {
     const s = this.state, now = Date.now();
     for (const o of s.orders.filter((o) => o.expires <= now)) this.addLog('📋 {from}의 주문이 기한이 지나 떨어졌어요', { from: o.from });
@@ -1126,6 +1200,7 @@ export class Game {
       case 'setPlotAuto': return this.setPlotAuto(action.plots, action.on);
       case 'replow': return this.replow(action.plot, action.crop);
       case 'deliverOrder': return this.deliverOrder(action.id);
+      case 'merchantTrade': return this.merchantTrade(action.k);
       case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);
       case 'collectGift': return this.collectGift(action.uid);
@@ -1302,6 +1377,7 @@ export class Game {
       const ds = DECOR.filter((d) => d.level === n);
       if (ds.length) this.addLog('🔨 꾸미기에 새로 열렸어요: {names}', { names: ds.map((d) => d.name).join(', ') });
       if (n === AUTO_PICK_LEVEL) this.addLog('🤖 알아서 심기가 열렸어요 — 밭을 우클릭해서 한 칸이나 밭 전체(4×4)에 켤 수 있어요');
+      if (n === MERCHANT_LEVEL) this.addLog('🛒 이제 떠돌이 상인이 가끔 찾아와요 — 창고 작물로 귀한 꾸미기·반려동물을 바꿔 줘요');
       for (const [id, lvs] of Object.entries(BUILDING_CAP)) if (lvs.includes(n)) this.addLog('{emoji} {name|을} 한 단계 더 올릴 수 있어요 (상점)', { emoji: UPGRADE[id].emoji, name: UPGRADE[id].name });
       if (n > CAP_FROM) this.addLog('🚿 스프링클러·태양광·저수지를 한 단계 더 올릴 수 있어요 (상점)');
       // 선물: 판매가 아니라 누적 수익(레벨)에는 안 셈
@@ -1479,6 +1555,8 @@ export class Game {
       orderSlots: this.orderSlots,
       hasBoard: this.hasBoard,
       orders: s.orders.map((o) => ({ ...o, expiresIn: Math.max(0, o.expires - Date.now()), ready: this.orderReady(o) })),
+      merchant: s.merchant && Date.now() < s.merchant.until ? { ...s.merchant, leavesIn: s.merchant.until - Date.now() } : null,
+      merchantLevel: MERCHANT_LEVEL,
       nextOrderIn: this.orderSlots > s.orders.length ? Math.max(0, (1 - s.orderAcc) * ORDER_EVERY_S) : null,
       log: s.log,
     };

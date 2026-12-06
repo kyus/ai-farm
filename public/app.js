@@ -312,6 +312,7 @@ const scene = new Scene($('farm'), {
     if (r.ok) toast(r.count ? t('🔖 밭 {n}칸: 다음엔 {emoji} {name}', { n: r.count, emoji: c.emoji, name: c.name }) : t('이미 {name|으로} 예약돼 있어요', { name: c.name }));
   },
   onPlotMenu: (n, x, y) => openPlotMenu(n, x, y),
+  onMerchantClick: () => openMerchantShop(),
   // 주문 게시판을 누르면 패널을 열고 창고·주문 칸으로
   onBoardClick() {
     setPanel(true);
@@ -444,6 +445,7 @@ function update(s) {
   renderSeeds();
   renderShop();
   renderBarn();
+  renderMerchant();
   renderDecor();
   renderEditButton();
   renderLog();
@@ -760,7 +762,96 @@ function showThanks(from, coins, fert) {
   el.hidden = false;
   thanksTimer = setTimeout(closeThanks, 4200);
 }
-$('thanks').addEventListener('click', closeThanks);
+$('thanks').addEventListener('click', (e) => {
+  // 상인 도착 알림: 누르면 닫고 마차 쪽으로 화면을 옮김
+  if (merchantNotice) {
+    localStorage.setItem('ai-farm-merchant-seen', String(merchantNotice));
+    merchantNotice = null;
+    closeThanks();
+    const w = scene.merchantSpot();
+    if (w) scene.focusPoint(w.x, w.y - 14);
+    return;
+  }
+  closeThanks();
+});
+
+// ---------- 떠돌이 상인 ----------
+// 도착하면: 화면을 어둡게 하고 상인이 인사 (사용자가 누를 때까지 그대로). 누르면 마차 쪽으로 화면 이동
+// 마차를 누르면: 창고 작물 ↔ 꾸미기·반려동물 교환 창
+let merchantNotice = null, merchantOpen = false, merchantKey = '';
+const decorOf = (id) => state.decorCatalog.find((d) => d.id === id);
+const leftMin = (ms) => mins(Math.max(0, ms));
+function renderMerchant() {
+  const m = state.merchant;
+  // 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 꾸미기·다른 인사 중엔 미룸
+  if (m && !merchantNotice && localStorage.getItem('ai-farm-merchant-seen') !== String(m.id) && !editing && $('thanks').hidden) showMerchantNotice(m);
+  if (!m && merchantNotice) { merchantNotice = null; closeThanks(); }
+  if (merchantOpen) renderMerchantShop();
+}
+function showMerchantNotice(m) {
+  merchantNotice = m.id;
+  const el = $('thanks');
+  clearTimeout(thanksTimer);
+  el.classList.remove('out');
+  el.innerHTML = `<div class="card" title="${t('클릭해서 구경하러 가기')}">
+    <div class="person"><img src="/assets/portraits/traveling-merchant.webp" alt=""></div>
+    <div class="body">
+      <div class="who">🛒 ${t('떠돌이 상인')}</div>
+      <div class="say">${t('안녕하신가, 농부 양반! 먼 데서 귀한 물건을 좀 가져왔지. 좋은 걸 팔지도 모르니 한번 구경해 보게나!')}</div>
+      <button class="pbtn go">${t('구경하러 가기')} ▶</button>
+      <div class="done">${t('{m} 동안 머물러요', { m: leftMin(m.leavesIn) })}</div>
+    </div></div>`;
+  el.hidden = false;
+}
+function openMerchantShop() {
+  if (!state?.merchant) return;
+  merchantOpen = true;
+  merchantKey = '';
+  renderMerchantShop();
+}
+function closeMerchantShop() {
+  merchantOpen = false;
+  $('merchant-shop').hidden = true;
+}
+function renderMerchantShop() {
+  const m = state.merchant, el = $('merchant-shop');
+  if (!m) { closeMerchantShop(); return; }
+  const key = JSON.stringify([m.id, m.trades, state.stock, Math.ceil(m.leavesIn / 60_000), getLang()]);
+  if (key === merchantKey && !el.hidden) return;
+  merchantKey = key;
+  const rows = m.trades.map((tr) => {
+    const d = decorOf(tr.item);
+    if (!d) return '';
+    const th = decorThumb(d.id);
+    const want = Object.entries(tr.want).map(([id, n]) => {
+      const c = itemOf(id), have = state.stock[id] || 0;
+      return `<span class="${have >= n ? 'ok' : ''}">${c ? c.emoji : ''}${fmt(Math.min(have, n))}/${fmt(n)}</span>`;
+    }).join(' ');
+    const ready = Object.entries(tr.want).every(([id, n]) => (state.stock[id] || 0) >= n);
+    return `<div class="mtrade${tr.done ? ' done' : ''}">
+      <img class="thumb" src="${th.src}" style="filter:${th.filter}" alt="">
+      <div class="info"><b>${d.merchant ? '✨ ' : ''}${d.name}</b><small>${d.perk || ''}</small>${tr.done ? '' : `<div class="want">${want}</div>`}</div>
+      ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}" ${ready ? '' : 'disabled'}>${t('교환')}</button>`}
+    </div>`;
+  }).join('');
+  el.innerHTML = `<div class="ms-card">
+    <button class="close" title="${t('닫기')}">✕</button>
+    <div class="ms-head"><img src="/assets/portraits/traveling-merchant.webp" alt=""><div>
+      <b>🛒 ${t('떠돌이 상인')}</b>
+      <div class="say">${t('코인은 됐네, 자네 창고의 작물이면 충분하지. 마음에 드는 게 있나?')}</div>
+      <small class="muted">${t('{m} 뒤에 떠나요', { m: leftMin(m.leavesIn) })} · ${t('받은 물건은 🔨 꾸미기 보관함으로')}</small>
+    </div></div>
+    <div class="ms-list">${rows}</div></div>`;
+  el.hidden = false;
+}
+$('merchant-shop').addEventListener('click', async (e) => {
+  if (e.target === $('merchant-shop') || e.target.closest('.close')) return closeMerchantShop();
+  const b = e.target.closest('[data-trade]');
+  if (!b || b.disabled) return;
+  const r = await actResult({ type: 'merchantTrade', k: +b.dataset.trade });
+  if (r.ok) toast(t('🛒 {name}! 🔨 꾸미기 보관함에 넣었어요', { name: decorOf(r.item)?.name || '' }));
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && merchantOpen) closeMerchantShop(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closeThanks(); });
 
 $('barn-panel').addEventListener('click', async (e) => {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -594,4 +594,47 @@ test('창고 한도: 레벨마다 크게 늘고, 주문은 한도의 일부만',
     const total = Object.values(o.items).reduce((a, b) => a + b, 0);
     assert.ok(total <= g.stockCap * 0.25, `주문 하나 ${total}개 ≤ 한도의 25%`);
   }
+});
+
+test('떠돌이 상인: 레벨이 되면 곧 오고, 머물다 떠난 뒤 몇 시간 뒤 다시 옴', () => {
+  const g = barnGame(5, true);
+  const t0 = Date.now();
+  g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 3];
+  g.advanceMerchant(t0);
+  assert.equal(g.state.nextMerchantAt, 0, '레벨 전엔 안 옴');
+  g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
+  g.advanceMerchant(t0);
+  assert.equal(g.state.nextMerchantAt, t0 + MERCHANT_FIRST_S * 1000);
+  g.advanceMerchant(t0 + MERCHANT_FIRST_S * 1000);
+  const m = g.state.merchant;
+  assert.ok(m && m.trades.length === MERCHANT_TRADES);
+  assert.equal(m.until, t0 + MERCHANT_FIRST_S * 1000 + MERCHANT_STAY_S * 1000);
+  assert.ok(g.view().merchant, '화면에 보임');
+  const left = m.until;
+  g.advanceMerchant(left, () => 0);
+  assert.equal(g.state.merchant, null, '떠남');
+  assert.equal(g.state.nextMerchantAt, left + MERCHANT_GAP_S[0] * 1000);
+});
+
+test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보관함으로 받음 (코인은 그대로)', () => {
+  const g = barnGame(5, true);
+  g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
+  const now = Date.now();
+  g.state.nextMerchantAt = now - 1;
+  g.advanceMerchant(now);
+  const tr = g.state.merchant.trades[0];
+  assert.equal(g.act({ type: 'merchantTrade', k: tr.k }).ok, false, '작물이 없으면 못 바꿈');
+  for (const [id, n] of Object.entries(tr.want)) g.state.stock[id] = n + 1;
+  const coins = g.state.coins, inv = g.state.inventory[tr.item] || 0;
+  const r = g.act({ type: 'merchantTrade', k: tr.k });
+  assert.ok(r.ok);
+  assert.equal(g.state.inventory[tr.item], inv + 1);
+  assert.equal(g.state.coins, coins, '코인은 안 씀');
+  for (const id of Object.keys(tr.want)) assert.equal(g.state.stock[id], 1);
+  assert.equal(g.act({ type: 'merchantTrade', k: tr.k }).ok, false, '한 번만');
+  // 아직 없는 반려동물부터 내놓음
+  const pets = g.state.merchant.trades.map((x) => x.item).filter((id) => id.startsWith('doghouse') || id.startsWith('cat-tower') || id.startsWith('rabbit'));
+  assert.ok(pets.length >= 1);
+  g.state.merchant.until = now - 1;
+  assert.equal(g.act({ type: 'merchantTrade', k: 1 }).ok, false, '떠난 뒤엔 못 바꿈');
 });
