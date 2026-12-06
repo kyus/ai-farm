@@ -286,7 +286,7 @@ const IMG_TREES = {
   'hammock': { src: '/assets/props/hammock.webp', ax: 152, ay: 252, crown: 0 },
   'merchant-wagon': { src: '/assets/props/merchant-wagon.webp', ax: 200, ay: 318, crown: 0 },
   // 떠돌이 상인 전용 희귀품
-  'fox-den': { src: '/assets/props/fox-den.webp', ax: 160, ay: 168, crown: 0 },
+  'fox-den': { src: '/assets/props/fox-den.webp', ax: 160, ay: 214, crown: 0 },
   'golden-coop': { src: '/assets/props/golden-coop.webp', ax: 160, ay: 300, crown: 0 },
   'rainbow-mushrooms': { src: '/assets/props/rainbow-mushrooms.webp', ax: 160, ay: 262, crown: 0 },
   'crystal-garden': { src: '/assets/props/crystal-garden.webp', ax: 160, ay: 290, crown: 0 },
@@ -355,7 +355,7 @@ const TREE_VARIANTS = {
   'lemonade-stand': { img: 'lemonade-stand', w: 46 },
   'hammock': { img: 'hammock', w: 48 },
   'merchant-wagon': { img: 'merchant-wagon', w: 50 }, // 떠돌이 상인 마차 (장식 아님: 상인이 와 있을 때만)
-  'fox-den': { img: 'fox-den', w: 34 },
+  'fox-den': { img: 'fox-den', w: 32 },
   'golden-coop': { img: 'golden-coop', w: 30 },
   'rainbow-mushrooms': { img: 'rainbow-mushrooms', w: 24 },
   'crystal-garden': { img: 'crystal-garden', w: 26 },
