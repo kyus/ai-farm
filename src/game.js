@@ -185,6 +185,8 @@ export const COW_EVERY_S = 180, COW_COINS = GOODS.find((g) => g.id === 'milk').s
 export const JAM_EVERY_S = 60, JAM_MULT = 2, JAM_FRUITS = ['blueberry', 'strawberry'];
 // 공방: 창고 재고를 재료로 every 초마다 하나씩 → 재료 값의 mult 배 코인. inputs 순서대로(비싼 것 먼저) 씀
 // 치즈 공방 (Lv.11): 소 목장 우유 → 치즈, 빵집 (Lv.15): 호박·옥수수 → 빵·파이 (빨리 굽는 대신 배율은 낮게)
+// 창고에서 '몫 남기고 팔기': 걸린 주문에 필요한 양 + 공방이 KEEP_WORK_MIN 분 동안 쓸 재료는 남김
+export const KEEP_WORK_MIN = 30;
 export const WORKSHOPS = {
   'jam-workshop': { every: JAM_EVERY_S, mult: JAM_MULT, inputs: JAM_FRUITS, emoji: '🫙', made: '잼' },
   'cheese-workshop': { every: 60, mult: 3, inputs: ['milk'], emoji: '🧀', made: '치즈' },
@@ -317,7 +319,8 @@ const PET_DECAY_PER_DAY = 5;                 // 하루에 애정 5씩 줄어듦
 export const petHearts = (love) => Math.min(5, Math.floor((love || 0) / 20));
 const isCat = (pet) => pet.startsWith('cat-');
 // 주문하는 마을 사람들
-const ORDER_FROM = ['빵집 할머니', '식당 주인', '잼 가게', '학교 급식실', '이웃 농부', '여관 주인', '시장 상인', '축제 준비위원회'];
+// 주문하는 마을 사람 (납품하면 화면 가운데에 초상화와 한마디: app.js 의 VILLAGERS 와 이름을 맞출 것)
+const ORDER_FROM = ['빵집 할머니', '식당 주인', '잼 가게', '학교 급식실', '이웃 농부', '여관 주인', '시장 상인', '축제 준비위원회', '카페 주인', '촌장 할아버지'];
 const orderText = (items) => Object.entries(items).map(([id, n]) => `${ITEM[id].emoji}${n}`).join(' ');
 // 장식이 차지하는 칸 (n×n). foot 이 없으면 1칸
 // 나무 크기 단계 수 (화면 scene.js 의 SIZE_SCALES 개수와 같아야 함): 0.6배 ~ 6배
@@ -728,21 +731,39 @@ export class Game {
     if (put) this.state.stock[id] = (this.state.stock[id] || 0) + put;
     return put;
   }
-  // 재고 팔기: crop 을 주면 그 작물만, 없으면 전부. (레벨용 누적은 수확할 때 이미 셈)
-  sellStock(crop) {
-    const s = this.state;
-    const ids = crop ? [crop] : Object.keys(s.stock);
-    let coins = 0, n = 0;
-    for (const id of ids) {
-      const c = own(ITEM, id), k = c ? s.stock[id] || 0 : 0;
-      if (!c || !k) continue;
-      coins += c.sell * k; n += k;
-      delete s.stock[id];
+  // 남겨 둘 몫 (물건 id → 개수): 주문 게시판에 걸린 주문 품목 + 놓인 공방이 KEEP_WORK_MIN 분 동안 쓸 재료
+  stockKeep() {
+    const s = this.state, keep = {};
+    const add = (id, n) => { keep[id] = (keep[id] || 0) + n; };
+    for (const o of s.orders) for (const [id, n] of Object.entries(o.items)) add(id, n);
+    for (const [wid, w] of Object.entries(WORKSHOPS)) {
+      const shops = s.decor.filter((d) => d.id === wid).length;
+      if (shops) for (const id of w.inputs) add(id, Math.ceil((shops * KEEP_WORK_MIN * 60) / w.every));
     }
-    if (!n) return fail('팔 물건이 없어요');
+    return keep;
+  }
+  // 재고 팔기: crop 을 주면 그 물건만, 없으면 전부. n: 그 물건을 몇 개만 (없으면 전부), keep: 주문·공방 몫은 남기고
+  // (레벨용 누적은 수확할 때 이미 셈)
+  sellStock(crop, n, keep = false) {
+    const s = this.state;
+    if (crop != null && !own(ITEM, crop)) return fail('잘못된 요청');
+    if (n != null && !(Number.isInteger(n) && n > 0)) return fail('잘못된 요청');
+    const ids = crop ? [crop] : Object.keys(s.stock);
+    const save = keep ? this.stockKeep() : {};
+    let coins = 0, sold = 0;
+    for (const id of ids) {
+      const c = own(ITEM, id), have = c ? s.stock[id] || 0 : 0;
+      let k = Math.max(0, have - (save[id] || 0));
+      if (n != null) k = Math.min(k, n);
+      if (!c || !k) continue;
+      coins += c.sell * k; sold += k;
+      s.stock[id] = have - k;
+      if (!s.stock[id]) delete s.stock[id];
+    }
+    if (!sold) return fail(keep ? '주문·공방 몫을 남기면 팔 게 없어요' : '팔 물건이 없어요');
     s.coins += coins;
-    this.addLog(crop ? '📦 창고에서 {emoji} {name} {n}개 판매 +{coins}🪙' : '📦 창고에서 {n}개 판매 +{coins}🪙', { emoji: crop ? ITEM[crop].emoji : '', name: crop ? ITEM[crop].name : '', n, coins });
-    return { ok: true, coins };
+    this.addLog(crop ? '📦 창고에서 {emoji} {name} {n}개 판매 +{coins}🪙' : '📦 창고에서 {n}개 판매 +{coins}🪙', { emoji: crop ? ITEM[crop].emoji : '', name: crop ? ITEM[crop].name : '', n: sold, coins });
+    return { ok: true, coins, count: sold };
   }
 
   // ---- 주문 게시판 ----
@@ -1093,7 +1114,7 @@ export class Game {
       case 'clearTrees': return this.clearTrees(action.tiles);
       case 'moveField': return this.moveField(action);
       case 'petAnimal': return this.petAnimal(action.uid);
-      case 'sellStock': return this.sellStock(action.crop);
+      case 'sellStock': return this.sellStock(action.crop ?? null, action.n ?? null, !!action.keep);
       case 'reservePlots': return this.reservePlots(action.plots, action.crop);
       case 'setPlotAuto': return this.setPlotAuto(action.plots, action.on);
       case 'replow': return this.replow(action.plot, action.crop);
@@ -1446,6 +1467,7 @@ export class Game {
       petTreatCost: PET_TREAT_COST,
       // 창고·주문 게시판
       stock: s.stock,
+      stockKeep: this.stockKeep(), // 팔 때 남겨 둘 주문·공방 몫
       stockCap: this.stockCap,
       orderSlots: this.orderSlots,
       hasBoard: this.hasBoard,

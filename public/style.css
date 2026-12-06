@@ -185,6 +185,14 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .plot-menu [data-m]:disabled { opacity: .45; cursor: not-allowed; }
 .plot-menu [data-m].danger:hover:not(:disabled) { background: #ffd9cc; }
 .plot-menu .muted { font-size: 11.5px; }
+.sell-menu { min-width: 250px; }
+.sell-menu .sm-quick { display: flex; gap: 4px; }
+.sell-menu .sm-quick button { flex: 1; text-align: center; border: 1px solid #c9a46c; background: #fffaf0; border-radius: 8px; padding: 5px 0; font: inherit; cursor: pointer; color: #4a2c14; }
+.sell-menu .sm-quick button:hover { background: #ffe9c4; }
+.sell-menu .sm-pick { display: flex; align-items: center; gap: 6px; padding: 4px 2px; }
+.sell-menu .sm-pick input[type=range] { flex: 1; accent-color: #b8862e; }
+.sell-menu .sm-pick input[type=number] { width: 58px; font: inherit; padding: 2px 4px; border: 1px solid #c9a46c; border-radius: 6px; background: #fff; }
+.sell-menu .sm-go { align-self: stretch; text-align: center; }
 .plot-menu .pm-sep { border-top: 1px solid rgba(201, 164, 108, .5); margin: 3px 0 2px; }
 .plot-menu .pm-auto { font-size: 12px; margin-left: 4px; }
 .plot-menu .pm-tip { font-size: 11.5px; padding: 4px 4px 0; border-top: 1px solid rgba(201, 164, 108, .5); margin-top: 2px; }
@@ -255,6 +263,30 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .pet-card .close:hover { background: #ffe3c2; }
 .hearts { color: #ff5d7a; letter-spacing: 1px; }
 .hearts i { font-style: normal; color: #d9c7a8; }
+/* 주문 납품: 화면 가운데에 주문한 사람이 농장 위에 나와 말풍선으로 인사 (상자 없이). 잠깐 떴다 사라짐, 누르면 바로 닫힘 */
+.thanks { position: fixed; inset: 0; z-index: 28; display: grid; place-items: center; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(20, 10, 2, .32), rgba(20, 10, 2, .58)); animation: thanks-dim .3s ease-out both; }
+.thanks.out { animation: thanks-undim .3s ease-in both; }
+@keyframes thanks-dim { from { opacity: 0; } }
+@keyframes thanks-undim { to { opacity: 0; } }
+.thanks[hidden] { display: none; }
+.thanks .card { pointer-events: auto; cursor: pointer; position: relative; display: flex; align-items: flex-end; gap: 4px; max-width: 92vw; }
+.thanks .person { position: relative; flex: none; animation: thanks-pop .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.thanks .person img { display: block; width: 220px; height: 260px; object-fit: contain; object-position: bottom;
+  filter: drop-shadow(0 0 2px rgba(255, 250, 235, .9)) drop-shadow(0 10px 12px rgba(30, 16, 4, .35)); }
+.thanks .person::after { content: ''; position: absolute; left: 15%; right: 15%; bottom: -8px; height: 18px; border-radius: 50%; background: radial-gradient(rgba(30, 16, 4, .35), transparent 70%); z-index: -1; }
+.thanks .body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 120px; max-width: 340px; animation: thanks-say .45s .18s ease-out both; }
+.thanks .who { font: 400 15px/1.2 var(--game); color: #fff; padding: 3px 12px; border-radius: 999px; background: #b8862e; box-shadow: 0 2px 6px rgba(30, 16, 4, .3); margin-left: 14px; }
+.thanks .say { position: relative; padding: 12px 16px; border-radius: 18px; background: rgba(255, 253, 246, .97); font: 400 19px/1.4 var(--game); color: #4a2c14; box-shadow: 0 6px 18px rgba(30, 16, 4, .3); }
+.thanks .say::before { content: ''; position: absolute; left: -12px; bottom: 14px; border: 10px solid transparent; border-right: 16px solid rgba(255, 253, 246, .97); border-left: 0; }
+.thanks .reward { margin-left: 10px; font: 400 24px/1.2 var(--game); color: #ffe07a; -webkit-text-stroke: 1px #6b4310; paint-order: stroke fill; text-shadow: 0 2px 0 #6b4310, 0 4px 10px rgba(30, 16, 4, .4); }
+.thanks .reward small { font-size: 15px; color: #fff4dc; margin-left: 6px; }
+.thanks.out .card { animation: thanks-out .3s ease-in both; }
+.thanks .spark { position: absolute; left: 110px; top: 40%; font-size: 22px; animation: thanks-spark 1.2s ease-out both; pointer-events: none; }
+@keyframes thanks-pop { from { transform: translateY(40px) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes thanks-say { from { transform: translateX(-12px) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes thanks-out { to { transform: translateY(16px); opacity: 0; } }
+@keyframes thanks-spark { from { transform: translate(0, 0) scale(.4); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 0; } }
 #toast {
   position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px); z-index: 30;
   background: rgba(58, 36, 16, .94); color: #fff4dc; padding: 10px 20px; border: 2px solid var(--gold); border-radius: 999px;

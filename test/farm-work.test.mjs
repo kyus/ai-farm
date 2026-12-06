@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, ORDER_EVERY_S, LEVELS, GOODS } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -556,4 +556,26 @@ test('알아서 심기 중 예약: 예약한 칸은 예약한 작물을 한 번 
   assert.equal(g.seedFor(3), 'carrot', '끈 칸은 원래 기억한 작물');
   assert.equal(g.seedFor(5), 'carrot', '켜지 않은 칸은 처음부터 기억한 작물');
   assert.equal(g.state.plots[1].auto, true, '수확·심기를 거쳐도 칸의 알아서 표시는 남음');
+});
+
+test('창고 부분 판매: 개수만큼, 주문·공방 몫 남기고', () => {
+  const g = barnGame(1, false);
+  g.state.stock = { tomato: 50, strawberry: 100, carrot: 10 };
+  const tomato = CROPS.find((c) => c.id === 'tomato').sell;
+  let coins = g.state.coins;
+  assert.ok(g.act({ type: 'sellStock', crop: 'tomato', n: 7 }).ok);
+  assert.equal(g.state.stock.tomato, 43);
+  assert.equal(g.state.coins - coins, 7 * tomato);
+  assert.equal(g.act({ type: 'sellStock', crop: 'tomato', n: 0 }).ok, false, '0개는 안 됨');
+  assert.ok(g.act({ type: 'sellStock', crop: 'tomato', n: 999 }).ok, '가진 것보다 많이 달라면 가진 만큼');
+  assert.equal(g.state.stock.tomato, undefined);
+  // 주문(당근 6) + 잼 공방 하나(딸기 30분 몫)
+  g.state.orders = [{ id: 1, from: '이웃', items: { carrot: 6 }, coins: 100, fert: 0, expires: Date.now() + 3600e3 }];
+  g.state.decor.push({ uid: 960, id: 'jam-workshop', i: 40, j: 40 });
+  const jamKeep = Math.ceil((KEEP_WORK_MIN * 60) / WORKSHOPS['jam-workshop'].every);
+  assert.deepEqual(g.view().stockKeep, { carrot: 6, blueberry: jamKeep, strawberry: jamKeep });
+  assert.ok(g.act({ type: 'sellStock', keep: true }).ok);
+  assert.deepEqual(g.state.stock, { strawberry: jamKeep, carrot: 6 });
+  assert.equal(g.act({ type: 'sellStock', crop: 'carrot', keep: true }).ok, false, '남길 몫뿐이면 못 팖');
+  assert.ok(g.act({ type: 'sellStock', crop: 'carrot' }).ok, '그냥 팔기는 다 팔림');
 });

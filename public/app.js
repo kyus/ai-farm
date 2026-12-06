@@ -596,7 +596,7 @@ const mins = (ms) => (ms >= 3600_000 ? t('{h}시간 {m}분', { h: Math.floor(ms 
 let barnKey = '';
 function renderBarn() {
   const s = state;
-  const key = JSON.stringify([s.hasBoard, s.stock, s.stockCap, s.orders.map((o) => [o.id, o.ready, Math.ceil(o.expiresIn / 60_000)]), s.orderSlots, Math.ceil((s.nextOrderIn || 0) / 60)]);
+  const key = JSON.stringify([s.hasBoard, s.stock, s.stockKeep, s.stockCap, s.orders.map((o) => [o.id, o.ready, Math.ceil(o.expiresIn / 60_000)]), s.orderSlots, Math.ceil((s.nextOrderIn || 0) / 60)]);
   if (key === barnKey) return;
   barnKey = key;
   if (!s.stockCap) {
@@ -607,11 +607,16 @@ function renderBarn() {
   const total = stockTotal(), pct = Math.min(100, (total / s.stockCap) * 100);
   const items = [...s.crops, ...(s.goods || [])].filter((c) => s.stock[c.id]);
   const value = items.reduce((a, c) => a + c.sell * s.stock[c.id], 0);
+  // 주문·공방 몫을 남기고 팔면 받을 값 (남길 몫이 있을 때만 버튼)
+  const keepOf = (c) => Math.min(s.stock[c.id], s.stockKeep?.[c.id] || 0);
+  const keepValue = items.reduce((a, c) => a + c.sell * keepOf(c), 0);
+  const sellable = value - keepValue;
   $('stock').innerHTML = iconize(`<div class="stock-head"><span>${t('창고')} <b>${fmt(total)}</b> / ${fmt(s.stockCap)}</span>
       <div class="stock-bar${pct >= 100 ? ' full' : ''}"><i style="width:${pct}%"></i></div>
-      <button class="pbtn alt sell-all" ${total ? '' : 'disabled'} title="${t('창고의 작물을 전부 팔아요')}">${t('모두 팔기')}<small>+${fmt(value)}🪙</small></button></div>
+      <button class="pbtn alt sell-all" ${total ? '' : 'disabled'} title="${t('창고의 작물을 전부 팔아요')}">${t('모두 팔기')}<small>+${fmt(value)}🪙</small></button>
+      ${keepValue && sellable ? `<button class="pbtn alt sell-keep" title="${t('걸린 주문에 낼 것과 공방이 30분 동안 쓸 재료는 남기고 나머지를 팔아요')}">${t('몫 남기고 팔기')}<small>+${fmt(sellable)}🪙</small></button>` : ''}</div>
     ${pct >= 100 ? `<p class="muted stock-note">${t('창고가 가득 찼어요 — 새로 거둔 작물은 바로 팔려요')}</p>` : ''}
-    <div class="stock-items">${items.length ? items.map((c) => `<button class="stock-chip" data-sell="${c.id}" title="${t('{name} {n}개 — 클릭: 전부 팔기 +{coins}🪙', { name: c.name, n: s.stock[c.id], coins: fmt(c.sell * s.stock[c.id]) })}">
+    <div class="stock-items">${items.length ? items.map((c) => `<button class="stock-chip" data-sell="${c.id}" title="${t('{name} {n}개 — 클릭: 몇 개 팔지 고르기 · Shift+클릭: 전부 팔기 +{coins}🪙', { name: c.name, n: s.stock[c.id], coins: fmt(c.sell * s.stock[c.id]) })}${keepOf(c) ? `\n${t('주문·공방 몫 {k}개', { k: keepOf(c) })}` : ''}">
       <span>${c.emoji}</span><b>${fmt(s.stock[c.id])}</b></button>`).join('') : `<span class="muted">${t('비어 있어요 — 수확하면 여기에 쌓여요')}</span>`}</div>`);
   if (!s.hasBoard && !s.orders.length) {
     $('orders').innerHTML = `<h3>📋 ${t('주문')}</h3><p class="muted barn-empty">${t('🔨 꾸미기 › ✨ 효과에서 <b>주문 게시판</b>을 원하는 곳에 놓으면 마을 사람들의 의뢰가 붙기 시작해요.')}</p>`;
@@ -631,18 +636,121 @@ function renderBarn() {
   const more = s.hasBoard && s.orderSlots < 4 ? `<p class="muted stock-note">${t(s.orderSlots === 1 ? '🏛️ 마을회관을 지으면 주문 자리가 늘고 보상이 커져요' : '🏛️ 마을회관 업그레이드로 주문 자리가 늘고 보상이 커져요')}</p>` : '';
   $('orders').innerHTML = iconize(`<h3>📋 ${t('주문')} ${s.orders.length}/${s.orderSlots || '-'}</h3>${orders.join('')}${more}`);
 }
+// ---------- 창고 판매 창: 창고 칸을 누르면 몇 개 팔지 고름 (Shift+클릭은 바로 전부) ----------
+let sellMenu = null; // { id, x, y, n }
+const itemOf = (id) => [...state.crops, ...(state.goods || [])].find((x) => x.id === id);
+function closeSellMenu() {
+  sellMenu = null;
+  $('sell-menu').hidden = true;
+}
+function renderSellMenu() {
+  const el = $('sell-menu');
+  if (!sellMenu || !state) return closeSellMenu();
+  const c = itemOf(sellMenu.id), have = state.stock[sellMenu.id] || 0;
+  if (!c || !have) return closeSellMenu();
+  const keep = Math.min(have, state.stockKeep?.[c.id] || 0), extra = have - keep;
+  const n = Math.max(1, Math.min(have, sellMenu.n ?? (extra || have)));
+  sellMenu.n = n;
+  const q = (k, label) => `<button data-q="${k}">${label}</button>`;
+  el.innerHTML = iconize(`<div class="pm-head">${c.emoji} ${c.name} ${t('{n}개', { n: fmt(have) })} <span class="muted">${t('(개당 {c}🪙)', { c: fmt(c.sell) })}</span></div>
+    <div class="sm-quick">${q(1, t('1개'))}${have >= 10 ? q(10, t('10개')) : ''}${have >= 2 ? q(Math.floor(have / 2), t('절반')) : ''}${q(have, t('전부'))}</div>
+    ${keep ? `<div class="pm-sep"></div><button data-m="keep" ${extra ? '' : 'disabled'}>📋 ${extra
+      ? t('주문·공방 몫 {k}개 남기고 {n}개 팔기', { k: fmt(keep), n: fmt(extra) }) + ` <span class="muted">+${fmt(extra * c.sell)}🪙</span>`
+      : t('주문·공방에 {k}개가 필요해요 — 남길 몫뿐이에요', { k: fmt(keep) })}</button>` : ''}
+    <div class="pm-sep"></div>
+    <div class="sm-pick"><input type="range" min="1" max="${have}" value="${n}" data-range><input type="number" min="1" max="${have}" value="${n}" data-num></div>
+    <button class="pbtn sm-go" data-go>${t('{n}개 팔기', { n: `<b data-n>${fmt(n)}</b>` })} <span data-coins>+${fmt(n * c.sell)}🪙</span></button>
+    <div class="pm-tip muted">${t('Shift+클릭: 바로 전부 팔기')}</div>`);
+  el.hidden = false;
+  el.style.left = `${Math.max(8, Math.min(sellMenu.x - el.offsetWidth - 8, innerWidth - el.offsetWidth - 8))}px`;
+  el.style.top = `${Math.min(sellMenu.y + 8, innerHeight - el.offsetHeight - 8)}px`;
+}
+async function sellNow(action) {
+  const r = await actResult({ type: 'sellStock', ...action });
+  if (r.ok) toast(t('📦 판매 +{coins}🪙', { coins: fmt(r.coins) }));
+  return r;
+}
+$('sell-menu').addEventListener('input', (e) => {
+  if (!sellMenu) return;
+  const have = state.stock[sellMenu.id] || 0, c = itemOf(sellMenu.id);
+  const v = Math.max(1, Math.min(have, Math.floor(+e.target.value || 1)));
+  sellMenu.n = v;
+  const el = $('sell-menu');
+  if (e.target.matches('[data-range]')) el.querySelector('[data-num]').value = v; else el.querySelector('[data-range]').value = v;
+  el.querySelector('[data-n]').textContent = fmt(v);
+  el.querySelector('[data-coins]').textContent = `+${fmt(v * c.sell)}🪙`;
+});
+$('sell-menu').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-q],[data-m],[data-go]');
+  if (!b || b.disabled || !sellMenu) return;
+  const { id, n } = sellMenu;
+  closeSellMenu();
+  if (b.dataset.q) await sellNow({ crop: id, n: +b.dataset.q });
+  else if (b.dataset.m === 'keep') await sellNow({ crop: id, keep: true });
+  else await sellNow({ crop: id, n });
+});
+addEventListener('pointerdown', (e) => { if (sellMenu && !$('sell-menu').contains(e.target) && !e.target.closest('[data-sell]')) closeSellMenu(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && sellMenu) closeSellMenu(); });
+
+// ---------- 주문 납품 감사 인사: 주문한 사람 초상화 + 한마디 (game.js 의 ORDER_FROM 과 이름을 맞출 것) ----------
+const VILLAGERS = {
+  '빵집 할머니': { img: 'grandma-baker', lines: ['어머나, 딱 필요했던 거야! 고마워라~', '덕분에 오늘 빵이 아주 맛있게 구워지겠구나.', '갓 구운 빵 냄새 맡으러 또 놀러 오렴.'] },
+  '식당 주인': { img: 'chef', lines: ['완벽해! 오늘의 특선 메뉴는 이걸로 정했어!', '신선함이 다르구먼. 단골 해야겠어!', '손님들이 줄을 서겠는걸! 고마워.'] },
+  '잼 가게': { img: 'jam-shop', lines: ['와, 색이 너무 예뻐요! 잼이 반짝반짝하겠어요.', '고마워요! 첫 병은 꼭 맛보여 드릴게요.', '이 정도면 일주일 내내 잼을 끓이겠어요!'] },
+  '학교 급식실': { img: 'cafeteria', lines: ['아이들이 오늘은 반찬을 남기지 않겠네요!', '덕분에 급식 시간이 즐거워지겠어요~', '건강한 점심 완성! 고마워요.'] },
+  '이웃 농부': { img: 'farmer', lines: ['역시 자네 밭은 다르구먼! 한 수 배웠네.', '고맙네, 이웃! 다음엔 내가 도와줄게.', '이렇게 잘 키우는 비결 좀 알려 주게나!'] },
+  '여관 주인': { img: 'innkeeper', lines: ['하하! 오늘 밤 손님들 배부르게 먹이겠군!', '고맙소! 언제든 따뜻한 수프 한 그릇 대접하지.', '이걸로 여관 창고가 든든해졌어!'] },
+  '시장 상인': { img: 'merchant', lines: ['이거면 오늘 장사 끝났다! 금방 팔리겠는걸?', '물건 좋네요! 다음 주문도 부탁해요.', '손님들이 제일 먼저 찾는 게 당신네 작물이라니까요!'] },
+  '축제 준비위원회': { img: 'festival', lines: ['와아! 이제 축제 준비 끝! 꼭 놀러 와요!', '덕분에 올해 축제는 최고가 될 거예요!', '깃발도 달고 음식도 준비됐어요. 고마워요!'] },
+  '카페 주인': { img: 'cafe', lines: ['신선한 재료 덕분에 오늘 메뉴가 특별해졌어요.', '고마워요! 다음에 커피 한 잔 대접할게요.', '단골손님들이 좋아하겠어요~'] },
+  '촌장 할아버지': { img: 'chief', lines: ['허허, 마을이 든든하구나. 고맙네.', '자네 같은 농부가 있어 마을이 산다네.', '이번에도 약속을 지켜 주었구먼. 고맙네.'] },
+};
+let thanksTimer = 0;
+function closeThanks() {
+  const el = $('thanks');
+  if (el.hidden) return;
+  clearTimeout(thanksTimer);
+  el.classList.add('out');
+  thanksTimer = setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 300);
+}
+function showThanks(from, coins, fert) {
+  const v = VILLAGERS[from], el = $('thanks');
+  const line = v ? v.lines[Math.floor(Math.random() * v.lines.length)] : '고마워요! 덕분에 살았어요.';
+  const sparks = Array.from({ length: 8 }, (_, k) => {
+    const a = (k / 8) * Math.PI * 2, d = 110 + Math.random() * 50;
+    return `<span class="spark" style="--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d * 0.7}px;animation-delay:${0.15 + Math.random() * 0.15}s">✨</span>`;
+  }).join('');
+  el.innerHTML = `<div class="card" title="${t('클릭해서 닫기')}">${sparks}
+    <div class="person">${v ? `<img src="/assets/portraits/${v.img}.webp" alt="${tr(from)}">` : '<div style="font-size:120px">🧑‍🌾</div>'}</div>
+    <div class="body">
+      <div class="who">${tr(from)} · ✔ ${t('납품 완료!')}</div>
+      <div class="say">${t(line)}</div>
+      <div class="reward">${iconize(`+${fmt(coins)}🪙`)}${fert ? `<small>${iconize(`+${fert}🧪`)}</small>` : ''}</div>
+    </div></div>`;
+  clearTimeout(thanksTimer);
+  el.classList.remove('out');
+  el.hidden = false;
+  thanksTimer = setTimeout(closeThanks, 4200);
+}
+$('thanks').addEventListener('click', closeThanks);
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeThanks(); });
+
 $('barn-panel').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-sell],[data-deliver],[data-decline],.sell-all');
+  const b = e.target.closest('[data-sell],[data-deliver],[data-decline],.sell-all,.sell-keep');
   if (!b || b.disabled) return;
   if (b.dataset.deliver) {
     const o = state.orders.find((x) => x.id === +b.dataset.deliver);
     const r = await actResult({ type: 'deliverOrder', id: +b.dataset.deliver });
-    if (r.ok) toast(t(r.fert ? '📋 {from}에게 납품! +{coins}🪙 +{fert}🧪' : '📋 {from}에게 납품! +{coins}🪙', { from: o.from, coins: r.coins, fert: r.fert }));
+    if (r.ok) showThanks(o.from, r.coins, r.fert);
   } else if (b.dataset.decline) await act({ type: 'declineOrder', id: +b.dataset.decline });
-  else {
-    const r = await actResult({ type: 'sellStock', crop: b.dataset.sell });
-    if (r.ok) toast(t('📦 판매 +{coins}🪙', { coins: fmt(r.coins) }));
-  }
+  else if (b.classList.contains('sell-keep')) await sellNow({ keep: true });
+  else if (b.dataset.sell && !e.shiftKey) {
+    // 같은 칸을 다시 누르면 닫음
+    if (sellMenu?.id === b.dataset.sell) return closeSellMenu();
+    const r = b.getBoundingClientRect();
+    sellMenu = { id: b.dataset.sell, x: r.left, y: r.top, n: null };
+    renderSellMenu();
+  } else await sellNow({ crop: b.dataset.sell });
 });
 
 // ---------- 꾸미기 ----------
