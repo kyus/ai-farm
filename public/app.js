@@ -1,6 +1,6 @@
 import { t, tr, getLang, initLang, setLang } from './i18n.js';
 initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장한 선택 → 브라우저 언어)
-import { createDiary } from './diary.js';
+import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
 import { Sfx } from './sfx.js';
 const sfx = new Sfx();
@@ -386,6 +386,34 @@ renderSfx();
 
 // 🏆 그림일기·업적 창
 const diary = createDiary({ $, getState: () => state, toast, cropOf, snapshot: () => scene.cv, iconize });
+
+// ---------- 그림일기 그림 저장: 지금 농장 화면을 하루 한 장 서버에 남김 (같은 날은 덮어써서 그날의 마지막 낮 모습) ----------
+// 꾸미기 중(들고 있는 장식·격자가 보임)이나 숨은 탭에선 찍지 않음. 밤에는 그날 그림이 아직 없을 때만
+const PIC_EVERY_MS = 10 * 60_000;
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+let picDay = null, picBusy = false;
+async function saveDiaryPic(leaving = false) {
+  if (picBusy || editing || !state || !scene.ready || (document.hidden && !leaving)) return;
+  const today = todayStr();
+  picBusy = true;
+  try {
+    if (scene.daylight().night > 0.4) {
+      if (picDay === today) return;
+      // 밤: 이미 낮 그림이 있으면 그대로 둠
+      if ((await fetch(`/api/diary/pic?day=${today}`, { method: 'HEAD' })).ok) { picDay = today; return; }
+    }
+    const c = document.createElement('canvas');
+    if (!paintCrayon(scene.cv, c)) return;
+    const blob = await new Promise((r) => c.toBlob(r, 'image/webp', 0.82));
+    if (!blob || blob.type !== 'image/webp') return;
+    const r = await fetch('/api/diary/pic', { method: 'POST', headers: { 'Content-Type': 'image/webp' }, body: blob, keepalive: true });
+    if (r.ok) picDay = today;
+  } catch {} finally { picBusy = false; }
+}
+setTimeout(() => saveDiaryPic(), 30_000); // 켜고 화면이 자리 잡은 뒤 한 번
+setInterval(() => saveDiaryPic(), PIC_EVERY_MS);
+// 탭을 떠날 때도 한 장 (마지막 화면은 아직 그려져 있음)
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveDiaryPic(true); });
 $('panel-toggle').addEventListener('click', () => setPanel(document.body.classList.contains('panel-off')));
 $('zoom-in').addEventListener('click', () => scene.zoomAt(1.25));
 $('zoom-out').addEventListener('click', () => scene.zoomAt(0.8));
@@ -612,8 +640,8 @@ function renderBarn() {
   const keepValue = items.reduce((a, c) => a + c.sell * keepOf(c), 0);
   const sellable = value - keepValue;
   $('stock').innerHTML = iconize(`<div class="stock-head"><span>${t('창고')} <b>${fmt(total)}</b> / ${fmt(s.stockCap)}</span>
-      <div class="stock-bar${pct >= 100 ? ' full' : ''}"><i style="width:${pct}%"></i></div>
-      <button class="pbtn alt sell-all" ${total ? '' : 'disabled'} title="${t('창고의 작물을 전부 팔아요')}">${t('모두 팔기')}<small>+${fmt(value)}🪙</small></button>
+      <div class="stock-bar${pct >= 100 ? ' full' : ''}"><i style="width:${pct}%"></i></div></div>
+      <div class="stock-sell"><button class="pbtn alt sell-all" ${total ? '' : 'disabled'} title="${t('창고의 작물을 전부 팔아요')}">${t('모두 팔기')}<small>+${fmt(value)}🪙</small></button>
       ${keepValue && sellable ? `<button class="pbtn alt sell-keep" title="${t('걸린 주문에 낼 것과 공방이 30분 동안 쓸 재료는 남기고 나머지를 팔아요')}">${t('몫 남기고 팔기')}<small>+${fmt(sellable)}🪙</small></button>` : ''}</div>
     ${pct >= 100 ? `<p class="muted stock-note">${t('창고가 가득 찼어요 — 새로 거둔 작물은 바로 팔려요')}</p>` : ''}
     <div class="stock-items">${items.length ? items.map((c) => `<button class="stock-chip" data-sell="${c.id}" title="${t('{name} {n}개 — 클릭: 몇 개 팔지 고르기 · Shift+클릭: 전부 팔기 +{coins}🪙', { name: c.name, n: s.stock[c.id], coins: fmt(c.sell * s.stock[c.id]) })}${keepOf(c) ? `\n${t('주문·공방 몫 {k}개', { k: keepOf(c) })}` : ''}">

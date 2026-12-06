@@ -9,6 +9,7 @@ import { Game, SaveTooNewError } from './game.js';
 import { UsageCollector, DemoCollector } from './collector.js';
 import { sessionDetail } from './session.js';
 import { rewardText } from './records.js';
+import { savePic, listPics, prunePics, picPath, PIC_MAX_BYTES } from './diary-pics.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -43,6 +44,9 @@ try {
   console.error(`⛔ ${e.message}\n   npx 로 쓰면: npx --yes github:kyus/ai-farm  ·  클론했다면: git pull\n   저장(${SAVE_FILE})은 건드리지 않았어요.`);
   process.exit(1);
 }
+// 그림일기 그림 폴더 (데모는 따로)
+const PIC_DIR = path.join(SAVE_DIR, DEMO ? 'diary-demo' : 'diary');
+try { prunePics(PIC_DIR); } catch {}
 const collector = DEMO ? new DemoCollector() : new UsageCollector();
 const clients = new Set();
 
@@ -80,6 +84,7 @@ setInterval(() => {
   broadcast('state', view());
 }, 1000);
 setInterval(() => game.save(), 10_000);
+setInterval(() => { try { prunePics(PIC_DIR); } catch {} }, 3600_000); // 오래된 그림일기 그림 정리 (한 시간마다)
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const TEXT = new Set(['.html', '.js', '.css', '.svg', '.json']);
@@ -108,10 +113,32 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ id, active, ...body }));
   }
-  // 그림일기(오늘·지난 날)와 업적 진행도: 🏆 창을 열 때 받음
+  // 그림일기(오늘·지난 날)와 업적 진행도: 🏆 창을 열 때 받음. pics: 그림이 저장된 날들
   if (url.pathname === '/api/diary') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    return res.end(JSON.stringify(game.diaryView()));
+    return res.end(JSON.stringify({ ...game.diaryView(), pics: listPics(PIC_DIR) }));
+  }
+  // 그림일기 그림: GET ?day=YYYY-MM-DD → 그날 그림, POST(image/webp) → 오늘 그림 저장(덮어씀)
+  if (url.pathname === '/api/diary/pic') {
+    if (req.method === 'POST') {
+      // 다른 사이트가 보내지 못하게: 우리 주소로 온 요청 + image/webp (다른 출처면 브라우저가 사전 확인에서 막음)
+      const host = String(req.headers.host || '').replace(/:\d+$/, '');
+      if (!['localhost', '127.0.0.1', '[::1]'].includes(host) || req.headers['content-type'] !== 'image/webp') return res.writeHead(403).end('forbidden');
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => { size += c.length; if (size <= PIC_MAX_BYTES) chunks.push(c); });
+      req.on('end', () => {
+        let r;
+        try { r = size > PIC_MAX_BYTES ? { ok: false, error: 'too big' } : savePic(PIC_DIR, game.day.day, Buffer.concat(chunks)); } catch (e) { r = { ok: false, error: String(e.message || e) }; }
+        res.writeHead(r.ok ? 200 : 400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(r));
+      });
+      return;
+    }
+    const file = picPath(PIC_DIR, url.searchParams.get('day'));
+    if (!file || !fs.existsSync(file)) return res.writeHead(404).end('not found');
+    res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'no-cache' });
+    return fs.createReadStream(file).pipe(res);
   }
   if (url.pathname === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });

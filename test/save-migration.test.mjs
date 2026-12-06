@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Game, SAVE_VERSION, SaveTooNewError } from '../src/game.js';
+import { Game, SAVE_VERSION, SaveTooNewError, LEVELS } from '../src/game.js';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-'));
@@ -101,4 +101,23 @@ test('v9 → v10: 농장 전체 알아서 심기를 켜 두었으면 모든 칸�
   const { game } = loadFixture('save-v9.json'); // 샘플은 autoPick: true
   assert.equal(game.state.autoPick, undefined);
   assert.ok(game.state.plots.every((p) => p.auto === true));
+});
+
+test('알아서 심기 칸이 있는 저장을 불러오며 밀린 수확·파종을 처리해도 멈추지 않는다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'farm-auto-load-'));
+  const f = path.join(dir, 'save.json');
+  const g = new Game(f);
+  g.state.lifetime.coins = LEVELS[10]; // Lv.11: 알아서 심기 열림
+  g.state.coins = 1e6;
+  g.state.resources = { sun: 1e6, water: 1e6, fert: 0 };
+  g.state.upgrades.autoHarvest = 1;
+  g.state.upgrades.autoPlant = 1;
+  g.state.plots = g.state.plots.map(() => ({ crop: 'carrot', progress: 1e9, last: 'carrot', auto: true }));
+  g.save();
+  // 꺼져 있던 시간을 만들어 불러오기 때 밀린 수확·파종(알아서 심기)이 돌게
+  const saved = JSON.parse(fs.readFileSync(f, 'utf8'));
+  saved.lastTick = Date.now() - 3600_000;
+  fs.writeFileSync(f, JSON.stringify(saved));
+  const again = new Game(f);
+  assert.ok(again.state.plots.every((p) => p.auto));
 });

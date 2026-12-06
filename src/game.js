@@ -439,8 +439,9 @@ const JOB_WALK_MS = 5000;
 export class Game {
   constructor(file) {
     this.file = file;
-    this.state = this.load();
+    // 불러오기(load)가 꺼져 있던 동안의 수확·파종을 몰아서 처리하며 알아서 심기(smartCrop)가 일감을 보므로 먼저 만들어 둠
     this.jobs = new Map(); // 일꾼(세션 id) → { plot, kind: 'harvest'|'plant', crop, doneAt }  (저장하지 않음)
+    this.state = this.load();
   }
 
   load() {

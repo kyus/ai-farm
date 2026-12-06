@@ -18,6 +18,28 @@ const dur = (sec) => {
 };
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
+// 농장 화면(src 캔버스)을 크레파스 느낌의 560×300 그림으로 옮김. 그림일기 오늘 그림과 저장하는 그림이 같이 씀
+export function paintCrayon(src, c) {
+  const W = 560, H = 300;
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fffdf3'; g.fillRect(0, 0, W, H);
+  if (!src?.width) return false;
+  const r = Math.max(W / src.width, H / src.height) * 1.15; // 살짝 가운데로 당겨서
+  const sw = W / r, sh = H / r;
+  g.filter = 'saturate(1.35) contrast(1.08) brightness(1.04)';
+  g.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, W, H);
+  g.filter = 'none';
+  // 크레파스 결: 사선 줄무늬 + 종이 가장자리 번짐
+  g.globalAlpha = 0.07; g.strokeStyle = '#fff'; g.lineWidth = 2;
+  for (let x = -H; x < W; x += 6) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
+  g.globalAlpha = 1;
+  const v = g.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.62);
+  v.addColorStop(0, 'rgba(255,253,243,0)'); v.addColorStop(1, 'rgba(255,253,243,.85)');
+  g.fillStyle = v; g.fillRect(0, 0, W, H);
+  return true;
+}
+
 export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h) => h }) {
   let data = null, page = 0, tab = 'diary', open = false;
 
@@ -95,7 +117,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
       </div>
       <article class="diary-page">
         <div class="d-head"><span class="d-date">${dayLabel(d.day)}</span>${weather ? `<span class="d-weather">${t('날씨')}: ${weather}</span>` : ''}</div>
-        <div class="d-pic">${isToday ? '<canvas class="farm-pic"></canvas>' : stampPicture(d)}${w.good ? `<div class="good-stamp">${t('참 잘<br>했어요')}</div>` : ''}</div>
+        <div class="d-pic">${isToday ? '<canvas class="farm-pic"></canvas>' : data.pics?.includes(d.day) ? `<img class="farm-pic" src="/api/diary/pic?day=${encodeURIComponent(d.day)}" alt="">` : stampPicture(d)}${w.good ? `<div class="good-stamp">${t('참 잘<br>했어요')}</div>` : ''}</div>
         <div class="d-title">${t('제목')}: ${esc(w.title)}</div>
         <div class="d-body">${w.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>
       </article>`;
@@ -118,25 +140,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
   // 오늘 그림: 지금 농장 화면을 크레파스 느낌으로 옮겨 그림
   function paintFarm() {
     const c = $('diary').querySelector('.farm-pic');
-    if (!c) return;
-    const src = snapshot(), W = 560, H = 300;
-    c.width = W; c.height = H;
-    const g = c.getContext('2d');
-    g.fillStyle = '#fffdf3'; g.fillRect(0, 0, W, H);
-    if (src?.width) {
-      const r = Math.max(W / src.width, H / src.height) * 1.15; // 살짝 가운데로 당겨서
-      const sw = W / r, sh = H / r;
-      g.filter = 'saturate(1.35) contrast(1.08) brightness(1.04)';
-      g.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, W, H);
-      g.filter = 'none';
-      // 크레파스 결: 사선 줄무늬 + 종이 가장자리 번짐
-      g.globalAlpha = 0.07; g.strokeStyle = '#fff'; g.lineWidth = 2;
-      for (let x = -H; x < W; x += 6) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.stroke(); }
-      g.globalAlpha = 1;
-      const v = g.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.62);
-      v.addColorStop(0, 'rgba(255,253,243,0)'); v.addColorStop(1, 'rgba(255,253,243,.85)');
-      g.fillStyle = v; g.fillRect(0, 0, W, H);
-    }
+    if (c) paintCrayon(snapshot(), c);
   }
 
   function render() {

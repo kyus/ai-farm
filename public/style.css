@@ -204,7 +204,9 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .stock-bar { flex: 1; height: 10px; border-radius: 6px; background: #e9d8b6; border: 1px solid #b8945e; overflow: hidden; }
 .stock-bar i { display: block; height: 100%; background: linear-gradient(#9ad06a, #5f9e3a); }
 .stock-bar.full i { background: linear-gradient(#f0a060, #c8642a); }
-.stock-head .pbtn { font-size: 12.5px; padding: 4px 8px; white-space: nowrap; }
+/* 판매 버튼: 창고 막대 아래 한 줄 (패널이 좁아도 밖으로 나가지 않게 반씩 나눠 씀) */
+.stock-sell { display: flex; gap: 6px; margin-top: 6px; }
+.stock-sell .pbtn { flex: 1; min-width: 0; font-size: 12.5px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stock-note { font-size: 12px; margin: 6px 0 0; }
 .stock-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 13px; }
 .stock-chip { display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; border: 1px solid #c9a46c; background: #fffaf0; cursor: pointer; font: inherit; }
