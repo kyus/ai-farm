@@ -161,8 +161,8 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     if (data && tab === 'diary' && page === 0) paintFarm();
   }
 
-  async function show(which = 'diary') {
-    open = true; tab = which; page = 0;
+  async function show(which = 'diary', at = 0) {
+    open = true; tab = which; page = at;
     $('diary').hidden = false;
     $('diary-btn').classList.remove('new');
     render();
@@ -191,11 +191,72 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
   });
   $('diary-btn').addEventListener('click', () => (open ? hide() : show()));
 
+  // ---------- 하루 결산 카드 ----------
+  // 자정이 지나 지난 하루가 그림일기로 넘어가면 한 번 띄움 (누를 때까지, 바깥·✕·Esc 로 닫힘)
+  let recapOpen = false;
+  const big = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}k` : num(n));
+  async function showRecap(day) {
+    await load();
+    const at = data?.days.findIndex((x) => x.day === day) ?? -1;
+    if (at < 0) return false;
+    const d = data.days[at], w = write(d, false);
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    const yesterday = day === `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+    const crops = Object.entries(d.crops || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const projects = Object.entries(d.projects || {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const achs = (d.ach || []).map((id) => data.achievements.find((a) => a.id === id)).filter(Boolean);
+    const tile = (icon, label, value) => `<div class="r-tile"><span class="r-ic">${icon}</span><b>${value}</b><small>${label}</small></div>`;
+    const claude = [
+      tile('💬', t('대화'), num(d.messages)),
+      tile('🔤', t('토큰'), big(d.tokens || 0)),
+      d.workSec >= 60 && tile('⏱️', t('일한 시간'), dur(d.workSec)),
+      (d.commits || d.pushes) && tile('🎉', t('커밋 · 푸시'), `${d.commits} · ${d.pushes}`),
+      (d.testsPassed || d.testsFailed) && tile('✅', t('테스트'), `${d.testsPassed}✔ ${d.testsFailed}✖`),
+    ].filter(Boolean).join('');
+    const farm = [
+      tile('🧺', t('수확'), num(d.harvests)),
+      tile('🪙', t('번 코인'), iconize(`+${big(d.coins)}`)),
+      d.orders && tile('📋', t('납품한 주문'), d.orders),
+      d.pats && tile('🐾', t('쓰다듬기'), d.pats),
+    ].filter(Boolean).join('');
+    const pic = data.pics?.includes(d.day) ? `<img class="farm-pic" src="/api/diary/pic?day=${encodeURIComponent(d.day)}" alt="">` : stampPicture(d);
+    $('recap').innerHTML = `<div class="r-card">
+      <button class="r-x" title="${t('닫기')}">✕</button>
+      <div class="r-head"><span class="r-tag">📔 ${yesterday ? t('어제의 농장') : t('지난번 농장')}</span><span class="r-date">${dayLabel(d.day)}</span></div>
+      <div class="r-title">${esc(w.title)}</div>
+      <div class="r-body">
+        <div class="r-pic">${pic}${w.good ? `<div class="good-stamp">${t('참 잘<br>했어요')}</div>` : ''}
+          ${d.first && d.messages ? `<div class="r-time">🕘 ${hm(d.first)} ~ ${hm(d.last)}</div>` : ''}</div>
+        <div class="r-stats">
+          <div class="r-sec">🤖 ${t('Claude랑')}</div><div class="r-grid">${claude}</div>
+          <div class="r-sec">🌾 ${t('농장에서')}</div><div class="r-grid">${farm}</div>
+        </div>
+      </div>
+      ${projects.length ? `<div class="r-row"><span class="r-k">📁</span>${projects.map(([p, n]) => `<span class="r-chip">${esc(p)} <small>${num(n)}</small></span>`).join('')}</div>` : ''}
+      ${crops.length ? `<div class="r-row"><span class="r-k">🌱</span>${crops.map(([id, n]) => { const c = cropOf(id); return c ? `<span class="r-chip">${c.emoji} ${esc(c.name)} <small>${num(n)}</small></span>` : ''; }).join('')}</div>` : ''}
+      ${achs.length ? `<div class="r-row"><span class="r-k">🏆</span>${achs.map((a) => `<span class="r-chip gold">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
+      <div class="r-foot"><button class="pbtn r-diary">📔 ${t('그림일기 보기')}</button></div>
+    </div>`;
+    $('recap').dataset.at = String(at + 1);
+    $('recap').hidden = false;
+    recapOpen = true;
+    return true;
+  }
+  function hideRecap() {
+    recapOpen = false;
+    $('recap').hidden = true;
+  }
+  $('recap').addEventListener('click', (e) => {
+    if (e.target.closest('.r-diary')) { const at = Number($('recap').dataset.at) || 1; hideRecap(); return show('diary', at); }
+    if (e.target === $('recap') || e.target.closest('.r-x')) hideRecap();
+  });
+  addEventListener('keydown', (e) => { if (recapOpen && e.key === 'Escape') hideRecap(); });
+
   // 업적 달성 알림 (서버 'achievement' 이벤트)
   function onAchievement(a) {
     toast(t('🏆 업적 달성! 「{name}」 {reward}', { name: a.name, reward: a.reward }));
     $('diary-btn').classList.add('new');
     if (open) load().then(render);
   }
-  return { show, hide, onAchievement, get open() { return open; } };
+  return { show, hide, onAchievement, showRecap, get open() { return open; }, get recapOpen() { return recapOpen; } };
 }

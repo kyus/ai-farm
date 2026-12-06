@@ -51,3 +51,13 @@ test('연속 출근 일수', () => {
   assert.equal(streak(days, day(0), 5), 3);
   assert.equal(streak(days, day(0), 0), 2); // 오늘 아직 안 했으면 어제까지
 });
+
+test('자정이 지나면 화면에 지난 하루를 알려 줌 (하루 결산 카드)', () => {
+  const g = newGame();
+  g.tick();
+  assert.equal(g.view().lastDay, null, '아직 지난 하루가 없음');
+  g.state.today.day = '2000-01-01';
+  g.tick(); // 서버가 몇 초마다 돌리는 tick 이 날을 넘김
+  assert.deepEqual(g.view().lastDay, { day: '2000-01-01' });
+  assert.equal(g.state.today.day, localDay());
+});

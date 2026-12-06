@@ -602,3 +602,37 @@ kbd {
 #music-btn, #sfx-btn { font-size: 13px; padding: 4px 8px; }
 #music-vol { width: 0; opacity: 0; transition: width .2s, opacity .2s; accent-color: var(--wood); }
 .music.on:hover #music-vol, .music.on:focus-within #music-vol { width: 70px; opacity: 1; }
+
+/* 하루 결산 카드: 자정이 지나면 한 번 (누를 때까지, 바깥·✕·Esc 로 닫힘) */
+.recap { position: fixed; inset: 0; z-index: 27; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(20, 10, 2, .35), rgba(20, 10, 2, .6)); animation: thanks-dim .3s ease-out both; }
+.recap[hidden] { display: none; }
+.recap .r-card { position: relative; width: min(640px, 94vw); max-height: 92vh; overflow: auto; padding: 18px 20px 16px; border-radius: 16px; border: 3px solid var(--edge);
+  background: #fffaf0; color: #3b2a1c; box-shadow: 0 14px 40px rgba(30, 16, 4, .45); animation: thanks-pop .45s cubic-bezier(.2, 1.4, .4, 1) both; }
+.recap .r-x { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border-radius: 50%; padding: 0; border: 2px solid var(--edge); background: #fffaf0; color: #6e4422; font: 700 15px/1 sans-serif; cursor: pointer; }
+.recap .r-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.recap .r-tag { font: 400 15px/1.2 var(--game); color: #fff; padding: 4px 12px; border-radius: 999px; background: #b8862e; }
+.recap .r-date { font: 400 14px/1.2 var(--game); color: #8a6420; }
+.recap .r-title { margin: 10px 0 12px; font: 400 22px/1.25 var(--game); }
+.recap .r-body { display: grid; grid-template-columns: 230px 1fr; gap: 14px; align-items: start; }
+.recap .r-pic { position: relative; border: 2px solid #c98a6a; border-radius: 8px; background: #fffdf3; overflow: hidden; }
+.recap .r-pic .farm-pic { display: block; width: 100%; aspect-ratio: 56 / 30; object-fit: cover; }
+.recap .r-pic .stamp-pic { height: 124px; gap: 8px; padding: 8px; }
+.recap .r-pic .stamp-pic span { font-size: 32px; }
+.recap .r-pic .good-stamp { transform: rotate(-14deg) scale(.8); }
+.recap .r-time { padding: 6px 8px; border-top: 2px solid #c98a6a; font: 400 13px/1.2 var(--game); color: #6e4422; text-align: center; }
+.recap .r-sec { font: 400 14px/1.2 var(--game); color: #8a6420; margin: 0 0 6px; }
+.recap .r-sec:not(:first-child) { margin-top: 10px; }
+.recap .r-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.recap .r-tile { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 6px; align-items: center; padding: 6px 8px;
+  border-radius: 10px; background: #fff3d9; border: 1px solid rgba(160, 110, 40, .25); }
+.recap .r-tile .r-ic { grid-row: span 2; font-size: 20px; }
+.recap .r-tile b { font: 400 16px/1.1 var(--game); white-space: nowrap; }
+.recap .r-tile small { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recap .r-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.recap .r-k { font-size: 16px; }
+.recap .r-chip { padding: 3px 10px; border-radius: 999px; background: #f3e7cf; font-size: 12.5px; }
+.recap .r-chip small { color: var(--muted); margin-left: 2px; }
+.recap .r-chip.gold { background: #ffe9a8; border: 1px solid #e3b341; }
+.recap .r-foot { display: flex; justify-content: flex-end; margin-top: 14px; }
+.recap .r-foot .pbtn { font-size: 14px; padding: 6px 14px; }
+@media (max-width: 560px) { .recap .r-body { grid-template-columns: 1fr; } }

@@ -508,6 +508,17 @@ function update(s) {
   renderTooltip();
   if (petCardUid != null) renderPetCard();
   if (wishCardOpen) renderWishCard();
+  maybeRecap();
+}
+// 하루 결산: 자정이 지나 지난 하루가 생기면(켜 둔 채 넘겨도, 다음 날 처음 열어도) 한 번 띄움. 본 날은 브라우저에 기억
+let recapBusy = false;
+function maybeRecap() {
+  const day = state.lastDay?.day;
+  if (!day || recapBusy || diary.recapOpen || diary.open || editing || !$('thanks').hidden) return;
+  if (localStorage.getItem('ai-farm-recap-seen') === day) return;
+  recapBusy = true;
+  localStorage.setItem('ai-farm-recap-seen', day);
+  diary.showRecap(day).finally(() => { recapBusy = false; });
 }
 
 // 꾸미기 버튼: 놓을 것이 있으면 개수 배지, 새로 지을 수 있는 효과 건물이 있으면 '!' + 은은한 빛

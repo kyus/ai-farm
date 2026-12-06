@@ -1734,6 +1734,7 @@ export class Game {
       buildingCatalog: BUILDINGS,
       fertPower: this.fertPower,
       fairy: this.fairyLog || [],
+      lastDay: s.days[0] ? { day: s.days[0].day } : null, // 지난 하루 (자정이 지나면 화면이 하루 결산 카드를 한 번 띄움)
       petFx: this.petFx || [], // 하트 5개 강아지가 작물을 물어 온 밭 (화면이 강아지를 그 밭에 다녀오게 함)
       offlineCapH: offlineCapOf(s) / 3600,
       hive: this.hiveBonus(), // 칸마다 벌통 성장 보너스 (화면에서 벌이 날아갈 칸)
