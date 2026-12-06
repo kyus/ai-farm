@@ -452,14 +452,22 @@ export function decorThumb(id) {
 // 동물 동작 시트: 4열, 칸 cw×ch px, 칸 안 발 기준점 (ax, ay), s: 논리 px / 시트 px. 그림은 오른쪽을 봄
 // 1줄 걷기 0~3, 2줄 뛰기 4~7, 3줄 앉기 8 · 꼬리 흔들기 9·10 · 자기 11
 // 고양이만 4줄 사냥: 뛰어오르기 12 · 날기 13 · 잡기 14 · 노리기(웅크림) 15
-// 개집 문(그림 px, 300×325): 아치 안쪽 왼쪽 L·오른쪽 R, 아치 꼭대기 T, 바닥(벽 따라 기울어짐) 왼쪽 BL·오른쪽 BR.
-// 밤에 강아지가 들어가 방석 위에서 자는 모습을 이 문 모양으로 잘라 그림 (뒤집은 집은 문이 오른쪽 면)
-const NAP_SNOUT = 57; // 강아지 잠 그림(11번 칸)에서 코끝이 발 기준점보다 앞쪽으로 떨어진 거리(px)
-const DOG_DOORS = {
+// 집 입구(그림 px): 안쪽 왼쪽 L·오른쪽 R, 꼭대기 T, 바닥(벽 따라 기울어짐) 왼쪽 BL·오른쪽 BR.
+// 밤에 동물이 들어가 자는 모습을 이 입구 모양으로 잘라 그림 (뒤집은 집은 입구가 오른쪽 면).
+// 개집 3종(300×325)·여우 굴(320×246, 둥근 굴 입구)·너구리 통나무(320×277, 왼쪽 끝 구멍)
+const oval = (cx, cy, rx, ry) => ({ oval: [cx, cy, rx, ry], L: cx - rx, R: cx + rx, T: cy - ry, BL: cy + ry, BR: cy + ry });
+const DEN_DOORS = {
   'doghouse': { L: 63, R: 114, T: 178, BL: 262, BR: 288 },
   'doghouse-corgi': { L: 70, R: 118, T: 178, BL: 262, BR: 282 },
   'doghouse-poodle': { L: 70, R: 117, T: 178, BL: 262, BR: 276 },
+  // 굴·통나무 구멍은 둥글어서 타원 [가운데 x, y, 가로 반지름, 세로 반지름] 으로 자름 (L·R·T·BL·BR 은 그 둘레)
+  'fox-den': oval(121, 140, 30, 35),
+  'raccoon-log': oval(69, 177, 46, 50),
 };
+// 잠 그림(11번 칸)에서 코끝이 발 기준점보다 앞쪽으로 떨어진 거리(px): 코끝을 입구 바깥쪽 바로 안에 맞춤
+const NAP_SNOUT = { fox: 55, raccoon: 55 }, NAP_SNOUT_DOG = 57;
+// 입구에서 안쪽으로 더 들어가 자는 만큼 [오른쪽 px, 위로 px] (너구리는 통나무 속 깊이)
+const NAP_IN = { raccoon: [16, 5] };
 const PETS = {
   'dog-brown': { cw: 135, ch: 119, ax: 74.1, ay: 115.5, s: 9 / 104.2 },
   'dog-corgi': { cw: 141, ch: 132, ax: 74.9, ay: 129.0, s: 9 / 117 },
@@ -485,6 +493,12 @@ export const treatOf = (kind) => kind.startsWith('cat') || kind === 'raccoon' ? 
 // 닭 시트: 1줄 걷기 0~3, 2줄 서 있기 4 · 날개 퍼덕이며 뛰기 5~7, 3줄 모이 쪼기 8·9 · 앉기 10 · 졸기 11
 const CHICKEN = { cw: 126, ch: 130, ax: 62.4, ay: 127.0, s: 6.4 / 121.1 };
 // 고양이 사냥 단계: [동작 칸, 길이(초)]
+// 고양이 지붕 낮잠: 올라가 눕는 자리(그림 px, 고양이 발 기준점) — 지붕 오른쪽 비탈 한가운데·캣타워 꼭대기 방석
+const ROOFS = {
+  'doghouse': [195, 100], 'doghouse-corgi': [195, 100], 'doghouse-poodle': [195, 100],
+  'rabbit-hutch': [310, 115], 'rabbit-hutch-lop': [310, 115], 'chicken-coop': [220, 95],
+  'cat-tower': [222, 70], 'cat-tower-calico': [222, 70], 'cat-tower-gray': [222, 70], 'cat-tower-black': [222, 70],
+};
 const HUNT = { stalk: [15, 1.6], launch: [12, 0.14], leap: [13, 0.42], catch: [14, 1.3] };
 // 분수 그림 속 물줄기 4개: 원본 px 의 2차 곡선 [시작, 조절점, 물이 떨어지는 곳] (위 그릇 → 가운데 그릇, 가운데 그릇 → 아래 연못)
 const FOUNTAIN_JETS = [
@@ -2218,8 +2232,8 @@ export class Scene {
       live.add(key);
       let g = this.pets.get(key);
       // 집 앞(막혔으면 옆·뒤, 그래도 없으면 2칸 안 아무 데나)의 빈칸 가운데: 처음 나오는 곳이자 밤에 자는 곳
-      // 개집은 문이 난 면 앞부터 (뒤집으면 오른쪽 면)
-      const den = DOG_DOORS[d.id];
+      // 개집·굴·통나무는 입구가 난 면 앞부터 (뒤집으면 오른쪽 면)
+      const den = DEN_DOORS[d.id];
       let door = (den && d.flip ? [[1, 0], [0, 1]] : [[0, 1], [1, 0]]).concat([[-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]])
         .map(([a, b]) => ({ i: d.i + a + 0.5, j: d.j + b + 0.5 })).find((p) => free(p.i, p.j));
       for (let r = 2; !door && r <= 2; r++)
@@ -2233,7 +2247,7 @@ export class Scene {
       g.hearts = hearts(d.uid);
       const fe = fetches.get(d.uid);
       if (fe) { const q = plotIJ(fe.plot); g.fetch = { to: { i: q.i + 0.5, j: q.j + 0.5 }, back: door, emoji: fe.emoji, carry: false }; g.hunt = null; }
-      const B = !g.fetch && !g.hunt ? buddies.get(d.uid) : null;
+      const B = !g.fetch && !g.hunt && !g.roof ? buddies.get(d.uid) : null;
       // 막힌 곳에 있으면(집 주변에 뭘 새로 놓았을 때 등) 집 앞으로 (밭에 다녀오거나 일꾼 옆에 가 있을 땐 그대로)
       // 문턱 ↔ 문 앞을 오가는 중엔 집 그림 안쪽(막힌 칸)을 지나도 됨
       if (g.sill && !g.tgt && !g.inside && !owl) g.sill = false;
@@ -2276,6 +2290,8 @@ export class Scene {
         else if (den && Math.hypot(sill.i - g.i, sill.j - g.j) > 0.05) { g.sill = true; g.tgt = sill; g.run = false; if (walkTo(sill, 1)) g.tgt = null; }
         else if (den) { g.tgt = null; g.sill = false; g.pose = 'sit'; g.inside = true; g.inAt = this.t; } // 문턱에서 몸이 사라지며 얼굴이 나타남
         else { g.tgt = null; g.pose = 'nap'; g.wait = 2; }
+      } else if (g.roof) {
+        this.roofNap(g, dt, decor, owl, walkTo, face);
       } else if (g.hunt) {
         // 사냥: 웅크려 노리다 → 뛰어올라 → 날아서 → 앞발로 잡음
         const H = g.hunt;
@@ -2290,6 +2306,7 @@ export class Scene {
           if (next) H.ph = next; else { g.hunt = null; g.pose = Math.random() < 0.5 ? 'wag' : 'sit'; g.wait = 1.5 + Math.random() * 2; }
         }
       } else if (g.wait > 0) g.wait -= dt;
+      else if (!g.tgt && PETS[g.kind].hunt && !owl && this.state?.weather !== 'rain' && Math.random() < 0.12 && this.pickRoof(g, d, decor, free, clear)) {} // 고양이: 가끔 근처 지붕에 올라가 낮잠
       else if (!g.tgt) { g.run = Math.random() < 0.3; g.tgt = spot(d, g.run, g); if (!g.tgt) rest(g); }
       else {
         const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = (g.run ? 3.2 : 1.3) * dt;
@@ -2313,6 +2330,72 @@ export class Scene {
     }
     for (const k of [...this.pets.keys()]) if (!live.has(k)) this.pets.delete(k);
     return out;
+  }
+  // 지붕 자리 (화면 논리 좌표): 그 장식 그림의 ROOFS 점, base = 장식 바로 위 깊이
+  roofSpot(d) {
+    const art = artOf(d), sp = this.sp[art], img = this.spriteImgs[`img-tree-${art}`], pt = ROOFS[d.id];
+    if (!sp || !img || !pt) return null;
+    const c = centerOf(d), n = footOf(d.id), k = sp.w / img.width, m = d.flip ? -1 : 1, x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+    return { x: x + m * (pt[0] * k - sp.ax), y: y + pt[1] * k - sp.ay, base: (n > 1 ? iso.y(d.i + n, d.j + n) - 4 : y) + 0.002 };
+  }
+  // 고양이가 올라갈 지붕 고르기: 집에서 7칸 안, 다른 고양이가 없는 지붕. 발치(뛰어오를 곳)는 그 장식 둘레의 빈칸 가운데 고양이에게 가까운 곳
+  pickRoof(g, d, decor, free, clear) {
+    const taken = new Set([...this.pets.values()].map((o) => o !== g && o.roof?.uid).filter(Boolean));
+    const near = decor.filter((r) => ROOFS[r.id] && !taken.has(r.uid) && Math.hypot(r.i - d.i, r.j - d.j) < 7 && !(this.edit && this.ghost?.uid === r.uid));
+    if (!near.length) return false;
+    const r = near[Math.floor(Math.random() * near.length)], n = footOf(r.id), feet = [];
+    for (let a = -1; a <= n; a++) for (let b = -1; b <= n; b++) {
+      if (a >= 0 && a < n && b >= 0 && b < n) continue;
+      const p = { i: r.i + a + 0.5, j: r.j + b + 0.5 };
+      if (free(p.i, p.j) && clear(g, p.i, p.j)) feet.push({ ...p, front: a === n || b === n });
+    }
+    if (!feet.length) return false;
+    // 앞쪽(화면에서 보이는 쪽) 칸 먼저 — 뒤에서 뛰면 집을 뚫고 나는 것처럼 보임. 그 가운데 지붕 자리 바로 아래에 가까운 곳 (짧게 뛰어오르게)
+    const top = this.roofSpot(r);
+    if (!top) return false;
+    const reach = (p) => Math.abs(iso.x(p.i, p.j) - top.x) + Math.abs(iso.y(p.i, p.j) - top.y) * 0.3;
+    feet.sort((p, q) => (q.front - p.front) || reach(p) - reach(q));
+    g.roof = { uid: r.uid, ph: 'go', t: 0, foot: { i: feet[0].i, j: feet[0].j } };
+    g.tgt = feet[0]; g.run = false;
+    return true;
+  }
+  // 지붕 낮잠 한 번: 발치로 걸어감 → 웅크렸다 → 뛰어올라 → 볕 쬐며 낮잠(20~45초) → 뛰어내려 → 착지.
+  // 밤·비가 오거나 지붕이 사라지면 바로 내려옴. 지붕 위에선 g.scr(화면 좌표)에 그림
+  roofNap(g, dt, decor, owl, walkTo, face) {
+    const R = g.roof, d = decor.find((x) => x.uid === R.uid), top = d && this.roofSpot(d);
+    const done = () => { g.roof = null; g.scr = null; g.frame = null; g.lift = 0; g.tgt = null; g.pose = 'sit'; g.wait = 1 + Math.random() * 2; };
+    if (!top) { if (R.ph === 'go' || R.ph === 'crouch') return done(); Object.assign(g, R.foot); return done(); }
+    const fx = iso.x(R.foot.i, R.foot.j), fy = iso.y(R.foot.i, R.foot.j);
+    const leave = owl || this.state?.weather === 'rain';
+    const arc = (a, b, u, h) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - Math.sin(u * Math.PI) * h });
+    R.t += dt;
+    if (R.ph === 'go') {
+      if (leave) return done();
+      g.tgt = R.foot;
+      if (walkTo(R.foot, 1.3)) { g.tgt = null; R.ph = 'crouch'; R.t = 0; face(g, iso.inv(top.x, top.y).i, iso.inv(top.x, top.y).j); g.dir = top.x > fx ? 1 : -1; }
+      return;
+    }
+    if (R.ph === 'crouch') { g.frame = 15; if (R.t > 0.45) { R.ph = 'up'; R.t = 0; } g.scr = { x: fx, y: fy, base: fy }; return; }
+    if (R.ph === 'up') {
+      // 높은 지붕일수록 조금 더 오래·높이 뜀
+      const far = Math.hypot(top.x - fx, top.y - fy), u = Math.min(1, R.t / (0.3 + far * 0.008)), p = arc({ x: fx, y: fy }, top, u, 4 + far * 0.15);
+      g.frame = u < 0.15 ? 12 : 13; g.scr = { x: p.x, y: p.y, base: u < 0.5 ? Math.max(fy, top.base) : top.base };
+      if (u >= 1) { R.ph = 'nap'; R.t = 0; R.len = 20 + Math.random() * 25; g.pose = 'nap'; g.frame = null; g.wait = 0; }
+      return;
+    }
+    if (R.ph === 'nap') {
+      g.scr = { x: top.x, y: top.y, base: top.base };
+      if (g.wait > 0) g.wait -= dt; else g.pose = 'nap'; // 쓰다듬으면 잠깐 깨어 꼬리를 흔들다 다시 잠
+      if (leave || R.t > R.len) { R.ph = 'down'; R.t = 0; g.dir = fx > top.x ? 1 : -1; }
+      return;
+    }
+    if (R.ph === 'down') {
+      const far = Math.hypot(top.x - fx, top.y - fy), u = Math.min(1, R.t / (0.28 + far * 0.007)), p = arc(top, { x: fx, y: fy }, u, 3 + far * 0.08);
+      g.frame = 13; g.scr = { x: p.x, y: p.y, base: u < 0.6 ? top.base : Math.max(fy, top.base) };
+      if (u >= 1) { R.ph = 'land'; R.t = 0; Object.assign(g, R.foot); }
+      return;
+    }
+    if (R.ph === 'land') { g.frame = 14; g.scr = { x: fx, y: fy, base: fy }; if (R.t > 0.3) done(); }
   }
   // 하트 3개 이상 동물: 쉬고 있는(앉거나 해먹에 누운) 일꾼마다 가까운 동물 둘까지 옆자리로 (집에서 9칸 안).
   // 밤에 자러 가는 강아지는 빼고. 돌려줌: 집 uid → { i, j: 갈 자리, wi, wj: 일꾼 자리, nap }
@@ -2376,7 +2459,7 @@ export class Scene {
     if (!img) return;
     const ctx = this.ctx, t = this.t + g.ph * 10, D = PETS[g.kind], H = g.hunt;
     if (g.pose !== 'nap' || g.tgt || H) g.napAt = null;
-    const f = H ? HUNT[H.ph][0]
+    const f = g.frame != null ? g.frame : H ? HUNT[H.ph][0]
       : g.tgt ? (g.run ? 4 + (Math.floor(t * 12) % 4) : Math.floor(t * 8) % 4)
       : g.pose === 'wag' ? (D.hop ? this.rabbitIdle(t) : D.act ? this.actIdle(t) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? (D.act ? this.napFrame(g) : 11) : 8;
     // 토끼: 한 동작 주기(4칸)마다 한 번 통통 뛰어오름. 오물거릴 땐 살짝 들썩
@@ -2505,13 +2588,13 @@ export class Scene {
     ctx.restore();
   }
   // 잘 때: 머리 위로 'z' 세 개가 차례로 떠오르며 커지고 사라짐 (개집 등에 가리지 않게 맨 위에 그림)
-  // 개집에서 자는 강아지: 밖에서와 같은 크기로 문 안쪽에 엎드려, 문 아치 안으로 얼굴(코끝·눈·앞발)이 보임.
+  // 개집(여우 굴·너구리 통나무도)에서 자는 동물: 밖에서와 같은 크기로 입구 안쪽에 엎드려, 입구 안으로 얼굴(코끝·눈·앞발)이 보임.
   // 아치 밖(바깥쪽 문설주·문 위 벽·지붕)은 그대로 덮고, 몸통은 안쪽 문설주 뒤로 들어가 안 보임.
   // 머리는 문 쪽(집 그림에서 문 면은 왼쪽 아래를 봄 → 왼쪽, 뒤집은 집은 scale(m) 으로 오른쪽). 숨 쉬듯 살짝 오르내림
   withAlpha(a, f) { const ctx = this.ctx; ctx.save(); ctx.globalAlpha *= a; f(); ctx.restore(); }
   // 개집 문 자리 (화면 논리 좌표): x·y = 문턱 가운데, top = 아치 꼭대기 아래, m = 집 방향. 클릭·z z z·선물·하트·드나드는 문턱에 씀
   denFace(g) {
-    const D = g.den, s = this.sp[D.art], img = this.spriteImgs[`img-tree-${D.art}`], door = DOG_DOORS[D.id];
+    const D = g.den, s = this.sp[D.art], img = this.spriteImgs[`img-tree-${D.art}`], door = DEN_DOORS[D.id];
     if (!s || !img || !door) return null;
     const k = s.w / img.width, m = D.flip ? -1 : 1, { L, R, T, BL, BR } = door;
     const at = (x, y) => ({ x: D.x + m * (x * k - s.ax), y: D.y + y * k - s.ay });
@@ -2520,22 +2603,27 @@ export class Scene {
   }
   drawDogInside(g, alpha = 1) {
     const D = g.den, s = this.sp[D.art], img = this.spriteImgs[`img-tree-${D.art}`], pimg = this.spriteImgs[`img-tree-pet-${g.kind}`];
-    const P = PETS[g.kind], door = DOG_DOORS[D.id];
+    const P = PETS[g.kind], door = DEN_DOORS[D.id];
     if (!s || !img || !pimg || !door) return;
     const ctx = this.ctx, k = s.w / img.width, m = D.flip ? -1 : 1;
     const { L, R, T, BL, BR } = door, sl = (BR - BL) / (R - L);
     const sc = P.s / k, br = 1 + Math.sin(this.t * 2.2 + g.ph * 10) * 0.03;
     // 코끝을 바깥쪽 문설주 바로 안에, 턱·앞발은 문턱 높이에
-    const ox = L + 3 + NAP_SNOUT * sc, oy = BL + 4;
+    const [ix, iy] = NAP_IN[g.kind] || [0, 0];
+    const ox = L + 3 + ix + (NAP_SNOUT[g.kind] ?? NAP_SNOUT_DOG) * sc, oy = (door.oval ? BL - 4 : BL + 4) - iy;
     g.inXY = this.denFace(g);
     ctx.save();
     ctx.translate(D.x, D.y); ctx.scale(m, 1); ctx.translate(-s.ax, -s.ay); ctx.scale(k, k);
     ctx.globalAlpha *= alpha;
     // 문 아치 안쪽만 (앞발이 문턱에 걸치게 바닥은 조금 더 아래까지)
     ctx.beginPath();
-    ctx.moveTo(L, BL + 6); ctx.lineTo(L, T + 24);
-    ctx.bezierCurveTo(L, T - 7, R, T - 7 + sl * (R - L) * 0.5, R, T + 24 + sl * (R - L) * 0.45);
-    ctx.lineTo(R, BR + 6); ctx.closePath(); ctx.clip();
+    if (door.oval) { const [cx, cy, rx, ry] = door.oval; ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); } // 굴·통나무: 둥근 구멍 안쪽만
+    else {
+      ctx.moveTo(L, BL + 6); ctx.lineTo(L, T + 24);
+      ctx.bezierCurveTo(L, T - 7, R, T - 7 + sl * (R - L) * 0.5, R, T + 24 + sl * (R - L) * 0.45);
+      ctx.lineTo(R, BR + 6); ctx.closePath();
+    }
+    ctx.clip();
     ctx.translate(ox, oy); ctx.scale(-sc, sc * br);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(pimg, (11 % 4) * P.cw, Math.floor(11 / 4) * P.ch, P.cw, P.ch, -P.ax, -P.ay, P.cw, P.ch);
@@ -2854,7 +2942,7 @@ export class Scene {
     for (const g of this.pets.values()) {
       if (!g.uid) continue;
       // 개집 안에서 자면 문 자리
-      const x = g.inside && g.inXY ? g.inXY.x : iso.x(g.i, g.j), y = g.inside && g.inXY ? g.inXY.y + 1 : iso.y(g.i, g.j) - (g.lift || 0);
+      const x = g.scr ? g.scr.x : g.inside && g.inXY ? g.inXY.x : iso.x(g.i, g.j), y = g.scr ? g.scr.y : g.inside && g.inXY ? g.inXY.y + 1 : iso.y(g.i, g.j) - (g.lift || 0);
       const dx = p.x - x, dy = p.y - y;
       if (Math.abs(dx) < 5.5 && dy > -11 && dy < 2 && (!best || y > best.y)) best = { g, y };
     }
@@ -3380,6 +3468,16 @@ export class Scene {
         continue;
       }
       if (uout >= 1) g.inXY = null;
+      if (g.scr) {
+        // 지붕에 오르내리거나 지붕 위에서 낮잠 자는 고양이: 화면 좌표로, 그 장식 바로 위 깊이에
+        const { x, y, base } = g.scr;
+        if (!inView(x, y)) continue;
+        draw.push({ base, f: () => this.drawPet(x, y, g) });
+        if (g.roof?.ph === 'nap' && g.pose === 'nap') draw.push({ base: 1e9, f: () => this.drawZzz(x, y, g) });
+        const gift = this.state?.pets?.[g.uid]?.gift;
+        if (gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - 11.5, this.t + g.ph * 5, !!gift.why) });
+        continue;
+      }
       const x = iso.x(g.i, g.j), y = iso.y(g.i, g.j);
       if (!inView(x, y)) continue;
       // 문턱을 오갈 땐 집 그림 위에 (문 안으로 걸어 들어가고 나오는 모습)
