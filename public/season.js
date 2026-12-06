@@ -361,3 +361,52 @@ export function drawSeasonParticle(ctx, p, dt, t) {
 export const seasonTint = { winter: 'rgba(190,212,245,.07)', autumn: 'rgba(255,170,80,.05)', spring: 'rgba(255,200,220,.03)', summer: 'rgba(255,225,140,.045)' };
 // 나비(낮)·반딧불(밤) 수: 여름엔 많이, 가을엔 조금, 겨울엔 없음
 export const critterCount = (season) => ({ summer: 8, spring: 4, autumn: 2, winter: 0 })[season] ?? 4;
+
+// ---------- 겨울 목도리 (일꾼) ----------
+// 일꾼 그림(svg 글)에 목도리를 덧그림: 몸통 아래쪽(볼 밑)에 띠, 한쪽으로 늘어진 끝자락.
+// 색은 모자 띠 색(#d9473a·#a83228)과 밀짚 밝은 색(#f8e0a0) 줄무늬 → 모자 색을 바꾼 일꾼은 목도리도 그 띠 색이 됨.
+// dir: down|up|left|right (끝자락이 늘어지는 쪽: 정면은 오른쪽 앞, 뒷모습은 등, 옆모습은 등 뒤로)
+export function addScarf(svg, dir) {
+  const body = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="46" rx="7" fill="#d97757"\/>/);
+  const brim = svg.match(/<ellipse cx="40" cy="[\d.]+" rx="[\d.]+" ry="9" fill="#e9c46a"/);
+  if (!body || !brim) return svg;
+  const x = +body[1], y = +body[2], w = +body[3];
+  const O = '#2a1a12', B = '#d9473a', D = '#a83228', S = '#f8e0a0';
+  const top = y + 28, h = 11, L = x - 2.5, R = x + w + 2.5;
+  let band = `<rect x="${L}" y="${top}" width="${R - L}" height="${h}" rx="4" fill="${B}" stroke="${O}" stroke-width="2.5"/>`
+    + `<rect x="${L + 2}" y="${top + h - 3.2}" width="${R - L - 4}" height="2" rx="1" fill="${D}"/>`;
+  for (let sx = L + 6; sx < R - 3; sx += 7) band += `<path d="M${sx},${top + 2.5} l2.5,${h - 5}" stroke="${S}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>`;
+  const [tx, a] = { down: [R - 18, -8], up: [x + 10, 6], left: [R - 11, -22], right: [L + 1, 22] }[dir] || [R - 18, -8];
+  const ty = top + h - 3;
+  const tail = `<g transform="rotate(${a} ${tx + 5} ${ty})"><rect x="${tx}" y="${ty}" width="10" height="16" rx="2.5" fill="${B}" stroke="${O}" stroke-width="2.5"/>`
+    + `<path d="M${tx + 2},${ty + 6} h6 M${tx + 2},${ty + 10} h6" stroke="${S}" stroke-width="1.8" stroke-linecap="round" opacity=".75"/>`
+    + `<path d="M${tx + 2.5},${ty + 15} v3.5 M${tx + 5},${ty + 15} v4 M${tx + 7.5},${ty + 15} v3.5" stroke="${O}" stroke-width="1.6" stroke-linecap="round"/></g>`;
+  // 옆모습은 끝자락이 등 뒤라 띠 아래로, 정면·뒷모습은 띠 위로
+  const scarf = dir === 'left' || dir === 'right' ? tail + band : band + tail;
+  return svg.replace(brim[0], scarf + brim[0]);
+}
+
+// 겨울 털모자: 밀짚모자(그림 끝의 챙부터 마지막까지)를 빼고 털모자를 씌움.
+// 몸통은 목도리와 같은 띠 색, 접은 단·방울은 밀짚 밝은 색 → 모자 색 바꾸기를 따라가 목도리와 한 벌이 됨
+export function addBeanie(svg) {
+  const body = svg.match(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="46" rx="7" fill="#d97757"\/>/);
+  const brim = svg.search(/<ellipse cx="40" cy="[\d.]+" rx="[\d.]+" ry="9" fill="#e9c46a"/);
+  const end = svg.lastIndexOf('</svg>');
+  if (!body || brim < 0 || end < brim) return svg;
+  const d = +body[1] - 58, Y = (v) => v + d; // 걸음 두 번째 그림은 2px 위
+  const O = '#2a1a12', B = '#d9473a', D = '#a83228', S = '#f8e0a0', K = '#c4973f';
+  const dome = `M18,${Y(60)} Q16,${Y(35)} 40,${Y(30)} Q64,${Y(35)} 62,${Y(60)} Z`;
+  let hat = `<path d="${dome}" fill="${B}"/>`
+    + `<path d="M47,${Y(31.5)} Q63,${Y(37)} 62,${Y(60)} L51,${Y(60)} Q53,${Y(43)} 47,${Y(31.5)} Z" fill="${D}" opacity=".85"/>`;
+  for (const x of [26, 33, 40, 47, 54]) hat += `<path d="M${x},${Y(36)} Q${x + (x - 40) * 0.12},${Y(46)} ${x + (x - 40) * 0.08},${Y(55)}" stroke="${D}" stroke-width="1.6" fill="none" opacity=".55"/>`;
+  hat += `<path d="M27,${Y(37)} Q30,${Y(33.5)} 36,${Y(33)}" stroke="${S}" stroke-width="3" stroke-linecap="round" fill="none" opacity=".55"/>`
+    + `<path d="${dome}" fill="none" stroke="${O}" stroke-width="3" stroke-linejoin="round"/>`
+    + `<rect x="15" y="${Y(52)}" width="50" height="12" rx="5" fill="${S}" stroke="${O}" stroke-width="3"/>`;
+  for (let x = 21; x <= 59; x += 4.75) hat += `<path d="M${x},${Y(55)} v6" stroke="${K}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>`;
+  hat += `<circle cx="40" cy="${Y(27)}" r="6.5" fill="${S}" stroke="${O}" stroke-width="2.5"/>`
+    + `<circle cx="38" cy="${Y(25)}" r="2" fill="#fff" opacity=".7"/>`;
+  // 뒷모습 등에 늘어진 밀짚모자 리본 끈도 뺌
+  return (svg.slice(0, brim) + hat + svg.slice(end)).replace(/<path d="M37,[\d.]+ q3,6 0,12 M43,[\d.]+ q-3,6 0,12"[^>]*\/>/, '');
+}
+// 겨울 일꾼 차림: 목도리 + 털모자
+export const winterOutfit = (svg, dir) => addBeanie(addScarf(svg, dir));

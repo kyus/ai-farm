@@ -1,7 +1,7 @@
 // 아이소메트릭 농장 씬: SVG 에셋(assets/tiles, assets/sprites)을 화면 배율로 래스터화해 그린다.
 // 화면(캔버스)의 논리 크기. 브라우저 창 크기에 따라 setSize 가 바꾼다
 import { tr } from './i18n.js';
-import { currentSeason, treeFilter, seasonTreeArt, recolorBlossom, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
+import { winterOutfit, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
 export let H = 270;
 const OX = 214, OY = -88;
@@ -744,11 +744,15 @@ export class Scene {
       ...Object.entries(IMG_BUILDINGS).map(async ([n, b]) => (this.spriteImgs[`img-${n}`] = await loadImage(b.src))),
       ...Object.entries(IMG_TREES).map(async ([n, t]) => (this.spriteImgs[`img-tree-${n}`] = await loadImage(t.src))),
       // 농부 그림마다 모자 색 바꾼 판: farmer-down-0~3 처럼 ~번호
+      // 겨울엔 목도리·털모자 차림 판 (this.scarfImgs, 같은 키)
       ...Object.keys(sm.sprites).filter((n) => n.startsWith('farmer-')).map(async (n) => {
         const svg = await fetch(`${SPRITE_DIR}/${n}.svg`).then((r) => r.text());
+        const scarf = winterOutfit(svg, n.split('-')[1]);
+        const img = (text) => loadImage(URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' })));
+        (this.scarfImgs ||= {})[n] = await img(scarf);
         await Promise.all(HATS.slice(1).map(async (hat, k) => {
-          const url = URL.createObjectURL(new Blob([recolor(svg, hat)], { type: 'image/svg+xml' }));
-          this.spriteImgs[`${n}~${k + 1}`] = await loadImage(url);
+          this.spriteImgs[`${n}~${k + 1}`] = await img(recolor(svg, hat));
+          this.scarfImgs[`${n}~${k + 1}`] = await img(recolor(scarf, hat));
           sm.sprites[`${n}~${k + 1}`] = sm.sprites[n];
         }));
       }),
@@ -780,7 +784,7 @@ export class Scene {
       done[key] = make(this.origImgs[key]);
     }
     if (gen !== this.seasonGen) return;
-    Object.assign(this.spriteImgs, done);
+    Object.assign(this.spriteImgs, done, next === 'winter' ? this.scarfImgs : {});
     this.season = next;
     this.partCache = {};
     this.tileK = null; // 바닥 타일도 계절판으로 다시
