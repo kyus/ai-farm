@@ -1594,8 +1594,34 @@ function onWork(w) {
   if (w.kind === 'push') toast(`${r.icon} ${w.project} ${tr(r.text)} ${r.gain}`);
 }
 
+// ---------- 버전 표시: 제목 옆에 지금 화면의 버전. 서버가 새 버전으로 다시 켜지면 🆕 (누르면 새로고침) ----------
+let pageVersion = null;
+async function checkVersion() {
+  let v;
+  try { v = (await fetch('/api/health').then((r) => r.json())).version; } catch { return; }
+  if (!v) return;
+  const el = $('ver');
+  pageVersion ??= v;
+  el.hidden = false;
+  if (v === pageVersion) {
+    el.textContent = `v${v}`;
+    el.title = t('AI Farm 버전 {v}', { v });
+    return;
+  }
+  if (el.classList.contains('new')) return;
+  el.classList.add('new');
+  el.textContent = `v${v} 🆕`;
+  el.title = t('서버가 v{v}로 바뀌었어요 — 누르면 새로고침해서 적용해요 (지금 화면 v{old})', { v, old: pageVersion });
+  el.onclick = () => location.reload();
+  toast(t('🆕 AI Farm v{v} — 제목 옆 버전을 누르면 새로고침해요', { v }));
+}
+
 function connect() {
   const es = new EventSource('/events');
+  checkVersion();
+  let lost = false;
+  es.addEventListener('open', () => { if (lost) { lost = false; checkVersion(); } }); // 서버가 다시 켜졌으면 버전이 바뀌었는지
+  es.addEventListener('error', () => { lost = true; });
   es.addEventListener('state', (e) => update(JSON.parse(e.data)));
   es.addEventListener('error', () => { workerIds = null; }); // 서버가 다시 켜지면 일꾼 목록이 비므로 그건 '일 끝'이 아님
   es.addEventListener('usage', (e) => onUsage(JSON.parse(e.data)));

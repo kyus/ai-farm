@@ -93,6 +93,10 @@ body {
 .loading .ld-tip { min-height: 1.4em; padding: 6px 12px; border-radius: 10px; background: rgba(60, 34, 14, .28); font: 500 13px/1.4 var(--sans); color: #f7e4bd; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .loading .ld-farmer img + img { display: none; } .loading .ld-farmer img { animation: none; } }
 
+/* 제목 옆 작은 버전 표시 (서버가 새 버전으로 다시 켜졌으면 🆕 — 누르면 새로고침) */
+.ver { margin-left: 4px; padding: 0; border: 0; background: none; font: 600 11px/1 var(--sans); letter-spacing: 0; color: rgba(255, 243, 214, .6); text-shadow: none; vertical-align: middle; cursor: default; }
+.ver.new { color: #ffe27a; cursor: pointer; animation: ver-pulse 1.6s ease-in-out infinite; }
+@keyframes ver-pulse { 50% { opacity: .55; } }
 h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3d6; text-shadow: 0 2px 0 #5a3519, 0 0 10px rgba(0, 0, 0, .25); }
 .brand { display: flex; flex-direction: column; gap: 4px; }
 .level { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: #fff3d6; }
