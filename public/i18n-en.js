@@ -110,6 +110,8 @@ export const EN = {
   '귀가 처진 롭이어 토끼 한 마리 입양': 'Adopt a floppy-eared lop rabbit',
   '🐰 입양': '🐰 Adopt',
   '🦊 입양': '🦊 Adopt',
+  "왼쪽으로 넘기기": "Scroll left",
+  "오른쪽으로 넘기기": "Scroll right",
   "여왕 요정의 집": "Fairy queen's house",
   "👑 떠돌이 상인과 교환: 아주 드문 {name}이 왔어요! → 🔨 꾸미기 보관함": "👑 Traded with the traveling merchant: a very rare {name}! → 🔨 decor storage",
   "어머, 반가워요! 이 집엔 제가 살게요. 밭은 제가 듬뿍 돌봐 드릴게요 — 가끔은 둘레 밭까지 한꺼번에 축복해 드리죠!": "Oh, how lovely to meet you! I'll live in this house and take good care of your fields — and now and then I'll bless the nearby plots all at once!",

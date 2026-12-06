@@ -377,6 +377,16 @@ body.panel-off #decorbar { left: 50%; width: min(1180px, calc(100vw - 320px)); }
   scrollbar-width: thin; scrollbar-color: rgba(255, 235, 200, .5) transparent;
 }
 #decorbar .dcell { flex-shrink: 0; }
+#decorbar .slots.panning { cursor: grabbing; user-select: none; }
+/* 양 끝 넘기기 버튼: 옆에 칸이 더 있을 때만 */
+#decorbar .slot-arrow {
+  position: absolute; bottom: 70px; z-index: 2; width: 34px; height: 44px; border: 0; border-radius: 12px; cursor: pointer;
+  background: rgba(70, 40, 15, .82); color: #fff3d8; font-size: 15px; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); transition: transform .1s, background .1s;
+}
+#decorbar .slot-arrow:hover { background: rgba(110, 65, 25, .95); transform: scale(1.08); }
+#decorbar .slot-arrow[hidden] { display: none; }
+#decorbar .slot-arrow.l { left: 6px; }
+#decorbar .slot-arrow.r { right: 6px; }
 #decorbar .slots.more-r { mask-image: linear-gradient(90deg, #000 calc(100% - 60px), transparent); }
 #decorbar .slots.more-l { mask-image: linear-gradient(90deg, transparent, #000 60px); }
 #decorbar .slots.more-l.more-r { mask-image: linear-gradient(90deg, transparent, #000 60px, #000 calc(100% - 60px), transparent); }

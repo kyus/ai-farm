@@ -1140,8 +1140,12 @@ async function onDecorTile(tile) {
 }
 // 장식 줄의 칸을 눌러 맵으로 끌어다 놓기 (그냥 클릭하면 예전처럼 들기)
 let slotDrag = null;
+// 장식 줄을 옆으로 끌면 넘김 (칸 위에서 시작해도). 위로(맵 쪽으로) 끌면 예전처럼 그 장식을 들고 감
+let slotPan = null;
 $('decor-slots').addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || e.target.closest('[data-buy], [data-buybuilding]')) return;
+  const el = $('decor-slots');
+  if (el.scrollWidth > el.clientWidth) slotPan = { x: e.clientX, y: e.clientY, left: el.scrollLeft, on: false };
   const slot = e.target.closest('[data-decor], [data-field], [data-building]');
   if (!slot) return;
   const bid = slot.dataset.building;
@@ -1154,6 +1158,15 @@ $('decor-slots').addEventListener('pointerdown', (e) => {
   slotDrag = { x: e.clientX, y: e.clientY, ghost, carry: false };
 });
 window.addEventListener('pointermove', (e) => {
+  if (slotPan) {
+    const dx = e.clientX - slotPan.x, dy = e.clientY - slotPan.y;
+    if (!slotPan.on && !slotDrag?.carry && Math.hypot(dx, dy) >= 6) {
+      // 옆으로 더 많이 움직였으면 넘기기, 아니면(위아래) 들고 가기에 맡김
+      if (Math.abs(dx) > Math.abs(dy)) { slotPan.on = true; slotDrag = null; $('decor-slots').classList.add('panning'); }
+      else slotPan = null;
+    }
+    if (slotPan?.on) { $('decor-slots').scrollLeft = slotPan.left - dx; return; }
+  }
   if (!slotDrag) return;
   if (!slotDrag.carry) {
     if (Math.hypot(e.clientX - slotDrag.x, e.clientY - slotDrag.y) < 6) return;
@@ -1166,6 +1179,17 @@ window.addEventListener('pointermove', (e) => {
   else scene.editTile = null; // 맵 밖(장식 줄 위)에선 미리보기 숨김
 });
 window.addEventListener('pointerup', async (e) => {
+  if (slotPan) {
+    const panned = slotPan.on;
+    slotPan = null;
+    if (panned) {
+      $('decor-slots').classList.remove('panning');
+      // 넘기고 손을 뗀 자리의 칸이 눌린 것으로 처리되지 않게
+      suppressSlotClick = true;
+      setTimeout(() => (suppressSlotClick = false), 0);
+      return;
+    }
+  }
   const d = slotDrag;
   if (!d) return;
   if (!d.carry) { slotDrag = null; return; } // 그냥 클릭 → click 처리기가 들기
@@ -1241,8 +1265,15 @@ $('decor-tabs').addEventListener('click', (e) => {
 // 카드 줄은 한 줄 가로 스크롤: 더 있는 쪽 끝을 흐리게, 휠을 가로로
 function markSlotScroll() {
   const el = $('decor-slots');
-  el.classList.toggle('more-r', el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
-  el.classList.toggle('more-l', el.scrollLeft > 2);
+  const r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2, l = el.scrollLeft > 2;
+  el.classList.toggle('more-r', r);
+  el.classList.toggle('more-l', l);
+  $('decor-next').hidden = !r;
+  $('decor-prev').hidden = !l;
+}
+// 양 끝 ◀ ▶: 한 화면(조금 겹치게)씩 부드럽게 넘김
+for (const [id, dir] of [['decor-prev', -1], ['decor-next', 1]]) {
+  $(id).addEventListener('click', () => { const el = $('decor-slots'); el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' }); });
 }
 $('decor-slots').addEventListener('scroll', markSlotScroll);
 addEventListener('resize', () => editing && markSlotScroll());
