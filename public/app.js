@@ -196,12 +196,19 @@ const aiSvg = (ai, h) => `<svg class="ai-face" viewBox="0 0 30 30">${ai === 'cod
      <ellipse cx="8.6" cy="23.6" rx="1.8" ry="1" fill="#f4a3a0" opacity=".8"/><ellipse cx="21.4" cy="23.6" rx="1.8" ry="1" fill="#f4a3a0" opacity=".8"/>`}
   <ellipse cx="15" cy="11.5" rx="13.5" ry="3.6" fill="${h[2]}" stroke="#2a1a12" stroke-width="1.2"/><path d="M8 11.5 Q8 2.5 15 2.5 Q22 2.5 22 11.5 Z" fill="${h[0]}" stroke="#2a1a12" stroke-width="1.2"/>
   <path d="M8.2 9 Q15 11 21.8 9 L22 11 Q15 13 8 11 Z" fill="${h[4]}"/></svg>`;
+// 상단 바 아래 끝을 CSS 변수 --hud-bottom 으로: 일꾼 뱃지·오른쪽 패널·꾸미기 안내가 모두 바 바로 아래에서 시작.
+// 바 높이는 화면 폭·글자·언어에 따라 달라지므로 고정값 대신 잰 값을 씀
+function syncHud() {
+  const v = `${Math.round(document.querySelector('header.hud').getBoundingClientRect().bottom)}px`;
+  const root = document.documentElement.style;
+  if (root.getPropertyValue('--hud-bottom') !== v) root.setProperty('--hud-bottom', v);
+}
+syncHud();
+addEventListener('resize', syncHud);
 // 뱃지는 일꾼마다 한 번 만들고 그 뒤로는 글자·표시만 바꿈 (다시 만들면 등장 애니메이션이 매번 재생됨)
 function renderCrew() {
   const box = $('crew-badges'), list = scene.crewList();
-  // 상단 바 높이가 화면 폭·글자에 따라 달라져도 첫 뱃지가 가려지지 않게 바 바로 아래에서 시작
-  const top = `${Math.round(document.querySelector('header.hud').getBoundingClientRect().bottom + 8)}px`;
-  if (box.style.top !== top) box.style.top = top;
+  syncHud();
   const names = list.map((w) => w.project || '?');
   const keep = new Set(list.map((w) => w.key));
   for (const el of [...box.children]) if (!keep.has(el.dataset.key)) el.remove();

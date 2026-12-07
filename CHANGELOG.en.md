@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.5.1 — 2026-12-07
+
+- 🖥️ The storage and orders panel on the right and the decorate tip no longer hide under the top bar; they start level with the worker cards on the left
+
 ## 0.5.0 — 2026-12-07
 
 - 🛒 Things you buy go straight into your hands: buy a field, solar panel, decoration or building and just click where it goes

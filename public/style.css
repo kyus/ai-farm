@@ -533,7 +533,8 @@ body.panel-off #decorbar { left: 50%; width: min(1180px, calc(100vw - 320px)); }
 }
 aside {
   /* 내용만큼만 차지 (아래 빈 곳은 맵을 누를 수 있게), 화면보다 길면 스크롤 */
-  position: fixed; right: 10px; top: 96px; max-height: calc(100vh - 160px); width: 300px; z-index: 15;
+  /* 위쪽은 상단 바 바로 아래 (--hud-bottom: app.js 의 syncHud 가 바 아래 끝을 재서 넣음. 바가 두 줄이라 높이가 화면마다 다름) */
+  position: fixed; right: 10px; top: calc(var(--hud-bottom, 108px) + 8px); max-height: calc(100vh - var(--hud-bottom, 108px) - 72px); width: 300px; z-index: 15;
   overflow-y: auto; scrollbar-width: thin; transition: transform .2s, opacity .2s;
 }
 body.panel-off aside:not(.session-drawer) { transform: translateX(330px); opacity: 0; pointer-events: none; } /* 일꾼 서랍은 패널과 따로 */
@@ -580,7 +581,7 @@ kbd {
 
 /* 꾸미기 안내: 화면 위 가운데 고정 */
 .edit-help {
-  position: fixed; left: 50%; top: 92px; transform: translateX(-50%); z-index: 21;
+  position: fixed; left: 50%; top: calc(var(--hud-bottom, 108px) + 8px); transform: translateX(-50%); z-index: 21;
   max-width: calc(100vw - 360px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   padding: 8px 20px; border-radius: 999px; pointer-events: none;
   background: rgba(58, 36, 16, .9); color: #fff4dc; font: 400 15px/1.3 var(--game);
@@ -619,7 +620,7 @@ kbd {
 .snow-head { margin-bottom: 10px; }
 
 /* 왼쪽 일꾼 뱃지: 지금 밖에서 일하는 Claude 세션들. 누르면 화면이 그 일꾼을 따라감, 📜 는 하는 일 서랍 */
-.crew-badges { position: fixed; left: 12px; top: 96px; padding-right: 8px; z-index: 18; display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 200px); overflow-y: auto; scrollbar-width: none; }
+.crew-badges { position: fixed; left: 12px; top: calc(var(--hud-bottom, 108px) + 8px); padding-right: 8px; z-index: 18; display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 200px); overflow-y: auto; scrollbar-width: none; }
 .crew-badge { display: flex; align-items: center; gap: 7px; padding: 5px 6px 5px 6px; border-radius: 12px; cursor: pointer; max-width: 230px;
   background: linear-gradient(#fffaf0, #f3e3bf); border: 2px solid var(--edge); box-shadow: 0 2px 6px rgba(0, 0, 0, .22); color: var(--ink);
   transition: transform .12s, box-shadow .12s; animation: crew-in .25s ease-out; }
