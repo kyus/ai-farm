@@ -528,6 +528,8 @@ kbd {
   background: rgba(40, 24, 10, .8); color: #ffe7b8; transition: opacity .2s;
 }
 /* 누른 눈사람 머리 위 이름표 */
+.wtag.codex { background: rgba(26, 33, 48, .88); color: #7ef0c8; }
+#feed .ai-codex { color: #2f9c7a; font-weight: 700; }
 .wscreen { position: absolute; transform: translate(-50%, -100%); font-size: 15px; line-height: 1; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)); animation: wscreen-bob 1.4s ease-in-out infinite; transition: opacity .2s; }
 @keyframes wscreen-bob { 50% { margin-top: -3px; } }
 .wtag.snow-tag { transform: translate(-50%, -100%); background: rgba(34, 58, 92, .86); color: #eef6ff; transition: none; }
@@ -554,6 +556,9 @@ kbd {
 .crew-badge .hat { flex-shrink: 0; display: flex; }
 .crew-badge.home { opacity: .55; }
 .crew-badge svg { width: 30px; height: 22px; }
+.crew-badge svg.ai-face { width: 28px; height: 28px; }
+.crew-badge.ai-codex small::after { content: ' · Codex'; color: #2f9c7a; font-weight: 700; }
+.session-drawer .who svg.ai-face { width: 22px; height: 22px; vertical-align: -5px; }
 .crew-badge .txt { display: flex; flex-direction: column; min-width: 0; }
 .crew-badge b { font: 400 14px/1.15 var(--game); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crew-badge small { font: 600 11px/1.2 var(--sans); color: var(--muted); white-space: nowrap; }

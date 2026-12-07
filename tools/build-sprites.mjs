@@ -22,10 +22,13 @@ const id = (p) => `${p}${++uid}`;
 // ======================= 농부: 밀짚모자 쓴 Claude =======================
 // 주황 네모 몸 + 세로로 긴 두 눈 + 양옆 짧은 팔 + 네 다리. 굵은 갈색 외곽선, 2~3단 셀 명암.
 const CL = { ol: '#2a1a12', body: '#d97757', lite: '#f0a07c', shade: '#b4583c', rim: '#8f4a42', eye: '#1f1310', blush: '#f4a3a0' };
+// Codex 농부: 같은 몸·밀짚모자에 남색 몸통과 화면 얼굴 (로고는 쓰지 않음)
+const CX = { ol: '#2a1a12', body: '#4a5a75', lite: '#7086a8', shade: '#36435a', rim: '#252f40', eye: '#7ef0c8', blush: '#7ef0c8', screen: '#1a2130' };
 const STRAW = { base: '#e9c46a', lite: '#f8e0a0', dark: '#c4973f', deep: '#9c7330', band: '#d9473a', bandD: '#a83228' };
-function clawd(dir, frame) {
+function clawd(dir, frame, kind = 'claude') {
+  const P = kind === 'codex' ? CX : CL;
   const W = 80, H = 124, cx = 40, ow = 3;
-  const st = `stroke="${CL.ol}" stroke-width="${ow}" stroke-linejoin="round"`;
+  const st = `stroke="${P.ol}" stroke-width="${ow}" stroke-linejoin="round"`;
   const bob = frame === 1 ? -2 : 0;
   const side = dir === 'right' || dir === 'left';
   const back = dir === 'up';
@@ -40,41 +43,53 @@ function clawd(dir, frame) {
     : [[cx - 18, frame ? -3 : 0, 0], [cx - 6, frame ? 0 : -3, 0], [cx + 6, frame ? -3 : 0, 0], [cx + 18, frame ? 0 : -3, 0]];
   let lg = '';
   for (const [x, lift, dx, far] of legs) {
-    const fill = far ? CL.shade : CL.body;
+    const fill = far ? P.shade : P.body;
     lg += `<rect x="${x + (dx || 0) - 5}" y="${100 + lift}" width="10" height="${15}" rx="3" fill="${fill}" ${st}/>`;
-    lg += `<rect x="${x + (dx || 0) - 2.5}" y="${102 + lift}" width="3" height="9" rx="1.5" fill="${far ? CL.rim : CL.lite}" opacity=".7"/>`;
+    lg += `<rect x="${x + (dx || 0) - 2.5}" y="${102 + lift}" width="3" height="9" rx="1.5" fill="${far ? P.rim : P.lite}" opacity=".7"/>`;
   }
   s += A(lg);
   // 팔(뒤쪽)
   const armY = 74 + bob, swing = frame ? 3 : -3;
-  const arm = (x, y, w, lite) => `<rect x="${x}" y="${y}" width="${w}" height="13" rx="4" fill="${lite ? CL.body : CL.shade}" ${st}/>` +
-    `<rect x="${x + 2}" y="${y + 2}" width="${w - 5}" height="3" rx="1.5" fill="${lite ? CL.lite : CL.rim}" opacity=".8"/>`;
+  const arm = (x, y, w, lite) => `<rect x="${x}" y="${y}" width="${w}" height="13" rx="4" fill="${lite ? P.body : P.shade}" ${st}/>` +
+    `<rect x="${x + 2}" y="${y + 2}" width="${w - 5}" height="3" rx="1.5" fill="${lite ? P.lite : P.rim}" opacity=".8"/>`;
   if (side) s += A(arm(cx - 24, armY + swing, 9, false));
   // 몸통
   const bx = side ? cx - 20 : cx - 27, bw = side ? 40 : 54, by = 58 + bob, bh = 46;
   const clip = id('cb');
   defs.push(`<clipPath id="${clip}"><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7"/></clipPath>`);
-  s += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7" fill="${CL.body}"/>`;
+  s += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7" fill="${P.body}"/>`;
   s += `<g clip-path="url(#${clip})">`;
   // 셀 명암: 오른쪽·아래 그늘, 왼쪽 위 하이라이트(빛은 왼쪽 위)
-  s += `<path d="M${bx + bw * 0.72},${by - 2} Q${bx + bw * 0.64},${by + bh * 0.55} ${bx + bw * 0.78},${by + bh + 2} L${bx + bw + 2},${by + bh + 2} L${bx + bw + 2},${by - 2} Z" fill="${CL.shade}"/>`;
-  s += `<path d="M${bx - 2},${by + bh * 0.78} Q${bx + bw * 0.5},${by + bh * 0.9} ${bx + bw + 2},${by + bh * 0.74} L${bx + bw + 2},${by + bh + 2} L${bx - 2},${by + bh + 2} Z" fill="${CL.rim}" opacity=".55"/>`;
-  s += `<path d="M${bx + 5},${by + 6} Q${bx + 6},${by + 3} ${bx + 12},${by + 3} L${bx + bw * 0.45},${by + 3}" stroke="${CL.lite}" stroke-width="4" stroke-linecap="round" fill="none"/>`;
-  s += `<path d="M${bx + 5},${by + 10} L${bx + 5},${by + bh * 0.5}" stroke="${CL.lite}" stroke-width="3" stroke-linecap="round" fill="none" opacity=".8"/>`;
+  s += `<path d="M${bx + bw * 0.72},${by - 2} Q${bx + bw * 0.64},${by + bh * 0.55} ${bx + bw * 0.78},${by + bh + 2} L${bx + bw + 2},${by + bh + 2} L${bx + bw + 2},${by - 2} Z" fill="${P.shade}"/>`;
+  s += `<path d="M${bx - 2},${by + bh * 0.78} Q${bx + bw * 0.5},${by + bh * 0.9} ${bx + bw + 2},${by + bh * 0.74} L${bx + bw + 2},${by + bh + 2} L${bx - 2},${by + bh + 2} Z" fill="${P.rim}" opacity=".55"/>`;
+  s += `<path d="M${bx + 5},${by + 6} Q${bx + 6},${by + 3} ${bx + 12},${by + 3} L${bx + bw * 0.45},${by + 3}" stroke="${P.lite}" stroke-width="4" stroke-linecap="round" fill="none"/>`;
+  s += `<path d="M${bx + 5},${by + 10} L${bx + 5},${by + bh * 0.5}" stroke="${P.lite}" stroke-width="3" stroke-linecap="round" fill="none" opacity=".8"/>`;
   s += `</g>`;
   s += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="7" fill="none" ${st}/>`;
   // 얼굴
   if (!back) {
-    const ey = by + 20, eyes = side ? [cx - 1, cx + 9] : [cx - 11, cx + 11];
-    let fc = '';
-    for (const ex of eyes) fc += `<rect x="${ex - 3.5}" y="${ey - 7}" width="7" height="14" rx="3.5" fill="${CL.eye}"/>`;
-    const ch = side ? [cx + 13] : [cx - 18, cx + 18];
-    for (const c of ch) fc += `<ellipse cx="${c}" cy="${ey + 10}" rx="4.5" ry="2.6" fill="${CL.blush}" opacity=".75"/>`;
-    s += A(fc);
-    // 눈 반짝임은 뒤집지 않음 (항상 왼쪽 위)
-    for (const ex0 of eyes) {
-      const ex = dir === 'left' ? 2 * cx - ex0 : ex0;
-      s += `<circle cx="${ex - 1}" cy="${ey - 3.5}" r="1.6" fill="#fff"/>`;
+    if (kind === 'codex') {
+      // Codex: 어두운 화면 얼굴에 민트색 터미널 프롬프트 >_ (깜빡이는 커서 대신 걸음마다 밑줄 길이가 조금 바뀜)
+      // 왼쪽을 볼 땐 화면 자리만 옮기고 글자는 뒤집지 않음 (>_ 가 _< 로 보이지 않게)
+      const ey = by + 20, w = side ? 30 : 40, xr = side ? cx - 9 : cx - 20, x0 = dir === 'left' ? 2 * cx - xr - w : xr;
+      let fc = `<rect x="${x0}" y="${ey - 11}" width="${w}" height="22" rx="5" fill="${P.screen}" stroke="${P.rim}" stroke-width="1.5"/>`;
+      const gx = side ? x0 + 7 : x0 + 9, k = side ? 0.8 : 1;
+      fc += `<path d="M${gx},${ey - 6 * k} L${gx + 7 * k},${ey} L${gx},${ey + 6 * k}" stroke="${P.eye}" stroke-width="${3.4 * k}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+      fc += `<path d="M${gx + 11 * k},${ey + 6 * k} h${(frame ? 9 : 11) * k}" stroke="${P.eye}" stroke-width="${3.4 * k}" stroke-linecap="round"/>`;
+      fc += `<rect x="${x0 + 2}" y="${ey - 9}" width="${w * 0.4}" height="2.5" rx="1.2" fill="#fff" opacity=".18"/>`;
+      s += fc;
+    } else {
+      const ey = by + 20, eyes = side ? [cx - 1, cx + 9] : [cx - 11, cx + 11];
+      let fc = '';
+      for (const ex of eyes) fc += `<rect x="${ex - 3.5}" y="${ey - 7}" width="7" height="14" rx="3.5" fill="${P.eye}"/>`;
+      const ch = side ? [cx + 13] : [cx - 18, cx + 18];
+      for (const c of ch) fc += `<ellipse cx="${c}" cy="${ey + 10}" rx="4.5" ry="2.6" fill="${P.blush}" opacity=".75"/>`;
+      s += A(fc);
+      // 눈 반짝임은 뒤집지 않음 (항상 왼쪽 위)
+      for (const ex0 of eyes) {
+        const ex = dir === 'left' ? 2 * cx - ex0 : ex0;
+        s += `<circle cx="${ex - 1}" cy="${ey - 3.5}" r="1.6" fill="#fff"/>`;
+      }
     }
   } else {
     // 뒤: 모자 끈 매듭
@@ -231,6 +246,8 @@ for (const crop of Object.keys(READY)) {
   STAGES.forEach((fn, i) => put(`crop-${crop}-${i}`, fn(HINT[crop])));
   put(`crop-${crop}-4`, READY[crop]());
 }
+// Codex 농부 (작물 뒤에 만들어 기존 그림의 id 가 바뀌지 않게)
+for (const dir of ['down', 'up', 'right', 'left']) for (const fr of [0, 1]) put(`codex-${dir}-${fr}`, clawd(dir, fr, 'codex'));
 
 fs.mkdirSync(OUT, { recursive: true });
 const meta = { scale: S, sprites: {} };

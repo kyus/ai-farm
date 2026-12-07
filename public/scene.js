@@ -110,7 +110,7 @@ export const BRUSHES = [
 ];
 
 // 스프라이트 그리기 배율 (월드 크기에 맞춰 만든 건물·판매대·상자는 1)
-const DRAW_SCALE = { farmer: 1.05, crop: 0.72 };
+const DRAW_SCALE = { farmer: 1.05, codex: 1.05, crop: 0.72 };
 const scaleOf = (name) => DRAW_SCALE[name.split('-')[0]] ?? 1;
 
 const inRect = (i, j, i0, j0, i1, j1) => i >= i0 && i < i1 && j >= j0 && j < j1;
@@ -849,7 +849,7 @@ export class Scene {
       ...Object.entries(IMG_TREES).map(async ([n, t]) => (this.spriteImgs[`img-tree-${n}`] = await loadImage(t.src))),
       // 농부 그림마다 모자 색 바꾼 판: farmer-down-0~3 처럼 ~번호
       // 겨울엔 목도리·털모자 차림 판 (this.scarfImgs, 같은 키)
-      ...Object.keys(sm.sprites).filter((n) => n.startsWith('farmer-')).map(async (n) => {
+      ...Object.keys(sm.sprites).filter((n) => n.startsWith('farmer-') || n.startsWith('codex-')).map(async (n) => {
         const svg = await fetch(`${SPRITE_DIR}/${n}.svg`).then((r) => r.text());
         const scarf = winterOutfit(svg, n.split('-')[1]);
         const img = (text) => loadImage(URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' })));
@@ -1005,7 +1005,7 @@ export class Scene {
     return [...this.crew.values()].filter((f) => f.key !== 'me').map((f) => {
       const job = jobs.find((j) => j.worker === f.key);
       const st = f.goingHome ? 'home' : job ? job.kind : f.seat ? (this.state?.decor?.find((d) => d.uid === f.seat.uid)?.id === 'hammock' ? 'nap' : 'sit') : f.tgt ? 'walk' : 'idle';
-      return { key: f.key, project: f.project, hat: HATS[f.hat] || HATS[0], st, following: this.follow?.key === f.key };
+      return { key: f.key, project: f.project, ai: f.ai || 'claude', hat: HATS[f.hat] || HATS[0], st, following: this.follow?.key === f.key };
     });
   }
   camHome() {
@@ -1907,6 +1907,7 @@ export class Scene {
     const ws = this.state?.workers || [];
     const want = new Map(ws.map((w) => [w.id, w.project]));
     const browsing = new Set(ws.filter((w) => w.browser).map((w) => w.id));
+    const aiOf = new Map(ws.map((w) => [w.id, w.ai || 'claude']));
     if (!want.size && this.t < this.manualUntil) want.set('me', null);
     let k = 0;
     for (const [key, project] of want) {
@@ -1921,6 +1922,7 @@ export class Scene {
       }
       w.project = project;
       w.browser = browsing.has(key);
+      w.ai = aiOf.get(key) || 'claude'; // 'codex' 면 Codex 농부 그림 (codex-*)
       if (w.goingHome) { w.goingHome = false; w.queue = []; w.tgt = null; w.wait = 0.5; }
       k++;
     }
@@ -3193,7 +3195,7 @@ export class Scene {
   }
   // 앉은 모습: 걷는 그림의 다리 아래쪽을 잘라 몸통 밑이 좌석에 닿게 (발끝만 살짝 보임)
   drawSitting(f, P) {
-    const s = this.sp[`farmer-${P.dir}-0${f.hat ? `~${f.hat}` : ''}`];
+    const s = this.sp[`${f.ai === 'codex' ? 'codex' : 'farmer'}-${P.dir}-0${f.hat ? `~${f.hat}` : ''}`];
     if (!s) return;
     const u = s.h / 124, ctx = this.ctx; // 일꾼 그림 원본 기준: 몸통 밑 y=104, 발바닥 116, 124 높이
     const A = (116 - 104) * u; // 기준점(발)을 좌석보다 이만큼 아래에 → 몸통 밑이 좌석 높이
@@ -3205,10 +3207,17 @@ export class Scene {
       ctx.translate(-40 * u, -68 * u); // 몸 가운데(원본 40, 68)가 해먹 점에 오게
       ctx.beginPath(); ctx.rect(0, 0, s.w, 104 * u); ctx.clip();
       ctx.drawImage(s.c, 0, 0, s.w, s.h);
-      ctx.fillStyle = '#d97757'; ctx.strokeStyle = '#1f1310'; ctx.lineWidth = 2.2 * u; ctx.lineCap = 'round';
-      for (const ex of [29, 51]) {
-        ctx.beginPath(); ctx.ellipse(ex * u, 78 * u, 5.2 * u, 8.4 * u, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(ex * u, 77 * u, 3.6 * u, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); // 감은 눈 ︶
+      if (f.ai === 'codex') {
+        // Codex: 화면을 끄고 민트색 감은 눈 ︶ ︶
+        ctx.fillStyle = '#1a2130'; ctx.beginPath(); ctx.roundRect(21 * u, 68 * u, 38 * u, 20 * u, 5 * u); ctx.fill();
+        ctx.strokeStyle = '#7ef0c8'; ctx.lineWidth = 2.6 * u; ctx.lineCap = 'round';
+        for (const ex of [31, 49]) { ctx.beginPath(); ctx.arc(ex * u, 76 * u, 4 * u, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); }
+      } else {
+        ctx.fillStyle = '#d97757'; ctx.strokeStyle = '#1f1310'; ctx.lineWidth = 2.2 * u; ctx.lineCap = 'round';
+        for (const ex of [29, 51]) {
+          ctx.beginPath(); ctx.ellipse(ex * u, 78 * u, 5.2 * u, 8.4 * u, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ex * u, 77 * u, 3.6 * u, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); // 감은 눈 ︶
+        }
       }
       ctx.restore();
       return;
@@ -3529,7 +3538,7 @@ export class Scene {
       } else {
         // 마우스를 올린 일꾼: 발밑에 반짝이는 고리
         if (f.key === this.hoverWorker || (this.flash?.key === f.key && this.t - this.flash.t < 2.5)) draw.push({ base: -1e6 + fy, f: () => this.drawPickRing(fx, fy) });
-        put(`farmer-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, fx, fy, this.actorBase(f.i, f.j, fy));
+        put(`${f.ai === 'codex' ? 'codex' : 'farmer'}-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, fx, fy, this.actorBase(f.i, f.j, fy));
         if (lanternA > 0 && inView(fx, fy)) {
           const [hx, hy] = LANTERN_HAND[f.dir]?.[f.frame & 1] || LANTERN_HAND.down[0];
           const lx = fx + hx, ly = fy + hy, ph = (f.key.length * 1.7) % 6.28;
@@ -3556,7 +3565,7 @@ export class Scene {
         }
       }
       const label = f.project && f.key !== 'me' ? f.project : null;
-      if (label && !f.tag) { f.tag = document.createElement('div'); f.tag.className = 'wtag'; this.floatLayer.append(f.tag); }
+      if (label && !f.tag) { f.tag = document.createElement('div'); f.tag.className = f.ai === 'codex' ? 'wtag codex' : 'wtag'; this.floatLayer.append(f.tag); }
       if (f.tag) {
         if (!label) { f.tag.remove(); f.tag = null; continue; }
         if (f.tag.textContent !== label) f.tag.textContent = label;

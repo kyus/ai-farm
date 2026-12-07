@@ -1,0 +1,81 @@
+// OpenAI Codex 기록 읽기 테스트: `npm test`
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { UsageCollector } from '../src/collector.js';
+import { codexCommand, codexResult, codexToolLine, isCodexBrowserTool } from '../src/codex.js';
+import { summarize } from '../src/session.js';
+import { Game } from '../src/game.js';
+
+const ID = '01a22a7c-1b3e-7841-a54f-17be38bf7076';
+const line = (type, payload) => JSON.stringify({ timestamp: new Date().toISOString(), type, payload }) + '\n';
+const usage = (input, cached, output, total) => line('event_msg', { type: 'token_count', info: {
+  last_token_usage: { input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: 0, output_tokens: output, reasoning_output_tokens: 0, total_tokens: input + output },
+  total_token_usage: { total_tokens: total } } });
+
+test('Codex 기록: 일꾼·토큰·커밋·브라우저', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-codex-'));
+  const day = path.join(dir, '2026', '12', '07');
+  fs.mkdirSync(day, { recursive: true });
+  const c = new UsageCollector({ root: path.join(dir, 'no-claude'), codexRoot: dir });
+  const usages = [], works = [];
+  c.on('usage', (u) => usages.push(u));
+  c.on('work', (w) => works.push(w));
+  c.start(); clearInterval(c.timer);
+  const file = path.join(day, `rollout-2026-12-07T10-00-00-${ID}.jsonl`);
+  fs.writeFileSync(file, line('session_meta', { id: ID, cwd: '/home/me/my-app' }) + line('turn_context', { cwd: '/home/me/my-app', model: 'gpt-5-codex' })
+    + line('event_msg', { type: 'task_started' })
+    + line('response_item', { type: 'function_call', name: 'shell', call_id: 'c1', arguments: JSON.stringify({ command: ['bash', '-lc', 'git commit -m x'] }) })
+    + line('response_item', { type: 'function_call_output', call_id: 'c1', output: JSON.stringify({ output: '[main 1234] x', metadata: { exit_code: 0 } }) })
+    + line('response_item', { type: 'function_call', name: 'exec_command', call_id: 'c2', arguments: JSON.stringify({ cmd: 'npm test' }) })
+    + line('response_item', { type: 'function_call_output', call_id: 'c2', output: 'Exit code: 1\n# fail 2' })
+    + line('response_item', { type: 'function_call', namespace: 'mcp__playwright', name: 'browser_click', call_id: 'c3', arguments: '{}' })
+    + usage(1000, 800, 50, 1050) + usage(1000, 800, 50, 1050)); // 같은 합계가 두 번 → 한 번만 셈
+  c.poll();
+  assert.equal(usages.length, 1);
+  assert.deepEqual([usages[0].ai, usages[0].project, usages[0].model, usages[0].input, usages[0].cacheRead, usages[0].output, usages[0].toolUses], ['codex', 'my-app', 'gpt-5-codex', 200, 800, 50, 3]);
+  assert.deepEqual(works.map((w) => w.kind).sort(), ['browser', 'commit', 'test-fail']);
+  const w = c.activeSessions();
+  assert.equal(w.length, 1);
+  assert.deepEqual([w[0].id, w[0].ai, w[0].project, w[0].browser], [ID.slice(0, 8), 'codex', 'my-app', true]);
+  assert.equal(c.sessionFile(ID.slice(0, 8)), file);
+  fs.appendFileSync(file, line('event_msg', { type: 'task_complete' }) + usage(10, 0, 5, 1065));
+  c.poll();
+  assert.equal(c.activeSessions().length, 0, '일이 끝나면 들어감');
+  assert.equal(usages.length, 2);
+
+  const g = new Game(path.join(dir, 'save.json'));
+  g.onUsage(usages[0]);
+  assert.equal(g.state.lifetime.codexMessages, 1);
+  assert.equal(g.state.lifetime.codexTokens, 1050);
+  assert.equal(g.view().lastAi, 'codex');
+});
+
+test('Codex 도구 해석·일꾼 카드 요약', () => {
+  assert.equal(codexCommand({ type: 'local_shell_call', action: { command: ['git', 'push'] } }), 'git push');
+  assert.equal(codexResult({ output: 'Process exited with code 0\nok' }).is_error, false);
+  assert.equal(codexResult({ output: JSON.stringify({ output: 'x', metadata: { exit_code: 2 } }) }).is_error, true);
+  assert.ok(isCodexBrowserTool({ namespace: 'mcp__chrome-devtools', name: 'take_screenshot' }));
+  assert.deepEqual(codexToolLine({ type: 'custom_tool_call', name: 'apply_patch', input: '*** Begin Patch\n*** Update File: src/app.js\n' }), ['✏️', '고치기 app.js']);
+  const lines = [
+    line('session_meta', { id: ID, cwd: '/p/my-app', git: { branch: 'main' } }),
+    line('event_msg', { type: 'user_message', message: '버튼 고쳐줘' }),
+    line('response_item', { type: 'function_call', name: 'shell', call_id: 'a', arguments: JSON.stringify({ command: ['bash', '-lc', 'npm test'] }) }),
+    line('event_msg', { type: 'agent_message', message: '고쳤어요' }),
+  ].map((l) => l.trim());
+  const s = summarize(lines);
+  assert.deepEqual([s.cwd, s.branch, s.prompt, s.steps.length, s.now?.icon], ['my-app', 'main', '버튼 고쳐줘', 2, '💻']);
+});
+
+test('Codex 데스크톱 앱: response_item message 로만 남은 요청·답변', () => {
+  const lines = [
+    line('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>…</environment_context>' }] }),
+    line('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '표 만들어줘' }] }),
+    line('response_item', { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '만들었어요' }] }),
+    line('event_msg', { type: 'task_complete' }),
+  ].map((l) => l.trim());
+  const s = summarize(lines);
+  assert.deepEqual([s.prompt, s.steps.length, s.steps[0].text, s.ended], ['표 만들어줘', 1, '만들었어요', true]);
+});

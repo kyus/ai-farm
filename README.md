@@ -5,6 +5,7 @@
 로컬에서 Claude Code 를 쓸수록 자원이 쌓이는 **방치형 농장 게임**.
 서버를 켜두면 `~/.claude/projects/**/*.jsonl` (Claude Code 대화 기록)을 실시간으로 추적해서,
 새 응답이 생길 때마다 토큰 사용량을 자원으로 바꿔 농장에 넣어줍니다.
+**OpenAI Codex**(CLI·데스크톱 앱)를 쓴다면 `~/.codex/sessions` 기록도 함께 읽어, Codex 일꾼이 따로 나와 같은 농장에서 일해요.
 
 ![AI Farm 홍보영상](docs/promo-poster.jpg)
 
@@ -81,7 +82,7 @@ Claude Code 에서 이 한 줄을 입력하세요 (사용자가 직접 입력해
 - 지우기: `/plugin uninstall ai-farm@ai-farm`
 
 - 필요한 것: Node.js 20 이상. `npm install` 은 필요 없습니다(의존성 없음).
-- 읽는 것: 내 컴퓨터의 `~/.claude/projects` 기록에서 **토큰 수와 작업 폴더 이름만** 읽습니다.
+- 읽는 것: 내 컴퓨터의 `~/.claude/projects`(그리고 있으면 `~/.codex/sessions`) 기록에서 **토큰 수와 작업 폴더 이름만** 읽습니다.
   서버는 `127.0.0.1` 에만 열리고, 밖으로 보내는 데이터는 없습니다.
 - 농장 저장: `~/.ai-farm/save.json` (클론·npx 어느 쪽으로 실행해도 같은 저장을 씀, `AI_FARM_HOME` 으로 위치 변경)
   예전 버전의 `data/save.json` 이 있으면 처음 켤 때 한 번 복사해 옵니다(원본은 그대로).
@@ -162,6 +163,11 @@ Stop-Process -Id (Get-NetTCPConnection -LocalPort 4317 -State Listen).OwningProc
 
 Windows 의 `Stop-Process` 는 정상 종료 신호를 보내지 않아, 마지막 저장(10초마다) 이후 분량이 사라질 수 있습니다.
 
+**WSL 에서 Claude Code·Codex 를 쓴다면** 농장도 WSL 안에서 켜세요 (위 macOS·Linux 명령 그대로). 기록이 WSL 쪽 홈(`~/.claude`, `~/.codex`)에 쌓여서
+Windows 에서 켠 농장은 볼 수 없어요. 브라우저는 Windows 에서 `http://localhost:4317` 로 열면 됩니다.
+Codex 만 WSL 이라면 Windows 에서 켤 때 `CODEX_HOME` 을 WSL 의 `.codex` 폴더(`\\wsl$\<배포판>\home\<이름>\.codex`)로 지정하세요.
+클라우드에서 도는 작업(웹의 Claude Code, ChatGPT 웹의 Codex 클라우드 작업)은 내 컴퓨터에 기록이 남지 않아 세지 못해요.
+
 ## 자원: Claude 사용량 환산
 
 | 자원 | 출처 | 환산 |
@@ -171,6 +177,12 @@ Windows 의 `Stop-Process` 는 정상 종료 신호를 보내지 않아, 마지�
 | 🧪 비료 | 캐시 생성 토큰 | 8,000토큰당 1 |
 | 🪙 코인 | 작물 수확 | 작물별 판매가 |
 
+- **OpenAI Codex**: `~/.codex/sessions/**/rollout-*.jsonl`(`CODEX_HOME` 을 바꿨다면 그 아래 `sessions`)이 있으면 자동으로 같이 읽어요 (`src/codex.js`).
+  - 토큰은 Claude 와 같은 환산: `token_count` 의 입력(캐시 읽기분은 빼고)·캐시 읽기·캐시 쓰기·출력 토큰. 같은 합계가 다시 오면 한 번만 셈
+  - 일꾼: 일을 시작하면(`task_started`) **Codex 농부**(남색 몸통, 화면 얼굴에 민트색 `>_`, 이름표도 민트색)가 나오고, 끝나면(`task_complete`) 들어가요
+  - 셸로 한 커밋·푸시·테스트, 브라우저 MCP 도구도 Claude 일꾼처럼 반응해요. 일꾼을 누르면 Codex 세션의 요청·답변·도구 실행도 같은 카드로 보여요
+  - 구분: 패널에 Claude 응답·토큰과 Codex 응답·토큰을 따로, 작업 피드에 `Codex` 표시, 상단에 'Codex 작업 중',
+    그림일기·하루 결산 카드에 Codex 몫 (저장 `lifetime.codexMessages`·`codexTokens`, v20. `messages`·`tokens` 는 두 AI 합계)
 - **비 오는 날**: 30분 단위로 약 20% 확률로 비가 옵니다. 비가 오는 동안 💧 물이 초당 0.15씩 모입니다(저수지 +20%/Lv). 모닥불은 꺼지고 연기만 납니다.
 - **계절**: 이 컴퓨터 날짜로 봄(3~5월)·여름(6~8월)·가을(9~11월)·겨울(12~2월)이 바뀌어요 (서버가 정해 화면에 알려 줌 — `view.season`). 그림을 계절마다 새로 그리지 않고 코드로 바꿉니다 (`public/season.js`).
   - 봄: 숲의 둥근 나무 넷 중 하나가 벚꽃나무, 연둣빛 새잎과 밝은 풀밭, 꽃 핀 풀밭 칸이 많아지고(8% → 22%) 꽃잎이 날려요
@@ -395,6 +407,7 @@ UI(`public/style.css`)는 맵 일러스트에 맞춰 둥근 모서리·은은한
 
 ```
 ~/.claude/projects/**/*.jsonl   Claude Code 대화 기록 (읽기만 함)
+~/.codex/sessions/**/*.jsonl    OpenAI Codex 기록 (있으면, 읽기만 함 — src/codex.js)
         │  2초마다 새로 붙은 줄만 읽음
         ▼
 src/collector.js   토큰 사용량 → usage 이벤트, 커밋·푸시·테스트 → work 이벤트, 일하는 세션 목록(일꾼 수)
@@ -425,7 +438,8 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 | `src/records.js` | 하루 기록 키 `DAY_KEYS`, 연속 출근 `streak`, 업적 `ACHIEVEMENTS`(진행도 함수·목표·보상). 해금·하루 넘기기는 `game.js` 의 `checkAchievements`·`day` | 업적 추가·보상, 일기에 세는 항목 |
 | `public/diary.js` | 📔 그림일기·🏆 업적 창: 하루 기록 → 일기 제목·문장(`write`), 오늘 농장 그림, 업적 카드 | 일기 문장·도장 조건, 창 모양 |
 | `src/session.js` | 세션 기록 끝부분을 읽어 제목·받은 요청·한 일(`toolLine` 으로 도구 한 줄 요약)로 요약. `/api/session?id=` 가 씀 (Host 가 localhost 일 때만) | 서랍에 보이는 내용, 도구 설명 문구 |
-| `src/collector.js` | 기록 파일 tail, 토큰 → usage 이벤트, 커밋·푸시·테스트 감지(`WORK_CMDS`·`workOutcome`)·브라우저 확인(`isBrowserTool`) → work 이벤트, 세션 감지(`activeSessions`), 데모용 가짜 사용량 | 사용량 인식 방식, 작업 감지 명령, 일꾼이 나오고 들어가는 조건 |
+| `src/codex.js` | Codex 기록 줄 해석: 세션 id·프로젝트(`codexMeta`), 셸 명령(`codexCommand`), 도구 결과(`codexResult`), 일꾼 카드 한 줄(`codexToolLine`) | Codex 기록 형식이 바뀌었을 때 |
+| `src/collector.js` | 기록 파일 tail(Claude·Codex — `readCodex`), 토큰 → usage 이벤트, 커밋·푸시·테스트 감지(`WORK_CMDS`·`workOutcome`)·브라우저 확인(`isBrowserTool`) → work 이벤트, 세션 감지(`activeSessions`), 데모용 가짜 사용량 | 사용량 인식 방식, 작업 감지 명령, 일꾼이 나오고 들어가는 조건 |
 | `src/game.js` | 작물 `CROPS`, 업그레이드 `UPGRADES`, 장식 상점 `DECOR`, 반려동물 애정·선물 `PET_*`, 창고 재고·주문 `STOCK_PER_LV`·`ORDER_*`·`makeOrder`, 작업 보상 `WORK_REWARD`, 환산 `usageToResources`, 행동 처리(`act`), 저장/로드 | 밸런스·가격·새 작물·새 행동 |
 | `src/server.js` | HTTP 정적 파일, SSE, 행동 API, 저장 위치, `--open`·`--demo` 옵션 | 포트·실행 옵션 |
 | `public/index.html` | 화면 뼈대 (HUD, 오른쪽 패널, 꾸미기 바, 도움말 배너) | 화면 요소 추가 |
@@ -506,6 +520,6 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 - **그림** (`public/assets/` 의 그림, `docs/` 스크린샷): [CC BY-NC 4.0](LICENSE-ASSETS.md) — 출처를 밝히면 비영리로 자유롭게, 상업적 이용은 따로 문의
 - **폰트**: Jua · Pretendard(Farm Sans) 는 SIL OFL 1.1 ([LICENSE-ASSETS.md](LICENSE-ASSETS.md))
 
-**개인정보**: Claude Code 대화 기록(`~/.claude/projects`)은 내 컴퓨터 안에서 사용량을 세는 데만 읽습니다. 서버는 `127.0.0.1` 에만 열리고, 기록이나 농장 저장을 밖으로 보내지 않습니다.
+**개인정보**: Claude Code 대화 기록(`~/.claude/projects`)과 Codex 기록(`~/.codex/sessions`)은 내 컴퓨터 안에서 사용량을 세는 데만 읽습니다. 서버는 `127.0.0.1` 에만 열리고, 기록이나 농장 저장을 밖으로 보내지 않습니다.
 
 **상표**: AI Farm 은 Anthropic 과 관련 없는 비공식 프로젝트입니다. Claude 와 Claude Code 는 Anthropic 의 상표입니다.

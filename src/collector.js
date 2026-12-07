@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
+import { CODEX_ROOT, codexMeta, codexSessionId, isCodexToolCall, isCodexToolOutput, isCodexBrowserTool, codexCommand, codexResult } from './codex.js';
 
 const DEFAULT_ROOT = path.join(os.homedir(), '.claude', 'projects');
 const SEEN_LIMIT = 20000;
@@ -63,6 +64,15 @@ export const isBrowserTool = (name) => /^mcp__.*(?:chrome|browser|playwright|pup
 export const BROWSER_SHOW_MS = 90_000; // 마지막 브라우저 도구 뒤로 이만큼 🖥️ 표시
 export const BROWSER_GROUP_MS = 5 * 60_000;
 
+function listJsonl(root) {
+  if (!root || !fs.existsSync(root)) return [];
+  try {
+    return fs.readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(root, f));
+  } catch {
+    return [];
+  }
+}
+
 // 기록 파일 → 세션 id: <프로젝트>/<세션>.jsonl, 서브에이전트는 <프로젝트>/<세션>/.../*.jsonl
 function sessionOf(root, file) {
   const parts = path.relative(root, file).split(path.sep);
@@ -79,9 +89,11 @@ function endsTurn(rec) {
 }
 
 export class UsageCollector extends EventEmitter {
-  constructor({ root = DEFAULT_ROOT, intervalMs = 2000 } = {}) {
+  // codexRoot: OpenAI Codex 기록 폴더 (없으면 그냥 건너뜀, null 이면 Codex 를 읽지 않음)
+  constructor({ root = DEFAULT_ROOT, codexRoot = CODEX_ROOT, intervalMs = 2000 } = {}) {
     super();
     this.root = root;
+    this.codexRoot = codexRoot;
     this.intervalMs = intervalMs;
     this.files = new Map(); // file -> { offset, rest }
     this.seen = new Set(); // 이미 집계한 message.id (한 메시지가 여러 줄로 기록됨)
@@ -105,17 +117,41 @@ export class UsageCollector extends EventEmitter {
     for (const [id, s] of this.sessions) {
       if (now - s.last > ACTIVE_MS) { this.sessions.delete(id); continue; }
       const b = this.browserAt.get(id);
-      out.push({ id: id.slice(0, 8), project: s.project, since: s.since, ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}) });
+      out.push({ id: id.slice(0, 8), project: s.project, since: s.since, ...(s.ai !== 'claude' ? { ai: s.ai } : {}), ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}) });
     }
     return out.sort((a, b) => a.since - b.since).slice(0, MAX_WORKERS);
   }
   rest(sid) {
     this.sessions.delete(sid);
   }
-  touch(sid, project) {
+  touch(sid, project, ai = 'claude') {
     const s = this.sessions.get(sid);
     if (s) { s.last = Date.now(); if (project) s.project = project; }
-    else this.sessions.set(sid, { last: Date.now(), since: Date.now(), project: project || '?' });
+    else this.sessions.set(sid, { last: Date.now(), since: Date.now(), project: project || '?', ai });
+  }
+  // 브라우저 도구를 씀: 머리 위 🖥️ 시각 갱신, 5분에 한 번 'browser' 작업
+  noteBrowser(sid, project, session) {
+    const now = Date.now(), b = this.browserAt.get(sid) || { last: 0, counted: 0 };
+    b.last = now;
+    this.browserAt.set(sid, b);
+    if (this.browserAt.size > 200) this.browserAt.delete(this.browserAt.keys().next().value);
+    if (now - b.counted >= BROWSER_GROUP_MS) { b.counted = now; this.emit('work', { kind: 'browser', project, session, at: now }); }
+  }
+  // 커밋·푸시·테스트 명령이면 결과를 기다림
+  notePending(id, command, project, session) {
+    const kinds = workKinds(command);
+    if (!kinds.length || !id) return;
+    this.pendingWork.set(id, { kinds, project, session });
+    if (this.pendingWork.size > PENDING_LIMIT) this.pendingWork.delete(this.pendingWork.keys().next().value);
+  }
+  resolvePending(id, result) {
+    const w = this.pendingWork.get(id);
+    if (!w) return;
+    this.pendingWork.delete(id);
+    for (const k of w.kinds) {
+      const kind = workOutcome(k, result);
+      if (kind) this.emit('work', { kind, project: w.project, session: w.session, at: Date.now() });
+    }
   }
 
   start() {
@@ -126,7 +162,7 @@ export class UsageCollector extends EventEmitter {
       } catch {}
     }
     this.timer = setInterval(() => this.poll(), this.intervalMs);
-    this.emit('ready', { root: this.root, files: this.files.size });
+    this.emit('ready', { root: this.root, files: this.files.size, codex: this.codexRoot && fs.existsSync(this.codexRoot) ? this.codexRoot : null });
   }
 
   stop() {
@@ -134,15 +170,10 @@ export class UsageCollector extends EventEmitter {
   }
 
   listFiles() {
-    if (!fs.existsSync(this.root)) return [];
-    try {
-      return fs
-        .readdirSync(this.root, { recursive: true })
-        .filter((f) => f.endsWith('.jsonl'))
-        .map((f) => path.join(this.root, f));
-    } catch {
-      return [];
-    }
+    return [...listJsonl(this.root), ...(this.codexRoot ? listJsonl(this.codexRoot) : [])];
+  }
+  isCodex(file) {
+    return !!this.codexRoot && file.startsWith(this.codexRoot + path.sep);
   }
 
   poll() {
@@ -177,6 +208,7 @@ export class UsageCollector extends EventEmitter {
     entry.offset = size;
     const lines = (entry.rest + buf.toString('utf8')).split('\n');
     entry.rest = lines.pop(); // 아직 완성되지 않은 마지막 줄
+    if (this.isCodex(file)) return this.readCodex(file, entry, lines);
     const { sid, main } = sessionOf(this.root, file);
     if (main && !this.mainFile.has(sid)) {
       this.mainFile.set(sid, file);
@@ -211,6 +243,7 @@ export class UsageCollector extends EventEmitter {
       : 0;
     this.emit('usage', {
       at: Date.now(),
+      ai: 'claude',
       model: msg.model,
       project: rec.cwd ? path.basename(rec.cwd) : '?',
       input: u.input_tokens || 0,
@@ -229,25 +262,53 @@ UsageCollector.prototype.watchWork = function (rec, sid) {
   if (!Array.isArray(content)) return;
   const project = rec.cwd ? path.basename(rec.cwd) : '?', session = sid ? sid.slice(0, 8) : null;
   for (const c of content) {
-    if (c.type === 'tool_use' && isBrowserTool(c.name) && sid) {
-      const now = Date.now(), b = this.browserAt.get(sid) || { last: 0, counted: 0 };
-      b.last = now;
-      this.browserAt.set(sid, b);
-      if (this.browserAt.size > 200) this.browserAt.delete(this.browserAt.keys().next().value);
-      if (now - b.counted >= BROWSER_GROUP_MS) { b.counted = now; this.emit('work', { kind: 'browser', project, session, at: now }); }
-    } else if (c.type === 'tool_use' && c.name === 'Bash') {
-      const kinds = workKinds(c.input?.command);
-      if (!kinds.length) continue;
-      this.pendingWork.set(c.id, { kinds, project, session });
-      if (this.pendingWork.size > PENDING_LIMIT) this.pendingWork.delete(this.pendingWork.keys().next().value);
-    } else if (c.type === 'tool_result' && this.pendingWork.has(c.tool_use_id)) {
-      const w = this.pendingWork.get(c.tool_use_id);
-      this.pendingWork.delete(c.tool_use_id);
-      for (const k of w.kinds) {
-        const kind = workOutcome(k, c);
-        if (kind) this.emit('work', { kind, project: w.project, session: w.session, at: Date.now() });
+    if (c.type === 'tool_use' && isBrowserTool(c.name) && sid) this.noteBrowser(sid, project, session);
+    else if (c.type === 'tool_use' && c.name === 'Bash') this.notePending(c.id, c.input?.command, project, session);
+    else if (c.type === 'tool_result') this.resolvePending(c.tool_use_id, c);
+  }
+};
+
+// ---------- OpenAI Codex 기록 (src/codex.js) ----------
+// 일꾼: task_started 에 나오고 task_complete 에 들어감 (그 사이 줄들이 '일하는 중'). 토큰: token_count 의 last_token_usage
+// (같은 합계가 다시 오면 건너뜀). 프로젝트는 session_meta·turn_context 의 cwd
+UsageCollector.prototype.readCodex = function (file, entry, lines) {
+  if (!entry.cx) {
+    const meta = codexMeta(file), sid = meta?.id || codexSessionId(file);
+    entry.cx = { sid, project: meta?.cwd ? path.basename(meta.cwd) : '?', model: null, lastTotal: null, working: false, tools: 0 };
+    this.mainFile.set(sid, file);
+    if (this.mainFile.size > 200) this.mainFile.delete(this.mainFile.keys().next().value);
+  }
+  const cx = entry.cx, session = cx.sid.slice(0, 8);
+  for (const line of lines) {
+    let r;
+    try { r = JSON.parse(line); } catch { continue; }
+    const p = r.payload && typeof r.payload === 'object' ? r.payload : {};
+    if ((r.type === 'session_meta' || r.type === 'turn_context') && p.cwd) cx.project = path.basename(p.cwd);
+    if (r.type === 'turn_context' && p.model) cx.model = p.model;
+    if (r.type === 'event_msg' && p.type === 'task_started') cx.working = true;
+    if (r.type === 'response_item' && isCodexToolCall(p)) {
+      cx.working = true; // 서버를 켜기 전에 시작한 일이면 task_started 를 못 봤을 수 있음
+      cx.tools++;
+      if (isCodexBrowserTool(p)) this.noteBrowser(cx.sid, cx.project, session);
+      this.notePending(p.call_id || p.id, codexCommand(p), cx.project, session);
+    }
+    if (r.type === 'response_item' && isCodexToolOutput(p)) this.resolvePending(p.call_id || p.id, codexResult(p));
+    if (r.type === 'event_msg' && p.type === 'token_count' && p.info?.last_token_usage) {
+      const u = p.info.last_token_usage, total = p.info.total_token_usage?.total_tokens ?? null;
+      if (total === null || total !== cx.lastTotal) {
+        cx.lastTotal = total;
+        const cached = u.cached_input_tokens || 0;
+        this.emit('usage', {
+          at: Date.now(), ai: 'codex', model: cx.model || 'codex', project: cx.project,
+          input: Math.max(0, (u.input_tokens || 0) - cached), output: u.output_tokens || 0,
+          cacheRead: cached, cacheWrite: u.cache_write_input_tokens || 0,
+          toolUses: cx.tools, session,
+        });
+        cx.tools = 0;
       }
     }
+    if (r.type === 'event_msg' && (p.type === 'task_complete' || p.type === 'turn_aborted')) { cx.working = false; this.rest(cx.sid); continue; }
+    if (cx.working && (r.type === 'event_msg' || r.type === 'response_item')) this.touch(cx.sid, cx.project, 'codex');
   }
 };
 

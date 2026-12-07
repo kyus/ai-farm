@@ -13,7 +13,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -134,6 +134,12 @@ export const MIGRATIONS = {
   18(s) {
     (s.lifetime ||= {}).browserChecks ??= 0;
     if (s.today?.start) s.today.start.browserChecks ??= s.lifetime.browserChecks;
+  },
+  // v19 → v20: OpenAI Codex 몫 응답·토큰 (lifetime.codexMessages·codexTokens, 하루 기록에도). 예전 사용량은 모두 Claude
+  19(s) {
+    (s.lifetime ||= {}).codexMessages ??= 0;
+    s.lifetime.codexTokens ??= 0;
+    if (s.today?.start) { s.today.start.codexMessages ??= s.lifetime.codexMessages; s.today.start.codexTokens ??= s.lifetime.codexTokens; }
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -544,7 +550,7 @@ function freshState() {
     version: SAVE_VERSION,
     coins: 0,
     res: { sun: 30, water: 20, fert: 2 },
-    lifetime: { coins: 0, harvests: 0, messages: 0, tokens: 0, sun: 0, water: 0, fert: 0, commits: 0, pushes: 0, testsPassed: 0, testsFailed: 0, browserChecks: 0, orders: 0, pats: 0, workSec: 0, nightSec: 0, maxCrew: 0 },
+    lifetime: { coins: 0, harvests: 0, messages: 0, tokens: 0, sun: 0, water: 0, fert: 0, commits: 0, pushes: 0, testsPassed: 0, testsFailed: 0, browserChecks: 0, codexMessages: 0, codexTokens: 0, orders: 0, pats: 0, workSec: 0, nightSec: 0, maxCrew: 0 },
     today: null, // 그림일기: { day, start(아침 누적), projects, crops, ach, first, last } — 처음 tick 때 채움
     days: [], // 지난 날 일기 (최근 30일)
     achievements: {}, // 업적 id → 해금 시각
@@ -749,8 +755,12 @@ export class Game {
       s.res[k] += gain[k];
       s.lifetime[k] += gain[k];
     }
+    const tokens = u.input + u.output + u.cacheRead + u.cacheWrite;
     s.lifetime.messages += 1;
-    s.lifetime.tokens += u.input + u.output + u.cacheRead + u.cacheWrite;
+    s.lifetime.tokens += tokens;
+    // 어느 AI 가 일했는지: messages·tokens 는 모두 합친 값, Codex 몫은 따로 (Claude 몫 = 합계 − Codex)
+    if (u.ai === 'codex') { s.lifetime.codexMessages = (s.lifetime.codexMessages || 0) + 1; s.lifetime.codexTokens = (s.lifetime.codexTokens || 0) + tokens; }
+    this.lastAi = u.ai || 'claude';
     s.lastActivity = u.at;
     if (u.project) t.projects[u.project] = (t.projects[u.project] || 0) + 1;
     t.first ||= u.at; t.last = u.at;
@@ -1876,6 +1886,7 @@ export class Game {
       nextUnlocks: levelUnlocks(this.level + 1),
       levelFrom: levelNeed(this.level),
       boosted: this.boosted,
+      lastAi: this.lastAi || 'claude', // 마지막으로 응답한 AI (상단 '… 작업 중' 표시)
       speed: this.growthSpeed,
       weather: this.rainingAt() ? 'rain' : 'clear',
       season: this.seasonAt(),
