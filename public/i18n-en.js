@@ -416,6 +416,13 @@ export const EN = {
   '커밋!': 'Commit!',
   '푸시 완료!': 'Pushed!',
   '테스트 통과': 'Tests passed',
+  '브라우저로 화면 확인': 'Checked the screen in a browser',
+  '브라우저로 화면 확인 중': 'Checking the screen in a browser',
+  '화면 좀 볼까?': 'Let me look at the screen',
+  '눈으로 확인!': 'Checking it with my own eyes!',
+  '어디 보자~': "Let's see~",
+  '브라우저로 화면을 {n}번 들여다보며 꼼꼼히 확인했다.': 'I looked closely at the screen in a browser {n} times.',
+  '화면 확인': 'Screen checks',
   '테스트 실패… 그래도 비 덕분에': 'Tests failed… but the rain helps',
 
   // ── 농장 일지 · 알림 (서버)

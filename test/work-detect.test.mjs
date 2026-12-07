@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { workKinds, workOutcome } from '../src/collector.js';
+import { workKinds, workOutcome, isBrowserTool, UsageCollector, BROWSER_GROUP_MS } from '../src/collector.js';
 import { Game, WORK_REWARD } from '../src/game.js';
 
 test('명령에서 커밋·푸시·테스트를 찾는다', () => {
@@ -57,4 +57,28 @@ test('작업 보상이 들어가고 기록된다', () => {
   assert.equal(g.state.res.sun - s0, WORK_REWARD['test-pass'].sun);
   assert.equal(g.state.lifetime.pushes, 1);
   assert.equal(g.onWork({ kind: 'nope', project: 'p' }).icon, '');
+});
+
+test('브라우저 도구: 머리 위 🖥️ 표시, 5분에 한 번만 화면 확인으로 셈', () => {
+  for (const n of ['mcp__chrome-devtools__take_screenshot', 'mcp__claude-in-chrome__navigate', 'mcp__playwright__browser_click', 'mcp__Claude_Browser__read_page', 'mcp__remote-devices__Claude_Browser__click']) assert.ok(isBrowserTool(n), n);
+  for (const n of ['Bash', 'WebFetch', 'mcp__github__create_issue', undefined]) assert.ok(!isBrowserTool(n), String(n));
+  const c = new UsageCollector({ root: '/nonexistent' }), works = [];
+  c.on('work', (w) => works.push(w));
+  const sid = 'abcdef12-0000';
+  const use = (name, id) => ({ cwd: '/x/proj', message: { content: [{ type: 'tool_use', id, name, input: {} }] } });
+  c.touch(sid, 'proj');
+  c.watchWork(use('mcp__chrome-devtools__click', 't1'), sid);
+  c.watchWork(use('mcp__chrome-devtools__take_screenshot', 't2'), sid);
+  assert.equal(works.length, 1);
+  assert.deepEqual([works[0].kind, works[0].project, works[0].session], ['browser', 'proj', 'abcdef12']);
+  assert.equal(c.activeSessions()[0].browser, true);
+  c.browserAt.get(sid).counted -= BROWSER_GROUP_MS; // 5분 지남
+  c.watchWork(use('mcp__chrome-devtools__click', 't3'), sid);
+  assert.equal(works.length, 2);
+  c.browserAt.get(sid).last -= 10 * 60_000; // 한참 안 씀 → 표시 꺼짐
+  assert.equal(c.activeSessions()[0].browser, undefined);
+
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json'));
+  g.onWork({ kind: 'browser', project: 'p' });
+  assert.equal(g.state.lifetime.browserChecks, 1);
 });

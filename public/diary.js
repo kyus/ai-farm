@@ -69,6 +69,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
       else if (d.testsPassed) lines.push(t('테스트가 {n}번 모두 초록불이었다. 뿌듯했다.', { n: d.testsPassed }));
       else lines.push(t('테스트가 {n}번 실패해서 비가 내렸다. 그래도 밭에 물은 줬다.', { n: d.testsFailed }));
     }
+    if (d.browserChecks) lines.push(t('브라우저로 화면을 {n}번 들여다보며 꼼꼼히 확인했다.', { n: d.browserChecks }));
     if (d.workSec >= 60) lines.push(t('일꾼들이 {d} 동안 밭에서 땀 흘렸다.', { d: dur(d.workSec) }));
     if (crops.length) {
       const top = crops.slice(0, 2).map(([id, n]) => { const c = cropOf(id); return c ? t('{name} {n}개', { name: c.name, n }) : ''; }).filter(Boolean);
@@ -225,6 +226,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
       d.workSec >= 60 && tile('⏱️', t('일한 시간'), dur(d.workSec)),
       (d.commits || d.pushes) && tile('🎉', t('커밋 · 푸시'), `${d.commits} · ${d.pushes}`),
       (d.testsPassed || d.testsFailed) && tile('✅', t('테스트'), `${d.testsPassed}✔ ${d.testsFailed}✖`),
+      d.browserChecks && tile('🖥️', t('화면 확인'), d.browserChecks),
     ].filter(Boolean).join('');
     const farm = [
       tile('🧺', t('수확'), num(d.harvests)),

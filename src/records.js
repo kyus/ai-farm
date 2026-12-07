@@ -3,7 +3,7 @@
 // - 업적: 누적값·농장 상태로 진행도를 재고, 목표에 닿으면 해금 + 보상
 
 // 하루 기록에 쓰는 누적값 (lifetime 의 키)
-export const DAY_KEYS = ['messages', 'tokens', 'commits', 'pushes', 'testsPassed', 'testsFailed', 'workSec', 'harvests', 'coins', 'orders', 'pats'];
+export const DAY_KEYS = ['messages', 'tokens', 'commits', 'pushes', 'testsPassed', 'testsFailed', 'browserChecks', 'workSec', 'harvests', 'coins', 'orders', 'pats'];
 export const DAYS_KEPT = 30;
 
 // 이 컴퓨터 시간대 기준 날짜 'YYYY-MM-DD'

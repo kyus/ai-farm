@@ -57,6 +57,12 @@ export function workOutcome(kind, result) {
 }
 const PENDING_LIMIT = 500;
 
+// 브라우저로 화면을 보는 도구 (Chrome DevTools · Claude in Chrome · Playwright · 데스크톱 앱 브라우저 등의 MCP)
+// 쓰는 동안 그 일꾼 머리 위에 🖥️, 한 세션에서 이어 쓴 건 BROWSER_GROUP_MS 에 한 번만 'browser' 작업으로 셈
+export const isBrowserTool = (name) => /^mcp__.*(?:chrome|browser|playwright|puppeteer)/i.test(name || '');
+export const BROWSER_SHOW_MS = 90_000; // 마지막 브라우저 도구 뒤로 이만큼 🖥️ 표시
+export const BROWSER_GROUP_MS = 5 * 60_000;
+
 // 기록 파일 → 세션 id: <프로젝트>/<세션>.jsonl, 서브에이전트는 <프로젝트>/<세션>/.../*.jsonl
 function sessionOf(root, file) {
   const parts = path.relative(root, file).split(path.sep);
@@ -83,6 +89,7 @@ export class UsageCollector extends EventEmitter {
     this.sessions = new Map(); // 세션 id → { last, project, since }
     this.pendingWork = new Map(); // tool_use id → { kinds, project, session } (결과를 기다리는 커밋·푸시·테스트)
     this.mainFile = new Map(); // 세션 id → 그 세션의 대화 기록 파일 (일꾼을 클릭하면 요약해서 보여 줌)
+    this.browserAt = new Map(); // 세션 id → { last: 마지막 브라우저 도구 시각, counted: 마지막으로 'browser' 작업을 센 시각 }
   }
 
   // 일꾼 id(세션 id 앞 8자) → 대화 기록 파일. 일을 마치고 들어간 세션도 찾을 수 있게 따로 기억
@@ -97,7 +104,8 @@ export class UsageCollector extends EventEmitter {
     const out = [];
     for (const [id, s] of this.sessions) {
       if (now - s.last > ACTIVE_MS) { this.sessions.delete(id); continue; }
-      out.push({ id: id.slice(0, 8), project: s.project, since: s.since });
+      const b = this.browserAt.get(id);
+      out.push({ id: id.slice(0, 8), project: s.project, since: s.since, ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}) });
     }
     return out.sort((a, b) => a.since - b.since).slice(0, MAX_WORKERS);
   }
@@ -221,7 +229,13 @@ UsageCollector.prototype.watchWork = function (rec, sid) {
   if (!Array.isArray(content)) return;
   const project = rec.cwd ? path.basename(rec.cwd) : '?', session = sid ? sid.slice(0, 8) : null;
   for (const c of content) {
-    if (c.type === 'tool_use' && c.name === 'Bash') {
+    if (c.type === 'tool_use' && isBrowserTool(c.name) && sid) {
+      const now = Date.now(), b = this.browserAt.get(sid) || { last: 0, counted: 0 };
+      b.last = now;
+      this.browserAt.set(sid, b);
+      if (this.browserAt.size > 200) this.browserAt.delete(this.browserAt.keys().next().value);
+      if (now - b.counted >= BROWSER_GROUP_MS) { b.counted = now; this.emit('work', { kind: 'browser', project, session, at: now }); }
+    } else if (c.type === 'tool_use' && c.name === 'Bash') {
       const kinds = workKinds(c.input?.command);
       if (!kinds.length) continue;
       this.pendingWork.set(c.id, { kinds, project, session });

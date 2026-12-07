@@ -109,6 +109,8 @@ For 60 seconds after each Claude response, every crop grows **twice as fast**.
   Lifetime earnings raise your **farm level** — it never ends — unlocking crops from 🥕 to 🫐, decorations, workshops and a travelling merchant.
 - **Claude workers**: every Claude Code session that's working sends a farmer out to harvest and replant for you.
   When a session finishes its work, the farmer heads home with an 8-bit victory jingle.
+  Commits, pushes and tests set off fireworks, sparkles or rain clouds, and while a session checks the screen in a browser
+  (Chrome DevTools, Claude in Chrome, Playwright…) its farmer shows a 🖥️ above their head.
 - **Shop**: expand fields (up to 10 fields of 4×4), sprinklers, solar panels, reservoirs, auto-harvester, auto-planter.
   Sprinklers, solar, reservoir, barn and town hall level up without a cap — they just get pricier.
 - **Buildings**: a barn stores crops and opens an order board for villagers; a town hall keeps crops growing while the server is off and boosts order rewards.

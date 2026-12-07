@@ -165,6 +165,7 @@ const SAYINGS = {
   commit: ['커밋 완료!', '저장했다!', '한 걸음 전진!'],
   push: ['올라간다~!', '푸시 성공!', '배포 가자!'],
   'test-pass': ['초록불이다!', '테스트 통과~', '완벽해!'],
+  browser: ['화면 좀 볼까?', '눈으로 확인!', '어디 보자~'],
   'test-fail': ['어라… 빨간불', '다시 해 보자', '버그 발견!'],
   // 세션 일이 끝나 집에 들어갈 때
   home: ['오늘 일 끝!', '수고했어요~', '퇴근합니다!', '다 했다~ 쉬러 가야지', '작업 완료!', '또 불러 주세요!'],
@@ -1905,6 +1906,7 @@ export class Scene {
   syncCrew() {
     const ws = this.state?.workers || [];
     const want = new Map(ws.map((w) => [w.id, w.project]));
+    const browsing = new Set(ws.filter((w) => w.browser).map((w) => w.id));
     if (!want.size && this.t < this.manualUntil) want.set('me', null);
     let k = 0;
     for (const [key, project] of want) {
@@ -1918,6 +1920,7 @@ export class Scene {
         this.crew.set(key, w);
       }
       w.project = project;
+      w.browser = browsing.has(key);
       if (w.goingHome) { w.goingHome = false; w.queue = []; w.tgt = null; w.wait = 0.5; }
       k++;
     }
@@ -3126,7 +3129,7 @@ export class Scene {
       }
       else if (f.goingHome) {
         // 집에 들어가면 사라짐
-        if (Math.hypot(f.i - home.i, f.j - home.j) < 0.1) { f.bubble?.remove(); f.tag?.remove(); this.crew.delete(f.key); return; }
+        if (Math.hypot(f.i - home.i, f.j - home.j) < 0.1) { f.bubble?.remove(); f.tag?.remove(); f.screen?.remove(); this.crew.delete(f.key); return; }
         this.walkTo(f, home);
       } else {
         f.wait = 2 + Math.random() * 4;
@@ -3539,6 +3542,18 @@ export class Scene {
         const p = this.screenPct(fx, fy - 20);
         f.bubble.style.left = `${p.l}%`;
         f.bubble.style.top = `${p.t}%`;
+      }
+      // 브라우저로 화면을 확인하는 중: 머리 위에 🖥️ (말풍선이 뜨면 잠깐 숨김)
+      const scr = f.browser && !f.goingHome && !this.edit;
+      if (scr && !f.screen) { f.screen = document.createElement('div'); f.screen.className = 'wscreen'; f.screen.textContent = '🖥️'; f.screen.title = tr('브라우저로 화면 확인 중'); this.floatLayer.append(f.screen); }
+      if (f.screen) {
+        if (!scr) { f.screen.remove(); f.screen = null; }
+        else {
+          const p = this.screenPct(fx, fy - (seat ? 22 : 26));
+          f.screen.style.left = `${p.l}%`;
+          f.screen.style.top = `${p.t}%`;
+          f.screen.style.opacity = f.bubble ? 0 : 1;
+        }
       }
       const label = f.project && f.key !== 'me' ? f.project : null;
       if (label && !f.tag) { f.tag = document.createElement('div'); f.tag.className = 'wtag'; this.floatLayer.append(f.tag); }

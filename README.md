@@ -358,6 +358,9 @@ Windows 의 `Stop-Process` 는 정상 종료 신호를 보내지 않아, 마지�
   - `git commit` 성공 → 🎉 폭죽 +🪙100, `git push` 성공 → 🚀 큰 폭죽 +🪙200 (커밋할 게 없거나 이미 최신이면 아무 일 없음)
   - 테스트(npm/pnpm/yarn/bun test, node --test, pytest, jest, vitest, go/cargo/dotnet test, gradle, mvn, make test 등) 통과 → ✅ 반짝임 +☀️20,
     실패 → 🌧️ 먹구름이 일꾼을 따라다니며 비 +💧10. 종료 코드와 출력의 실패 문구(`2 failed`, `FAIL` 등)를 같이 봅니다
+  - 브라우저로 화면 확인(Chrome DevTools·Claude in Chrome·Playwright·데스크톱 앱 브라우저 같은 MCP 도구, `isBrowserTool`) →
+    쓰는 동안(마지막 사용 뒤 90초) 그 일꾼 머리 위에 🖥️ 가 통통 떠 있고, 한 세션에서 이어 쓴 건 5분에 한 번만 "🖥️ 브라우저로 화면 확인" +☀️10.
+    그림일기·하루 결산 카드에도 화면 확인 횟수가 나와요 (저장 `lifetime.browserChecks`, v19)
   - 작업 피드와 농장 일지에 한 줄씩 남아요
 - Claude 사용량이 들어오면 밭에 비·햇살 파티클, 부스트 중엔 흙이 젖고 허수아비 안테나가 깜빡임
 - 실제 시계 기준 낮/저녁/밤 (밤엔 창문·모닥불 불빛, 어둠 속에서 빛나는 반딧불), 구름 그림자, 나비
@@ -420,7 +423,7 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 | `src/records.js` | 하루 기록 키 `DAY_KEYS`, 연속 출근 `streak`, 업적 `ACHIEVEMENTS`(진행도 함수·목표·보상). 해금·하루 넘기기는 `game.js` 의 `checkAchievements`·`day` | 업적 추가·보상, 일기에 세는 항목 |
 | `public/diary.js` | 📔 그림일기·🏆 업적 창: 하루 기록 → 일기 제목·문장(`write`), 오늘 농장 그림, 업적 카드 | 일기 문장·도장 조건, 창 모양 |
 | `src/session.js` | 세션 기록 끝부분을 읽어 제목·받은 요청·한 일(`toolLine` 으로 도구 한 줄 요약)로 요약. `/api/session?id=` 가 씀 (Host 가 localhost 일 때만) | 서랍에 보이는 내용, 도구 설명 문구 |
-| `src/collector.js` | 기록 파일 tail, 토큰 → usage 이벤트, 커밋·푸시·테스트 감지(`WORK_CMDS`·`workOutcome`) → work 이벤트, 세션 감지(`activeSessions`), 데모용 가짜 사용량 | 사용량 인식 방식, 작업 감지 명령, 일꾼이 나오고 들어가는 조건 |
+| `src/collector.js` | 기록 파일 tail, 토큰 → usage 이벤트, 커밋·푸시·테스트 감지(`WORK_CMDS`·`workOutcome`)·브라우저 확인(`isBrowserTool`) → work 이벤트, 세션 감지(`activeSessions`), 데모용 가짜 사용량 | 사용량 인식 방식, 작업 감지 명령, 일꾼이 나오고 들어가는 조건 |
 | `src/game.js` | 작물 `CROPS`, 업그레이드 `UPGRADES`, 장식 상점 `DECOR`, 반려동물 애정·선물 `PET_*`, 창고 재고·주문 `STOCK_PER_LV`·`ORDER_*`·`makeOrder`, 작업 보상 `WORK_REWARD`, 환산 `usageToResources`, 행동 처리(`act`), 저장/로드 | 밸런스·가격·새 작물·새 행동 |
 | `src/server.js` | HTTP 정적 파일, SSE, 행동 API, 저장 위치, `--open`·`--demo` 옵션 | 포트·실행 옵션 |
 | `public/index.html` | 화면 뼈대 (HUD, 오른쪽 패널, 꾸미기 바, 도움말 배너) | 화면 요소 추가 |
