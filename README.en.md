@@ -129,6 +129,8 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
 - **Buildings**: a barn stores crops and opens an order board for villagers; a town hall keeps crops growing while the server is off and boosts order rewards.
   Workshops turn barn stock into pricier goods — jam, cheese (from the cow pen's milk) and bread. Click a workshop to see what it's making.
 - **Decorate**: buy and drag decorations, paint paths, clear the forest, flip and resize trees.
+  Anything you buy (a new field, a solar panel, a decoration or building) is picked up right away — just click where it goes.
+  Things you own but haven't placed wait in the **📦 To place** tab, and a reminder bubble appears by the 🔨 button.
 - **Pets**: place a house to adopt a dog, cat, rabbit and more. Pat them, give treats, collect gifts; at 5 hearts each species gains a skill.
   Dogs sleep inside their doghouse at night, and cats nap on rooftops.
 - **Picture diary & achievements**: a daily crayon picture diary of your farm and your Claude work, plus 26 achievements. Claude and Codex are counted separately.

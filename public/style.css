@@ -196,7 +196,15 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
   border-radius: 50%; background: #fff8e8; border: 2px solid #fff; object-fit: cover;
   box-shadow: 0 1px 3px rgba(60, 35, 15, .35); pointer-events: none;
 }
-.decorbar .slot.none img { opacity: .55; }
+/* 아직 안 산 칸은 흐리고 잿빛, 가진 칸(놓을 것)은 또렷하게 + 초록 테 → 사면 확 티가 남 */
+.decorbar .slot.none { background: #efe6d4; border-color: #d8c8a8; box-shadow: none; }
+.decorbar .slot.none img { opacity: .38; filter: grayscale(.75) !important; }
+.decorbar .slot.none > span:not(.count) { opacity: .6; }
+.decorbar .slot.none .perk { opacity: .55; }
+.decorbar .slot:not(.none):not(.brush) { border-color: #6fb04a; box-shadow: 0 0 0 2px rgba(111, 176, 74, .35), 0 3px 8px rgba(60, 35, 15, .18); }
+.decorbar .slot:not(.none):not(.brush) .count { color: #2f7a1a; }
+.decorbar .slot.just-got { animation: slot-got .7s ease-out; }
+@keyframes slot-got { 0% { transform: scale(.85); } 45% { transform: scale(1.12); box-shadow: 0 0 0 6px rgba(143, 209, 106, .7); } 100% { transform: scale(1); } }
 /* 여왕 요정의 집: 금빛 테두리가 은은하게 반짝임, 얼굴 뱃지도 금테 */
 .decorbar .slot.queen { border-color: #f2c14e; box-shadow: 0 0 0 2px #f2c14e, 0 0 10px rgba(255, 205, 90, .75); animation: queen-glow 2.4s ease-in-out infinite; }
 .thanks .card.treasure .person img { width: 240px; height: 240px; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 0 14px rgba(255, 215, 110, .85)); }
@@ -425,6 +433,8 @@ body.panel-off #decorbar { left: 50%; width: min(1180px, calc(100vw - 320px)); }
 }
 .dtab:hover:not(.on) { background: rgba(50, 26, 8, .5); }
 .dtab.on { background: linear-gradient(#fffaf0, #f1e0b8); color: var(--ink); border-color: var(--edge); box-shadow: 0 2px 5px rgba(0, 0, 0, .2); }
+.dtab.place { color: #ffe27a; border-color: rgba(255, 214, 102, .55); }
+.dtab.place.on { background: linear-gradient(#fff3c4, #f2d07a); border-color: #b9821f; color: #5a3519; }
 .dtab.fx.on { background: linear-gradient(#f4fbe8, #d9efbe); border-color: #8cc46e; color: #2f5a22; }
 .dtab .n { position: absolute; right: -7px; top: -8px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px;
   background: #e0392b; color: #fff; font: 700 11px/19px var(--sans); text-align: center; box-shadow: 0 1px 0 #8a1f15; }
@@ -481,6 +491,10 @@ body.panel-off aside:not(.session-drawer) { transform: translateX(330px); opacit
   background: linear-gradient(#fffaf0, #f6e8c8); color: #4a3520; border: 2px solid var(--edge); border-radius: 14px; font-size: 13px; line-height: 1.45;
   box-shadow: var(--soft); animation: callout-in .4s ease-out; }
 .edit-callout::after { content: ''; position: absolute; left: 28px; bottom: -10px; border: 8px solid transparent; border-top-color: var(--edge); border-bottom: 0; }
+.place-callout { cursor: pointer; animation: place-bob 2.4s ease-in-out infinite; }
+@keyframes place-bob { 50% { transform: translateY(-3px); } }
+.dcell .pbtn.place { white-space: nowrap; padding-left: 4px; padding-right: 4px; letter-spacing: -.3px; background: linear-gradient(#8fd16a, #5fae3c); border-color: #3f7f24; color: #fff; font-weight: 700; text-shadow: 0 1px 0 rgba(0,0,0,.25); }
+
 .edit-callout .x { position: absolute; right: 6px; top: 4px; background: none; border: 0; color: #6b4a2a; cursor: pointer; font-size: 14px; }
 @keyframes callout-in { from { transform: translateY(8px); opacity: 0; } }
 /* 꾸미기 줄: 효과 있는 것 / 그냥 꾸미기 묶음 표시 */
