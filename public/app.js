@@ -168,6 +168,7 @@ async function openSession(id, project) {
   closeSession();
   session = { id, project, data: null, error: null, hat: scene.crewList().find((w) => w.key === id)?.hat };
   $('session-drawer').hidden = false;
+  placeDrawer();
   requestAnimationFrame(() => $('session-drawer').classList.add('open'));
   renderSession(true);
   await loadSession();
@@ -224,7 +225,7 @@ function renderCrew() {
     el.title = t(w.following ? '따라가는 중 — 다시 누르거나 Esc 로 멈춤' : '눌러서 이 일꾼에게 화면 이동');
   });
 }
-setInterval(renderCrew, 300);
+setInterval(() => { renderCrew(); if (session) placeDrawer(); }, 300); // 뱃지가 늘고 줄면 서랍 자리·꼬리도 따라감
 $('crew-badges').addEventListener('click', (e) => {
   const log = e.target.closest('[data-log]');
   const b = e.target.closest('.crew-badge');
@@ -237,6 +238,27 @@ $('crew-badges').addEventListener('click', (e) => {
   renderCrew();
 });
 
+// 서랍 자리: 왼쪽 일꾼 뱃지 바로 오른쪽, 상단 바 아래 ~ 씨앗 바 위. 오른쪽 패널(창고·주문)은 그대로 쓸 수 있게
+function placeDrawer() {
+  const d = $('session-drawer');
+  if (d.hidden) return;
+  const hud = document.querySelector('header.hud').getBoundingClientRect();
+  const badges = $('crew-badges').getBoundingClientRect(), bar = $('seedbar').getBoundingClientRect();
+  const left = Math.max(12, Math.round((badges.width ? badges.right : 12) + 6));
+  const top = Math.round(hud.bottom + 8);
+  const bottom = Math.max(12, Math.round(innerHeight - bar.top + 8));
+  // 좁은 화면에선 뱃지를 덮더라도 화면 안에
+  const w = Math.min(380, innerWidth - 24);
+  d.style.left = `${Math.min(left, innerWidth - w - 12)}px`;
+  d.style.top = `${top}px`;
+  d.style.bottom = `${innerHeight - bottom - top < 260 ? 12 : bottom}px`;
+  // 꼬리는 열린 일꾼 뱃지 높이에
+  const b = session && [...$('crew-badges').children].find((el) => el.dataset.key === session.id);
+  const r = b?.getBoundingClientRect();
+  d.style.setProperty('--tail', r ? `${Math.max(10, Math.round(r.top + r.height / 2 - top - 7))}px` : '18px');
+  d.classList.toggle('no-tail', !r);
+}
+addEventListener('resize', placeDrawer);
 function closeSession() {
   if (!session) return;
   clearInterval(session.timer);
@@ -277,12 +299,7 @@ addEventListener('keydown', (e) => {
   if (session) closeSession();
   else if (scene.follow) { scene.follow = null; renderCrew(); } // Esc: 따라가기 멈춤
 });
-// 서랍 바깥(맵 빈 곳 등)을 누르면 닫힘. 일꾼을 누른 거면 openSession 이 알아서 바꿔 줌
-addEventListener('pointerdown', (e) => {
-  if (!session || $('session-drawer').contains(e.target)) return;
-  if (e.target === scene?.cv && scene.workerAt(e)) return;
-  closeSession();
-}, true);
+// 서랍은 열어 둔 채로 농사·납품을 할 수 있게 바깥을 눌러도 닫지 않음 (✕ · Esc · 같은 일꾼을 다시 누르면 닫힘)
 
 async function onPetClick(uid, x, y) {
   const p = petInfo(uid);

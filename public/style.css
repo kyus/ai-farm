@@ -621,15 +621,20 @@ kbd {
 .crew-badge .log:hover { background: rgba(80, 50, 20, .22); }
 @keyframes crew-in { from { opacity: 0; transform: translateX(-12px); } }
 
-/* 일꾼(Claude 세션)을 누르면 오른쪽에서 나오는 서랍: 지금 하는 일 */
+/* 일꾼(Claude 세션)을 누르면 왼쪽 일꾼 뱃지 바로 옆에서 나오는 서랍: 지금 하는 일.
+   오른쪽 패널(창고·주문)을 가리지 않게 맵 쪽에 뜸. 위치(top·left·bottom)는 placeDrawer 가 상단 바·뱃지·씨앗 바에 맞춰 정함 */
 .session-drawer {
-  position: fixed; top: 12px; right: 12px; bottom: 12px; z-index: 22; width: min(380px, calc(100vw - 24px));
+  position: fixed; top: 112px; left: 250px; bottom: 120px; z-index: 22; width: min(380px, calc(100vw - 24px));
   display: flex; flex-direction: column; gap: 8px; padding: 12px 14px;
   background: linear-gradient(#fffaf0, #f6e8c8); border: 2px solid var(--edge); border-radius: 14px; box-shadow: var(--soft);
   color: var(--ink); font-size: 13px; line-height: 1.45;
-  transform: translateX(calc(100% + 24px)); transition: transform .2s ease-out;
+  opacity: 0; transform: translateX(-16px); transition: transform .2s ease-out, opacity .2s ease-out;
 }
-.session-drawer.open { transform: none; }
+.session-drawer.open { opacity: 1; transform: none; }
+.session-drawer.no-tail::before { display: none; }
+/* 서랍이 가리키는 뱃지 쪽으로 작은 꼬리 */
+.session-drawer::before { content: ''; position: absolute; left: -9px; top: var(--tail, 18px); width: 14px; height: 14px; background: #fffaf0;
+  border-left: 2px solid var(--edge); border-bottom: 2px solid var(--edge); transform: rotate(45deg); border-radius: 0 0 0 3px; }
 .session-drawer[hidden] { display: none; }
 .session-drawer header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .session-drawer .who { display: flex; align-items: center; gap: 8px; min-width: 0; font: 400 17px/1.2 var(--game); }
