@@ -562,7 +562,7 @@ function renderSfx() {
   b.title = locked ? t('화면을 한 번 클릭하면 효과음이 켜져요') : t('효과음 켜기/끄기 (작물마다 다른 수확 소리)');
   // 잠겨 있는 동안 🔔 아래에 작은 말풍선 (불러오고 잠깐 뒤부터, 아무 데나 누르면 사라짐)
   const tip = $('sfx-tip');
-  tip.hidden = !locked || !sfxTipReady;
+  tip.hidden = !locked || !sfxTipReady || bigOpen();
   if (!tip.hidden) {
     const r = b.getBoundingClientRect(), hud = document.querySelector('header.hud').getBoundingClientRect();
     const x = r.width ? r.left + r.width / 2 : hud.right - 40; // 좁은 화면에서 🔔 가 숨었으면 상단 바 오른쪽 끝 아래
@@ -664,9 +664,11 @@ function update(s) {
 }
 // 하루 결산: 자정이 지나 지난 하루가 생기면(켜 둔 채 넘겨도, 다음 날 처음 열어도) 한 번 띄움. 본 날은 브라우저에 기억
 let recapBusy = false;
+// 아직 안 본 하루 결산이 있음 (상인 인사는 그 뒤로)
+const recapDue = () => !!state?.lastDay?.day && localStorage.getItem('ai-farm-recap-seen') !== state.lastDay.day && !diary.open;
 function maybeRecap() {
   const day = state.lastDay?.day;
-  if (!day || recapBusy || diary.recapOpen || diary.open || editing || !$('thanks').hidden) return;
+  if (!day || recapBusy || diary.recapOpen || diary.open || editing || !$('thanks').hidden || !versionChecked || pendingUpdate) return;
   if (localStorage.getItem('ai-farm-recap-seen') === day) return;
   recapBusy = true;
   localStorage.setItem('ai-farm-recap-seen', day);
@@ -688,7 +690,8 @@ function renderEditButton() {
   // 놓지 않은 물건 알림: 닫으면 그 개수까지는 다시 안 뜸 (더 생기면 다시)
   const pc = $('place-callout'), seen = Number(sessionStorage.getItem('placeSeen') || 0);
   if (toPlace < seen) sessionStorage.setItem('placeSeen', String(toPlace));
-  pc.hidden = editing || !toPlace || toPlace <= seen || !$('edit-callout').hidden;
+  if (bigOpen()) $('edit-callout').hidden = true;
+  pc.hidden = editing || !toPlace || toPlace <= seen || !$('edit-callout').hidden || bigOpen();
   if (!pc.hidden) pc.querySelector('.msg').innerHTML = t('📦 아직 놓지 않은 물건이 <b>{n}개</b> 있어요 — 눌러서 놓으러 가기', { n: toPlace });
 }
 $('place-callout').addEventListener('click', (e) => {
@@ -1077,7 +1080,7 @@ function renderMerchant() {
     actResult({ type: 'merchantSeen' }); // 응답 state 로 다시 그려짐 (남은 시간이 40분으로)
   }
   // 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 화면이 보일 때만, 꾸미기·다른 인사 중엔 미룸
-  if (m && m.seen && visible && !merchantNotice && !updateNotice && !merchantAcked(m) && !editing && $('thanks').hidden) showMerchantNotice(m);
+  if (m && m.seen && visible && !merchantNotice && !updateNotice && !merchantAcked(m) && !editing && !bigOpen() && versionChecked && !pendingUpdate && !recapDue()) showMerchantNotice(m);
   if (!m && merchantNotice) { merchantNotice = null; closeThanks(); }
   // 구석 띠: 상인이 있는 동안 계속 (남은 시간, 10분 남으면 반짝)
   const chip = $('merchant-chip');
@@ -1729,7 +1732,8 @@ const SEEN_VER = 'ai-farm-seen-version'; // 이 브라우저가 마지막으로 
 const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
 async function checkVersion() {
   let v;
-  try { v = (await fetch('/api/health').then((r) => r.json())).version; } catch { return; }
+  try { v = (await fetch('/api/health').then((r) => r.json())).version; } catch { versionChecked = true; return; }
+  versionChecked = true;
   if (!v) return;
   const el = $('ver');
   const first = pageVersion == null;
@@ -1743,7 +1747,7 @@ async function checkVersion() {
     if (v === pageVersion) {
       // 탭을 닫아 둔 사이에 업데이트됐으면: 이 브라우저가 마지막으로 본 버전 이후 소식을 한 번 (처음 쓰는 사람은 기억만)
       const seen = localStorage.getItem(SEEN_VER);
-      if (first && !asVersion && seen && cmpVer(seen, v) < 0) showUpdateNotice(v, seen, 'since');
+      if (first && !asVersion && seen && cmpVer(seen, v) < 0) queueUpdate(v, seen, 'since');
       if (!asVersion) localStorage.setItem(SEEN_VER, v);
       return;
     }
@@ -1754,19 +1758,35 @@ async function checkVersion() {
   el.title = t('서버가 v{v}로 바뀌었어요 — 누르면 새로고침해서 적용해요 (지금 화면 v{old})', { v, old: pageVersion });
   el.onclick = () => location.reload();
   if (!asVersion) localStorage.setItem(SEEN_VER, v); // 여기서 소식을 봤으니 새로고침한 화면에서 또 띄우지 않음
-  showUpdateNotice(v, pageVersion);
+  queueUpdate(v, pageVersion);
+  // asVersion 시험: 처음 확인에서 바로 (실제로는 서버가 다시 켜질 때)
 }
 // 새 버전 알림: 촌장 할아버지가 나와서 새로고침을 권함. '나중에' 를 누르면 제목 옆 🆕 버전을 눌러 언제든 새로고침
-let updateNotice = false;
+let updateNotice = false, pendingUpdate = null, versionChecked = false;
+const queueUpdate = (...a) => { pendingUpdate = a; pumpNotices(); };
+
+// ---------- 큰 알림은 한 번에 하나씩 ----------
+// 큰 알림(가운데 카드): 마을 소식 > 하루 결산 > 상인 인사 순. 납품 인사·선물처럼 누른 결과로 뜨는 건 바로.
+// 큰 알림이 떠 있는 동안 작은 말풍선(놓을 것·꾸미기 첫 안내·효과음)은 숨김
+function bigOpen() { return !$('thanks').hidden || recapBusy || diary.recapOpen; }
+let wasBig = null;
+function pumpNotices() {
+  const big = bigOpen();
+  if (!big && pendingUpdate) { const a = pendingUpdate; pendingUpdate = null; showUpdateNotice(...a); }
+  else if (!big && state && versionChecked) { maybeRecap(); if (!bigOpen()) renderMerchant(); }
+  const now = bigOpen();
+  if (now !== wasBig) { wasBig = now; renderSfx(); if (state) renderEditButton(); }
+}
+setInterval(pumpNotices, 700);
 // 바뀐 점 목록: 보고 있던 버전 뒤로 나온 버전들 (여러 버전을 건너뛰었으면 버전마다 묶어서, 너무 길면 줄임)
 async function changesHtml(v, old) {
   let list = [];
   try { list = (await fetch(`/api/changes?to=${v}&lang=${getLang()}${old ? `&from=${old}` : ''}`).then((r) => r.json())).changes || []; } catch {}
   if (!list.length) return '';
-  // 가장 새 버전은 다 (최대 7줄), 그 전 버전들은 앞의 2줄씩 (중요한 것부터 적으니까), 나머지는 '그 밖에 n가지'
+  // 가장 새 버전은 다 (최대 9줄), 그 전 버전들은 앞의 2줄씩 (중요한 것부터 적으니까), 나머지는 '그 밖에 n가지'
   let more = 0;
   const parts = list.map((s, k) => {
-    const cap = k === 0 ? 7 : 2, items = s.items.slice(0, cap);
+    const cap = k === 0 ? 9 : 2, items = s.items.slice(0, cap);
     more += s.items.length - items.length;
     if (!items.length) return '';
     return `${list.length > 1 ? `<div class="cv">v${esc(s.version)}</div>` : ''}<ul>${items.map((x) => `<li>${esc(x).replace(/`([^`]+)`/g, '<code>$1</code>')}</li>`).join('')}</ul>`;

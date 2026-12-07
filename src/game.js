@@ -14,6 +14,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
 export const SAVE_VERSION = 21;
+export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -655,11 +656,28 @@ export class Game {
     return null;
   }
 
-  save() {
+  save(now = Date.now()) {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    this.dailyBackup(now);
     const tmp = this.file + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(this.state));
     fs.renameSync(tmp, this.file);
+  }
+
+  // 하루 한 번 백업: 그날 처음 저장하기 직전의 저장을 save.day-YYYY-MM-DD.json 으로 (실수로 팔거나 치운 걸 되돌릴 수 있게).
+  // 최근 BACKUP_DAYS 개만 남김. 되돌리려면 서버를 끄고 그 파일을 save.json 으로 복사
+  dailyBackup(now = Date.now()) {
+    const day = localDay(now);
+    if (this.backupDay === day) return;
+    this.backupDay = day;
+    try {
+      if (!fs.existsSync(this.file)) return;
+      const base = this.file.replace(/\.json$/, ''), out = `${base}.day-${day}.json`;
+      if (!fs.existsSync(out)) fs.copyFileSync(this.file, out);
+      const dir = path.dirname(this.file), prefix = `${path.basename(base)}.day-`;
+      const old = fs.readdirSync(dir).filter((f) => f.startsWith(prefix) && /\.day-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().slice(0, -BACKUP_DAYS);
+      for (const f of old) fs.rmSync(path.join(dir, f), { force: true });
+    } catch (e) { console.log(`⚠️ 하루 백업을 만들지 못했어요: ${e.message}`); }
   }
 
   get level() {

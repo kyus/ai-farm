@@ -17,6 +17,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 📜 The worker drawer opens beside the worker cards on the left, so you can deliver orders and sell with it open
 - 🖥️ The top bar stays on one line in narrow windows, and a tip under 🔔 tells you when sound is locked
 - 📜 When a new version arrives, the village chief tells you what changed
+- 🔔 Notices no longer pile up — they show one at a time
+- 💾 Your farm is backed up once a day (last 7 days, to undo mistakes)
 
 ## 0.4.0 — 2026-12-07
 

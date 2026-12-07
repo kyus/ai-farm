@@ -51,6 +51,7 @@ To hack on the code, clone the repo and run `npm run open`.
 - Requires **Node.js 20+**. No `npm install` — there are no dependencies.
 - Only usage **after** the server starts is counted.
 - When the server restarts with a new version, the village chief tells any open farm tab what changed ([release notes](CHANGELOG.en.md)) and suggests a reload; if the tab was closed during the update, the news shows once the next time you open the farm. Click the version next to the title to see them again.
+- Once a day the server keeps a backup, `~/.ai-farm/save.day-YYYY-MM-DD.json` (last 7 days). To undo a mistake, stop the server and copy that file over `save.json`.
 - Your farm is saved in `~/.ai-farm/save.json` (the same file however you start it; change the folder with `AI_FARM_HOME`).
 - Just want to look around without Claude? `npm run demo` (port 4318, separate save).
 
