@@ -13,7 +13,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -140,6 +140,10 @@ export const MIGRATIONS = {
     (s.lifetime ||= {}).codexMessages ??= 0;
     s.lifetime.codexTokens ??= 0;
     if (s.today?.start) { s.today.start.codexMessages ??= s.lifetime.codexMessages; s.today.start.codexTokens ??= s.lifetime.codexTokens; }
+  },
+  // v20 → v21: 상인이 '볼 때까지' 기다림 (merchant.seen). 이미 와 있던 상인은 본 것으로 (남은 시간 그대로)
+  20(s) {
+    if (s.merchant && s.merchant.seen === undefined) s.merchant.seen = s.merchant.arrived || Date.now();
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -396,7 +400,8 @@ export const AUTO_PICK_LEVEL = 11;
 // 떠돌이 상인: 농장 Lv.MERCHANT_LEVEL 부터 몇 시간마다 마차를 끌고 와서 MERCHANT_STAY_S 동안 머묾.
 // 코인 대신 창고 작물을 받고 꾸미기·반려동물을 내줌. 상인만 파는 희귀품(DECOR 의 merchant: true)을 먼저 내놓음
 export const MERCHANT_LEVEL = 12;
-export const MERCHANT_STAY_S = 40 * 60;
+export const MERCHANT_STAY_S = 40 * 60; // 농장 화면을 처음 본 뒤로 머무는 시간
+export const MERCHANT_WAIT_S = 12 * 3600; // 아무도 안 보면 이만큼 기다리다 떠남 (방치형이라 볼 때까지 기다려 줌)
 export const MERCHANT_GAP_S = [3 * 3600, 5 * 3600]; // 떠난 뒤 다음 방문까지 (사이 무작위)
 export const MERCHANT_FIRST_S = 60; // 처음 열렸을 땐 곧 찾아옴
 export const MERCHANT_TRADES = 3;
@@ -573,7 +578,7 @@ function freshState() {
     orders: [], // 주문 게시판: { id, items: { 작물: 개수 }, coins, fert, expires }
     orderAcc: 1, // 다음 주문까지 (1 이 되면 붙음)
     nextOrder: 1,
-    merchant: null, // 떠돌이 상인: { id, arrived, until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
+    merchant: null, // 떠돌이 상인: { id, arrived, seen(처음 본 시각, 못 봤으면 null), until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
     nextMerchantAt: 0, // 다음 방문 시각 (0: 아직 안 정함 → 열리면 곧 옴)
     wish: null, // 소원 우물: { weather: 'rain'|'clear', until: 끝나는 시각, next: 다시 빌 수 있는 시각 }
     seasonWish: null, // 소원 우물로 정한 계절: { season, until } (끝나면 날짜대로)
@@ -1152,8 +1157,16 @@ export class Game {
     if (now < s.nextMerchantAt) return;
     const trades = this.makeTrades(rand);
     if (!trades.length) { s.nextMerchantAt = now + gap(); return; }
-    s.merchant = { id: (s.merchantVisits = (s.merchantVisits || 0) + 1), arrived: now, until: now + MERCHANT_STAY_S * 1000, trades };
+    // 처음엔 '볼 때까지' 기다림 (최대 MERCHANT_WAIT_S). 화면에서 처음 보면(merchantSeen) 그때부터 MERCHANT_STAY_S
+    s.merchant = { id: (s.merchantVisits = (s.merchantVisits || 0) + 1), arrived: now, seen: null, until: now + MERCHANT_WAIT_S * 1000, trades };
     this.addLog('🛒 떠돌이 상인이 왔어요! 귀한 물건을 작물과 바꿔 준대요');
+  }
+  // 화면이 상인을 처음 보여 줌: 그때부터 MERCHANT_STAY_S 머묾 (두 번째부터는 아무 일 없음)
+  merchantSeen(now = Date.now()) {
+    const m = this.state.merchant;
+    if (!m || now >= m.until) return fail('상인이 없어요');
+    if (!m.seen) { m.seen = now; m.until = now + MERCHANT_STAY_S * 1000; }
+    return { ok: true };
   }
   // 상인이 내놓는 교환 MERCHANT_TRADES 개: 상인 전용 희귀품 MERCHANT_RARES 개 + 아직 없는 상인 전용 반려동물 1마리.
   // 상인 전용 반려동물을 다 가졌으면 그 자리엔 희귀품을 하나 더 (그것도 다 가졌어도 다시 내놓음 — 여러 개 놓을 수 있음)
@@ -1586,6 +1599,7 @@ export class Game {
       case 'replow': return this.replow(action.plot, action.crop);
       case 'deliverOrder': return this.deliverOrder(action.id);
       case 'merchantTrade': return this.merchantTrade(action.k);
+      case 'merchantSeen': return this.merchantSeen();
       case 'makeWish': return this.makeWish(action.weather);
       case 'seasonWish': return this.makeSeasonWish(action.season);
       case 'buildSnowman': return this.buildSnowman(action.i, action.j);
@@ -1955,7 +1969,7 @@ export class Game {
       moreOrderSlots: this.orderSlots < orderSlotsAt(Infinity),
       hasBoard: this.hasBoard,
       orders: s.orders.map((o) => ({ ...o, expiresIn: Math.max(0, o.expires - Date.now()), ready: this.orderReady(o) })),
-      merchant: s.merchant && Date.now() < s.merchant.until ? { ...s.merchant, leavesIn: s.merchant.until - Date.now() } : null,
+      merchant: s.merchant && Date.now() < s.merchant.until ? { ...s.merchant, leavesIn: s.merchant.until - Date.now(), stayMs: MERCHANT_STAY_S * 1000 } : null,
       merchantLevel: MERCHANT_LEVEL,
       nextOrderIn: this.orderSlots > s.orders.length ? Math.max(0, (1 - s.orderAcc) * ORDER_EVERY_S) : null,
       log: s.log,

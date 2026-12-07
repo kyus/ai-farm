@@ -127,6 +127,12 @@ h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3
 @keyframes blink { 50% { opacity: .3; } }
 .season-btn { font: 400 14px/1 var(--game); color: #fff3d6; background: rgba(0, 0, 0, .18); border: 1px solid rgba(255, 243, 214, .35); border-radius: 999px; padding: 4px 10px; cursor: default; white-space: nowrap; text-shadow: 0 1px 0 rgba(0, 0, 0, .3); }
 .season-btn.clickable { cursor: pointer; }
+.merchant-chip { cursor: pointer; background: linear-gradient(#ffe39a, #f0b84a); color: #5a3519; text-shadow: none; border-color: #b9821f; animation: chip-in .5s ease-out; }
+.merchant-chip small { margin-left: 6px; font: 600 11.5px/1 var(--sans); opacity: .8; }
+.merchant-chip:hover { filter: brightness(1.06); }
+.merchant-chip.soon { animation: chip-blink 1.2s ease-in-out infinite; }
+@keyframes chip-in { 0% { transform: scale(1.6); opacity: 0; } 60% { transform: scale(.92); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes chip-blink { 50% { box-shadow: 0 0 0 4px rgba(255, 210, 90, .7); filter: brightness(1.15); } }
 .season-btn.clickable:hover { background: rgba(0, 0, 0, .28); }
 .season-btn small { font: 11px/1 var(--sans); opacity: .75; margin-left: 3px; }
 .clock { font: 400 15px/1 var(--game); color: #fff3d6; min-width: 90px; text-align: right; text-shadow: 0 1px 0 rgba(0, 0, 0, .3); }

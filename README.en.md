@@ -131,6 +131,8 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
 - **Decorate**: buy and drag decorations, paint paths, clear the forest, flip and resize trees.
   Anything you buy (a new field, a solar panel, a decoration or building) is picked up right away — just click where it goes.
   Things you own but haven't placed wait in the **📦 To place** tab, and a reminder bubble appears by the 🔨 button.
+- **Travelling merchant** (farm Lv.12+): drops by every few hours and **waits until you actually look at the farm** (up to 12 hours),
+  then stays 40 minutes from that moment. While the tab is in the background its title reads "🛒 Merchant here"; a 🛒 strip in the header shows the time left.
 - **Pets**: place a house to adopt a dog, cat, rabbit and more. Pat them, give treats, collect gifts; at 5 hearts each species gains a skill.
   Dogs sleep inside their doghouse at night, and cats nap on rooftops.
 - **Picture diary & achievements**: a daily crayon picture diary of your farm and your Claude work, plus 26 achievements. Claude and Codex are counted separately.

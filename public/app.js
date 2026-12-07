@@ -1015,30 +1015,60 @@ function showPetTreasure(p, item) {
 }
 $('thanks').addEventListener('click', (e) => {
   // 상인 도착 알림: 누르면 닫고 마차 쪽으로 화면을 옮김
-  if (merchantNotice) {
-    localStorage.setItem('ai-farm-merchant-seen', String(merchantNotice));
-    merchantNotice = null;
-    closeThanks();
-    const w = scene.merchantSpot();
-    if (w) scene.focusPoint(w.x, w.y - 14);
-    return;
-  }
+  if (merchantNotice) return retireMerchantNotice(true);
   closeThanks();
 });
 
 // ---------- 떠돌이 상인 ----------
-// 도착하면: 화면을 어둡게 하고 상인이 인사 (사용자가 누를 때까지 그대로). 누르면 마차 쪽으로 화면 이동
+// 도착하면: 서버는 화면을 볼 때까지 기다림(최대 12시간). 화면이 보이면 어둡게 하고 상인이 인사, 10초 뒤(또는 누르면) 위쪽 '🛒 떠돌이 상인' 띠로 물러남. 누르면 마차 쪽으로 화면 이동
 // 마차를 누르면: 창고 작물 ↔ 꾸미기·반려동물 교환 창
 let merchantNotice = null, merchantOpen = false, merchantKey = '';
 const decorOf = (id) => state.decorCatalog.find((d) => d.id === id);
 const leftMin = (ms) => mins(Math.max(0, ms));
+// 방치형이라 상인은 '화면을 볼 때까지' 기다림: 화면이 보이는 상태에서 처음 보여 줄 때 서버에 merchantSeen → 그때부터 머묾
+let merchantSeenSent = null, merchantNoticeTimer = null;
+const BASE_TITLE = document.title;
+const merchantAcked = (m) => localStorage.getItem('ai-farm-merchant-seen') === String(m.id);
 function renderMerchant() {
-  const m = state.merchant;
-  // 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 꾸미기·다른 인사 중엔 미룸
-  if (m && !merchantNotice && localStorage.getItem('ai-farm-merchant-seen') !== String(m.id) && !editing && $('thanks').hidden) showMerchantNotice(m);
+  const m = state.merchant, visible = document.visibilityState === 'visible';
+  if (m && visible && !m.seen && merchantSeenSent !== m.id) {
+    merchantSeenSent = m.id;
+    actResult({ type: 'merchantSeen' }); // 응답 state 로 다시 그려짐 (남은 시간이 40분으로)
+  }
+  // 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 화면이 보일 때만, 꾸미기·다른 인사 중엔 미룸
+  if (m && m.seen && visible && !merchantNotice && !merchantAcked(m) && !editing && $('thanks').hidden) showMerchantNotice(m);
   if (!m && merchantNotice) { merchantNotice = null; closeThanks(); }
+  // 구석 띠: 상인이 있는 동안 계속 (남은 시간, 10분 남으면 반짝)
+  const chip = $('merchant-chip');
+  chip.hidden = !m || !m.seen;
+  if (!chip.hidden) {
+    const soon = m.leavesIn < 10 * 60000;
+    chip.classList.toggle('soon', soon);
+    chip.innerHTML = `${t('🛒 떠돌이 상인')}<small>${soon ? t('곧 떠나요!') : t('{m} 남음', { m: leftMin(m.leavesIn) })}</small>`;
+    chip.title = t('떠돌이 상인이 와 있어요 · 눌러서 마차로 가기');
+  }
+  // 다른 탭을 보고 있어도 탭 줄에서 보이게
+  const title = m && !merchantAcked(m) ? `${t('🛒 상인이 왔어요')} · ${BASE_TITLE}` : BASE_TITLE;
+  if (document.title !== title) document.title = title;
   if (merchantOpen) renderMerchantShop();
 }
+function goToMerchant() {
+  const w = scene.merchantSpot();
+  if (w) scene.focusPoint(w.x, w.y - 14);
+}
+// 알림을 닫음(누름·10초 지남·Esc): 다시 안 띄우고 구석 띠로
+function retireMerchantNotice(go) {
+  if (!merchantNotice) return;
+  clearTimeout(merchantNoticeTimer);
+  localStorage.setItem('ai-farm-merchant-seen', String(merchantNotice));
+  merchantNotice = null;
+  closeThanks();
+  if (go) goToMerchant();
+  if (state) renderMerchant();
+}
+$('merchant-chip').addEventListener('click', goToMerchant);
+document.addEventListener('visibilitychange', () => { if (state) renderMerchant(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && merchantNotice) retireMerchantNotice(false); });
 function showMerchantNotice(m) {
   merchantNotice = m.id;
   const el = $('thanks');
@@ -1050,9 +1080,11 @@ function showMerchantNotice(m) {
       <div class="who">🛒 ${t('떠돌이 상인')}</div>
       <div class="say">${t('안녕하신가, 농부 양반! 먼 데서 귀한 물건을 좀 가져왔지. 좋은 걸 팔지도 모르니 한번 구경해 보게나!')}</div>
       <button class="pbtn go">${t('구경하러 가기')} ▶</button>
-      <div class="done">${t('{m} 동안 머물러요', { m: leftMin(m.leavesIn) })}</div>
+      <div class="done">${m.seen - m.arrived > 2 * 60000 ? t('농장을 볼 때까지 기다려 줬어요. 지금부터 {m} 머물러요', { m: leftMin(m.leavesIn) }) : t('{m} 동안 머물러요', { m: leftMin(m.leavesIn) })}</div>
     </div></div>`;
   el.hidden = false;
+  clearTimeout(merchantNoticeTimer);
+  merchantNoticeTimer = setTimeout(() => retireMerchantNotice(false), 10000); // 안 눌러도 10초 뒤 구석 띠로
 }
 function openMerchantShop() {
   if (!state?.merchant) return;

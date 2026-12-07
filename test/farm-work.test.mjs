@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
+import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -632,6 +632,19 @@ test('창고 한도: 레벨마다 크게 늘고, 주문은 한도의 일부만',
   }
 });
 
+test('떠돌이 상인: 아무도 안 보면 MERCHANT_WAIT_S 기다리다 떠남', () => {
+  const g = barnGame(5, true);
+  g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
+  const now = Date.now();
+  g.state.nextMerchantAt = now - 1;
+  g.advanceMerchant(now);
+  assert.ok(g.state.merchant);
+  g.advanceMerchant(now + MERCHANT_WAIT_S * 1000 - 1);
+  assert.ok(g.state.merchant, '아직 기다림');
+  g.advanceMerchant(now + MERCHANT_WAIT_S * 1000);
+  assert.equal(g.state.merchant, null, '떠남');
+});
+
 test('떠돌이 상인: 레벨이 되면 곧 오고, 머물다 떠난 뒤 몇 시간 뒤 다시 옴', () => {
   const g = barnGame(5, true);
   const t0 = Date.now();
@@ -644,8 +657,17 @@ test('떠돌이 상인: 레벨이 되면 곧 오고, 머물다 떠난 뒤 몇 �
   g.advanceMerchant(t0 + MERCHANT_FIRST_S * 1000);
   const m = g.state.merchant;
   assert.ok(m && m.trades.length === MERCHANT_TRADES);
-  assert.equal(m.until, t0 + MERCHANT_FIRST_S * 1000 + MERCHANT_STAY_S * 1000);
+  const came = t0 + MERCHANT_FIRST_S * 1000;
+  assert.equal(m.seen, null, '아직 아무도 못 봄');
+  assert.equal(m.until, came + MERCHANT_WAIT_S * 1000, '볼 때까지 기다림');
   assert.ok(g.view().merchant, '화면에 보임');
+  // 3시간 뒤에 처음 봄 → 그때부터 40분
+  const seenAt = came + 3 * 3600 * 1000;
+  assert.ok(g.merchantSeen(seenAt).ok);
+  assert.equal(m.seen, seenAt);
+  assert.equal(m.until, seenAt + MERCHANT_STAY_S * 1000, '본 뒤로 머묾');
+  g.merchantSeen(seenAt + 60000);
+  assert.equal(m.until, seenAt + MERCHANT_STAY_S * 1000, '두 번 봐도 늘어나지 않음');
   const left = m.until;
   g.advanceMerchant(left, () => 0);
   assert.equal(g.state.merchant, null, '떠남');
