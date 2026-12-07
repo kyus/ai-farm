@@ -1,6 +1,6 @@
 {
   "name": "ai-farm",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "어느 폴더에서든 \"농장 켜줘 / 꺼줘 / 켜져 있어?\" 로 AI Farm 서버를 켜고 끄고 확인합니다. (Start, stop and check the AI Farm server from any folder: \"start the farm\", \"stop the farm\", \"is the farm running?\")",
   "author": { "name": "kyus" },
   "repository": "https://github.com/kyus/ai-farm",

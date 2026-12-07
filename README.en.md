@@ -76,6 +76,8 @@ Type this line in Claude Code yourself (you approve the install by typing it):
 
 On older Claude Code versions use two lines: `/plugin marketplace add kyus/ai-farm` → `/plugin install ai-farm@ai-farm`
 
+- **You don't need anything else first.** On a computer that has never run AI Farm, install the plugin and say "start the farm":
+  it checks Node, downloads and starts the farm in the background with npx, opens your browser and gives a short first-time intro.
 - The plugin contains a single skill (`farm`) that only knows how to start, stop and check the server — no game code.
 - "Start" never launches a second copy: if the farm is already running it just opens it in your browser.
 - Uninstall: `/plugin uninstall ai-farm@ai-farm`
