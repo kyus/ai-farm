@@ -6,6 +6,7 @@ An **idle farming game that grows as you use Claude Code** (and OpenAI Codex) on
 Leave the server running and it follows your Claude Code conversation logs (`~/.claude/projects/**/*.jsonl`) in real time,
 turning the tokens of every new response into resources for your farm.
 Using **OpenAI Codex** (CLI or desktop app) too? It also reads `~/.codex/sessions`, and Codex sends out its own farmer to the same farm.
+**Regular chats on claude.ai or in the Claude app are not counted** — only Claude Code (terminal, IDE, the desktop app's Code) and Codex, which keep logs on your computer.
 
 ![AI Farm](docs/promo-poster.jpg)
 
@@ -49,6 +50,8 @@ To hack on the code, clone the repo and run `npm run open`.
 
 - Requires **Node.js 20+**. No `npm install` — there are no dependencies.
 - Only usage **after** the server starts is counted.
+- When the server restarts with a new version, the village chief tells any open farm tab what changed ([release notes](CHANGELOG.en.md)) and suggests a reload; if the tab was closed during the update, the news shows once the next time you open the farm. Click the version next to the title to see them again.
+- Once a day the server keeps a backup, `~/.ai-farm/save.day-YYYY-MM-DD.json` (last 7 days). To undo a mistake, stop the server and copy that file over `save.json`.
 - Your farm is saved in `~/.ai-farm/save.json` (the same file however you start it; change the folder with `AI_FARM_HOME`).
 - Just want to look around without Claude? `npm run demo` (port 4318, separate save).
 
@@ -129,6 +132,10 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
 - **Buildings**: a barn stores crops and opens an order board for villagers; a town hall keeps crops growing while the server is off and boosts order rewards.
   Workshops turn barn stock into pricier goods — jam, cheese (from the cow pen's milk) and bread. Click a workshop to see what it's making.
 - **Decorate**: buy and drag decorations, paint paths, clear the forest, flip and resize trees.
+  Anything you buy (a new field, a solar panel, a decoration or building) is picked up right away — just click where it goes.
+  Things you own but haven't placed wait in the **📦 To place** tab, and a reminder bubble appears by the 🔨 button.
+- **Travelling merchant** (farm Lv.12+): drops by every few hours and **waits until you actually look at the farm** (up to 12 hours),
+  then stays 40 minutes from that moment. While the tab is in the background its title reads "🛒 Merchant here"; a 🛒 strip in the header shows the time left.
 - **Pets**: place a house to adopt a dog, cat, rabbit and more. Pat them, give treats, collect gifts; at 5 hearts each species gains a skill.
   Dogs sleep inside their doghouse at night, and cats nap on rooftops.
 - **Picture diary & achievements**: a daily crayon picture diary of your farm and your Claude work, plus 26 achievements. Claude and Codex are counted separately.

@@ -25,7 +25,7 @@ function translateStatic() {
 }
 translateStatic();
 // 언어 바꾸기: 버튼에는 🌐 + 지금 언어(사이트 언어 선택의 흔한 모양), 마우스를 올리면 무엇으로 바뀌는지. 바꾸면 새로 불러 모든 글자를 다시 그림
-$('lang-btn').textContent = getLang() === 'ko' ? '🌐 한국어' : '🌐 English';
+$('lang-btn').innerHTML = `🌐<span class="bt"> ${getLang() === 'ko' ? '한국어' : 'English'}</span>`; // 좁은 화면에선 🌐 만
 $('lang-btn').title = getLang() === 'ko' ? '언어: 한국어 — 누르면 English 로' : 'Language: English — click for 한국어';
 $('lang-btn').addEventListener('click', () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); });
 let state = null;
@@ -168,6 +168,7 @@ async function openSession(id, project) {
   closeSession();
   session = { id, project, data: null, error: null, hat: scene.crewList().find((w) => w.key === id)?.hat };
   $('session-drawer').hidden = false;
+  placeDrawer();
   requestAnimationFrame(() => $('session-drawer').classList.add('open'));
   renderSession(true);
   await loadSession();
@@ -224,7 +225,7 @@ function renderCrew() {
     el.title = t(w.following ? '따라가는 중 — 다시 누르거나 Esc 로 멈춤' : '눌러서 이 일꾼에게 화면 이동');
   });
 }
-setInterval(renderCrew, 300);
+setInterval(() => { renderCrew(); if (session) placeDrawer(); }, 300); // 뱃지가 늘고 줄면 서랍 자리·꼬리도 따라감
 $('crew-badges').addEventListener('click', (e) => {
   const log = e.target.closest('[data-log]');
   const b = e.target.closest('.crew-badge');
@@ -237,6 +238,27 @@ $('crew-badges').addEventListener('click', (e) => {
   renderCrew();
 });
 
+// 서랍 자리: 왼쪽 일꾼 뱃지 바로 오른쪽, 상단 바 아래 ~ 씨앗 바 위. 오른쪽 패널(창고·주문)은 그대로 쓸 수 있게
+function placeDrawer() {
+  const d = $('session-drawer');
+  if (d.hidden) return;
+  const hud = document.querySelector('header.hud').getBoundingClientRect();
+  const badges = $('crew-badges').getBoundingClientRect(), bar = $('seedbar').getBoundingClientRect();
+  const left = Math.max(12, Math.round((badges.width ? badges.right : 12) + 6));
+  const top = Math.round(hud.bottom + 8);
+  const bottom = Math.max(12, Math.round(innerHeight - bar.top + 8));
+  // 좁은 화면에선 뱃지를 덮더라도 화면 안에
+  const w = Math.min(380, innerWidth - 24);
+  d.style.left = `${Math.min(left, innerWidth - w - 12)}px`;
+  d.style.top = `${top}px`;
+  d.style.bottom = `${innerHeight - bottom - top < 260 ? 12 : bottom}px`;
+  // 꼬리는 열린 일꾼 뱃지 높이에
+  const b = session && [...$('crew-badges').children].find((el) => el.dataset.key === session.id);
+  const r = b?.getBoundingClientRect();
+  d.style.setProperty('--tail', r ? `${Math.max(10, Math.round(r.top + r.height / 2 - top - 7))}px` : '18px');
+  d.classList.toggle('no-tail', !r);
+}
+addEventListener('resize', placeDrawer);
 function closeSession() {
   if (!session) return;
   clearInterval(session.timer);
@@ -277,12 +299,7 @@ addEventListener('keydown', (e) => {
   if (session) closeSession();
   else if (scene.follow) { scene.follow = null; renderCrew(); } // Esc: 따라가기 멈춤
 });
-// 서랍 바깥(맵 빈 곳 등)을 누르면 닫힘. 일꾼을 누른 거면 openSession 이 알아서 바꿔 줌
-addEventListener('pointerdown', (e) => {
-  if (!session || $('session-drawer').contains(e.target)) return;
-  if (e.target === scene?.cv && scene.workerAt(e)) return;
-  closeSession();
-}, true);
+// 서랍은 열어 둔 채로 농사·납품을 할 수 있게 바깥을 눌러도 닫지 않음 (✕ · Esc · 같은 일꾼을 다시 누르면 닫힘)
 
 async function onPetClick(uid, x, y) {
   const p = petInfo(uid);
@@ -543,7 +560,19 @@ function renderSfx() {
   b.textContent = sfx.on ? '🔔' : '🔕';
   b.classList.toggle('locked', locked);
   b.title = locked ? t('화면을 한 번 클릭하면 효과음이 켜져요') : t('효과음 켜기/끄기 (작물마다 다른 수확 소리)');
+  // 잠겨 있는 동안 🔔 아래에 작은 말풍선 (불러오고 잠깐 뒤부터, 아무 데나 누르면 사라짐)
+  const tip = $('sfx-tip');
+  tip.hidden = !locked || !sfxTipReady || bigOpen();
+  if (!tip.hidden) {
+    const r = b.getBoundingClientRect(), hud = document.querySelector('header.hud').getBoundingClientRect();
+    const x = r.width ? r.left + r.width / 2 : hud.right - 40; // 좁은 화면에서 🔔 가 숨었으면 상단 바 오른쪽 끝 아래
+    tip.style.top = `${Math.round(hud.bottom + 6)}px`;
+    tip.style.left = `${Math.round(Math.min(x, innerWidth - 12 - tip.offsetWidth / 2))}px`;
+  }
 }
+let sfxTipReady = false;
+setTimeout(() => { sfxTipReady = true; renderSfx(); }, 2500);
+addEventListener('resize', () => renderSfx());
 $('sfx-btn').addEventListener('click', () => {
   sfx.on = !sfx.on;
   localStorage.setItem('sfx', sfx.on ? '1' : '0');
@@ -635,9 +664,11 @@ function update(s) {
 }
 // 하루 결산: 자정이 지나 지난 하루가 생기면(켜 둔 채 넘겨도, 다음 날 처음 열어도) 한 번 띄움. 본 날은 브라우저에 기억
 let recapBusy = false;
+// 아직 안 본 하루 결산이 있음 (상인 인사는 그 뒤로)
+const recapDue = () => !!state?.lastDay?.day && localStorage.getItem('ai-farm-recap-seen') !== state.lastDay.day && !diary.open;
 function maybeRecap() {
   const day = state.lastDay?.day;
-  if (!day || recapBusy || diary.recapOpen || diary.open || editing || !$('thanks').hidden) return;
+  if (!day || recapBusy || diary.recapOpen || diary.open || editing || !$('thanks').hidden || !versionChecked || pendingUpdate) return;
   if (localStorage.getItem('ai-farm-recap-seen') === day) return;
   recapBusy = true;
   localStorage.setItem('ai-farm-recap-seen', day);
@@ -656,7 +687,17 @@ function renderEditButton() {
   btn.classList.toggle('nudge', !!text && !editing);
   // 처음 한 번은 말풍선으로 알려 줌 (닫거나 꾸미기를 열면 다시 안 뜸)
   $('edit-callout').hidden = editing || localStorage.getItem('editSeen') === '1';
+  // 놓지 않은 물건 알림: 닫으면 그 개수까지는 다시 안 뜸 (더 생기면 다시)
+  const pc = $('place-callout'), seen = Number(sessionStorage.getItem('placeSeen') || 0);
+  if (toPlace < seen) sessionStorage.setItem('placeSeen', String(toPlace));
+  if (bigOpen()) $('edit-callout').hidden = true;
+  pc.hidden = editing || !toPlace || toPlace <= seen || !$('edit-callout').hidden || bigOpen();
+  if (!pc.hidden) pc.querySelector('.msg').innerHTML = t('📦 아직 놓지 않은 물건이 <b>{n}개</b> 있어요 — 눌러서 놓으러 가기', { n: toPlace });
 }
+$('place-callout').addEventListener('click', (e) => {
+  if (e.target.closest('.x')) { sessionStorage.setItem('placeSeen', String(toPlaceCount())); $('place-callout').hidden = true; return; }
+  setEditing(true);
+});
 $('edit-callout').querySelector('.x').addEventListener('click', () => {
   localStorage.setItem('editSeen', '1');
   $('edit-callout').hidden = true;
@@ -724,9 +765,10 @@ function renderSeeds() {
 }
 
 let shopKey = '';
+const bldOf = (id) => state.buildingCatalog.find((b) => b.id === id);
 function renderShop() {
   const s = state;
-  const key = JSON.stringify([s.upgrades, Math.floor(s.coins), s.inventory.field]);
+  const key = JSON.stringify([s.upgrades, Math.floor(s.coins), s.inventory.field, s.inventory.barn, s.inventory.hall, s.buildings]);
   if (key === shopKey) return;
   shopKey = key;
   $('shop').innerHTML = iconize(s.upgrades
@@ -739,7 +781,14 @@ function renderShop() {
             ? `<button class="pbtn" disabled title="${t('농장 레벨 {n}에 구획이 하나 더 열려요', { n: u.nextAt })}">${t('농장 Lv.{n}', { n: u.nextAt })}<small>${t('필요')}</small></button>`
             : `<button class="pbtn" disabled ${u.more ? `title="${t('상점에서 새 밭 구획을 사서 놓으면 더 넓힐 수 있어요')}"` : ''}>${u.more ? `${t('새 구획')}<small>${t('필요')}</small>` : t('완료')}</button>`
           : u.need
-          ? `<button class="pbtn" disabled title="${u.need}">${fmt(u.cost)}🪙<small>${t(u.id === 'field' ? (state.inventory.field > 0 ? '놓기 대기' : '밭 16칸 필요') : state.inventory[u.id] > 0 ? '짓기 대기' : '🔨 먼저 짓기')}</small></button>`
+          ? (u.id === 'field' ? state.inventory.field > 0 : state.inventory[u.id] > 0)
+            // 사 두고 안 놓은 것: 눌러서 바로 들고 놓으러 감
+            ? `<button class="pbtn place" data-hold="${u.id}" title="${u.need}">📍 ${t('놓으러 가기')}</button>`
+            : bldOf(u.id) && !state.buildings[u.id]
+            // 아직 안 지은 효과 건물: 여기서 바로 사서 손에 들고 놓으러 감
+            ? (() => { const b = bldOf(u.id), short = s.coins < b.cost;
+                return `<button class="pbtn" data-build="${u.id}" ${short ? `disabled title="${t('코인 {n} 부족', { n: fmt(b.cost - Math.floor(s.coins)) })}"` : `title="${t('사서 바로 맵에 지어요')}"`}>${fmt(b.cost)}🪙<small>${short ? t('{n} 부족', { n: fmt(b.cost - Math.floor(s.coins)) }) : t('🔨 짓기')}</small></button>`; })()
+            : `<button class="pbtn" disabled title="${u.need}">${fmt(u.cost)}🪙<small>${t('밭 16칸 필요')}</small></button>`
           : `<button class="pbtn" data-upgrade="${u.id}" ${s.coins < u.cost ? `disabled title="${t('코인 {n} 부족', { n: fmt(u.cost - Math.floor(s.coins)) })}"` : ''}>${fmt(u.cost)}🪙${s.coins < u.cost ? `<small>${t('{n} 부족', { n: fmt(u.cost - Math.floor(s.coins)) })}</small>` : ''}</button>`}
       </div>`
     )
@@ -1002,31 +1051,68 @@ function showPetTreasure(p, item) {
   el.hidden = false;
 }
 $('thanks').addEventListener('click', (e) => {
-  // 상인 도착 알림: 누르면 닫고 마차 쪽으로 화면을 옮김
-  if (merchantNotice) {
-    localStorage.setItem('ai-farm-merchant-seen', String(merchantNotice));
-    merchantNotice = null;
-    closeThanks();
-    const w = scene.merchantSpot();
-    if (w) scene.focusPoint(w.x, w.y - 14);
-    return;
+  // 새 버전 알림: 새로고침 버튼만 새로고침, 나머지(나중에·바깥)는 닫기
+  if (updateNotice) {
+    if (e.target.closest('[data-update="reload"]')) return location.reload();
+    if (!e.target.closest('[data-update="later"]')) return; // 공고문은 버튼으로만 닫음
+    updateNotice = false;
+    return closeThanks();
   }
+  // 상인 도착 알림: 누르면 닫고 마차 쪽으로 화면을 옮김
+  if (merchantNotice) return retireMerchantNotice(true);
   closeThanks();
 });
 
 // ---------- 떠돌이 상인 ----------
-// 도착하면: 화면을 어둡게 하고 상인이 인사 (사용자가 누를 때까지 그대로). 누르면 마차 쪽으로 화면 이동
+// 도착하면: 서버는 화면을 볼 때까지 기다림(최대 12시간). 화면이 보이면 어둡게 하고 상인이 인사, 10초 뒤(또는 누르면) 위쪽 '🛒 떠돌이 상인' 띠로 물러남. 누르면 마차 쪽으로 화면 이동
 // 마차를 누르면: 창고 작물 ↔ 꾸미기·반려동물 교환 창
 let merchantNotice = null, merchantOpen = false, merchantKey = '';
 const decorOf = (id) => state.decorCatalog.find((d) => d.id === id);
 const leftMin = (ms) => mins(Math.max(0, ms));
+// 방치형이라 상인은 '화면을 볼 때까지' 기다림: 화면이 보이는 상태에서 처음 보여 줄 때 서버에 merchantSeen → 그때부터 머묾
+let merchantSeenSent = null, merchantNoticeTimer = null;
+const BASE_TITLE = document.title;
+const merchantAcked = (m) => localStorage.getItem('ai-farm-merchant-seen') === String(m.id);
 function renderMerchant() {
-  const m = state.merchant;
-  // 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 꾸미기·다른 인사 중엔 미룸
-  if (m && !merchantNotice && localStorage.getItem('ai-farm-merchant-seen') !== String(m.id) && !editing && $('thanks').hidden) showMerchantNotice(m);
+  const m = state.merchant, visible = document.visibilityState === 'visible';
+  if (m && visible && !m.seen && merchantSeenSent !== m.id) {
+    merchantSeenSent = m.id;
+    actResult({ type: 'merchantSeen' }); // 응답 state 로 다시 그려짐 (남은 시간이 40분으로)
+  }
+  // 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 화면이 보일 때만, 꾸미기·다른 인사 중엔 미룸
+  if (m && m.seen && visible && !merchantNotice && !updateNotice && !merchantAcked(m) && !editing && !bigOpen() && versionChecked && !pendingUpdate && !recapDue()) showMerchantNotice(m);
   if (!m && merchantNotice) { merchantNotice = null; closeThanks(); }
+  // 구석 띠: 상인이 있는 동안 계속 (남은 시간, 10분 남으면 반짝)
+  const chip = $('merchant-chip');
+  chip.hidden = !m || !m.seen;
+  if (!chip.hidden) {
+    const soon = m.leavesIn < 10 * 60000;
+    chip.classList.toggle('soon', soon);
+    chip.innerHTML = `🛒<span class="bt"> ${t('떠돌이 상인')}</span><small>${soon ? t('곧 떠나요!') : t('{m} 남음', { m: leftMin(m.leavesIn) })}</small>`;
+    chip.title = t('떠돌이 상인이 와 있어요 · 눌러서 마차로 가기');
+  }
+  // 다른 탭을 보고 있어도 탭 줄에서 보이게
+  const title = m && !merchantAcked(m) ? `${t('🛒 상인이 왔어요')} · ${BASE_TITLE}` : BASE_TITLE;
+  if (document.title !== title) document.title = title;
   if (merchantOpen) renderMerchantShop();
 }
+function goToMerchant() {
+  const w = scene.merchantSpot();
+  if (w) scene.focusPoint(w.x, w.y - 14);
+}
+// 알림을 닫음(누름·10초 지남·Esc): 다시 안 띄우고 구석 띠로
+function retireMerchantNotice(go) {
+  if (!merchantNotice) return;
+  clearTimeout(merchantNoticeTimer);
+  localStorage.setItem('ai-farm-merchant-seen', String(merchantNotice));
+  merchantNotice = null;
+  closeThanks();
+  if (go) goToMerchant();
+  if (state) renderMerchant();
+}
+$('merchant-chip').addEventListener('click', goToMerchant);
+document.addEventListener('visibilitychange', () => { if (state) renderMerchant(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && merchantNotice) retireMerchantNotice(false); });
 function showMerchantNotice(m) {
   merchantNotice = m.id;
   const el = $('thanks');
@@ -1038,9 +1124,11 @@ function showMerchantNotice(m) {
       <div class="who">🛒 ${t('떠돌이 상인')}</div>
       <div class="say">${t('안녕하신가, 농부 양반! 먼 데서 귀한 물건을 좀 가져왔지. 좋은 걸 팔지도 모르니 한번 구경해 보게나!')}</div>
       <button class="pbtn go">${t('구경하러 가기')} ▶</button>
-      <div class="done">${t('{m} 동안 머물러요', { m: leftMin(m.leavesIn) })}</div>
+      <div class="done">${m.seen - m.arrived > 2 * 60000 ? t('농장을 볼 때까지 기다려 줬어요. 지금부터 {m} 머물러요', { m: leftMin(m.leavesIn) }) : t('{m} 동안 머물러요', { m: leftMin(m.leavesIn) })}</div>
     </div></div>`;
   el.hidden = false;
+  clearTimeout(merchantNoticeTimer);
+  merchantNoticeTimer = setTimeout(() => retireMerchantNotice(false), 10000); // 안 눌러도 10초 뒤 구석 띠로
 }
 function openMerchantShop() {
   if (!state?.merchant) return;
@@ -1141,6 +1229,7 @@ function editHelp() {
   $('decor-flip').disabled = !canFlip;
   $('decor-size').disabled = !tree;
   $('decor-store').disabled = !(decor && g.uid);
+  if (g?.fresh) return `🆕 ${t('방금 산 {name}: 원하는 곳(초록 칸)을 클릭해서 놓으세요', { name: heldName(g) })}${canFlip ? ` · ${K('R')} ${t('좌우 뒤집기')}` : ''} · ${K('Esc')} ${t('나중에 놓기 (📦 놓을 것 탭에 있어요)')}`;
   if (!g) return `${t('아래 장식을 맵으로 끌어다 놓기 · 맵의 장식·건물·밭: 클릭하거나 꾹 눌러 집기 · 끌기: 화면 이동')} · ${K('Esc')} ${t('꾸미기 끝내기')}`;
   if (g.brush === 'axe') return `🪓 ${t('누른 채 끌면 주황색 칸의 나무를 벱니다')} · ${K('Esc')} ${t('내려놓기')}`;
   if (g.brush) return `${t('누른 채 끌어서 칠하기')} · ${K('Esc')} ${t('붓 내려놓기')}`;
@@ -1150,6 +1239,18 @@ function editHelp() {
   if (decor && g.uid) parts.push(`${K('Del')} ${t('보관')}`);
   parts.push(`${K('Esc')}·${t('우클릭 취소')}`);
   return parts.join(' · ');
+}
+// 들고 있는 것의 이름 (방금 산 물건 안내용)
+function heldName(g) {
+  if (g.newField) return t('밭 구획');
+  if (g.building) return BUILDING_NAME[g.building];
+  return g.id ? decorName(g.id) : '';
+}
+// 사자마자 손에 들기: 꾸미기를 켜고 📦 놓을 것 탭을 보여 주며 그 물건을 커서에 듦 (Esc 면 보관함에 그대로)
+function holdNew(g) {
+  if (!editing) setEditing(true);
+  decorTab = PLACE_TAB.id;
+  setGhost({ ...g, fresh: true });
 }
 // 꾸미는 동안 화면 위 가운데에 계속 떠 있는 안내. 내용이 바뀌면 잠깐 반짝여 눈에 띄게
 function renderEditHelp() {
@@ -1179,6 +1280,7 @@ function flipHeld() {
   g.flip = !g.flip;
 }
 function setEditing(on) {
+  if (on && !editing && toPlaceCount()) decorTab = PLACE_TAB.id; // 놓을 게 있으면 그 탭부터
   editing = on;
   if (on) localStorage.setItem('editSeen', '1');
   scene.setEdit(on);
@@ -1200,7 +1302,10 @@ const newBuildingGhost = (id) => ({ building: id, isNew: true, di: -1, dj: -1, f
 let decorKey = '';
 // 꾸미기 줄의 탭: 길·도구(붓) + 서버의 장식 분류(state.decorCats). 마지막 탭·'보유한 것만'을 기억
 const TOOLS_TAB = { id: 'tools', get name() { return t('🧰 길·도구'); }, get desc() { return t('누른 채 끌어서 길·바닥을 칠하거나 숲을 벱니다'); } };
-const decorTabs = () => [TOOLS_TAB, ...(state?.decorCats ?? [])];
+// 📦 놓을 것: 사 두고(받아 두고) 아직 맵에 안 놓은 것만 모아 보여 주는 탭. 놓을 게 있을 때만 맨 앞에 생김
+const PLACE_TAB = { id: 'place', get name() { return t('📦 놓을 것'); }, get desc() { return t('사 두고 아직 놓지 않은 것 — 눌러서 들고 맵에 놓아요'); } };
+const toPlaceCount = () => Object.values(state?.inventory || {}).reduce((n, v) => n + (v > 0 ? v : 0), 0);
+const decorTabs = () => [...(toPlaceCount() ? [PLACE_TAB] : []), TOOLS_TAB, ...(state?.decorCats ?? [])];
 let decorTab = localStorage.getItem('decorTab') || 'fx';
 let decorOwned = localStorage.getItem('decorOwned') === '1';
 const FAIRY_FACE = { 'fairy-house': 'fairy-face', 'fairy-house-queen': 'fairy-queen-face' };
@@ -1221,7 +1326,7 @@ function renderDecor(force) {
     const sel = g?.building === b.id && g.isNew;
     const tip = t(built ? '지었어요 — 맵에서 클릭해서 옮기세요. 상점에서 Lv 를 올릴 수 있어요' : n ? '클릭해서 지을 곳에 놓기' : '아래 버튼으로 사면 지을 수 있어요');
     const buy = built ? `<span class="buy-none">${t('완공 Lv.{n}', { n: state.upgrades.find((u) => u.id === b.id)?.level ?? 1 })}</span>`
-      : n ? `<span class="buy-none">${t('짓기 대기')}</span>`
+      : n ? `<button class="pbtn place" data-place-building="${b.id}" title="${t('눌러서 들고 맵에 지을 곳을 클릭')}">📍 ${t('놓기')}</button>`
       : `<button class="pbtn buy" data-buybuilding="${b.id}" ${state.coins < b.cost ? 'disabled' : ''} title="${t('{name} 사기', { name: b.name })}">${b.cost}🪙 ${t('사기')}</button>`;
     return `<div class="dcell"><div class="slot effect ${sel ? 'selected' : ''} ${n ? '' : 'none'}" data-building="${b.id}" title="${b.name} (${b.perk}) · ${tip}">
         <span class="count">${n ? '×1' : ''}</span>
@@ -1234,7 +1339,8 @@ function renderDecor(force) {
     const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : t(d.cost == null ? (d.id === 'solar' ? '상점에서 태양광 패널 레벨을 올리면 생겨요' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
     // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
     const locked = d.level && state.level < d.level;
-    const buy = d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
+    const buy = n ? `<button class="pbtn place" data-place-decor="${d.id}" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍 ${t('놓기')}${n > 1 ? ` ×${n}` : ''}</button>`
+      : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
       : d.cost == null
       ? `<span class="buy-none">${t(d.id === 'solar' ? '상점 Lv' : '1개뿐')}</span>`
       : locked ? `<button class="pbtn buy" disabled title="${t('농장 레벨 {n}부터 살 수 있어요', { n: d.level })}">🔒 Lv.${d.level}</button>`
@@ -1249,22 +1355,24 @@ function renderDecor(force) {
   };
   const nf = state.inventory.field || 0;
   const field = `<div class="dcell"><div class="slot ${g?.newField ? 'selected' : ''} ${nf ? '' : 'none'}" data-field="1" title="${t('밭 구획')} · ${t(nf ? '클릭해서 놓기' : '상점에서 새 밭 구획을 사면 생겨요. 놓인 밭은 맵에서 클릭해서 옮기세요')}">
-      <span class="count">${nf ? `×${nf}` : ''}</span><img src="/assets/tiles/soil.svg" alt="" /><span>${t('밭 구획')}</span>${perkLine('🌾 4×4')}</div><span class="buy-none">${t('상점')}</span></div>`;
+      <span class="count">${nf ? `×${nf}` : ''}</span><img src="/assets/tiles/soil.svg" alt="" /><span>${t('밭 구획')}</span>${perkLine('🌾 4×4')}</div>${nf ? `<button class="pbtn place" data-place-field="1" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍 ${t('놓기')}${nf > 1 ? ` ×${nf}` : ''}</button>` : `<span class="buy-none">${t('상점')}</span>`}</div>`;
   // 탭별 칸: [보유 개수, html]. 'fx' 탭엔 밭 구획·효과 건물이 앞에 옴
   const has = (id) => state.inventory[id] || 0;
-  const cells = (cat) => [
+  const cells = (cat) => cat === PLACE_TAB.id
+    ? decorTabs().filter((tb) => tb.id !== PLACE_TAB.id && tb.id !== 'tools').flatMap((tb) => cells(tb.id)).filter(([n]) => n > 0)
+    : [
     ...(cat === 'fx' ? [[nf, field], ...state.buildingCatalog.map((b, k) => [has(b.id), buildings[k]])] : []),
     // 상인 전용 희귀품은 가지고 있을 때만 (보관함에 있거나 놓여 있으면)
     ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || has(d.id) || state.decor.some((x) => x.id === d.id))).map((d) => [has(d.id), decorCell(d)]),
   ];
   const counts = Object.fromEntries(decorTabs().map((tb) => [tb.id, tb.id === 'tools' ? 0 : cells(tb.id).reduce((a, [n]) => a + n, 0)]));
-  $('decor-tabs').innerHTML = decorTabs().map((tb) => `<button class="dtab ${tb.id === 'fx' ? 'fx' : ''} ${tb.id === decorTab ? 'on' : ''}" data-tab="${tb.id}" title="${tb.desc}">${tb.name}${counts[tb.id] ? `<b class="n">${counts[tb.id]}</b>` : ''}</button>`).join('');
+  $('decor-tabs').innerHTML = decorTabs().map((tb) => `<button class="dtab ${tb.id === 'fx' ? 'fx' : ''} ${tb.id === PLACE_TAB.id ? 'place' : ''} ${tb.id === decorTab ? 'on' : ''}" data-tab="${tb.id}" title="${tb.desc}">${tb.name}${counts[tb.id] ? `<b class="n">${counts[tb.id]}</b>` : ''}</button>`).join('');
   $('decor-owned').classList.toggle('on', decorOwned);
-  $('decor-owned').hidden = decorTab === 'tools';
+  $('decor-owned').hidden = decorTab === 'tools' || decorTab === PLACE_TAB.id;
   let body;
   if (decorTab === 'tools') body = brushes;
   else {
-    const list = cells(decorTab).filter(([n]) => !decorOwned || n > 0).map(([, h]) => h);
+    const list = cells(decorTab).filter(([n]) => !decorOwned || n > 0 || decorTab === PLACE_TAB.id).map(([, h]) => h);
     body = list.join('') || `<div class="decor-empty">${t("이 분류엔 보유한 것이 없어요 — '보유한 것만'을 끄면 살 수 있는 것이 보여요")}</div>`;
   }
   const slots = $('decor-slots');
@@ -1274,6 +1382,13 @@ function renderDecor(force) {
   slots.scrollLeft = keep;
   markSlotScroll();
   $('decor-store').disabled = !g?.uid;
+  // 방금 산 것: 그 칸이 톡 튀며 초록으로 빛나고, 보이게 스크롤
+  if (g?.fresh && !g.flashed) {
+    g.flashed = true;
+    const sel = g.newField ? '[data-field]' : g.building ? `[data-building="${g.building}"]` : `[data-decor="${g.id}"]`;
+    const el = slots.querySelector(`.slot${sel}`);
+    if (el) { el.classList.add('just-got'); el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }
+  }
 }
 function setGhost(g) {
   scene.ghost = g;
@@ -1480,15 +1595,18 @@ $('decor-slots').addEventListener('click', async (e) => {
   if (suppressSlotClick) return;
   const buy = e.target.closest('[data-buy]');
   if (buy) {
-    await act({ type: 'buyDecor', id: buy.dataset.buy });
+    // 사면 바로 손에 듦 → 맵의 초록 칸을 클릭하면 놓임
+    if (await act({ type: 'buyDecor', id: buy.dataset.buy })) return setGhost({ id: buy.dataset.buy, flip: false, fresh: true });
     return renderDecor(true);
   }
+  // 📍 놓기 버튼: 칸을 누른 것과 같음 (들기)
+  const pd = e.target.closest('[data-place-decor]'), pb = e.target.closest('[data-place-building]'), pf = e.target.closest('[data-place-field]');
+  if (pd) return setGhost({ id: pd.dataset.placeDecor, flip: false });
+  if (pb) return setGhost(newBuildingGhost(pb.dataset.placeBuilding));
+  if (pf) return setGhost({ newField: true });
   const bb = e.target.closest('[data-buybuilding]');
   if (bb) {
-    if (await act({ type: 'buyBuilding', id: bb.dataset.buybuilding })) {
-      toast(t('{name}: 칸을 눌러 들고 맵에 지을 곳을 클릭하세요', { name: BUILDING_KO[bb.dataset.buybuilding] }));
-      setGhost(newBuildingGhost(bb.dataset.buybuilding));
-    }
+    if (await act({ type: 'buyBuilding', id: bb.dataset.buybuilding })) setGhost({ ...newBuildingGhost(bb.dataset.buybuilding), fresh: true });
     return renderDecor(true);
   }
   const bs = e.target.closest('[data-building]');
@@ -1607,25 +1725,101 @@ function onWork(w) {
 }
 
 // ---------- 버전 표시: 제목 옆에 지금 화면의 버전. 서버가 새 버전으로 다시 켜지면 🆕 (누르면 새로고침) ----------
-let pageVersion = null;
+// ?asVersion=0.3.0: 이 화면을 그 버전으로 열린 것처럼 (새 버전 알림 시험용 — 서버를 다시 켜면 마을 소식이 뜸)
+const asVersion = /^\d+\.\d+\.\d+$/.test(new URLSearchParams(location.search).get('asVersion') || '') ? new URLSearchParams(location.search).get('asVersion') : null;
+let pageVersion = asVersion;
+const SEEN_VER = 'ai-farm-seen-version'; // 이 브라우저가 마지막으로 소식을 본 버전
+const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
 async function checkVersion() {
-  let v;
-  try { v = (await fetch('/api/health').then((r) => r.json())).version; } catch { return; }
+  let v, prev;
+  try { ({ version: v, prevVersion: prev } = await fetch('/api/health').then((r) => r.json())); } catch { versionChecked = true; return; }
+  versionChecked = true;
   if (!v) return;
   const el = $('ver');
+  const first = pageVersion == null;
   pageVersion ??= v;
   el.hidden = false;
-  if (v === pageVersion) {
-    el.textContent = `v${v}`;
-    el.title = t('AI Farm 버전 {v}', { v });
-    return;
+  if (v === pageVersion || first && !el.textContent) {
+    el.textContent = `v${pageVersion}`;
+    el.title = t('AI Farm 버전 {v} · 누르면 이번 버전 소식', { v: pageVersion });
+    el.onclick = () => showUpdateNotice(pageVersion, null);
+    el.classList.add('clickable');
+    if (v === pageVersion) {
+      // 탭을 닫아 둔 사이에 업데이트됐으면: 이 브라우저가 마지막으로 본 버전 이후 소식을 한 번 (처음 쓰는 사람은 기억만)
+      // 이 브라우저에 기억이 없으면(예: 소식 기능이 없던 0.4.0 에서 올라옴) 서버가 지난번에 켰던 버전을 씀
+      const seen = localStorage.getItem(SEEN_VER) || prev;
+      if (first && !asVersion && seen && cmpVer(seen, v) < 0) queueUpdate(v, seen, 'since');
+      if (!asVersion) localStorage.setItem(SEEN_VER, v);
+      return;
+    }
   }
   if (el.classList.contains('new')) return;
   el.classList.add('new');
   el.textContent = `v${v} 🆕`;
   el.title = t('서버가 v{v}로 바뀌었어요 — 누르면 새로고침해서 적용해요 (지금 화면 v{old})', { v, old: pageVersion });
   el.onclick = () => location.reload();
-  toast(t('🆕 AI Farm v{v} — 제목 옆 버전을 누르면 새로고침해요', { v }));
+  if (!asVersion) localStorage.setItem(SEEN_VER, v); // 여기서 소식을 봤으니 새로고침한 화면에서 또 띄우지 않음
+  queueUpdate(v, pageVersion);
+  // asVersion 시험: 처음 확인에서 바로 (실제로는 서버가 다시 켜질 때)
+}
+// 새 버전 알림: 촌장 할아버지가 나와서 새로고침을 권함. '나중에' 를 누르면 제목 옆 🆕 버전을 눌러 언제든 새로고침
+let updateNotice = false, pendingUpdate = null, versionChecked = false;
+const queueUpdate = (...a) => { pendingUpdate = a; pumpNotices(); };
+
+// ---------- 큰 알림은 한 번에 하나씩 ----------
+// 큰 알림(가운데 카드): 마을 소식 > 하루 결산 > 상인 인사 순. 납품 인사·선물처럼 누른 결과로 뜨는 건 바로.
+// 큰 알림이 떠 있는 동안 작은 말풍선(놓을 것·꾸미기 첫 안내·효과음)은 숨김
+function bigOpen() { return !$('thanks').hidden || recapBusy || diary.recapOpen; }
+let wasBig = null;
+function pumpNotices() {
+  const big = bigOpen();
+  if (!big && pendingUpdate) { const a = pendingUpdate; pendingUpdate = null; showUpdateNotice(...a); }
+  else if (!big && state && versionChecked) { maybeRecap(); if (!bigOpen()) renderMerchant(); }
+  const now = bigOpen();
+  if (now !== wasBig) { wasBig = now; renderSfx(); if (state) renderEditButton(); }
+}
+setInterval(pumpNotices, 700);
+// 바뀐 점 목록: 보고 있던 버전 뒤로 나온 버전들 (여러 버전을 건너뛰었으면 버전마다 묶어서, 너무 길면 줄임)
+async function changesHtml(v, old) {
+  let list = [];
+  try { list = (await fetch(`/api/changes?to=${v}&lang=${getLang()}${old ? `&from=${old}` : ''}`).then((r) => r.json())).changes || []; } catch {}
+  if (!list.length) return '';
+  // 가장 새 버전은 다 (최대 9줄), 그 전 버전들은 앞의 2줄씩 (중요한 것부터 적으니까), 나머지는 '그 밖에 n가지'
+  let more = 0;
+  const parts = list.map((s, k) => {
+    const cap = k === 0 ? 9 : 2, items = s.items.slice(0, cap);
+    more += s.items.length - items.length;
+    if (!items.length) return '';
+    return `${list.length > 1 ? `<div class="cv">v${esc(s.version)}</div>` : ''}<ul>${items.map((x) => `<li>${esc(x).replace(/`([^`]+)`/g, '<code>$1</code>')}</li>`).join('')}</ul>`;
+  }).join('');
+  return `<div class="changes">${parts}${more ? `<div class="more">${t('그 밖에 {n}가지 더', { n: more })}</div>` : ''}</div>`;
+}
+// mode: 기본 = 열린 화면에서 서버가 새 버전으로 다시 켜짐 (새로고침 권함)
+//       'since' = 탭을 닫아 둔 사이 업데이트됨 (이미 새 화면이라 닫기만) · old 없음 = 버전 표시를 눌러 지금 버전 소식
+async function showUpdateNotice(v, old, mode) {
+  const reload = old && mode !== 'since';
+  const changes = await changesHtml(v, old);
+  updateNotice = true;
+  merchantNotice = null; // 상인 인사 중이었으면 그 자리를 넘겨받음 (상인은 다음에 다시 인사)
+  clearTimeout(merchantNoticeTimer);
+  const el = $('thanks');
+  clearTimeout(thanksTimer);
+  el.classList.remove('out');
+  // 컨셉: '마을 소식' — 촌장 할아버지가 공고문을 들고 와서 농장 새단장을 알림
+  el.innerHTML = `<div class="card update">
+    <div class="person"><img src="/assets/portraits/chief.webp" alt=""></div>
+    <div class="body">
+      <div class="who">📜 ${t('마을 소식')} · ${t('촌장 할아버지')}</div>
+      <div class="say">${reload ? t('허허, 농부 양반! 밤사이 마을 목수들이 농장을 새로 손봤다네. 창문을 한 번 열었다 닫으면 새 모습이 보일 게야!')
+        : old ? t('어서 오게, 농부 양반! 자네가 자리를 비운 사이 마을 목수들이 농장을 새로 손봤다네. 무엇이 바뀌었는지 보게나!')
+        : t('허허, 이번 새단장 때 바뀐 것들이라네. 천천히 둘러보게나!')}</div>
+      <div class="notice"><b>📌 ${t('공고')}</b>${old ? t('농장 새단장 완료') : t('이번 새단장 소식')} <span class="vv">${old ? `v${esc(old)} → ` : ''}<b>v${esc(v)}</b></span>${changes}</div>
+      ${reload
+        ? `<div class="btns"><button class="pbtn go" data-update="reload">🏡 ${t('새 농장 보러 가기')}</button><button class="pbtn alt later" data-update="later">${t('조금 있다가')}</button></div>
+      <small class="upd-hint">${t('새로고침하면 적용돼요 · 나중에는 제목 옆 🆕 버전을 누르세요')}</small>`
+        : `<div class="btns"><button class="pbtn go" data-update="later">${t('고맙습니다')}</button></div>`}
+    </div></div>`;
+  el.hidden = false;
 }
 
 function connect() {
@@ -1681,7 +1875,21 @@ window.addEventListener('keydown', (e) => {
 });
 $('shop').addEventListener('click', (e) => {
   const b = e.target.closest('[data-upgrade]');
-  if (b) act({ type: 'upgrade', id: b.dataset.upgrade });
+  const nb = e.target.closest('[data-build]');
+  if (nb) {
+    act({ type: 'buyBuilding', id: nb.dataset.build }).then((ok) => ok && holdNew(newBuildingGhost(nb.dataset.build)));
+    return;
+  }
+  const h = e.target.closest('[data-hold]');
+  if (h) return holdNew(h.dataset.hold === 'field' ? { newField: true } : newBuildingGhost(h.dataset.hold));
+  if (!b) return;
+  const id = b.dataset.upgrade;
+  // 놓아야 쓰는 것(새 밭 구획·태양광 패널)은 사자마자 꾸미기에서 손에 듦
+  act({ type: 'upgrade', id }).then((ok) => {
+    if (!ok) return;
+    if (id === 'field' && state.inventory.field > 0) holdNew({ newField: true });
+    else if (id === 'solar' && state.inventory.solar > 0) holdNew({ id: 'solar', flip: false });
+  });
 });
 $('harvest-all').addEventListener('click', () => act({ type: 'harvestAll' }));
 
@@ -1691,7 +1899,7 @@ function renderSeason() {
   const s = currentSeason(state?.season), info = SEASON_INFO[s], w = state?.wish;
   const wished = w?.season && w.season === s;
   $('season-btn').hidden = false;
-  $('season-btn').innerHTML = `${info.icon} ${t(info.name)}${wished ? `<small>${t('소원 {m}분', { m: minLeft(w.seasonLeftMs) })}</small>` : ''}`;
+  $('season-btn').innerHTML = `${info.icon}<span class="bt"> ${t(info.name)}</span>${wished ? `<small>${t('소원 {m}분', { m: minLeft(w.seasonLeftMs) })}</small>` : ''}`;
   $('season-btn').title = wished ? t('계절: 소원 우물로 바꾼 계절이에요 (끝나면 날짜대로)') : t('계절: 날짜대로 바뀌어요 · 소원 우물에서 다른 계절을 빌 수 있어요');
   $('season-btn').classList.toggle('clickable', !!state?.decor?.some((d) => d.id === 'wishing-well'));
   scene.setSeason(s);

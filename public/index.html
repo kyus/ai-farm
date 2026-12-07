@@ -40,14 +40,15 @@
       <span class="dot"></span><span id="claude-text">Claude 대기 중</span>
     </div>
     <button id="season-btn" class="season-btn" hidden></button>
+    <button id="merchant-chip" class="season-btn merchant-chip" hidden></button>
     <div id="clock" class="clock"></div>
     <div class="music" id="music">
       <button id="sfx-btn" class="pbtn alt" title="효과음 켜기/끄기 (작물마다 다른 수확 소리)">🔔</button>
       <button id="music-btn" class="pbtn alt" title="배경음악 켜기/끄기 (단축키 M)">🎵</button>
       <input id="music-vol" type="range" min="0" max="1" step="0.05" title="배경음악 크기" aria-label="배경음악 크기" />
     </div>
-    <button id="diary-btn" class="pbtn alt" title="그림일기·업적 (단축키 D)">📔 일기 · 🏆</button>
-    <button id="panel-toggle" class="pbtn alt" title="상점·일지 패널 열기/닫기">📋 패널</button>
+    <button id="diary-btn" class="pbtn alt" title="그림일기·업적 (단축키 D)">📔<span class="bt"> 일기 · 🏆</span></button>
+    <button id="panel-toggle" class="pbtn alt" title="상점·일지 패널 열기/닫기">📋<span class="bt"> 패널</span></button>
     <button id="lang-btn" class="pbtn alt" title="Language / 언어">EN</button>
   </header>
 
@@ -60,6 +61,7 @@
         <button id="edit-toggle" class="pbtn edit-btn" title="건물·장식을 사서 원하는 곳에 놓고, 길을 칠하고, 나무를 베요 (단축키 E)">
           <span class="eb-main">🔨 꾸미기 <kbd>E</kbd></span><span class="eb-sub">건물 · 장식 · 길</span><span class="eb-badge" hidden></span>
         </button>
+        <div id="place-callout" class="edit-callout place-callout" hidden><span class="msg"></span><button class="x" title="닫기">✕</button></div>
         <div id="edit-callout" class="edit-callout" hidden>
           <span data-i18n-html><b>🔨 꾸미기</b>에서 창고·마을회관 같은 <b>효과 건물</b>과 닭장·벌통, 장식을 사서 놓을 수 있어요</span>
           <button class="x" title="닫기">✕</button>
@@ -121,6 +123,7 @@
   <div id="wish-card" class="pet-card wish-card" hidden></div>
   <div id="work-card" class="pet-card work-card" hidden></div>
   <div id="diary" class="diary" hidden></div>
+  <div id="sfx-tip" class="sfx-tip" hidden>🔇 <span>화면을 한 번 누르면 효과음이 켜져요</span></div>
   <aside id="session-drawer" class="session-drawer" hidden aria-label="일꾼이 하는 일"></aside>
   <div id="plot-menu" class="plot-menu" hidden></div>
   <div id="sell-menu" class="plot-menu sell-menu" hidden></div>

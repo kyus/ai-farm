@@ -121,3 +121,22 @@ test('알아서 심기 칸이 있는 저장을 불러오며 밀린 수확·파�
   const again = new Game(f);
   assert.ok(again.state.plots.every((p) => p.auto));
 });
+
+test('하루 백업: 그날 처음 저장할 때 직전 저장을 남기고, 최근 7일치만 유지', async () => {
+  const { Game, BACKUP_DAYS } = await import('../src/game.js');
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-bak-'));
+  const file = path.join(dir, 'save.json');
+  const g = new Game(file);
+  g.save(new Date(2025, 11, 31, 12).getTime()); // 첫 저장: 아직 원본이 없으니 백업 없음
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes('.day-')), []);
+  for (let d = 1; d <= 10; d++) {
+    g.state.coins = d;
+    g.save(new Date(2026, 0, d, 12).getTime());
+    g.save(new Date(2026, 0, d, 18).getTime()); // 같은 날 다시 저장해도 백업은 그대로
+  }
+  const baks = fs.readdirSync(dir).filter((f) => f.includes('.day-')).sort();
+  assert.equal(baks.length, BACKUP_DAYS);
+  assert.equal(baks.at(-1), 'save.day-2026-01-10.json');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'save.day-2026-01-10.json'), 'utf8')).coins, 9, '그날 바꾸기 직전(전날 마지막) 저장');
+});
