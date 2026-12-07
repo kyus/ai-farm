@@ -60,6 +60,8 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
       const names = projects.slice(0, 3).map(([p]) => p).join(', ');
       lines.push(projects.length > 3 ? t('{names} 등 {n}곳의 프로젝트에서 대화를 {m}번 나눴다.', { names, n: projects.length, m: num(d.messages) }) : t('{names} 프로젝트에서 대화를 {m}번 나눴다.', { names, m: num(d.messages) }));
     } else if (worked) lines.push(t('Claude랑 대화를 {m}번 나눴다.', { m: num(d.messages) }));
+    if (d.codexMessages) lines.push(d.codexMessages >= d.messages ? t('오늘은 Codex 가 {m}번 대답하며 일했다.', { m: num(d.codexMessages) })
+      : t('그중 {m}번은 Codex 가 대답했다. 둘이 사이좋게 일했다.', { m: num(d.codexMessages) }));
     if (d.commits || d.pushes) {
       const parts = [d.commits && t('커밋을 {n}번', { n: d.commits }), d.pushes && t('푸시를 {n}번', { n: d.pushes })].filter(Boolean);
       lines.push(t('{what} 했다. 하늘에 불꽃이 펑펑 터졌다!', { what: parts.join(', ') }));
@@ -223,6 +225,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     const claude = [
       tile('💬', t('대화'), num(d.messages)),
       tile('🔤', t('토큰'), big(d.tokens || 0)),
+      d.codexMessages && tile('>_', t('Codex 응답 · 토큰'), `${num(d.codexMessages)} · ${big(d.codexTokens || 0)}`),
       d.workSec >= 60 && tile('⏱️', t('일한 시간'), dur(d.workSec)),
       (d.commits || d.pushes) && tile('🎉', t('커밋 · 푸시'), `${d.commits} · ${d.pushes}`),
       (d.testsPassed || d.testsFailed) && tile('✅', t('테스트'), `${d.testsPassed}✔ ${d.testsFailed}✖`),

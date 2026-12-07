@@ -166,7 +166,7 @@ async function openSession(id, project) {
   closePetCard();
   if (session?.id === id) return closeSession(); // 같은 일꾼을 다시 누르면 닫힘
   closeSession();
-  session = { id, project, data: null, error: null };
+  session = { id, project, data: null, error: null, hat: scene.crewList().find((w) => w.key === id)?.hat };
   $('session-drawer').hidden = false;
   requestAnimationFrame(() => $('session-drawer').classList.add('open'));
   renderSession(true);
@@ -186,12 +186,21 @@ async function loadSession() {
 }
 // ---- 왼쪽 일꾼 뱃지: 누르면 화면이 그 일꾼을 따라감, 📜 는 하는 일 서랍 ----
 const CREW_ST = { harvest: '🌾 수확 중', plant: '🌱 심는 중', walk: '🚶 걷는 중', sit: '🪑 쉬는 중', nap: '💤 낮잠 중', idle: '☕ 쉬는 중', home: '🏠 퇴근 중' };
-const hatSvg = (h) => `<svg viewBox="0 0 30 22"><ellipse cx="15" cy="16" rx="14" ry="5" fill="${h[2]}"/><ellipse cx="15" cy="15" rx="13" ry="4.2" fill="${h[0]}"/>
-  <path d="M7 15 Q7 4 15 4 Q23 4 23 15 Z" fill="${h[0]}" stroke="${h[3]}" stroke-width="1"/><path d="M7.4 12.5 Q15 15 22.6 12.5 L22.9 14.6 Q15 17 7.1 14.6 Z" fill="${h[4]}"/>
-  <ellipse cx="12" cy="8" rx="3" ry="1.6" fill="${h[1]}" opacity=".8"/></svg>`;
+const HAT_DEFAULT = ['#e9c46a', '#f8e0a0', '#c4973f', '#9c7330', '#d9473a', '#a83228'];
+// 일꾼 얼굴 뱃지: 그 일꾼의 모자 색 밀짚모자 + 몸 (Claude 주황 몸에 두 눈, Codex 남색 몸에 화면 얼굴 >_)
+const aiSvg = (ai, h) => `<svg class="ai-face" viewBox="0 0 30 30">${ai === 'codex'
+  ? `<rect x="5" y="11" width="20" height="17" rx="3.5" fill="#4a5a75" stroke="#2a1a12" stroke-width="1.6"/><rect x="8" y="15" width="14" height="9" rx="2" fill="#1a2130"/>
+     <path d="M10.5 17 L13 19.5 L10.5 22" stroke="#7ef0c8" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.5 22 h4.5" stroke="#7ef0c8" stroke-width="1.5" stroke-linecap="round"/>`
+  : `<rect x="5" y="11" width="20" height="17" rx="3.5" fill="#d97757" stroke="#2a1a12" stroke-width="1.6"/><rect x="10" y="16" width="2.6" height="5.4" rx="1.3" fill="#1f1310"/><rect x="17.4" y="16" width="2.6" height="5.4" rx="1.3" fill="#1f1310"/>
+     <ellipse cx="8.6" cy="23.6" rx="1.8" ry="1" fill="#f4a3a0" opacity=".8"/><ellipse cx="21.4" cy="23.6" rx="1.8" ry="1" fill="#f4a3a0" opacity=".8"/>`}
+  <ellipse cx="15" cy="11.5" rx="13.5" ry="3.6" fill="${h[2]}" stroke="#2a1a12" stroke-width="1.2"/><path d="M8 11.5 Q8 2.5 15 2.5 Q22 2.5 22 11.5 Z" fill="${h[0]}" stroke="#2a1a12" stroke-width="1.2"/>
+  <path d="M8.2 9 Q15 11 21.8 9 L22 11 Q15 13 8 11 Z" fill="${h[4]}"/></svg>`;
 // 뱃지는 일꾼마다 한 번 만들고 그 뒤로는 글자·표시만 바꿈 (다시 만들면 등장 애니메이션이 매번 재생됨)
 function renderCrew() {
   const box = $('crew-badges'), list = scene.crewList();
+  // 상단 바 높이가 화면 폭·글자에 따라 달라져도 첫 뱃지가 가려지지 않게 바 바로 아래에서 시작
+  const top = `${Math.round(document.querySelector('header.hud').getBoundingClientRect().bottom + 8)}px`;
+  if (box.style.top !== top) box.style.top = top;
   const names = list.map((w) => w.project || '?');
   const keep = new Set(list.map((w) => w.key));
   for (const el of [...box.children]) if (!keep.has(el.dataset.key)) el.remove();
@@ -199,8 +208,8 @@ function renderCrew() {
     let el = box.querySelector(`[data-key="${CSS.escape(w.key)}"]`);
     if (!el) {
       el = document.createElement('div');
-      el.className = 'crew-badge'; el.dataset.key = w.key;
-      el.innerHTML = `<span class="hat">${hatSvg(w.hat)}</span><span class="txt"><b></b><small></small></span>
+      el.className = `crew-badge ai-${w.ai}`; el.dataset.key = w.key;
+      el.innerHTML = `<span class="hat" title="${w.ai === 'codex' ? 'Codex' : 'Claude'}">${aiSvg(w.ai, w.hat)}</span><span class="txt"><b></b><small></small></span>
         <button class="log" data-log="${w.key}" title="${t('지금 하는 일 보기')}">📜</button>`;
       box.append(el);
     }
@@ -248,7 +257,7 @@ function renderSession(first) {
       <span class="ic">${x.icon}</span><span class="tx">${esc(stepText(x.text))}</span><time>${ago(x.at)}</time></li>`).join('');
   $('session-drawer').innerHTML = `
     <header>
-      <div class="who"><b>🧑‍🌾 ${esc(d?.cwd || session.project || 'Claude')}</b>${status}</div>
+      <div class="who"><b>${aiSvg(d?.ai || 'claude', session.hat || HAT_DEFAULT)} ${esc(d?.cwd || session.project || 'Claude')}</b>${status}</div>
       <button class="close" title="${t('닫기 (Esc)')}" aria-label="${t('닫기')}">×</button>
     </header>
     ${d?.title ? `<h3>${esc(tr(d.title))}</h3>` : ''}
@@ -258,7 +267,7 @@ function renderSession(first) {
     ${working && d.now ? `<div class="now"><span class="spin"></span>${d.now.icon} ${esc(stepText(d.now.text))}</div>` : working ? `<div class="now"><span class="spin"></span>💭 ${t('생각하는 중')}</div>` : ''}
     <div class="lbl">${t('한 일')}${d.hidden ? ` <span class="muted">${t('(앞의 {n}개 생략)', { n: d.hidden })}</span>` : ''}</div>
     <ol class="steps">${steps || `<li class="muted">${t('아직 한 일이 없어요')}</li>`}</ol>`}
-    <footer class="muted">${t('내 컴퓨터의 Claude Code 기록을 읽어 보여 줘요 · 밖으로 보내지 않아요')}</footer>`;
+    <footer class="muted">${d?.ai === 'codex' ? t('내 컴퓨터의 Codex 기록을 읽어 보여 줘요 · 밖으로 보내지 않아요') : t('내 컴퓨터의 Claude Code 기록을 읽어 보여 줘요 · 밖으로 보내지 않아요')}</footer>`;
   const nl = $('session-drawer').querySelector('.steps');
   if (nl) nl.scrollTop = stick ? nl.scrollHeight : keep;
 }
@@ -679,13 +688,16 @@ function renderHud() {
     $('level-text').textContent = 'MAX';
   }
   $('claude-status').className = `status ${s.boosted ? 'active' : 'idle'}`;
-  $('claude-text').textContent = t(s.boosted ? 'Claude 작업 중 · 성장 x{x}' : 'Claude 대기 · 성장 x{x}', { x: s.speed.toFixed(2) });
+  $('claude-text').textContent = s.boosted && s.lastAi === 'codex' ? t('Codex 작업 중 · 성장 x{x}', { x: s.speed.toFixed(2) })
+    : t(s.boosted ? 'Claude 작업 중 · 성장 x{x}' : 'Claude 대기 · 성장 x{x}', { x: s.speed.toFixed(2) });
   const anyReady = s.plots.some((p) => p.crop && p.progress >= cropOf(p.crop).grow);
   $('harvest-all').disabled = !anyReady;
   const L = s.lifetime;
   $('stats').innerHTML = `
-    <div>${t('Claude 응답')} <b>${fmt(L.messages)}</b></div>
-    <div>${t('누적 토큰')} <b>${fmt(L.tokens)}</b></div>
+    <div>${t('Claude 응답')} <b>${fmt(L.messages - (L.codexMessages || 0))}</b></div>
+    <div>${t('누적 토큰')} <b>${fmt(L.tokens - (L.codexTokens || 0))}</b></div>${L.codexMessages ? `
+    <div>${t('Codex 응답')} <b>${fmt(L.codexMessages)}</b></div>
+    <div>${t('Codex 토큰')} <b>${fmt(L.codexTokens)}</b></div>` : ''}
     <div>${t('수확 횟수')} <b>${fmt(L.harvests)}</b></div>
     <div>${t('누적 수익')} <b>${fmt(L.coins)}</b></div>`;
 }
@@ -1566,7 +1578,7 @@ function onUsage(u) {
   const g = u.gain;
   const li = document.createElement('li');
   li.className = 'new';
-  li.innerHTML = iconize(`<span class="t">${clock(u.at)}</span>+☀️${g.sun.toFixed(1)} +💧${g.water.toFixed(1)}${g.fert >= 0.05 ? ` +🧪${g.fert.toFixed(1)}` : ''} <span class="muted">· ${u.project}</span>`);
+  li.innerHTML = iconize(`<span class="t">${clock(u.at)}</span>+☀️${g.sun.toFixed(1)} +💧${g.water.toFixed(1)}${g.fert >= 0.05 ? ` +🧪${g.fert.toFixed(1)}` : ''} <span class="muted">· ${u.ai === 'codex' ? '<span class="ai-codex">Codex</span> · ' : ''}${u.project}</span>`);
   feed.prepend(li);
   while (feed.children.length > 50) feed.lastChild.remove();
   for (const [id, v] of [['sun', g.sun], ['water', g.water], ['fert', g.fert]]) {

@@ -2,9 +2,10 @@
 
 **English** | [한국어](README.md)
 
-An **idle farming game that grows as you use Claude Code** on your own computer.
+An **idle farming game that grows as you use Claude Code** (and OpenAI Codex) on your own computer.
 Leave the server running and it follows your Claude Code conversation logs (`~/.claude/projects/**/*.jsonl`) in real time,
 turning the tokens of every new response into resources for your farm.
+Using **OpenAI Codex** (CLI or desktop app) too? It also reads `~/.codex/sessions`, and Codex sends out its own farmer to the same farm.
 
 ![AI Farm](docs/promo-poster.jpg)
 
@@ -93,8 +94,10 @@ kill $(lsof -ti tcp:4317)                                                     # 
 
 Don't use `kill -9` (you'd lose up to 10 seconds of progress), and avoid broad patterns like `pkill node`.
 On Windows (PowerShell): `Start-Process -WindowStyle Hidden npx -ArgumentList '--yes','github:kyus/ai-farm','--open'`.
+If you run Claude Code or Codex **inside WSL**, start the farm inside WSL too (the logs live in the WSL home) and open `http://localhost:4317` from Windows.
+Cloud runs (Claude Code on the web, Codex cloud tasks) leave no logs on your computer, so they aren't counted.
 
-## Resources: Claude usage → farm
+## Resources: Claude · Codex usage → farm
 
 | Resource | From | Rate |
 |---|---|---|
@@ -103,13 +106,21 @@ On Windows (PowerShell): `Start-Process -WindowStyle Hidden npx -ArgumentList '-
 | 🧪 Fertilizer | Cache-creation tokens | 1 per 8,000 tokens |
 | 🪙 Coins | Selling crops | Each crop's price |
 
-For 60 seconds after each Claude response, every crop grows **twice as fast**.
+Codex usage converts the same way (input minus cached, cached, cache-write and output tokens). The panel, feed, diary and daily recap
+show Claude and Codex separately, and a Codex session's farmer has a navy body with a mint `>_` screen face.
+
+For 60 seconds after each Claude or Codex response, every crop grows **twice as fast**.
 
 ## Playing
 
 - **Plant, fertilize, harvest**: click an empty plot to plant the selected seed (💧 + ☀️), a growing plot to fertilize it, a ripe plot to harvest.
   Lifetime earnings raise your **farm level** — it never ends — unlocking crops from 🥕 to 🫐, decorations, workshops and a travelling merchant.
-- **Claude workers**: every Claude Code session that's working sends a farmer out to harvest and replant for you.
+- **Workers**: every Claude Code or Codex session that's working sends a farmer out to harvest and replant for you.
+
+  ![Claude farmers and Codex farmers](docs/farmers.png)
+
+  Claude farmers (left) are orange with two eyes; Codex farmers (right) are navy with a mint `>_` screen face and a mint name tag.
+  The worker cards at the top left show the same face badge.
   When a session finishes its work, the farmer heads home with an 8-bit victory jingle.
   Commits, pushes and tests set off fireworks, sparkles or rain clouds, and while a session checks the screen in a browser
   (Chrome DevTools, Claude in Chrome, Playwright…) its farmer shows a 🖥️ above their head.
@@ -120,7 +131,7 @@ For 60 seconds after each Claude response, every crop grows **twice as fast**.
 - **Decorate**: buy and drag decorations, paint paths, clear the forest, flip and resize trees.
 - **Pets**: place a house to adopt a dog, cat, rabbit and more. Pat them, give treats, collect gifts; at 5 hearts each species gains a skill.
   Dogs sleep inside their doghouse at night, and cats nap on rooftops.
-- **Picture diary & achievements**: a daily crayon picture diary of your farm and your Claude work, plus 26 achievements.
+- **Picture diary & achievements**: a daily crayon picture diary of your farm and your Claude work, plus 26 achievements. Claude and Codex are counted separately.
 - **Seasons & weather**: spring blossoms, autumn leaves, winter snow and snowmen; rainy days fill your water.
 - **Idle**: the game runs on the server, so crops keep growing with the browser closed, and for up to 12 hours (more with a town hall) while the server is off.
 - **Keys**: E decorate, D diary, M music, number keys pick seeds. 🔔 toggles sound effects, 🎵 the background music.
@@ -133,7 +144,7 @@ The full design notes, game rules and code structure are in the [Korean README](
 - **Art** (images in `public/assets/`, screenshots in `docs/`): [CC BY-NC 4.0](LICENSE-ASSETS.md) — free for non-commercial use with credit; ask for commercial use
 - **Fonts**: Jua and Pretendard (renamed Farm Sans) under the SIL OFL 1.1 ([LICENSE-ASSETS.md](LICENSE-ASSETS.md))
 
-**Privacy**: Claude Code logs (`~/.claude/projects`) are read only on your computer, to count usage (token counts and project folder names).
+**Privacy**: Claude Code logs (`~/.claude/projects`) and Codex logs (`~/.codex/sessions`) are read only on your computer, to count usage (token counts and project folder names).
 The server listens on `127.0.0.1` only and never sends your logs or farm save anywhere.
 
-**Trademarks**: AI Farm is an unofficial project, not affiliated with Anthropic. Claude and Claude Code are trademarks of Anthropic.
+**Trademarks**: AI Farm is an unofficial project, not affiliated with Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.

@@ -621,6 +621,7 @@ export const EN = {
   '(앞의 {n}개 생략)': '({n} earlier hidden)',
   '아직 한 일이 없어요': 'Nothing done yet',
   '내 컴퓨터의 Claude Code 기록을 읽어 보여 줘요 · 밖으로 보내지 않아요': 'Read from the Claude Code records on this computer · nothing is sent anywhere',
+  '내 컴퓨터의 Codex 기록을 읽어 보여 줘요 · 밖으로 보내지 않아요': 'Read from the Codex records on this computer · nothing is sent anywhere',
 
   // ── 반려동물
   '다음 하트까지 {n}': '{n} to the next heart',
@@ -633,11 +634,15 @@ export const EN = {
 
   // ── 상단 · 통계
   'Claude 작업 중 · 성장 x{x}': 'Claude working · growth x{x}',
+  'Codex 작업 중 · 성장 x{x}': 'Codex working · growth x{x}',
   'Claude 대기 · 성장 x{x}': 'Claude idle · growth x{x}',
   'Claude 대기 중': 'Claude idle',
   '서버 연결 끊김…': 'Disconnected from server…',
   'Claude 응답': 'Claude replies',
   '누적 토큰': 'Total tokens',
+  'Codex 응답': 'Codex replies',
+  'Codex 토큰': 'Codex tokens',
+  'Codex 응답 · 토큰': 'Codex replies · tokens',
   '수확 횟수': 'Harvests',
   '누적 수익': 'Total earnings',
 
@@ -824,6 +829,8 @@ export const EN = {
   '{names} 등 {n}곳의 프로젝트에서 대화를 {m}번 나눴다.': 'We talked {m} times across {n} projects, including {names}.',
   '{names} 프로젝트에서 대화를 {m}번 나눴다.': 'We talked {m} times in {names}.',
   'Claude랑 대화를 {m}번 나눴다.': 'I talked with Claude {m} times.',
+  '오늘은 Codex 가 {m}번 대답하며 일했다.': 'Today Codex answered {m} times and got to work.',
+  '그중 {m}번은 Codex 가 대답했다. 둘이 사이좋게 일했다.': 'Codex answered {m} of them. The two worked side by side.',
   '커밋을 {n}번': 'committed {n} times',
   '푸시를 {n}번': 'pushed {n} times',
   '{what} 했다. 하늘에 불꽃이 펑펑 터졌다!': 'We {what}. Fireworks went off in the sky!',

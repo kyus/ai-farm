@@ -6,7 +6,7 @@
 > (e.g. `Art: AI Farm (https://github.com/kyus/ai-farm), CC BY-NC 4.0`, noting any changes). For commercial use, open an issue to ask —
 > the copyright holder may also use or license the art commercially. Some art was made by editing and combining images generated with
 > Gemini. Fonts in `public/assets/fonts/` keep their SIL Open Font License 1.1 (Jua; Pretendard, renamed **Farm Sans** as the OFL requires).
-> AI Farm is an unofficial project, not affiliated with Anthropic. Claude and Claude Code are trademarks of Anthropic.
+> AI Farm is an unofficial project, not affiliated with Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
 
 AI Farm 의 **소스 코드**는 [MIT](LICENSE) 입니다. 그림과 폰트는 코드와 따로 아래 라이선스를 따릅니다.
 
@@ -38,4 +38,4 @@ Copyright (c) 2026 kyus — [Creative Commons Attribution-NonCommercial 4.0 Inte
 
 ## 상표
 
-AI Farm 은 Anthropic 과 관련 없는 비공식 프로젝트입니다. Claude 와 Claude Code 는 Anthropic 의 상표입니다.
+AI Farm 은 Anthropic·OpenAI 와 관련 없는 비공식 프로젝트입니다. Claude 와 Claude Code 는 Anthropic 의, OpenAI 와 Codex 는 OpenAI 의 상표입니다.

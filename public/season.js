@@ -367,7 +367,7 @@ export const critterCount = (season) => ({ summer: 8, spring: 4, autumn: 2, wint
 // 색은 모자 띠 색(#d9473a·#a83228)과 밀짚 밝은 색(#f8e0a0) 줄무늬 → 모자 색을 바꾼 일꾼은 목도리도 그 띠 색이 됨.
 // dir: down|up|left|right (끝자락이 늘어지는 쪽: 정면은 오른쪽 앞, 뒷모습은 등, 옆모습은 등 뒤로)
 export function addScarf(svg, dir) {
-  const body = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="46" rx="7" fill="#d97757"\/>/);
+  const body = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="46" rx="7" fill="#(?:d97757|4a5a75)"\/>/); // Claude·Codex 농부 몸통
   const brim = svg.match(/<ellipse cx="40" cy="[\d.]+" rx="[\d.]+" ry="9" fill="#e9c46a"/);
   if (!body || !brim) return svg;
   const x = +body[1], y = +body[2], w = +body[3];
@@ -389,7 +389,7 @@ export function addScarf(svg, dir) {
 // 겨울 털모자: 밀짚모자(그림 끝의 챙부터 마지막까지)를 빼고 털모자를 씌움.
 // 몸통은 목도리와 같은 띠 색, 접은 단·방울은 밀짚 밝은 색 → 모자 색 바꾸기를 따라가 목도리와 한 벌이 됨
 export function addBeanie(svg) {
-  const body = svg.match(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="46" rx="7" fill="#d97757"\/>/);
+  const body = svg.match(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="46" rx="7" fill="#(?:d97757|4a5a75)"\/>/);
   const brim = svg.search(/<ellipse cx="40" cy="[\d.]+" rx="[\d.]+" ry="9" fill="#e9c46a"/);
   const end = svg.lastIndexOf('</svg>');
   if (!body || brim < 0 || end < brim) return svg;

@@ -59,7 +59,7 @@ function broadcast(event, data) {
 }
 
 collector.on('ready', (info) => {
-  console.log(`📡 수집 시작: ${info.root} (기존 기록 파일 ${info.files}개는 현재 시점부터 추적)`);
+  console.log(`📡 수집 시작: ${info.root}${info.codex ? ` + Codex ${info.codex}` : ''} (기존 기록 파일 ${info.files}개는 현재 시점부터 추적)`);
 });
 collector.on('usage', (u) => {
   const gain = game.onUsage(u);

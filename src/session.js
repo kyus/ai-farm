@@ -3,6 +3,7 @@
 // 기록은 내 컴퓨터 안에서만 읽고 화면에만 보여 준다 (저장하거나 밖으로 보내지 않음).
 import fs from 'node:fs';
 import path from 'node:path';
+import { isCodexToolCall, isCodexToolOutput, codexToolLine, codexResult } from './codex.js';
 
 const TAIL_BYTES = 768 * 1024; // 끝에서 이만큼만 읽음 (긴 세션도 빠르게)
 const MAX_STEPS = 40;
@@ -54,11 +55,40 @@ function promptText(rec) {
 
 // 기록 줄들 → 요약
 export function summarize(lines) {
-  let title = '', prompt = null, promptAt = null, steps = [], cwd = '', branch = '', lastAt = null, ended = false;
+  let title = '', prompt = null, promptAt = null, steps = [], cwd = '', branch = '', lastAt = null, ended = false, ai = 'claude';
   const open = new Map(); // tool_use id → step (결과 기다리는 중)
+  // Codex: CLI 는 요청·답변을 event_msg(user_message·agent_message)로도 남기고, 데스크톱 앱은 response_item message 로만 남김.
+  // 둘 다 있으면 event_msg 만 써서 두 번 보이지 않게
+  const codexEvents = lines.some((l) => l.includes('"user_message"') || l.includes('"agent_message"'));
   for (const line of lines) {
     let r;
     try { r = JSON.parse(line); } catch { continue; }
+    // OpenAI Codex 기록 ({ type, payload }): 요청·답변·도구를 같은 모양의 단계로
+    if (r.payload && typeof r.payload === 'object' && ['session_meta', 'turn_context', 'event_msg', 'response_item'].includes(r.type)) {
+      const p = r.payload, at = r.timestamp ? Date.parse(r.timestamp) : null;
+      ai = 'codex';
+      if (p.cwd) cwd = p.cwd;
+      if (r.type === 'session_meta' && p.git?.branch) branch = p.git.branch;
+      if (r.type === 'event_msg' && p.type === 'user_message' && p.message?.trim()) {
+        prompt = cut(p.message, 600); promptAt = at; steps = []; open.clear(); ended = false; lastAt = at;
+      } else if (r.type === 'event_msg' && p.type === 'agent_message' && p.message?.trim()) {
+        steps.push({ at, icon: '💬', text: cut(p.message, 220), kind: 'say' }); lastAt = at ?? lastAt;
+      } else if (r.type === 'response_item' && p.type === 'message' && !codexEvents) {
+        const text = (p.content || []).map((x) => x?.text || '').join('\n').trim();
+        if (p.role === 'user' && text && !/^[<\[]/.test(text)) { prompt = cut(text, 600); promptAt = at; steps = []; open.clear(); ended = false; lastAt = at; } // <환경 정보>·[자동 알림] 은 요청이 아님
+        else if (p.role === 'assistant' && text) { steps.push({ at, icon: '💬', text: cut(text, 220), kind: 'say' }); lastAt = at ?? lastAt; }
+      } else if (r.type === 'event_msg' && p.type === 'task_started') ended = false;
+      else if (r.type === 'event_msg' && (p.type === 'task_complete' || p.type === 'turn_aborted')) { ended = true; lastAt = at ?? lastAt; }
+      else if (r.type === 'response_item' && isCodexToolCall(p)) {
+        const [icon, text] = codexToolLine(p);
+        const s = { at, icon, text, kind: 'tool', running: true };
+        steps.push(s); open.set(p.call_id || p.id, s); lastAt = at ?? lastAt;
+      } else if (r.type === 'response_item' && isCodexToolOutput(p)) {
+        const s = open.get(p.call_id || p.id);
+        if (s) { s.running = false; if (codexResult(p).is_error) s.failed = true; open.delete(p.call_id || p.id); }
+      }
+      continue;
+    }
     if (r.type === 'ai-title' && r.aiTitle) title = r.aiTitle;
     if (r.cwd) cwd = r.cwd;
     if (r.gitBranch) branch = r.gitBranch;
@@ -90,7 +120,7 @@ export function summarize(lines) {
   if (ended) for (const s of steps) s.running = false;
   const now = steps.findLast((s) => s.running) || null;
   return {
-    title, cwd: base(cwd), branch, prompt, promptAt, lastAt, ended,
+    title, cwd: base(cwd), branch, prompt, promptAt, lastAt, ended, ai,
     now: now && { icon: now.icon, text: now.text },
     steps: steps.slice(-MAX_STEPS),
     hidden: Math.max(0, steps.length - MAX_STEPS),
