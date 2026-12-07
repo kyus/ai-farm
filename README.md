@@ -36,7 +36,7 @@ github.com/kyus/ai-farm 의 README 를 읽고 그대로 설치해줘
    `포트 4317 가 이미 사용 중` 이면 2번처럼 이미 켜진 농장인지 보고, 아니면 `PORT=4318` 로 다시
 5. 사용자에게 알려 준다: Claude Code 를 쓰면 자원이 들어오고 일하는 세션마다 일꾼이 나옴 · 켠 **뒤의** 사용량만 셈 ·
    농장 탭을 한 번 클릭해야 효과음이 남 · 끄기는 `kill $(lsof -ti tcp:4317)` (또는 "농장 꺼줘")
-6. 플러그인을 권한다 — 사용자가 직접 입력: `/plugin install ai-farm --marketplace kyus/ai-farm` (Claude 가 설정 폴더에 파일을 복사하지 않음).
+6. 플러그인을 권한다 — 사용자가 직접 두 줄 입력: `/plugin marketplace add kyus/ai-farm` → `/plugin install ai-farm@ai-farm` (Claude 가 설정 폴더에 파일을 복사하지 않음).
    설치하지 않으면 **다음에 켜는 방법**을 꼭 알려 준다 (로그의 `💡 다음에 켤 때:` 줄, 아래 [다음에 켤 때](#다음에-켤-때))
 
 직접 실행한다면 터미널에 한 줄이면 됩니다 (클론 필요 없음, 켤 때마다 최신 버전):
@@ -65,13 +65,15 @@ npx github:kyus/ai-farm --open
 ### Claude Code 플러그인 (선택, 추천)
 
 플러그인을 설치하면 **어느 폴더, 어느 세션에서든** "농장 켜줘", "농장 꺼줘", "농장 켜져 있어?" 를 알아듣습니다.
-Claude Code 에서 이 한 줄을 입력하세요 (사용자가 직접 입력해 설치를 승인하는 방식입니다):
+Claude Code 에서 이 두 줄을 차례로 입력하세요 (사용자가 직접 입력해 설치를 승인하는 방식입니다):
 
 ```
-/plugin install ai-farm --marketplace kyus/ai-farm
+/plugin marketplace add kyus/ai-farm
+/plugin install ai-farm@ai-farm
 ```
 
-예전 버전 Claude Code 라면 두 줄로: `/plugin marketplace add kyus/ai-farm` → `/plugin install ai-farm@ai-farm`
+`/plugin` 화면의 검색은 추가된 마켓플레이스 안에서만 찾아요. AI Farm 은 공식 목록에 없어서, 첫 줄로 마켓플레이스를 추가해야 보여요.
+터미널에서는 한 줄로: `claude plugin install ai-farm --marketplace kyus/ai-farm`
 
 - **처음이어도 플러그인만 있으면 됩니다.** AI Farm 을 한 번도 안 켜 본 컴퓨터에서 플러그인을 설치하고 "농장 켜줘" 라고 하면,
   Node 확인 → npx 로 내려받아 백그라운드 실행 → 브라우저 열기 → 첫 안내까지 해 줍니다 (npx 로 먼저 설치할 필요 없음).

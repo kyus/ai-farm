@@ -24,7 +24,8 @@
    - 서버를 켠 **뒤의** 사용량만 센다 (켜기 전 기록은 세지 않음)
    - 끌 때는 `Ctrl+C` 나 `kill <pid>` (정상 종료 때 저장된다)
 6. 끝으로 **플러그인 설치 여부를 사용자에게 묻는다**: "Claude Code 플러그인을 설치하면 어느 폴더에서든 '농장 켜줘/꺼줘' 로 쓸 수 있어요. 설치할까요?"
-   - 원하면 Claude Code 에 직접 입력할 한 줄을 알려 준다: `/plugin install ai-farm --marketplace kyus/ai-farm`
+   - 원하면 Claude Code 에 직접 입력할 두 줄을 알려 준다: `/plugin marketplace add kyus/ai-farm` → `/plugin install ai-farm@ai-farm`
+     (`/plugin` 검색은 추가된 마켓플레이스만 찾으므로 첫 줄이 꼭 필요)
    - 슬래시 명령은 사용자가 입력하는 것이다. Claude 가 `~/.claude/` 설정 폴더에 스킬 파일을 직접 복사하지 않는다
 7. **플러그인을 설치하지 않으면 다음에 켜는 방법을 꼭 알려 준다.** 플러그인이 없으면 새 세션의 Claude 는 AI Farm 을 모르므로
    "농장 켜줘" 만으로는 안 된다. 서버 로그의 `💡 다음에 켤 때:` 줄을 그대로 전하면 된다

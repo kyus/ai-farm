@@ -37,7 +37,7 @@ Just want it running fast: `Run npx github:kyus/ai-farm --open in the background
    `포트 4317 가 이미 사용 중` means the port is busy: check it as in step 2, otherwise retry with `PORT=4318`
 5. Tell the user: using Claude Code brings in resources and each working session sends out a farmer · only usage **after** the server started counts ·
    click the farm tab once to enable sound effects · stop it with `kill $(lsof -ti tcp:4317)` (or "stop the farm")
-6. Suggest the plugin — the user types it themselves: `/plugin install ai-farm --marketplace kyus/ai-farm` (don't copy files into their settings folder).
+6. Suggest the plugin — the user types two lines themselves: `/plugin marketplace add kyus/ai-farm` → `/plugin install ai-farm@ai-farm` (don't copy files into their settings folder).
    If they skip it, **tell them how to start it next time** (the `💡 다음에 켤 때:` lines in the log, and [Next time you start it](#next-time-you-start-it) below)
 
 Or run it yourself in a terminal (no clone needed, always the latest version):
@@ -72,13 +72,15 @@ The server also prints this as `💡 다음에 켤 때:` ("next time") in `~/.ai
 ### Claude Code plugin (optional, recommended)
 
 With the plugin, **any folder and any session** understands "start the farm", "stop the farm" and "is the farm running?".
-Type this line in Claude Code yourself (you approve the install by typing it):
+Type these two lines in Claude Code yourself (you approve the install by typing them):
 
 ```
-/plugin install ai-farm --marketplace kyus/ai-farm
+/plugin marketplace add kyus/ai-farm
+/plugin install ai-farm@ai-farm
 ```
 
-On older Claude Code versions use two lines: `/plugin marketplace add kyus/ai-farm` → `/plugin install ai-farm@ai-farm`
+Search in `/plugin` only looks inside marketplaces you've added. AI Farm isn't in the official directory, so add its marketplace with the first line.
+From a terminal, one line: `claude plugin install ai-farm --marketplace kyus/ai-farm`
 
 - **You don't need anything else first.** On a computer that has never run AI Farm, install the plugin and say "start the farm":
   it checks Node, downloads and starts the farm in the background with npx, opens your browser and gives a short first-time intro.
