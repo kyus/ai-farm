@@ -1048,6 +1048,13 @@ function showPetTreasure(p, item) {
   el.hidden = false;
 }
 $('thanks').addEventListener('click', (e) => {
+  // 새 버전 알림: 새로고침 버튼만 새로고침, 나머지(나중에·바깥)는 닫기
+  if (updateNotice) {
+    if (e.target.closest('[data-update="reload"]')) return location.reload();
+    if (!e.target.closest('[data-update="later"]')) return; // 공고문은 버튼으로만 닫음
+    updateNotice = false;
+    return closeThanks();
+  }
   // 상인 도착 알림: 누르면 닫고 마차 쪽으로 화면을 옮김
   if (merchantNotice) return retireMerchantNotice(true);
   closeThanks();
@@ -1070,7 +1077,7 @@ function renderMerchant() {
     actResult({ type: 'merchantSeen' }); // 응답 state 로 다시 그려짐 (남은 시간이 40분으로)
   }
   // 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 화면이 보일 때만, 꾸미기·다른 인사 중엔 미룸
-  if (m && m.seen && visible && !merchantNotice && !merchantAcked(m) && !editing && $('thanks').hidden) showMerchantNotice(m);
+  if (m && m.seen && visible && !merchantNotice && !updateNotice && !merchantAcked(m) && !editing && $('thanks').hidden) showMerchantNotice(m);
   if (!m && merchantNotice) { merchantNotice = null; closeThanks(); }
   // 구석 띠: 상인이 있는 동안 계속 (남은 시간, 10분 남으면 반짝)
   const chip = $('merchant-chip');
@@ -1715,25 +1722,83 @@ function onWork(w) {
 }
 
 // ---------- 버전 표시: 제목 옆에 지금 화면의 버전. 서버가 새 버전으로 다시 켜지면 🆕 (누르면 새로고침) ----------
-let pageVersion = null;
+// ?asVersion=0.3.0: 이 화면을 그 버전으로 열린 것처럼 (새 버전 알림 시험용 — 서버를 다시 켜면 마을 소식이 뜸)
+const asVersion = /^\d+\.\d+\.\d+$/.test(new URLSearchParams(location.search).get('asVersion') || '') ? new URLSearchParams(location.search).get('asVersion') : null;
+let pageVersion = asVersion;
+const SEEN_VER = 'ai-farm-seen-version'; // 이 브라우저가 마지막으로 소식을 본 버전
+const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
 async function checkVersion() {
   let v;
   try { v = (await fetch('/api/health').then((r) => r.json())).version; } catch { return; }
   if (!v) return;
   const el = $('ver');
+  const first = pageVersion == null;
   pageVersion ??= v;
   el.hidden = false;
-  if (v === pageVersion) {
-    el.textContent = `v${v}`;
-    el.title = t('AI Farm 버전 {v}', { v });
-    return;
+  if (v === pageVersion || first && !el.textContent) {
+    el.textContent = `v${pageVersion}`;
+    el.title = t('AI Farm 버전 {v} · 누르면 이번 버전 소식', { v: pageVersion });
+    el.onclick = () => showUpdateNotice(pageVersion, null);
+    el.classList.add('clickable');
+    if (v === pageVersion) {
+      // 탭을 닫아 둔 사이에 업데이트됐으면: 이 브라우저가 마지막으로 본 버전 이후 소식을 한 번 (처음 쓰는 사람은 기억만)
+      const seen = localStorage.getItem(SEEN_VER);
+      if (first && !asVersion && seen && cmpVer(seen, v) < 0) showUpdateNotice(v, seen, 'since');
+      if (!asVersion) localStorage.setItem(SEEN_VER, v);
+      return;
+    }
   }
   if (el.classList.contains('new')) return;
   el.classList.add('new');
   el.textContent = `v${v} 🆕`;
   el.title = t('서버가 v{v}로 바뀌었어요 — 누르면 새로고침해서 적용해요 (지금 화면 v{old})', { v, old: pageVersion });
   el.onclick = () => location.reload();
-  toast(t('🆕 AI Farm v{v} — 제목 옆 버전을 누르면 새로고침해요', { v }));
+  if (!asVersion) localStorage.setItem(SEEN_VER, v); // 여기서 소식을 봤으니 새로고침한 화면에서 또 띄우지 않음
+  showUpdateNotice(v, pageVersion);
+}
+// 새 버전 알림: 촌장 할아버지가 나와서 새로고침을 권함. '나중에' 를 누르면 제목 옆 🆕 버전을 눌러 언제든 새로고침
+let updateNotice = false;
+// 바뀐 점 목록: 보고 있던 버전 뒤로 나온 버전들 (여러 버전을 건너뛰었으면 버전마다 묶어서, 너무 길면 줄임)
+async function changesHtml(v, old) {
+  let list = [];
+  try { list = (await fetch(`/api/changes?to=${v}&lang=${getLang()}${old ? `&from=${old}` : ''}`).then((r) => r.json())).changes || []; } catch {}
+  if (!list.length) return '';
+  // 가장 새 버전은 다 (최대 7줄), 그 전 버전들은 앞의 2줄씩 (중요한 것부터 적으니까), 나머지는 '그 밖에 n가지'
+  let more = 0;
+  const parts = list.map((s, k) => {
+    const cap = k === 0 ? 7 : 2, items = s.items.slice(0, cap);
+    more += s.items.length - items.length;
+    if (!items.length) return '';
+    return `${list.length > 1 ? `<div class="cv">v${esc(s.version)}</div>` : ''}<ul>${items.map((x) => `<li>${esc(x).replace(/`([^`]+)`/g, '<code>$1</code>')}</li>`).join('')}</ul>`;
+  }).join('');
+  return `<div class="changes">${parts}${more ? `<div class="more">${t('그 밖에 {n}가지 더', { n: more })}</div>` : ''}</div>`;
+}
+// mode: 기본 = 열린 화면에서 서버가 새 버전으로 다시 켜짐 (새로고침 권함)
+//       'since' = 탭을 닫아 둔 사이 업데이트됨 (이미 새 화면이라 닫기만) · old 없음 = 버전 표시를 눌러 지금 버전 소식
+async function showUpdateNotice(v, old, mode) {
+  const reload = old && mode !== 'since';
+  const changes = await changesHtml(v, old);
+  updateNotice = true;
+  merchantNotice = null; // 상인 인사 중이었으면 그 자리를 넘겨받음 (상인은 다음에 다시 인사)
+  clearTimeout(merchantNoticeTimer);
+  const el = $('thanks');
+  clearTimeout(thanksTimer);
+  el.classList.remove('out');
+  // 컨셉: '마을 소식' — 촌장 할아버지가 공고문을 들고 와서 농장 새단장을 알림
+  el.innerHTML = `<div class="card update">
+    <div class="person"><img src="/assets/portraits/chief.webp" alt=""></div>
+    <div class="body">
+      <div class="who">📜 ${t('마을 소식')} · ${t('촌장 할아버지')}</div>
+      <div class="say">${reload ? t('허허, 농부 양반! 밤사이 마을 목수들이 농장을 새로 손봤다네. 창문을 한 번 열었다 닫으면 새 모습이 보일 게야!')
+        : old ? t('어서 오게, 농부 양반! 자네가 자리를 비운 사이 마을 목수들이 농장을 새로 손봤다네. 무엇이 바뀌었는지 보게나!')
+        : t('허허, 이번 새단장 때 바뀐 것들이라네. 천천히 둘러보게나!')}</div>
+      <div class="notice"><b>📌 ${t('공고')}</b>${old ? t('농장 새단장 완료') : t('이번 새단장 소식')} <span class="vv">${old ? `v${esc(old)} → ` : ''}<b>v${esc(v)}</b></span>${changes}</div>
+      ${reload
+        ? `<div class="btns"><button class="pbtn go" data-update="reload">🏡 ${t('새 농장 보러 가기')}</button><button class="pbtn alt later" data-update="later">${t('조금 있다가')}</button></div>
+      <small class="upd-hint">${t('새로고침하면 적용돼요 · 나중에는 제목 옆 🆕 버전을 누르세요')}</small>`
+        : `<div class="btns"><button class="pbtn go" data-update="later">${t('고맙습니다')}</button></div>`}
+    </div></div>`;
+  el.hidden = false;
 }
 
 function connect() {

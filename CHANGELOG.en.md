@@ -1,0 +1,40 @@
+# Release notes
+
+**English** | [한국어](CHANGELOG.md)
+
+What changed in each version, in plain words. When the server restarts with a new version, the village chief
+brings the news to any open farm tab, listing what changed since the version that tab is showing (the `-` lines below, as written).
+
+<!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
+     Write the same version section in the Korean CHANGELOG.md too -->
+
+## 0.5.0 — 2026-12-07
+
+- 🛒 Things you buy go straight into your hands: buy a field, solar panel, decoration or building and just click where it goes
+- 📦 A new "To place" tab in Decorate lists everything you own but haven't placed, with a reminder by the Decorate button
+- 🏛️ Build the barn and town hall straight from the shop
+- 🧳 The traveling merchant waits until you actually look at the farm (up to 12 hours); the greeting steps aside to a strip after 10 seconds
+- 📜 The worker drawer opens beside the worker cards on the left, so you can deliver orders and sell with it open
+- 🖥️ The top bar stays on one line in narrow windows, and a tip under 🔔 tells you when sound is locked
+- 📜 When a new version arrives, the village chief tells you what changed
+
+## 0.4.0 — 2026-12-07
+
+- 🤖 OpenAI Codex support: Codex sends out its own navy farmer with a `>_` face to the same farm
+- 📊 Claude and Codex replies and tokens are counted separately in the panel, log and picture diary
+- 🏷️ Claude and Codex face badges on the worker cards at the top left
+
+## 0.3.0 — 2026-12-07
+
+- 🖥️ While a session checks the screen in a browser, its farmer shows a 🖥️ above their head
+- 📔 Browser checks are counted in the work log and picture diary
+
+## 0.2.0 — 2026-12-07
+
+- 🏷️ The current version shows next to the title, with 🆕 when the server restarts with a new one
+- 🔔 An 8-bit victory jingle when Claude finishes its work (even with the farm tab in the background)
+- 🏭 Click a workshop or the cow pen for a card showing what it makes and how it's doing
+
+## 0.1.0 — 2026-12-04
+
+- 🌾 First release: an idle farm that grows as you use Claude Code — crops, workers, decorating, pets, a traveling merchant, seasons, a picture diary and achievements

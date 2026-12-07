@@ -9,6 +9,7 @@ import { Game, SaveTooNewError } from './game.js';
 import { UsageCollector, DemoCollector } from './collector.js';
 import { sessionDetail } from './session.js';
 import { rewardText } from './records.js';
+import { changesBetween } from './changelog.js';
 import { savePic, listPics, prunePics, picPath, PIC_MAX_BYTES } from './diary-pics.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -96,6 +97,13 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify(RUN_INFO));
+  }
+  // 업데이트 노트: ?from=화면이 보고 있던 버전 → 그 뒤로 지금 버전까지 바뀐 점 (새 버전 알림·버전 표시를 누르면 씀)
+  if (url.pathname === '/api/changes') {
+    const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'ko';
+    const from = url.searchParams.get('from') || '';
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ version: RUN_INFO.version, changes: changesBetween(ROOT, { from: /^\d+\.\d+\.\d+$/.test(from) ? from : '', to: RUN_INFO.version, lang }) }));
   }
   // 일꾼(세션)이 지금 무슨 일을 하는지: 대화 기록 끝부분 요약.
   // 대화 내용이 담겨 있어서, 다른 사이트가 주소를 바꿔치기해(DNS 리바인딩) 읽어 가지 못하게 Host 를 확인한다
