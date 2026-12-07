@@ -6,6 +6,7 @@ An **idle farming game that grows as you use Claude Code** (and OpenAI Codex) on
 Leave the server running and it follows your Claude Code conversation logs (`~/.claude/projects/**/*.jsonl`) in real time,
 turning the tokens of every new response into resources for your farm.
 Using **OpenAI Codex** (CLI or desktop app) too? It also reads `~/.codex/sessions`, and Codex sends out its own farmer to the same farm.
+**Regular chats on claude.ai or in the Claude app are not counted** — only Claude Code (terminal, IDE, the desktop app's Code) and Codex, which keep logs on your computer.
 
 ![AI Farm](docs/promo-poster.jpg)
 

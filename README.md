@@ -6,6 +6,7 @@
 서버를 켜두면 `~/.claude/projects/**/*.jsonl` (Claude Code 대화 기록)을 실시간으로 추적해서,
 새 응답이 생길 때마다 토큰 사용량을 자원으로 바꿔 농장에 넣어줍니다.
 **OpenAI Codex**(CLI·데스크톱 앱)를 쓴다면 `~/.codex/sessions` 기록도 함께 읽어, Codex 일꾼이 따로 나와 같은 농장에서 일해요.
+claude.ai 웹·Claude 앱의 **일반 대화는 세지 않아요** — 내 컴퓨터에 기록이 남는 Claude Code(터미널·IDE·데스크톱 앱의 Code)와 Codex 만 셉니다.
 
 ![AI Farm 홍보영상](docs/promo-poster.jpg)
 

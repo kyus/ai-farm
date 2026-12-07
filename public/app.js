@@ -25,7 +25,7 @@ function translateStatic() {
 }
 translateStatic();
 // 언어 바꾸기: 버튼에는 🌐 + 지금 언어(사이트 언어 선택의 흔한 모양), 마우스를 올리면 무엇으로 바뀌는지. 바꾸면 새로 불러 모든 글자를 다시 그림
-$('lang-btn').textContent = getLang() === 'ko' ? '🌐 한국어' : '🌐 English';
+$('lang-btn').innerHTML = `🌐<span class="bt"> ${getLang() === 'ko' ? '한국어' : 'English'}</span>`; // 좁은 화면에선 🌐 만
 $('lang-btn').title = getLang() === 'ko' ? '언어: 한국어 — 누르면 English 로' : 'Language: English — click for 한국어';
 $('lang-btn').addEventListener('click', () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); });
 let state = null;
@@ -733,9 +733,10 @@ function renderSeeds() {
 }
 
 let shopKey = '';
+const bldOf = (id) => state.buildingCatalog.find((b) => b.id === id);
 function renderShop() {
   const s = state;
-  const key = JSON.stringify([s.upgrades, Math.floor(s.coins), s.inventory.field, s.inventory.barn, s.inventory.hall]);
+  const key = JSON.stringify([s.upgrades, Math.floor(s.coins), s.inventory.field, s.inventory.barn, s.inventory.hall, s.buildings]);
   if (key === shopKey) return;
   shopKey = key;
   $('shop').innerHTML = iconize(s.upgrades
@@ -751,7 +752,11 @@ function renderShop() {
           ? (u.id === 'field' ? state.inventory.field > 0 : state.inventory[u.id] > 0)
             // 사 두고 안 놓은 것: 눌러서 바로 들고 놓으러 감
             ? `<button class="pbtn place" data-hold="${u.id}" title="${u.need}">📍 ${t('놓으러 가기')}</button>`
-            : `<button class="pbtn" disabled title="${u.need}">${fmt(u.cost)}🪙<small>${t(u.id === 'field' ? '밭 16칸 필요' : '🔨 먼저 짓기')}</small></button>`
+            : bldOf(u.id) && !state.buildings[u.id]
+            // 아직 안 지은 효과 건물: 여기서 바로 사서 손에 들고 놓으러 감
+            ? (() => { const b = bldOf(u.id), short = s.coins < b.cost;
+                return `<button class="pbtn" data-build="${u.id}" ${short ? `disabled title="${t('코인 {n} 부족', { n: fmt(b.cost - Math.floor(s.coins)) })}"` : `title="${t('사서 바로 맵에 지어요')}"`}>${fmt(b.cost)}🪙<small>${short ? t('{n} 부족', { n: fmt(b.cost - Math.floor(s.coins)) }) : t('🔨 짓기')}</small></button>`; })()
+            : `<button class="pbtn" disabled title="${u.need}">${fmt(u.cost)}🪙<small>${t('밭 16칸 필요')}</small></button>`
           : `<button class="pbtn" data-upgrade="${u.id}" ${s.coins < u.cost ? `disabled title="${t('코인 {n} 부족', { n: fmt(u.cost - Math.floor(s.coins)) })}"` : ''}>${fmt(u.cost)}🪙${s.coins < u.cost ? `<small>${t('{n} 부족', { n: fmt(u.cost - Math.floor(s.coins)) })}</small>` : ''}</button>`}
       </div>`
     )
@@ -1044,7 +1049,7 @@ function renderMerchant() {
   if (!chip.hidden) {
     const soon = m.leavesIn < 10 * 60000;
     chip.classList.toggle('soon', soon);
-    chip.innerHTML = `${t('🛒 떠돌이 상인')}<small>${soon ? t('곧 떠나요!') : t('{m} 남음', { m: leftMin(m.leavesIn) })}</small>`;
+    chip.innerHTML = `🛒<span class="bt"> ${t('떠돌이 상인')}</span><small>${soon ? t('곧 떠나요!') : t('{m} 남음', { m: leftMin(m.leavesIn) })}</small>`;
     chip.title = t('떠돌이 상인이 와 있어요 · 눌러서 마차로 가기');
   }
   // 다른 탭을 보고 있어도 탭 줄에서 보이게
@@ -1755,6 +1760,11 @@ window.addEventListener('keydown', (e) => {
 });
 $('shop').addEventListener('click', (e) => {
   const b = e.target.closest('[data-upgrade]');
+  const nb = e.target.closest('[data-build]');
+  if (nb) {
+    act({ type: 'buyBuilding', id: nb.dataset.build }).then((ok) => ok && holdNew(newBuildingGhost(nb.dataset.build)));
+    return;
+  }
   const h = e.target.closest('[data-hold]');
   if (h) return holdNew(h.dataset.hold === 'field' ? { newField: true } : newBuildingGhost(h.dataset.hold));
   if (!b) return;
@@ -1774,7 +1784,7 @@ function renderSeason() {
   const s = currentSeason(state?.season), info = SEASON_INFO[s], w = state?.wish;
   const wished = w?.season && w.season === s;
   $('season-btn').hidden = false;
-  $('season-btn').innerHTML = `${info.icon} ${t(info.name)}${wished ? `<small>${t('소원 {m}분', { m: minLeft(w.seasonLeftMs) })}</small>` : ''}`;
+  $('season-btn').innerHTML = `${info.icon}<span class="bt"> ${t(info.name)}</span>${wished ? `<small>${t('소원 {m}분', { m: minLeft(w.seasonLeftMs) })}</small>` : ''}`;
   $('season-btn').title = wished ? t('계절: 소원 우물로 바꾼 계절이에요 (끝나면 날짜대로)') : t('계절: 날짜대로 바뀌어요 · 소원 우물에서 다른 계절을 빌 수 있어요');
   $('season-btn').classList.toggle('clickable', !!state?.decor?.some((d) => d.id === 'wishing-well'));
   scene.setSeason(s);
