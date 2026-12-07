@@ -16,11 +16,26 @@
 
 ## Claude Code 로 설치하기
 
-Claude Code 에 이렇게 말하면 실행부터 브라우저 열기까지 해 줍니다.
+Claude Code 에 이렇게 말하면 이 README 를 읽고 확인·실행·브라우저 열기·다음에 켜는 방법 안내까지 해 줍니다.
 
 ```
-npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘
+github.com/kyus/ai-farm 의 README 를 읽고 그대로 설치해줘
 ```
+
+켜기만 빨리 하려면: `npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘`
+
+**Claude Code 가 이 README 로 설치한다면** 이 순서대로:
+
+1. `node -v` 가 20 이상인지 본다. 낮으면 Node 업데이트를 안내하고 멈춘다 (`npm install` 은 필요 없음)
+2. 이미 켜져 있는지 본다: `curl -s http://localhost:4317/api/health` 가 `{"app":"ai-farm",...}` 면 새로 띄우지 말고 브라우저로 열기만
+3. 백그라운드로 띄운다 (계속 켜 두는 서버라 포그라운드면 세션이 막힘):
+   `mkdir -p ~/.ai-farm && nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &`
+4. 몇 초 뒤 `~/.ai-farm/server.log` 를 본다. `🌾 AI Farm → http://localhost:4317` 이면 성공 (npx 가 처음이면 내려받느라 10초 넘게 걸릴 수 있음).
+   `포트 4317 가 이미 사용 중` 이면 2번처럼 이미 켜진 농장인지 보고, 아니면 `PORT=4318` 로 다시
+5. 사용자에게 알려 준다: Claude Code 를 쓰면 자원이 들어오고 일하는 세션마다 일꾼이 나옴 · 켠 **뒤의** 사용량만 셈 ·
+   농장 탭을 한 번 클릭해야 효과음이 남 · 끄기는 `kill $(lsof -ti tcp:4317)` (또는 "농장 꺼줘")
+6. 플러그인을 권한다 — 사용자가 직접 입력: `/plugin install ai-farm --marketplace kyus/ai-farm` (Claude 가 설정 폴더에 파일을 복사하지 않음).
+   설치하지 않으면 **다음에 켜는 방법**을 꼭 알려 준다 (로그의 `💡 다음에 켤 때:` 줄, 아래 [다음에 켤 때](#다음에-켤-때))
 
 직접 실행한다면 터미널에 한 줄이면 됩니다 (클론 필요 없음, 켤 때마다 최신 버전):
 
@@ -37,7 +52,7 @@ npx github:kyus/ai-farm --open
 | 상황 | 어디서 | 이렇게 |
 |---|---|---|
 | 플러그인 설치함 (추천, 아래) | 아무 폴더·아무 세션 | "농장 켜줘" / "농장 꺼줘" / "농장 켜져 있어?" |
-| npx 로만 써 왔음 | 아무 폴더·아무 세션 | "npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘" |
+| npx 로만 써 왔음 | 아무 폴더·아무 세션 | "npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘" (또는 처음처럼 "github.com/kyus/ai-farm 의 README 를 읽고 켜줘") |
 | 클론해서 써 왔음 | **클론한 폴더**에서 연 세션 | "농장 켜줘" (그 폴더의 `CLAUDE.md` 가 방법을 알려 줌) |
 | 터미널에서 직접 | 아무 데서나 | `npx github:kyus/ai-farm --open` (창을 닫으면 꺼짐 — 계속 켜 두려면 Claude 에게 백그라운드로 부탁) |
 

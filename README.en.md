@@ -17,11 +17,26 @@ The game screen is in English when your browser language isn't Korean (switch wi
 
 ## Install with Claude Code
 
-Tell Claude Code this, and it will start the farm and open your browser:
+Tell Claude Code this, and it will read this README, check your setup, start the farm, open your browser and tell you how to start it next time:
 
 ```
-Run npx github:kyus/ai-farm --open in the background to start AI Farm
+Read the README at github.com/kyus/ai-farm and install it as it says
 ```
+
+Just want it running fast: `Run npx github:kyus/ai-farm --open in the background to start AI Farm`
+
+**If you're Claude Code installing from this README**, follow these steps:
+
+1. Check `node -v` is 20 or newer. If not, tell the user to update Node and stop (no `npm install` needed)
+2. Check whether it's already running: if `curl -s http://localhost:4317/api/health` returns `{"app":"ai-farm",...}`, don't start another one — just open it in the browser
+3. Start it in the background (it's a long-running server; running it in the foreground blocks the session):
+   `mkdir -p ~/.ai-farm && nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &`
+4. After a few seconds read `~/.ai-farm/server.log`. `🌾 AI Farm → http://localhost:4317` means success (the first npx run can take 10+ seconds to download).
+   `포트 4317 가 이미 사용 중` means the port is busy: check it as in step 2, otherwise retry with `PORT=4318`
+5. Tell the user: using Claude Code brings in resources and each working session sends out a farmer · only usage **after** the server started counts ·
+   click the farm tab once to enable sound effects · stop it with `kill $(lsof -ti tcp:4317)` (or "stop the farm")
+6. Suggest the plugin — the user types it themselves: `/plugin install ai-farm --marketplace kyus/ai-farm` (don't copy files into their settings folder).
+   If they skip it, **tell them how to start it next time** (the `💡 다음에 켤 때:` lines in the log, and [Next time you start it](#next-time-you-start-it) below)
 
 Or run it yourself in a terminal (no clone needed, always the latest version):
 
@@ -43,7 +58,7 @@ To hack on the code, clone the repo and run `npm run open`.
 | Your setup | Where | Say |
 |---|---|---|
 | Plugin installed (recommended, below) | Any folder, any session | "start the farm" / "stop the farm" / "is the farm running?" |
-| You've been using npx | Any folder, any session | "Run npx github:kyus/ai-farm --open in the background to start AI Farm" |
+| You've been using npx | Any folder, any session | "Run npx github:kyus/ai-farm --open in the background to start AI Farm" (or, as the first time, "Read the README at github.com/kyus/ai-farm and start it") |
 | You cloned the repo | A session opened **in the clone** | "start the farm" (the folder's `CLAUDE.md` explains how) |
 | Terminal | Anywhere | `npx github:kyus/ai-farm --open` (stops when you close the window — ask Claude to run it in the background to keep it on) |
 
