@@ -1731,8 +1731,8 @@ let pageVersion = asVersion;
 const SEEN_VER = 'ai-farm-seen-version'; // 이 브라우저가 마지막으로 소식을 본 버전
 const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
 async function checkVersion() {
-  let v;
-  try { v = (await fetch('/api/health').then((r) => r.json())).version; } catch { versionChecked = true; return; }
+  let v, prev;
+  try { ({ version: v, prevVersion: prev } = await fetch('/api/health').then((r) => r.json())); } catch { versionChecked = true; return; }
   versionChecked = true;
   if (!v) return;
   const el = $('ver');
@@ -1746,7 +1746,8 @@ async function checkVersion() {
     el.classList.add('clickable');
     if (v === pageVersion) {
       // 탭을 닫아 둔 사이에 업데이트됐으면: 이 브라우저가 마지막으로 본 버전 이후 소식을 한 번 (처음 쓰는 사람은 기억만)
-      const seen = localStorage.getItem(SEEN_VER);
+      // 이 브라우저에 기억이 없으면(예: 소식 기능이 없던 0.4.0 에서 올라옴) 서버가 지난번에 켰던 버전을 씀
+      const seen = localStorage.getItem(SEEN_VER) || prev;
       if (first && !asVersion && seen && cmpVer(seen, v) < 0) queueUpdate(v, seen, 'since');
       if (!asVersion) localStorage.setItem(SEEN_VER, v);
       return;

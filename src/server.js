@@ -197,7 +197,11 @@ server.on('error', (e) => {
 // 켜져 있는지는 이 파일이 아니라 /api/health 로 확인한다 (강제 종료되면 파일이 남으므로)
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const RUN_FILE = path.join(SAVE_DIR, DEMO ? 'server-demo.json' : 'server.json');
-const RUN_INFO = { app: 'ai-farm', version: PKG.version, pid: process.pid, port: PORT, url: `http://localhost:${PORT}`, demo: DEMO, root: ROOT, save: SAVE_FILE, startedAt: new Date().toISOString() };
+// 지난번에 켰던 버전 (server.json 을 덮어쓰기 전에): 업데이트 직후 처음 여는 화면이 '그 버전 이후 바뀐 점' 을 보여 줄 수 있게.
+// 같은 버전으로 다시 켜면 그 버전을 그대로 이어받음 (업데이트 뒤 브라우저를 열기 전에 몇 번 재시작해도 잃지 않게)
+const PREV_RUN = (() => { try { return JSON.parse(fs.readFileSync(RUN_FILE, 'utf8')); } catch { return null; } })();
+const prevVersion = PREV_RUN?.version === PKG.version ? PREV_RUN.prevVersion ?? null : PREV_RUN?.version ?? null;
+const RUN_INFO = { app: 'ai-farm', version: PKG.version, prevVersion, pid: process.pid, port: PORT, url: `http://localhost:${PORT}`, demo: DEMO, root: ROOT, save: SAVE_FILE, startedAt: new Date().toISOString() };
 
 server.listen(PORT, '127.0.0.1', () => {
   collector.start();
