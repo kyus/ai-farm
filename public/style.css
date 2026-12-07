@@ -730,6 +730,11 @@ kbd {
 .music { display: flex; align-items: center; gap: 4px; }
 #music-btn, #sfx-btn { font-size: 13px; padding: 4px 8px; }
 #sfx-btn.locked { opacity: .5; }
+/* 효과음 잠김 안내: 🔔 아래 말풍선 (브라우저 정책상 한 번 눌러야 소리가 남) */
+.sfx-tip { position: fixed; z-index: 26; transform: translateX(-50%); padding: 6px 11px; border-radius: 10px; white-space: nowrap; pointer-events: none;
+  background: #fffaf0; color: var(--ink); border: 2px solid var(--edge); box-shadow: 0 3px 8px rgba(0, 0, 0, .25); font: 600 12px/1.2 var(--sans); animation: sfx-tip-in .3s ease-out; }
+.sfx-tip::before { content: ''; position: absolute; left: 50%; top: -8px; margin-left: -7px; border: 7px solid transparent; border-top: 0; border-bottom-color: var(--edge); }
+@keyframes sfx-tip-in { from { opacity: 0; transform: translate(-50%, -6px); } }
 #music-vol { width: 0; opacity: 0; transition: width .2s, opacity .2s; accent-color: var(--wood); }
 .music.on:hover #music-vol, .music.on:focus-within #music-vol { width: 70px; opacity: 1; }
 

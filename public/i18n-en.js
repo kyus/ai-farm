@@ -435,6 +435,7 @@ export const EN = {
   '놓으러 가기': 'Place it',
   '사서 바로 맵에 지어요': 'Buy it and place it on the map right away',
   '🔨 짓기': '🔨 Build',
+  '화면을 한 번 누르면 효과음이 켜져요': 'Click anywhere once to turn on sound effects',
   '📦 아직 놓지 않은 물건이 <b>{n}개</b> 있어요 — 눌러서 놓으러 가기': '📦 You have <b>{n}</b> unplaced item(s) — click to place them',
   '브라우저로 화면 확인': 'Checked the screen in a browser',
   '브라우저로 화면 확인 중': 'Checking the screen in a browser',

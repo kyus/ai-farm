@@ -560,7 +560,19 @@ function renderSfx() {
   b.textContent = sfx.on ? '🔔' : '🔕';
   b.classList.toggle('locked', locked);
   b.title = locked ? t('화면을 한 번 클릭하면 효과음이 켜져요') : t('효과음 켜기/끄기 (작물마다 다른 수확 소리)');
+  // 잠겨 있는 동안 🔔 아래에 작은 말풍선 (불러오고 잠깐 뒤부터, 아무 데나 누르면 사라짐)
+  const tip = $('sfx-tip');
+  tip.hidden = !locked || !sfxTipReady;
+  if (!tip.hidden) {
+    const r = b.getBoundingClientRect(), hud = document.querySelector('header.hud').getBoundingClientRect();
+    const x = r.width ? r.left + r.width / 2 : hud.right - 40; // 좁은 화면에서 🔔 가 숨었으면 상단 바 오른쪽 끝 아래
+    tip.style.top = `${Math.round(hud.bottom + 6)}px`;
+    tip.style.left = `${Math.round(Math.min(x, innerWidth - 12 - tip.offsetWidth / 2))}px`;
+  }
 }
+let sfxTipReady = false;
+setTimeout(() => { sfxTipReady = true; renderSfx(); }, 2500);
+addEventListener('resize', () => renderSfx());
 $('sfx-btn').addEventListener('click', () => {
   sfx.on = !sfx.on;
   localStorage.setItem('sfx', sfx.on ? '1' : '0');
