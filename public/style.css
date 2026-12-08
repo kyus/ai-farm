@@ -649,6 +649,7 @@ kbd {
 .crew-badge .txt { display: flex; flex-direction: column; min-width: 0; }
 .crew-badge b { font: 400 14px/1.15 var(--game); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crew-badge small { font: 600 11px/1.2 var(--sans); color: var(--muted); white-space: nowrap; }
+.crew-badge .nm { font: 600 11.5px/1.25 var(--sans); font-style: normal; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; } /* 세션 이름 */
 .crew-badge .log { margin-left: auto; flex-shrink: 0; border: 0; background: rgba(80, 50, 20, .1); border-radius: 8px; padding: 3px 5px; cursor: pointer; font-size: 13px; }
 .crew-badge .log:hover { background: rgba(80, 50, 20, .22); }
 @keyframes crew-in { from { opacity: 0; transform: translateX(-12px); } }

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
-import { CODEX_ROOT, codexMeta, codexSessionId, isCodexToolCall, isCodexToolOutput, isCodexBrowserTool, codexCommand, codexResult } from './codex.js';
+import { sessionDetail } from './session.js';
+import { CODEX_ROOT, codexThreadNames, codexMeta, codexSessionId, isCodexToolCall, isCodexToolOutput, isCodexBrowserTool, codexCommand, codexResult } from './codex.js';
 
 const DEFAULT_ROOT = path.join(os.homedir(), '.claude', 'projects');
 const SEEN_LIMIT = 20000;
@@ -90,10 +91,13 @@ function endsTurn(rec) {
 
 export class UsageCollector extends EventEmitter {
   // codexRoot: OpenAI Codex 기록 폴더 (없으면 그냥 건너뜀, null 이면 Codex 를 읽지 않음)
-  constructor({ root = DEFAULT_ROOT, codexRoot = CODEX_ROOT, intervalMs = 2000 } = {}) {
+  // codexIndex: Codex 대화 이름 목록 (기본: sessions 폴더 옆 session_index.jsonl)
+  constructor({ root = DEFAULT_ROOT, codexRoot = CODEX_ROOT, codexIndex, intervalMs = 2000 } = {}) {
     super();
     this.root = root;
     this.codexRoot = codexRoot;
+    this.codexIndex = codexIndex ?? (codexRoot ? path.join(path.dirname(codexRoot), 'session_index.jsonl') : null);
+    this.labels = new Map(); // 세션 id → { name, title, ask, ok, tried } — 같은 폴더의 세션끼리 구분할 이름
     this.intervalMs = intervalMs;
     this.files = new Map(); // file -> { offset, rest }
     this.seen = new Set(); // 이미 집계한 message.id (한 메시지가 여러 줄로 기록됨)
@@ -117,7 +121,8 @@ export class UsageCollector extends EventEmitter {
     for (const [id, s] of this.sessions) {
       if (now - s.last > ACTIVE_MS) { this.sessions.delete(id); continue; }
       const b = this.browserAt.get(id);
-      out.push({ id: id.slice(0, 8), project: s.project, since: s.since, ...(s.ai !== 'claude' ? { ai: s.ai } : {}), ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}) });
+      const label = this.labelOf(id, s.ai);
+      out.push({ id: id.slice(0, 8), project: s.project, since: s.since, ...(label ? { label } : {}), ...(s.ai !== 'claude' ? { ai: s.ai } : {}), ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}) });
     }
     return out.sort((a, b) => a.since - b.since).slice(0, MAX_WORKERS);
   }
@@ -128,6 +133,37 @@ export class UsageCollector extends EventEmitter {
     const s = this.sessions.get(sid);
     if (s) { s.last = Date.now(); if (project) s.project = project; }
     else this.sessions.set(sid, { last: Date.now(), since: Date.now(), project: project || '?', ai });
+    if (!this.labels.get(sid)?.ok) this.loadLabel(sid);
+  }
+  // 세션 이름: 직접 붙인 이름(Claude /rename · Codex 대화 이름) → 자동 제목(Claude ai-title) → 받은 요청 앞부분.
+  // 처음 볼 때 기록 파일 끝부분을 한 번 읽고(이름·제목은 세션 내내 다시 기록되므로 끝부분에 있음), 그 뒤로는 새 줄에서 갱신
+  loadLabel(sid, now = Date.now()) {
+    let L = this.labels.get(sid);
+    if (!L) {
+      this.labels.set(sid, (L = { name: '', title: '', ask: '', ok: false, tried: 0 }));
+      if (this.labels.size > 300) this.labels.delete(this.labels.keys().next().value);
+    }
+    if (L.ok || now - L.tried < 30_000) return;
+    L.tried = now;
+    const file = this.mainFile.get(sid);
+    if (!file) return; // 서브에이전트 기록만 먼저 왔으면 메인 기록을 찾은 뒤 다시
+    try {
+      const d = sessionDetail(file);
+      L.name ||= d.name || ''; L.title ||= d.title || ''; L.ask ||= d.prompt || '';
+      L.ok = true;
+    } catch {}
+  }
+  setLabel(sid, key, value) {
+    if (!value) return;
+    if (!this.labels.has(sid)) this.loadLabel(sid);
+    const L = this.labels.get(sid);
+    if (L) L[key] = String(value);
+  }
+  labelOf(sid, ai) {
+    const L = this.labels.get(sid);
+    const thread = ai === 'codex' && this.codexIndex ? codexThreadNames(this.codexIndex).get(sid) : '';
+    const v = String(L?.name || thread || L?.title || L?.ask || '').replace(/\s+/g, ' ').trim();
+    return v.length > 48 ? `${v.slice(0, 47)}…` : v;
   }
   // 브라우저 도구를 씀: 머리 위 🖥️ 시각 갱신, 5분에 한 번 'browser' 작업
   noteBrowser(sid, project, session) {
@@ -223,6 +259,8 @@ export class UsageCollector extends EventEmitter {
       }
       // 대화 줄이면 일하는 중 (비용 기록·자리 비움 요약 같은 줄은 일로 치지 않음)
       if (WORK_TYPES.has(rec.type)) this.touch(sid, rec.cwd ? path.basename(rec.cwd) : null);
+      if (main && rec.type === 'agent-name') this.setLabel(sid, 'name', rec.agentName);
+      if (main && rec.type === 'ai-title') this.setLabel(sid, 'title', rec.aiTitle);
       this.handleRecord(rec, sid);
       if (main && endsTurn(rec)) this.rest(sid);
     }
@@ -317,7 +355,9 @@ export class DemoCollector extends EventEmitter {
   // 데모: 1~3개 세션이 번갈아 일함 (20초마다 수가 바뀜)
   activeSessions() {
     const n = 1 + (Math.floor(Date.now() / 20000) % 3);
-    return ['demo-api', 'demo-web', 'demo-docs'].slice(0, n).map((p, k) => ({ id: `d${k}`, project: p, since: k }));
+    // 세 번째는 두 번째와 같은 폴더: 같은 폴더의 세션이 이름으로 구분되는 모습
+    const demo = [['demo-api', '로그인 API 고치기'], ['demo-web', '버튼 색 바꾸기'], ['demo-web', '다크 모드 추가']];
+    return demo.slice(0, n).map(([p, label], k) => ({ id: `d${k}`, project: p, label, since: k }));
   }
   start() {
     this.emit('ready', { root: 'demo', files: 0 });

@@ -1005,7 +1005,7 @@ export class Scene {
     return [...this.crew.values()].filter((f) => f.key !== 'me').map((f) => {
       const job = jobs.find((j) => j.worker === f.key);
       const st = f.goingHome ? 'home' : job ? job.kind : f.seat ? (this.state?.decor?.find((d) => d.uid === f.seat.uid)?.id === 'hammock' ? 'nap' : 'sit') : f.tgt ? 'walk' : 'idle';
-      return { key: f.key, project: f.project, ai: f.ai || 'claude', hat: HATS[f.hat] || HATS[0], st, following: this.follow?.key === f.key };
+      return { key: f.key, project: f.project, label: f.label || '', ai: f.ai || 'claude', hat: HATS[f.hat] || HATS[0], st, following: this.follow?.key === f.key };
     });
   }
   camHome() {
@@ -1908,6 +1908,7 @@ export class Scene {
     const want = new Map(ws.map((w) => [w.id, w.project]));
     const browsing = new Set(ws.filter((w) => w.browser).map((w) => w.id));
     const aiOf = new Map(ws.map((w) => [w.id, w.ai || 'claude']));
+    const labelOf = new Map(ws.map((w) => [w.id, w.label || ''])); // 세션 이름 (같은 폴더 세션끼리 구분)
     if (!want.size && this.t < this.manualUntil) want.set('me', null);
     let k = 0;
     for (const [key, project] of want) {
@@ -1922,6 +1923,7 @@ export class Scene {
       }
       w.project = project;
       w.browser = browsing.has(key);
+      w.label = labelOf.get(key) || '';
       w.ai = aiOf.get(key) || 'claude'; // 'codex' 면 Codex 농부 그림 (codex-*)
       if (w.goingHome) { w.goingHome = false; w.queue = []; w.tgt = null; w.wait = 0.5; }
       k++;
@@ -3564,7 +3566,12 @@ export class Scene {
           f.screen.style.opacity = f.bubble ? 0 : 1;
         }
       }
-      const label = f.project && f.key !== 'me' ? f.project : null;
+      // 머리 위 이름표: 폴더 이름. 같은 폴더 세션이 둘 이상 나와 있으면 세션 이름을 짧게 붙여 구분
+      let label = f.project && f.key !== 'me' ? f.project : null;
+      if (label && f.label && [...this.crew.values()].some((x) => x !== f && !x.goingHome && x.project === f.project)) {
+        const nm = tr(f.label);
+        label += ` · ${nm.length > 14 ? `${nm.slice(0, 13)}…` : nm}`;
+      }
       if (label && !f.tag) { f.tag = document.createElement('div'); f.tag.className = f.ai === 'codex' ? 'wtag codex' : 'wtag'; this.floatLayer.append(f.tag); }
       if (f.tag) {
         if (!label) { f.tag.remove(); f.tag = null; continue; }

@@ -79,3 +79,32 @@ test('Codex 데스크톱 앱: response_item message 로만 남은 요청·답변
   const s = summarize(lines);
   assert.deepEqual([s.prompt, s.steps.length, s.steps[0].text, s.ended], ['표 만들어줘', 1, '만들었어요', true]);
 });
+
+test('세션 이름: 같은 폴더의 세션끼리 구분 (Claude 이름·제목·요청, Codex 대화 이름)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-names-'));
+  const proj = path.join(dir, 'claude', '-home-me-app');
+  const cdx = path.join(dir, 'codex', 'sessions', '2026', '12', '08');
+  fs.mkdirSync(proj, { recursive: true }); fs.mkdirSync(cdx, { recursive: true });
+  const index = path.join(dir, 'codex', 'session_index.jsonl');
+  const c = new UsageCollector({ root: path.join(dir, 'claude'), codexRoot: path.join(dir, 'codex', 'sessions'), codexIndex: index });
+  c.start(); clearInterval(c.timer);
+  const J = (o) => JSON.stringify(o) + '\n';
+  const u = (text) => J({ type: 'user', cwd: '/home/me/app', message: { content: text } });
+  const A = 'aaaaaaaa-0000-0000-0000-000000000001', B = 'bbbbbbbb-0000-0000-0000-000000000002', C = 'cccccccc-0000-0000-0000-000000000003';
+  fs.writeFileSync(path.join(proj, `${A}.jsonl`), u('첫 요청') + J({ type: 'ai-title', aiTitle: '버튼 색 바꾸기' }));
+  fs.writeFileSync(path.join(proj, `${B}.jsonl`), u('다크 모드 넣어줘'));
+  fs.writeFileSync(path.join(cdx, `rollout-2026-12-08T10-00-00-${ID}.jsonl`), line('session_meta', { id: ID, cwd: '/home/me/app' }) + line('event_msg', { type: 'task_started' }));
+  fs.writeFileSync(index, J({ id: ID, thread_name: '테스트 정리', updated_at: 'x' }));
+  c.poll();
+  const by = () => Object.fromEntries(c.activeSessions().map((w) => [w.id, w.label]));
+  assert.deepEqual(by(), { aaaaaaaa: '버튼 색 바꾸기', bbbbbbbb: '다크 모드 넣어줘', [ID.slice(0, 8)]: '테스트 정리' });
+  // /rename 은 자동 제목보다 먼저, 새 제목은 이어서 갱신
+  fs.appendFileSync(path.join(proj, `${A}.jsonl`), J({ type: 'agent-name', agentName: '로그인 화면' }));
+  fs.appendFileSync(path.join(proj, `${B}.jsonl`), J({ type: 'ai-title', aiTitle: '다크 모드' }));
+  fs.writeFileSync(path.join(proj, `${C}.jsonl`), J({ type: 'progress', cwd: '/home/me/app' }));
+  c.poll();
+  const now = by();
+  assert.equal(now.aaaaaaaa, '로그인 화면');
+  assert.equal(now.bbbbbbbb, '다크 모드');
+  assert.equal(now.cccccccc, undefined, '이름이 아직 없으면 label 없음 (화면은 #2 · #3)');
+});

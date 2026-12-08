@@ -33,6 +33,28 @@ export function codexMeta(file) {
   return null;
 }
 
+// Codex 가 대화마다 붙이는 이름(앱 목록에 보이는 것). 세션 기록 안에는 없고 ~/.codex/session_index.jsonl 에 따로 있음:
+// 한 줄 = { id, thread_name, updated_at } (id 는 session_meta 의 id). 파일이 바뀔 때만 다시 읽음 (확인은 3초에 한 번)
+const names = new Map(); // 파일 → { checked, mtime, map }
+export function codexThreadNames(file, now = Date.now()) {
+  let c = names.get(file);
+  if (!c) names.set(file, (c = { checked: 0, mtime: -1, map: new Map() }));
+  if (now - c.checked < 3000) return c.map;
+  c.checked = now;
+  let mtime = 0;
+  try { mtime = fs.statSync(file).mtimeMs; } catch { c.map = new Map(); c.mtime = 0; return c.map; }
+  if (mtime === c.mtime) return c.map;
+  const map = new Map();
+  try {
+    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+      const r = parse(line);
+      if (r?.id && r.thread_name) map.set(String(r.id), String(r.thread_name)); // 같은 id 가 또 나오면 나중 것(새 이름)
+    }
+  } catch {}
+  c.mtime = mtime; c.map = map;
+  return map;
+}
+
 const TOOL_CALLS = new Set(['function_call', 'custom_tool_call', 'local_shell_call']);
 const TOOL_OUTPUTS = new Set(['function_call_output', 'custom_tool_call_output', 'local_shell_call_output']);
 export const isCodexToolCall = (p) => TOOL_CALLS.has(p?.type);

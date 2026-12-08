@@ -55,7 +55,7 @@ function promptText(rec) {
 
 // 기록 줄들 → 요약
 export function summarize(lines) {
-  let title = '', prompt = null, promptAt = null, steps = [], cwd = '', branch = '', lastAt = null, ended = false, ai = 'claude';
+  let title = '', name = '', prompt = null, promptAt = null, steps = [], cwd = '', branch = '', lastAt = null, ended = false, ai = 'claude';
   const open = new Map(); // tool_use id → step (결과 기다리는 중)
   // Codex: CLI 는 요청·답변을 event_msg(user_message·agent_message)로도 남기고, 데스크톱 앱은 response_item message 로만 남김.
   // 둘 다 있으면 event_msg 만 써서 두 번 보이지 않게
@@ -90,6 +90,7 @@ export function summarize(lines) {
       continue;
     }
     if (r.type === 'ai-title' && r.aiTitle) title = r.aiTitle;
+    if (r.type === 'agent-name' && r.agentName) name = r.agentName; // /rename 으로 직접 붙인 이름
     if (r.cwd) cwd = r.cwd;
     if (r.gitBranch) branch = r.gitBranch;
     if (r.isSidechain) continue;
@@ -120,7 +121,7 @@ export function summarize(lines) {
   if (ended) for (const s of steps) s.running = false;
   const now = steps.findLast((s) => s.running) || null;
   return {
-    title, cwd: base(cwd), branch, prompt, promptAt, lastAt, ended, ai,
+    title, name, cwd: base(cwd), branch, prompt, promptAt, lastAt, ended, ai,
     now: now && { icon: now.icon, text: now.text },
     steps: steps.slice(-MAX_STEPS),
     hidden: Math.max(0, steps.length - MAX_STEPS),

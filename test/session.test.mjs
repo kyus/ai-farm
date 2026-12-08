@@ -45,3 +45,12 @@ test('도구 한 줄 요약', () => {
   assert.deepEqual(toolLine('Grep', { pattern: 'foo' }), ['🔍', '찾기 "foo"']);
   assert.deepEqual(toolLine('mcp__chrome-devtools__take_screenshot', {}), ['🔌', 'chrome devtools · take screenshot']);
 });
+
+test('세션 요약: /rename 으로 붙인 이름', () => {
+  const s = summarize([
+    JSON.stringify({ type: 'ai-title', aiTitle: '자동 제목' }),
+    JSON.stringify({ type: 'agent-name', agentName: '로그인 고치기' }),
+  ]);
+  assert.equal(s.title, '자동 제목');
+  assert.equal(s.name, '로그인 고치기');
+});

@@ -217,13 +217,16 @@ function renderCrew() {
     if (!el) {
       el = document.createElement('div');
       el.className = `crew-badge ai-${w.ai}`; el.dataset.key = w.key;
-      el.innerHTML = `<span class="hat" title="${w.ai === 'codex' ? 'Codex' : 'Claude'}">${aiSvg(w.ai, w.hat)}</span><span class="txt"><b></b><small></small></span>
+      el.innerHTML = `<span class="hat" title="${w.ai === 'codex' ? 'Codex' : 'Claude'}">${aiSvg(w.ai, w.hat)}</span><span class="txt"><b></b><i class="nm" hidden></i><small></small></span>
         <button class="log" data-log="${w.key}" title="${t('지금 하는 일 보기')}">📜</button>`;
       box.append(el);
     }
-    const dup = names.filter((n) => n === names[k]).length > 1 ? ` #${names.slice(0, k + 1).filter((n) => n === names[k]).length}` : '';
+    // 같은 폴더 세션이 여럿이면: 세션 이름이 있으면 그걸로 구분, 없을 때만 #2 · #3
+    const dup = !w.label && names.filter((n) => n === names[k]).length > 1 ? ` #${names.slice(0, k + 1).filter((n) => n === names[k]).length}` : '';
     const name = names[k] + dup, st = t(CREW_ST[w.st]);
-    const b = el.querySelector('b'), sm = el.querySelector('small');
+    const b = el.querySelector('b'), sm = el.querySelector('small'), nm = el.querySelector('.nm');
+    const label = tr(w.label); // 실제 세션 이름은 그대로, 데모 이름만 번역됨
+    if (nm.textContent !== label) { nm.textContent = label; nm.title = label; nm.hidden = !label; }
     if (b.textContent !== name) b.textContent = name;
     if (sm.textContent !== st) sm.textContent = st;
     el.classList.toggle('following', w.following);
