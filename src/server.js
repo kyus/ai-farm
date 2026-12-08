@@ -11,8 +11,14 @@ import { sessionDetail } from './session.js';
 import { rewardText } from './records.js';
 import { changesBetween } from './changelog.js';
 import { savePic, listPics, prunePics, picPath, PIC_MAX_BYTES } from './diary-pics.js';
+import { fetchLatest, prefetch, relaunch, installVia } from './updater.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// --version: 버전만 찍고 끝 (업데이트 전에 새 버전을 받아 실행되는지 확인할 때 씀 · 저장은 건드리지 않음)
+if (process.argv.includes('--version')) {
+  console.log(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version);
+  process.exit(0);
+}
 const PUBLIC = path.join(ROOT, 'public');
 const PORT = Number(process.env.PORT) || 4317;
 const DEMO = process.argv.includes('--demo') || process.env.DEMO === '1';
@@ -32,7 +38,8 @@ const SAVE_DIR = process.env.AI_FARM_HOME || path.join(os.homedir(), '.ai-farm')
 const SAVE_FILE = path.join(SAVE_DIR, DEMO ? 'save-demo.json' : 'save.json');
 // 예전 저장(레포 안 data/save.json)이 있고 새 위치엔 아직 없으면 한 번 복사해 옴 (원본은 그대로 둠)
 const OLD_SAVE = path.join(ROOT, 'data', 'save.json');
-if (!DEMO && !fs.existsSync(SAVE_FILE) && fs.existsSync(OLD_SAVE)) {
+// AI_FARM_HOME 을 따로 준 경우(테스트용 임시 폴더 등)엔 옮겨 오지 않음 — 빈 농장으로 시험할 수 있게
+if (!DEMO && !process.env.AI_FARM_HOME && !fs.existsSync(SAVE_FILE) && fs.existsSync(OLD_SAVE)) {
   fs.mkdirSync(SAVE_DIR, { recursive: true });
   fs.copyFileSync(OLD_SAVE, SAVE_FILE);
   console.log(`📦 예전 저장을 옮겨 왔어요: ${OLD_SAVE} → ${SAVE_FILE}`);
@@ -50,6 +57,7 @@ const PIC_DIR = path.join(SAVE_DIR, DEMO ? 'diary-demo' : 'diary');
 try { prunePics(PIC_DIR); } catch {}
 const collector = DEMO ? new DemoCollector() : new UsageCollector();
 const clients = new Set();
+const clientErrors = new Set(); // 화면 그리기 오류 (로그에 한 번씩만)
 
 // 게임 상태 + 지금 일하는 Claude 세션들(일꾼)
 const view = () => ({ ...game.view(), workers: collector.activeSessions() });
@@ -95,8 +103,18 @@ const server = http.createServer((req, res) => {
 
   // 이 포트에 떠 있는 게 AI Farm 인지 확인용 (스킬·스크립트가 씀)
   if (url.pathname === '/api/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ ...RUN_INFO, latest: latestView() }));
+  }
+  // 새 버전 받기 (npx 로 켠 경우만): 미리 받아 실행되는지 확인 → 저장하고 새 버전으로 다시 켬
+  if (url.pathname === '/api/update' && req.method === 'POST') {
+    const host = String(req.headers.host || '').replace(/:\d+$/, '');
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(host) || req.headers['content-type'] !== 'application/json') return res.writeHead(403).end('forbidden');
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify(RUN_INFO));
+    if (VIA !== 'npx' || !latest) return res.end(JSON.stringify({ ok: false, reason: VIA !== 'npx' ? 'git' : 'none' }));
+    res.end(JSON.stringify({ ok: true }));
+    selfUpdate();
+    return;
   }
   // 업데이트 노트: ?from=화면이 보고 있던 버전 → 그 뒤로 지금 버전까지 바뀐 점 (새 버전 알림·버전 표시를 누르면 씀)
   if (url.pathname === '/api/changes') {
@@ -156,6 +174,23 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // 화면에서 난 그리기 오류를 로그에 남김 (화면은 계속 그림). 원인 찾기용, 같은 내용은 한 번만
+  if (url.pathname === '/api/client-error' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => { if (body.length < 4000) body += c; });
+    req.on('end', () => {
+      try {
+        const { msg, stack } = JSON.parse(body);
+        const key = String(msg).slice(0, 200);
+        if (!clientErrors.has(key) && clientErrors.size < 50) {
+          clientErrors.add(key);
+          console.error(`⚠️ 화면 그리기 오류 (v${PKG.version}): ${key}\n${String(stack || '').slice(0, 1500)}`);
+        }
+      } catch {}
+      res.writeHead(204).end();
+    });
+    return;
+  }
   if (url.pathname === '/api/action' && req.method === 'POST') {
     let body = '';
     req.on('data', (c) => (body += c));
@@ -180,7 +215,12 @@ const server = http.createServer((req, res) => {
     return;
   }
   const ext = path.extname(file);
-  res.writeHead(200, { 'Content-Type': (MIME[ext] || 'application/octet-stream') + (TEXT.has(ext) ? '; charset=utf-8' : '') });
+  // no-cache: 새로고침하면 늘 서버에 확인 (새 버전으로 다시 켠 뒤 예전 화면 코드를 캐시에서 쓰지 않게).
+  // 확인할 때 ETag(크기·수정 시각)가 같으면 304 로 끝나서 그림 파일까지 매번 다시 받지는 않음
+  const st = fs.statSync(file), etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+  const head = { 'Cache-Control': 'no-cache', ETag: etag, 'Last-Modified': st.mtime.toUTCString() };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, head).end(); return; }
+  res.writeHead(200, { 'Content-Type': (MIME[ext] || 'application/octet-stream') + (TEXT.has(ext) ? '; charset=utf-8' : ''), ...head });
   fs.createReadStream(file).pipe(res);
 });
 
@@ -218,6 +258,59 @@ server.listen(PORT, '127.0.0.1', () => {
     console.log(`💡 플러그인을 설치하면 어느 폴더에서든 "농장 켜줘/꺼줘" 만으로 돼요: /plugin marketplace add kyus/ai-farm → /plugin install ai-farm@ai-farm`);
   }
 });
+
+// ---------- 새 버전 확인 ----------
+const VIA = installVia(ROOT);
+const UPDATE_CHECK = process.env.AI_FARM_NO_UPDATE_CHECK !== '1';
+let latest = null, updating = false;
+const latestView = () => (latest ? { version: latest.version, changes: latest.changes, via: VIA, updating } : null);
+async function checkLatest() {
+  try {
+    const l = await fetchLatest(PKG.version);
+    if (l && l.version !== latest?.version) console.log(`🆕 새 버전 v${l.version} 이 나왔어요 (지금 v${PKG.version}). ${VIA === 'npx' ? '화면의 [지금 업데이트] 로 받을 수 있어요' : `이 폴더(${ROOT})에서 git pull 후 다시 켜세요`}`);
+    latest = l;
+    broadcast('latest', latestView());
+  } catch {} // 오프라인 등: 조용히 다음 확인 때
+}
+if (UPDATE_CHECK) {
+  setTimeout(checkLatest, 20_000);
+  setInterval(checkLatest, 30 * 60_000);
+}
+async function selfUpdate() {
+  if (updating) return;
+  updating = true;
+  broadcast('latest', latestView());
+  console.log('⬇️ 새 버전 받는 중…');
+  let got;
+  try {
+    got = await prefetch();
+  } catch (e) {
+    updating = false;
+    console.error(`⚠️ 새 버전을 받지 못했어요. 지금 농장은 그대로 켜 둘게요: ${e.message}`);
+    broadcast('update-failed', { error: e.message });
+    broadcast('latest', latestView());
+    return;
+  }
+  console.log(`🔄 v${got} 받음 → 저장하고 새 버전으로 다시 켤게요`);
+  stopServing(() => {
+    // 같은 인자로 (단 --open 은 빼고: 화면은 열려 있고, 다시 붙으면 '마을 소식' 이 뜸)
+    relaunch(process.argv.slice(2).filter((a) => a !== '--open'));
+    console.log('💾 저장 완료. 새 버전으로 다시 켜요!');
+    process.exit(0);
+  });
+}
+// 저장 → 실행 정보에 멈춘 시각 → 연결을 끊고 포트를 놓음 (다음 서버가 같은 포트로 뜰 수 있게)
+function stopServing(done) {
+  game.save();
+  try {
+    if (JSON.parse(fs.readFileSync(RUN_FILE, 'utf8')).pid === process.pid)
+      fs.writeFileSync(RUN_FILE, JSON.stringify({ ...RUN_INFO, stoppedAt: new Date().toISOString() }, null, 2));
+  } catch {}
+  for (const c of clients) c.end();
+  clients.clear();
+  server.close(done);
+  server.closeAllConnections?.();
+}
 
 function shutdown() {
   game.save();

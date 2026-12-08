@@ -352,12 +352,12 @@ UsageCollector.prototype.readCodex = function (file, entry, lines) {
 
 // 데모 모드: Claude 를 쓰지 않아도 가짜 사용량을 흘려보낸다.
 export class DemoCollector extends EventEmitter {
-  // 데모: 1~3개 세션이 번갈아 일함 (20초마다 수가 바뀜)
+  // 데모: 1~4개 세션이 번갈아 일함 (20초마다 수가 바뀜). 두 번째는 Codex 일꾼,
+  // 네 번째는 세 번째와 같은 폴더: 같은 폴더의 세션이 이름으로 구분되는 모습
   activeSessions() {
-    const n = 1 + (Math.floor(Date.now() / 20000) % 3);
-    // 세 번째는 두 번째와 같은 폴더: 같은 폴더의 세션이 이름으로 구분되는 모습
-    const demo = [['demo-api', '로그인 API 고치기'], ['demo-web', '버튼 색 바꾸기'], ['demo-web', '다크 모드 추가']];
-    return demo.slice(0, n).map(([p, label], k) => ({ id: `d${k}`, project: p, label, since: k }));
+    const n = 1 + (Math.floor(Date.now() / 20000) % 4);
+    const demo = [['demo-api', '로그인 API 고치기'], ['demo-cli', '테스트 정리', 'codex'], ['demo-web', '버튼 색 바꾸기'], ['demo-web', '다크 모드 추가']];
+    return demo.slice(0, n).map(([p, label, ai], k) => ({ id: `d${k}`, project: p, label, since: k, ...(ai ? { ai } : {}) }));
   }
   start() {
     this.emit('ready', { root: 'demo', files: 0 });
@@ -369,8 +369,10 @@ export class DemoCollector extends EventEmitter {
         this.emit('work', { kind: ['commit', 'push', 'test-pass', 'test-fail'][Math.floor(Math.random() * 4)], project: w.project, session: w.id, at: Date.now() });
       }
       if (Math.random() < 0.5) return;
+      const w = ws[Math.floor(Math.random() * ws.length)];
       this.emit('usage', {
-        session: ws[Math.floor(Math.random() * ws.length)].id,
+        session: w.id,
+        ai: w.ai || 'claude',
         at: Date.now(),
         model: 'demo',
         project: 'demo',
@@ -388,7 +390,9 @@ export class DemoCollector extends EventEmitter {
     if (!w) return null;
     const now = Date.now();
     return {
-      title: { k: '{p} 화면 다듬기', v: { p: w.project } }, cwd: w.project, branch: 'main', prompt: '데모예요 — 실제 Claude 세션이면 여기에 받은 요청이 보여요', promptAt: now - 95_000, lastAt: now, ended: false,
+      ai: w.ai || 'claude',
+      title: { k: '{p} 화면 다듬기', v: { p: w.project } }, cwd: w.project, branch: 'main',
+      prompt: w.ai === 'codex' ? '데모예요 — 실제 Codex 세션이면 여기에 받은 요청이 보여요' : '데모예요 — 실제 Claude 세션이면 여기에 받은 요청이 보여요', promptAt: now - 95_000, lastAt: now, ended: false,
       now: { icon: '💻', text: '테스트 실행' },
       steps: [
         { at: now - 80_000, icon: '📖', text: '읽기 app.js', kind: 'tool' },
