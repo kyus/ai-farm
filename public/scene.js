@@ -242,6 +242,8 @@ const IMG_TREES = {
   'signpost': { src: '/assets/props/signpost.webp', ax: 85, ay: 272, crown: 0 },
   'beehive': { src: '/assets/props/beehive.webp', ax: 100, ay: 221, crown: 0 },
   'chicken-coop': { src: '/assets/props/chicken-coop.webp', ax: 180, ay: 316, crown: 0 },
+  'chicken-coop-2': { src: '/assets/props/chicken-coop-2.webp', ax: 182, ay: 332, crown: 0 },
+  'chicken-coop-3': { src: '/assets/props/chicken-coop-3.webp', ax: 183, ay: 332, crown: 0 },
   'wheelbarrow': { src: '/assets/props/wheelbarrow.webp', ax: 120, ay: 135, crown: 0 },
   'mailbox': { src: '/assets/props/mailbox.webp', ax: 75, ay: 262, crown: 0 },
   'hay-bales': { src: '/assets/props/hay-bales.webp', ax: 120, ay: 173, crown: 0 },
@@ -256,6 +258,9 @@ const IMG_TREES = {
   'windmill-axle': { src: '/assets/props/windmill-axle.webp', ax: 236, ay: 500, crown: 0 }, // 날개 뒤 굴대 (고정)
   'windmill-still': { src: '/assets/props/windmill-icon.webp', ax: 236, ay: 500, crown: 0 }, // 날개 달린 정지 그림 (꾸미기 화면)
   'cow-pen': { src: '/assets/props/cow-pen.webp', ax: 262, ay: 330, crown: 0 },
+  // 상점 업그레이드 단계 (DECOR_TIERS): 1단계와 같은 배율·같은 발자국, 기준점은 지붕 위치로 맞춤
+  'cow-pen-2': { src: '/assets/props/cow-pen-2.webp', ax: 265, ay: 341, crown: 0 },
+  'cow-pen-3': { src: '/assets/props/cow-pen-3.webp', ax: 264, ay: 341, crown: 0 },
   'jam-workshop': { src: '/assets/props/jam-workshop.webp', ax: 260, ay: 423, crown: 0 }, // 앵커 = 2×2 바닥 마름모 가운데
   // 빵집·치즈 공방: 잼 공방과 같은 틀의 그림 (같은 520px 폭·같은 바닥 자리)
   'bakery': { src: '/assets/props/bakery.webp', ax: 260, ay: 418, crown: 0 },
@@ -276,7 +281,7 @@ const IMG_TREES = {
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
   // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
-  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'rabbit-white', 'rabbit-lop', 'fox', 'raccoon', 'hedgehog', 'deer']
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'raccoon', 'hedgehog', 'deer']
     .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   // 해바라기 화단: 앵커 = 바닥 마름모 가운데 (왼쪽 끝 y≈206·오른쪽 끝 y≈193·앞 모서리 y≈291)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 200, crown: 0 },
@@ -340,6 +345,8 @@ const TREE_VARIANTS = {
   'signpost': { img: 'signpost', w: 20 },
   'beehive': { img: 'beehive', w: 22 },
   'chicken-coop': { img: 'chicken-coop', w: 44 },
+  'chicken-coop-2': { img: 'chicken-coop-2', w: 44 * 362 / 360 },
+  'chicken-coop-3': { img: 'chicken-coop-3', w: 44 * 362 / 360 },
   'wheelbarrow': { img: 'wheelbarrow', w: 28 },
   'mailbox': { img: 'mailbox', w: 15 },
   'hay-bales': { img: 'hay-bales', w: 28 },
@@ -350,6 +357,8 @@ const TREE_VARIANTS = {
   'windmill-axle': { img: 'windmill-axle', w: 74 },
   'windmill-still': { img: 'windmill-still', w: 74 },
   'cow-pen': { img: 'cow-pen', w: 70 },
+  'cow-pen-2': { img: 'cow-pen-2', w: 70 * 523 / 520 }, // 그림 폭이 원본보다 조금 넓어서 같은 배율이 되게
+  'cow-pen-3': { img: 'cow-pen-3', w: 70 * 524 / 520 },
   'jam-workshop': { img: 'jam-workshop', w: 66 },
   'bakery': { img: 'bakery', w: 66 },
   'cheese-workshop': { img: 'cheese-workshop', w: 66 },
@@ -441,10 +450,14 @@ for (const [id, steps] of Object.entries(SIZE_STEPS)) {
     return name;
   });
 }
+// 증축하면 그림이 바뀌는 장식 (눌러서 그 건물만 올림, 레벨은 decor[].lv): 장식 id → 2단계·3단계가 되는 레벨
+const DECOR_TIERS = { 'cow-pen': [3, 6], 'chicken-coop': [3, 6] };
+export const decorTier = (d) => 1 + (DECOR_TIERS[d.id] || []).filter((n) => (d.lv || 0) >= n).length;
 const artOf = (d) => {
   const v = DECOR_SIZES[d.id];
   if (v) return v[Number.isInteger(d.size) && d.size >= 0 && d.size < v.length ? d.size : SIZE_DEFAULT];
-  return DECOR_ART[d.id];
+  const t = decorTier(d);
+  return t > 1 ? `${DECOR_ART[d.id]}-${t}` : DECOR_ART[d.id];
 };
 // 인벤토리 칸에 쓸 그림: 원본 이미지 + 색조 필터
 export function decorThumb(id) {
@@ -494,11 +507,16 @@ const PETS = {
 export const treatOf = (kind) => kind.startsWith('cat') || kind === 'raccoon' ? 'fish' : kind.startsWith('rabbit') || kind === 'hedgehog' || kind === 'deer' ? 'carrot' : 'bone';
 // 닭 시트: 1줄 걷기 0~3, 2줄 서 있기 4 · 날개 퍼덕이며 뛰기 5~7, 3줄 모이 쪼기 8·9 · 앉기 10 · 졸기 11
 const CHICKEN = { cw: 126, ch: 130, ax: 62.4, ay: 127.0, s: 6.4 / 121.1 };
+// 병아리 시트 (노랑·줄무늬 같은 틀): 1줄 걷기 0~3, 2줄 뛰기 4 · 퍼덕이며 뛰기 5·7 · 서기 6, 3줄 만세 8 · 쪼기 9 · 앉기 10 · 잠 11
+const CHICK = { cw: 83, ch: 93, ax: 40.6, ay: 89, s: 3.1 / 84 };
+// 닭장 단계별 병아리 무리: [엄마 닭 번호, 병아리 종류 목록] (y = 노랑, s = 줄무늬)
+const BROODS = { 2: [[0, ['y', 'y', 'y']]], 3: [[0, ['y', 'y', 's']], [2, ['s', 'y', 's', 'y']]] };
 // 고양이 사냥 단계: [동작 칸, 길이(초)]
 // 고양이 지붕 낮잠: 올라가 눕는 자리(그림 px, 고양이 발 기준점) — 지붕 오른쪽 비탈 한가운데·캣타워 꼭대기 방석
 const ROOFS = {
   'doghouse': [195, 100], 'doghouse-corgi': [195, 100], 'doghouse-poodle': [195, 100],
   'rabbit-hutch': [310, 115], 'rabbit-hutch-lop': [310, 115], 'chicken-coop': [220, 95],
+  'chicken-coop-2': [222, 111], 'chicken-coop-3': [223, 111], // 단계 그림: 1단계 지붕 점을 기준점 차이만큼 옮김
   'cat-tower': [222, 70], 'cat-tower-calico': [222, 70], 'cat-tower-gray': [222, 70], 'cat-tower-black': [222, 70],
 };
 const HUNT = { stalk: [15, 1.6], launch: [12, 0.14], leap: [13, 0.42], catch: [14, 1.3] };
@@ -596,7 +614,7 @@ const WALKABLE_DECOR = new Set(['stepping-stones', 'picnic']);
 // 밑으로 지나다니는 장식: 길 위에도 세울 수 있고, 일꾼·동물이 통과함 (그림은 보통 깊이 정렬)
 export const PASS_UNDER = new Set(['rose-arch']);
 // 눌러서 상태 카드를 여는 생산 건물
-const WORKSHOP_IDS = new Set(['jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen']);
+const WORKSHOP_IDS = new Set(['jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen', 'chicken-coop']);
 // 통로 장식은 한쪽 방향으로만 지나감: 그림 그대로면 i 축(오른쪽 아래 ↔ 왼쪽 위), 뒤집으면 j 축. 옆은 벽·기둥이라 못 지나감
 const passAxis = (flip) => (flip ? 'j' : 'i');
 const archMap = (decor) => new Map((decor || []).filter((d) => PASS_UNDER.has(d.id)).map((d) => [`${d.i},${d.j}`, passAxis(d.flip)]));
@@ -811,7 +829,7 @@ export class Scene {
       if (g) return this.onPetClick?.(g.uid, e.clientX, e.clientY);
       // 공방(잼·치즈·빵)·소 목장: 무엇으로 무엇을 만드는지, 지금 상태
       const ws = this.workshopAt(e);
-      if (ws) return this.onWorkshopClick?.(ws.id, e.clientX, e.clientY);
+      if (ws) return this.onWorkshopClick?.(ws.id, e.clientX, e.clientY, ws.uid);
       // 눈사람: 누르면 흔들흔들
       const sm = this.snowmanAt(this.tileAt(e));
       if (sm) return void (this.snowPoke = { key: `${sm.i},${sm.j}`, t: this.t });
@@ -2086,6 +2104,7 @@ export class Scene {
         if (night > 0.6) {
           // 밤: 닭장 앞에 나란히 앉아 졺
           Object.assign(c, { i: d.i + 0.5 + (c.hue - 1) * 0.45, j: d.j + 1.4 + (c.hue % 2) * 0.2, tgt: null, act: 'sleep', wait: 1 + c.hue * 0.4 });
+          c.trail = null;
         } else if (c.wait > 0) {
           c.wait -= dt;
         } else if (!c.tgt) {
@@ -2103,11 +2122,74 @@ export class Scene {
             c.wait = c.act === 'sleep' ? 4 + Math.random() * 4 : 1 + Math.random() * 3;
           } else { c.i += (di / dist) * step; c.j += (dj / dist) * step; }
         }
+        // 지나간 자리 (병아리가 이 길을 그대로 따라옴 → 엄마가 돌아간 길로 같이 돌아감)
+        const tr = (c.trail ||= [{ i: c.i, j: c.j }]), last = tr[tr.length - 1];
+        if (Math.hypot(c.i - last.i, c.j - last.j) > 0.04) { tr.push({ i: c.i, j: c.j }); if (tr.length > 80) tr.shift(); }
         out.push(c);
       }
+      out.push(...this.updateChicks(dt, d, key, flock, night));
     }
     for (const k of [...this.chickens.keys()]) if (!live.has(k)) this.chickens.delete(k);
+    for (const k of [...(this.chicks?.keys() || [])]) if (!live.has(k)) this.chicks.delete(k);
     return out;
+  }
+  // 병아리: 닭장 단계(상점 Lv)에 따라 3~4마리씩 무리지어 엄마 닭이 지나간 자리를 줄지어 따라감.
+  // 엄마가 멈추면 둘레에서 쪼고·앉고·만세, 엄마가 졸면 같이 졺. 밤엔 엄마 앞에 모여 잠
+  updateChicks(dt, d, key, flock, night) {
+    this.chicks ||= new Map();
+    const tier = decorTier(d);
+    let brood = this.chicks.get(key);
+    if (!brood || brood.tier !== tier) {
+      brood = { tier, list: [] };
+      for (const [mom, kinds] of BROODS[tier] || []) {
+        const m = flock[mom];
+        kinds.forEach((kind, k) => brood.list.push({
+          chick: true, mom, k, kind, i: m.i, j: m.j, dir: m.dir, ph: Math.random(),
+          side: (k % 2 ? 1 : -1) * (0.1 + Math.random() * 0.12), act: 'stand', wait: Math.random() * 2, moving: false, fast: false,
+        }));
+      }
+      this.chicks.set(key, brood);
+    }
+    // 엄마가 지나간 길에서 gap 만큼 뒤의 점 (+ 옆으로 조금 비켜서 겹치지 않게)
+    const behind = (m, gap, side) => {
+      const tr = m.trail || [];
+      let pi = m.i, pj = m.j, left = gap, di = 0, dj = 0;
+      for (let n = tr.length - 1; n >= 0 && left > 0; n--) {
+        const q = tr[n], l = Math.hypot(pi - q.i, pj - q.j);
+        if (l < 1e-6) continue;
+        di = (pi - q.i) / l; dj = (pj - q.j) / l;
+        if (l >= left) { pi -= di * left; pj -= dj * left; left = 0; break; }
+        pi = q.i; pj = q.j; left -= l;
+      }
+      return { i: pi - dj * side, j: pj + di * side };
+    };
+    for (const c of brood.list) {
+      const m = flock[c.mom];
+      if (night > 0.6) {
+        // 밤: 엄마 닭 바로 앞에 옹기종기 모여 잠
+        Object.assign(c, { i: m.i + (c.k - 1.5) * 0.17, j: m.j + 0.3 + (c.k % 2) * 0.08, act: 'sleep', moving: false });
+        continue;
+      }
+      const t = behind(m, 0.34 + 0.24 * c.k, c.side), di = t.i - c.i, dj = t.j - c.j, dist = Math.hypot(di, dj);
+      if (dist > 0.07) {
+        // 멀수록 빨리 (엄마가 뛰면 종종걸음으로 따라잡음)
+        const sp = Math.min(3, 0.7 + dist * 3.2), step = Math.min(dist, sp * dt);
+        c.i += (di / dist) * step; c.j += (dj / dist) * step;
+        if (Math.abs(iso.x(t.i, t.j) - iso.x(c.i, c.j)) > 0.25) c.dir = iso.x(t.i, t.j) > iso.x(c.i, c.j) ? 1 : -1;
+        c.moving = true; c.fast = sp > 1.9; c.wait = 0.2 + Math.random() * 0.6;
+        continue;
+      }
+      c.moving = false;
+      if (m.act === 'sleep' && !m.tgt) { c.act = 'sleep'; continue; }
+      if (c.act === 'sleep') c.act = 'stand';
+      if ((c.wait -= dt) > 0) continue;
+      // 멈춰 있으면: 대개 모이 쪼기, 가끔 두리번·앉기·만세(날개 퍼덕)
+      const r = Math.random();
+      c.act = r < 0.5 ? 'peck' : r < 0.72 ? 'stand' : r < 0.87 ? 'sit' : 'cheer';
+      c.wait = c.act === 'cheer' ? 0.7 : 0.8 + Math.random() * 2;
+      if (Math.random() < 0.3) c.dir = -c.dir;
+    }
+    return brood.list;
   }
   // ---------- 장식 움직임 (그림은 멈춰 있고 코드로 얹음) ----------
   // 분수 물방울·물결, 연못 물결·오리, 사과나무에서 떨어지는 사과, 소 목장 '음메~'
@@ -2404,7 +2486,7 @@ export class Scene {
   }
   // 지붕 자리 (화면 논리 좌표): 그 장식 그림의 ROOFS 점, base = 장식 바로 위 깊이
   roofSpot(d) {
-    const art = artOf(d), sp = this.sp[art], img = this.spriteImgs[`img-tree-${art}`], pt = ROOFS[d.id];
+    const art = artOf(d), sp = this.sp[art], img = this.spriteImgs[`img-tree-${art}`], pt = ROOFS[art] || ROOFS[d.id];
     if (!sp || !img || !pt) return null;
     const c = centerOf(d), n = footOf(d.id), k = sp.w / img.width, m = d.flip ? -1 : 1, x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
     return { x: x + m * (pt[0] * k - sp.ax), y: y + pt[1] * k - sp.ay, base: (n > 1 ? iso.y(d.i + n, d.j + n) - 4 : y) + 0.002 };
@@ -2710,6 +2792,22 @@ export class Scene {
       }
     }
   }
+  // 멈춘 공방 위 ⏸ 말풍선: 크림색 동그라미 + 갈색 테두리·막대 두 개, 천천히 둥실
+  drawPauseBadge(x, y, seed) {
+    const ctx = this.ctx, by = y + Math.sin(this.t * 1.6 + seed) * 0.8, r = 5;
+    ctx.save();
+    ctx.fillStyle = 'rgba(60, 35, 15, .25)';
+    ctx.beginPath(); ctx.ellipse(x, by + r + 1.2, r * 0.8, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff6e2'; ctx.strokeStyle = '#7a4f2a'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.arc(x, by, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 말꼬리 (아래로 공방을 가리킴)
+    ctx.beginPath(); ctx.moveTo(x - 1.3, by + r - 0.4); ctx.lineTo(x, by + r + 2.2); ctx.lineTo(x + 1.3, by + r - 0.4); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - 1.3, by + r - 0.1); ctx.lineTo(x, by + r + 2.2); ctx.lineTo(x + 1.3, by + r - 0.1); ctx.stroke();
+    ctx.fillStyle = '#7a4f2a';
+    ctx.fillRect(x - 2.1, by - 2.4, 1.4, 4.8);
+    ctx.fillRect(x + 0.7, by - 2.4, 1.4, 4.8);
+    ctx.restore();
+  }
   drawZzz(x, y, g) {
     const ctx = this.ctx, t = this.t + g.ph * 10;
     {
@@ -2731,6 +2829,22 @@ export class Scene {
   }
 
   // 닭 한 마리 (발 위치 x, y): 시트에서 동작 칸을 골라 그림. dir: 1 오른쪽을 봄 (그림 그대로), -1 좌우 반전. hue 1 은 갈색 닭
+  drawChick(x, y, c) {
+    const img = this.spriteImgs[`img-tree-pet-chick-${c.kind === 's' ? 'striped' : 'yellow'}`];
+    if (!img) return;
+    const ctx = this.ctx, t = this.t + c.ph * 10, D = CHICK;
+    const f = c.moving ? (c.fast ? [4, 5, 4, 7][Math.floor(t * 12) % 4] : Math.floor(t * 10) % 4)
+      : c.act === 'peck' ? [6, 9][Math.floor(t * 4) % 2] : c.act === 'cheer' ? [8, 6][Math.floor(t * 6) % 2]
+      : c.act === 'sit' ? 10 : c.act === 'sleep' ? 11 : 6;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.16)';
+    ctx.beginPath(); ctx.ellipse(x, y, 1.4, 0.55, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(x, y);
+    if (c.dir < 0) ctx.scale(-1, 1);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, -D.ax * D.s, -D.ay * D.s, D.cw * D.s, D.ch * D.s);
+    ctx.restore();
+  }
   drawChicken(x, y, c) {
     const img = this.spriteImgs['img-tree-pet-chicken'];
     if (!img) return;
@@ -3558,7 +3672,9 @@ export class Scene {
       if (d.id === 'star-lamp') starLamps.push({ x: x - (d.flip ? -1 : 1) * 6.1, y: y - 22.3, seed: (d.uid || 1) * 2.3 }); // 별빛 가로등 등불
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
       const ch = CHIMNEYS[d.id];
-      if (ch) chimneys.push({ x: x + (d.flip ? -1 : 1) * ch[0], y: y + ch[1] });
+      // 멈춘 공방: 굴뚝 연기를 끄고 지붕 위에 ⏸ 말풍선 (맵에서 바로 알아보게)
+      if (this.state?.workshops?.[d.id]?.paused) draw.push({ base: 1e9, f: () => this.drawPauseBadge(x, y - 58, d.uid || 1) });
+      else if (ch) chimneys.push({ x: x + (d.flip ? -1 : 1) * ch[0], y: y + ch[1] });
       if (d.id === 'campfire') {
         fires.push({ x, y });
         if (fire > 0.03) draw.push({ base: y + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) });
@@ -3568,6 +3684,7 @@ export class Scene {
     for (const c of this.updateChickens(dt, decor, light.night)) {
       const x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
       if (!inView(x, y)) continue;
+      if (c.chick) { draw.push({ base: y, f: () => this.drawChick(x, y, c) }); continue; }
       draw.push({ base: y, f: () => this.drawChicken(x, y, c) });
       if (c.act === 'sleep' && !c.tgt && c.hue === 0) draw.push({ base: 1e9, f: () => this.drawZzz(x, y, c) });
     }

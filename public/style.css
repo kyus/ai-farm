@@ -857,3 +857,7 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .dcell .pbtns { display: flex; gap: 3px; }
 .dcell .pbtns .pbtn.place { flex: 1; min-width: 0; }
 .dcell .pbtn.more { flex: none; width: 22px; padding: 0; font-weight: 800; }
+.work-card .pbtn.pause { align-self: flex-start; margin-top: 6px; font-size: 13px; padding: 4px 12px; }
+/* 목장·닭장 증축 줄 */
+.work-card .up { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(110, 68, 34, .3); font-size: 12.5px; }
+.work-card .up .pbtn { flex: none; font-size: 13px; padding: 4px 10px; white-space: nowrap; }

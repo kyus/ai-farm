@@ -13,7 +13,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 23;
 export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
@@ -145,6 +145,19 @@ export const MIGRATIONS = {
   // v20 → v21: 상인이 '볼 때까지' 기다림 (merchant.seen). 이미 와 있던 상인은 본 것으로 (남은 시간 그대로)
   20(s) {
     if (s.merchant && s.merchant.seen === undefined) s.merchant.seen = s.merchant.arrived || Date.now();
+  },
+  // v21 → v22: 공방 잠깐 멈춤 (공방 id → true). 멈춘 동안 재료가 창고에 쌓임. 예전 저장은 모두 일하는 중
+  // 소 목장·닭장 업그레이드 upgrades.cowPen·coop (없으면 0 = 예전 속도)
+  21(s) {
+    s.paused ??= {};
+    (s.upgrades ||= {}).cowPen ??= 0;
+    s.upgrades.coop ??= 0;
+  },
+  // v22 → v23: 목장·닭장 레벨을 상점(모두 함께)에서 건물마다(decor[].lv)로. 올려 둔 레벨은 놓인 건물 모두에 그대로
+  22(s) {
+    const lv = { 'cow-pen': s.upgrades?.cowPen || 0, 'chicken-coop': s.upgrades?.coop || 0 };
+    for (const d of s.decor || []) if (lv[d.id]) d.lv = lv[d.id];
+    if (s.upgrades) { delete s.upgrades.cowPen; delete s.upgrades.coop; }
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -282,6 +295,16 @@ export const CRYSTAL_SUN = 0.15, CRYSTAL_MAX = 2;
 // 주문에 나오는 우유는 기한 동안 목장이 만들 수 있는 양의 GOODS_ORDER_SHARE 까지
 export const GOODS_ORDER_SHARE = 0.5;
 export const COW_EVERY_S = 180, COW_COINS = GOODS.find((g) => g.id === 'milk').sell;
+// 증축 (목장·닭장을 눌러 그 건물만): 레벨마다 그 건물의 속도 +25%. Lv.3·Lv.6 에 모습이 바뀜 (화면 scene.js DECOR_TIERS)
+export const COW_SPEED_PER_LV = 0.25;
+export const cowSpeedAt = (lv) => 1 + COW_SPEED_PER_LV * lv;
+export const COOP_SPEED_PER_LV = 0.25;
+export const coopSpeedAt = (lv) => 1 + COOP_SPEED_PER_LV * lv;
+// 증축할 수 있는 장식: 레벨 → 속도 배율, 다음 레벨 값 (건물마다 따로)
+export const DECOR_UPGRADES = {
+  'cow-pen': { speed: cowSpeedAt, cost: costCurve(3000, 2, 10, 1.5) },
+  'chicken-coop': { speed: coopSpeedAt, cost: costCurve(800, 2, 10, 1.5) },
+};
 // 잼 공방 (Lv.13): 공방마다 JAM_EVERY_S 초에 창고의 딸기·블루베리 하나를 잼으로 → 작물 값의 JAM_MULT 배 코인
 export const JAM_EVERY_S = 60, JAM_MULT = 2, JAM_FRUITS = ['blueberry', 'strawberry'];
 // 공방: 창고 재고를 재료로 every 초마다 하나씩 → 재료 값의 mult 배 코인. inputs 순서대로(비싼 것 먼저) 씀
@@ -584,6 +607,7 @@ function freshState() {
     wish: null, // 소원 우물: { weather: 'rain'|'clear', until: 끝나는 시각, next: 다시 빌 수 있는 시각 }
     seasonWish: null, // 소원 우물로 정한 계절: { season, until } (끝나면 날짜대로)
     lateNight: { night: '', sec: 0 }, // 밤샘: 그날 밤(nightOf) 일한 초
+    paused: {}, // 멈춘 공방 (공방 id → true): 재료를 쓰지 않아 창고에 쌓임
     snowmenSeen: {}, // 눈사람 도감: { 종류 id: 처음 만든 시각 }
     snowmen: [], // 겨울 눈사람: { i, j, at: 만든 시각, look: 생김새 번호, melted: 녹기 시작한 시각 (겨울이 아니면) }
   };
@@ -862,7 +886,7 @@ export class Game {
     // 닭장: 놓인 닭장 수만큼 비료. 1 단위로 쌓고, 화면이 알 수 있게 낳은 개수를 센다 (저장하지 않는 값)
     const coops = s.decor.filter((d) => d.id === 'chicken-coop').length;
     if (coops) {
-      this.coopAcc = (this.coopAcc || 0) + (dt * coops) / COOP_FERT_EVERY_S;
+      this.coopAcc = (this.coopAcc || 0) + (dt * this.decorSpeed('chicken-coop')) / COOP_FERT_EVERY_S;
       const n = Math.floor(this.coopAcc);
       if (n > 0) {
         this.coopAcc -= n;
@@ -887,7 +911,7 @@ export class Game {
     // (작물처럼 만든 순간 누적 수익에 셈. 화면용 카운터 cowMilk, 그중 창고로 간 것 cowStored)
     const pens = s.decor.filter((d) => d.id === 'cow-pen').length;
     if (pens) {
-      this.cowAcc = (this.cowAcc || 0) + (dt * pens) / COW_EVERY_S;
+      this.cowAcc = (this.cowAcc || 0) + (dt * this.decorSpeed('cow-pen')) / COW_EVERY_S;
       const n = Math.floor(this.cowAcc);
       if (n > 0) {
         this.cowAcc -= n;
@@ -919,6 +943,7 @@ export class Game {
     for (const [wid, w] of Object.entries(WORKSHOPS)) {
       const shops = s.decor.filter((d) => d.id === wid).length;
       if (!shops) continue;
+      if (s.paused?.[wid]) { this.craftAcc[wid] = 0; continue; } // 멈춘 공방은 재료를 쓰지 않음
       const has = () => w.inputs.find((id) => (s.stock[id] || 0) > (need[id] || 0));
       if (!has()) { this.craftAcc[wid] = 0; continue; }
       this.craftAcc[wid] = (this.craftAcc[wid] || 0) + (dt * shops) / w.every;
@@ -951,15 +976,43 @@ export class Game {
         id, emoji: ITEM[id].emoji, name: ITEM[id].name, have: s.stock[id] || 0, keep: need[id] || 0,
         coins: Math.round(ITEM[id].sell * w.mult), locked: !!(CROP[id] && CROP[id].level > lv), level: CROP[id]?.level || 1,
       }));
-      const next = inputs.find((x) => x.have > x.keep); // advanceWorkshops 와 같은 규칙
+      const paused = !!s.paused?.[wid];
+      const next = paused ? null : inputs.find((x) => x.have > x.keep); // advanceWorkshops 와 같은 규칙
       const c = this.crafted?.[wid];
       out[wid] = {
-        shops, every: w.every, mult: w.mult, emoji: w.emoji, made: w.made, inputs,
+        shops, every: w.every, mult: w.mult, emoji: w.emoji, made: w.made, inputs, paused,
         working: next ? next.id : null, progress: next ? (this.craftAcc?.[wid] || 0) % 1 : 0,
         count: c?.made || 0, last: c?.last || 0,
       };
     }
     return out;
+  }
+
+  // 공방 잠깐 멈추기·다시 켜기: 멈춘 동안은 재료(우유 등)가 창고에 쌓임
+  pauseWorkshop(id, on) {
+    const s = this.state;
+    if (!own(WORKSHOPS, id)) return fail('잘못된 요청');
+    if (!s.decor.some((d) => d.id === id)) return fail('잘못된 요청');
+    s.paused ||= {};
+    if (on) s.paused[id] = true; else delete s.paused[id];
+    return { ok: true };
+  }
+
+  // 놓인 목장·닭장 모두의 속도 합 (건물마다 증축 레벨이 다름)
+  decorSpeed(id) {
+    const u = DECOR_UPGRADES[id];
+    return this.state.decor.reduce((a, d) => a + (d.id === id ? u.speed(d.lv || 0) : 0), 0);
+  }
+  // 증축: 누른 목장·닭장 하나만 한 레벨 올림
+  upgradeDecor(uid) {
+    const s = this.state, d = this.decorByUid(uid), u = d && DECOR_UPGRADES[d.id];
+    if (!u) return fail('잘못된 요청');
+    const lv = d.lv || 0, cost = u.cost(lv);
+    if (s.coins < cost) return fail('🪙 코인이 부족해요');
+    s.coins -= cost;
+    d.lv = lv + 1;
+    this.addLog('🔨 {name} 증축 Lv.{lv}', { name: DECOR_BY_ID[d.id].name, lv: lv + 1 });
+    return { ok: true };
   }
 
   // ---- 창고 재고 ----
@@ -1038,8 +1091,7 @@ export class Game {
     const units = Math.max(6, Math.round(this.stockCap * (0.08 + rand() * 0.12)));
     const life = ORDER_LIFE_H[0] + rand() * (ORDER_LIFE_H[1] - ORDER_LIFE_H[0]);
     // 우유처럼 목장에서 천천히 나오는 물건은 기한 동안 만들 수 있는 양의 절반까지만 (작물처럼 창고 크기로 정하면 못 채움)
-    const pens = s.decor.filter((d) => d.id === 'cow-pen').length;
-    const madeCap = (c) => (c.from === 'cow-pen' ? Math.floor((pens * life * 3600 * GOODS_ORDER_SHARE) / COW_EVERY_S) : Infinity);
+    const madeCap = (c) => (c.from === 'cow-pen' ? Math.floor((this.decorSpeed('cow-pen') * life * 3600 * GOODS_ORDER_SHARE) / COW_EVERY_S) : Infinity);
     const items = {};
     let value = 0;
     picked.forEach((c) => {
@@ -1443,7 +1495,7 @@ export class Game {
     const mult = {};
     const bump = (id, m) => { mult[id] = Math.max(mult[id] || 1, m); };
     for (const [wid, w] of Object.entries(WORKSHOPS)) {
-      const shops = s.decor.filter((d) => d.id === wid).length;
+      const shops = s.paused?.[wid] ? 0 : s.decor.filter((d) => d.id === wid).length; // 멈춘 공방은 재료를 기다리지 않음
       const ins = w.inputs.filter((id) => CROP[id] && CROP[id].level <= lv);
       if (!shops || !ins.length) continue;
       // 한 번 자라는 동안 공방이 쓰는 양만큼은 공방 값으로 (그보다 많이 있으면 그냥 판매가)
@@ -1533,13 +1585,9 @@ export class Game {
     if (this.state.plots[i]?.hold) return null; // 이 칸은 자동 파종 멈춤
     const ok = (c) => c.level <= this.level && Object.entries(c.cost).every(([k, v]) => this.state.res[k] - (reserved[k] || 0) >= v);
     const want = CROP[this.seedFor(i)];
-    if (ok(want)) return want.id;
-    const p = this.state.plots[i];
-    // 예약한 칸·알아서 심기 칸은 다른 작물로 대신 심지 않고 자원이 모일 때까지 기다림
-    // (대신 심으면 자원이 빠듯할 때마다 싼 작물만 심겨, 고른 작물을 심을 자원이 영영 안 모임)
-    if (p?.pin === want.id || (p?.auto && this.level >= AUTO_PICK_LEVEL)) return null;
-    const best = CROPS.filter(ok).sort((a, b) => b.sell - a.sell)[0];
-    return best ? best.id : null;
+    // 자원이 모자라면 다른 작물로 대신 심지 않고 자원이 모일 때까지 비워 둠 (예약·알아서·기억한 작물 모두)
+    // (대신 심으면 자원이 빠듯할 때마다 싼 작물이 섞여 심기고, 고른 작물을 심을 자원이 영영 안 모임)
+    return ok(want) ? want.id : null;
   }
   canAfford(cropId) {
     return Object.entries(CROP[cropId].cost).every(([k, v]) => this.state.res[k] >= v);
@@ -1556,7 +1604,6 @@ export class Game {
     for (const id of [...this.jobs.keys()]) if (!ids.has(id)) this.jobs.delete(id); // 퇴근한 일꾼의 일은 취소
     this.lastKind ||= new Map();
     const crewPlant = (i, cropId) => {
-      // 대신 심은 작물이어도 그 칸이 원래 심던 작물(last)은 기억 → 자원이 넉넉해지면 다시 원래 작물로
       if (!cropId || !this.plant(i, cropId, true, s.plots[i].last).ok) return;
       const c = CROP[cropId];
       this.addLog('🧑‍🌾 {emoji} {name} 심음', { emoji: c.emoji, name: c.name }); // 일꾼이 심은 것도 일지에 (직접 심을 때처럼 씨앗 기억은 안 함)
@@ -1618,6 +1665,8 @@ export class Game {
       case 'reservePlots': return this.reservePlots(action.plots, action.crop);
       case 'setPlotHold': return this.setPlotHold(action.plots, !!action.on);
       case 'setPlotAuto': return this.setPlotAuto(action.plots, action.on);
+      case 'pauseWorkshop': return this.pauseWorkshop(action.id, action.on);
+      case 'upgradeDecor': return this.upgradeDecor(action.uid);
       case 'replow': return this.replow(action.plot, action.crop);
       case 'deliverOrder': return this.deliverOrder(action.id);
       case 'merchantTrade': return this.merchantTrade(action.k);
@@ -1792,6 +1841,7 @@ export class Game {
     const s = this.state;
     const d = this.decorByUid(uid);
     if (!d) return fail('없는 장식이에요');
+    if (d.lv) return fail('증축한 건물은 보관할 수 없어요 — 집어서 옮길 수는 있어요');
     s.decor.splice(s.decor.indexOf(d), 1);
     s.inventory[d.id] = (s.inventory[d.id] || 0) + 1;
     return { ok: true };
@@ -1982,6 +2032,12 @@ export class Game {
       jamMade: this.crafted?.['jam-workshop']?.made || 0,
       workshops: this.workshopView(),
       cowPens: s.decor.filter((d) => d.id === 'cow-pen').length, cowEvery: COW_EVERY_S,
+      coopEvery: COOP_FERT_EVERY_S,
+      // 증축: 목장·닭장마다 레벨·속도 배율·다음 레벨 값 (uid → …)
+      decorUp: Object.fromEntries(s.decor.filter((d) => DECOR_UPGRADES[d.id]).map((d) => {
+        const u = DECOR_UPGRADES[d.id], lv = d.lv || 0;
+        return [d.uid, { lv, speed: u.speed(lv), next: u.speed(lv + 1), cost: u.cost(lv) }];
+      })),
       decorBonus: this.decorBonus,
       coopEggs: this.coopEggs || 0, // 닭장이 비료를 낳은 횟수 (늘면 화면에서 +🧪 표시)
       // 반려동물: 집 uid → 애정·하트·물어 온 선물·간식까지 남은 시간

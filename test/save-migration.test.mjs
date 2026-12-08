@@ -140,3 +140,11 @@ test('하루 백업: 그날 처음 저장할 때 직전 저장을 남기고, 최
   assert.equal(baks.at(-1), 'save.day-2026-01-10.json');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'save.day-2026-01-10.json'), 'utf8')).coins, 9, '그날 바꾸기 직전(전날 마지막) 저장');
 });
+
+test('v22 → v23: 상점에서 올린 목장·닭장 레벨은 놓인 건물마다 그대로', () => {
+  const { saved } = loadFixture('save-v22.json');
+  const lv = (id) => saved.decor.filter((d) => d.id === id).map((d) => d.lv);
+  assert.ok(lv('chicken-coop').length && lv('chicken-coop').every((n) => n === 2), '닭장 Lv.2');
+  assert.equal(saved.upgrades.cowPen, undefined);
+  assert.equal(saved.upgrades.coop, undefined);
+});

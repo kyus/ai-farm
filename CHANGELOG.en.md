@@ -12,7 +12,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 - Decorations bought with 'Buy' stay in your hand after placing — each click on the map buys and places one more (Esc to stop)
 - Decorations you already own get a '+' next to '📍' to buy one more for later
-- 🤖 Auto-pick plots now wait until there are enough resources for the crop they picked, instead of planting a cheaper crop
+- When there aren't enough resources for a plot's crop, it now stays empty until there are, instead of getting a cheaper crop like carrots (🤖 auto-pick plots too)
+- Workshops (cheese, jam, bakery) can be ⏸ paused from their card — ingredients like milk pile up in the barn meanwhile, and a ⏸ badge shows above the workshop on the map
+- Click a 🐄 cow pen or 🐔 chicken coop to ⬆ expand that building — each level makes its milk or fertilizer 25% faster
+- Expanded pens and coops get a cuter look at Lv.3 and Lv.6, and chicks follow their mother hen around expanded coops
 - Sunflower beds no longer float toward the back of their tile
 
 ## 0.7.0 — 2026-12-08
