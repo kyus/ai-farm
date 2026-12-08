@@ -35,7 +35,7 @@ export const MIGRATIONS = {
     if (!s.cleared || typeof s.cleared !== 'object') s.cleared = {};
     if ((s.layoutVer || 0) < 2) {
       if (!s.decor.some((d) => d.id === 'scarecrow')) s.decor.push({ id: 'scarecrow', i: 16, j: 11, flip: false, uid: s.nextUid++ });
-      // 이미 산 태양광 패널: 예전 자리에 그대로
+      // 이미 산 햇빛 온실(예전 태양광 패널): 예전 자리에 그대로
       for (const p of SOLAR_SPOTS.slice(0, s.upgrades?.solar || 0)) {
         if (s.decor.some((d) => d.i === p.i && d.j === p.j)) s.inventory.solar = (s.inventory.solar || 0) + 1;
         else s.decor.push({ id: 'solar', i: p.i, j: p.j, flip: false, uid: s.nextUid++ });
@@ -242,7 +242,7 @@ export const UPGRADES = [
   // max: Infinity 는 끝없이 올릴 수 있는 것 (샌드박스). 값이 점점 비싸지는 것이 유일한 한도
   { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기 (처음 밭 포함 최대 10구획)', max: FIELD_START + FIELD_UNLOCK.length, cost: costCurve(8000, 3.5, 5, 2) },
   { id: 'sprinkler',   name: '스프링클러',    emoji: '🚿', desc: '성장 속도 +15%',               max: Infinity, cost: costCurve(120, 1.9, 20, 1.5) },
-  { id: 'solar',       name: '태양광 패널',   emoji: '🔆', desc: '☀️ 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
+  { id: 'solar',       name: '햇빛 온실',     emoji: '🪴', desc: '☀️ 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
   { id: 'reservoir',   name: '저수지',        emoji: '🛢️', desc: '💧 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
   // 일꾼(일하는 Claude 세션)이 없을 때도 농장이 돌게 하는 장비. 일꾼이 있으면 일꾼이 직접 한다
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
@@ -403,9 +403,9 @@ export const DECOR = [
   { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true },
   { id: 'fountain', name: '분수', cat: 'village', cost: 1200, foot: 2 },
   { id: 'picnic', name: '피크닉 매트', cat: 'village', cost: 120, foot: 2 },
-  // 살 수 없는 것: 허수아비(하나뿐), 태양광 패널(상점 레벨을 올리면 한 대씩 생김)
+  // 살 수 없는 것: 허수아비(하나뿐), 햇빛 온실(상점 레벨을 올리면 하나씩 생김)
   { id: 'scarecrow',   name: '허수아비', cat: 'farm',   cost: null },
-  { id: 'solar',       name: '태양광 패널', cat: 'fx', cost: null },
+  { id: 'solar',       name: '햇빛 온실', cat: 'fx', cost: null },
 ];
 // 레벨마다 열리는 장식: 처음엔 기본 소품만, 레벨이 오를 때마다 새 시설·동물·나무가 하나둘 열림 (적힌 레벨부터 살 수 있음).
 // 이미 산 것은 그대로 두고 놓기·옮기기도 그대로 — 사는 것만 막는다
@@ -495,7 +495,7 @@ const START_DECOR = [
   { id: 'crate', i: 11, j: 14 },
   { id: 'scarecrow', i: 16, j: 11 },
 ];
-// 태양광 패널 기본 자리 (밭 위쪽 두 줄). 예전 세이브의 패널을 옮겨 놓을 때 사용
+// 햇빛 온실(예전 태양광 패널) 기본 자리 (밭 위쪽 두 줄). 예전 세이브의 패널을 옮겨 놓을 때 사용
 const SOLAR_SPOTS = [0, 1].flatMap((r) => [0, 1, 2, 3, 4].map((c) => ({ i: 17 + c, j: 9 - r })));
 // 건물 위치(뒤쪽 모서리 i, j). 크기·모양은 화면(scene.js)이 안다
 // 처음엔 농가와 판매대만. 창고·마을회관은 꾸미기에서 사서 짓는다 (BUILDINGS)

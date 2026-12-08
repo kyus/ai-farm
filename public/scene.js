@@ -73,7 +73,7 @@ const HALL = { i: 23.6, j: 13.9, w: 2.4, d: 3.1 }; // 시계탑 마을회관. �
 const BARN = { i: 14, j: 5.8, w: 2.5, d: 2.2 }; // 문: 앞벽 49% 지점 → 세로 길 시작
 const PLAZA = { i0: 7, i1: 14, j0: 17, j1: 20 };
 const POND = { i: 22.2, j: 20.5, ri: 2.6, rj: 2.1 };
-// 태양광 패널 자리: 상점 레벨마다 한 대씩, 밭 위쪽 풀밭에 두 줄로 (앞줄부터)
+// 햇빛 온실 자리: 상점 레벨마다 하나씩, 밭 위쪽 풀밭에 두 줄로 (앞줄부터)
 const STALL = { i: 12.4, j: 15.4, w: 2.6, d: 1.6 }; // 길가에서 광장을 바라봄
 // 건물은 꾸미기로 옮길 수 있다 (위치는 서버 state.buildings → setState 에서 반영)
 const BLD = { house: HOUSE, barn: BARN, hall: HALL, stall: STALL };
@@ -138,7 +138,7 @@ function reserved(i, j) {
     inRect(i, j, HOUSE.i - 1, HOUSE.j - 1, HOUSE.i + HOUSE.w + 1, HOUSE.j + HOUSE.d + 1) ||
     inRect(i, j, BARN.i - 1, BARN.j - 1, BARN.i + BARN.w + 1, BARN.j + BARN.d + 1) ||
     inRect(i, j, HALL.i - 1, HALL.j - 1, HALL.i + HALL.w + 1, HALL.j + HALL.d + 1) ||
-    inRect(i, j, 16, 7, 23, 11) || // 태양광 패널
+    inRect(i, j, 16, 7, 23, 11) || // 햇빛 온실
     inRect(i, j, PLAZA.i0 - 1, PLAZA.j0 - 1, PLAZA.i1 + 1, PLAZA.j1 + 1) ||
     pondDist(i, j) < 2.6 ||
     pathTile(i, j) || pathTile(i + 1, j) || pathTile(i, j + 1) || pathTile(i - 1, j) || pathTile(i, j - 1)
@@ -234,7 +234,10 @@ const IMG_TREES = {
   barrel: { src: '/assets/props/barrel.webp', ax: 60, ay: 145, crown: 0, icon: '/assets/props/barrel-pile-icon.webp' }, // 메뉴 그림은 더미(PILES)
   crate: { src: '/assets/props/crate.webp', ax: 80, ay: 129, crown: 0, icon: '/assets/props/crate-pile-icon.webp' },
   campfire: { src: '/assets/props/campfire.webp', ax: 110, ay: 88, crown: 0 },
-  solar: { src: '/assets/props/solar.webp', ax: 117, ay: 187, crown: 0 },
+  // 햇빛 온실 (태양광 레벨마다 하나): 세 모습 — 기본·지붕 창 열림·담쟁이. 앵커 = 돌 바닥 직사각형 가운데 (3은 덩굴 때문에 그림이 9px 오른쪽으로)
+  'greenhouse-1': { src: '/assets/props/greenhouse-1.webp', ax: 141, ay: 271, crown: 0 },
+  'greenhouse-2': { src: '/assets/props/greenhouse-2.webp', ax: 141, ay: 271, crown: 0 },
+  'greenhouse-3': { src: '/assets/props/greenhouse-3.webp', ax: 150, ay: 271, crown: 0 },
   fence: { src: '/assets/props/fence.webp', ax: 0, ay: 0, crown: 0, raw: true },
   // 꾸미기 소품 2차
   'bench': { src: '/assets/props/bench.webp', ax: 130, ay: 204, crown: 0 },
@@ -338,7 +341,10 @@ const TREE_VARIANTS = {
   barrel: { img: 'barrel', w: 11 },
   crate: { img: 'crate', w: 13 },
   campfire: { img: 'campfire', w: 30 },
-  solar: { img: 'solar', w: 30 },
+  solar: { img: 'greenhouse-1', w: 31 }, // 꾸미기 칸·들고 있을 때
+  'greenhouse-1': { img: 'greenhouse-1', w: 31 },
+  'greenhouse-2': { img: 'greenhouse-2', w: 31 },
+  'greenhouse-3': { img: 'greenhouse-3', w: 31 * 300 / 280 }, // 덩굴만큼 그림이 넓음 (같은 배율)
   // 꾸미기 소품 2차 (논리 폭 px, 칸 폭 = 32)
   'bench': { img: 'bench', w: 24 },
   'stepping-stones': { img: 'stepping-stones', w: 28 },
@@ -457,6 +463,7 @@ export const decorTier = (d) => 1 + (DECOR_TIERS[d.id] || []).filter((n) => (d.l
 const artOf = (d) => {
   const v = DECOR_SIZES[d.id];
   if (v) return v[Number.isInteger(d.size) && d.size >= 0 && d.size < v.length ? d.size : SIZE_DEFAULT];
+  if (d.id === 'solar' && d.uid) return `greenhouse-${1 + (d.uid % 3)}`; // 놓인 온실마다 세 모습 중 하나 (줄지어 놓아도 단조롭지 않게)
   const t = decorTier(d);
   return t > 1 ? `${DECOR_ART[d.id]}-${t}` : DECOR_ART[d.id];
 };
@@ -1381,7 +1388,7 @@ export class Scene {
   }
 
   // ---------- 꾸미기 ----------
-  // 장식을 놓을 수 있는 칸: 화면 안의 풀밭·광장. 밭(울타리 포함)·건물·길·물·허수아비·태양광·다른 장식은 막힘
+  // 장식을 놓을 수 있는 칸: 화면 안의 풀밭·광장. 밭(울타리 포함)·건물·길·물·허수아비·햇빛 온실·다른 장식은 막힘
   inWorld(i, j) {
     const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
     return x > WORLD.x0 + 10 && x < WORLD.x1 - 10 && y > WORLD.y0 + 16 && y < WORLD.y1 - 4;

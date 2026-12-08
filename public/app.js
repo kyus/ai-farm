@@ -1529,7 +1529,7 @@ function renderDecor(force) {
   const brushes = BRUSHES.map((b) => `<div class="dcell"><div class="slot brush ${g?.brush === b.id ? 'selected' : ''}" data-brush="${b.id}" title="${b.id === 'axe' ? t('나무 베기 — 누른 채 끌면 3×3 칸씩 숲을 벱니다') : t('{name} 붓 — 누른 채 끌어서 칠하기', { name: b.name })}">
       ${b.tile ? `<img src="/assets/tiles/${b.tile}.svg" alt="${tr(b.name)}" />` : '<span class="axe">🪓</span>'}<span>${tr(b.name)}</span></div>
       <span class="buy-none">${t(b.id === 'axe' ? '끌어서 베기' : '끌어서 칠하기')}</span></div>`).join('');
-  // 효과 있는 것(건물·닭장·벌통·태양광·밭) / 그냥 꾸미기 로 나눠서 보여 줌
+  // 효과 있는 것(건물·닭장·벌통·햇빛 온실·밭) / 그냥 꾸미기 로 나눠서 보여 줌
   const perkLine = (text) => (text ? `<span class="perk">${text}</span>` : '');
   const buildings = state.buildingCatalog.map((b) => {
     const built = !!state.buildings[b.id], n = state.inventory[b.id] || 0;
@@ -1546,7 +1546,7 @@ function renderDecor(force) {
   const decorCell = (d) => {
     const n = state.inventory[d.id] || 0, th = decorThumb(d.id);
     const sel = g?.id === d.id && !g.uid;
-    const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : t(d.cost == null ? (d.id === 'solar' ? '상점에서 태양광 패널 레벨을 올리면 생겨요' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
+    const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : t(d.cost == null ? (d.id === 'solar' ? '상점에서 햇빛 온실 레벨을 올리면 생겨요' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
     // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
     const locked = d.level && state.level < d.level;
     const more = n && d.cost != null && !d.merchant && !locked
@@ -1870,7 +1870,7 @@ $('decor-slots').addEventListener('click', async (e) => {
   if (!(state.inventory[id] > 0)) {
     const d = state.decorCatalog.find((x) => x.id === id);
     return toast(d.cost == null
-      ? (id === 'solar' ? t('태양광 패널: 상점에서 레벨을 올리면 하나씩 생겨요. 놓인 패널은 맵에서 클릭해서 옮기세요') : t('{name}: 맵에서 클릭해서 옮기세요', { name: d.name }))
+      ? (id === 'solar' ? t('햇빛 온실: 상점에서 레벨을 올리면 하나씩 생겨요. 놓인 온실은 맵에서 클릭해서 옮기세요') : t('{name}: 맵에서 클릭해서 옮기세요', { name: d.name }))
       : t("{name}: 칸 아래 '사기' 버튼으로 먼저 사세요", { name: d.name }));
   }
   setGhost(scene.ghost?.id === id && !scene.ghost.uid ? null : { id, flip: false });
@@ -2184,7 +2184,7 @@ $('shop').addEventListener('click', (e) => {
   if (h) return holdNew(h.dataset.hold === 'field' ? { newField: true } : newBuildingGhost(h.dataset.hold));
   if (!b) return;
   const id = b.dataset.upgrade;
-  // 놓아야 쓰는 것(새 밭 구획·태양광 패널)은 사자마자 꾸미기에서 손에 듦
+  // 놓아야 쓰는 것(새 밭 구획·햇빛 온실)은 사자마자 꾸미기에서 손에 듦
   act({ type: 'upgrade', id }).then((ok) => {
     if (!ok) return;
     if (id === 'field' && state.inventory.field > 0) holdNew({ newField: true });
