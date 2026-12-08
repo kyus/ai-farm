@@ -97,40 +97,86 @@ export function winterImage(img, k, { roof = false, mult = 1, name = '' } = {}) 
   return c;
 }
 
-// 지붕 색으로 찾기 어려운 그림(공방: 가게 안 잼 솥·빵·차양이 지붕과 같은 색, 치즈 공방은 노란 지붕)은 지붕 자리를 직접 적어 둠.
-// 원본 px 좌표. polys: 지붕 면, minus: 지붕 위 간판·굴뚝 모양 (눈을 칠하지 않음)
+// 지붕 색으로 찾기 어려운 그림(공방: 가게 안 잼 솥·빵·차양이 지붕과 같은 색, 치즈 공방은 노란 지붕)은 지붕 자리를 대강 적어 두고,
+// 그림을 진한 외곽선으로 나눈 칸(기와 한 장·물결 띠 한 조각…) 중 대부분이 그 안에 드는 칸만 지붕으로 침 → 눈 경계가 실제 외곽선에 딱 붙음.
+// 원본 px 좌표. polys: 지붕 면(처마 쪽은 기와 끝과 아래 띠 사이, 위·옆은 바깥이 투명이라 넉넉히), minus: 지붕 위 간판·굴뚝
+const RIDGE_CAP = [[172, 138], [214, 128], [232, 182], [212, 196], [186, 170]]; // 앞 박공 꼭대기 주황 용마루 조각
 const WORKSHOP_ROOF = [
-  // 오른쪽 큰 지붕 면 (아래 장식 물결 띠는 남김)
-  [[182, 108], [340, 34], [498, 212], [452, 250], [400, 276], [330, 302], [255, 322], [238, 250], [210, 160]],
+  // 오른쪽 큰 지붕 면
+  [[176, 96], [345, 22], [512, 210], [462, 262], [402, 292], [332, 318], [275, 352], [240, 252], [205, 155]],
   // 앞 박공 위 둥근 지붕 띠
-  [[30, 238], [58, 196], [108, 150], [158, 118], [192, 110], [204, 134], [168, 146], [124, 172], [86, 206], [56, 246]],
+  [[24, 240], [52, 190], [106, 140], [158, 110], [196, 100], [206, 134], [168, 148], [124, 174], [86, 208], [56, 250]],
+  RIDGE_CAP,
+];
+// 치즈 공방은 처마 아래 체크무늬 띠가 바로 붙어 있어 처마선을 그림에 맞춰 따로
+const CHEESE_ROOF = [
+  [[176, 96], [345, 22], [512, 205], [505, 212], [472, 240], [425, 266], [375, 294], [325, 316], [287, 334], [262, 345], [240, 252], [205, 155]],
+  [[22, 232], [52, 190], [106, 140], [158, 110], [196, 100], [206, 128], [168, 140], [124, 164], [90, 198], [60, 218], [30, 234]],
+  RIDGE_CAP,
 ];
 const CHIMNEY = [[336, 78], [418, 78], [414, 118], [402, 226], [354, 230], [342, 118]];
 const ROOF_POLYS = {
   'img-tree-jam-workshop': { polys: WORKSHOP_ROOF, minus: [[[200, 8], [306, 8], [306, 100], [290, 128], [222, 130], [200, 100]], CHIMNEY] },
   'img-tree-bakery': { polys: WORKSHOP_ROOF, minus: [[[175, 0], [332, 0], [332, 100], [300, 138], [215, 140], [185, 105]], CHIMNEY] },
-  'img-tree-cheese-workshop': { polys: WORKSHOP_ROOF, minus: [[[192, 0], [332, 0], [332, 80], [300, 108], [230, 108], [195, 80]], CHIMNEY] },
+  'img-tree-cheese-workshop': { polys: CHEESE_ROOF, minus: [[[192, 0], [332, 0], [332, 80], [300, 108], [230, 108], [195, 80]], CHIMNEY] },
 };
+// 정사각 창(반지름 r) 최대(grow)·최소 거르기, 가로·세로 따로 (0/1 배열)
+function morph(src, W, H, r, grow) {
+  const tmp = new Uint8Array(W * H), out = new Uint8Array(W * H), hit = grow ? 1 : 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = 1 - hit;
+    for (let dx = -r; dx <= r && v !== hit; dx++) { const xx = x + dx; if (xx >= 0 && xx < W && src[y * W + xx] === hit) v = hit; else if ((xx < 0 || xx >= W) && !grow) v = 0; }
+    tmp[y * W + x] = v;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = 1 - hit;
+    for (let dy = -r; dy <= r && v !== hit; dy++) { const yy = y + dy; if (yy >= 0 && yy < H && tmp[yy * W + x] === hit) v = hit; else if ((yy < 0 || yy >= H) && !grow) v = 0; }
+    out[y * W + x] = v;
+  }
+  return out;
+}
 function snowRoofPoly(c, spec) {
-  const W = c.width, H = c.height;
-  // 지붕 자리 마스크와, 가장자리에서 4px 안쪽 마스크 (안쪽 기와 선만 옅게, 바깥 외곽선은 그대로)
+  const W = c.width, H = c.height, N = W * H;
+  // 적어 둔 지붕 자리 (P), 그 12px 안쪽 (Pi: 그늘진 기와도 지붕으로)
   const m = document.createElement('canvas'); m.width = W; m.height = H;
   const g = m.getContext('2d', { willReadFrequently: true });
-  g.fillStyle = '#000';
-  for (const poly of spec.polys) { g.beginPath(); poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); }
   const path = (poly) => { g.beginPath(); poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+  g.fillStyle = '#000';
+  for (const poly of spec.polys) { path(poly); g.fill(); }
   g.globalCompositeOperation = 'destination-out';
   for (const poly of spec.minus) { path(poly); g.fill(); }
-  const inside = g.getImageData(0, 0, W, H).data;
-  g.lineWidth = 8; g.strokeStyle = '#000';
-  for (const poly of [...spec.polys, ...spec.minus]) { path(poly); g.stroke(); }
-  const inner = g.getImageData(0, 0, W, H).data;
+  const pa = g.getImageData(0, 0, W, H).data, P = new Uint8Array(N);
+  for (let p = 0; p < N; p++) P[p] = pa[p * 4 + 3] > 127 ? 1 : 0;
+  const Pi = morph(P, W, H, 12, false);
   const cx = c.getContext('2d', { willReadFrequently: true });
   const im = cx.getImageData(0, 0, W, H), d = im.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (inside[i + 3] < 128 || d[i + 3] < 100) continue;
-    const l = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255;
-    if (l < 0.3) { if (inner[i + 3] > 128) { d[i] = 150; d[i + 1] = 168; d[i + 2] = 194; } continue; }
+  const lum = (p) => (d[p * 4] * 0.3 + d[p * 4 + 1] * 0.59 + d[p * 4 + 2] * 0.11) / 255;
+  // 진한 선이 아닌 칸을 4방향으로 이어 칸마다 번호 → 칸의 60% 이상이 지붕 자리 안이면 지붕
+  const lab = new Int32Array(N).fill(-1), q = new Int32Array(N), keep = [];
+  let n = 0;
+  for (let p0 = 0; p0 < N; p0++) {
+    if (lab[p0] >= 0 || d[p0 * 4 + 3] <= 100 || lum(p0) < 0.33) continue;
+    let qh = 0, qt = 0, tot = 0, ins = 0;
+    q[qt++] = p0; lab[p0] = n;
+    while (qh < qt) {
+      const p = q[qh++], x = p % W;
+      tot++; ins += P[p];
+      for (const pp of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) {
+        if (pp < 0 || pp >= N || lab[pp] >= 0 || d[pp * 4 + 3] <= 100 || lum(pp) < 0.33) continue;
+        lab[pp] = n; q[qt++] = pp;
+      }
+    }
+    keep[n++] = ins / tot >= 0.6;
+  }
+  let M = new Uint8Array(N);
+  for (let p = 0; p < N; p++) M[p] = lab[p] >= 0 && keep[lab[p]] ? 1 : 0;
+  M = morph(morph(M, W, H, 4, true), W, H, 4, false); // 기와 사이 진한 선 메우기
+  for (let p = 0; p < N; p++) M[p] = (M[p] || Pi[p]) && d[p * 4 + 3] > 100 ? 1 : 0;
+  const inner = morph(M, W, H, 3, false); // 바깥 외곽선은 그대로, 안쪽 기와 선만 옅게
+  for (let p = 0; p < N; p++) {
+    if (!M[p]) continue;
+    const i = p * 4, l = lum(p);
+    if (l < 0.3) { if (inner[p]) { d[i] = 150; d[i + 1] = 168; d[i + 2] = 194; } continue; }
     const v = Math.max(0, Math.min(1, l * 1.5 - 0.25));
     d[i] = 192 + 61 * v; d[i + 1] = 208 + 46 * v; d[i + 2] = 230 + 25 * v;
   }

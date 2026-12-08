@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
+import { Game, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -136,7 +136,7 @@ test('다 자란 칸이 계속 있어도 빈 칸 파종이 밀리지 않는다',
   assert.ok(kinds.includes('plant'), kinds.join(','));
 });
 
-test('원래 작물을 살 자원이 없으면 살 수 있는 것 중 가장 좋은 것을 심고, 원래 작물은 기억한다', () => {
+test('기억한 작물을 살 자원이 없으면 다른 작물로 대신 심지 않고 비워 뒀다가, 자원이 모이면 그 작물을 심는다', () => {
   const g = newGame();
   g.state.lifetime.coins = 1e9; // 모든 작물 열림
   const melon = CROPS.find((c) => c.id === 'watermelon'), corn = CROPS.find((c) => c.id === 'corn');
@@ -145,10 +145,7 @@ test('원래 작물을 살 자원이 없으면 살 수 있는 것 중 가장 좋
   const t = Date.now();
   g.farmWork(W, t);
   g.farmWork(W, t + 6000);
-  assert.equal(g.state.plots[0].crop, corn.id);
-  assert.equal(g.state.plots[0].last, melon.id, '원래 작물 기억');
-  // 다 자라서 거두고, 자원이 넉넉해지면 다시 수박
-  g.state.plots[0].progress = corn.grow;
+  assert.equal(g.state.plots[0].crop, null, '옥수수로 대신 심지 않음');
   g.state.res = { sun: 1000, water: 1000, fert: 0 };
   g.farmWork(W, t + 12_000);
   g.farmWork(W, t + 18_000);
@@ -273,6 +270,20 @@ test('2×2 장식은 네 칸을 차지해서 겹쳐 놓을 수 없다', () => {
   assert.ok(g.act({ type: 'placeDecor', id: 'pond', i: 30, j: 30 }).ok);
   assert.equal(g.act({ type: 'placeDecor', id: 'bench', i: 31, j: 31 }).ok, false, '연못 발자국 안');
   assert.equal(g.act({ type: 'placeDecor', id: 'bench', i: 32, j: 31 }).ok, true, '바로 옆은 됨');
+});
+
+test('연속 놓기: 빈 칸이면 하나 사서 바로 놓고, 못 놓을 자리면 코인을 쓰지 않는다', () => {
+  const g = newGame();
+  const bench = DECOR.find((d) => d.id === 'bench');
+  g.state.coins = bench.cost * 2 + 1;
+  assert.ok(g.act({ type: 'buyPlaceDecor', id: 'bench', i: 31, j: 31 }).ok);
+  assert.equal(g.state.coins, bench.cost + 1);
+  assert.equal(g.state.inventory.bench || 0, 0, '사서 바로 놓음');
+  assert.equal(g.act({ type: 'buyPlaceDecor', id: 'bench', i: 31, j: 31 }).ok, false, '같은 칸');
+  assert.equal(g.state.coins, bench.cost + 1, '못 놓으면 안 삼');
+  assert.ok(g.act({ type: 'buyPlaceDecor', id: 'bench', i: 32, j: 31 }).ok);
+  assert.equal(g.act({ type: 'buyPlaceDecor', id: 'bench', i: 33, j: 31 }).ok, false, '코인 부족');
+  assert.equal(g.state.decor.filter((d) => d.id === 'bench').length, 2);
 });
 
 // ---- 반려동물 ----
@@ -581,17 +592,73 @@ test('알아서 심기 중 예약: 예약한 칸은 예약한 작물을 한 번 
   // 취소 (crop: null)
   assert.ok(g.act({ type: 'reservePlots', plots: [1], crop: null }).ok);
   assert.equal(g.seedFor(1), 'blueberry');
-  // 예약한 작물을 살 자원이 없어 다른 걸 대신 심어도 예약은 남음
+  // 예약한 작물을 살 자원이 없으면 다른 걸 대신 심지 않고 기다림. 예약은 남음
   g.state.res = { sun: 12, water: 18, fert: 0 }; // 옥수수(💧30 ☀️22)는 못 사고 토마토까진 됨
-  g.plant(2, g.pickCrop(2), true, g.state.plots[2].last);
-  assert.notEqual(g.state.plots[2].crop, 'corn');
+  assert.equal(g.pickCrop(2), null);
   assert.equal(g.state.plots[2].pin, 'corn');
+  // 알아서 고른 작물(블루베리)도 자원이 모자라면 싼 작물로 대신 심지 않고 기다림
+  assert.equal(g.seedFor(1), 'blueberry');
+  assert.equal(g.pickCrop(1), null, '토마토로 대신 심지 않음');
+  g.state.res = { sun: 1e6, water: 1e6, fert: 0 };
+  assert.equal(g.pickCrop(1), 'blueberry', '자원이 모이면 고른 작물');
   // 끄면 예약·기억한 작물대로
   g.act({ type: 'setPlotAuto', plots: [3], on: false });
   ripe(3);
   assert.equal(g.seedFor(3), 'carrot', '끈 칸은 원래 기억한 작물');
   assert.equal(g.seedFor(5), 'carrot', '켜지 않은 칸은 처음부터 기억한 작물');
   assert.equal(g.state.plots[1].auto, true, '수확·심기를 거쳐도 칸의 알아서 표시는 남음');
+  // 알아서 심기를 끈 칸도 기억한 작물을 심을 자원이 없으면 대신 심지 않고 기다림
+  g.state.plots[3].last = 'corn';
+  g.state.res = { sun: 12, water: 18, fert: 0 }; // 옥수수(💧30 ☀️22)는 못 사고 당근·토마토는 됨
+  assert.equal(g.pickCrop(3), null, '옥수수 칸에 당근을 대신 심지 않음');
+});
+
+test('공방 잠깐 멈추기: 멈춘 동안은 재료를 쓰지 않아 창고에 쌓이고, 다시 켜면 만듦', () => {
+  const g = barnGame(1, false);
+  g.state.lifetime.coins = LEVELS[10]; // Lv.11: 치즈 공방
+  assert.equal(g.act({ type: 'pauseWorkshop', id: 'cheese-workshop', on: true }).ok, false, '공방이 없으면 못 멈춤');
+  g.state.decor.push({ uid: 960, id: 'cheese-workshop', i: 40, j: 40 });
+  g.state.stock = { milk: 10 };
+  assert.ok(g.act({ type: 'pauseWorkshop', id: 'cheese-workshop', on: true }).ok);
+  g.advanceWorkshops(600, true);
+  assert.equal(g.state.stock.milk, 10, '멈춘 동안 우유 그대로');
+  assert.equal(g.workshopView()['cheese-workshop'].paused, true);
+  assert.equal(g.workshopView()['cheese-workshop'].working, null);
+  assert.ok(g.act({ type: 'pauseWorkshop', id: 'cheese-workshop', on: false }).ok);
+  g.advanceWorkshops(120, true);
+  assert.equal(g.state.stock.milk, 8, '다시 켜면 1분에 하나씩');
+  assert.equal(g.act({ type: 'pauseWorkshop', id: 'barn', on: true }).ok, false, '공방이 아닌 것');
+});
+
+test('증축: 누른 목장 하나만 레벨이 오르고, 그 목장만 빨라짐', () => {
+  const g = barnGame(5, false);
+  g.state.coins = 1e7;
+  g.state.decor.push({ uid: 970, id: 'cow-pen', i: 40, j: 40 }, { uid: 971, id: 'cow-pen', i: 44, j: 40 });
+  assert.equal(g.view().upgrades.some((u) => u.id === 'cowPen'), false, '상점엔 없음');
+  g.advance(COW_EVERY_S, false);
+  assert.equal(g.state.stock.milk, 2, 'Lv.0: 목장 2곳 × 1병');
+  for (let k = 0; k < 4; k++) assert.ok(g.act({ type: 'upgradeDecor', uid: 970 }).ok);
+  assert.equal(g.state.decor.find((d) => d.uid === 970).lv, 4);
+  assert.equal(g.state.decor.find((d) => d.uid === 971).lv, undefined, '다른 목장은 그대로');
+  assert.equal(g.view().decorUp[970].speed, 2);
+  g.state.stock = {};
+  g.advance(COW_EVERY_S * 2, false);
+  assert.equal(g.state.stock.milk, 6, 'Lv.4 목장(×2) 2번 × 2 + Lv.0 목장 2번');
+  assert.equal(g.act({ type: 'storeDecor', uid: 970 }).ok, false, '증축한 건물은 보관 못 함');
+  assert.ok(g.act({ type: 'storeDecor', uid: 971 }).ok);
+  assert.equal(g.act({ type: 'upgradeDecor', uid: 8001 }).ok, false, '증축 못 하는 장식');
+});
+
+test('증축: 닭장도 그 닭장만 비료가 빨라짐, 코인이 모자라면 못 올림', () => {
+  const g = newGame();
+  g.state.res.fert = 0;
+  g.state.decor.push({ uid: 980, id: 'chicken-coop', i: 40, j: 40 });
+  g.state.coins = 0;
+  assert.equal(g.act({ type: 'upgradeDecor', uid: 980 }).ok, false, '코인 부족');
+  g.state.coins = 1e7;
+  for (let k = 0; k < 4; k++) assert.ok(g.act({ type: 'upgradeDecor', uid: 980 }).ok);
+  g.advance(COOP_FERT_EVERY_S * 3, false);
+  assert.equal(g.state.res.fert, 6, 'Lv.4: ×2 → 3번 × 2');
 });
 
 test('창고 부분 판매: 개수만큼, 주문·공방 몫 남기고', () => {

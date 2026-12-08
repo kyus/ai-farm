@@ -106,7 +106,7 @@ Cloud runs (Claude Code on the web, Codex cloud tasks) leave no logs on your com
 
 | Resource | From | Rate |
 |---|---|---|
-| ☀️ Sunlight | Output tokens | 1 per 25 tokens (+20%/Lv solar panels) |
+| ☀️ Sunlight | Output tokens | 1 per 25 tokens (+20%/Lv sun greenhouses) |
 | 💧 Water | Cache-read + input tokens + tool calls | 1 per 4,000 cache / 200 input tokens, 0.5 per tool call (+20%/Lv reservoir) — rain adds more |
 | 🧪 Fertilizer | Cache-creation tokens | 1 per 8,000 tokens |
 | 🪙 Coins | Selling crops | Each crop's price |
@@ -131,12 +131,15 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
   When a session finishes its work, the farmer heads home with an 8-bit victory jingle.
   Commits, pushes and tests set off fireworks, sparkles or rain clouds, and while a session checks the screen in a browser
   (Chrome DevTools, Claude in Chrome, Playwright…) its farmer shows a 🖥️ above their head.
-- **Shop**: expand fields (up to 10 fields of 4×4), sprinklers, solar panels, reservoirs, auto-harvester, auto-planter.
+- **Shop**: expand fields (up to 10 fields of 4×4), sprinklers, sun greenhouses, reservoirs, auto-harvester, auto-planter.
   Sprinklers, solar, reservoir, barn and town hall level up without a cap — they just get pricier.
 - **Buildings**: a barn stores crops and opens an order board for villagers; a town hall keeps crops growing while the server is off and boosts order rewards.
-  Workshops turn barn stock into pricier goods — jam, cheese (from the cow pen's milk) and bread. Click a workshop to see what it's making.
+  Workshops turn barn stock into pricier goods — jam, cheese (from the cow pen's milk) and bread. Click a workshop to see what it's making. Pause one (⏸) to let its ingredients pile up in the barn.
+- **Cow pens and coops**: click one to expand just that building — each level makes it 25% faster, and it gets a new look at Lv.3 and Lv.6.
+  Chicks follow their mother hen around expanded coops. Hover a pen or coop to see its level, with a bouncing ⬆ when you can afford the next one.
+- **No stand-in crops**: if a plot can't afford its crop (☀️ / 💧), it waits empty instead of planting something cheaper; the next-goal line tells you how many plots are waiting.
 - **Decorate**: buy and drag decorations, paint paths, clear the forest, flip and resize trees.
-  Anything you buy (a new field, a solar panel, a decoration or building) is picked up right away — just click where it goes.
+  Anything you buy (a new field, a sun greenhouse, a decoration or building) is picked up right away — just click where it goes.
   Things you own but haven't placed wait in the **📦 To place** tab, and a reminder bubble appears by the 🔨 button.
 - **Travelling merchant** (farm Lv.12+): drops by every few hours and **waits until you actually look at the farm** (up to 12 hours),
   then stays 40 minutes from that moment. While the tab is in the background its title reads "🛒 Merchant here"; a 🛒 strip in the header shows the time left.

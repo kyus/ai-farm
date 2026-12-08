@@ -8,6 +8,20 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.7.1 — 2026-12-08
+
+- Decorations bought with 'Buy' stay in your hand after placing — each click on the map buys and places one more (Esc to stop)
+- Decorations you already own get a '+' next to '📍' to buy one more for later
+- When there aren't enough resources for a plot's crop, it now stays empty until there are, instead of getting a cheaper crop like carrots (🤖 auto-pick plots too)
+- Workshops (cheese, jam, bakery) can be ⏸ paused from their card — ingredients like milk pile up in the barn meanwhile, and a ⏸ badge shows above the workshop on the map
+- Click a 🐄 cow pen or 🐔 chicken coop to ⬆ expand that building — each level makes its milk or fertilizer 25% faster
+- Expanded pens and coops get a cuter look at Lv.3 and Lv.6, and chicks follow their mother hen around expanded coops
+- The next-goal line now points out expanding, and tells you when plots are waiting for resources. Hovering a pen or coop shows its level, with ⬆ when you can afford to expand it
+- Sunflower beds no longer float toward the back of their tile
+- 🔆 Solar panels are now 🪴 sun greenhouses that fit the farm's art style (same ☀️ +20%/Lv; three looks: plain, open roof vent, ivy)
+- In winter, snow on the three workshop roofs now follows the tiles exactly (trim and chimneys stay clear)
+- Clicking the order board now makes the board bounce, and if the orders are already in view only the order cards wiggle (the panel opens and glows only when it was closed or scrolled away). The panel no longer turns see-through for a moment
+
 ## 0.7.0 — 2026-12-08
 
 - 👴 New farmers get a walkthrough from the village chief: plant, grow, then harvest
