@@ -1,6 +1,6 @@
 ---
 name: farm
-description: AI Farm(Claude Code 사용량으로 자라는 방치형 농장 게임) 서버를 켜고, 끄고, 켜져 있는지 확인하고, 브라우저로 연다. 사용자가 "농장 켜줘", "농장 열어줘", "농장 꺼줘", "농장 켜져 있어?", "농장 재시작", "AI Farm 띄워줘", "farm 로그 보여줘", 영어로 "start the farm", "open AI Farm", "stop the farm", "is the farm running?", "restart AI Farm" 처럼 AI Farm 이나 '농장'(farm) 서버를 다루길 원하면 이 스킬을 사용할 것. 사용자가 영어로 말하면 영어로 답한다. 실제 농사·작물·밭 같은 현실 농업 질문에는 쓰지 않는다.
+description: AI Farm(Claude Code 사용량으로 자라는 방치형 농장 게임) 서버를 켜고, 끄고, 켜져 있는지 확인하고, 브라우저로 연다. 사용자가 "농장 켜줘", "농장 열어줘", "농장 꺼줘", "농장 켜져 있어?", "농장 재시작", "농장 업데이트해줘", "AI Farm 띄워줘", "farm 로그 보여줘", 영어로 "start the farm", "open AI Farm", "stop the farm", "is the farm running?", "restart AI Farm", "update the farm" 처럼 AI Farm 이나 '농장'(farm) 서버를 다루길 원하면 이 스킬을 사용할 것. 사용자가 영어로 말하면 영어로 답한다. 실제 농사·작물·밭 같은 현실 농업 질문에는 쓰지 않는다.
 ---
 
 # AI Farm 켜기·끄기·확인
@@ -87,7 +87,12 @@ sleep 2; tail -n 2 ~/.ai-farm/server.log
 ## 4. 그 밖의 요청
 
 - **상태 확인**: 1단계 결과와 `server.json` 의 `startedAt`, `version`, 최근 로그 몇 줄을 알려 준다
-- **재시작·업데이트**: 끄고(3) 2초 뒤 켠다(2). 저장은 이어진다
+- **재시작**: 끄고(3) 2초 뒤 켠다(2). 저장은 이어진다
+- **업데이트** ("농장 업데이트해줘", 화면 제목 옆에 `⬆️ v새버전` 이 떴을 때): `server.json` 의 `root` 로 어떻게 켰는지 본다
+  - `root` 에 `_npx` 가 들어 있으면(npx): 그냥 재시작하면 된다. npx 가 켤 때마다 main 의 최신을 받는다. 화면의 **[지금 업데이트]** 를 눌러도 같다
+  - 아니면(클론한 폴더): 그 폴더에서 `git status --short` 로 고친 파일이 없는지 보고, `git pull --ff-only` 한 뒤 재시작한다.
+    고친 파일이 있거나 pull 이 실패하면 멈추고 사용자에게 알린다 (사용자의 변경을 덮어쓰지 않는다)
+  - 끝나면 `/api/health` 의 `version` 으로 새 버전이 떴는지 확인해 알려 준다
 - **로그**: `tail -n 30 ~/.ai-farm/server.log`
 - **데모**(Claude 사용량 없이 구경): 레포 폴더에서 `npm run demo` 또는 `npx --yes github:kyus/ai-farm --demo`. 포트 4318, 저장은 `save-demo.json` 으로 따로
 - **저장 초기화**: 사용자가 분명히 원할 때만. 먼저 서버를 끄고, `save.json` 을 `save.backup-<날짜>.json` 으로 복사한 뒤 지운다
