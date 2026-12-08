@@ -587,10 +587,20 @@ const scene = new Scene($('farm'), {
   onWorkshopClick: (id, x, y, uid) => { workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   // 주문 게시판을 누르면 패널을 열고 창고·주문 칸으로
   onBoardClick() {
+    // 패널이 접혀 있거나 주문 칸이 스크롤로 밀려 있으면: 펼치고·옮기고 그 칸을 반짝여 어디인지 알려 줌
+    // 이미 보이면: 패널 전체 대신 주문 카드만 들썩 (납품할 수 있는 주문은 납품 버튼이 통통)
+    const wasOff = document.body.classList.contains('panel-off');
     setPanel(true);
-    const el = $('barn-panel');
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    const el = $('barn-panel'), box = el.closest('aside').getBoundingClientRect(), o = $('orders').getBoundingClientRect();
+    const seen = !wasOff && o.top >= box.top && o.top < box.bottom - 60;
+    const replay = (x, cls) => { x.classList.remove(cls); void x.offsetWidth; x.classList.add(cls); };
+    if (!seen) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      replay(el, 'flash');
+      return;
+    }
+    $('orders').querySelectorAll('.order:not(.wait)').forEach((c, k) => { c.style.animationDelay = `${k * 60}ms`; replay(c, 'nudge'); });
+    $('orders').querySelectorAll('.order.ready [data-deliver]').forEach((b) => replay(b, 'nudge'));
   },
   onBoardHover(on, x, y) {
     if (on === hoverBoard && !on) return;

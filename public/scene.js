@@ -818,7 +818,7 @@ export class Scene {
     canvas.addEventListener('click', (e) => {
       if (this.justDragged) return;
       if (this.edit) return this.onTileClick?.(this.tileAt(e));
-      if (this.boardAt(e)) return this.onBoardClick?.();
+      if (this.boardAt(e)) { this.boardPoke = this.t; return this.onBoardClick?.(); } // 누르면 게시판이 톡 눌렸다 튀어 오름
       if (this.merchantAt(e)) return this.onMerchantClick?.();
       if (this.wellAt(e)) return this.onWellClick?.(e.clientX, e.clientY);
       // Claude 세션 일꾼: 지금 무슨 일을 하는지 보기
@@ -2198,7 +2198,7 @@ export class Scene {
     const t = this.t, ctx = this.ctx, seed = (d.uid || 1) * 1.7;
     if (d.id === 'order-board') {
       const orders = this.state?.orderSlots ? this.state.orders || [] : [];
-      draw.push({ base: y + 0.01, f: () => this.drawBoardNotes(x, y, orders, d.flip) });
+      draw.push({ base: y + 0.01, f: () => this.poked(d, x, y, () => this.drawBoardNotes(x, y, orders, d.flip)) });
       return;
     }
     if (d.id === 'fountain') {
@@ -3096,15 +3096,28 @@ export class Scene {
     ctx.restore();
   }
   // 주문 게시판 덧그림: 판자 면에 주문마다 종이 한 장. 납품할 수 있는 주문이 있으면 지붕 위에 통통 튀는 '!'
+  // 누른 게시판: 0.5초 동안 밑동을 기준으로 납작해졌다 늘어나며 통통 (그 위 종이도 같이)
+  boardPokeAmt() { const k = this.boardPoke == null ? 1 : (this.t - this.boardPoke) / 0.5; return k >= 1 ? 0 : 1 - k; }
+  poked(d, x, y, draw) {
+    const a = d.id === 'order-board' ? this.boardPokeAmt() : 0;
+    if (!a) return draw();
+    const w = Math.sin((1 - a) * Math.PI * 3) * a; // 줄어드는 출렁임
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(1 + 0.07 * w, 1 - 0.1 * w); ctx.translate(-x, -y);
+    draw();
+    ctx.restore();
+  }
   drawBoardNotes(x, y, orders, flip) {
-    const ctx = this.ctx, m = flip ? -1 : 1;
+    const ctx = this.ctx, m = flip ? -1 : 1, flap = this.boardPokeAmt(); // 누르면 종이 끝이 펄럭
     // 판자 면 (그림 기준 논리 px, 앵커에서): 왼쪽 위·오른쪽 위·왼쪽 아래
     const TL = [-4.05 * BK, -10.95 * BK], TR = [4.85 * BK, -15.2 * BK], BL = [-4.05 * BK, -3.35 * BK];
     const at = (u, v) => [x + m * (TL[0] + u * (TR[0] - TL[0]) + v * (BL[0] - TL[0])), y + TL[1] + u * (TR[1] - TL[1]) + v * (BL[1] - TL[1])];
     const SPOTS = [[0.1, 0.14], [0.55, 0.1], [0.32, 0.5], [0.72, 0.46]];
     orders.slice(0, 4).forEach((o, k) => {
       const [u, v] = SPOTS[k], pw = 0.24, ph = 0.4, tw = (k % 2 ? -0.025 : 0.02);
-      const p = [at(u, v + tw), at(u + pw, v - tw), at(u + pw, v + ph - tw), at(u, v + ph + tw)];
+      const fl = flap * Math.sin(this.t * 38 + k * 1.7) * 0.05; // 아래 두 모서리만 들썩
+      const p = [at(u, v + tw), at(u + pw, v - tw), at(u + pw + fl, v + ph - tw - Math.abs(fl)), at(u + fl, v + ph + tw - Math.abs(fl))];
       ctx.save();
       ctx.beginPath(); p.forEach(([a, b], n) => (n ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.closePath();
       ctx.fillStyle = o.ready ? '#fff3b0' : '#fbf3e2'; ctx.fill();
@@ -3678,7 +3691,7 @@ export class Scene {
           const [a, b] = d.flip ? [oj, oi] : [oi, oj], px = iso.x(c.i + a, c.j + b), py = iso.y(c.i + a, c.j + b);
           draw.push({ base: py + (up ? 0.01 : 0), f: () => this.drawSprite(art, px, py - up, d.flip) });
         }
-      } else draw.push({ base, f: () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip)) });
+      } else draw.push({ base, f: () => this.poked(d, x, y, () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip))) });
       this.decorFx(d, x, y, draw, night);
       if (d.id === 'mushrooms') shrooms.push({ x, y, seed: (d.uid || 1) * 1.7 });
       if (d.id === 'crystal-garden') crystals.push({ x: x - (d.flip ? -1 : 1) * 0.8, y: y - 12, seed: (d.uid || 1) * 1.9 }); // 수정 한가운데

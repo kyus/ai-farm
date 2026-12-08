@@ -869,3 +869,8 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 /* 목장·닭장 증축 줄 */
 .work-card .up { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(110, 68, 34, .3); font-size: 12.5px; }
 .work-card .up .pbtn { flex: none; font-size: 13px; padding: 4px 10px; white-space: nowrap; }
+/* 주문 게시판을 눌렀는데 주문 칸이 이미 보일 때: 카드가 살짝 들썩, 납품할 수 있는 주문은 납품 버튼이 통통 */
+.order.nudge { animation: order-nudge .45s ease-out both; }
+@keyframes order-nudge { 30% { transform: translateY(-3px); } 60% { transform: translateY(1px); } }
+.order.ready [data-deliver].nudge { animation: deliver-nudge .6s ease-out .15s both; }
+@keyframes deliver-nudge { 25% { transform: scale(1.14); } 50% { transform: scale(.96); } 75% { transform: scale(1.05); } }
