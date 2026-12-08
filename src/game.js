@@ -1589,6 +1589,18 @@ export class Game {
     // (대신 심으면 자원이 빠듯할 때마다 싼 작물이 섞여 심기고, 고른 작물을 심을 자원이 영영 안 모임)
     return ok(want) ? want.id : null;
   }
+  // 자원이 모자라 쉬는 빈 칸: 칸 수 + 무엇이 모자란지 (✋ 멈춘 칸은 빼고)
+  waitingPlots() {
+    const s = this.state, lack = new Set();
+    let n = 0;
+    s.plots.forEach((p, i) => {
+      if (!p || p.crop || p.hold) return;
+      const c = CROP[this.seedFor(i)];
+      const short = Object.entries(c.cost).filter(([k, v]) => s.res[k] < v).map(([k]) => k);
+      if (short.length) { n++; short.forEach((k) => lack.add(k)); }
+    });
+    return { n, lack: [...lack] };
+  }
   canAfford(cropId) {
     return Object.entries(CROP[cropId].cost).every(([k, v]) => this.state.res[k] >= v);
   }
@@ -2033,6 +2045,7 @@ export class Game {
       workshops: this.workshopView(),
       cowPens: s.decor.filter((d) => d.id === 'cow-pen').length, cowEvery: COW_EVERY_S,
       coopEvery: COOP_FERT_EVERY_S,
+      waiting: this.waitingPlots(), // 심을 작물의 자원이 모자라 비어 있는 칸 (대신 심지 않으므로 화면에 알림)
       // 증축: 목장·닭장마다 레벨·속도 배율·다음 레벨 값 (uid → …)
       decorUp: Object.fromEntries(s.decor.filter((d) => DECOR_UPGRADES[d.id]).map((d) => {
         const u = DECOR_UPGRADES[d.id], lv = d.lv || 0;

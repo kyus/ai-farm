@@ -454,6 +454,8 @@ export const EN = {
   '🐣 병아리들이 엄마 닭을 졸졸 따라다녀요': '🐣 Chicks follow their mother hen around',
   '🏡 {name} 증축 완료 — 모습이 바뀌었어요!': '🏡 {name} expanded — it has a new look!',
   '⬆ {name} Lv.{n}': '⬆ {name} Lv.{n}',
+  '{r} 모자라 밭 {n}칸이 쉬는 중 · Claude 와 일하면 모여요': '{r} short — {n} plots are waiting · working with Claude brings more',
+  '🔨 {name|을} 눌러 증축할 수 있어요 — Lv.3 이면 모습이 바뀌어요 ({cost}🪙)': '🔨 Click your {name} to expand it — it gets a new look at Lv.3 ({cost}🪙)',
   '방금 산 {name}: 원하는 곳(초록 칸)을 클릭해서 놓으세요': 'Just bought {name}: click where you want it (green tiles)',
   '나중에 놓기 (📦 놓을 것 탭에 있어요)': 'place later (it waits in the 📦 To place tab)',
   '📦 놓을 것': '📦 To place',

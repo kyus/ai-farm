@@ -798,13 +798,28 @@ const GUIDE = [
       : t('작물은 저절로도 자라지만, Claude·Codex 에게 일을 시키면 ☀️💧 가 들어오고 쑥쑥 자란다네') },
   { done: (s) => s.lifetime.coins > 0, text: () => t('다 자랐네! 작물을 눌러 수확하면 판매대에서 🪙 코인이 된다네. 코인을 모으면 농장 레벨이 오르지') },
 ];
+// 자원이 모자라 쉬는 칸: 잠깐 바닥났다 바로 차는 경우는 빼고, 5초 넘게 이어질 때만 알림
+let waitSince = 0;
 function nextGoal(s) {
+  const w = s.waiting?.n ? s.waiting : null;
+  waitSince = w ? waitSince || Date.now() : 0;
   const orders = (s.orders || []).filter((o) => o.ready).length;
   if (s.hasBoard && orders) return t('📋 납품할 수 있는 주문이 {n}개 있어요 · 주문 게시판을 눌러요', { n: orders });
   const r = ripe(s);
   if (r >= 2) return t('🧺 다 자란 작물 {n}칸 · 수확 전부를 눌러요', { n: r });
+  if (w && Date.now() - waitSince > 5000) {
+    const r = w.lack.map((k) => ({ sun: '☀️', water: '💧', fert: '🧪' })[k] || '').join('');
+    return t('{r} 모자라 밭 {n}칸이 쉬는 중 · Claude 와 일하면 모여요', { r, n: w.n });
+  }
+  // 증축: 아직 한 번도 안 한 목장·닭장이 있고 살 수 있으면 알려 줌 (상점에 없어서 모르고 지나치기 쉬움)
+  const ups = Object.entries(s.decorUp || {});
+  if (ups.length && ups.every(([, u]) => !u.lv)) {
+    const [uid, u] = ups.sort((a, b) => a[1].cost - b[1].cost)[0];
+    const d = s.decor.find((x) => x.uid === Number(uid));
+    if (d && s.coins >= u.cost) return t('🔨 {name|을} 눌러 증축할 수 있어요 — Lv.3 이면 모습이 바뀌어요 ({cost}🪙)', { name: tr(s.decorCatalog.find((c) => c.id === d.id)?.name || ''), cost: fmt(u.cost) });
+  }
   const seed = s.crops.filter((c) => c.level <= s.level && s.res.water >= c.cost.water && s.res.sun >= c.cost.sun);
-  const empty = s.plots.filter((p) => !p.crop && !p.auto).length;
+  const empty = s.plots.filter((p) => !p.crop && !p.auto && !p.hold).length;
   if (empty && seed.length) return t('🌱 빈 밭 {n}칸 · 씨앗을 골라 심어요', { n: empty });
   // 아직 한 번도 안 산 것 중 지금 살 수 있는 가장 싼 것 (기능을 처음 알려 주려고. 이미 산 건 다시 권하지 않음)
   const up = s.upgrades.filter((u) => u.id !== 'field' && !u.level && u.cost != null && !u.need && s.coins >= u.cost).sort((a, b) => a.cost - b.cost)[0];

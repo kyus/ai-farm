@@ -452,6 +452,7 @@ for (const [id, steps] of Object.entries(SIZE_STEPS)) {
 }
 // 증축하면 그림이 바뀌는 장식 (눌러서 그 건물만 올림, 레벨은 decor[].lv): 장식 id → 2단계·3단계가 되는 레벨
 const DECOR_TIERS = { 'cow-pen': [3, 6], 'chicken-coop': [3, 6] };
+const UP_BADGE_Y = { 'cow-pen': 50, 'chicken-coop': 46 }; // ⬆ 증축 표시 높이 (지붕 위)
 export const decorTier = (d) => 1 + (DECOR_TIERS[d.id] || []).filter((n) => (d.lv || 0) >= n).length;
 const artOf = (d) => {
   const v = DECOR_SIZES[d.id];
@@ -805,7 +806,7 @@ export class Scene {
       this.zoomAt(Math.exp(-dy * 0.0015), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
     }, { passive: false });
     canvas.addEventListener('mousemove', (e) => { this.lastPtr = { clientX: e.clientX, clientY: e.clientY }; if (!this.drag?.moved) this.mouse(e); });
-    canvas.addEventListener('mouseleave', () => { this.lastPtr = null; this.hoverWorker = null; this.hover = -1; this.editTile = null; this.onHover(null); });
+    canvas.addEventListener('mouseleave', () => { this.lastPtr = null; this.hoverWorker = null; this.hoverUid = null; this.hover = -1; this.editTile = null; this.onHover(null); });
     // 우클릭: 밭 메뉴 (다음 작물 예약·갈아엎기)
     canvas.addEventListener('contextmenu', (e) => {
       if (this.edit) return;
@@ -2793,6 +2794,18 @@ export class Scene {
     }
   }
   // 멈춘 공방 위 ⏸ 말풍선: 크림색 동그라미 + 갈색 테두리·막대 두 개, 천천히 둥실
+  // 증축할 수 있음 ⬆: 초록 동그라미 + 흰 화살표, 통통 튐
+  drawUpBadge(x, y, seed) {
+    const ctx = this.ctx, by = y - Math.abs(Math.sin(this.t * 2.4 + seed)) * 1.6, r = 4.2;
+    ctx.save();
+    ctx.fillStyle = '#5fae3c'; ctx.strokeStyle = '#2f6a1c'; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(x, by, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(x, by - 2.6); ctx.lineTo(x + 2.3, by - 0.1); ctx.lineTo(x + 0.9, by - 0.1); ctx.lineTo(x + 0.9, by + 2.4);
+    ctx.lineTo(x - 0.9, by + 2.4); ctx.lineTo(x - 0.9, by - 0.1); ctx.lineTo(x - 2.3, by - 0.1); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
   drawPauseBadge(x, y, seed) {
     const ctx = this.ctx, by = y + Math.sin(this.t * 1.6 + seed) * 0.8, r = 5;
     ctx.save();
@@ -2918,11 +2931,13 @@ export class Scene {
     if (this.cv.title !== tip) this.cv.title = tip;
     if (wk) {
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
-      this.hover = -1; this.cv.style.cursor = 'pointer';
+      this.hover = -1; this.cv.style.cursor = 'pointer'; this.hoverUid = null;
       return;
     }
     const g = board ? null : this.petAt(e);
-    if (!g && !board && (this.wellAt(e) || this.workshopAt(e))) {
+    const ws = !g && !board ? this.workshopAt(e) : null;
+    this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
+    if (!g && !board && (this.wellAt(e) || ws)) {
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -3674,6 +3689,9 @@ export class Scene {
       const ch = CHIMNEYS[d.id];
       // 멈춘 공방: 굴뚝 연기를 끄고 지붕 위에 ⏸ 말풍선 (맵에서 바로 알아보게)
       if (this.state?.workshops?.[d.id]?.paused) draw.push({ base: 1e9, f: () => this.drawPauseBadge(x, y - 58, d.uid || 1) });
+      // 증축할 수 있는 목장·닭장: 마우스를 올렸을 때만, 코인이 되면 지붕 위에 ⬆ (늘 떠 있으면 그림을 가림)
+      const up = UP_BADGE_Y[d.id] && !this.edit && this.hoverUid === d.uid && this.state?.decorUp?.[d.uid];
+      if (up && this.state.coins >= up.cost) draw.push({ base: 1e9, f: () => this.drawUpBadge(x, y - UP_BADGE_Y[d.id], d.uid || 1) });
       else if (ch) chimneys.push({ x: x + (d.flip ? -1 : 1) * ch[0], y: y + ch[1] });
       if (d.id === 'campfire') {
         fires.push({ x, y });
