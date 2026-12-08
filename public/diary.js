@@ -40,7 +40,8 @@ export function paintCrayon(src, c) {
   return true;
 }
 
-export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h) => h }) {
+// hideNames: '이름 숨기기'(화면 공유 모드)면 프로젝트 이름을 빼고 개수만
+export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h) => h, hideNames = () => false }) {
   let data = null, page = 0, tab = 'diary', open = false;
 
   async function load() {
@@ -56,7 +57,9 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     if (worked && d.first) {
       lines.push(isToday && Date.now() - d.last < 5 * 60_000 ? t('오늘은 {from}부터 지금까지 Claude랑 일했다.', { from: hm(d.first) }) : t('오늘은 {from}부터 {to}까지 Claude랑 일했다.', { from: hm(d.first), to: hm(d.last) }));
     }
-    if (projects.length) {
+    if (projects.length && hideNames()) {
+      lines.push(t('{n}곳의 프로젝트에서 대화를 {m}번 나눴다.', { n: projects.length, m: num(d.messages) }));
+    } else if (projects.length) {
       const names = projects.slice(0, 3).map(([p]) => p).join(', ');
       lines.push(projects.length > 3 ? t('{names} 등 {n}곳의 프로젝트에서 대화를 {m}번 나눴다.', { names, n: projects.length, m: num(d.messages) }) : t('{names} 프로젝트에서 대화를 {m}번 나눴다.', { names, m: num(d.messages) }));
     } else if (worked) lines.push(t('Claude랑 대화를 {m}번 나눴다.', { m: num(d.messages) }));
@@ -250,7 +253,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
           <div class="r-sec">🌾 ${t('농장에서')}</div><div class="r-grid">${farm}</div>
         </div>
       </div>
-      ${projects.length ? `<div class="r-row"><span class="r-k">📁</span>${projects.map(([p, n]) => `<span class="r-chip">${esc(p)} <small>${num(n)}</small></span>`).join('')}</div>` : ''}
+      ${projects.length && !hideNames() ? `<div class="r-row"><span class="r-k">📁</span>${projects.map(([p, n]) => `<span class="r-chip">${esc(p)} <small>${num(n)}</small></span>`).join('')}</div>` : ''}
       ${crops.length ? `<div class="r-row"><span class="r-k">🌱</span>${crops.map(([id, n]) => { const c = cropOf(id); return c ? `<span class="r-chip">${c.emoji} ${esc(c.name)} <small>${num(n)}</small></span>` : ''; }).join('')}</div>` : ''}
       ${achs.length ? `<div class="r-row"><span class="r-k">🏆</span>${achs.map((a) => `<span class="r-chip gold">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
       <div class="r-foot"><button class="pbtn r-diary">📔 ${t('그림일기 보기')}</button></div>

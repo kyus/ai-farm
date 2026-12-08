@@ -999,6 +999,33 @@ export class Scene {
     c.y = cy + (wy - cy) * k - H / 2 / c.z;
     this.camChanged();
   }
+  // 이름을 숨길 때 일꾼 이름: 'Claude 1' · 'Codex 2' (번호는 왼쪽 일꾼 카드 순서)
+  maskName(f) {
+    const n = [...this.crew.values()].filter((x) => x.key !== 'me').indexOf(f) + 1;
+    return `${f.ai === 'codex' ? 'Codex' : 'Claude'} ${n}`;
+  }
+  // 일꾼끼리 붙어 서면 이름표가 겹침: 위에 있는 것부터 놓고, 겹치는 이름표는 겹친 만큼 아래로 내림
+  spreadTags() {
+    const tags = [...this.crew.values()].map((f) => f.tag).filter((el) => el && el.style.opacity !== '0');
+    if (tags.length < 2) { for (const el of tags) if (el.style.marginTop) el.style.marginTop = ''; return; }
+    const items = tags.map((el) => {
+      const r = el.getBoundingClientRect(), was = parseFloat(el.style.marginTop) || 0;
+      return { el, l: r.left, r: r.right, t: r.top - was, h: r.height };
+    }).sort((a, b) => a.t - b.t);
+    const placed = [];
+    for (const it of items) {
+      let top = it.t;
+      for (let moved = true; moved;) {
+        moved = false;
+        for (const p of placed) {
+          if (it.l < p.r - 2 && p.l < it.r - 2 && top < p.top + p.h + 1 && p.top < top + it.h) { top = p.top + p.h + 1; moved = true; }
+        }
+      }
+      placed.push({ ...it, top });
+      const m = `${Math.round(top - it.t)}px`;
+      if (it.el.style.marginTop !== (m === '0px' ? '' : m)) it.el.style.marginTop = m === '0px' ? '' : m;
+    }
+  }
   // 왼쪽 뱃지 목록용: 밖에 나와 있는 Claude 일꾼과 지금 하는 일
   crewList() {
     const jobs = this.state?.jobs || [];
@@ -2023,14 +2050,22 @@ export class Scene {
     const coops = decor.filter((d) => d.id === 'chicken-coop' && !(this.edit && this.ghost?.uid === d.uid));
     const live = new Set();
     this.decorBlock = decorBlockSet(this.state?.decor, false);
-    // 닭이 갈 수 있는 칸: 막힌 칸·밭 안이 아니고, 닭장에서 2칸 안
-    const ok = (d, i, j) => Math.hypot(i - (d.i + 0.5), j - (d.j + 0.5)) < 2.4 && !this.blockedTile(Math.floor(i), Math.floor(j)) && fieldIndexAt(Math.floor(i), Math.floor(j)) < 0;
-    const spot = (d) => {
+    // 닭이 갈 수 있는 칸: 막힌 칸·밭 안·물이 아니고, 닭장에서 2칸 안
+    const free = (i, j) => { const ti = Math.floor(i), tj = Math.floor(j); return !this.blockedTile(ti, tj) && fieldIndexAt(ti, tj) < 0 && this.tileType(ti, tj) !== 'water'; };
+    const ok = (d, i, j) => Math.hypot(i - (d.i + 0.5), j - (d.j + 0.5)) < 2.4 && free(i, j);
+    // 가는 길(직선)도 장식·밭을 가로지르지 않아야 (반려동물과 같은 0.1칸 간격)
+    const clear = (c, i, j) => {
+      const n = Math.ceil(Math.hypot(i - c.i, j - c.j) / 0.1);
+      for (let k = 1; k < n; k++) if (!free(c.i + (i - c.i) * k / n, c.j + (j - c.j) * k / n)) return false;
+      return true;
+    };
+    // c: 지금 닭 (있으면 그 자리에서 곧장 갈 수 있는 곳만). 못 찾으면 null → 잠깐 더 쉼
+    const spot = (d, c) => {
       for (let k = 0; k < 12; k++) {
         const i = d.i + 0.5 + (Math.random() - 0.5) * 4.4, j = d.j + 0.5 + (Math.random() - 0.5) * 4.4;
-        if (ok(d, i, j)) return { i, j };
+        if (ok(d, i, j) && (!c || clear(c, i, j))) return { i, j };
       }
-      return { i: d.i + 0.5, j: d.j + 1.4 }; // 닭장 앞
+      return c ? null : { i: d.i + 0.5, j: d.j + 1.4 }; // 처음 나올 땐 닭장 앞
     };
     const out = [];
     for (const d of coops) {
@@ -2048,7 +2083,8 @@ export class Scene {
         } else if (c.wait > 0) {
           c.wait -= dt;
         } else if (!c.tgt) {
-          c.tgt = spot(d); c.run = Math.random() < 0.2; // 가끔 날개를 퍼덕이며 종종 뜀
+          c.tgt = spot(d, c); c.run = Math.random() < 0.2; // 가끔 날개를 퍼덕이며 종종 뜀
+          if (!c.tgt) { c.act = 'peck'; c.wait = 1 + Math.random() * 2; } // 곧장 갈 곳이 없으면 그 자리에서 조금 더 쪼다가 다시
         } else {
           const di = c.tgt.i - c.i, dj = c.tgt.j - c.j, dist = Math.hypot(di, dj), step = (c.run ? 2.2 : 0.9) * dt;
           if (Math.abs(iso.x(c.tgt.i, c.tgt.j) - iso.x(c.i, c.j)) > 0.5) c.dir = iso.x(c.tgt.i, c.tgt.j) > iso.x(c.i, c.j) ? 1 : -1;
@@ -2218,9 +2254,9 @@ export class Scene {
       return !this.blockedTile(ti, tj) && fieldIndexAt(ti, tj) < 0 && this.tileType(ti, tj) !== 'water';
     });
     const ok = (d, i, j) => Math.hypot(i - (d.i + 0.5), j - (d.j + 0.5)) < 2.6 && free(i, j);
-    // 가는 길(직선)도 막힌 곳·물을 지나지 않아야
+    // 가는 길(직선)도 막힌 곳·물을 지나지 않아야. 0.1칸 간격으로 봄 (발 둘레 0.35칸이라 간격이 넓으면 막힌 칸 모서리를 놓침)
     const clear = (g, i, j) => {
-      const n = Math.ceil(Math.hypot(i - g.i, j - g.j) / 0.25);
+      const n = Math.ceil(Math.hypot(i - g.i, j - g.j) / 0.1);
       for (let k = 1; k < n; k++) if (!free(g.i + (i - g.i) * k / n, g.j + (j - g.j) * k / n)) return false;
       return true;
     };
@@ -2264,7 +2300,16 @@ export class Scene {
       // 막힌 곳에 있으면(집 주변에 뭘 새로 놓았을 때 등) 집 앞으로 (밭에 다녀오거나 일꾼 옆에 가 있을 땐 그대로)
       // 문턱 ↔ 문 앞을 오가는 중엔 집 그림 안쪽(막힌 칸)을 지나도 됨
       if (g.sill && !g.tgt && !g.inside && !owl) g.sill = false;
-      if (!g.sill && !g.inside && !g.hunt && !g.fetch && !B && !free(g.i, g.j)) Object.assign(g, door, { tgt: null });
+      // 걷다가 막힌 곳에 닿았으면 집 앞으로 순간이동하지 않고 바로 전 빈 자리로 한 발 물러나 잠깐 쉼
+      // (집 앞으로 보내면 또 같은 길을 골라 그 칸을 못 벗어나고 움찔거림). 정말 갇혔을 때만 집 앞으로
+      if (!g.sill && !g.inside && !g.hunt && !g.fetch && !B) {
+        if (free(g.i, g.j)) g.safe = { i: g.i, j: g.j };
+        else {
+          const back = g.safe && Math.hypot(g.safe.i - g.i, g.safe.j - g.j) < 0.6 && free(g.safe.i, g.safe.j) ? g.safe : door;
+          Object.assign(g, back, { tgt: null, run: false });
+          rest(g);
+        }
+      }
       g.home = { i: d.i + 0.5, j: d.j + 0.5 };
       if (den) { // 개집 그림 자리 (안에서 잘 때 문 모양으로 잘라 그림)
         const c = centerOf(d), n = footOf(d.id), y = iso.y(c.i, c.j);
@@ -3005,9 +3050,10 @@ export class Scene {
   }
 
   // ---------- 시간 ----------
+  // ?hour=18.5 로 시각 고정 가능 (해질녘·밤 화면 확인용)
   daylight() {
-    const d = new Date();
-    const h = d.getHours() + d.getMinutes() / 60;
+    const d = new Date(), q = parseFloat(new URLSearchParams(location.search).get('hour'));
+    const h = Number.isFinite(q) ? q : d.getHours() + d.getMinutes() / 60;
     if (h >= 7 && h < 17.5) return { night: 0, dusk: 0 };
     if (h >= 17.5 && h < 20) { const k = (h - 17.5) / 2.5; return { night: k, dusk: Math.sin(k * Math.PI) }; }
     if (h >= 5 && h < 7) { const k = 1 - (h - 5) / 2; return { night: k, dusk: Math.sin(k * Math.PI) * 0.6 }; }
@@ -3566,22 +3612,29 @@ export class Scene {
           f.screen.style.opacity = f.bubble ? 0 : 1;
         }
       }
-      // 머리 위 이름표: 폴더 이름. 같은 폴더 세션이 둘 이상 나와 있으면 세션 이름을 짧게 붙여 구분
-      let label = f.project && f.key !== 'me' ? f.project : null;
-      if (label && f.label && [...this.crew.values()].some((x) => x !== f && !x.goingHome && x.project === f.project)) {
-        const nm = tr(f.label);
-        label += ` · ${nm.length > 14 ? `${nm.slice(0, 13)}…` : nm}`;
+      // 머리 위 이름표: 위 줄은 세션 이름(짧게), 아래 줄은 작은 글씨로 프로젝트 폴더. 세션 이름이 없으면 폴더 한 줄
+      // hideNames: '이름 숨기기'(화면 공유할 때) — 세션·프로젝트 이름 대신 'Claude 1' 처럼 (왼쪽 카드와 같은 번호)
+      const nm = f.label && !this.hideNames ? tr(f.label) : '';
+      const masked = this.hideNames && f.key !== 'me' ? this.maskName(f) : null;
+      const top = f.key === 'me' ? null : masked || (nm ? (nm.length > 18 ? `${nm.slice(0, 17)}…` : nm) : f.project || null);
+      const sub = top && !masked && nm && f.project ? f.project : '';
+      if (top && !f.tag) {
+        f.tag = document.createElement('div'); f.tag.className = f.ai === 'codex' ? 'wtag codex' : 'wtag';
+        f.tag.append(document.createElement('b'), document.createElement('small'));
+        this.floatLayer.append(f.tag);
       }
-      if (label && !f.tag) { f.tag = document.createElement('div'); f.tag.className = f.ai === 'codex' ? 'wtag codex' : 'wtag'; this.floatLayer.append(f.tag); }
       if (f.tag) {
-        if (!label) { f.tag.remove(); f.tag = null; continue; }
-        if (f.tag.textContent !== label) f.tag.textContent = label;
+        if (!top) { f.tag.remove(); f.tag = null; continue; }
+        const [tb, ts] = f.tag.children;
+        if (tb.textContent !== top) tb.textContent = top;
+        if (ts.textContent !== sub) { ts.textContent = sub; ts.hidden = !sub; }
         const p = this.screenPct(fx, fy + 3);
         f.tag.style.left = `${p.l}%`;
         f.tag.style.top = `${p.t}%`;
         f.tag.style.opacity = f.bubble ? 0 : many ? 1 : 0.85;
       }
     }
+    this.spreadTags();
     draw.sort((a, b) => a.base - b.base);
     for (const d of draw) d.f();
     // 벌: 날아다니므로 모든 것 위에 (밤엔 벌통에서 쉼)
@@ -3657,9 +3710,17 @@ export class Scene {
     }
 
     // 낮/밤
-    if (light.dusk > 0) { ctx.fillStyle = `rgba(255,120,50,${0.16 * light.dusk})`; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); }
+    // 해질녘·새벽: 반투명 색 막을 덮으면 그림자까지 밝아져 뿌옇게 보임 → 노을빛·저녁 어스름은 '곱하기'로 물들이고
+    // (어두운 곳은 어두운 채로, 대비 유지), 남색 밤 막은 밤이 깊어질수록만(night²) 덮음. 한밤 화면은 예전과 같음
+    if (light.dusk > 0 || (light.night > 0 && light.night < 1)) {
+      const mix = (a, b, k) => Math.round(a + (b - a) * k), dim = light.night - light.night ** 2;
+      ctx.save(); ctx.globalCompositeOperation = 'multiply';
+      if (light.dusk > 0) { ctx.fillStyle = `rgb(255,${mix(255, 206, light.dusk)},${mix(255, 162, light.dusk)})`; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); }
+      if (dim > 0) { ctx.fillStyle = `rgb(${mix(255, 150, dim)},${mix(255, 155, dim)},${mix(255, 200, dim)})`; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2); }
+      ctx.restore();
+    }
     if (light.night > 0) {
-      ctx.fillStyle = `rgba(14,22,70,${0.55 * light.night})`; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2);
+      ctx.fillStyle = `rgba(14,22,70,${0.55 * light.night ** 2})`; ctx.fillRect(v.x - 1, v.y - 1, v.w + 2, v.h + 2);
       ctx.globalCompositeOperation = 'lighter';
       const glow = (x, y, r, a) => {
         const g = ctx.createRadialGradient(x, y, 1, x, y, r);
@@ -4245,11 +4306,18 @@ export class Scene {
 
   start() {
     let last = performance.now();
+    // 다음 프레임을 먼저 예약: 한 프레임에서 오류가 나도 그리기가 멈추지 않게.
+    // (예전엔 오류 한 번에 반복이 끊겨, 땅만 그린 채 물체가 사라지고 확대·이동도 안 됐음 — 새로고침해야 풀림)
     const loop = (now) => {
+      requestAnimationFrame(loop);
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      this.frame(dt);
-      requestAnimationFrame(loop);
+      try {
+        this.frame(dt);
+      } catch (e) {
+        this.ctx.reset?.(); // 도중에 바꾼 투명도·필터·save 단계가 다음 프레임에 남지 않게
+        this.onError?.(e);
+      }
     };
     requestAnimationFrame(loop);
   }

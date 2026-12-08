@@ -8,6 +8,22 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.6.1 — 2026-12-08
+
+- ⬆️ When a new version is out, it shows next to the title; if you use npx, one click on Update now downloads it and restarts the farm (cloned repos get a git pull hint)
+- 🏷️ Name tags and worker cards show the session name, with the project name in small print below, so you can tell farmers apart
+- 🔄 After the server restarts with a new version, a refresh always loads the new screen
+- 🐱 Fixed pets such as cats twitching in place in tight spots instead of walking away
+- 🙈 "Hide names" under the worker cards: while you share your screen, farmers show as "Claude 1" and session and project names are hidden in the drawer, live feed, log, recap and diary too
+- 🧱 Fixed a rare bug where every object vanished from the map and zoom and pan stopped working (a drawing error no longer freezes the screen)
+- 🌇 Dusk (around 6 PM) and dawn no longer look hazy; the farm glows in clear sunset colors
+- 🐔 Chickens no longer walk through decorations and fields
+- 🤖 The demo now includes a Codex farmer
+- 📐 Fixed the seed bar overlapping the open panel in narrow windows, and the sound tip covering the panel
+- 🏷️ Name tags step aside instead of overlapping when farmers stand close
+- 🔨 In narrow windows the decorate tabs fade at the edge when there are more, and scroll with the wheel
+- ⚡ A refresh downloads only the files that changed
+
 ## 0.6.0 — 2026-12-08
 
 - 🏷️ Several sessions in the same folder are now told apart by their session name: the /rename name or auto title in Claude Code, the thread name in Codex (or the start of the request)

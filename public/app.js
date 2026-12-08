@@ -206,12 +206,17 @@ function syncHud() {
 syncHud();
 addEventListener('resize', syncHud);
 // 뱃지는 일꾼마다 한 번 만들고 그 뒤로는 글자·표시만 바꿈 (다시 만들면 등장 애니메이션이 매번 재생됨)
+// 이름 숨기기(화면 공유 모드): 화면 공유·스크린샷 때 세션 제목·요청·프로젝트 이름을 가림.
+// 일꾼은 'Claude 1' 처럼 번호로, 서랍·실시간 수집·농장 일지·하루 결산·그림일기에서도 이름을 뺌
+let hideNames = localStorage.getItem('hideSessionNames') === '1';
+const maskWorker = (w, k) => `${w.ai === 'codex' ? 'Codex' : 'Claude'} ${k + 1}`;
 function renderCrew() {
+  scene.hideNames = hideNames; // 머리 위 이름표도 같이 (scene 은 이 함수가 처음 불릴 때 이미 있음)
   const box = $('crew-badges'), list = scene.crewList();
   syncHud();
   const names = list.map((w) => w.project || '?');
   const keep = new Set(list.map((w) => w.key));
-  for (const el of [...box.children]) if (!keep.has(el.dataset.key)) el.remove();
+  for (const el of [...box.children]) if (el.dataset.key && !keep.has(el.dataset.key)) el.remove();
   list.forEach((w, k) => {
     let el = box.querySelector(`[data-key="${CSS.escape(w.key)}"]`);
     if (!el) {
@@ -222,21 +227,39 @@ function renderCrew() {
       box.append(el);
     }
     // 같은 폴더 세션이 여럿이면: 세션 이름이 있으면 그걸로 구분, 없을 때만 #2 · #3
-    const dup = !w.label && names.filter((n) => n === names[k]).length > 1 ? ` #${names.slice(0, k + 1).filter((n) => n === names[k]).length}` : '';
+    const dup = (!w.label || hideNames) && names.filter((n) => n === names[k]).length > 1 ? ` #${names.slice(0, k + 1).filter((n) => n === names[k]).length}` : '';
     const name = names[k] + dup, st = t(CREW_ST[w.st]);
     const b = el.querySelector('b'), sm = el.querySelector('small'), nm = el.querySelector('.nm');
-    const label = tr(w.label); // 실제 세션 이름은 그대로, 데모 이름만 번역됨
-    if (nm.textContent !== label) { nm.textContent = label; nm.title = label; nm.hidden = !label; }
-    if (b.textContent !== name) b.textContent = name;
+    // 굵은 줄: 세션 이름(없으면 폴더 이름), 그 아래 작은 줄: 프로젝트 폴더 (머리 위 이름표와 같은 순서)
+    const label = hideNames ? '' : tr(w.label); // 실제 세션 이름은 그대로, 데모 이름만 번역됨
+    const top = hideNames ? maskWorker(w, k) : label || name, sub = label ? names[k] : '';
+    if (nm.textContent !== sub) { nm.textContent = sub; nm.hidden = !sub; }
+    if (b.textContent !== top) { b.textContent = top; b.title = top; }
     if (sm.textContent !== st) sm.textContent = st;
     el.classList.toggle('following', w.following);
     el.classList.toggle('open', session?.id === w.key);
     el.classList.toggle('home', w.st === 'home');
     el.title = t(w.following ? '따라가는 중 — 다시 누르거나 Esc 로 멈춤' : '눌러서 이 일꾼에게 화면 이동');
   });
+  // 맨 아래 작은 스위치: 세션 이름이 있는 일꾼이 있을 때만 (숨긴 상태면 늘)
+  let sw = box.querySelector('.names-toggle');
+  const want = list.length > 0 || hideNames; // 숨긴 상태면 일꾼이 없어도 (다시 켤 수 있게)
+  if (!want) { sw?.remove(); return; }
+  if (!sw) { sw = document.createElement('button'); sw.className = 'names-toggle'; }
+  const txt = t(hideNames ? '🏷️ 이름 보이기' : '🙈 이름 숨기기');
+  if (sw.textContent !== txt) { sw.textContent = txt; sw.title = t('화면을 공유할 때 세션·프로젝트 이름을 가려요 (일꾼·서랍·실시간 수집·일지·결산·그림일기)'); }
+  if (box.lastElementChild !== sw) box.append(sw);
 }
 setInterval(() => { renderCrew(); if (session) placeDrawer(); }, 300); // 뱃지가 늘고 줄면 서랍 자리·꼬리도 따라감
 $('crew-badges').addEventListener('click', (e) => {
+  if (e.target.closest('.names-toggle')) {
+    hideNames = !hideNames; scene.hideNames = hideNames;
+    localStorage.setItem('hideSessionNames', hideNames ? '1' : '0');
+    logKey = null; if (state) renderLog();
+    for (const li of $('feed').querySelectorAll('.proj')) li.hidden = hideNames;
+    if (session) renderSession();
+    return renderCrew();
+  }
   const log = e.target.closest('[data-log]');
   const b = e.target.closest('.crew-badge');
   if (!b) return;
@@ -285,6 +308,18 @@ function renderSession(first) {
   const keep = list?.scrollTop || 0;
   const working = d && d.active && !d.ended;
   const status = !d ? '' : working ? `<span class="st on">● ${t('일하는 중')}</span>` : d.active ? `<span class="st">${t('잠깐 쉬는 중')}</span>` : `<span class="st off">${t('일을 마쳤어요')}</span>`;
+  // 이름 숨기기: 제목·요청·브랜치·한 일 내용(파일 이름·명령)을 가리고 개수만
+  if (hideNames) {
+    const k = scene.crewList().findIndex((w) => w.key === session.id), w = scene.crewList()[k];
+    $('session-drawer').innerHTML = `
+    <header>
+      <div class="who"><b>${aiSvg(d?.ai || 'claude', session.hat || HAT_DEFAULT)} ${esc(w ? maskWorker(w, k) : d?.ai === 'codex' ? 'Codex' : 'Claude')}</b>${status}</div>
+      <button class="close" title="${t('닫기 (Esc)')}" aria-label="${t('닫기')}">×</button>
+    </header>
+    <div class="muted">${t('🙈 이름 숨기기 중이라 받은 요청과 한 일을 가렸어요')}${d ? ` · ${t('한 일 {n}개', { n: (d.steps || []).length + (d.hidden || 0) })}` : ''}</div>
+    ${working ? `<div class="now"><span class="spin"></span>${d.now ? d.now.icon : '💭'} ${t('일하는 중')}</div>` : ''}`;
+    return;
+  }
   const steps = (d?.steps || []).map((x) => `<li class="${x.kind}${x.running && working ? ' running' : ''}${x.failed ? ' failed' : ''}">
       <span class="ic">${x.icon}</span><span class="tx">${esc(stepText(x.text))}</span><time>${ago(x.at)}</time></li>`).join('');
   $('session-drawer').innerHTML = `
@@ -534,6 +569,15 @@ function fit() {
   scene.setSize(w, h, scale);
 }
 window.addEventListener('resize', fit);
+// 그리기 도중 난 오류: 화면은 다음 프레임부터 계속 그리고, 원인을 찾을 수 있게 서버 로그(~/.ai-farm/server.log)에 남김 (같은 오류는 한 번만)
+const reportedErrors = new Set();
+scene.onError = (e) => {
+  const msg = String(e?.message || e), key = msg + (e?.stack || '').split('\n')[1];
+  if (reportedErrors.has(key) || reportedErrors.size > 20) return;
+  reportedErrors.add(key);
+  console.error('[AI Farm] draw error', e);
+  fetch('/api/client-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ msg, stack: String(e?.stack || '').slice(0, 1500) }) }).catch(() => {});
+};
 // 상점·일지 패널 접기 (기억)
 const setPanel = (on) => { document.body.classList.toggle('panel-off', !on); localStorage.setItem('panel', on ? '1' : '0'); };
 setPanel(localStorage.getItem('panel') !== '0');
@@ -577,7 +621,12 @@ function renderSfx() {
     const r = b.getBoundingClientRect(), hud = document.querySelector('header.hud').getBoundingClientRect();
     const x = r.width ? r.left + r.width / 2 : hud.right - 40; // 좁은 화면에서 🔔 가 숨었으면 상단 바 오른쪽 끝 아래
     tip.style.top = `${Math.round(hud.bottom + 6)}px`;
-    tip.style.left = `${Math.round(Math.min(x, innerWidth - 12 - tip.offsetWidth / 2))}px`;
+    // 오른쪽 패널이 열려 있으면 패널 왼쪽 끝 안으로 (말풍선 꼬리는 그대로 🔔 를 가리킴)
+    const panel = document.body.classList.contains('panel-off') ? null : document.querySelector('aside:not(.session-drawer)').getBoundingClientRect();
+    const edge = panel && panel.width ? panel.left - 8 : innerWidth - 12;
+    const cx = Math.round(Math.max(12 + tip.offsetWidth / 2, Math.min(x, edge - tip.offsetWidth / 2)));
+    tip.style.left = `${cx}px`;
+    tip.style.setProperty('--tail', `${Math.round(x - cx)}px`);
   }
 }
 let sfxTipReady = false;
@@ -596,7 +645,7 @@ addEventListener('keydown', unlockSfx, true);
 renderSfx();
 
 // 🏆 그림일기·업적 창
-const diary = createDiary({ $, getState: () => state, toast, cropOf, snapshot: () => scene.cv, iconize });
+const diary = createDiary({ $, getState: () => state, toast, cropOf, snapshot: () => scene.cv, iconize, hideNames: () => hideNames });
 
 // ---------- 그림일기 그림 저장: 지금 농장 화면을 하루 한 장 서버에 남김 (같은 날은 덮어써서 그날의 마지막 낮 모습) ----------
 // 꾸미기 중(들고 있는 장식·격자가 보임)이나 숨은 탭에선 찍지 않음. 밤에는 그날 그림이 아직 없을 때만
@@ -1064,6 +1113,7 @@ $('thanks').addEventListener('click', (e) => {
   // 새 버전 알림: 새로고침 버튼만 새로고침, 나머지(나중에·바깥)는 닫기
   if (updateNotice) {
     if (e.target.closest('[data-update="reload"]')) return location.reload();
+    if (e.target.closest('[data-update="install"]')) { updateNotice = false; closeThanks(); return installUpdate(); }
     if (!e.target.closest('[data-update="later"]')) return; // 공고문은 버튼으로만 닫음
     updateNotice = false;
     return closeThanks();
@@ -1376,6 +1426,7 @@ function renderDecor(force) {
     ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || has(d.id) || state.decor.some((x) => x.id === d.id))).map((d) => [has(d.id), decorCell(d)]),
   ];
   const counts = Object.fromEntries(decorTabs().map((tb) => [tb.id, tb.id === 'tools' ? 0 : cells(tb.id).reduce((a, [n]) => a + n, 0)]));
+  queueMicrotask(markTabScroll);
   $('decor-tabs').innerHTML = decorTabs().map((tb) => `<button class="dtab ${tb.id === 'fx' ? 'fx' : ''} ${tb.id === PLACE_TAB.id ? 'place' : ''} ${tb.id === decorTab ? 'on' : ''}" data-tab="${tb.id}" title="${tb.desc}">${tb.name}${counts[tb.id] ? `<b class="n">${counts[tb.id]}</b>` : ''}</button>`).join('');
   $('decor-owned').classList.toggle('on', decorOwned);
   $('decor-owned').hidden = decorTab === 'tools' || decorTab === PLACE_TAB.id;
@@ -1573,6 +1624,19 @@ $('decor-owned').addEventListener('click', () => {
   localStorage.setItem('decorOwned', decorOwned ? '1' : '0');
   renderDecor(true);
 });
+// 꾸미기 탭 줄이 바보다 길면(좁은 창) 넘친 쪽 끝을 흐리게 해서 더 있다는 걸 보여 줌. 세로 휠로도 옆으로 넘김
+function markTabScroll() {
+  const el = $('decor-tabs'), max = el.scrollWidth - el.clientWidth;
+  el.classList.toggle('more-l', el.scrollLeft > 2);
+  el.classList.toggle('more-r', el.scrollLeft < max - 2);
+}
+$('decor-tabs').addEventListener('scroll', markTabScroll);
+addEventListener('resize', markTabScroll);
+$('decor-tabs').addEventListener('wheel', (e) => {
+  const el = $('decor-tabs');
+  if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  el.scrollLeft += e.deltaY; e.preventDefault();
+}, { passive: false });
 $('decor-tabs').addEventListener('click', (e) => {
   const tab = e.target.closest('[data-tab]');
   if (!tab) return;
@@ -1651,10 +1715,12 @@ $('farm').addEventListener('contextmenu', (e) => {
 
 let logKey = '';
 function renderLog() {
-  const key = state.log[0]?.at + ':' + state.log.length;
+  const key = state.log[0]?.at + ':' + state.log.length + (hideNames ? ':h' : '');
   if (key === logKey) return;
   logKey = key;
-  $('log').innerHTML = iconize(state.log.map((l) => `<li><span class="t">${clock(l.at)}</span>${l.k ? t(l.k, l.v) : tr(l.text)}</li>`).join(''));
+  // 이름 숨기기: 커밋·푸시 기록의 프로젝트 이름은 📁 로
+  const vars = (v) => (hideNames && v?.project != null ? { ...v, project: '📁' } : v);
+  $('log').innerHTML = iconize(state.log.map((l) => `<li><span class="t">${clock(l.at)}</span>${l.k ? t(l.k, vars(l.v)) : tr(l.text)}</li>`).join(''));
 }
 
 function renderTooltip() {
@@ -1706,7 +1772,7 @@ function onUsage(u) {
   const g = u.gain;
   const li = document.createElement('li');
   li.className = 'new';
-  li.innerHTML = iconize(`<span class="t">${clock(u.at)}</span>+☀️${g.sun.toFixed(1)} +💧${g.water.toFixed(1)}${g.fert >= 0.05 ? ` +🧪${g.fert.toFixed(1)}` : ''} <span class="muted">· ${u.ai === 'codex' ? '<span class="ai-codex">Codex</span> · ' : ''}${u.project}</span>`);
+  li.innerHTML = iconize(`<span class="t">${clock(u.at)}</span>+☀️${g.sun.toFixed(1)} +💧${g.water.toFixed(1)}${g.fert >= 0.05 ? ` +🧪${g.fert.toFixed(1)}` : ''} <span class="muted">· ${u.ai === 'codex' ? '<span class="ai-codex">Codex</span> · ' : ''}<span class="proj"${hideNames ? ' hidden' : ''}>${esc(u.project)}</span></span>`);
   feed.prepend(li);
   while (feed.children.length > 50) feed.lastChild.remove();
   for (const [id, v] of [['sun', g.sun], ['water', g.water], ['fert', g.fert]]) {
@@ -1741,13 +1807,14 @@ let pageVersion = asVersion;
 const SEEN_VER = 'ai-farm-seen-version'; // 이 브라우저가 마지막으로 소식을 본 버전
 const cmpVer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
 async function checkVersion() {
-  let v, prev;
-  try { ({ version: v, prevVersion: prev } = await fetch('/api/health').then((r) => r.json())); } catch { versionChecked = true; return; }
+  let v, prev, lat;
+  try { ({ version: v, prevVersion: prev, latest: lat } = await fetch('/api/health').then((r) => r.json())); } catch { versionChecked = true; return; }
   versionChecked = true;
   if (!v) return;
   const el = $('ver');
   const first = pageVersion == null;
   pageVersion ??= v;
+  setLatest(lat); // 지금 버전(pageVersion)을 안 뒤에: 공고에 'v지금 → v새것'
   el.hidden = false;
   if (v === pageVersion || first && !el.textContent) {
     el.textContent = `v${pageVersion}`;
@@ -1773,7 +1840,7 @@ async function checkVersion() {
   // asVersion 시험: 처음 확인에서 바로 (실제로는 서버가 다시 켜질 때)
 }
 // 새 버전 알림: 촌장 할아버지가 나와서 새로고침을 권함. '나중에' 를 누르면 제목 옆 🆕 버전을 눌러 언제든 새로고침
-let updateNotice = false, pendingUpdate = null, versionChecked = false;
+let updateNotice = false, pendingUpdate = null, versionChecked = false, pendingLatest = false;
 const queueUpdate = (...a) => { pendingUpdate = a; pumpNotices(); };
 
 // ---------- 큰 알림은 한 번에 하나씩 ----------
@@ -1784,6 +1851,7 @@ let wasBig = null;
 function pumpNotices() {
   const big = bigOpen();
   if (!big && pendingUpdate) { const a = pendingUpdate; pendingUpdate = null; showUpdateNotice(...a); }
+  else if (!big && pendingLatest && latest && !latest.updating) { pendingLatest = false; showLatestNotice(); }
   else if (!big && state && versionChecked) { maybeRecap(); if (!bigOpen()) renderMerchant(); }
   const now = bigOpen();
   if (now !== wasBig) { wasBig = now; renderSfx(); if (state) renderEditButton(); }
@@ -1793,7 +1861,10 @@ setInterval(pumpNotices, 700);
 async function changesHtml(v, old) {
   let list = [];
   try { list = (await fetch(`/api/changes?to=${v}&lang=${getLang()}${old ? `&from=${old}` : ''}`).then((r) => r.json())).changes || []; } catch {}
-  if (!list.length) return '';
+  return changesListHtml(list);
+}
+function changesListHtml(list) {
+  if (!list?.length) return '';
   // 가장 새 버전은 다 (최대 9줄), 그 전 버전들은 앞의 2줄씩 (중요한 것부터 적으니까), 나머지는 '그 밖에 n가지'
   let more = 0;
   const parts = list.map((s, k) => {
@@ -1832,6 +1903,55 @@ async function showUpdateNotice(v, old, mode) {
   el.hidden = false;
 }
 
+// ---------- 새 버전 받기 ----------
+// 서버가 30분마다 GitHub main 을 확인 → 새것이 있으면 제목 옆 ⬆️ v새버전, 그 버전은 한 번만 촌장 할아버지가 공고.
+// npx 로 켰으면 [지금 업데이트] (서버가 받아서 다시 켬 → 다시 붙으면 '마을 소식'), 클론이면 git pull 안내
+let latest = null;
+const OFFERED_VER = 'ai-farm-offered-version'; // 이 브라우저에 공고를 띄운 새 버전 (같은 버전은 다시 안 띄움)
+function setLatest(l) {
+  latest = l || null;
+  const b = $('ver-up');
+  b.hidden = !latest;
+  if (!latest) return;
+  b.textContent = latest.updating ? t('⬇️ 받는 중…') : `⬆️ v${latest.version}`;
+  b.title = latest.via === 'npx' ? t('새 버전 v{v}이 나왔어요 · 누르면 바뀐 점과 업데이트', { v: latest.version }) : t('새 버전 v{v}이 나왔어요 · 누르면 바뀐 점', { v: latest.version });
+  b.onclick = () => { if (!latest.updating) showLatestNotice(); };
+  if (!latest.updating && !asVersion && localStorage.getItem(OFFERED_VER) !== latest.version) {
+    localStorage.setItem(OFFERED_VER, latest.version);
+    pendingLatest = true;
+    pumpNotices();
+  }
+}
+function showLatestNotice() {
+  if (!latest) return;
+  const npx = latest.via === 'npx', el = $('thanks');
+  updateNotice = true;
+  merchantNotice = null;
+  clearTimeout(merchantNoticeTimer);
+  clearTimeout(thanksTimer);
+  el.classList.remove('out');
+  el.innerHTML = `<div class="card update">
+    <div class="person"><img src="/assets/portraits/chief.webp" alt=""></div>
+    <div class="body">
+      <div class="who">📜 ${t('마을 소식')} · ${t('촌장 할아버지')}</div>
+      <div class="say">${npx ? t('허허, 농부 양반! 읍내에 새 농기구가 들어왔다네. 받아 오면 농장 문을 잠깐 닫았다가 새 모습으로 다시 연다네.')
+        : t('허허, 농부 양반! 읍내에 새 농기구가 들어왔다네. 농장 폴더에서 git pull 을 하고 다시 켜면 받을 수 있다네.')}</div>
+      <div class="notice"><b>📌 ${t('공고')}</b>${t('새 버전이 나왔어요')} <span class="vv">v${esc(pageVersion || '')} → <b>v${esc(latest.version)}</b></span>${changesListHtml(latest.changes?.[getLang() === 'en' ? 'en' : 'ko'])}</div>
+      ${npx
+        ? `<div class="btns"><button class="pbtn go" data-update="install">⬆️ ${t('지금 업데이트')}</button><button class="pbtn alt later" data-update="later">${t('조금 있다가')}</button></div>
+      <small class="upd-hint">${t('1분쯤 걸려요 · 받는 동안에도 농장은 그대로고, 저장한 뒤 다시 켜져요 · 나중에는 제목 옆 ⬆️ 를 누르세요')}</small>`
+        : `<div class="btns"><button class="pbtn go" data-update="later">${t('고맙습니다')}</button></div>
+      <small class="upd-hint">${t('농장 폴더에서 git pull 후 다시 켜 주세요')}</small>`}
+    </div></div>`;
+  el.hidden = false;
+}
+async function installUpdate() {
+  let r;
+  try { r = await fetch('/api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((x) => x.json()); } catch { r = null; }
+  if (r?.ok) toast(t('⬇️ 새 버전을 받는 중이에요. 다 받으면 농장이 잠깐 닫혔다가 다시 열려요'));
+  else toast(t('⚠️ 지금은 업데이트할 수 없어요'));
+}
+
 function connect() {
   const es = new EventSource('/events');
   checkVersion();
@@ -1843,6 +1963,8 @@ function connect() {
   es.addEventListener('usage', (e) => onUsage(JSON.parse(e.data)));
   es.addEventListener('work', (e) => onWork(JSON.parse(e.data)));
   es.addEventListener('achievement', (e) => diary.onAchievement(JSON.parse(e.data)));
+  es.addEventListener('latest', (e) => setLatest(JSON.parse(e.data)));
+  es.addEventListener('update-failed', () => toast(t('⚠️ 새 버전을 받지 못했어요. 지금 농장은 그대로예요 (자세한 건 서버 로그)')));
   es.onerror = () => ($('claude-text').textContent = t('서버 연결 끊김…'));
 }
 

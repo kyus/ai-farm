@@ -126,8 +126,8 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
 
   Claude farmers (left) are orange with two eyes; Codex farmers (right) are navy with a mint `>_` screen face and a mint name tag.
   The worker cards at the top left show the same face badge.
-  Each card shows the project folder in bold and the **session name** below it: the `/rename` name or auto title in Claude Code, the thread name in Codex (`~/.codex/session_index.jsonl`), or the start of the request.
-  When several sessions share a folder, the name tag above each farmer shows the session name too.
+  Each card and name tag shows the **session name** in bold with the project folder in small print below it: the `/rename` name or auto title in Claude Code, the thread name in Codex (`~/.codex/session_index.jsonl`), or the start of the request.
+  With no session name, only the folder is shown. When sharing your screen, **🙈 Hide names** under the cards shows farmers as "Claude 1" and hides session and project names in the drawer, live feed, log, recap and diary too.
   When a session finishes its work, the farmer heads home with an 8-bit victory jingle.
   Commits, pushes and tests set off fireworks, sparkles or rain clouds, and while a session checks the screen in a browser
   (Chrome DevTools, Claude in Chrome, Playwright…) its farmer shows a 🖥️ above their head.
@@ -157,5 +157,8 @@ The full design notes, game rules and code structure are in the [Korean README](
 
 **Privacy**: Claude Code logs (`~/.claude/projects`) and Codex logs (`~/.codex/sessions`) are read only on your computer, to count usage (token counts and project folder names).
 The server listens on `127.0.0.1` only and never sends your logs or farm save anywhere.
+Its only outside connection is the update check: every 30 minutes it downloads the latest `package.json` (and release notes) from GitHub.
+When a new version is out, `⬆️ vNEW` appears next to the title. If you started the farm with npx, **Update now** downloads it, saves and restarts (if the download fails, your farm keeps running). If you cloned the repo, run `git pull` and restart.
+Set `AI_FARM_NO_UPDATE_CHECK=1` to turn the check off.
 
 **Trademarks**: AI Farm is an unofficial project, not affiliated with Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
