@@ -18,6 +18,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - Expanded pens and coops get a cuter look at Lv.3 and Lv.6, and chicks follow their mother hen around expanded coops
 - The next-goal line now points out expanding, and tells you when plots are waiting for resources. Hovering a pen or coop shows its level, with ⬆ when you can afford to expand it
 - Sunflower beds no longer float toward the back of their tile
+- In winter, snow on the three workshop roofs now follows the tiles exactly (trim and chimneys stay clear)
 - Clicking the order board now makes the board bounce, and if the orders are already in view only the order cards wiggle (the panel opens and glows only when it was closed or scrolled away). The panel no longer turns see-through for a moment
 
 ## 0.7.0 — 2026-12-08
