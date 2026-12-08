@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.6.2 — 2026-12-08
+
+- 🎁 Tooltips now show when you hover the next-level preview beside your level and the badge on the Decorate button
+
 ## 0.6.1 — 2026-12-08
 
 - ⬆️ When a new version is out, it shows next to the title; if you use npx, one click on Update now downloads it and restarts the farm (cloned repos get a git pull hint)

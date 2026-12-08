@@ -735,14 +735,17 @@ function maybeRecap() {
 }
 
 // 꾸미기 버튼: 놓을 것이 있으면 개수 배지, 새로 지을 수 있는 효과 건물이 있으면 '!' + 은은한 빛
+// 1초마다 다시 그리는 곳의 글자·툴팁은 바뀔 때만 씀: 같은 값이라도 다시 쓰면 브라우저 툴팁이 뜨기 전에 사라짐
+const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
+const setTitle = (el, v) => { if (el.title !== v) el.title = v; };
 function renderEditButton() {
   const btn = $('edit-toggle'), badge = btn.querySelector('.eb-badge');
   const toPlace = Object.entries(state.inventory).reduce((n, [, v]) => n + (v > 0 ? v : 0), 0);
   const canBuild = state.buildingCatalog.some((b) => !state.buildings[b.id] && !(state.inventory[b.id] > 0) && state.coins >= b.cost);
   const text = toPlace ? String(toPlace) : canBuild ? '!' : '';
   badge.hidden = !text || editing;
-  badge.textContent = text;
-  badge.title = toPlace ? t('놓을 것 {n}개', { n: toPlace }) : t('지을 수 있는 효과 건물이 있어요');
+  setText(badge, text);
+  setTitle(badge, toPlace ? t('놓을 것 {n}개', { n: toPlace }) : t('지을 수 있는 효과 건물이 있어요'));
   btn.classList.toggle('nudge', !!text && !editing);
   // 처음 한 번은 말풍선으로 알려 줌 (닫거나 꾸미기를 열면 다시 안 뜸)
   $('edit-callout').hidden = editing || localStorage.getItem('editSeen') === '1';
@@ -780,8 +783,8 @@ function renderHud() {
     // 다음 레벨에 열리는 것 미리보기: 작은 🎁 표 + 마우스를 올리면 목록
     const nx = $('level-next'), list = (s.nextUnlocks || []).map((m) => `· ${tr(m)}`).join('\n');
     nx.hidden = !list;
-    nx.textContent = `🎁 Lv.${s.level + 1}`;
-    nx.title = `${t('다음 레벨에 열려요')}\n${list}`;
+    setText(nx, `🎁 Lv.${s.level + 1}`);
+    setTitle(nx, `${t('다음 레벨에 열려요')}\n${list}`);
   } else {
     $('level-next').hidden = true;
     $('level-bar').style.width = '100%';
