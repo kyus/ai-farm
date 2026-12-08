@@ -16,7 +16,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - Workshops (cheese, jam, bakery) can be ⏸ paused from their card — ingredients like milk pile up in the barn meanwhile, and a ⏸ badge shows above the workshop on the map
 - Click a 🐄 cow pen or 🐔 chicken coop to ⬆ expand that building — each level makes its milk or fertilizer 25% faster
 - Expanded pens and coops get a cuter look at Lv.3 and Lv.6, and chicks follow their mother hen around expanded coops
-- The next-goal line now points out expanding, and tells you when plots are waiting for resources. Hovering a pen or coop you can afford to expand shows ⬆
+- The next-goal line now points out expanding, and tells you when plots are waiting for resources. Hovering a pen or coop shows its level, with ⬆ when you can afford to expand it
 - Sunflower beds no longer float toward the back of their tile
 - Clicking the order board now makes the board bounce, and if the orders are already in view only the order cards wiggle (the panel opens and glows only when it was closed or scrolled away). The panel no longer turns see-through for a moment
 

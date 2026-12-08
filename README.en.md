@@ -134,7 +134,10 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
 - **Shop**: expand fields (up to 10 fields of 4×4), sprinklers, solar panels, reservoirs, auto-harvester, auto-planter.
   Sprinklers, solar, reservoir, barn and town hall level up without a cap — they just get pricier.
 - **Buildings**: a barn stores crops and opens an order board for villagers; a town hall keeps crops growing while the server is off and boosts order rewards.
-  Workshops turn barn stock into pricier goods — jam, cheese (from the cow pen's milk) and bread. Click a workshop to see what it's making.
+  Workshops turn barn stock into pricier goods — jam, cheese (from the cow pen's milk) and bread. Click a workshop to see what it's making. Pause one (⏸) to let its ingredients pile up in the barn.
+- **Cow pens and coops**: click one to expand just that building — each level makes it 25% faster, and it gets a new look at Lv.3 and Lv.6.
+  Chicks follow their mother hen around expanded coops. Hover a pen or coop to see its level, with a bouncing ⬆ when you can afford the next one.
+- **No stand-in crops**: if a plot can't afford its crop (☀️ / 💧), it waits empty instead of planting something cheaper; the next-goal line tells you how many plots are waiting.
 - **Decorate**: buy and drag decorations, paint paths, clear the forest, flip and resize trees.
   Anything you buy (a new field, a solar panel, a decoration or building) is picked up right away — just click where it goes.
   Things you own but haven't placed wait in the **📦 To place** tab, and a reminder bubble appears by the 🔨 button.

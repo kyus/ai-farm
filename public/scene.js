@@ -2795,8 +2795,22 @@ export class Scene {
   }
   // 멈춘 공방 위 ⏸ 말풍선: 크림색 동그라미 + 갈색 테두리·막대 두 개, 천천히 둥실
   // 증축할 수 있음 ⬆: 초록 동그라미 + 흰 화살표, 통통 튐
-  drawUpBadge(x, y, seed) {
-    const ctx = this.ctx, by = y - Math.abs(Math.sin(this.t * 2.4 + seed)) * 1.6, r = 4.2;
+  drawUpBadge(x, y, seed, lv, can) {
+    const ctx = this.ctx, r = 4.2;
+    // 레벨 표: 종이 알약 'Lv.n' (⬆ 가 있으면 그 오른쪽에 붙음)
+    const label = `Lv.${lv}`;
+    ctx.save();
+    ctx.font = '600 5.2px ui-rounded, system-ui, sans-serif';
+    const tw = ctx.measureText(label).width, pw = tw + 5, ph = 7.4;
+    const px = can ? x + 1.2 : x - pw / 2, py = y - ph / 2;
+    ctx.fillStyle = '#fff6e2'; ctx.strokeStyle = '#7a4f2a'; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, ph / 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#6a3d12'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, px + 2.5, y + 0.3);
+    ctx.restore();
+    if (!can) return;
+    x -= r - 0.6;
+    const by = y - Math.abs(Math.sin(this.t * 2.4 + seed)) * 1.6;
     ctx.save();
     ctx.fillStyle = '#5fae3c'; ctx.strokeStyle = '#2f6a1c'; ctx.lineWidth = 0.8;
     ctx.beginPath(); ctx.arc(x, by, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -3702,9 +3716,9 @@ export class Scene {
       const ch = CHIMNEYS[d.id];
       // 멈춘 공방: 굴뚝 연기를 끄고 지붕 위에 ⏸ 말풍선 (맵에서 바로 알아보게)
       if (this.state?.workshops?.[d.id]?.paused) draw.push({ base: 1e9, f: () => this.drawPauseBadge(x, y - 58, d.uid || 1) });
-      // 증축할 수 있는 목장·닭장: 마우스를 올렸을 때만, 코인이 되면 지붕 위에 ⬆ (늘 떠 있으면 그림을 가림)
+      // 목장·닭장에 마우스를 올렸을 때만 지붕 위에 레벨 표 (늘 떠 있으면 그림을 가림). 증축할 코인이 되면 앞에 통통 튀는 ⬆
       const up = UP_BADGE_Y[d.id] && !this.edit && this.hoverUid === d.uid && this.state?.decorUp?.[d.uid];
-      if (up && this.state.coins >= up.cost) draw.push({ base: 1e9, f: () => this.drawUpBadge(x, y - UP_BADGE_Y[d.id], d.uid || 1) });
+      if (up) draw.push({ base: 1e9, f: () => this.drawUpBadge(x, y - UP_BADGE_Y[d.id], d.uid || 1, up.lv, this.state.coins >= up.cost) });
       else if (ch) chimneys.push({ x: x + (d.flip ? -1 : 1) * ch[0], y: y + ch[1] });
       if (d.id === 'campfire') {
         fires.push({ x, y });
