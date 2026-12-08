@@ -275,6 +275,20 @@ test('2×2 장식은 네 칸을 차지해서 겹쳐 놓을 수 없다', () => {
   assert.equal(g.act({ type: 'placeDecor', id: 'bench', i: 32, j: 31 }).ok, true, '바로 옆은 됨');
 });
 
+test('연속 놓기: 빈 칸이면 하나 사서 바로 놓고, 못 놓을 자리면 코인을 쓰지 않는다', () => {
+  const g = newGame();
+  const bench = DECOR.find((d) => d.id === 'bench');
+  g.state.coins = bench.cost * 2 + 1;
+  assert.ok(g.act({ type: 'buyPlaceDecor', id: 'bench', i: 31, j: 31 }).ok);
+  assert.equal(g.state.coins, bench.cost + 1);
+  assert.equal(g.state.inventory.bench || 0, 0, '사서 바로 놓음');
+  assert.equal(g.act({ type: 'buyPlaceDecor', id: 'bench', i: 31, j: 31 }).ok, false, '같은 칸');
+  assert.equal(g.state.coins, bench.cost + 1, '못 놓으면 안 삼');
+  assert.ok(g.act({ type: 'buyPlaceDecor', id: 'bench', i: 32, j: 31 }).ok);
+  assert.equal(g.act({ type: 'buyPlaceDecor', id: 'bench', i: 33, j: 31 }).ok, false, '코인 부족');
+  assert.equal(g.state.decor.filter((d) => d.id === 'bench').length, 2);
+});
+
 // ---- 반려동물 ----
 function petGame(id) {
   const g = newGame();
@@ -581,11 +595,18 @@ test('알아서 심기 중 예약: 예약한 칸은 예약한 작물을 한 번 
   // 취소 (crop: null)
   assert.ok(g.act({ type: 'reservePlots', plots: [1], crop: null }).ok);
   assert.equal(g.seedFor(1), 'blueberry');
-  // 예약한 작물을 살 자원이 없어 다른 걸 대신 심어도 예약은 남음
+  // 예약한 작물을 살 자원이 없으면 다른 걸 대신 심지 않고 기다림. 예약은 남음
   g.state.res = { sun: 12, water: 18, fert: 0 }; // 옥수수(💧30 ☀️22)는 못 사고 토마토까진 됨
-  g.plant(2, g.pickCrop(2), true, g.state.plots[2].last);
-  assert.notEqual(g.state.plots[2].crop, 'corn');
+  assert.equal(g.pickCrop(2), null);
   assert.equal(g.state.plots[2].pin, 'corn');
+  // 알아서 고른 작물(블루베리)도 자원이 모자라면 싼 작물로 대신 심지 않고 기다림
+  assert.equal(g.seedFor(1), 'blueberry');
+  assert.equal(g.pickCrop(1), null, '토마토로 대신 심지 않음');
+  g.state.res = { sun: 1e6, water: 1e6, fert: 0 };
+  assert.equal(g.pickCrop(1), 'blueberry', '자원이 모이면 고른 작물');
+  // 알아서 심기가 아닌 칸은 예전처럼 심을 수 있는 것 중 가장 비싼 작물로 대신
+  g.state.res = { sun: 12, water: 18, fert: 0 };
+  assert.equal(g.pickCrop(5), 'carrot');
   // 끄면 예약·기억한 작물대로
   g.act({ type: 'setPlotAuto', plots: [3], on: false });
   ripe(3);

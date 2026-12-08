@@ -1355,6 +1355,10 @@ function editHelp() {
   $('decor-flip').disabled = !canFlip;
   $('decor-size').disabled = !tree;
   $('decor-store').disabled = !(decor && g.uid);
+  if (g?.stamp && !(state.inventory[g.id] > 0)) {
+    const cost = state.decorCatalog.find((d) => d.id === g.id)?.cost ?? 0;
+    return `🖌️ ${t('{name} 연속 놓기: 클릭할 때마다 하나씩 사서 놓아요', { name: heldName(g) })} · ${t('하나 {cost}🪙', { cost })}${canFlip ? ` · ${K('R')} ${t('좌우 뒤집기')}` : ''} · ${K('Esc')} ${t('그만')}`;
+  }
   if (g?.fresh) return `🆕 ${t('방금 산 {name}: 원하는 곳(초록 칸)을 클릭해서 놓으세요', { name: heldName(g) })}${canFlip ? ` · ${K('R')} ${t('좌우 뒤집기')}` : ''} · ${K('Esc')} ${t('나중에 놓기 (📦 놓을 것 탭에 있어요)')}`;
   if (!g) return `${t('아래 장식을 맵으로 끌어다 놓기 · 맵의 장식·건물·밭: 클릭하거나 꾹 눌러 집기 · 끌기: 화면 이동')} · ${K('Esc')} ${t('꾸미기 끝내기')}`;
   if (g.brush === 'axe') return `🪓 ${t('누른 채 끌면 주황색 칸의 나무를 벱니다')} · ${K('Esc')} ${t('내려놓기')}`;
@@ -1421,6 +1425,13 @@ function setEditing(on) {
   renderDecor(true);
 }
 const decorName = (id) => state.decorCatalog.find((d) => d.id === id)?.name ?? id;
+// 지금 하나 더 살 수 있는 장식이면 그 항목 (상점가·레벨·개수 제한·코인)
+function buyableDecor(id) {
+  const d = state?.decorCatalog.find((x) => x.id === id);
+  if (!d || d.cost == null || d.merchant || (d.level && state.level < d.level) || state.coins < d.cost) return null;
+  if (d.max && state.decor.filter((x) => x.id === id).length + (state.inventory[id] || 0) >= d.max) return null;
+  return d;
+}
 const BUILDING_KO = { house: '농가', barn: '창고', hall: '마을회관', stall: '판매대' };
 const BUILDING_NAME = new Proxy(BUILDING_KO, { get: (o, k) => tr(o[k]) }); // 고른 언어로
 // 새로 지을 건물을 들 때: 커서가 건물 발자국 가운데쯤 오게
@@ -1465,7 +1476,9 @@ function renderDecor(force) {
     const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : t(d.cost == null ? (d.id === 'solar' ? '상점에서 태양광 패널 레벨을 올리면 생겨요' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
     // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
     const locked = d.level && state.level < d.level;
-    const buy = n ? `<button class="pbtn place" data-place-decor="${d.id}" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍 ${t('놓기')}${n > 1 ? ` ×${n}` : ''}</button>`
+    const more = n && d.cost != null && !d.merchant && !locked
+      ? `<button class="pbtn buy more" data-buy-more="${d.id}" ${buyableDecor(d.id) ? '' : 'disabled'} title="${t('하나 더 사 두기 ({cost}🪙)', { cost: d.cost })}">+</button>` : '';
+    const buy = n ? `<div class="pbtns"><button class="pbtn place" data-place-decor="${d.id}" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍${more && n > 1 ? '' : ` ${t('놓기')}`}${n > 1 ? ` ×${n}` : ''}</button>${more}</div>`
       : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
       : d.cost == null
       ? `<span class="buy-none">${t(d.id === 'solar' ? '상점 Lv' : '1개뿐')}</span>`
@@ -1568,9 +1581,19 @@ async function onDecorTile(tile) {
     setGhost(null);
     return ok;
   }
-  const ok = await act({ type: 'placeDecor', id: g.id, i: tile.i, j: tile.j, flip: g.flip, size: g.size });
-  // 남은 게 있으면 계속 들고 있어서 연달아 놓을 수 있게 (끌어다 놓기로 놓았으면 내려놓음)
-  setGhost(!slotDrag?.carry && (state.inventory[g.id] || 0) > 0 ? g : null);
+  // 연속 놓기: 가진 게 없으면 클릭한 자리에 하나 사서 바로 놓음
+  const stamp = g.stamp && !(state.inventory[g.id] > 0);
+  const ok = await act({ type: stamp ? 'buyPlaceDecor' : 'placeDecor', id: g.id, i: tile.i, j: tile.j, flip: g.flip, size: g.size });
+  // 남은 게 있으면 계속 들고 있어서 연달아 놓을 수 있게 (끌어다 놓기로 놓았으면 내려놓음).
+  // 사기 버튼으로 산 것이면 다 놓은 뒤에도 계속 들고, 다음 클릭부터 하나씩 사서 놓음 (Esc 로 그만)
+  if (slotDrag?.carry) setGhost(null);
+  else if ((state.inventory[g.id] || 0) > 0) setGhost(g);
+  else if (g.buy && buyableDecor(g.id)) setGhost({ ...g, fresh: false, stamp: true });
+  else {
+    const cost = state.decorCatalog.find((d) => d.id === g.id)?.cost ?? 0;
+    if (g.stamp && ok) toast(t(state.coins < cost ? '🪙 코인이 모자라 연속 놓기를 마쳤어요' : '더 살 수 없어서 연속 놓기를 마쳤어요'));
+    setGhost(null);
+  }
   return ok;
 }
 // 장식 줄의 칸을 눌러 맵으로 끌어다 놓기 (그냥 클릭하면 예전처럼 들기)
@@ -1736,7 +1759,13 @@ $('decor-slots').addEventListener('click', async (e) => {
   const buy = e.target.closest('[data-buy]');
   if (buy) {
     // 사면 바로 손에 듦 → 맵의 초록 칸을 클릭하면 놓임
-    if (await act({ type: 'buyDecor', id: buy.dataset.buy })) return setGhost({ id: buy.dataset.buy, flip: false, fresh: true });
+    if (await act({ type: 'buyDecor', id: buy.dataset.buy })) return setGhost({ id: buy.dataset.buy, flip: false, fresh: true, buy: true });
+    return renderDecor(true);
+  }
+  // ＋ 버튼: 이미 가진 것을 하나 더 사서 📦 놓을 것에 쟁여 둠 (들고 있는 것은 그대로)
+  const more = e.target.closest('[data-buy-more]');
+  if (more) {
+    if (await act({ type: 'buyDecor', id: more.dataset.buyMore })) toast(t('{name} 하나 더 샀어요 — {n}개 보유', { name: decorName(more.dataset.buyMore), n: state.inventory[more.dataset.buyMore] || 0 }));
     return renderDecor(true);
   }
   // 📍 놓기 버튼: 칸을 누른 것과 같음 (들기)

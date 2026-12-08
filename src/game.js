@@ -1534,7 +1534,10 @@ export class Game {
     const ok = (c) => c.level <= this.level && Object.entries(c.cost).every(([k, v]) => this.state.res[k] - (reserved[k] || 0) >= v);
     const want = CROP[this.seedFor(i)];
     if (ok(want)) return want.id;
-    if (this.state.plots[i]?.pin === want.id) return null; // 예약한 칸은 다른 작물로 대신 심지 않고 자원이 모일 때까지 기다림
+    const p = this.state.plots[i];
+    // 예약한 칸·알아서 심기 칸은 다른 작물로 대신 심지 않고 자원이 모일 때까지 기다림
+    // (대신 심으면 자원이 빠듯할 때마다 싼 작물만 심겨, 고른 작물을 심을 자원이 영영 안 모임)
+    if (p?.pin === want.id || (p?.auto && this.level >= AUTO_PICK_LEVEL)) return null;
     const best = CROPS.filter(ok).sort((a, b) => b.sell - a.sell)[0];
     return best ? best.id : null;
   }
@@ -1600,6 +1603,7 @@ export class Game {
       case 'upgrade': return this.upgrade(action.id);
       case 'buyDecor': return this.buyDecor(action.id);
       case 'placeDecor': return this.placeDecor(action);
+      case 'buyPlaceDecor': return this.buyPlaceDecor(action);
       case 'moveDecor': return this.moveDecor(action);
       case 'storeDecor': return this.storeDecor(action.uid);
       case 'moveBuilding': return this.moveBuilding(action);
@@ -1764,6 +1768,15 @@ export class Game {
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size; // 나무 크기 단계 (그림 고르기는 화면 쪽)
     s.decor.push(d);
     return { ok: true };
+  }
+
+  // 연속 놓기: 칸이 비었는지 먼저 보고, 하나 사서 바로 그 자리에 놓음 (못 놓을 자리면 코인을 쓰지 않음)
+  buyPlaceDecor(action) {
+    if (!own(DECOR_BY_ID, action.id)) return fail('잘못된 장식');
+    if (!this.freeTile(action.i, action.j, 0, footOf(action.id))) return fail('여기엔 놓을 수 없어요');
+    const r = this.buyDecor(action.id);
+    if (!r.ok) return r;
+    return this.placeDecor(action);
   }
 
   moveDecor({ uid, i, j, flip, size }) {

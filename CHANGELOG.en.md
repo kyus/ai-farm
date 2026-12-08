@@ -8,6 +8,13 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.7.1 — 2026-12-08
+
+- Decorations bought with 'Buy' stay in your hand after placing — each click on the map buys and places one more (Esc to stop)
+- Decorations you already own get a '+' next to '📍' to buy one more for later
+- 🤖 Auto-pick plots now wait until there are enough resources for the crop they picked, instead of planting a cheaper crop
+- Sunflower beds no longer float toward the back of their tile
+
 ## 0.7.0 — 2026-12-08
 
 - 👴 New farmers get a walkthrough from the village chief: plant, grow, then harvest
