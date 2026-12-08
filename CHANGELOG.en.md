@@ -8,6 +8,15 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.7.0 — 2026-12-08
+
+- 👴 New farmers get a walkthrough from the village chief: plant, grow, then harvest
+- 🎯 Above the seed bar, one thing worth doing next (deliver, harvest, plant, something new to buy, or coins left to the next level)
+- 🐾 Pets and chickens walk around decorations instead of pacing one strip in tight spots
+- 🏷️ Hover a farmer to see the full session name when its tag is cut short
+- 🙈 Hide names now also hides project names in push toasts and the work feed
+- 🔌 Plugin: "update the farm" fetches the new version and restarts (with git pull for cloned repos)
+
 ## 0.6.2 — 2026-12-08
 
 - 🎁 Tooltips now show when you hover the next-level preview beside your level and the badge on the Decorate button

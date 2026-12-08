@@ -127,7 +127,7 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
   Claude farmers (left) are orange with two eyes; Codex farmers (right) are navy with a mint `>_` screen face and a mint name tag.
   The worker cards at the top left show the same face badge.
   Each card and name tag shows the **session name** in bold with the project folder in small print below it: the `/rename` name or auto title in Claude Code, the thread name in Codex (`~/.codex/session_index.jsonl`), or the start of the request.
-  With no session name, only the folder is shown. When sharing your screen, **🙈 Hide names** under the cards shows farmers as "Claude 1" and hides session and project names in the drawer, live feed, log, recap and diary too.
+  With no session name, only the folder is shown. Name tags are cut at 18 characters; hover a farmer to see the full name. When sharing your screen, **🙈 Hide names** under the cards shows farmers as "Claude 1" and hides session and project names in the drawer, live feed, log, recap and diary too.
   When a session finishes its work, the farmer heads home with an 8-bit victory jingle.
   Commits, pushes and tests set off fireworks, sparkles or rain clouds, and while a session checks the screen in a browser
   (Chrome DevTools, Claude in Chrome, Playwright…) its farmer shows a 🖥️ above their head.

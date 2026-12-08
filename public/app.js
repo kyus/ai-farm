@@ -713,6 +713,7 @@ function update(s) {
   renderMerchant();
   renderDecor();
   renderEditButton();
+  renderGoal();
   renderLog();
   renderTooltip();
   if (petCardUid != null) renderPetCard();
@@ -735,6 +736,68 @@ function maybeRecap() {
 }
 
 // 꾸미기 버튼: 놓을 것이 있으면 개수 배지, 새로 지을 수 있는 효과 건물이 있으면 '!' + 은은한 빛
+// ---------- 다음 목표 · 처음 온 농부 안내 (씨앗 바 위 한 줄) ----------
+// 처음 농장: 촌장 할아버지가 심기 → 자라기 → 수확을 차례로 안내 (이미 키우던 농장은 건너뜀).
+// 그 뒤엔 지금 하면 좋은 일 하나: 납품할 주문 → 수확 → 빈 밭 심기 → 처음 사 볼 만한 것 → 다음 레벨까지
+const GUIDE_KEY = 'ai-farm-guide', GOAL_KEY = 'ai-farm-goal';
+let guideDone = localStorage.getItem(GUIDE_KEY) === 'done', goalMin = localStorage.getItem(GOAL_KEY) === 'min', goalKey = '';
+const ripe = (s) => s.plots.filter((p) => p.crop && p.progress >= (cropOf(p.crop)?.grow ?? Infinity)).length;
+const GUIDE = [
+  { done: (s) => s.plots.some((p) => p.crop) || s.lifetime.coins > 0,
+    text: () => t('빈 밭을 눌러 🥕 당근을 심어 보게. 씨앗값은 ☀️ 햇빛과 💧 물이라네') },
+  { done: (s) => ripe(s) > 0 || s.lifetime.coins > 0,
+    text: (s) => s.boosted ? t('옳지! Claude 가 일하는 동안엔 작물이 훨씬 빨리 자란다네. 다 자랄 때까지 조금만 기다리게')
+      : t('작물은 저절로도 자라지만, Claude·Codex 에게 일을 시키면 ☀️💧 가 들어오고 쑥쑥 자란다네') },
+  { done: (s) => s.lifetime.coins > 0, text: () => t('다 자랐네! 작물을 눌러 수확하면 판매대에서 🪙 코인이 된다네. 코인을 모으면 농장 레벨이 오르지') },
+];
+function nextGoal(s) {
+  const orders = (s.orders || []).filter((o) => o.ready).length;
+  if (s.hasBoard && orders) return t('📋 납품할 수 있는 주문이 {n}개 있어요 · 주문 게시판을 눌러요', { n: orders });
+  const r = ripe(s);
+  if (r >= 2) return t('🧺 다 자란 작물 {n}칸 · 수확 전부를 눌러요', { n: r });
+  const seed = s.crops.filter((c) => c.level <= s.level && s.res.water >= c.cost.water && s.res.sun >= c.cost.sun);
+  const empty = s.plots.filter((p) => !p.crop && !p.auto).length;
+  if (empty && seed.length) return t('🌱 빈 밭 {n}칸 · 씨앗을 골라 심어요', { n: empty });
+  // 아직 한 번도 안 산 것 중 지금 살 수 있는 가장 싼 것 (기능을 처음 알려 주려고. 이미 산 건 다시 권하지 않음)
+  const up = s.upgrades.filter((u) => u.id !== 'field' && !u.level && u.cost != null && !u.need && s.coins >= u.cost).sort((a, b) => a.cost - b.cost)[0];
+  if (up) return t('🛒 상점에서 {emoji} {name|을} 살 수 있어요 ({cost}🪙)', { emoji: up.emoji, name: up.name, cost: fmt(up.cost) });
+  if (!s.nextLevel) return '';
+  const what = s.nextUnlocks?.[0] ? ` → ${tr(s.nextUnlocks[0])}` : '';
+  return t('🎯 🪙 {n} 더 벌면 Lv.{lv}', { n: fmt(Math.max(0, s.nextLevel - s.lifetime.coins)), lv: s.level + 1 }) + what;
+}
+function renderGoal() {
+  const el = $('goal'), s = state;
+  // 이미 키우던 농장(Lv.2 이상)은 안내 없이 목표부터
+  if (!guideDone && s.level >= 2) { guideDone = true; localStorage.setItem(GUIDE_KEY, 'done'); }
+  const step = guideDone ? -1 : GUIDE.findIndex((g) => !g.done(s));
+  if (step < 0 && !guideDone) { guideDone = true; localStorage.setItem(GUIDE_KEY, 'done'); setTimeout(() => toast(t('🎉 첫 수확! 이제부터 씨앗 바 위에 다음 할 일을 알려 줄게요')), 4000); } // 첫 수확 업적 알림 뒤에
+  el.hidden = editing;
+  let key, html;
+  if (step >= 0) {
+    key = `g${step}:${GUIDE[step].text(s)}`;
+    html = `<img class="face" src="/assets/portraits/chief.webp" alt=""><span class="step">${step + 1}/${GUIDE.length}</span><span>${GUIDE[step].text(s)}</span><button class="x" data-goal="skip">${t('건너뛰기')}</button>`;
+  } else {
+    const g = nextGoal(s);
+    el.hidden ||= !g;
+    key = `n:${goalMin}:${g}`;
+    html = goalMin ? '🎯' : `<span>${esc(g)}</span><button class="x" data-goal="min" title="${t('접기')}">✕</button>`;
+    el.title = goalMin ? g : '';
+  }
+  if (key === goalKey) return;
+  goalKey = key;
+  el.className = `goal${step >= 0 ? ' guide' : ''}${step < 0 && goalMin ? ' min' : ''}`;
+  el.innerHTML = iconize(html);
+}
+$('goal').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-goal]');
+  if (b?.dataset.goal === 'skip') { guideDone = true; localStorage.setItem(GUIDE_KEY, 'done'); }
+  else if (b?.dataset.goal === 'min') { goalMin = true; localStorage.setItem(GOAL_KEY, 'min'); }
+  else if (goalMin) { goalMin = false; localStorage.removeItem(GOAL_KEY); } // 접힌 🎯 를 누르면 다시 펼침
+  else return;
+  e.stopPropagation();
+  if (state) renderGoal();
+});
+
 // 1초마다 다시 그리는 곳의 글자·툴팁은 바뀔 때만 씀: 같은 값이라도 다시 쓰면 브라우저 툴팁이 뜨기 전에 사라짐
 const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 const setTitle = (el, v) => { if (el.title !== v) el.title = v; };
@@ -1796,11 +1859,11 @@ function onWork(w) {
   if (feed.firstElementChild?.classList.contains('muted')) feed.innerHTML = '';
   const li = document.createElement('li');
   li.className = `new work ${w.kind}`;
-  li.innerHTML = iconize(`<span class="t">${clock(w.at)}</span>${r.icon} ${tr(r.text)} ${r.gain} <span class="muted">· ${w.project}</span>`);
+  li.innerHTML = iconize(`<span class="t">${clock(w.at)}</span>${r.icon} ${tr(r.text)} ${r.gain} <span class="muted proj"${hideNames ? ' hidden' : ''}>· ${esc(w.project)}</span>`);
   feed.prepend(li);
   while (feed.children.length > 50) feed.lastChild.remove();
   scene.work(w);
-  if (w.kind === 'push') toast(`${r.icon} ${w.project} ${tr(r.text)} ${r.gain}`);
+  if (w.kind === 'push') toast(`${r.icon} ${hideNames ? '' : `${esc(w.project)} `}${tr(r.text)} ${r.gain}`); // 이름 숨기기 중엔 프로젝트 이름 없이
 }
 
 // ---------- 버전 표시: 제목 옆에 지금 화면의 버전. 서버가 새 버전으로 다시 켜지면 🆕 (누르면 새로고침) ----------

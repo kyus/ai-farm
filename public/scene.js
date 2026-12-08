@@ -2060,12 +2060,17 @@ export class Scene {
       return true;
     };
     // c: 지금 닭 (있으면 그 자리에서 곧장 갈 수 있는 곳만). 못 찾으면 null → 잠깐 더 쉼
+    // 곧장 못 가면 장식 사이로 돌아가는 길 (반려동물과 같은 칸 단위 길찾기)
+    const pass = (a, c) => free(a + 0.5, c + 0.5);
     const spot = (d, c) => {
+      let around = null;
       for (let k = 0; k < 12; k++) {
         const i = d.i + 0.5 + (Math.random() - 0.5) * 4.4, j = d.j + 0.5 + (Math.random() - 0.5) * 4.4;
-        if (ok(d, i, j) && (!c || clear(c, i, j))) return { i, j };
+        if (!ok(d, i, j)) continue;
+        if (!c || clear(c, i, j)) return { i, j };
+        if (!around) { const p = this.tilePath(c, { i, j }, pass, 10); if (p) around = Scene.leg(p); }
       }
-      return c ? null : { i: d.i + 0.5, j: d.j + 1.4 }; // 처음 나올 땐 닭장 앞
+      return c ? around : { i: d.i + 0.5, j: d.j + 1.4 }; // 처음 나올 땐 닭장 앞
     };
     const out = [];
     for (const d of coops) {
@@ -2088,7 +2093,8 @@ export class Scene {
         } else {
           const di = c.tgt.i - c.i, dj = c.tgt.j - c.j, dist = Math.hypot(di, dj), step = (c.run ? 2.2 : 0.9) * dt;
           if (Math.abs(iso.x(c.tgt.i, c.tgt.j) - iso.x(c.i, c.j)) > 0.5) c.dir = iso.x(c.tgt.i, c.tgt.j) > iso.x(c.i, c.j) ? 1 : -1;
-          if (dist <= step) {
+          if (dist <= step && c.tgt.rest?.length) { c.i = c.tgt.i; c.j = c.tgt.j; c.tgt = Scene.nextLeg(c.tgt); }
+          else if (dist <= step) {
             c.i = c.tgt.i; c.j = c.tgt.j; c.tgt = null;
             // 멈추면: 대개 모이 쪼기, 가끔 두리번 / 앉기 / 졸기
             const r = Math.random();
@@ -2260,13 +2266,18 @@ export class Scene {
       for (let k = 1; k < n; k++) if (!free(g.i + (i - g.i) * k / n, g.j + (j - g.j) * k / n)) return false;
       return true;
     };
+    // 곧장 갈 수 있는 곳을 먼저 찾고, 없으면 장식 사이로 돌아가는 길(칸 단위)로 — 좁은 곳에서 한 줄만 오가지 않게
+    const pass = (a, c) => free(a + 0.5, c + 0.5);
     const spot = (d, far, g) => {
+      let around = null;
       for (let k = 0; k < 16; k++) {
         const r = far ? 5 : 3.4;
         const i = d.i + 0.5 + (Math.random() - 0.5) * r, j = d.j + 0.5 + (Math.random() - 0.5) * r;
-        if (ok(d, i, j) && clear(g, i, j)) return { i, j };
+        if (!ok(d, i, j)) continue;
+        if (clear(g, i, j)) return { i, j };
+        if (!around) { const p = this.tilePath(g, { i, j }, pass); if (p) around = Scene.leg(p); }
       }
-      return null; // 갈 곳이 없으면 그 자리에 머묾
+      return around; // 그래도 없으면 null → 그 자리에 머묾
     };
     const face = (g, i, j) => { if (Math.abs(iso.x(i, j) - iso.x(g.i, g.j)) > 0.5) g.dir = iso.x(i, j) > iso.x(g.i, g.j) ? 1 : -1; };
     const owl = night > 0.6; // 밤: 강아지는 자고, 고양이는 반딧불을 쫓아다님
@@ -2370,7 +2381,8 @@ export class Scene {
         const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = (g.run ? 3.2 : 1.3) * dt;
         face(g, g.tgt.i, g.tgt.j);
         if (dist > 1e-6) { g.fi = di / dist; g.fj = dj / dist; }
-        if (dist <= step) {
+        if (dist <= step && g.tgt.rest?.length) { g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = Scene.nextLeg(g.tgt); } // 돌아가는 길의 꺾이는 곳
+        else if (dist <= step) {
           g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = null;
           // 도착하면: 고양이는 가끔 앞쪽 나비를 노림, 아니면 꼬리 흔들기 / 그냥 앉기 / 가끔 낮잠
           const to = { i: g.i + g.fi * 1.1, j: g.j + g.fj * 1.1 };
@@ -2786,6 +2798,9 @@ export class Scene {
     }
     const board = this.boardAt(e);
     const wk = board ? null : this.workerAt(e);
+    // 이름표는 18자에서 잘리므로 일꾼 위에 올리면 전체 이름·프로젝트 (이름 숨기기 중엔 번호만)
+    const tip = !wk || wk.key === 'me' ? '' : this.hideNames ? this.maskName(wk) : [wk.label && tr(wk.label), wk.project].filter(Boolean).join('\n');
+    if (this.cv.title !== tip) this.cv.title = tip;
     if (wk) {
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
@@ -3116,6 +3131,35 @@ export class Scene {
       return !a || !c || !((a.i === p.i && p.i === c.i) || (a.j === p.j && p.j === c.j));
     });
   }
+  // 동물용 길: 칸 중심을 4방향으로 잇는 BFS (pass(i,j): 지나갈 수 있는 칸). 곧장 못 가는 곳을 장식 사이로 돌아가게.
+  // 지금 칸 중심 → … → 도착 칸 중심 대신 실제 목표. 꺾이는 곳만 남김. 못 찾거나 max 칸보다 멀면 null
+  tilePath(from, to, pass, max = 14) {
+    const si = Math.floor(from.i), sj = Math.floor(from.j), gi = Math.floor(to.i), gj = Math.floor(to.j);
+    if (si === gi && sj === gj) return null;
+    const k = (i, j) => `${i},${j}`, prev = new Map([[k(si, sj), null]]), q = [[si, sj, 0]];
+    for (let h = 0; h < q.length; h++) {
+      const [i, j, n] = q[h];
+      if (i === gi && j === gj) break;
+      if (n >= max) continue;
+      for (const [a, c] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
+        if (prev.has(k(a, c)) || !pass(a, c)) continue;
+        prev.set(k(a, c), [i, j]);
+        q.push([a, c, n + 1]);
+      }
+    }
+    if (!prev.has(k(gi, gj))) return null;
+    const pts = [];
+    for (let p = [gi, gj]; p; p = prev.get(k(p[0], p[1]))) pts.push({ i: p[0] + 0.5, j: p[1] + 0.5 });
+    pts.reverse();
+    pts[pts.length - 1] = { i: to.i, j: to.j };
+    return pts.filter((p, n) => {
+      const a = pts[n - 1], c = pts[n + 1];
+      return !a || !c || !((a.i === p.i && p.i === c.i) || (a.j === p.j && p.j === c.j));
+    });
+  }
+  // 길(tilePath)을 목표 하나로: 첫 점에 나머지(rest)를 달아 둠. 도착하면 nextLeg 로 다음 점
+  static leg(path) { const [first, ...rest] = path; return { ...first, rest }; }
+  static nextLeg(t) { return t?.rest?.length ? Scene.leg(t.rest) : null; }
   // 한 걸음이 아치 칸을 드나든다면 그 아치의 통로 방향이어야 함 (옆 벽·기둥으로는 못 지나감)
   archOK(i, j, a, c) {
     const ax = a !== i ? 'i' : 'j';
@@ -4315,7 +4359,14 @@ export class Scene {
       try {
         this.frame(dt);
       } catch (e) {
-        this.ctx.reset?.(); // 도중에 바꾼 투명도·필터·save 단계가 다음 프레임에 남지 않게
+        // 도중에 바꾼 투명도·필터·save 단계가 다음 프레임에 남지 않게 (reset 이 없는 예전 Safari 는 직접 되돌림)
+        const c = this.ctx;
+        if (c.reset) c.reset();
+        else {
+          for (let n = 0; n < 64; n++) c.restore(); // 쌓인 save 를 모두 풂 (빈 상태에서 restore 는 아무 일 없음)
+          Object.assign(c, { globalAlpha: 1, globalCompositeOperation: 'source-over', filter: 'none', shadowBlur: 0, shadowColor: 'transparent' });
+          c.setLineDash?.([]);
+        }
         this.onError?.(e);
       }
     };
