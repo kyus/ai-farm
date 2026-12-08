@@ -18,6 +18,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - Expanded pens and coops get a cuter look at Lv.3 and Lv.6, and chicks follow their mother hen around expanded coops
 - The next-goal line now points out expanding, and tells you when plots are waiting for resources. Hovering a pen or coop you can afford to expand shows ⬆
 - Sunflower beds no longer float toward the back of their tile
+- Clicking the order board no longer makes the barn panel briefly turn see-through
 
 ## 0.7.0 — 2026-12-08
 
