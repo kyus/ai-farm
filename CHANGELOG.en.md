@@ -8,6 +8,11 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.5.2 — 2026-12-08
+
+- 🔨 The Done button stays inside the decorate bar in narrow windows or with the right panel open
+- 🖥️ The seed bar, bottom help line and decorate tip sit centered over the map, clear of the right panel, the Decorate button and the worker cards
+
 ## 0.5.1 — 2026-12-07
 
 - 🖥️ The storage and orders panel on the right and the decorate tip no longer hide under the top bar; they start level with the worker cards on the left
