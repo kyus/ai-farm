@@ -284,7 +284,7 @@ const IMG_TREES = {
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
   // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
-  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'raccoon', 'hedgehog', 'deer']
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda']
     .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   // 해바라기 화단: 앵커 = 바닥 마름모 가운데 (왼쪽 끝 y≈206·오른쪽 끝 y≈193·앞 모서리 y≈291)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 200, crown: 0 },
@@ -307,6 +307,9 @@ const IMG_TREES = {
   'raccoon-log': { src: '/assets/props/raccoon-log.webp', ax: 150, ay: 250, crown: 0 },
   'hedgehog-burrow': { src: '/assets/props/hedgehog-burrow.webp', ax: 160, ay: 292, crown: 0 },
   'fawn-nest': { src: '/assets/props/fawn-nest.webp', ax: 165, ay: 262, crown: 0 },
+  // 레서판다 그루터기: 앵커 = 그루터기 밑동 가운데. 위 단(ROOFS)에 올라가 잠
+  'red-panda-stump': { src: '/assets/props/red-panda-stump.webp', ax: 160, ay: 280, crown: 0 },
+  'panda-house': { src: '/assets/props/panda-house.webp', ax: 170, ay: 232, crown: 0 }, // 2×2 칸 — 그 가운데가 ax·ay (바닥 풀밭 가운데)
   'golden-coop': { src: '/assets/props/golden-coop.webp', ax: 160, ay: 300, crown: 0 },
   'rainbow-mushrooms': { src: '/assets/props/rainbow-mushrooms.webp', ax: 160, ay: 262, crown: 0 },
   'crystal-garden': { src: '/assets/props/crystal-garden.webp', ax: 160, ay: 290, crown: 0 },
@@ -398,6 +401,8 @@ const TREE_VARIANTS = {
   'raccoon-log': { img: 'raccoon-log', w: 32 },
   'hedgehog-burrow': { img: 'hedgehog-burrow', w: 28 },
   'fawn-nest': { img: 'fawn-nest', w: 32 },
+  'red-panda-stump': { img: 'red-panda-stump', w: 32 },
+  'panda-house': { img: 'panda-house', w: 48 },
   'golden-coop': { img: 'golden-coop', w: 30 },
   'rainbow-mushrooms': { img: 'rainbow-mushrooms', w: 24 },
   'crystal-garden': { img: 'crystal-garden', w: 26 },
@@ -438,7 +443,7 @@ const DECOR_ART = {
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
-  'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen',
+  'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
@@ -479,6 +484,12 @@ export function decorThumb(id) {
 // 밤에 동물이 들어가 자는 모습을 이 입구 모양으로 잘라 그림 (뒤집은 집은 입구가 오른쪽 면).
 // 개집 3종(300×325)·여우 굴(320×246, 둥근 굴 입구)·너구리 통나무(320×277, 왼쪽 끝 구멍)
 const oval = (cx, cy, rx, ry) => ({ oval: [cx, cy, rx, ry], L: cx - rx, R: cx + rx, T: cy - ry, BL: cy + ry, BR: cy + ry });
+// 동물이 제 집 위에 올라가 자는 집 (고양이 지붕 낮잠 후보에서 뺌)
+const CLIMB_HOMES = new Set(['red-panda-stump', 'panda-house']);
+// 밤잠: 집 그림의 이 자리(발 위치, 그림 px)에 좌우 뒤집어(머리가 집 안쪽) 벌렁 기대 잠 — 판다가 굴 입구에 등을 기댐 (PETS.leanNight)
+const LEANS = { 'panda-house': [140, 269] };
+// 집에 오를 때 지나는 점 (그림 px, 아래→위): 레서판다 그루터기 오른쪽 밧줄 사다리 아래·위. 없으면 발치에서 잠자리로 곧게
+const CLIMB_VIA = { 'red-panda-stump': [[236, 262], [205, 128]] };
 const DEN_DOORS = {
   'doghouse': { L: 63, R: 114, T: 178, BL: 262, BR: 288 },
   'doghouse-corgi': { L: 70, R: 118, T: 178, BL: 262, BR: 282 },
@@ -510,9 +521,33 @@ const PETS = {
   raccoon: { cw: 154, ch: 121, ax: 77, ay: 118, s: 8 / 110, act: true },   // 앉기 → 가끔 앞발로 조약돌 씻기
   hedgehog: { cw: 156, ch: 132, ax: 78, ay: 129, s: 6 / 110, act: true },  // 서 있기 → 가끔 코를 땅에 대고 킁킁
   deer: { cw: 129, ch: 127, ax: 64.5, ay: 124, s: 10.5 / 110, act: true }, // 서 있기 → 가끔 풀 뜯고 오물오물
+  // 아래 둘은 5줄보다 긴 시트 (20~ 칸이 더 있음). actSeqs: 멈춰 설 때마다 하나를 골라 (칸, 초) 순서대로 한 번.
+  // actMove: 그 칸들(f) 동안 보는 쪽으로 v 칸/초 움직임 (걸음 폭에 맞춰야 미끄러져 보이지 않음)
+  // 레서판다 (떠돌이 상인 전용): 4줄 = 깜짝! 뒷발로 서서 두 앞발 번쩍, 6·7줄 = 화난 얼굴로 두 팔 든 채 뒤뚱뒤뚱 걷기 8칸
+  // climb: 잘 때(낮잠·밤) 집 그루터기를 타고 올라가 위 단(ROOFS)에서 잠
+  // climbFoot: 사다리 쪽 칸 · climbF: 사다리 오를 때 칸 (두 팔 들고 걷기)
+  redpanda: { cw: 191, ch: 146, ax: 95.5, ay: 143, s: 8 / 110, act: true, climb: true, napLess: true, fitShadow: true, actRest: 0.5, climbFoot: [1, 0], climbF: [20, 21, 22, 23, 24, 25, 26, 27],
+    actMove: { f: [20, 21, 22, 23, 24, 25, 26, 27], v: 0.14 }, // 한 칸 0.2초 걸음 폭에 맞춘 속도
+    actSeqs: [[[12, 0.3], [13, 0.3], [14, 0.4], ...[20, 21, 22, 23, 24, 25, 26, 27, 20, 21, 22, 23, 24, 25, 26, 27].map((f) => [f, 0.2]), [15, 1]],
+      [[12, 0.3], [13, 0.3], [14, 0.9], [15, 1.6]]] },
+  // 판다 (떠돌이 상인 전용): 앞구르기 12칸 = 4줄 12~15 · 6줄 20~23 · 7줄 24~27 (서기 → 킁킁 → 굴러 벌렁 → 손 흔들기 → 일어나 앉았다 서기),
+  // 8·9줄 28~35 대나무 냠냠 8칸 (들고 → 물고 → 오물오물), 10줄 36 바닥 대나무로 몸 낮추기 · 37 집어 들고 앉기 (먹기 앞뒤로 앉기·일어나기),
+  // 11줄 38~41 벌렁 누워 대나무 냠냠, 12줄 42~45 벌렁 누워 자기 (손 얹기·숨 들이쉬기·팔 뻗기·콧방울). 잠(napMix) = 몸 말고 자기(16) 8초와 벌렁 누워 자기(12줄) 24초를 번갈아 (5줄 17~19 는 예전 벌렁 칸, 지금은 안 씀)
+  // climb: 낮잠은 계단 쪽 칸(climbFoot)에서 올라가 높은 마루에서 (napLen 초, 실컷). leanNight: 밤엔 굴 입구에 등을 기대 벌렁 누워 잠 (LEANS)
+  // 판다는 느긋하게: 뛰지 않고(noRun), 한 동작 뒤 70% 는 그 자리에서 다음 동작(lazy), 멈춰서 동작·앉기·잠 비율 poseW (잠은 마루에서 napLen 초),
+  // 동작은 대나무 먹기 둘(앉아서·누워서)이 가장 자주, 다음이 뒹굴뒹굴(actW). fitShadow: 칸마다 몸 아랫부분 폭에 맞춘 그림자
+  panda: { cw: 186, ch: 153, ax: 93, ay: 150, s: 10.5 / 118, act: true, napMix: true, actRest: 0.4, climb: true, climbFoot: [2, 1], napLen: [20, 20], leanNight: true, range: 1, deckSeq: 2, frameDy: { 38: 14, 39: 14, 40: 14, 41: 14 },
+    noRun: true, lazy: 0.7, poseW: [0.6, 0.1], actW: [0.26, 0.37, 0.37], fitShadow: true,
+    actMove: { f: [14, 15, 20, 21], v: 0.3 },
+    // 판다는 느긋하게: 벌렁 누운 채 한참 뒹굴며 천천히 손 흔들고, 천천히 일어남. 대나무도 천천히 오물오물
+    // 뒹굴뒹굴: 앞구르기로 벌렁 → 옆으로 굴렀다(24) 다시 등으로(21·20) 몇 번 → 손 흔들고 → 일어나기
+    actSeqs: [[[12, 0.4], [13, 1.0], [14, 0.3], [15, 0.2], [20, 0.22], [21, 0.35], [22, 1.0], [23, 0.8], [24, 0.5], [21, 0.4], [20, 0.35], [21, 0.4], [22, 0.9],
+      [24, 0.5], [21, 0.4], [20, 0.35], [21, 0.4], [23, 0.9], [22, 1.1], [24, 0.6], [25, 0.6], [26, 1.1], [27, 0.5]],
+      [[36, 0.6], [37, 0.7], [28, 1.2], [29, 0.6], [30, 0.5], [31, 0.5], [30, 0.5], [31, 0.5], [32, 1.2], [33, 0.6], [34, 0.5], [31, 0.45], [34, 0.5], [35, 1.5], [37, 0.6], [36, 0.6]],
+      [[36, 0.6], [37, 0.7], [38, 1.3], [39, 0.7], [40, 0.6], [41, 0.8], [40, 0.6], [39, 0.7], [40, 0.6], [41, 1.2], [38, 1.2], [37, 0.7], [36, 0.6]]] },
 };
 // 간식: 고양이·너구리 생선, 토끼·고슴도치·사슴 당근, 그 밖(강아지·여우) 뼈다귀
-export const treatOf = (kind) => kind.startsWith('cat') || kind === 'raccoon' ? 'fish' : kind.startsWith('rabbit') || kind === 'hedgehog' || kind === 'deer' ? 'carrot' : 'bone';
+export const treatOf = (kind) => kind.startsWith('cat') || kind === 'raccoon' ? 'fish' : kind.startsWith('rabbit') || kind === 'hedgehog' || kind === 'deer' || kind === 'redpanda' || kind === 'panda' ? 'carrot' : 'bone';
 // 닭 시트: 1줄 걷기 0~3, 2줄 서 있기 4 · 날개 퍼덕이며 뛰기 5~7, 3줄 모이 쪼기 8·9 · 앉기 10 · 졸기 11
 const CHICKEN = { cw: 126, ch: 130, ax: 62.4, ay: 127.0, s: 6.4 / 121.1 };
 // 병아리 시트 (노랑·줄무늬 같은 틀): 1줄 걷기 0~3, 2줄 뛰기 4 · 퍼덕이며 뛰기 5·7 · 서기 6, 3줄 만세 8 · 쪼기 9 · 앉기 10 · 잠 11
@@ -525,6 +560,8 @@ const ROOFS = {
   'doghouse': [195, 100], 'doghouse-corgi': [195, 100], 'doghouse-poodle': [195, 100],
   'rabbit-hutch': [310, 115], 'rabbit-hutch-lop': [310, 115], 'chicken-coop': [220, 95],
   'chicken-coop-2': [222, 111], 'chicken-coop-3': [223, 111], // 단계 그림: 1단계 지붕 점을 기준점 차이만큼 옮김
+  'red-panda-stump': [168, 84], // 위 단 낙엽 침대 (레서판다 잠자리)
+  'panda-house': [212, 204], // 높은 마루 (판다 낮잠 자리, 계단으로 올라감)
   'cat-tower': [222, 70], 'cat-tower-calico': [222, 70], 'cat-tower-gray': [222, 70], 'cat-tower-black': [222, 70],
 };
 const HUNT = { stalk: [15, 1.6], launch: [12, 0.14], leap: [13, 0.42], catch: [14, 1.3] };
@@ -2367,7 +2404,13 @@ export class Scene {
       const ti = Math.floor(i + a), tj = Math.floor(j + b);
       return !this.blockedTile(ti, tj) && fieldIndexAt(ti, tj) < 0 && this.tileType(ti, tj) !== 'water';
     });
-    const ok = (d, i, j) => Math.hypot(i - (d.i + 0.5), j - (d.j + 0.5)) < 2.6 && free(i, j);
+    // 집 둘레 (2×2 집이면 가운데에서 그만큼 더 멀리까지)
+    // range: 집 둘레 그 칸 수 안에서만 (판다: 집에 붙은 한 칸 띠)
+    const ok = (d, i, j) => {
+      const R = PETS[petOf[d.id]]?.range, n = footOf(d.id);
+      if (R != null) return i >= d.i - R && i < d.i + n + R && j >= d.j - R && j < d.j + n + R && free(i, j);
+      const c = centerOf(d); return Math.hypot(i - c.i, j - c.j) < 2.6 + (n - 1) * 0.7 && free(i, j);
+    };
     // 가는 길(직선)도 막힌 곳·물을 지나지 않아야. 0.1칸 간격으로 봄 (발 둘레 0.35칸이라 간격이 넓으면 막힌 칸 모서리를 놓침)
     const clear = (g, i, j) => {
       const n = Math.ceil(Math.hypot(i - g.i, j - g.j) / 0.1);
@@ -2380,7 +2423,7 @@ export class Scene {
       let around = null;
       for (let k = 0; k < 16; k++) {
         const r = far ? 5 : 3.4;
-        const i = d.i + 0.5 + (Math.random() - 0.5) * r, j = d.j + 0.5 + (Math.random() - 0.5) * r;
+        const c = centerOf(d), rr = r + (footOf(d.id) - 1) * 1.4, i = c.i + (Math.random() - 0.5) * rr, j = c.j + (Math.random() - 0.5) * rr;
         if (!ok(d, i, j)) continue;
         if (clear(g, i, j)) return { i, j };
         if (!around) { const p = this.tilePath(g, { i, j }, pass); if (p) around = Scene.leg(p); }
@@ -2391,8 +2434,21 @@ export class Scene {
     const owl = night > 0.6; // 밤: 강아지는 자고, 고양이는 반딧불을 쫓아다님
     const rest = (g) => {
       const r = Math.random() * (owl ? 0.92 : 1); // 밤 고양이는 낮잠을 덜 잠
-      g.pose = r < 0.55 ? 'wag' : r < 0.85 ? 'sit' : 'nap';
+      // 레서판다는 낮엔 거의 안 자고 돌아다니며 두 팔 번쩍(wag)을 자주
+      const P = PETS[g.kind];
+      g.pose = P.napLess && !owl ? (r < 0.7 ? 'wag' : r < 0.96 ? 'sit' : 'nap')
+        : P.poseW ? (r < P.poseW[0] ? 'wag' : r < P.poseW[0] + P.poseW[1] ? 'sit' : 'nap') // 판다: 동작·앉기·잠 비율
+        : r < 0.55 ? 'wag' : r < 0.85 ? 'sit' : 'nap';
       g.wait = g.pose === 'nap' ? 6 + Math.random() * 6 : 1.5 + Math.random() * 3.5;
+      const A = PETS[g.kind].actSeqs;
+      if (A && g.pose === 'wag') { // 멈춰 서서 고른 동작을 끝까지 한 번
+        // actW: 동작마다 고를 비율 (없으면 똑같이)
+        const W = PETS[g.kind].actW;
+        if (W) { let u = Math.random() * W.reduce((a, b) => a + b, 0); g.seq = W.findIndex((w) => (u -= w) < 0); } else g.seq = Math.floor(Math.random() * A.length);
+        g.wait = PETS[g.kind].actRest + A[g.seq].reduce((a, [, s]) => a + s, 0) + 0.4 + Math.random();
+        // deckSeq: 이 동작은 집 마루에 올라가서만 (판다 누워서 냠냠) — 마루로 가서 climbHome 이 이어서
+        if (g.seq === PETS[g.kind].deckSeq) { g.pose = 'sit'; g.wantDeck = true; g.wait = 0; }
+      }
     };
     const out = [];
     for (const d of homes) {
@@ -2402,7 +2458,9 @@ export class Scene {
       // 집 앞(막혔으면 옆·뒤, 그래도 없으면 2칸 안 아무 데나)의 빈칸 가운데: 처음 나오는 곳이자 밤에 자는 곳
       // 개집·굴·통나무는 입구가 난 면 앞부터 (뒤집으면 오른쪽 면)
       const den = DEN_DOORS[d.id];
-      let door = (den && d.flip ? [[1, 0], [0, 1]] : [[0, 1], [1, 0]]).concat([[-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]])
+      // 2×2 집(n=2)이면 앞면이 두 칸 — 앞 왼쪽 면 [0, n], 앞 오른쪽 면 [n, 0] 부터
+      const fn = footOf(d.id);
+      let door = (den && d.flip ? [[fn, 0], [0, fn]] : [[0, fn], [fn, 0]]).concat([[fn - 1, fn], [fn, fn - 1], [-1, 0], [0, -1], [fn, fn], [-1, fn], [fn, -1], [-1, -1]])
         .map(([a, b]) => ({ i: d.i + a + 0.5, j: d.j + b + 0.5 })).find((p) => free(p.i, p.j));
       for (let r = 2; !door && r <= 2; r++)
         for (let a = -r; a <= r && !door; a++) for (let b = -r; b <= r && !door; b++)
@@ -2459,11 +2517,33 @@ export class Scene {
         // 하트 3개: 쉬는 일꾼 옆으로 걸어가 같이 앉거나(벤치) 낮잠(해먹)
         g.tgt = Math.hypot(B.i - g.i, B.j - g.j) > 0.05 ? B : null; g.run = false;
         if (!g.tgt || walkTo(B, 1.3)) { g.tgt = null; g.pose = B.nap ? 'nap' : 'sit'; g.wait = 1; face(g, B.wi, B.wj); }
-      } else if (owl && !PETS[g.kind].hunt) {
+      } else if (PETS[g.kind].climb && !g.roof && !g.tgt && (owl || g.pose === 'nap' || g.bed || g.wantDeck)) {
+        // 레서판다: 잘 때(낮잠·밤)는 집 앞까지 (막히면 돌아서) 걸어간 뒤 그루터기를 타고 위 단으로 (roofNap 이 이어서)
+        // 판다: 계단 쪽 칸(climbFoot, 뒤집은 집은 반대 면)까지 걸어가 마루로 올라감
+        // 판다 밤잠은 마루 대신 굴 입구에 기대서 (LEANS) — 집 앞(굴 쪽) 칸에서
+        if (owl) g.wantDeck = false;
+        const lean = owl && !!PETS[g.kind].leanNight && !!LEANS[d.id];
+        const F = !lean && PETS[g.kind].climbFoot, fo = F && (d.flip ? [F[1], F[0]] : F);
+        const foot = fo && free(d.i + fo[0] + 0.5, d.j + fo[1] + 0.5) ? { i: d.i + fo[0] + 0.5, j: d.j + fo[1] + 0.5 } : door;
+        if (Math.hypot(foot.i - g.i, foot.j - g.j) > 0.05) {
+          g.bed = true; g.wait = 0; g.run = false; g.pose = 'sit';
+          const p = clear(g, foot.i, foot.j) ? null : this.tilePath(g, foot, pass);
+          g.tgt = p ? Scene.leg(p) : { i: foot.i, j: foot.j };
+        } else { g.bed = false; this.climbHome(g, d, foot, lean, g.wantDeck); g.wantDeck = false; }
+      } else if (owl && !PETS[g.kind].hunt && !PETS[g.kind].climb && !g.roof) {
         // 밤: 집 앞으로 걸어 돌아가 — 강아지는 개집 안 방석에서, 나머지는 집 앞에 엎드려 잠
-        g.hunt = null;
+        g.hunt = null; g.bed = false;
         if (g.inside) { g.tgt = null; g.pose = 'nap'; }
-        else if (!g.sill && Math.hypot(door.i - g.i, door.j - g.j) > 0.05) { g.tgt = door; g.run = false; if (walkTo(door, 1.3)) g.tgt = null; }
+        else if (!g.sill && Math.hypot(door.i - g.i, door.j - g.j) > 0.05) {
+          // 곧장 못 가면(집 모서리 등) 돌아가는 길로 — 길은 처음 한 번만 찾고 꺾이는 곳마다 다음 구간으로
+          g.run = false;
+          if (!g.homeLeg || this.t - g.homeT > 0.5) {
+            const p = clear(g, door.i, door.j) ? null : this.tilePath(g, door, pass);
+            g.homeLeg = p ? Scene.leg(p) : { i: door.i, j: door.j };
+          }
+          g.homeT = this.t; g.tgt = g.homeLeg;
+          if (walkTo(g.homeLeg, 1.3)) { g.homeLeg = Scene.nextLeg(g.homeLeg); g.tgt = g.homeLeg; }
+        }
         else if (den && Math.hypot(sill.i - g.i, sill.j - g.j) > 0.05) { g.sill = true; g.tgt = sill; g.run = false; if (walkTo(sill, 1)) g.tgt = null; }
         else if (den) { g.tgt = null; g.sill = false; g.pose = 'sit'; g.inside = true; g.inAt = this.t; } // 문턱에서 몸이 사라지며 얼굴이 나타남
         else { g.tgt = null; g.pose = 'nap'; g.wait = 2; }
@@ -2482,11 +2562,21 @@ export class Scene {
           const next = { stalk: 'launch', launch: 'leap', leap: 'catch', catch: null }[H.ph];
           if (next) H.ph = next; else { g.hunt = null; g.pose = Math.random() < 0.5 ? 'wag' : 'sit'; g.wait = 1.5 + Math.random() * 2; }
         }
-      } else if (g.wait > 0) g.wait -= dt;
-      else if (!g.tgt && PETS[g.kind].hunt && !owl && this.state?.weather !== 'rain' && Math.random() < 0.12 && this.pickRoof(g, d, decor, free, clear)) {} // 고양이: 가끔 근처 지붕에 올라가 낮잠
-      else if (!g.tgt) { g.run = Math.random() < 0.3; g.tgt = spot(d, g.run, g); if (!g.tgt) rest(g); }
+      } else if (g.wait > 0) {
+        g.wait -= dt;
+        // 레서판다 두 팔 든 채 걷기 · 판다 앞구르기: 그 칸들 동안 보는 쪽으로 나아감 (막히면 제자리)
+        const M = PETS[g.kind].actMove;
+        if (M && g.pose === 'wag' && !g.tgt && g.wagAt != null) {
+          const f = this.actIdle(this.t - g.wagAt, PETS[g.kind], g);
+          const v = M.v * dt * 0.7071 * (g.dir || 1), ni = g.i + v, nj = g.j - v;
+          if (M.f.includes(f) && (PETS[g.kind].range != null ? ok(d, ni, nj) : free(ni, nj))) { g.i = ni; g.j = nj; }
+        }
+      } else if (!g.tgt && PETS[g.kind].hunt && !owl && this.state?.weather !== 'rain' && Math.random() < 0.12 && this.pickRoof(g, d, decor, free, clear)) {} // 고양이: 가끔 근처 지붕에 올라가 낮잠
+      // 느긋한 동물(lazy, 판다)은 한 동작이 끝나도 대개 그 자리에서 다음 동작 — 걷는 건 가끔. noRun: 뛰지 않음
+      else if (!g.tgt && PETS[g.kind].lazy && Math.random() < PETS[g.kind].lazy) rest(g);
+      else if (!g.tgt) { g.run = !PETS[g.kind].noRun && Math.random() < 0.3; g.tgt = spot(d, g.run, g); if (!g.tgt) rest(g); }
       else {
-        const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = (g.run ? 3.2 : 1.3) * dt;
+        const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = (g.run ? PETS[g.kind].runV || 3.2 : 1.3) * dt;
         face(g, g.tgt.i, g.tgt.j);
         if (dist > 1e-6) { g.fi = di / dist; g.fj = dj / dist; }
         if (dist <= step && g.tgt.rest?.length) { g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = Scene.nextLeg(g.tgt); } // 돌아가는 길의 꺾이는 곳
@@ -2510,16 +2600,26 @@ export class Scene {
     return out;
   }
   // 지붕 자리 (화면 논리 좌표): 그 장식 그림의 ROOFS 점, base = 장식 바로 위 깊이
-  roofSpot(d) {
-    const art = artOf(d), sp = this.sp[art], img = this.spriteImgs[`img-tree-${art}`], pt = ROOFS[art] || ROOFS[d.id];
+  roofSpot(d, PTS = ROOFS) {
+    const art = artOf(d), sp = this.sp[art], img = this.spriteImgs[`img-tree-${art}`], pt = PTS[art] || PTS[d.id];
     if (!sp || !img || !pt) return null;
     const c = centerOf(d), n = footOf(d.id), k = sp.w / img.width, m = d.flip ? -1 : 1, x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
     return { x: x + m * (pt[0] * k - sp.ax), y: y + pt[1] * k - sp.ay, base: (n > 1 ? iso.y(d.i + n, d.j + n) - 4 : y) + 0.002 };
   }
+  // 레서판다: 제 집(그루터기) 앞에서 타고 올라가 위 단에서 잠. 밤이면 아침까지, 낮잠은 12~22초
+  // eat: 낮잠 대신 마루에서 deckSeq 동작을 한 번 하고 내려옴
+  climbHome(g, d, door, lean = false, eat = false) {
+    if (!this.roofSpot(d, lean ? LEANS : ROOFS)) return false;
+    const [a, b] = PETS[g.kind].napLen || [12, 10]; // 낮잠 길이 a~a+b 초
+    const D = PETS[g.kind], len = eat ? D.actSeqs[D.deckSeq].reduce((s, [, t]) => s + t, 0) + 0.3 : a + Math.random() * b;
+    g.roof = { uid: d.uid, ph: 'go', t: 0, foot: { i: door.i, j: door.j }, climb: true, lean, eat, len };
+    g.tgt = { i: door.i, j: door.j }; g.run = false; g.wait = 0;
+    return true;
+  }
   // 고양이가 올라갈 지붕 고르기: 집에서 7칸 안, 다른 고양이가 없는 지붕. 발치(뛰어오를 곳)는 그 장식 둘레의 빈칸 가운데 고양이에게 가까운 곳
   pickRoof(g, d, decor, free, clear) {
     const taken = new Set([...this.pets.values()].map((o) => o !== g && o.roof?.uid).filter(Boolean));
-    const near = decor.filter((r) => ROOFS[r.id] && !taken.has(r.uid) && Math.hypot(r.i - d.i, r.j - d.j) < 7 && !(this.edit && this.ghost?.uid === r.uid));
+    const near = decor.filter((r) => ROOFS[r.id] && !CLIMB_HOMES.has(r.id) && !taken.has(r.uid) && Math.hypot(r.i - d.i, r.j - d.j) < 7 && !(this.edit && this.ghost?.uid === r.uid));
     if (!near.length) return false;
     const r = near[Math.floor(Math.random() * near.length)], n = footOf(r.id), feet = [];
     for (let a = -1; a <= n; a++) for (let b = -1; b <= n; b++) {
@@ -2540,11 +2640,13 @@ export class Scene {
   // 지붕 낮잠 한 번: 발치로 걸어감 → 웅크렸다 → 뛰어올라 → 볕 쬐며 낮잠(20~45초) → 뛰어내려 → 착지.
   // 밤·비가 오거나 지붕이 사라지면 바로 내려옴. 지붕 위에선 g.scr(화면 좌표)에 그림
   roofNap(g, dt, decor, owl, walkTo, face) {
-    const R = g.roof, d = decor.find((x) => x.uid === R.uid), top = d && this.roofSpot(d);
+    const R = g.roof, d = decor.find((x) => x.uid === R.uid), top = d && this.roofSpot(d, R.lean ? LEANS : ROOFS);
     const done = () => { g.roof = null; g.scr = null; g.frame = null; g.lift = 0; g.tgt = null; g.pose = 'sit'; g.wait = 1 + Math.random() * 2; };
     if (!top) { if (R.ph === 'go' || R.ph === 'crouch') return done(); Object.assign(g, R.foot); return done(); }
     const fx = iso.x(R.foot.i, R.foot.j), fy = iso.y(R.foot.i, R.foot.j);
-    const leave = owl || this.state?.weather === 'rain';
+    // 레서판다(R.climb)는 제 집 위라 비·밤에도 그대로 자고, 낮엔 실컷 잔 뒤 내려옴
+    const leave = R.eat ? R.t > R.len : R.climb ? !owl && R.t > R.len : owl || this.state?.weather === 'rain';
+    const walkF = () => Math.floor(this.t * 8) % 4;
     const arc = (a, b, u, h) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - Math.sin(u * Math.PI) * h });
     R.t += dt;
     if (R.ph === 'go') {
@@ -2553,7 +2655,33 @@ export class Scene {
       if (walkTo(R.foot, 1.3)) { g.tgt = null; R.ph = 'crouch'; R.t = 0; face(g, iso.inv(top.x, top.y).i, iso.inv(top.x, top.y).j); g.dir = top.x > fx ? 1 : -1; }
       return;
     }
-    if (R.ph === 'crouch') { g.frame = 15; if (R.t > 0.45) { R.ph = 'up'; R.t = 0; } g.scr = { x: fx, y: fy, base: fy }; return; }
+    if (R.ph === 'crouch') { g.frame = R.climb ? 8 : 15; if (R.t > (R.climb ? 0.3 : 0.45)) { R.ph = 'up'; R.t = 0; } g.scr = { x: fx, y: fy, base: fy }; return; }
+    // 사다리가 있는 집: 발치 → 사다리 아래 → 위 → 잠자리 (사다리 위까지는 집 앞 깊이)
+    const via = R.climb && !R.lean && CLIMB_VIA[d.id], path = via && [{ x: fx, y: fy }, ...via.map((p) => this.roofSpot(d, { [d.id]: p })), top];
+    const along = (u) => {
+      const L = path.slice(1).map((p, k) => Math.hypot(p.x - path[k].x, p.y - path[k].y)), tot = L.reduce((a, b) => a + b, 0);
+      let r = u * tot, k = 0;
+      while (k < L.length - 1 && r > L[k]) r -= L[k++];
+      const a = path[k], b = path[k + 1], v = L[k] ? r / L[k] : 1;
+      return { x: a.x + (b.x - a.x) * v, y: a.y + (b.y - a.y) * v, last: k === L.length - 1, tot, dx: b.x - a.x };
+    };
+    if (R.climb && R.ph === 'up') {
+      if (path) {
+        // 사다리로: 두 팔 든 걸음(climbF)으로 천천히
+        const D = PETS[g.kind], tot = along(0).tot, u = Math.min(1, R.t / (0.6 + tot / 7)), p = along(u);
+        g.frame = D.climbF ? D.climbF[Math.floor(R.t / 0.2) % D.climbF.length] : walkF();
+        if (Math.abs(p.dx) > 0.5) g.dir = p.dx > 0 ? 1 : -1;
+        g.scr = { x: p.x, y: p.y, base: p.last ? top.base : Math.max(fy, top.base) };
+        if (u >= 1) { R.ph = 'nap'; R.t = 0; g.pose = 'nap'; g.frame = null; g.wait = 0; }
+        return;
+      }
+      // 기어오르기: 곧게, 걷는 칸으로 천천히
+      const far = Math.hypot(top.x - fx, top.y - fy), u = Math.min(1, R.t / (0.9 + far * 0.02));
+      g.frame = walkF(); g.dir = top.x >= fx ? 1 : -1;
+      g.scr = { x: fx + (top.x - fx) * u, y: fy + (top.y - fy) * u, base: u < 0.3 ? Math.max(fy, top.base) : top.base };
+      if (u >= 1) { R.ph = 'nap'; R.t = 0; g.pose = 'nap'; g.frame = null; g.wait = 0; }
+      return;
+    }
     if (R.ph === 'up') {
       // 높은 지붕일수록 조금 더 오래·높이 뜀
       const far = Math.hypot(top.x - fx, top.y - fy), u = Math.min(1, R.t / (0.3 + far * 0.008)), p = arc({ x: fx, y: fy }, top, u, 4 + far * 0.15);
@@ -2563,8 +2691,25 @@ export class Scene {
     }
     if (R.ph === 'nap') {
       g.scr = { x: top.x, y: top.y, base: top.base };
-      if (g.wait > 0) g.wait -= dt; else g.pose = 'nap'; // 쓰다듬으면 잠깐 깨어 꼬리를 흔들다 다시 잠
-      if (leave || R.t > R.len) { R.ph = 'down'; R.t = 0; g.dir = fx > top.x ? 1 : -1; }
+      if (R.lean) g.dir = d.flip ? 1 : -1; // 머리를 굴 쪽으로
+      if (R.eat) { if (g.pose !== 'wag') { g.pose = 'wag'; g.seq = PETS[g.kind].deckSeq; g.wagAt = null; } } // 마루에서 냠냠
+      else if (g.wait > 0) g.wait -= dt; else g.pose = 'nap'; // 쓰다듬으면 잠깐 깨어 꼬리를 흔들다 다시 잠
+      if (R.climb ? leave : leave || R.t > R.len) { R.ph = 'down'; R.t = 0; g.dir = fx > top.x ? 1 : -1; }
+      return;
+    }
+    if (R.climb && R.ph === 'down' && path) {
+      // 사다리로 내려옴 (걷는 칸)
+      const tot = along(0).tot, u = Math.min(1, R.t / (0.5 + tot / 9)), p = along(1 - u);
+      g.frame = walkF(); if (Math.abs(p.dx) > 0.5) g.dir = p.dx > 0 ? -1 : 1;
+      g.scr = { x: p.x, y: p.y, base: p.last ? top.base : Math.max(fy, top.base) };
+      if (u >= 1) { R.ph = 'land'; R.t = 0; Object.assign(g, R.foot); }
+      return;
+    }
+    if (R.climb && R.ph === 'down') {
+      const far = Math.hypot(top.x - fx, top.y - fy), u = Math.min(1, R.t / (0.8 + far * 0.018));
+      g.frame = walkF(); g.dir = fx >= top.x ? 1 : -1;
+      g.scr = { x: top.x + (fx - top.x) * u, y: top.y + (fy - top.y) * u, base: u < 0.7 ? top.base : Math.max(fy, top.base) };
+      if (u >= 1) { R.ph = 'land'; R.t = 0; Object.assign(g, R.foot); }
       return;
     }
     if (R.ph === 'down') {
@@ -2573,7 +2718,7 @@ export class Scene {
       if (u >= 1) { R.ph = 'land'; R.t = 0; Object.assign(g, R.foot); }
       return;
     }
-    if (R.ph === 'land') { g.frame = 14; g.scr = { x: fx, y: fy, base: fy }; if (R.t > 0.3) done(); }
+    if (R.ph === 'land') { g.frame = R.climb ? 8 : 14; g.scr = { x: fx, y: fy, base: fy }; if (R.t > 0.3) done(); }
   }
   // 하트 3개 이상 동물: 쉬고 있는(앉거나 해먹에 누운) 일꾼마다 가까운 동물 둘까지 옆자리로 (집에서 9칸 안).
   // 밤에 자러 가는 강아지는 빼고. 돌려줌: 집 uid → { i, j: 갈 자리, wi, wj: 일꾼 자리, nap }
@@ -2615,14 +2760,49 @@ export class Scene {
   // 토끼가 쉴 때: 세수(앞발로 입·눈·귀를 차례로 문지름)와 오물오물(풀 물기 → 씹기 → 삼키기)을 번갈아 몇 초씩
   // 서성일 때 (act 동물): 7초 주기 중 2초만 4줄 동작(12~15, 초당 4칸 × 두 번), 나머지는 기본 자세 8.
   // t 에 동물마다 다른 g.ph 가 섞여 있어 셋이 한꺼번에 움직이지 않음
-  actIdle(t) {
+  actIdle(t, D = {}, g = {}) {
+    if (D.actSeqs) {
+      // 정해진 동작 순서 (칸, 초): 멈춰 선 지 actRest 초 뒤에 한 번만 (t = 멈춰 선 뒤 지난 시간). 순서는 멈춰 설 때 고름(g.seq)
+      let u = t - D.actRest;
+      if (u < 0) return 8;
+      for (const [f, s] of D.actSeqs[g.seq ?? 0]) { if (u < s) return f; u -= s; }
+      return 8;
+    }
     const u = t % 7;
     return u < 5 ? 8 : 12 + (Math.floor((u - 5) * 4) % 4);
   }
+  // 동물 시트 칸마다 그림자 자리: 몸 아래 절반의 가로 폭 (누운 몸도 머리~엉덩이까지) 가운데(cx, 기준점에서)·반폭(hw), 시트 px. 처음 한 번 잼
+  petShadow(kind, img, D) {
+    this.shadowFit ||= {};
+    if (kind in this.shadowFit) return this.shadowFit[kind];
+    const W = img.naturalWidth || img.width, Hh = img.naturalHeight || img.height;
+    if (!W) return null;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0);
+    const px = cx.getImageData(0, 0, W, Hh).data, out = [];
+    for (let f = 0; f < Math.floor(Hh / D.ch) * 4; f++) {
+      const x0 = (f % 4) * D.cw, y0 = Math.floor(f / 4) * D.ch, a = (x, y) => px[((y0 + y) * W + x0 + x) * 4 + 3] > 40;
+      let top = -1, bot = -1;
+      for (let y = 0; y < D.ch; y++) for (let x = 0; x < D.cw; x += 2) if (a(x, y)) { if (top < 0) top = y; bot = y; break; }
+      if (bot < 0) { out.push(null); continue; }
+      let lo = D.cw, hi = -1;
+      for (let y = Math.round(bot - (bot - top) * 0.5); y <= bot; y++) for (let x = 0; x < D.cw; x++) if (a(x, y)) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+      out.push({ cx: (lo + hi) / 2 - D.ax, hw: ((hi - lo) / 2) * 0.85 });
+    }
+    return (this.shadowFit[kind] = out);
+  }
   // 잠 (act 동물): 엎드리고(16) 몸을 말고(17) 나서 숨쉬기 18·19 를 천천히 오감
-  napFrame(g) {
+  napFrame(g, D = {}) {
     g.napAt ??= this.t; // 잠들기 시작한 때 (깨면 drawPet 에서 지움)
     const e = this.t - g.napAt;
+    // 판다 벌렁 잠: 숨쉬기 42·43 을 천천히 오가다 가끔 팔 뻗기(44)·콧방울(45)
+    const back = (v) => (v > 9 && v < 11.5 ? 44 : v > 19 && v < 22 ? 45 : Math.floor(v / 1.6) % 2 ? 43 : 42);
+    if (D.napMix && g.roof?.lean) return back(e % 24); // 굴에 기대: 벌렁 누워서만
+    if (D.napMix) {
+      // 판다: 몸 말고 8초 → 뒤로 벌렁 누워 24초 를 번갈아
+      const u = e % 32;
+      return u < 8 ? 16 : back(u - 8);
+    }
     return e < 0.4 ? 16 : e < 0.8 ? 17 : 18 + (Math.floor((e - 0.8) / 1.3) % 2);
   }
 
@@ -2637,9 +2817,10 @@ export class Scene {
     if (!img) return;
     const ctx = this.ctx, t = this.t + g.ph * 10, D = PETS[g.kind], H = g.hunt;
     if (g.pose !== 'nap' || g.tgt || H) g.napAt = null;
+    if (g.pose !== 'wag' || g.tgt || H || g.frame != null) g.wagAt = null; // 두 팔 번쩍은 멈춰 선 때부터 셈
     const f = g.frame != null ? g.frame : H ? HUNT[H.ph][0]
-      : g.tgt ? (g.run ? 4 + (Math.floor(t * 12) % 4) : Math.floor(t * 8) % 4)
-      : g.pose === 'wag' ? (D.hop ? this.rabbitIdle(t) : D.act ? this.actIdle(t) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? (D.act ? this.napFrame(g) : 11) : 8;
+      : g.tgt ? (g.run ? 4 + (Math.floor(t * (D.runFps || 12)) % 4) : Math.floor(t * 8) % 4)
+      : g.pose === 'wag' ? (D.hop ? this.rabbitIdle(t) : D.act ? this.actIdle(D.actSeqs ? this.t - (g.wagAt ??= this.t) : t, D, g) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? (D.act ? this.napFrame(g, D) : 11) : 8;
     // 토끼: 한 동작 주기(4칸)마다 한 번 통통 뛰어오름. 오물거릴 땐 살짝 들썩
     const hop = D.hop && g.tgt ? Math.sin(((t * (g.run ? 12 : 8)) % 4) / 4 * Math.PI) * (g.run ? 2 : 1.1)
       : D.hop && f >= 16 ? Math.abs(Math.sin(t * 9)) * 0.12 : 0;
@@ -2651,8 +2832,13 @@ export class Scene {
     const R0 = g.react, jt = R0 && g.hearts >= 2 ? this.t - R0.t : 9;
     const joy = jt < 1 ? Math.abs(Math.sin(jt * Math.PI * 2)) * 2 : 0;
     const lift = (g.lift || 0) + hop + joy, sh = D.hop ? 0.72 : 1;
-    ctx.beginPath(); ctx.ellipse(x, y, (f === 11 ? 4.6 : 3.8) * sh * (1 - lift * 0.08), 1.3 * sh, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.translate(x + wiggle, y - lift);
+    const SF = D.fitShadow && this.petShadow(g.kind, img, D)?.[f];
+    if (SF) {
+      // 그림 아랫부분 폭에 맞춘 그림자 (누우면 몸 길이만큼 길게, 칸이 바뀌어도 몸 밑에)
+      ctx.beginPath(); ctx.ellipse(x + SF.cx * D.s * (g.dir < 0 ? -1 : 1), y - 0.3, SF.hw * D.s * (1 - lift * 0.08), Math.max(1.2, SF.hw * D.s * 0.3), 0, 0, Math.PI * 2); ctx.fill();
+    } else { ctx.beginPath(); ctx.ellipse(x, y, (f === 11 ? 4.6 : 3.8) * sh * (1 - lift * 0.08), 1.3 * sh, 0, 0, Math.PI * 2); ctx.fill(); }
+    // frameDy: 칸마다 그림을 아래로 내리는 만큼 (시트 px) — 판다 누워서 냠냠은 앞으로 뻗은 발이 바닥이라 몸이 떠 보여서
+    ctx.translate(x + wiggle, y - lift + (D.frameDy?.[f] || 0) * D.s);
     if (g.dir < 0) ctx.scale(-1, 1);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, -D.ax * D.s, -D.ay * D.s, D.cw * D.s, D.ch * D.s);

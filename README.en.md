@@ -149,7 +149,7 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
 - **Picture diary & achievements**: a daily crayon picture diary of your farm and your Claude work, plus 26 achievements. Claude and Codex are counted separately.
 - **Seasons & weather**: spring blossoms, autumn leaves, winter snow and snowmen; rainy days fill your water.
 - **Idle**: the game runs on the server, so crops keep growing with the browser closed, and for up to 12 hours (more with a town hall) while the server is off.
-- **Keys**: E decorate, B shop, P side panel, D diary, M music, number keys pick seeds, ? lists them all. 🔔 toggles sound effects, 🎵 the background music.
+- **Keys**: E decorate, B shop, H harvest all, P side panel, D diary, M music, number keys pick seeds, ? lists them all. 🔔 toggles sound effects, 🎵 the background music.
 
 The full design notes, game rules and code structure are in the [Korean README](README.md).
 

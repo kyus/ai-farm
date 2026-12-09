@@ -1089,7 +1089,20 @@ function renderBonusPop() {
   }).join('');
   placeBonusPop(el, kind, `<div class="bh">${kind === 'sun' ? t('☀️ 햇빛 수집') : t('💧 물 수집')} <b>${multText(B.mult)}</b></div>
     <ul><li><span class="bl">${t('기본')}</span><span class="bp">×1</span><small>${kind === 'sun' ? t('출력 토큰 25개당 1') : t('입력·캐시 읽기 토큰·도구 사용')}</small></li>${rows}</ul>
+    ${flowHtml(kind)}
     ${pinned ? '' : `<div class="muted">${t('누르면 고정돼요')}</div>`}`);
+}
+// 최근 1시간(서버를 켠 지 얼마 안 됐으면 그만큼) 들어온 양·심느라 쓴 양 → 모자라는 중인지 한눈에
+function flowHtml(kind) {
+  const f = state.flow, F = f?.[kind];
+  if (!F || !f.mins) return '';
+  const head = f.mins >= 60 ? t('최근 1시간') : t('최근 {n}분 (서버를 켠 뒤)', { n: f.mins });
+  const verdict = !F.in && !F.out ? `<div class="flow-v">${t('아직 오간 게 없어요')}</div>`
+    : F.in >= F.out ? `<div class="flow-v ok">${t('들어오는 게 더 많아요 — 넉넉해요')}</div>`
+    : `<div class="flow-v short">${t('쓰는 게 더 많아요 — {n} 모자라는 중', { n: fmt(F.out - F.in) })}</div>`;
+  return `<div class="sub">${head}</div><ul>
+    <li><span class="bl">${t('들어옴')}</span><span class="bp">+${fmt(F.in)}</span></li>
+    <li><span class="bl">${t('심느라 씀')}</span><span class="bp out">−${fmt(F.out)}</span></li></ul>${verdict}`;
 }
 // 🧪 비료: 배율은 없고, 어디서 얼마나 들어오는지와 한 번 주면 얼마나 앞당기는지
 function fertPopHtml() {
@@ -1127,7 +1140,12 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && bonusPop) { bonus
 function renderMult() {
   const now = { sun: bonusBreakdown('sun').mult, water: bonusBreakdown('water').mult };
   for (const k of ['sun', 'water']) {
-    $(`${k}-mult`).textContent = multText(now[k]);
+    // 최근 기록에서 쓰는 게 들어오는 것보다 5% 넘게 많으면 ▼ (켠 지 5분은 지나야 — 처음엔 들쭉날쭉)
+    const F = state.flow?.[k], short = !!F && state.flow.mins >= 5 && F.out > F.in * 1.05;
+    const mEl = $(`${k}-mult`);
+    setText(mEl, `${multText(now[k])}${short ? ' ▼' : ''}`);
+    mEl.classList.toggle('short', short);
+    setTitle(mEl.closest('.res'), short ? t('최근 {n}분 동안 쓰는 게 들어오는 것보다 많아요 · 눌러서 자세히', { n: state.flow.mins }) : t('눌러서 수집 내역 보기'));
     if (lastMult && Math.abs(now[k] - lastMult[k]) > 1e-9) {
       toast(t(k === 'sun' ? '☀️ 햇빛 수집 {a} → {b}' : '💧 물 수집 {a} → {b}', { a: multText(lastMult[k]), b: multText(now[k]) }));
       const chip = document.querySelector(`[data-bonus="${k}"]`);
@@ -1165,8 +1183,11 @@ function renderHud() {
   $('claude-status').className = `status ${s.boosted ? 'active' : 'idle'}`;
   $('claude-text').textContent = s.boosted && s.lastAi === 'codex' ? t('Codex 작업 중 · 성장 x{x}', { x: s.speed.toFixed(2) })
     : t(s.boosted ? 'Claude 작업 중 · 성장 x{x}' : 'Claude 대기 · 성장 x{x}', { x: s.speed.toFixed(2) });
-  const anyReady = s.plots.some((p) => p.crop && p.progress >= cropOf(p.crop).grow);
-  $('harvest-all').disabled = !anyReady;
+  const nRipe = ripe(s);
+  $('harvest-all').disabled = !nRipe;
+  $('harvest-n').hidden = !nRipe;
+  setText($('harvest-n'), nRipe > 999 ? '999+' : String(nRipe));
+  updateTitle();
   const L = s.lifetime;
   $('stats').innerHTML = `
     <div>${t('Claude 응답')} <b>${fmt(L.messages - (L.codexMessages || 0))}</b></div>
@@ -1180,19 +1201,21 @@ function renderHud() {
 let seedsKey = '';
 function renderSeeds() {
   const s = state;
-  const key = JSON.stringify([selectedCrop, s.level, s.crops.map((c) => s.res.water >= c.cost.water && s.res.sun >= c.cost.sun)]);
+  const key = JSON.stringify([selectedCrop, s.level, s.crops.map((c) => [s.res.water >= c.cost.water, s.res.sun >= c.cost.sun])]);
   if (key === seedsKey) return; // 매초 다시 그리지 않도록
   seedsKey = key;
   $('seeds').innerHTML = iconize(s.crops
     .map((c, i) => {
       const locked = c.level > s.level;
-      const poor = s.res.water < c.cost.water || s.res.sun < c.cost.sun;
+      const noW = s.res.water < c.cost.water, noS = s.res.sun < c.cost.sun, poor = noW || noS;
+      // 모자란 자원만 빨갛게, 툴팁에 무엇이 모자란지 (숫자는 매초 바뀌므로 적지 않음 — 다시 그리면 툴팁이 사라짐)
+      const lack = !locked && poor ? ` · ${[noS && t('☀️ 햇빛이 모자라요'), noW && t('💧 물이 모자라요')].filter(Boolean).join(' · ')}` : '';
       return `<button class="slot ${c.id === selectedCrop ? 'selected' : ''} ${locked ? 'locked' : ''} ${poor ? 'poor' : ''}"
-        data-crop="${c.id}" data-lock="Lv.${c.level}" title="${t('{name} · {time} · 판매 {n}코인', { name: c.name, time: fmtTime(c.grow), n: c.sell })}">
+        data-crop="${c.id}" data-lock="Lv.${c.level}" title="${t('{name} · {time} · 판매 {n}코인', { name: c.name, time: fmtTime(c.grow), n: c.sell })}${lack}">
         <span class="key">${i + 1}</span>
         <img src="/assets/sprites/crop-${c.id}-4.svg" alt="${c.name}" />
         <span>${locked ? '???' : c.name}</span>
-        <span class="cost">${locked ? '&nbsp;' : `💧${c.cost.water} ☀️${c.cost.sun}`}</span>
+        <span class="cost">${locked ? '&nbsp;' : `<span class="${noW ? 'no' : ''}">💧${c.cost.water}</span> <span class="${noS ? 'no' : ''}">☀️${c.cost.sun}</span>`}</span>
       </button>`;
     })
     .join(''));
@@ -1369,7 +1392,7 @@ function renderBarn() {
         const c = [...s.crops, ...(s.goods || [])].find((x) => x.id === id), have = s.stock[id] || 0;
         return `<span class="o-item${have >= n ? ' ok' : ' pick'}" ${have >= n ? '' : `data-pick="${id}"`} title="${t('{name}: 창고 {have} / 필요 {n}', { name: c.name, have, n })}${have >= n ? '' : ` · ${t(cropOf(id) ? '누르면 이 씨앗을 골라요' : '누르면 어디서 나오는지 알려 줘요')}`}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
       }).join('')}</div>
-      <div class="o-foot"><span class="o-reward">${t('보상')} ${fmt(o.coins)}🪙${o.fert ? ` +${o.fert}🧪` : ''}</span>
+      <div class="o-foot"><span class="o-reward">${t('보상')} ${fmt(Math.round(o.coins * (1 + (s.orderBonus || 0))))}🪙${o.fert ? ` +${o.fert}🧪` : ''}${s.orderBonus ? ` <small class="o-bonus" title="${t('하트 5개 레서판다가 손님을 반겨요')}">🐾+${Math.round(s.orderBonus * 100)}%</small>` : ''}</span>
         <button class="pbtn" data-deliver="${o.id}" ${o.ready ? '' : `disabled title="${t('창고에 작물이 모자라요')}"`}>${t('납품')}</button></div>
     </div>`);
   for (let k = s.orders.length; k < s.orderSlots; k++)
@@ -1532,6 +1555,15 @@ const leftMin = (ms) => mins(Math.max(0, ms));
 // 방치형이라 상인은 '화면을 볼 때까지' 기다림: 화면이 보이는 상태에서 처음 보여 줄 때 서버에 merchantSeen → 그때부터 머묾
 let merchantSeenSent = null, merchantNoticeTimer = null;
 const BASE_TITLE = document.title;
+// 탭 제목: 농장을 뒤쪽 탭에 열어 두고 일해도 할 일이 보이게 — 상인 · 🧺 다 자란 칸 · 📋 납품할 수 있는 주문
+let titleMerchant = false;
+function updateTitle() {
+  if (!state) return;
+  const r = ripe(state), o = state.hasBoard ? (state.orders || []).filter((x) => x.ready).length : 0;
+  const tags = [titleMerchant && t('🛒 상인이 왔어요'), r && `🧺${r}`, o && `📋${o}`].filter(Boolean).join(' ');
+  const title = tags ? `${tags} · ${BASE_TITLE}` : BASE_TITLE;
+  if (document.title !== title) document.title = title;
+}
 const merchantAcked = (m) => localStorage.getItem('ai-farm-merchant-seen') === String(m.id);
 function renderMerchant() {
   const m = state.merchant, visible = document.visibilityState === 'visible';
@@ -1552,8 +1584,8 @@ function renderMerchant() {
     chip.title = t('떠돌이 상인이 와 있어요 · 눌러서 마차로 가기');
   }
   // 다른 탭을 보고 있어도 탭 줄에서 보이게
-  const title = m && !merchantAcked(m) ? `${t('🛒 상인이 왔어요')} · ${BASE_TITLE}` : BASE_TITLE;
-  if (document.title !== title) document.title = title;
+  titleMerchant = !!(m && !merchantAcked(m));
+  updateTitle();
   if (merchantOpen) renderMerchantShop();
 }
 function goToMerchant() {
@@ -1665,7 +1697,20 @@ $('barn-panel').addEventListener('click', async (e) => {
     const o = state.orders.find((x) => x.id === +b.dataset.deliver);
     const r = await actResult({ type: 'deliverOrder', id: +b.dataset.deliver });
     if (r.ok) showThanks(o.from, r.coins, r.fert);
-  } else if (b.dataset.decline) await act({ type: 'declineOrder', id: +b.dataset.decline });
+  } else if (b.dataset.decline) {
+    // 이미 모아 둔 재료가 있거나 납품할 수 있는 주문이면 한 번 묻기 (× 를 잘못 눌러 큰 주문을 날리지 않게)
+    const o = state.orders.find((x) => x.id === +b.dataset.decline);
+    const got = o && Object.entries(o.items).filter(([id]) => (state.stock[id] || 0) > 0);
+    if (o && (o.ready || got.length)) {
+      const pick = await confirmBox({
+        title: t('주문을 거절할까요?'),
+        body: `<p>${t(o.ready ? '{from}의 주문은 지금 바로 납품할 수 있어요. 거절하면 보상 {c}🪙을 받지 못해요.' : '{from}의 주문에 낼 재료를 이미 모으고 있어요. 거절하면 보상 {c}🪙을 받지 못해요.', { from: esc(o.from), c: fmt(Math.round(o.coins * (1 + (state.orderBonus || 0)))) })}</p>`,
+        buttons: [['keep', t('그대로 두기'), 'go'], ['decline', t('거절하기'), 'alt danger']],
+      });
+      if (pick !== 'decline') return;
+    }
+    await act({ type: 'declineOrder', id: +b.dataset.decline });
+  }
   else if (b.classList.contains('sell-keep')) await sellNow({ keep: true });
   else if (b.classList.contains('sell-all')) {
     // 열린 주문에 낼 작물까지 팔게 되면 한 번 묻기 (주문 몫 남기고 팔기 / 그래도 모두 / 그만)
@@ -2526,6 +2571,8 @@ window.addEventListener('keydown', (e) => {
   // ?: 단축키·조작 도움말
   if (!e.repeat && e.key === '?') return setKeysHelp($('keys-help').hidden);
   if (e.key === 'Escape' && !$('keys-help').hidden) return setKeysHelp(false);
+  // H: 수확 전부 (ㅗ)
+  if (!e.repeat && !editing && (e.key === 'h' || e.key === 'H' || e.key === 'ㅗ')) { pulse($('harvest-all')); return act({ type: 'harvestAll' }); }
   // B: 상점 열기/닫기 (ㅠ)
   if (!e.repeat && !editing && (e.key === 'b' || e.key === 'B' || e.key === 'ㅠ')) return setShop($('shop-pop').hidden);
   if (e.key === 'Escape' && !$('shop-pop').hidden) return setShop(false);
