@@ -34,6 +34,22 @@ export async function fetchLatest(current, base = UPDATE_BASE) {
 
 const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 
+// 받을 코드를 한 커밋에 고정: github:주인/저장소 → github:주인/저장소#<main 의 커밋>
+// 미리 받기(prefetch)와 다시 켜기(relaunch)가 같은 코드를 쓰게 (그 사이 main 이 바뀌어도).
+// 커밋을 못 읽으면(오프라인·API 한도) 그대로 둠. 이미 #가 붙었거나 tgz 같은 다른 주소도 그대로
+export async function pinSpec(spec = NPX_SPEC, api = process.env.AI_FARM_GITHUB_API || 'https://api.github.com/') {
+  const m = /^github:([\w.-]+)\/([\w.-]+)$/.exec(spec);
+  if (!m) return spec;
+  try {
+    const r = await fetch(`${api}repos/${m[1]}/${m[2]}/commits/main`, { signal: AbortSignal.timeout(10_000), headers: { Accept: 'application/vnd.github.sha' } });
+    const sha = r.ok ? (await r.text()).trim() : '';
+    return /^[0-9a-f]{40}$/.test(sha) ? `${spec}#${sha}` : spec;
+  } catch { return spec; }
+}
+// 받은 버전이 지금보다 새것일 때만 다시 켬. 같거나 예전 것(캐시·main 되돌림)으로 다시 켜면
+// 저장이 코드보다 새것이라 서버가 뜨지 않을 수 있음
+export const isUpgrade = (got, current) => /^\d+\.\d+\.\d+$/.test(got || '') && cmpVersion(got, current) > 0;
+
 // 새 버전을 미리 받아 두고 실제로 실행되는지 확인 (--version 은 저장을 건드리지 않고 버전만 찍고 끝남)
 export function prefetch(spec = NPX_SPEC) {
   return new Promise((resolve, reject) => {
@@ -54,5 +70,5 @@ export function relaunch(args, spec = NPX_SPEC) {
     shell: process.platform === 'win32',
   });
   child.unref();
-  return child.pid;
+  return child;
 }

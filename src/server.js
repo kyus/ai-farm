@@ -4,14 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { Game, SaveTooNewError } from './game.js';
 import { UsageCollector, DemoCollector } from './collector.js';
 import { sessionDetail } from './session.js';
 import { rewardText } from './records.js';
 import { changesBetween } from './changelog.js';
 import { savePic, listPics, prunePics, picPath, PIC_MAX_BYTES } from './diary-pics.js';
-import { fetchLatest, prefetch, relaunch, installVia } from './updater.js';
+import { fetchLatest, prefetch, relaunch, installVia, pinSpec, isUpgrade, NPX_SPEC } from './updater.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // --version: 버전만 찍고 끝 (업데이트 전에 새 버전을 받아 실행되는지 확인할 때 씀 · 저장은 건드리지 않음)
@@ -241,7 +241,11 @@ const RUN_FILE = path.join(SAVE_DIR, DEMO ? 'server-demo.json' : 'server.json');
 // 같은 버전으로 다시 켜면 그 버전을 그대로 이어받음 (업데이트 뒤 브라우저를 열기 전에 몇 번 재시작해도 잃지 않게)
 const PREV_RUN = (() => { try { return JSON.parse(fs.readFileSync(RUN_FILE, 'utf8')); } catch { return null; } })();
 const prevVersion = PREV_RUN?.version === PKG.version ? PREV_RUN.prevVersion ?? null : PREV_RUN?.version ?? null;
-const RUN_INFO = { app: 'ai-farm', version: PKG.version, prevVersion, pid: process.pid, port: PORT, url: `http://localhost:${PORT}`, demo: DEMO, root: ROOT, save: SAVE_FILE, startedAt: new Date().toISOString() };
+// 새 버전이 켜지지 않아 이 버전으로 되돌아온 경우: 되돌린 서버가 그 버전을 알려 줌 (화면이 다시 붙으면 알리고, 그 버전은 [지금 업데이트] 를 다시 권하지 않음).
+// 이 프로세스만의 표시라 바로 지움 — 여기서 다시 업데이트해 켜지는 새 서버까지 물려받지 않게
+const UPDATE_FAILED = /^\d+\.\d+\.\d+$/.test(process.env.AI_FARM_UPDATE_FAILED || '') ? process.env.AI_FARM_UPDATE_FAILED : null;
+delete process.env.AI_FARM_UPDATE_FAILED;
+const RUN_INFO = { app: 'ai-farm', version: PKG.version, prevVersion, ...(UPDATE_FAILED && { updateFailed: UPDATE_FAILED }), pid: process.pid, port: PORT, url: `http://localhost:${PORT}`, demo: DEMO, root: ROOT, save: SAVE_FILE, startedAt: new Date().toISOString() };
 
 server.listen(PORT, '127.0.0.1', () => {
   collector.start();
@@ -263,7 +267,7 @@ server.listen(PORT, '127.0.0.1', () => {
 const VIA = installVia(ROOT);
 const UPDATE_CHECK = process.env.AI_FARM_NO_UPDATE_CHECK !== '1';
 let latest = null, updating = false;
-const latestView = () => (latest ? { version: latest.version, changes: latest.changes, via: VIA, updating } : null);
+const latestView = () => (latest ? { version: latest.version, changes: latest.changes, via: VIA, updating, failed: latest.version === UPDATE_FAILED } : null);
 async function checkLatest() {
   try {
     const l = await fetchLatest(PKG.version);
@@ -273,7 +277,7 @@ async function checkLatest() {
   } catch {} // 오프라인 등: 조용히 다음 확인 때
 }
 if (UPDATE_CHECK) {
-  setTimeout(checkLatest, 20_000);
+  setTimeout(checkLatest, UPDATE_FAILED ? 1000 : 20_000); // 되돌아온 직후면 화면이 바로 알 수 있게 곧장
   setInterval(checkLatest, 30 * 60_000);
 }
 async function selfUpdate() {
@@ -281,9 +285,11 @@ async function selfUpdate() {
   updating = true;
   broadcast('latest', latestView());
   console.log('⬇️ 새 버전 받는 중…');
-  let got;
+  let got, spec;
   try {
-    got = await prefetch();
+    spec = await pinSpec(NPX_SPEC);
+    got = await prefetch(spec);
+    if (!isUpgrade(got, PKG.version)) throw new Error(`받은 버전 v${got} 이 지금 버전 v${PKG.version} 보다 새것이 아니에요`);
   } catch (e) {
     updating = false;
     console.error(`⚠️ 새 버전을 받지 못했어요. 지금 농장은 그대로 켜 둘게요: ${e.message}`);
@@ -292,10 +298,26 @@ async function selfUpdate() {
     return;
   }
   console.log(`🔄 v${got} 받음 → 저장하고 새 버전으로 다시 켤게요`);
-  stopServing(() => {
-    // 같은 인자로 (단 --open 은 빼고: 화면은 열려 있고, 다시 붙으면 '마을 소식' 이 뜸)
-    relaunch(process.argv.slice(2).filter((a) => a !== '--open'));
+  stopServing(async () => {
+    // 같은 인자로 (단 --open 은 빼고: 화면은 열려 있고, 다시 붙으면 '마을 소식' 이 뜸). 미리 받은 그 커밋으로
+    const args = process.argv.slice(2).filter((a) => a !== '--open');
+    const child = relaunch(args, spec);
     console.log('💾 저장 완료. 새 버전으로 다시 켜요!');
+    // 새 버전이 2분 안에 이 포트로 뜨는지 지켜보고, 안 뜨면 지금 버전으로 다시 켬 (농장이 꺼진 채로 남지 않게).
+    // 새 버전이 뜨기도 전에 꺼져 버리면 2분을 기다리지 않고 바로
+    let died = false;
+    child.on('exit', () => { died = true; });
+    child.on('error', () => { died = true; });
+    for (let t = 0; t < 120 && !died; t++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      try {
+        const h = await (await fetch(`http://127.0.0.1:${PORT}/api/health`, { signal: AbortSignal.timeout(2000) })).json();
+        if (h.app === 'ai-farm') process.exit(0);
+      } catch {}
+    }
+    await new Promise((r) => setTimeout(r, 1500)); // 꺼진 새 버전이 포트를 다 놓도록
+    console.error(`⚠️ 새 버전이 켜지지 않아 지금 버전 v${PKG.version} 으로 다시 켤게요`);
+    spawn(process.execPath, [...process.execArgv, process.argv[1], ...args], { detached: true, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, AI_FARM_UPDATE_FAILED: got } }).unref();
     process.exit(0);
   });
 }

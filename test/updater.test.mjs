@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { fetchLatest, installVia } from '../src/updater.js';
+import { fetchLatest, installVia, pinSpec, isUpgrade } from '../src/updater.js';
 
 // GitHub main 흉내: package.json 과 업데이트 노트를 내주는 작은 서버
 function fakeRemote(version) {
@@ -45,4 +45,25 @@ test('--version 은 버전만 찍고 끝난다 (업데이트 전 확인용, 저�
   const out = execFileSync(process.execPath, ['src/server.js', '--version'], { env: { ...process.env, AI_FARM_HOME: '/nonexistent-ai-farm-home' } }).toString().trim();
   assert.equal(out, JSON.parse(fs.readFileSync('package.json', 'utf8')).version);
   assert.equal(fs.existsSync('/nonexistent-ai-farm-home'), false);
+});
+
+test('받은 버전이 지금보다 새것일 때만 업데이트로 본다', () => {
+  assert.equal(isUpgrade('0.7.2', '0.7.1'), true);
+  assert.equal(isUpgrade('0.10.0', '0.9.9'), true);
+  assert.equal(isUpgrade('0.7.1', '0.7.1'), false); // 같은 버전
+  assert.equal(isUpgrade('0.6.2', '0.7.1'), false); // 예전 것 (캐시·main 되돌림) → 저장이 더 새것이라 안 뜰 수 있음
+  assert.equal(isUpgrade('', '0.7.1'), false);
+});
+
+test('github 주소는 main 의 커밋에 고정하고, 못 읽으면 그대로 둔다', async () => {
+  const sha = 'a'.repeat(40);
+  const srv = http.createServer((req, res) => (req.url === '/repos/kyus/ai-farm/commits/main' && req.headers.accept === 'application/vnd.github.sha' ? res.end(sha) : res.writeHead(404).end()));
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+  const api = `http://127.0.0.1:${srv.address().port}/`;
+  try {
+    assert.equal(await pinSpec('github:kyus/ai-farm', api), `github:kyus/ai-farm#${sha}`);
+    assert.equal(await pinSpec('github:kyus/other', api), 'github:kyus/other'); // 404
+    assert.equal(await pinSpec('github:kyus/ai-farm#v1', api), 'github:kyus/ai-farm#v1'); // 이미 고정
+    assert.equal(await pinSpec('/tmp/ai-farm-0.7.2.tgz', api), '/tmp/ai-farm-0.7.2.tgz'); // 시험용 tgz
+  } finally { srv.close(); }
 });
