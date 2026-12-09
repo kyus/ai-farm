@@ -800,7 +800,7 @@ test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아
   const rares = DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet).map((d) => d.id);
   const pets = DECOR.filter((d) => d.merchant && d.pet).map((d) => d.id);
   assert.ok(rares.length >= 6);
-  assert.deepEqual(pets.sort(), ['fawn-nest', 'fox-den', 'hedgehog-burrow', 'raccoon-log']);
+  assert.deepEqual(pets.sort(), ['fawn-nest', 'fox-den', 'hedgehog-burrow', 'panda-house', 'raccoon-log', 'red-panda-stump']);
   for (let k = 0; k < 30; k++) {
     const items = g.makeTrades().map((x) => x.item);
     assert.equal(items.length, MERCHANT_TRADES);
@@ -1084,6 +1084,31 @@ test('하트 5개 토끼: 집 둘레 밭이 빨리 자람, 고슴도치: 비료 
   assert.ok(Math.abs(h.g.state.plots[0].progress / n.g.state.plots[0].progress - (1 + HEDGEHOG_FERT)) < 1e-9);
 });
 
+test('하트 5개 레서판다: 주문 보상 코인 +10%', () => {
+  const got = [];
+  for (const love of [100, 0]) {
+    const { g } = skillGame('red-panda-stump', love);
+    g.state.stock = { carrot: 10 };
+    g.state.orders = [{ id: 1, from: '빵집 할머니', items: { carrot: 10 }, coins: 1000, fert: 0, expires: Date.now() + 3600_000 }];
+    const before = g.state.coins, r = g.deliverOrder(1);
+    assert.ok(r.ok);
+    got.push(g.state.coins - before);
+    assert.equal(r.coins, got.at(-1));
+  }
+  assert.deepEqual(got, [1100, 1000]);
+});
+
+test('하트 5개 판다: 새 주문이 1.25배 빨리 들어옴', () => {
+  const got = [];
+  for (const love of [100, 0]) {
+    const { g } = skillGame('panda-house', love);
+    g.state.orders = []; g.state.orderAcc = 0;
+    assert.ok(g.orderSlots > 0, "게시판"); g.advanceOrders(ORDER_EVERY_S * 0.5);
+    got.push(g.state.orderAcc);
+  }
+  assert.ok(Math.abs(got[0] / got[1] - 1.25) < 1e-9, String(got));
+});
+
 test('하트 5개 여우: 떠돌이 상인이 더 빨리 다시 옴', () => {
   const gaps = [];
   for (const love of [100, 0]) {
@@ -1120,4 +1145,18 @@ test('이름 짓기: 하트 4개부터, 길이 제한·꺾쇠 제거, 빈 이름
   assert.equal(g.view().pets[uid].name.length, PET_NAME_MAX);
   assert.equal(g.act({ type: 'namePet', uid, name: '' }).name, null);
   assert.equal(g.act({ type: 'namePet', uid, name: 5 }).ok, false);
+});
+
+test('최근 1시간 ☀️·💧 흐름: 들어온 양과 심느라 쓴 양을 세고, 1시간이 지나면 빠진다', () => {
+  const g = newGame();
+  g.state.plots[0] = { crop: null, progress: 0 };
+  const gain = g.onUsage({ input: 2000, output: 2500, cacheRead: 0, cacheWrite: 0, toolUses: 0, at: Date.now() });
+  assert.equal(g.plant(0, carrot.id, true)?.error, undefined);
+  let f = g.view().flow;
+  assert.ok(Math.abs(f.sun.in - gain.sun) < 1e-9 && Math.abs(f.water.in - gain.water) < 1e-9);
+  assert.equal(f.sun.out, carrot.cost.sun || 0);
+  assert.equal(f.water.out, carrot.cost.water || 0);
+  f = g.flowView(Date.now() + 61 * 60_000);
+  assert.equal(f.sun.in + f.sun.out + f.water.in + f.water.out, 0, '1시간이 지난 칸은 세지 않음');
+  assert.equal(f.mins, 60);
 });

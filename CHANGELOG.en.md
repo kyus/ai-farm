@@ -8,6 +8,18 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.7.3 — 2026-12-10
+
+- 🐾 The traveling merchant now brings a new pet, the **red panda**. Now and then it rears up on its hind legs with both paws in the air and waddles toward you with an angry little face, and when it gets sleepy it climbs the rope ladder on its stump, paws still up, to nap on the leafy bed on top. At 5 hearts it greets customers — order rewards +10% coins
+- 🐼 The traveling merchant also brings a **panda** with its bamboo house. It lazes around its house, rolls about and waves from its back, and chomps on bamboo sitting up — or climbs to the deck to munch lying on its back. By day it climbs the stairs to its house's raised deck and naps curled up, then sprawled belly-up, by turns; at night it sleeps belly-up, leaning back against the rocky cave entrance. At 5 hearts customers flock to watch — new orders come faster
+- Press H to harvest everything ripe
+- Declining an order you're already collecting for, or one that's ready to deliver, now asks first — no more losing a big order to a stray ×
+- Click the ☀️ sunlight or 💧 water counter to see how much came in and how much planting used over the last hour. If you're using more than you collect, it shows how far short you are in red
+- The Harvest all button shows how many plots are ripe
+- Seed slots now show only the missing resource (☀️ or 💧) in red, and the tooltip says what's short
+- Even in a background tab, the page title shows ripe plots (🧺) and orders ready to deliver (📋)
+- If you've recently used more sunlight or water than you collected, the multiplier on the top counter turns red with a ▼
+
 ## 0.7.2 — 2026-12-09
 
 - Everything works with the side panel closed: buy new fields and 🪴 sun greenhouses right from their slot in 🔨 Decorate, and click the barn or town hall on the map to level it up. The shop opens on its own from the 🛒 button at the bottom left (B) and holds only plot expansion, sprinklers, reservoirs and the auto tools. Click a locked plot to expand right there

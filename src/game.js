@@ -294,6 +294,8 @@ export const MILL_WATER = 0.15, MILL_MAX = 2;
 //   ☀️ +SUNFLOWER_K × ln(1 + 개수 / SUNFLOWER_S) → 1개 +13%, 4개 +40%, 12개 +79%, 29개 +120%, 100개 +186%
 //   (예전엔 +5% × 4개까지. 작물이 물의 ⅔쯤 햇빛을 써서 햇빛이 늘 먼저 바닥나 키움)
 export const SUNFLOWER_K = 0.57, SUNFLOWER_S = 4;
+// 상단 햇빛·물 내역의 '최근 n분 들어옴·씀' 창 길이(분)
+export const FLOW_MIN = 60;
 export const sunflowerSun = (n) => (n > 0 ? SUNFLOWER_K * Math.log(1 + n / SUNFLOWER_S) : 0);
 // 수정 정원(상인 전용 희귀품): 햇빛 수집 +CRYSTAL_SUN, 처음 CRYSTAL_MAX 개까지 (해바라기와 더해짐)
 export const CRYSTAL_SUN = 0.25, CRYSTAL_MAX = 2;
@@ -404,6 +406,8 @@ export const DECOR = [
   { id: 'raccoon-log', name: '너구리 통나무', cat: 'pets', cost: null, merchant: true, pet: 'raccoon', petName: '너구리', perk: '너구리 한 마리 입양 (떠돌이 상인 전용)', short: '🦝 입양' },
   { id: 'hedgehog-burrow', name: '고슴도치 굴', cat: 'pets', cost: null, merchant: true, pet: 'hedgehog', petName: '고슴도치', perk: '고슴도치 한 마리 입양 (떠돌이 상인 전용)', short: '🦔 입양' },
   { id: 'fawn-nest', name: '아기 사슴 쉼터', cat: 'pets', cost: null, merchant: true, pet: 'deer', petName: '아기 사슴', perk: '아기 사슴 한 마리 입양 (떠돌이 상인 전용)', short: '🦌 입양' },
+  { id: 'red-panda-stump', name: '레서판다 그루터기', cat: 'pets', cost: null, merchant: true, pet: 'redpanda', petName: '레서판다', perk: '레서판다 한 마리 입양 (떠돌이 상인 전용)', short: '🐾 입양' },
+  { id: 'panda-house', name: '판다 대나무 집', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'panda', petName: '판다', perk: '판다 한 마리 입양 (떠돌이 상인 전용)', short: '🐼 입양' },
   { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
   { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% (처음 {n}개까지, 농장 Lv.{e}마다 1개 더)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX, e: FX_CAP_EVERY['crystal-garden'] }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
@@ -480,6 +484,8 @@ export const RABBIT_GROW = 0.15, PET_SKILL_RANGE = 2.5; // 토끼: 집 둘레 �
 export const HEDGEHOG_FERT = 0.1;
 export const FOX_MERCHANT_GAP = 0.8;     // 여우: 떠돌이 상인이 다시 오기까지 시간 ×0.8
 export const RACCOON_COIN_MULT = 3, RACCOON_RARE_CHANCE = 0.05; // 너구리: 선물이 3배, 가끔 상인 전용 희귀품
+export const REDPANDA_ORDER = 0.1;       // 레서판다: 손님을 두 팔 번쩍 반겨 주문 보상 코인 +10%
+export const PANDA_ORDER_RATE = 1.25;    // 판다: 데굴데굴 재롱 구경 온 손님 — 새 주문이 1.25배 빨리 들어옴
 export const PET_SKILLS = {
   dog: '🐶 10분마다 밭에서 작물 하나를 더 물어 와요',
   cat: '🐱 밤엔 창고를 지켜요 — 밤에 생긴 선물 2배',
@@ -488,6 +494,8 @@ export const PET_SKILLS = {
   raccoon: '🦝 반짝이는 물건을 주워 와요 — 선물 3배, 가끔 희귀품',
   hedgehog: '🦔 집 둘레 밭의 비료 효과 +10%',
   deer: '🦌 지나간 자리에 들꽃이 피어요',
+  redpanda: '🐾 손님을 두 팔 번쩍 반겨요 — 주문 보상 코인 +10%',
+  panda: '🐼 데굴데굴 재롱 구경에 손님이 몰려요 — 새 주문이 더 빨리 와요',
 };
 const nightHour = (now) => { const h = new Date(now).getHours(); return h >= 19 || h < 6; };
 const isCat = (pet) => pet.startsWith('cat-');
@@ -644,6 +652,25 @@ export class Game {
     // 불러오기(load)가 꺼져 있던 동안의 수확·파종을 몰아서 처리하며 알아서 심기(smartCrop)가 일감을 보므로 먼저 만들어 둠
     this.jobs = new Map(); // 일꾼(세션 id) → { plot, kind: 'harvest'|'plant', crop, doneAt }  (저장하지 않음)
     this.state = this.load();
+    // 최근 1시간 ☀️·💧 흐름 (들어옴·씀, 1분 칸 60개). 저장하지 않음 — 켠 뒤부터 셈.
+    // 불러오며 몰아서 처리한 오프라인 파종은 '지금 쓰는 양' 이 아니므로 load 뒤에 만듦
+    this.flow = new Map();
+    this.flowSince = Date.now();
+  }
+  flowAdd(k, dir, v, now = Date.now()) {
+    if (!this.flow || !(v > 0) || (k !== 'sun' && k !== 'water')) return;
+    const m = Math.floor(now / 60_000);
+    let b = this.flow.get(m);
+    if (!b) {
+      this.flow.set(m, (b = { sunIn: 0, sunOut: 0, waterIn: 0, waterOut: 0 }));
+      for (const key of this.flow.keys()) if (key <= m - FLOW_MIN) this.flow.delete(key);
+    }
+    b[k + dir] += v;
+  }
+  flowView(now = Date.now()) {
+    const m = Math.floor(now / 60_000), r = { mins: Math.min(FLOW_MIN, Math.ceil((now - (this.flowSince || now)) / 60_000)), sun: { in: 0, out: 0 }, water: { in: 0, out: 0 } };
+    for (const [key, b] of this.flow || []) if (key > m - FLOW_MIN) for (const k of ['sun', 'water']) { r[k].in += b[k + 'In']; r[k].out += b[k + 'Out']; }
+    return r;
   }
 
   load() {
@@ -812,6 +839,7 @@ export class Game {
     for (const k of Object.keys(gain)) {
       s.res[k] += gain[k];
       s.lifetime[k] += gain[k];
+      this.flowAdd(k, 'In', gain[k]);
     }
     const tokens = u.input + u.output + u.cacheRead + u.cacheWrite;
     s.lifetime.messages += 1;
@@ -831,7 +859,7 @@ export class Game {
     if (!R) return { icon: '', text: '' };
     this.day;
     if (R.coins) { s.coins += R.coins; s.lifetime.coins += R.coins; }
-    for (const k of ['sun', 'water']) if (R[k]) { s.res[k] += R[k]; s.lifetime[k] += R[k]; }
+    for (const k of ['sun', 'water']) if (R[k]) { s.res[k] += R[k]; s.lifetime[k] += R[k]; this.flowAdd(k, 'In', R[k]); }
     s.lifetime[R.count] = (s.lifetime[R.count] || 0) + 1;
     const gain = R.coins ? `+🪙${R.coins}` : R.sun ? `+☀️${R.sun}` : `+💧${R.water}`;
     this.addLog('{icon} {project} {text} {gain}', { icon: R.icon, project: w.project, text: R.text, gain });
@@ -877,6 +905,7 @@ export class Game {
       const w = dt * this.rainWater;
       this.state.res.water += w;
       this.state.lifetime.water += w;
+      this.flowAdd('water', 'In', w);
     }
   }
 
@@ -1306,7 +1335,7 @@ export class Game {
     const slots = this.orderSlots;
     if (!slots) return;
     if (s.orders.length >= slots) { s.orderAcc = Math.min(s.orderAcc, 1); return; }
-    s.orderAcc += dt / ORDER_EVERY_S;
+    s.orderAcc += (dt / ORDER_EVERY_S) * this.orderRate;
     while (s.orderAcc >= 1 && s.orders.length < slots) {
       s.orderAcc -= 1;
       const o = this.makeOrder();
@@ -1328,12 +1357,13 @@ export class Game {
       value += n * ITEM[cid].sell;
     }
     s.orders = s.orders.filter((x) => x !== o);
-    s.coins += o.coins;
-    s.lifetime.coins += Math.max(0, o.coins - value); // 웃돈만큼 레벨에도
+    const coins = Math.round(o.coins * (1 + this.orderBonus)); // 하트 5개 레서판다가 있으면 +10%
+    s.coins += coins;
+    s.lifetime.coins += Math.max(0, coins - value); // 웃돈만큼 레벨에도
     if (o.fert) { s.res.fert += o.fert; s.lifetime.fert += o.fert; }
     s.lifetime.orders = (s.lifetime.orders || 0) + 1;
-    this.addLog(o.fert ? '📋 {from}에게 납품 완료! +{coins}🪙 +{fert}🧪' : '📋 {from}에게 납품 완료! +{coins}🪙', { from: o.from, coins: o.coins, fert: o.fert });
-    return { ok: true, coins: o.coins, fert: o.fert };
+    this.addLog(o.fert ? '📋 {from}에게 납품 완료! +{coins}🪙 +{fert}🧪' : '📋 {from}에게 납품 완료! +{coins}🪙', { from: o.from, coins, fert: o.fert });
+    return { ok: true, coins, fert: o.fert };
   }
   // 주문 거절: 떼어 내면 다음 주문이 조금 빨리 붙음
   declineOrder(id) {
@@ -1401,6 +1431,8 @@ export class Game {
     return this.petHomes().some(({ d, pet }) => petSpecies(pet) === species && petHearts(s.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS &&
       Math.hypot(d.i + 0.5 - (t.i + 0.5), d.j + 0.5 - (t.j + 0.5)) <= PET_SKILL_RANGE);
   }
+  get orderRate() { return this.hasSkilledPet('panda') ? PANDA_ORDER_RATE : 1; }
+  get orderBonus() { return this.hasSkilledPet('redpanda') ? REDPANDA_ORDER : 0; }
   hasSkilledPet(species) {
     return this.petHomes().some(({ d, pet }) => petSpecies(pet) === species && petHearts(this.state.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS);
   }
@@ -1722,7 +1754,7 @@ export class Game {
     for (const [k, v] of Object.entries(c.cost)) {
       if (s.res[k] < v) return fail(k === 'sun' ? '☀️ 햇빛이 부족해요 — Claude 를 더 써보세요!' : '💧 물이 부족해요 — Claude 를 더 써보세요!');
     }
-    for (const [k, v] of Object.entries(c.cost)) s.res[k] -= v;
+    for (const [k, v] of Object.entries(c.cost)) { s.res[k] -= v; this.flowAdd(k, 'Out', v); }
     s.plots[i] = { crop: cropId, progress: 0, last: keepLast || cropId };
     if (p.pin && p.pin !== cropId) s.plots[i].pin = p.pin; // 예약한 작물을 심을 때까지 예약은 남김
     if (p.auto) s.plots[i].auto = true;
@@ -2068,6 +2100,8 @@ export class Game {
         return [d.uid, { lv, speed: u.speed(lv), next: u.speed(lv + 1), cost: u.cost(lv) }];
       })),
       decorBonus: this.decorBonus,
+      orderBonus: this.orderBonus, // 하트 5개 레서판다: 주문 보상 +10% (주문 카드에 표시)
+      flow: this.flowView(), // 최근 1시간 ☀️·💧 들어옴·씀
       coopEggs: this.coopEggs || 0, // 닭장이 비료를 낳은 횟수 (늘면 화면에서 +🧪 표시)
       // 반려동물: 집 uid → 애정·하트·물어 온 선물·간식까지 남은 시간
       pets: Object.fromEntries(this.petHomes().map(({ d }) => {
@@ -2087,7 +2121,7 @@ export class Game {
       orders: s.orders.map((o) => ({ ...o, expiresIn: Math.max(0, o.expires - Date.now()), ready: this.orderReady(o) })),
       merchant: s.merchant && Date.now() < s.merchant.until ? { ...s.merchant, leavesIn: s.merchant.until - Date.now(), stayMs: MERCHANT_STAY_S * 1000 } : null,
       merchantLevel: MERCHANT_LEVEL,
-      nextOrderIn: this.orderSlots > s.orders.length ? Math.max(0, (1 - s.orderAcc) * ORDER_EVERY_S) : null,
+      nextOrderIn: this.orderSlots > s.orders.length ? Math.max(0, ((1 - s.orderAcc) * ORDER_EVERY_S) / this.orderRate) : null,
       log: s.log,
     };
   }
