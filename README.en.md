@@ -131,9 +131,10 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
   When a session finishes its work, the farmer heads home with an 8-bit victory jingle.
   Commits, pushes and tests set off fireworks, sparkles or rain clouds, and while a session checks the screen in a browser
   (Chrome DevTools, Claude in Chrome, Playwright…) its farmer shows a 🖥️ above their head.
-- **Shop**: expand fields (up to 10 fields of 4×4), sprinklers, sun greenhouses, reservoirs, auto-harvester, auto-planter.
-  Sprinklers, solar, reservoir, barn and town hall level up without a cap — they just get pricier.
-- **Buildings**: a barn stores crops and opens an order board for villagers; a town hall keeps crops growing while the server is off and boosts order rewards.
+- **Shop** (🛒 button at the bottom left, next to 🔨 Decorate, shortcut B — it pops up on its own, separate from the side panel): farm stats with nothing on the map — plot expansion, sprinklers, reservoirs, auto-harvester, auto-planter.
+  Things you place (new fields of 4×4, up to 10, and sun greenhouses) are bought from their slot in 🔨 Decorate, and you level the barn and town hall by clicking them on the map — so everything works with the side panel closed.
+  Sprinklers, sun greenhouses, reservoir, barn and town hall level up without a cap — they just get pricier.
+- **Buildings**: a barn stores crops and opens an order board for villagers; a town hall keeps crops growing while the server is off and boosts order rewards. With the side panel closed, clicking the order board or the barn pops up just the barn & orders window beside it.
   Workshops turn barn stock into pricier goods — jam, cheese (from the cow pen's milk) and bread. Click a workshop to see what it's making. Pause one (⏸) to let its ingredients pile up in the barn.
 - **Cow pens and coops**: click one to expand just that building — each level makes it 25% faster, and it gets a new look at Lv.3 and Lv.6.
   Chicks follow their mother hen around expanded coops. Hover a pen or coop to see its level, with a bouncing ⬆ when you can afford the next one.
@@ -148,7 +149,7 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
 - **Picture diary & achievements**: a daily crayon picture diary of your farm and your Claude work, plus 26 achievements. Claude and Codex are counted separately.
 - **Seasons & weather**: spring blossoms, autumn leaves, winter snow and snowmen; rainy days fill your water.
 - **Idle**: the game runs on the server, so crops keep growing with the browser closed, and for up to 12 hours (more with a town hall) while the server is off.
-- **Keys**: E decorate, D diary, M music, number keys pick seeds. 🔔 toggles sound effects, 🎵 the background music.
+- **Keys**: E decorate, B shop, P side panel, D diary, M music, number keys pick seeds, ? lists them all. 🔔 toggles sound effects, 🎵 the background music.
 
 The full design notes, game rules and code structure are in the [Korean README](README.md).
 
@@ -161,7 +162,7 @@ The full design notes, game rules and code structure are in the [Korean README](
 **Privacy**: Claude Code logs (`~/.claude/projects`) and Codex logs (`~/.codex/sessions`) are read only on your computer, to count usage (token counts and project folder names).
 The server listens on `127.0.0.1` only and never sends your logs or farm save anywhere.
 Its only outside connection is the update check: every 30 minutes it downloads the latest `package.json` (and release notes) from GitHub.
-When a new version is out, `⬆️ vNEW` appears next to the title. If you started the farm with npx, **Update now** downloads it, saves and restarts (if the download fails, your farm keeps running). If you cloned the repo, run `git pull` and restart.
+When a new version is out, `⬆️ vNEW` appears next to the title. If you started the farm with npx, **Update now** downloads it, saves and restarts (if the download fails, your farm keeps running; if the new version doesn't start, it goes back to the current one and the village chief tells you — that version isn't offered again). If you cloned the repo, run `git pull` and restart.
 Set `AI_FARM_NO_UPDATE_CHECK=1` to turn the check off.
 
 **Trademarks**: AI Farm is an unofficial project, not affiliated with Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.

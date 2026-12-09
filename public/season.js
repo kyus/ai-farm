@@ -119,6 +119,11 @@ const ROOF_POLYS = {
   'img-tree-jam-workshop': { polys: WORKSHOP_ROOF, minus: [[[200, 8], [306, 8], [306, 100], [290, 128], [222, 130], [200, 100]], CHIMNEY] },
   'img-tree-bakery': { polys: WORKSHOP_ROOF, minus: [[[175, 0], [332, 0], [332, 100], [300, 138], [215, 140], [185, 105]], CHIMNEY] },
   'img-tree-cheese-workshop': { polys: CHEESE_ROOF, minus: [[[192, 0], [332, 0], [332, 80], [300, 108], [230, 108], [195, 80]], CHIMNEY] },
+  // 햇빛 온실: 오른쪽 유리 지붕 면 (용마루 → 뒤 꼭대기 → 처마 → 앞 서까래). 3은 덩굴 때문에 그림이 9px 오른쪽으로
+  ...Object.fromEntries([1, 2, 3].map((n) => {
+    const dx = n === 3 ? 9 : 0;
+    return [`img-tree-greenhouse-${n}`, { polys: [[[68 + dx, 88], [207 + dx, 24], [278 + dx, 138], [137 + dx, 207]]], minus: [] }];
+  })),
 };
 // 정사각 창(반지름 r) 최대(grow)·최소 거르기, 가로·세로 따로 (0/1 배열)
 function morph(src, W, H, r, grow) {

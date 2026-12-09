@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, SUNFLOWER_SUN, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS } from '../src/game.js';
+import { Game, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -238,18 +238,47 @@ test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 
   for (const c of DECOR_CATS) assert.ok(DECOR.some((d) => d.cat === c.id), `빈 분류 ${c.id}`);
 });
 
-test('풍차는 물, 해바라기는 햇빛 수집을 늘리고 한도까지만 쌓인다', () => {
+test('풍차는 물(한도까지), 해바라기는 햇빛 수집을 늘린다', () => {
   const g = newGame();
   const u = { input: 2000, output: 2500, cacheRead: 0, cacheWrite: 0, toolUses: 0, at: Date.now() };
   const base = g.onUsage(u);
   let uid = 950;
   for (let k = 0; k < 3; k++) g.state.decor.push({ id: 'windmill', i: 30 + k * 3, j: 30, uid: uid++, flip: false });
   for (let k = 0; k < 5; k++) g.state.decor.push({ id: 'sunflower-bed', i: 30 + k, j: 35, uid: uid++, flip: false });
-  assert.deepEqual(g.view().decorBonus, { water: 0.3, sun: 0.2 }, '풍차 2대·해바라기 4개까지만');
+  const b = g.view().decorBonus;
+  assert.equal(b.water, 0.3, '새 농장(Lv.1)은 풍차 2대까지만');
+  assert.ok(Math.abs(b.sun - sunflowerSun(5)) < 1e-12, '해바라기는 5개 모두');
   const more = g.onUsage(u);
-  // 새 농장은 태양광·저수지 Lv0 → 물 ×1.3, 햇빛 ×1.2
+  // 새 농장은 태양광·저수지 Lv0 → 물 ×1.3, 햇빛 ×(1 + 해바라기 5개)
   assert.ok(Math.abs(more.water / base.water - 1.3) < 1e-9);
-  assert.ok(Math.abs(more.sun / base.sun - 1.2) < 1e-9);
+  assert.ok(Math.abs(more.sun / base.sun - (1 + sunflowerSun(5))) < 1e-9);
+});
+
+test('해바라기는 한도 없이 쌓이되 하나의 몫이 점점 준다', () => {
+  assert.equal(sunflowerSun(0), 0);
+  assert.ok(Math.abs(sunflowerSun(4) - 0.4) < 0.01, '4개 ≈ +40% (예전 +10%×4 와 비슷)');
+  assert.ok(Math.abs(sunflowerSun(29) - 1.2) < 0.01, '29개 ≈ +120%');
+  for (let n = 1; n < 300; n++) {
+    assert.ok(sunflowerSun(n + 1) > sunflowerSun(n), '더 놓으면 늘 조금은 는다');
+    assert.ok(sunflowerSun(n + 1) - sunflowerSun(n) < sunflowerSun(n) - sunflowerSun(n - 1), '하나의 몫은 점점 준다');
+  }
+  assert.ok(sunflowerSun(1000) < 3.2, '1000개여도 +320% 안쪽');
+});
+
+test('효과 한도는 농장 레벨에 따라 는다: 풍차·수정 정원 Lv.10마다 하나씩', () => {
+  assert.equal(fxCap('windmill', 9), 2);
+  assert.equal(fxCap('windmill', 10), 3);
+  assert.equal(fxCap('crystal-garden', 25), 4);
+  assert.equal(fxCapNextAt('windmill', 17), 20);
+  const g = newGame();
+  let uid = 970;
+  for (let k = 0; k < 5; k++) g.state.decor.push({ id: 'windmill', i: 30 + k * 3, j: 35, uid: uid++, flip: false });
+  assert.ok(Math.abs(g.decorBonus.water - 0.3) < 1e-9, 'Lv.1: 2대까지');
+  g.state.lifetime.coins = 1e15; // 아주 높은 레벨
+  assert.ok(Math.abs(g.decorBonus.water - 0.75) < 1e-9, '레벨이 높으면 놓은 5대 모두');
+  const v = g.view();
+  assert.equal(v.fxCaps.windmill, fxCap('windmill', g.level));
+  assert.equal(v.fxCapNext.windmill, fxCapNextAt('windmill', g.level));
 });
 
 test('소 목장은 3분마다 우유를 팔아 코인을 번다 (서버를 꺼 둔 동안도)', () => {
@@ -961,7 +990,7 @@ test('수정 정원: 햇빛 수집 +15% (2개까지), 해바라기와 더해짐'
   add('crystal-garden', 1); add('crystal-garden', 2);
   assert.ok(Math.abs(g.decorBonus.sun - CRYSTAL_SUN * CRYSTAL_MAX) < 1e-9, '2개까지만');
   add('sunflower-bed', 3);
-  assert.ok(Math.abs(g.decorBonus.sun - (CRYSTAL_SUN * CRYSTAL_MAX + SUNFLOWER_SUN)) < 1e-9);
+  assert.ok(Math.abs(g.decorBonus.sun - (CRYSTAL_SUN * CRYSTAL_MAX + sunflowerSun(1))) < 1e-9);
 });
 
 test('공방은 주문 게시판에 걸린 주문 몫은 남기고 그보다 많은 재료만 쓴다', () => {

@@ -32,9 +32,9 @@
     </div>
     <div class="resources">
       <div class="res coin" title="코인 — 작물을 수확해서 얻어요"><img data-icon="coin" /><span class="lbl">코인</span><b id="coins">0</b></div>
-      <div class="res" title="햇빛 — Claude 출력 토큰에서 수집"><img data-icon="sun" /><span class="lbl">햇빛</span><b id="sun">0</b></div>
-      <div class="res" title="물 — Claude 입력·캐시 읽기 토큰, 도구 사용에서 수집"><img data-icon="water" /><span class="lbl">물</span><b id="water">0</b></div>
-      <div class="res" title="비료 — Claude 캐시 생성 토큰에서 수집"><img data-icon="fert" /><span class="lbl">비료</span><b id="fert">0</b></div>
+      <div class="res" data-bonus="sun"><img data-icon="sun" /><span class="lbl">햇빛</span><b id="sun">0</b><small class="mult" id="sun-mult"></small></div>
+      <div class="res" data-bonus="water"><img data-icon="water" /><span class="lbl">물</span><b id="water">0</b><small class="mult" id="water-mult"></small></div>
+      <div class="res" data-bonus="fert"><img data-icon="fert" /><span class="lbl">비료</span><b id="fert">0</b></div>
     </div>
     <div id="claude-status" class="status idle">
       <span class="dot"></span><span id="claude-text">Claude 대기 중</span>
@@ -48,7 +48,7 @@
       <input id="music-vol" type="range" min="0" max="1" step="0.05" title="배경음악 크기" aria-label="배경음악 크기" />
     </div>
     <button id="diary-btn" class="pbtn alt" title="그림일기·업적 (단축키 D)">📔<span class="bt"> 일기 · 🏆</span></button>
-    <button id="panel-toggle" class="pbtn alt" title="상점·일지 패널 열기/닫기">📋<span class="bt"> 패널</span></button>
+    <button id="panel-toggle" class="pbtn alt" title="창고·주문·일지 패널 열기/닫기 (단축키 P)">📋<span class="bt"> 패널</span></button>
     <button id="lang-btn" class="pbtn alt" title="Language / 언어">EN</button>
   </header>
 
@@ -58,10 +58,24 @@
         <canvas id="farm"></canvas>
         <div id="floats" class="floats"></div>
         <div id="crew-badges" class="crew-badges" aria-label="일하는 Claude"></div>
+        <div class="fab-row">
         <button id="edit-toggle" class="pbtn edit-btn" title="건물·장식을 사서 원하는 곳에 놓고, 길을 칠하고, 나무를 베요 (단축키 E)">
-          <span class="eb-main">🔨 꾸미기 <kbd>E</kbd></span><span class="eb-sub">건물 · 장식 · 길</span><span class="eb-badge" hidden></span>
+          <span class="eb-main">🔨 <span class="eb-lbl">꾸미기</span> <kbd>E</kbd></span><span class="eb-sub">건물 · 장식 · 길</span><span class="eb-badge" hidden></span>
         </button>
+        <button id="shop-toggle" class="pbtn edit-btn shop-btn" title="밭 확장·스프링클러·저수지·자동 장비 (단축키 B)">
+          <span class="eb-main">🛒 <span class="eb-lbl">상점</span> <kbd>B</kbd></span><span class="eb-sub">밭 확장 · 설비</span><span class="eb-badge dot" hidden></span>
+        </button>
+        </div>
+        <!-- 상점: 패널과 따로 늘 같은 자리(왼쪽 아래 버튼 위)에 뜨는 작은 창 -->
+        <section id="shop-pop" class="paper shop-pop" hidden>
+          <h2>상점</h2>
+          <div id="shop"></div>
+        </section>
         <div id="place-callout" class="edit-callout place-callout" hidden><span class="msg"></span><button class="x" title="닫기">✕</button></div>
+        <div id="shop-callout" class="edit-callout shop-callout" hidden>
+          <span data-i18n-html><b>🛒 상점</b>이 여기로 옮겨 왔어요 — 패널을 접어 둬도 언제든 열 수 있어요 (B)</span>
+          <button class="x" title="닫기">✕</button>
+        </div>
         <div id="edit-callout" class="edit-callout" hidden>
           <span data-i18n-html><b>🔨 꾸미기</b>에서 창고·마을회관 같은 <b>효과 건물</b>과 닭장·벌통, 장식을 사서 놓을 수 있어요</span>
           <button class="x" title="닫기">✕</button>
@@ -93,7 +107,7 @@
         <div class="slots" id="seeds"></div>
         <button id="harvest-all" class="pbtn">수확<br />전부</button>
       </div>
-      <div class="hint" id="hint">빈 밭: 심기 · 자라는 밭: 비료 · 다 자란 밭: 수확 · 우클릭: 예약·갈아엎기 · Shift+끌기: 여러 칸 예약 · 숫자키: 씨앗 · E: 꾸미기 · D: 일기 · M: 음악</div>
+      <div class="hint" id="hint">빈 밭: 심기 · 자라는 밭: 비료 · 다 자란 밭: 수확 · 우클릭: 예약 <button id="keys-btn" class="keys-btn" title="단축키·조작 모두 보기 (?)"><kbd>?</kbd> 단축키</button></div>
     </section>
 
     <aside>
@@ -101,10 +115,6 @@
         <h2>📦 창고 · 주문 게시판</h2>
         <div id="stock"></div>
         <div id="orders"></div>
-      </section>
-      <section class="paper">
-        <h2>상점</h2>
-        <div id="shop"></div>
       </section>
       <section class="paper">
         <h2>Claude 실시간 수집</h2>
@@ -123,6 +133,54 @@
   <div id="pet-card" class="pet-card" hidden></div>
   <div id="wish-card" class="pet-card wish-card" hidden></div>
   <div id="work-card" class="pet-card work-card" hidden></div>
+  <!-- ? 단축키·조작 도움말 -->
+  <div id="keys-help" class="keys-help" hidden>
+    <section class="paper">
+      <button class="close" title="닫기 (Esc)">×</button>
+      <h2>단축키 · 조작</h2>
+      <div class="kh-cols">
+        <div>
+          <h3>키보드</h3>
+          <dl>
+            <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>씨앗 고르기</dd>
+            <dt><kbd>E</kbd></dt><dd>꾸미기 열기·닫기</dd>
+            <dt><kbd>B</kbd></dt><dd>상점 열기·닫기</dd>
+            <dt><kbd>D</kbd></dt><dd>그림일기·업적</dd>
+            <dt><kbd>P</kbd></dt><dd>오른쪽 패널 열기·닫기</dd>
+            <dt><kbd>M</kbd></dt><dd>배경음악 켜기·끄기</dd>
+            <dt><kbd>?</kbd></dt><dd>이 도움말</dd>
+            <dt><kbd>Esc</kbd></dt><dd>열린 창 닫기</dd>
+          </dl>
+          <h3>꾸미는 중</h3>
+          <dl>
+            <dt><kbd>R</kbd></dt><dd>들고 있는 것 좌우 뒤집기</dd>
+            <dt><kbd>S</kbd> / <kbd>Shift</kbd>+<kbd>S</kbd></dt><dd>나무 크게·작게</dd>
+            <dt><kbd>Del</kbd></dt><dd>들고 있는 것 보관</dd>
+            <dt><kbd>Esc</kbd></dt><dd>내려놓기 · 꾸미기 끝내기</dd>
+          </dl>
+          <p class="muted">한글 입력 상태에서도 돼요</p>
+        </div>
+        <div>
+          <h3>마우스</h3>
+          <dl>
+            <dt>빈 밭 클릭</dt><dd>고른 씨앗 심기</dd>
+            <dt>자라는 밭 클릭</dt><dd>비료 주기</dd>
+            <dt>다 자란 밭 클릭</dt><dd>수확</dd>
+            <dt>밭 우클릭</dt><dd>다음 작물 예약 · 갈아엎기</dd>
+            <dt>Shift+끌기</dt><dd>여러 칸 한 번에 예약</dd>
+            <dt>잠긴 밭 클릭</dt><dd>밭 넓히기</dd>
+            <dt>건물·공방 클릭</dt><dd>레벨·만들기 카드</dd>
+            <dt>끌기 · 휠</dt><dd>화면 이동 · 확대/축소</dd>
+            <dt>겨울 눈밭 더블클릭</dt><dd>눈사람 만들기</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+  </div>
+  <!-- 패널을 접어 둔 채 창고·게시판을 누르면: 패널의 창고·주문 칸만 이 창으로 옮겨 띄움 (닫으면 제자리로) -->
+  <div id="confirm-pop" class="keys-help confirm-pop" hidden><section class="paper" role="dialog" aria-modal="true"></section></div>
+  <div id="bonus-pop" class="bonus-pop paper" hidden></div>
+  <section id="barn-pop" class="barn-pop" hidden><button class="close" title="닫기 (Esc)">×</button><div class="bp-up work-card"></div></section>
   <div id="diary" class="diary" hidden></div>
   <div id="sfx-tip" class="sfx-tip" hidden>🔇 <span>화면을 한 번 누르면 효과음이 켜져요</span></div>
   <aside id="session-drawer" class="session-drawer" hidden aria-label="일꾼이 하는 일"></aside>

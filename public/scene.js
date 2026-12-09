@@ -1,6 +1,6 @@
 // 아이소메트릭 농장 씬: SVG 에셋(assets/tiles, assets/sprites)을 화면 배율로 래스터화해 그린다.
 // 화면(캔버스)의 논리 크기. 브라우저 창 크기에 따라 setSize 가 바꾼다
-import { tr } from './i18n.js';
+import { tr, msg } from './i18n.js';
 import { SNOWMAN_KINDS, snowmanKind, winterOutfit, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
 export let H = 270;
@@ -210,7 +210,7 @@ const IMG_BUILDINGS = {
   },
 };
 // 업그레이드 레벨 → 그림 단계: Lv.1 기본, Lv.2~3 1차, Lv.4~5 2차
-const BLD_TIERS = { barn: [2, 4], hall: [2, 4] };
+export const BLD_TIERS = { barn: [2, 4], hall: [2, 4] };
 // 건물 그림 주소: 지금 레벨의 단계 (꾸미기 칸 썸네일용)
 export const buildingSrc = (name, lv) => { const t = tierOf(name, lv); return IMG_BUILDINGS[t > 1 ? `${name}-${t}` : name]?.src; };
 const tierOf = (name, lv) => 1 + (BLD_TIERS[name] || []).filter((n) => (lv || 0) >= n).length;
@@ -682,7 +682,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onWorkshopClick, onSnowman, onLoad }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onWorkshopClick, onBuildingClick, onSnowman, onLoad }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -704,6 +704,7 @@ export class Scene {
     this.onPetClick = onPetClick;
     this.onWorkerClick = onWorkerClick;
     this.onWorkshopClick = onWorkshopClick;
+    this.onBuildingClick = onBuildingClick;
     this.onHarvestSound = onHarvestSound;
     this.onBoardClick = onBoardClick;
     this.onMerchantClick = onMerchantClick;
@@ -838,6 +839,9 @@ export class Scene {
       // 공방(잼·치즈·빵)·소 목장: 무엇으로 무엇을 만드는지, 지금 상태
       const ws = this.workshopAt(e);
       if (ws) return this.onWorkshopClick?.(ws.id, e.clientX, e.clientY, ws.uid);
+      // 창고·마을회관: 눌러서 레벨 올리기
+      const bd = this.upBuildingAt(e);
+      if (bd) return this.onBuildingClick?.(bd, e.clientX, e.clientY);
       // 눈사람: 누르면 흔들흔들
       const sm = this.snowmanAt(this.tileAt(e));
       if (sm) return void (this.snowPoke = { key: `${sm.i},${sm.j}`, t: this.t });
@@ -980,8 +984,14 @@ export class Scene {
   clampCam() {
     const c = this.cam;
     c.z = Math.min(Z_MAX, Math.max(zMin(), c.z || 1));
-    c.x = Math.min(WORLD.x1 - W / c.z, Math.max(WORLD.x0, c.x || 0));
-    c.y = Math.min(WORLD.y1 - H / c.z, Math.max(WORLD.y0, c.y || 0));
+    // camPad: 화면 가장자리를 가리는 판(상단 바·꾸미기 줄·패널)의 CSS px — 그만큼 지도 끝 너머로 더 밀 수 있게 (가려진 끝 칸도 꾸밀 수 있게)
+    const p = this.camPad, k = (this.cssScale || 1) * c.z;
+    c.x = Math.min(WORLD.x1 - W / c.z + (p?.r || 0) / k, Math.max(WORLD.x0, c.x || 0));
+    c.y = Math.min(WORLD.y1 - H / c.z + (p?.b || 0) / k, Math.max(WORLD.y0 - (p?.t || 0) / k, c.y || 0));
+  }
+  setCamPad(pad) {
+    this.camPad = pad;
+    this.camChanged();
   }
   camChanged() {
     this.clampCam();
@@ -1072,6 +1082,7 @@ export class Scene {
   }
   // 브라우저 창 크기(CSS px)와 배율(논리 px 1 = CSS px cssScale) → 캔버스 크기. 화면 가운데는 유지
   setSize(cssW, cssH, cssScale) {
+    this.cssScale = cssScale;
     const c = this.cam, cx = c.x + W / 2 / c.z, cy = c.y + H / 2 / c.z;
     W = cssW / cssScale;
     H = cssH / cssScale;
@@ -1610,6 +1621,12 @@ export class Scene {
       if (k >= 0) best = { kind: 'field', k };
     }
     return best;
+  }
+  // 놀이 중 누른 곳의 창고·마을회관 (지은 것만, 앞에 그려진 장식이 가리면 그 장식)
+  upBuildingAt(e) {
+    if (this.edit) return null;
+    const p = this.toLocal(e), t = iso.inv(p.x, p.y), k = this.pickAt(p.x, p.y, Math.floor(t.i), Math.floor(t.j));
+    return k?.kind === 'building' && (k.name === 'barn' || k.name === 'hall') && this.state?.buildings?.[k.name] ? k.name : null;
   }
   buildingAt(x, y) {
     const t = iso.inv(x, y), p = this.pickAt(x, y, Math.floor(t.i), Math.floor(t.j));
@@ -2805,7 +2822,7 @@ export class Scene {
   drawUpBadge(x, y, seed, lv, can) {
     const ctx = this.ctx, r = 4.2;
     // 레벨 표: 종이 알약 'Lv.n' (⬆ 가 있으면 그 오른쪽에 붙음)
-    const label = `Lv.${lv}`;
+    const label = lv ? `Lv.${lv}` : tr('증축');
     ctx.save();
     ctx.font = '600 5.2px ui-rounded, system-ui, sans-serif';
     const tw = ctx.measureText(label).width, pw = tw + 5, ph = 7.4;
@@ -2958,7 +2975,7 @@ export class Scene {
     const g = board ? null : this.petAt(e);
     const ws = !g && !board ? this.workshopAt(e) : null;
     this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
-    if (!g && !board && (this.wellAt(e) || ws)) {
+    if (!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) {
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -3685,7 +3702,7 @@ export class Scene {
     if (wagon && inView(wagon.x, wagon.y)) draw.push({ base: wagon.y, f: () => this.drawSprite('merchant-wagon', wagon.x, wagon.y, false) });
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
-    const fires = [], lamps = [], chimneys = [], shrooms = [];
+    const fires = [], lamps = [], chimneys = [], shrooms = [], greens = [];
     const starLamps = [], queenHouses = [], crystals = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
@@ -3719,13 +3736,22 @@ export class Scene {
       if (d.id === 'fairy-house-queen') queenHouses.push({ x, y, flip: d.flip, seed: (d.uid || 1) * 1.3 });
       if (d.id === 'rainbow-mushrooms') { shrooms.push({ x, y: y - 4, seed: (d.uid || 1) * 1.7, rainbow: true }); }
       if (d.id === 'star-lamp') starLamps.push({ x: x - (d.flip ? -1 : 1) * 6.1, y: y - 22.3, seed: (d.uid || 1) * 2.3 }); // 별빛 가로등 등불
+      if (d.id === 'solar') greens.push({ x, y: y - 9, seed: (d.uid || 1) * 1.7 }); // 햇빛 온실: 밤엔 유리 안이 은은하게
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
       const ch = CHIMNEYS[d.id];
       // 멈춘 공방: 굴뚝 연기를 끄고 지붕 위에 ⏸ 말풍선 (맵에서 바로 알아보게)
       if (this.state?.workshops?.[d.id]?.paused) draw.push({ base: 1e9, f: () => this.drawPauseBadge(x, y - 58, d.uid || 1) });
       // 목장·닭장에 마우스를 올렸을 때만 지붕 위에 레벨 표 (늘 떠 있으면 그림을 가림). 증축할 코인이 되면 앞에 통통 튀는 ⬆
       const up = UP_BADGE_Y[d.id] && !this.edit && this.hoverUid === d.uid && this.state?.decorUp?.[d.uid];
-      if (up) draw.push({ base: 1e9, f: () => this.drawUpBadge(x, y - UP_BADGE_Y[d.id], d.uid || 1, up.lv, this.state.coins >= up.cost) });
+      // 아직 증축 전(Lv.0)이면 'Lv.0' 대신 살 수 있을 때만 '⬆ 증축'. 지붕 위가 상단 바에 가리면 건물 앞(아래)에
+      const can = up && this.state.coins >= up.cost;
+      if (up && (up.lv || can)) draw.push({ base: 1e9, f: () => {
+        let by = y - UP_BADGE_Y[d.id];
+        const r = this.cv.getBoundingClientRect(), v = this.view();
+        const hud = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hud-bottom')) || 0;
+        if (r.top + ((by - 6 - v.y) / v.h) * r.height < hud + 4) by = y + 7;
+        this.drawUpBadge(x, by, d.uid || 1, up.lv, can);
+      } });
       else if (ch) chimneys.push({ x: x + (d.flip ? -1 : 1) * ch[0], y: y + ch[1] });
       if (d.id === 'campfire') {
         fires.push({ x, y });
@@ -3884,6 +3910,7 @@ export class Scene {
     this.drawParticles(dt);
 
     // 꾸미기 미리보기: 초록 = 놓을 수 있음, 빨강 = 막힘
+    if (this.edit) this.drawHiveWarnings();
     if (this.edit && this.editTile) this.drawEditPreview();
 
     // 호버 커서
@@ -3962,6 +3989,8 @@ export class Scene {
       // 일꾼 랜턴 불빛 (살짝 일렁임)
       for (const l of lanterns) glow(l.x, l.y, 17 + Math.sin(this.t * 9 + l.ph) * 0.8 + Math.sin(this.t * 23 + l.ph) * 0.5, 0.55 * lanternA);
       for (const l of lamps) glow(l.x, l.y, 22 + Math.sin(this.t * 3 + l.x) * 1.5, 0.5);
+      // 햇빛 온실: 낮에 모은 햇빛이 유리 안에서 은은하게 (줄지어 있어도 너무 밝지 않게 옅게, 천천히 숨 쉬듯)
+      for (const g of greens) glow(g.x, g.y, 15, 0.2 + Math.sin(this.t * 0.9 + g.seed) * 0.04);
       // 버섯 군락: 어둠 위에 분홍빛으로 숨 쉬듯 빛나고, 포자가 반짝이며 떠오름
       for (const m of shrooms) {
         const pulse = 0.7 + Math.sin(this.t * 1.6 + m.seed) * 0.3, cy = m.y - 5;
@@ -4250,23 +4279,118 @@ export class Scene {
       paint(ok, 'rgba(40,255,90,.45)', 'rgba(255,40,30,.55)');
       ghostSprite(this.bldArt(g.building), iso.x(ci, cj), iso.y(ci, cj), ok, g.flip);
     } else {
-      // 벌통을 들고 있으면 성장 보너스를 받을 밭 칸을 노랗게 (서버와 같은 거리 규칙)
+      // 벌통을 들고 있으면 성장 보너스를 받을 밭 칸을 노랗게 (서버와 같은 거리 규칙) + 범위 테두리 (밭이 없어도 범위가 보이게)
       if (g.id === 'beehive') {
-        const range = this.state?.hiveRange || 3;
-        for (let n = 0; n < (this.state?.plots.length || 0); n++) {
+        const range = this.state?.hiveRange || 3, H = this.hiveInfo(i, j, g.uid);
+        for (const n of H.plots) {
           const t = plotIJ(n);
-          if (Math.hypot(i - t.i, j - t.j) > range) continue;
           cell(t.i, t.j);
-          ctx.fillStyle = 'rgba(255,215,40,.45)'; ctx.strokeStyle = '#fff3b0'; ctx.lineWidth = 0.8;
+          // 노랑 = 더 빨라질 칸, 회색 = 다른 벌통들로 이미 최대라 그대로인 칸
+          ctx.fillStyle = H.maxedSet.has(n) ? 'rgba(150,150,150,.4)' : 'rgba(255,215,40,.45)';
+          ctx.strokeStyle = H.maxedSet.has(n) ? '#e4e4e4' : '#fff3b0'; ctx.lineWidth = 0.8;
           ctx.fill(); ctx.stroke();
         }
+        const none = !H.gain;
+        ctx.save();
+        ctx.beginPath(); ctx.ellipse(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5), (range + 0.5) * 16 * Math.SQRT2, (range + 0.5) * 8 * Math.SQRT2, 0, 0, Math.PI * 2);
+        ctx.setLineDash([3, 2]); ctx.lineWidth = 0.9; ctx.strokeStyle = none ? 'rgba(255,120,90,.95)' : 'rgba(255,235,120,.95)';
+        ctx.fillStyle = none ? 'rgba(255,90,60,.08)' : 'rgba(255,215,40,.08)';
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      // 토끼·고슴도치 집: 하트 5개가 되면 둘레 밭에 효과 — 범위와 닿는 밭을 초록으로 (다른 같은 동물로 이미 받는 칸은 회색)
+      const PI = this.petInfo(g.id, i, j, g.uid);
+      if (PI) {
+        for (const n of PI.plots) {
+          const t = plotIJ(n);
+          cell(t.i, t.j);
+          ctx.fillStyle = PI.maxedSet.has(n) ? 'rgba(150,150,150,.4)' : 'rgba(120,230,110,.42)';
+          ctx.strokeStyle = PI.maxedSet.has(n) ? '#e4e4e4' : '#e2ffd6'; ctx.lineWidth = 0.8;
+          ctx.fill(); ctx.stroke();
+        }
+        ctx.save();
+        ctx.beginPath(); ctx.ellipse(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5), (PI.range + 0.5) * 16 * Math.SQRT2, (PI.range + 0.5) * 8 * Math.SQRT2, 0, 0, Math.PI * 2);
+        ctx.setLineDash([3, 2]); ctx.lineWidth = 0.9; ctx.strokeStyle = PI.gain ? 'rgba(170,255,150,.95)' : 'rgba(255,120,90,.95)';
+        ctx.stroke();
+        ctx.restore();
       }
       const n = footOf(g.id);
       poly([[i, j], [i + n, j], [i + n, j + n], [i, j + n]]);
       const ok = this.canPlace(i, j, g.uid || 0, n, g.id, g.flip);
       paint(ok, 'rgba(40,255,90,.55)', 'rgba(255,40,30,.6)');
       ghostSprite(artOf(g), iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2), ok, g.flip, g.id);
+      // 벌통: 이 자리에서 효과 받을 밭 칸 수 (없으면 붉게 '효과 없음')
+      if (PI) this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 26, tr(this.petLabel(PI)), !PI.gain);
+      if (g.id === 'beehive') { const H = this.hiveInfo(i, j, g.uid); this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 30, tr(this.hiveLabel(H)), !H.gain); }
     }
+  }
+  // 벌통 자리 (i, j) 의 범위 안 밭 칸 수 (서버 hiveBonus 와 같은 거리 규칙)
+  hivePlots(i, j) { return this.hiveInfo(i, j).plots.length; }
+  // 벌통을 (i, j) 에 놓으면: 범위 안 밭(plots), 그중 실제로 더 빨라질 칸 수(gain), 다른 벌통들로 이미 최대라 그대로인 칸(maxed).
+  // skipUid: 옮기는 중인 그 벌통은 지금 자리에서 빼고 셈
+  hiveInfo(i, j, skipUid = 0) {
+    const s = this.state, range = s?.hiveRange || 3, step = s?.hiveStep || 0.2, max = s?.hiveMax || 0.4;
+    const others = (s?.decor || []).filter((d) => d.id === 'beehive' && d.uid !== skipUid);
+    const near = (a, b, t) => Math.hypot(a - t.i, b - t.j) <= range;
+    const plots = [], maxedSet = new Set();
+    for (let n = 0; n < (s?.plots.length || 0); n++) {
+      const t = plotIJ(n);
+      if (!near(i, j, t)) continue;
+      plots.push(n);
+      if (others.filter((h) => near(h.i, h.j, t)).length * step >= max - 1e-9) maxedSet.add(n);
+    }
+    return { plots, maxedSet, gain: plots.length - maxedSet.size, maxed: maxedSet.size, range, max };
+  }
+  // 토끼(성장)·고슴도치(비료) 집을 (i, j) 에 놓으면: 둘레 밭(plots), 새로 효과 받을 칸(gain), 하트 5개 같은 동물이 이미 주는 칸(maxed). 효과 없는 집이면 null
+  // skipUid: 옮기는 중인 그 집 (그 동물의 하트도 그대로 따라감)
+  petInfo(id, i, j, skipUid = 0) {
+    const s = this.state, pet = this.petOf?.[id], sp = pet?.split('-')[0];
+    if (sp !== 'rabbit' && sp !== 'hedgehog') return null;
+    const range = s?.petSkillRange || 2.5, need = s?.petHeartsAt?.skill || 5;
+    const others = (s?.decor || []).filter((d) => d.uid !== skipUid && this.petOf?.[d.id]?.split('-')[0] === sp && (s.pets?.[d.uid]?.hearts || 0) >= need);
+    const near = (a, b, t) => Math.hypot(a - t.i, b - t.j) <= range;
+    const plots = [], maxedSet = new Set();
+    for (let n = 0; n < (s?.plots.length || 0); n++) {
+      const t = plotIJ(n);
+      if (!near(i, j, t)) continue;
+      plots.push(n);
+      if (others.some((h) => near(h.i, h.j, t))) maxedSet.add(n);
+    }
+    const hearts = skipUid ? s?.pets?.[skipUid]?.hearts || 0 : 0;
+    return { sp, plots, maxedSet, gain: plots.length - maxedSet.size, maxed: maxedSet.size, range, hearts, need };
+  }
+  petLabel(P) {
+    const v = { e: P.sp === 'rabbit' ? '🐰' : '🦔', r: P.range, n: P.gain, m: P.maxed, h: P.need, p: Math.round((P.sp === 'rabbit' ? this.state?.rabbitGrow || 0.15 : this.state?.hedgehogFert || 0.1) * 100) };
+    if (!P.plots.length) return msg('{e} {r}칸 안에 밭이 없어요 · 효과 없음', v);
+    if (!P.gain) return msg(P.sp === 'rabbit' ? '{e} 둘레 밭은 이미 다른 토끼가 돌봐요 · 효과 없음' : '{e} 둘레 밭은 이미 다른 고슴도치가 돌봐요 · 효과 없음', v);
+    const base = P.sp === 'rabbit' ? (P.maxed ? '{e} 밭 {n}칸 성장 +{p}% · {m}칸은 이미 받는 중' : '{e} 밭 {n}칸 성장 +{p}%')
+      : (P.maxed ? '{e} 밭 {n}칸 비료 +{p}% · {m}칸은 이미 받는 중' : '{e} 밭 {n}칸 비료 +{p}%');
+    return P.hearts >= P.need ? msg(base, v) : msg(P.sp === 'rabbit' ? '{e} 하트 {h}개가 되면 밭 {n}칸 성장 +{p}%' : '{e} 하트 {h}개가 되면 밭 {n}칸 비료 +{p}%', v);
+  }
+  hiveLabel(H) {
+    if (!H.plots.length) return msg('🐝 {r}칸 안에 밭이 없어요 · 효과 없음', { r: H.range });
+    if (!H.gain) return msg('🐝 둘레 밭이 이미 최대(+{p}%)예요 · 효과 없음', { p: Math.round(H.max * 100) });
+    if (H.maxed) return msg('🐝 밭 {n}칸 더 빨라져요 · {m}칸은 이미 최대', { n: H.gain, m: H.maxed });
+    return msg('🐝 밭 {n}칸 성장 +20%', { n: H.gain });
+  }
+  // 꾸미는 동안: 범위 안에 밭이 없는 벌통 위에 '효과 없음' (들고 옮기는 중인 것은 빼고)
+  drawHiveWarnings() {
+    for (const d of this.state?.decor || []) {
+      if (d.id !== 'beehive' || d.uid === this.ghost?.uid || this.hivePlots(d.i, d.j)) continue;
+      this.drawPill(iso.x(d.i + 0.5, d.j + 0.5), iso.y(d.i + 0.5, d.j + 0.5) - 28, tr('🐝 효과 없음 · 주변에 밭이 없어요'), true);
+    }
+  }
+  // 종이 알약 글씨 (가운데 x, y). warn = 붉은 경고. 확대·축소와 상관없이 화면에서 늘 13px 쯤으로
+  drawPill(x, y, label, warn) {
+    const ctx = this.ctx, fs = Math.max(2.5, Math.min(6, 13 / ((this.cssScale || 2.5) * this.cam.z)));
+    ctx.save();
+    ctx.font = `600 ${fs}px ui-rounded, system-ui, sans-serif`;
+    const pw = ctx.measureText(label).width + fs * 1.15, ph = fs * 1.46;
+    ctx.fillStyle = warn ? '#ffe3dc' : '#fff6d2'; ctx.strokeStyle = warn ? '#b33a24' : '#8a6a1a'; ctx.lineWidth = fs * 0.13;
+    ctx.beginPath(); ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, ph / 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = warn ? '#8f2412' : '#5a4210'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y + 0.3);
+    ctx.restore();
   }
 
   // 일렁이는 카툰 불꽃: 혀 모양 불꽃 3겹(바깥 주황 → 노랑 → 흰 노랑), 높이·휘어짐이 계속 출렁인다

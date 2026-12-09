@@ -8,6 +8,31 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.7.2 — 2026-12-09
+
+- Everything works with the side panel closed: buy new fields and 🪴 sun greenhouses right from their slot in 🔨 Decorate, and click the barn or town hall on the map to level it up. The shop opens on its own from the 🛒 button at the bottom left (B) and holds only plot expansion, sprinklers, reservoirs and the auto tools. Click a locked plot to expand right there
+- With the panel closed, clicking the order board or the barn pops up just the barn & orders window beside it — deliver, sell and level up the barn right there
+- 🐝 Holding a beehive now shows its 3-tile reach as a dashed ring and how many plots it would actually speed up there (beehives stack up to two per plot, +40%; plots already maxed show grey and don't count) — or a red 'no effect' if none. While decorating, beehives placed away from any plots are marked 'no effect' too
+- 🐰 Holding a rabbit hutch or 🦔 hedgehog burrow shows its reach and how many plots it covers (at 5 hearts: nearby plots grow +15% / get +10% fertilizer; below that it says 'at 5 hearts')
+- ☀️ Sunlight no longer runs out all the time: every sunflower bed you place now counts, though each adds a little less the more you have (4: +40%, 12: +79%, 30: +122% — it used to stop at 4 for +20%). Each crystal garden adds +25% (was +15%)
+- The ☀️ sunlight and 💧 water counters at the top now show your current collection multiplier (like ×5.05). Hover or click to see how much the greenhouse, reservoir, sunflowers, windmills and crystal gardens each add, and how much more you'd get by placing more. Placing or removing one shows the change, like '☀️ Sunlight collection ×4.8 → ×5.05'
+- The effect limits of windmills and crystal gardens grow with your farm level (one more every 10 levels). Decorate slots show placed/limit (like '1/3') and 'Maxed' once full — placing more tells you it's just decoration
+- 'Sell all' in the barn now asks first if it would sell crops your open orders need (sell but keep order crops · sell everything anyway · cancel)
+- While decorating you can pan a little past the map's edges, so the tiles hidden under the decorate bar, the top bar or the side panel can be decorated too
+- On narrow screens the Decorate and Shop buttons shrink to icons so they don't cover the seed bar
+- The '🎯 Next up' line above the seed bar is easier to spot: it glows when the task changes, and clicking its yellow button jumps right there (the orders window, harvest button, shop row or Decorate slot opens and glows)
+- The 🛒 shop dot and the Decorate '!' now only appear when something new became affordable since you last looked, and the shop marks those rows NEW
+- Press ? (or '? Shortcuts' in the help line) to see every shortcut and control at a glance. P opens and closes the side panel
+- [Update now] is safer: it restarts with exactly the version it downloaded, skips versions that aren't newer, and falls back to the current version right away if the new one doesn't start — the village chief lets you know, and that version isn't offered again
+- When plots are waiting for ☀️ or 💧, the next-goal line suggests leveling the sun greenhouse or reservoir if you can afford it
+- In winter, snow settles on the sun greenhouses' glass roofs, and at night they glow softly inside
+- Pens and coops you haven't expanded show '⬆ Expand' instead of 'Lv.0', and the level tag moves below buildings at the very top of the screen so the top bar doesn't hide it
+- Click 'n more' in the village news to see every change
+- Orders ending within 10 minutes now show their time left in blinking red
+- Click a missing crop on an order to pick its seed (milk tells you where it comes from)
+- When plots sit idle for lack of sunlight or water and you can't afford the greenhouse or reservoir, the hint suggests placing one more sunflower bed or windmill, with how much it adds
+- Hover or click the 🧪 fertilizer counter to see where it comes from (cache-write tokens, chicken coops per hour) and how much growth each use skips
+
 ## 0.7.1 — 2026-12-08
 
 - Decorations bought with 'Buy' stay in your hand after placing — each click on the map buys and places one more (Esc to stop)

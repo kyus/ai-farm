@@ -288,10 +288,21 @@ export const FAIRY_QUEEN_CHANCE = 0.05;
 export const FAIRY_HOUSES = ['fairy-house', 'fairy-house-queen'];
 // 벌통: 벌통 중심에서 HIVE_RANGE 칸 안의 밭 칸은 꽃가루받이로 성장 +HIVE_BONUS (벌통 여러 개면 겹쳐서 최대 HIVE_MAX)
 export const HIVE_RANGE = 3, HIVE_BONUS = 0.2, HIVE_MAX = 0.4;
-// 풍차: 💧 물 수집 +15% (2대까지), 해바라기 화단: ☀️ 햇빛 수집 +5% (4개까지), 소 목장: 🥛 우유를 팔아 🪙 (목장마다 3분에 한 번)
-export const MILL_WATER = 0.15, MILL_MAX = 2, SUNFLOWER_SUN = 0.05, SUNFLOWER_MAX = 4;
-// 수정 정원(상인 전용 희귀품): 햇빛 수집 +CRYSTAL_SUN, CRYSTAL_MAX 개까지 (해바라기와 더해짐)
-export const CRYSTAL_SUN = 0.15, CRYSTAL_MAX = 2;
+// 풍차: 💧 물 수집 +15% (처음 2대까지), 소 목장: 🥛 우유를 팔아 🪙 (목장마다 3분에 한 번)
+export const MILL_WATER = 0.15, MILL_MAX = 2;
+// 해바라기 화단: 개수 한도 없이 모두 효과를 내지만, 많을수록 하나가 보태는 몫이 로그처럼 줄어듦
+//   ☀️ +SUNFLOWER_K × ln(1 + 개수 / SUNFLOWER_S) → 1개 +13%, 4개 +40%, 12개 +79%, 29개 +120%, 100개 +186%
+//   (예전엔 +5% × 4개까지. 작물이 물의 ⅔쯤 햇빛을 써서 햇빛이 늘 먼저 바닥나 키움)
+export const SUNFLOWER_K = 0.57, SUNFLOWER_S = 4;
+export const sunflowerSun = (n) => (n > 0 ? SUNFLOWER_K * Math.log(1 + n / SUNFLOWER_S) : 0);
+// 수정 정원(상인 전용 희귀품): 햇빛 수집 +CRYSTAL_SUN, 처음 CRYSTAL_MAX 개까지 (해바라기와 더해짐)
+export const CRYSTAL_SUN = 0.25, CRYSTAL_MAX = 2;
+// 위 *_MAX 는 처음 한도. 농장 레벨이 FX_CAP_EVERY 만큼 오를 때마다 하나씩 더 효과를 냄 (풍차·수정 정원 Lv.10마다)
+export const FX_CAP_BASE = { windmill: MILL_MAX, 'crystal-garden': CRYSTAL_MAX };
+export const FX_CAP_EVERY = { windmill: 10, 'crystal-garden': 10 };
+export const fxCap = (id, level) => FX_CAP_BASE[id] + Math.floor(Math.max(0, level) / FX_CAP_EVERY[id]);
+// 다음으로 한도가 늘어나는 레벨
+export const fxCapNextAt = (id, level) => (Math.floor(Math.max(0, level) / FX_CAP_EVERY[id]) + 1) * FX_CAP_EVERY[id];
 // 주문에 나오는 우유는 기한 동안 목장이 만들 수 있는 양의 GOODS_ORDER_SHARE 까지
 export const GOODS_ORDER_SHARE = 0.5;
 export const COW_EVERY_S = 180, COW_COINS = GOODS.find((g) => g.id === 'milk').sell;
@@ -354,13 +365,13 @@ export const DECOR = [
   { id: 'flower-pot', name: '화분', cat: 'nature', cost: 25 },
   { id: 'lamp-post', name: '가로등', cat: 'village', cost: 150 },
   // 3차: 풍차·소 목장·해바라기는 효과, 나머지는 꾸미기. foot: 차지하는 칸(n×n)
-  { id: 'windmill', name: '풍차', cat: 'fx', cost: 3000, foot: 2, perk: msg('💧 물 수집 +{p}% ({n}대까지)', { p: MILL_WATER * 100, n: MILL_MAX }), short: `💧 +${MILL_WATER * 100}%` },
+  { id: 'windmill', name: '풍차', cat: 'fx', cost: 3000, foot: 2, perk: msg('💧 물 수집 +{p}% (처음 {n}대까지, 농장 Lv.{e}마다 1대 더)', { p: MILL_WATER * 100, n: MILL_MAX, e: FX_CAP_EVERY.windmill }), short: `💧 +${MILL_WATER * 100}%` },
   { id: 'cow-pen', name: '소 목장', cat: 'fx', cost: 2500, foot: 2, perk: msg('🥛 우유 1병 / {m}분 — 📦 창고에 쌓여요 (창고가 없거나 가득 차면 {c}🪙에 바로 판매)', { c: COW_COINS, m: COW_EVERY_S / 60 }), short: msg('🥛 1/{m}분', { c: COW_COINS, m: COW_EVERY_S / 60 }) },
   { id: 'jam-workshop', name: '잼 공방', cat: 'fx', cost: 30000, foot: 2, level: 13, perk: msg('🍓 창고의 딸기·블루베리 → 잼 ({x}배 값) / {m}분', { x: JAM_MULT, m: JAM_EVERY_S / 60 }), short: msg('🫙 ×{x} / {m}분', { x: JAM_MULT, m: JAM_EVERY_S / 60 }) },
   { id: 'cheese-workshop', name: '치즈 공방', cat: 'fx', cost: 12000, foot: 2, level: 11, perk: msg('🥛 창고의 우유 → 치즈 ({x}배 값) / {m}분', { x: 3, m: 1 }), short: msg('🧀 ×{x} / {m}분', { x: 3, m: 1 }) },
   { id: 'bakery', name: '빵집', cat: 'fx', cost: 60000, foot: 2, level: 15, perk: msg('🎃🌽 창고의 호박·옥수수 → 빵 ({x}배 값) / {s}초', { x: 2.5, s: 20 }), short: msg('🥖 ×{x} / {s}초', { x: 2.5, s: 20 }) },
   { id: 'order-board', name: '주문 게시판', cat: 'fx', cost: 800, max: 1, perk: '📋 마을 사람들의 의뢰를 받아요 — 창고 재고로 납품하면 웃돈 (창고 필요, 하나만)', short: '📋 의뢰' },
-  { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 +{p}% ({n}개까지)', { p: SUNFLOWER_SUN * 100, n: SUNFLOWER_MAX }), short: `☀️ +${SUNFLOWER_SUN * 100}%` },
+  { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
   { id: 'tree-cherry', name: '벚나무', cat: 'nature', cost: 220, desc: '꽃잎이 바람에 날려요' },
   { id: 'mushrooms', name: '버섯 군락', cat: 'nature', cost: 60, desc: '밤이면 은은하게 빛나요' },
@@ -395,7 +406,7 @@ export const DECOR = [
   { id: 'fawn-nest', name: '아기 사슴 쉼터', cat: 'pets', cost: null, merchant: true, pet: 'deer', petName: '아기 사슴', perk: '아기 사슴 한 마리 입양 (떠돌이 상인 전용)', short: '🦌 입양' },
   { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
-  { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% ({n}개까지)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
+  { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% (처음 {n}개까지, 농장 Lv.{e}마다 1개 더)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX, e: FX_CAP_EVERY['crystal-garden'] }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
   { id: 'star-lamp', name: '별빛 가로등', cat: 'village', cost: null, merchant: true },
   { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true },
   { id: 'fairy-house', name: '요정의 집', cat: 'village', cost: null, merchant: true },
@@ -719,10 +730,10 @@ export class Game {
   }
   // 놓인 장식이 주는 수집 보너스
   get decorBonus() {
-    const n = (id) => this.state.decor.filter((d) => d.id === id).length;
+    const lv = this.level, count = (id) => this.state.decor.filter((d) => d.id === id).length, n = (id) => Math.min(fxCap(id, lv), count(id));
     return {
-      water: Math.min(MILL_MAX, n('windmill')) * MILL_WATER,
-      sun: Math.min(SUNFLOWER_MAX, n('sunflower-bed')) * SUNFLOWER_SUN + Math.min(CRYSTAL_MAX, n('crystal-garden')) * CRYSTAL_SUN,
+      water: n('windmill') * MILL_WATER,
+      sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN,
     };
   }
 
@@ -1979,7 +1990,7 @@ export class Game {
 
   // 클라이언트로 보낼 스냅샷
   view() {
-    const s = this.state;
+    const s = this.state, lv = this.level;
     return {
       coins: s.coins,
       res: s.res,
@@ -2034,7 +2045,12 @@ export class Game {
       petFx: this.petFx || [], // 하트 5개 강아지가 작물을 물어 온 밭 (화면이 강아지를 그 밭에 다녀오게 함)
       offlineCapH: offlineCapOf(s) / 3600,
       hive: this.hiveBonus(), // 칸마다 벌통 성장 보너스 (화면에서 벌이 날아갈 칸)
-      hiveRange: HIVE_RANGE,
+      hiveRange: HIVE_RANGE, hiveStep: HIVE_BONUS, hiveMax: HIVE_MAX, // 화면이 벌통 미리보기에서 '실제로 빨라질 칸' 을 셈
+      petSkillRange: PET_SKILL_RANGE, rabbitGrow: RABBIT_GROW, hedgehogFert: HEDGEHOG_FERT, // 토끼·고슴도치 집 미리보기
+      // 효과가 이 개수까지만 (더 놓으면 장식으로만) · 농장 레벨에 따라 늘고, fxCapNext 레벨에 하나 더
+      sunflowerCurve: { k: SUNFLOWER_K, s: SUNFLOWER_S },
+      fxCaps: Object.fromEntries(Object.keys(FX_CAP_BASE).map((id) => [id, fxCap(id, lv)])),
+      fxCapNext: Object.fromEntries(Object.keys(FX_CAP_BASE).map((id) => [id, fxCapNextAt(id, lv)])),
       cowMilk: this.cowMilk || 0,
       cowStored: this.cowStored || 0,
       goods: GOODS,
