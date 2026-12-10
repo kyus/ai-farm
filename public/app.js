@@ -356,7 +356,7 @@ async function onPetClick(uid, x, y) {
       const item = r.gift.item && state.decorCatalog.find((d) => d.id === r.gift.item);
       // 하트 5개 능력으로 늘어난 선물은 이유를 덧붙임
       const why = r.gift.why === 'night' ? t(' (🌙 밤새 창고를 지켜서 ×2)') : r.gift.why === 'shiny' && !item ? t(' (✨ 반짝이 줍기 ×3)')
-        : r.gift.why === 'snow' ? t(' (❄️ 겨울이라 신나서 ×2)') : r.gift.why === 'dew' ? t(' (💧 털에 모은 진짜이슬 +{n})', { n: r.gift.water }) : '';
+        : r.gift.why === 'snow' ? t(' (❄️ 겨울이라 신나서 ×2)') : r.gift.why === 'dew' ? t(' (💧 털에 모은 진짜이슬 +{n})', { n: r.gift.water }) : r.gift.why === 'shell' ? t(' (🐚 물놀이 조개 ×1.5)') : '';
       if (item) return showPetTreasure(p, item);
       toast(t('🎁 {name}의 선물: {gift}', { name: p.name, gift: item ? `✨ ${tr(item.name)}` : r.gift.coins ? `+${r.gift.coins}🪙` : `+${r.gift.fert}🧪` }) + why);
     }

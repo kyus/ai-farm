@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pondDist } from '../public/water.js';
-import { BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks } from '../src/game.js';
+import { BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks } from '../src/game.js';
 import { isPond, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
 import { Game, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
@@ -856,10 +856,10 @@ test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아
   const g = barnGame(5, true);
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
   const rares = DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet).map((d) => d.id);
-  g.seasonAt = () => 'summer'; // 계절 한정(봄 햄스터·겨울 펭귄)이 없는 여름
-  const pets = DECOR.filter((d) => d.merchant && d.pet && !d.soon && !d.season).map((d) => d.id); // soon: 그림이 아직 없어 상인이 안 내놓음
+  g.seasonAt = () => 'summer'; // 여름: 계절 한정 가운데 아기 수달만
+  const pets = DECOR.filter((d) => d.merchant && d.pet && !d.soon && (!d.season || d.season === 'summer')).map((d) => d.id); // soon: 그림이 아직 없어 상인이 안 내놓음
   assert.ok(rares.length >= 6);
-  assert.deepEqual(pets.sort(), ['alpaca-barn', 'fawn-nest', 'fox-den', 'hedgehog-burrow', 'panda-house', 'raccoon-log', 'red-panda-stump']);
+  assert.deepEqual(pets.sort(), ['alpaca-barn', 'fawn-nest', 'fox-den', 'hedgehog-burrow', 'otter-holt', 'panda-house', 'raccoon-log', 'red-panda-stump']);
   for (let k = 0; k < 30; k++) {
     const items = g.makeTrades().map((x) => x.item);
     assert.equal(items.length, MERCHANT_TRADES);
@@ -1179,6 +1179,36 @@ test('하트 5개 햄스터: 집 둘레 밭은 심을 때 ☀️·💧 20% 덜 �
 test('계절 한정 상인 동물: 햄스터는 봄, 아기 펭귄은 겨울', () => {
   assert.equal(DECOR.find((d) => d.id === 'hamster-house').season, 'spring');
   assert.equal(DECOR.find((d) => d.id === 'penguin-igloo').season, 'winter');
+});
+
+test('아기 수달(여름): 하트 5개면 여름엔 💧 물 수집 +15%, 선물은 조개로 1.5배 · 다른 계절엔 그대로', () => {
+  assert.equal(DECOR.find((d) => d.id === 'otter-holt').season, 'summer');
+  for (const [season, on] of [['summer', true], ['autumn', false]]) {
+    const { g, uid } = skillGame('otter-holt');
+    g.seasonAt = () => season;
+    const weak = skillGame('otter-holt', 80).g; weak.seasonAt = () => season;
+    assert.ok(Math.abs(g.decorBonus.water - weak.decorBonus.water - (on ? OTTER_WATER : 0)) < 1e-9, season);
+    g.state.pets[uid].giftAcc = 0.999;
+    g.advancePets(PET_GIFT_EVERY_S, true);
+    assert.equal(g.state.pets[uid].gift.coins, PET_GIFT_COINS * 5 * (on ? OTTER_SHELL_MULT : 1), season);
+    assert.equal(g.state.pets[uid].gift.why, on ? 'shell' : undefined);
+  }
+});
+
+test('아기 카피바라(가을): 하트 5개면 온천 둘레 다른 반려동물의 선물이 30% 빨리 · 먼 집·하트 4개는 그대로', () => {
+  assert.equal(DECOR.find((d) => d.id === 'capybara-onsen').season, 'autumn');
+  const run = (capyLove, dj) => {
+    const { g, uid } = skillGame('fox-den');
+    const fox = g.state.decor.find((d) => d.uid === uid);
+    g.state.decor.push({ id: 'capybara-onsen', i: fox.i + 1, j: fox.j + dj, flip: false, uid: 9901 });
+    g.petRecord(9901).love = capyLove;
+    g.state.pets[uid].giftAcc = 0;
+    g.advancePets(PET_GIFT_EVERY_S / 2, true);
+    return g.state.pets[uid].giftAcc;
+  };
+  assert.ok(Math.abs(run(100, 0) - 0.5 * CAPY_GIFT_RATE) < 1e-9, '둘레');
+  assert.ok(Math.abs(run(100, 9) - 0.5) < 1e-9, '먼 집');
+  assert.ok(Math.abs(run(80, 0) - 0.5) < 1e-9, '하트 4개');
 });
 
 test('하트 5개 능력: 모든 종에 설명이 있음', () => {

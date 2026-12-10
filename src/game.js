@@ -502,6 +502,8 @@ export const DECOR = [
   { id: 'penguin-igloo', name: '아기 펭귄 이글루', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'penguin', petName: '아기 펭귄', perk: '아기 펭귄 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐧 입양' },
   { id: 'polar-bear-den', name: '아기 북극곰 눈굴', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'polarbear', petName: '아기 북극곰', perk: '아기 북극곰 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐻‍❄️ 입양' },
   { id: 'tit-perch', name: '오목눈이 횃대', cat: 'pets', cost: null, merchant: true, season: 'winter', pet: 'tit', petName: '흰머리오목눈이', perk: '흰머리오목눈이 무리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐦 입양' },
+  { id: 'otter-holt', name: '물가 수달 굴', cat: 'pets', cost: null, merchant: true, season: 'summer', foot: 2, pet: 'otter', petName: '아기 수달', perk: '아기 수달 한 마리 입양 (떠돌이 상인 · 여름 한정)', short: '🦦 입양' },
+  { id: 'capybara-onsen', name: '유자 온천', cat: 'pets', cost: null, merchant: true, season: 'autumn', foot: 2, pet: 'capybara', petName: '아기 카피바라', perk: '아기 카피바라 한 마리 입양 (떠돌이 상인 · 가을 한정)', short: '♨️ 입양' },
   { id: 'hamster-house', name: '햄스터 씨앗 집', cat: 'pets', cost: null, merchant: true, season: 'spring', pet: 'hamster', petName: '햄스터', perk: '햄스터 한 마리 입양 (떠돌이 상인 · 봄 한정)', short: '🐹 입양' },
   { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
@@ -594,6 +596,10 @@ export const RACCOON_COIN_MULT = 3, RACCOON_RARE_CHANCE = 0.05; // 너구리: �
 export const BEAR_SNOWMAN_S = 20 * 60, BEAR_SNOWMAN_MAX = 2, BEAR_GROW = 0.15;
 // 흰머리오목눈이(하트 5개): 겨울 아침 TIT_HOURS 시 동안 ☀️ 햇빛 수집 +TIT_SUN
 export const TIT_SUN = 0.2, TIT_HOURS = [6, 10];
+// 아기 수달(하트 5개): 여름엔 💧 물 수집 +OTTER_WATER, 선물은 반짝이는 조개로 OTTER_SHELL_MULT 배
+export const OTTER_WATER = 0.15, OTTER_SHELL_MULT = 1.5;
+// 아기 카피바라(하트 5개): 온천 둘레 PET_SKILL_RANGE 칸 안의 다른 반려동물이 선물을 CAPY_GIFT_RATE 배 자주
+export const CAPY_GIFT_RATE = 1.3;
 export const PENGUIN_WINTER_MULT = 2; // 아기 펭귄(하트 5개): 겨울엔 선물 코인 2배
 export const ALPACA_WATER = 1; // 알파카(하트 5개): 선물 코인만큼 💧 진짜이슬(물)도 함께 (물 1개 = 2코인 값이라 선물 값 3배 — 너구리와 같음)
 export const REDPANDA_ORDER = 0.1;       // 레서판다: 손님을 두 팔 번쩍 반겨 주문 보상 코인 +10%
@@ -613,6 +619,8 @@ export const PET_SKILLS = {
   hamster: '🐹 볼 가득 모은 씨앗을 나눠 줘요 — 집 둘레 밭은 심을 때 ☀️·💧 20% 덜 들어요',
   polarbear: '🐻‍❄️ 눈을 굴려 눈사람을 만들어요 — 겨울엔 그 눈사람 둘레 밭이 15% 빨리 자라요',
   tit: '🐦 겨울 아침(6~10시)엔 다 같이 노래해요 — ☀️ 햇빛 수집 +20%',
+  otter: '🦦 여름엔 물놀이에 신이 나요 — 💧 물 수집 +15%, 선물은 반짝이는 조개로 1.5배',
+  capybara: '♨️ 누구와도 금세 친구가 돼요 — 온천 둘레 반려동물이 선물을 30% 더 자주 가져와요',
 };
 const nightHour = (now) => { const h = new Date(now).getHours(); return h >= 19 || h < 6; };
 const isCat = (pet) => pet.startsWith('cat-');
@@ -884,7 +892,7 @@ export class Game {
   get decorBonus() {
     const lv = this.level, count = (id) => this.state.decor.filter((d) => d.id === id).length, n = (id) => Math.min(fxCap(id, lv), count(id));
     return {
-      water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS,
+      water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS + (this.otterSplashing() ? OTTER_WATER : 0),
       sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN : 0),
     };
   }
@@ -893,6 +901,14 @@ export class Game {
   titSinging(now = Date.now()) {
     const h = new Date(now).getHours();
     return h >= TIT_HOURS[0] && h < TIT_HOURS[1] && this.seasonAt(now) === 'winter' && this.hasSkilledPet('tit');
+  }
+  // 🦦 아기 수달(하트 5개)이 물놀이하는 때: 여름
+  otterSplashing(now = Date.now()) {
+    return this.seasonAt(now) === 'summer' && this.hasSkilledPet('otter');
+  }
+  // ♨️ 아기 카피바라(하트 5개) 온천 둘레의 다른 반려동물 집인지 (선물이 CAPY_GIFT_RATE 배 자주)
+  capyFriend(d, capys) {
+    return capys.some((c) => c.uid !== d.uid && Math.hypot(c.i + footOf(c.id) / 2 - (d.i + footOf(d.id) / 2), c.j + footOf(c.id) / 2 - (d.j + footOf(d.id) / 2)) <= PET_SKILL_RANGE + footOf(c.id) / 2);
   }
   // 🐻‍❄️ 북극곰이 만든 눈사람 둘레 밭: 겨울 동안 BEAR_GROW 빨리 (녹기 시작한 눈사람은 빼고)
   bearGrow(now = Date.now()) {
@@ -1640,6 +1656,7 @@ export class Game {
     const homes = this.petHomes();
     const alive = new Set(homes.map((h) => String(h.d.uid)));
     for (const k of Object.keys(s.pets)) if (!alive.has(k)) delete s.pets[k];
+    const capys = homes.filter(({ d, pet }) => pet === 'capybara' && petHearts(s.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS).map(({ d }) => d);
     for (const { d, pet, name: kind } of homes) {
       const r = this.petRecord(d.uid), name = r.name || kind, sp = petSpecies(pet);
       if (r.careAt && now - r.careAt > PET_DECAY_AFTER_MS) r.love = Math.max(0, r.love - (dt * PET_DECAY_PER_DAY) / 86400);
@@ -1651,7 +1668,7 @@ export class Game {
       if (h >= PET_SKILL_HEARTS && sp === 'dog') this.dogFetch(d, r, name, dt, live, rand);
       if (h >= PET_SKILL_HEARTS && sp === 'polarbear') this.bearSnowman(d, r, name, dt, live, now, rand);
       if (!h || r.gift) continue;
-      r.giftAcc += dt / PET_GIFT_EVERY_S;
+      r.giftAcc += dt / PET_GIFT_EVERY_S * (capys.length && this.capyFriend(d, capys) ? CAPY_GIFT_RATE : 1);
       if (r.giftAcc < 1) continue;
       r.giftAcc = 0;
       const skill = h >= PET_SKILL_HEARTS;
@@ -1661,6 +1678,7 @@ export class Game {
         const rares = DECOR.filter((x) => x.merchant && !x.noTrade && !x.pet);
         r.gift = rand() < RACCOON_RARE_CHANCE ? { item: rares[Math.floor(rand() * rares.length)].id, why: 'shiny' } : { coins: PET_GIFT_COINS * h * RACCOON_COIN_MULT, why: 'shiny' };
       } else if (skill && sp === 'penguin' && this.seasonAt(now) === 'winter') r.gift = { coins: PET_GIFT_COINS * h * PENGUIN_WINTER_MULT, why: 'snow' };
+      else if (skill && sp === 'otter' && this.seasonAt(now) === 'summer') r.gift = { coins: Math.round(PET_GIFT_COINS * h * OTTER_SHELL_MULT), why: 'shell' };
       else if (skill && sp === 'alpaca') r.gift = { coins: PET_GIFT_COINS * h, water: Math.round(PET_GIFT_COINS * h * ALPACA_WATER), why: 'dew' };
       else r.gift = { coins: PET_GIFT_COINS * h };
       if (!live) this.addLog(isCat(pet) ? '🎁 {name|이} 사냥한 선물을 물어다 놓았어요' : '🎁 {name|이} 선물을 물어다 놓았어요', { name });
@@ -1792,6 +1810,7 @@ export class Game {
     if (g.item) this.addLog('✨ {name|이} 반짝이는 {item}을 주워 왔어요! (🔨 꾸미기 보관함)', { name, item: DECOR_BY_ID[g.item].name });
     else if (g.why === 'night') this.addLog('🎁 {name|이} 밤새 창고를 지키며 사냥한 {gift}을 가져왔어요 (🌙 ×{m})', { name, gift: `🧪${g.fert}`, m: CAT_NIGHT_MULT });
     else if (g.why === 'snow') this.addLog('🎁 {name|이} 눈밭에서 신나게 놀다 {gift}을 가져왔어요 (❄️ ×{m})', { name, gift: `🪙${g.coins}`, m: PENGUIN_WINTER_MULT });
+    else if (g.why === 'shell') this.addLog('🎁 {name|이} 물놀이하다 주운 반짝이는 조개로 {gift}을 가져왔어요 (🐚 ×{m})', { name, gift: `🪙${g.coins}`, m: OTTER_SHELL_MULT });
     else if (g.why === 'dew') this.addLog('🎁 {name|이} 털에 모은 이슬과 {gift}을 가져왔어요 (💧 진짜이슬 +{w})', { name, gift: `🪙${g.coins}`, w: g.water });
     else if (g.why === 'shiny') this.addLog('🎁 {name|이} 반짝이는 것들을 주워 {gift}을 가져왔어요 (✨ ×{m})', { name, gift: `🪙${g.coins}`, m: RACCOON_COIN_MULT });
     else this.addLog(isCat(home.pet) ? '🎁 {name|이} 사냥해서 {gift}을 가져왔어요' : '🎁 {name|이} {gift}을 가져왔어요', { name, gift: g.coins ? `🪙${g.coins}` : `🧪${g.fert}` });

@@ -20,6 +20,10 @@ const dur = (sec) => {
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
 // 농장 화면(src 캔버스)을 크레파스 느낌의 560×300 그림으로 옮김. 그림일기 오늘 그림과 저장하는 그림이 같이 씀
+// 계절 한정 펫: 도감 카드에 '언제 데려오나' (이미 데려옴 · 곧 와요)
+const SEASON_HOW = { spring: '🌸 봄에만 떠돌이 상인이 데려와요', summer: '☀️ 여름에만 떠돌이 상인이 데려와요', autumn: '🍁 가을에만 떠돌이 상인이 데려와요', winter: '❄️ 겨울에만 떠돌이 상인이 데려와요' };
+const SEASON_TAG = { spring: '🌸 봄 한정', summer: '☀️ 여름 한정', autumn: '🍁 가을 한정', winter: '❄️ 겨울 한정' }; // 카드 오른쪽 위 띠 (데려온 뒤에도 보임)
+const SOON_HOW = { spring: '🌸 봄에 떠돌이 상인이 곧 데려와요', summer: '☀️ 여름에 떠돌이 상인이 곧 데려와요', autumn: '🍁 가을에 떠돌이 상인이 곧 데려와요', winter: '❄️ 겨울에 떠돌이 상인이 곧 데려와요' };
 export function paintCrayon(src, c) {
   const W = 560, H = 300;
   c.width = W; c.height = H;
@@ -164,11 +168,11 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     const cards = list.map((p) => {
       // 그림이 아직 없는 동물: 이모지와 '곧 와요'
       if (p.soon) return `<div class="pb-card soon rare"><span class="p-rare">${t('곧 와요')}</span><div class="p-soon">${esc(p.skill.split(' ')[0])}</div>
-        <b>${esc(tr(p.name))}</b><span class="p-how">${p.season === 'winter' ? t('❄️ 겨울에 떠돌이 상인이 곧 데려와요') : p.season === 'spring' ? t('🌸 봄에 떠돌이 상인이 곧 데려와요') : t('🛒 떠돌이 상인이 곧 데려와요')}</span><span class="p-skill">${t('하트 5개')}: ${esc(tr(p.skill))}</span></div>`;
-      const how = p.season === 'winter' ? t('❄️ 겨울에만 떠돌이 상인이 데려와요') : p.season === 'spring' ? t('🌸 봄에만 떠돌이 상인이 데려와요') : p.merchant ? t('🛒 떠돌이 상인이 가끔 데려와요') : t('🔨 꾸미기 › 반려동물 {c}🪙', { c: num(p.cost) });
+        <b>${esc(tr(p.name))}</b><span class="p-how">${p.season ? t(SOON_HOW[p.season]) : t('🛒 떠돌이 상인이 곧 데려와요')}</span><span class="p-skill">${t('하트 5개')}: ${esc(tr(p.skill))}</span></div>`;
+      const how = p.season ? t(SEASON_HOW[p.season]) : p.merchant ? t('🛒 떠돌이 상인이 가끔 데려와요') : t('🔨 꾸미기 › 반려동물 {c}🪙', { c: num(p.cost) });
       const hearts = '❤️'.repeat(p.hearts) + '🤍'.repeat(5 - p.hearts);
       return `<div class="pb-card ${p.at ? 'got' : ''}${p.merchant ? ' rare' : ''}" title="${esc(tr(p.skill))}">
-        ${p.merchant ? `<span class="p-rare">${t('상인 전용')}</span>` : ''}
+        ${p.merchant ? `<span class="p-rare${p.season ? ` ${p.season}` : ''}">${p.season ? t(SEASON_TAG[p.season]) : t('상인 전용')}</span>` : ''}
         <canvas class="p-anim" data-pet="${esc(p.pet)}"></canvas>
         <b>${esc(tr(p.name))}</b>${p.nicks?.length ? `<span class="p-nick">“${p.nicks.map(esc).join('”, “')}”</span>` : ''}
         ${p.at ? `<span class="p-hearts">${hearts}</span><span>${t('{date} 처음 데려옴', { date: new Date(p.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US') })}</span>` : `<span class="p-how">${how}</span>`}
