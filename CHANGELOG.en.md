@@ -23,6 +23,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - ✨ Once you have all four, the legendary card is the **World Tree's Blessing**: gathering, order, growth and sale boosts all switch on together for 2 hours
 - 🌳 Workers sit on the world tree's roots or nap in its shade, and pets sometimes come to visit
 - 🏆 Place all three landmarks for the 'Landmark collector' achievement
+- ◀ ▶ When the Decorate tab row is wider than the window, arrows appear at the ends to scroll it
 
 ## 0.8.2 — 2026-12-11
 

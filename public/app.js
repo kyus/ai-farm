@@ -2727,6 +2727,12 @@ function markTabScroll() {
   const el = $('decor-tabs'), max = el.scrollWidth - el.clientWidth;
   el.classList.toggle('more-l', el.scrollLeft > 2);
   el.classList.toggle('more-r', el.scrollLeft < max - 2);
+  $('tabs-prev').hidden = !(el.scrollLeft > 2);
+  $('tabs-next').hidden = !(el.scrollLeft < max - 2);
+}
+// 양 끝 ◀ ▶: 탭 줄을 반 너비씩 부드럽게 넘김
+for (const [id, dir] of [['tabs-prev', -1], ['tabs-next', 1]]) {
+  $(id).addEventListener('click', () => { const el = $('decor-tabs'); el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.6), behavior: 'smooth' }); });
 }
 $('decor-tabs').addEventListener('scroll', markTabScroll);
 addEventListener('resize', markTabScroll);
