@@ -8,6 +8,24 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.8.0 — 2026-12-10
+
+- 🏠 **Farmhouse upgrades**: at farm Lv.20 the whole village comes out to celebrate. Click the farmhouse to upgrade it to stage 2 (stage 3 from Lv.25), and everyone celebrates again when it's done
+- 🏗️ **New stage-2 buildings**: the ⛲ **goddess statue** (the traveling merchant visits more often and you pick which resource an order pays out · water flows and petals drift down) and the 🪧 **name sign** (your words scroll across it like a marquee)
+- 🌉 **Bridges**: in the new 🌉 Bridges tab of 🔨 Decorate, pick the wooden, stone or garden bridge brush and drag across a stream (per tile: wooden 40, stone 80, garden 120🪙; removing costs half). 1–2 tiles make a simple plank bridge, 3 or more get rails, and 5 or more stand on piers with an arch in the middle. Hover to preview the bridge before you build it; an end that stops over water is left open, like a bridge still being built. Bridges built side by side lose the rails between them and join into one wide bridge. Workers and animals walk across on top. Stepping stones are in this tab too — they only fit across a stream one tile wide, facing the way you cross (press R to turn them)
+- 🪵 **Fences**: in the new 🧱 Fences tab of 🔨 Decorate, pick the wooden, white picket, stone wall or hedge brush and drag along the bottom edges of tiles (per piece: wooden 20, picket 30, hedge 40, stone wall 60🪙). Remove pieces with the fence eraser (costs half the price) and add a 🚪 gate with the gate brush — workers and animals only pass through gates, which swing open as they go by. Spots that would cut off the way to the fields or the stall show red and can't be built
+- 🌊 The reservoir upgrade is now **streams**. Use the stream brush in 🔨 Decorate → Tools to bring water out of the pond: every connected tile adds +5% 💧 water collection. Each reservoir level you had became 4 stream tiles, already laid out from the pond (same bonus, and you can redraw them). Cross streams on stepping stones
+- 🚿 **Sprinklers** now stand in the middle of each field section. Right-click a field to upgrade its sprinkler (or every field at once) — each level makes that section grow +15% faster (new looks at Lv.5 and Lv.10). Your old upgrade levels became each section's sprinkler level (same speed)
+- 🛒 **The shop is gone.** Click a 🔒 locked plot to expand the field, and click the 🏠 farmhouse for the 🤖 auto-harvester and 🌱 auto-planter. Everything you bought stays
+- 📋 Orders don't just pay coins anymore. Each order now rewards 🪙 coins, ☀️ Morning Sun, 💧 Real Dew or 🧪 Vita 600 at random — and whatever you're short on shows up more often
+- 🏆 Pick your achievement rewards: the same value as 🪙 coins, ☀️ Morning Sun, 💧 Real Dew or 🧪 Vita 600. What you're short on comes first, marked 'Best pick'. Choose 'Claim later' and grab it any time from the 🏆 window
+- 📖 New **pet book** in the diary window: collect all 18 pets. Ones you haven't adopted yet show in grey with how to get them, and fill with colour once they join your farm. There are achievements for 5 and all 18
+- 🦙 The traveling merchant brings a new friend: the **alpaca**. At 5 hearts its gifts come with 💧 Real Dew gathered in its fluffy wool
+- 🐧 In winter only, the traveling merchant brings a **baby penguin**. At 5 hearts it brings double gifts in winter
+- 🐹 In spring only, the traveling merchant brings a **hamster**. At 5 hearts, plots around its house cost 20% less ☀️ sun and 💧 water to plant
+- 🌟 Every season has in-season crops that sell for ×1.5 (spring 🍓🍅 · summer 🍉🫐 · autumn 🎃🌽 · winter 🥕🍓) — look for the 'In season' tag on seed slots
+- 🖌️ With a path or stream brush in hand, a plain drag now moves the map. Press and hold, then drag to paint; click to paint one tile. Painted by mistake? ↩ Undo (Ctrl+Z) gives back the coins spent on streams too. Dragging with the mouse wheel button also moves the map
+
 ## 0.7.3 — 2026-12-10
 
 - 🐾 The traveling merchant now brings a new pet, the **red panda**. Now and then it rears up on its hind legs with both paws in the air and waddles toward you with an angry little face, and when it gets sleepy it climbs the rope ladder on its stump, paws still up, to nap on the leafy bed on top. At 5 hearts it greets customers — order rewards +10% coins

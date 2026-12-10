@@ -107,7 +107,7 @@ Cloud runs (Claude Code on the web, Codex cloud tasks) leave no logs on your com
 | Resource | From | Rate |
 |---|---|---|
 | ☀️ Sunlight | Output tokens | 1 per 25 tokens (+20%/Lv sun greenhouses) |
-| 💧 Water | Cache-read + input tokens + tool calls | 1 per 4,000 cache / 200 input tokens, 0.5 per tool call (+20%/Lv reservoir) — rain adds more |
+| 💧 Water | Cache-read + input tokens + tool calls | 1 per 4,000 cache / 200 input tokens, 0.5 per tool call (+5% per 🌊 stream tile connected to the pond) — rain adds more |
 | 🧪 Fertilizer | Cache-creation tokens | 1 per 8,000 tokens |
 | 🪙 Coins | Selling crops | Each crop's price |
 
@@ -120,6 +120,7 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
 
 - **Plant, fertilize, harvest**: click an empty plot to plant the selected seed (💧 + ☀️), a growing plot to fertilize it, a ripe plot to harvest.
   Lifetime earnings raise your **farm level** — it never ends — unlocking crops from 🥕 to 🫐, decorations, workshops and a travelling merchant.
+- **In-season crops**: each season two crops are in season and sell for **×1.5** (spring 🍓🍅, summer 🍉🫐, autumn 🎃🌽, winter 🥕🍓), marked on their seed slots.
 - **Workers**: every Claude Code or Codex session that's working sends a farmer out to harvest and replant for you.
 
   ![Claude farmers and Codex farmers](docs/farmers.png)
@@ -131,10 +132,12 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
   When a session finishes its work, the farmer heads home with an 8-bit victory jingle.
   Commits, pushes and tests set off fireworks, sparkles or rain clouds, and while a session checks the screen in a browser
   (Chrome DevTools, Claude in Chrome, Playwright…) its farmer shows a 🖥️ above their head.
-- **Shop** (🛒 button at the bottom left, next to 🔨 Decorate, shortcut B — it pops up on its own, separate from the side panel): farm stats with nothing on the map — plot expansion, sprinklers, reservoirs, auto-harvester, auto-planter.
+- **No shop** — everything happens where it belongs: click a 🔒 locked plot to expand the field, click the 🏠 farmhouse for the auto-harvester and auto-planter, and buy things you place (field sections, solar, sprinklers, streams) in 🔨 Decorate.
+- **Fences** — in the 🧱 Fences tab of 🔨 Decorate, paint wooden, white picket, stone wall or hedge fences along the bottom edges of tiles (10🪙 a piece) add 🚪 gates, and remove pieces with the fence eraser. Workers and animals only pass through gates; edges that would cut off the fields or the stall are refused.
   Things you place (new fields of 4×4, up to 10, and sun greenhouses) are bought from their slot in 🔨 Decorate, and you level the barn and town hall by clicking them on the map — so everything works with the side panel closed.
-  Sprinklers, sun greenhouses, reservoir, barn and town hall level up without a cap — they just get pricier.
-- **Buildings**: a barn stores crops and opens an order board for villagers; a town hall keeps crops growing while the server is off and boosts order rewards. With the side panel closed, clicking the order board or the barn pops up just the barn & orders window beside it.
+  Sun greenhouses, barn and town hall level up without a cap — they just get pricier.
+- **🌊 Streams** (0.8.0, replacing the reservoir upgrade): paint water with the stream brush in 🔨 Decorate → Tools. Each tile connected to the pond adds +5% 💧 collection. Erasing gives the tile back for free. Only stepping stones go on water; workers and pets cross there. Old reservoir levels turn into 4 stream tiles each, laid out from the pond the first time you open the farm
+- **Buildings**: a barn stores crops and opens an order board for villagers (each order pays coins, or the same value in ☀️ Morning Sun, 💧 Real Dew or 🧪 Vita 600 — picked at random, favouring what you're short on); a town hall keeps crops growing while the server is off and boosts order rewards. With the side panel closed, clicking the order board or the barn pops up just the barn & orders window beside it.
   Workshops turn barn stock into pricier goods — jam, cheese (from the cow pen's milk) and bread. Click a workshop to see what it's making. Pause one (⏸) to let its ingredients pile up in the barn.
 - **Cow pens and coops**: click one to expand just that building — each level makes it 25% faster, and it gets a new look at Lv.3 and Lv.6.
   Chicks follow their mother hen around expanded coops. Hover a pen or coop to see its level, with a bouncing ⬆ when you can afford the next one.
@@ -146,10 +149,10 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
   then stays 40 minutes from that moment. While the tab is in the background its title reads "🛒 Merchant here"; a 🛒 strip in the header shows the time left.
 - **Pets**: place a house to adopt a dog, cat, rabbit and more. Pat them, give treats, collect gifts; at 5 hearts each species gains a skill.
   Dogs sleep inside their doghouse at night, and cats nap on rooftops.
-- **Picture diary & achievements**: a daily crayon picture diary of your farm and your Claude work, plus 26 achievements. Claude and Codex are counted separately.
+- **Picture diary & achievements**: a daily crayon picture diary of your farm and your Claude work, plus 30 achievements and a pet book of all 18 pets (ones you haven't adopted show greyed out, with how to get them) — when one unlocks you pick its reward: coins 🪙, Morning Sun ☀️, Real Dew 💧 or Vita 600 🧪 of the same value, with what you're short on listed first. Claude and Codex are counted separately.
 - **Seasons & weather**: spring blossoms, autumn leaves, winter snow and snowmen; rainy days fill your water.
 - **Idle**: the game runs on the server, so crops keep growing with the browser closed, and for up to 12 hours (more with a town hall) while the server is off.
-- **Keys**: E decorate, B shop, H harvest all, P side panel, D diary, M music, number keys pick seeds, ? lists them all. 🔔 toggles sound effects, 🎵 the background music.
+- **Keys**: E decorate, H harvest all, P side panel, D diary, M music, number keys pick seeds, ? lists them all. 🔔 toggles sound effects, 🎵 the background music.
 
 The full design notes, game rules and code structure are in the [Korean README](README.md).
 

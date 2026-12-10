@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game } from '../src/game.js';
+import { Game, REWARD_KINDS, rewardValue } from '../src/game.js';
 import { localDay, streak } from '../src/records.js';
 
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-rec-')), 'save.json'));
@@ -31,9 +31,35 @@ test('업적: 목표에 닿으면 한 번만 해금되고 보상', () => {
   g.onUsage(usage);
   const got = g.checkAchievements();
   assert.ok(got.some((a) => a.id === 'first-chat'));
-  assert.equal(g.state.coins - c0, 100);
+  // 보상은 바로 주지 않고 받을 보상으로 두었다가 골라 받음
+  assert.equal(g.state.coins, c0);
+  assert.equal(g.state.achRewards['first-chat'], 100);
   assert.equal(g.checkAchievements().length, 0);
   assert.deepEqual(g.diaryView().today.ach, ['first-chat']);
+  assert.ok(g.diaryView().achievements.find((a) => a.id === 'first-chat').pending);
+  assert.equal(g.act({ type: 'claimAch', id: 'first-chat', kind: 'coins' }).ok, true);
+  assert.equal(g.state.coins - c0, 100);
+  assert.equal(g.act({ type: 'claimAch', id: 'first-chat', kind: 'coins' }).ok, false); // 한 번만
+  assert.equal(g.state.achRewards['first-chat'], undefined);
+});
+
+test('업적 보상 고르기: 같은 값을 아침햇볕·진짜이슬·비타600·코인 중 하나로, 모자란 자원이 먼저', () => {
+  const g = newGame();
+  g.state.achRewards = { 'first-push': 500, 'test-50': rewardValue({ coins: 5000, fert: 10 }) };
+  g.state.achievements = { 'first-push': 1, 'test-50': 2 };
+  g.state.res = { sun: 0, water: 1e9, fert: 1e9 }; g.state.coins = 1e9; // 햇빛만 모자람
+  const p = g.achPending;
+  assert.deepEqual(p.map((a) => a.id), ['first-push', 'test-50']);
+  assert.equal(p[0].opts[0].id, 'sun');
+  assert.ok(p[0].opts[0].lack);
+  assert.ok(!p[0].opts.find((o) => o.id === 'water').lack);
+  const per = Object.fromEntries(REWARD_KINDS.map((k) => [k.id, k.per]));
+  for (const o of p[0].opts) assert.equal(o.amount, Math.floor(500 / per[o.id]));
+  const sun0 = g.state.res.sun;
+  assert.equal(g.act({ type: 'claimAch', id: 'first-push', kind: 'sun' }).ok, true);
+  assert.equal(g.state.res.sun - sun0, Math.floor(500 / per.sun));
+  assert.equal(g.act({ type: 'claimAch', id: 'test-50', kind: 'gold' }).ok, false);
+  assert.equal(g.achPending.length, 1);
 });
 
 test('업적: 예전 저장에서 올라오면 이미 이룬 것은 보상 없이 해금', () => {
