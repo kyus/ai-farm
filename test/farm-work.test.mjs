@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks } from '../src/game.js';
+import { pondDist } from '../public/water.js';
+import { BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks } from '../src/game.js';
 import { isPond, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
 import { Game, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
@@ -1451,6 +1452,11 @@ test('🌉 다리: 물길 칸 위에만 · 종류별 한 칸 값(나무 40·돌 
   let r = g.act({ type: 'paintBridge', tiles: [[30, 30, 'wood:i'], [31, 30, 'wood:i'], [32, 30, 'wood:i'], [31, 30, 'brick:i']] });
   assert.ok(r.ok);
   assert.deepEqual(g.state.bridges, { '30,30': 'wood:i', '31,30': 'wood:i' }, '물길이 아닌 칸·잘못된 종류는 건너뜀');
+  // 연못(기본 연못, 물길 칠이 없어도) 위에도 놓임 · 연못가 모래는 안 됨
+  r = g.act({ type: 'paintBridge', tiles: [[22, 20, 'wood:i'], [21, 23, 'wood:i']] });
+  assert.equal(g.state.bridges['22,20'], 'wood:i', '연못 칸');
+  assert.equal(g.state.bridges['21,23'], undefined, '연못가 모래 칸');
+  g.act({ type: 'paintBridge', tiles: [[22, 20, null]] }); g.state.coins = 920;
   assert.equal(g.state.coins, 920);
   g.act({ type: 'paintBridge', tiles: [[30, 30, 'wood:j']] });
   assert.equal(g.state.coins, 920, '축만 바꾸기는 무료');
@@ -1538,4 +1544,46 @@ test('⛲ 여신 조각상·🪧 이름팻말: 농가 2단계부터 · 보상 �
   g.act({ type: 'signText', uid: 9002, text: '   ' });
   assert.equal(g.state.decor.at(-1).text, undefined);
   assert.equal(g.act({ type: 'signText', uid: 9001, text: 'x' }).ok, false, '팻말이 아니면 안 됨');
+});
+
+test('🐻‍❄️ 하트 5개 아기 북극곰: 겨울에 눈굴 둘레에 눈사람, 그 둘레 밭이 빨리 자람 (여름·하트 4개면 안 함)', () => {
+  const { g, uid } = skillGame('polar-bear-den');
+  const home = g.state.decor.find((d) => d.uid === uid);
+  g.seasonAt = () => 'summer';
+  g.advancePets(BEAR_SNOWMAN_S + 1, true);
+  assert.equal(g.state.snowmen.length, 0, '여름엔 안 만듦');
+  g.seasonAt = () => 'winter';
+  g.advancePets(BEAR_SNOWMAN_S + 1, true, Date.now(), () => 0.3);
+  const m = g.state.snowmen.filter((x) => x.by === 'bear');
+  assert.equal(m.length, 1);
+  assert.ok(Math.hypot(m[0].i + 0.5 - (home.i + 1), m[0].j + 0.5 - (home.j + 1)) <= 3.2, '눈굴 둘레');
+  assert.ok(!g.state.ground?.[`${m[0].i},${m[0].j}`], '길·물 위가 아님');
+  assert.ok(!g.snowSpots(22, 20).some(([i, j]) => pondDist(i, j) < 1.9), '연못·모래 둘레엔 안 만듦');
+  assert.equal(g.petFx.at(-1).kind, 'snowman');
+  for (let k = 0; k < 5; k++) g.advancePets(BEAR_SNOWMAN_S + 1, true);
+  assert.equal(g.state.snowmen.filter((x) => x.by === 'bear').length, BEAR_SNOWMAN_MAX, '북극곰 눈사람은 한도까지');
+  // 그 둘레 밭은 겨울 동안 빨리
+  const grow = g.bearGrow();
+  assert.ok(grow.some((v) => v === BEAR_GROW));
+  g.seasonAt = () => 'spring';
+  assert.equal(g.bearGrow(), null, '겨울이 아니면 없음');
+  // 하트 4개면 안 만듦
+  const b = skillGame('polar-bear-den', 40);
+  b.g.seasonAt = () => 'winter';
+  b.g.advancePets(BEAR_SNOWMAN_S * 3, true);
+  assert.equal(b.g.state.snowmen.length, 0);
+});
+
+test('🐦 하트 5개 흰머리오목눈이: 겨울 아침에만 ☀️ 수집 +20%', () => {
+  const { g } = skillGame('tit-perch');
+  const at = (h) => new Date(2026, 11, 10, h, 30).getTime();
+  g.seasonAt = () => 'winter';
+  assert.ok(g.titSinging(at(7)));
+  assert.ok(!g.titSinging(at(11)), '아침이 지나면 안 함');
+  const base = (() => { const x = skillGame('tit-perch', 40).g; x.seasonAt = () => 'winter'; return x.decorBonus.sun; })();
+  g.titSinging = () => true;
+  assert.ok(Math.abs(g.decorBonus.sun - base - TIT_SUN) < 1e-9);
+  g.seasonAt = () => 'summer';
+  assert.ok(!Object.getPrototypeOf(g).titSinging.call(g, at(7)), '겨울이 아니면 안 함');
+  assert.ok(!DECOR.find((d) => d.id === 'tit-perch').soon, '동물 시트가 와서 상인이 내놓음');
 });

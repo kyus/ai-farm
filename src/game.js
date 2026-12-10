@@ -4,7 +4,7 @@ import path from 'node:path';
 import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardText } from './records.js';
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
-import { isPond, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
+import { isPond, pondDist, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
 const ko = (k, v) => t(k, v, 'ko');
@@ -325,7 +325,7 @@ export const UPGRADES = [
   // 밭 확장: 구획마다 6레벨(4칸 → 16칸). 새 구획의 확장은 앞 구획보다 4배씩 비쌈
   { id: 'plots',       name: '밭 확장',       emoji: '🟫', desc: '밭 +2칸',                      max: 6,  cost: (n) => Math.round(60 * 2.2 ** (n % 6) * 4 ** Math.floor(n / 6)) },
   // max: Infinity 는 끝없이 올릴 수 있는 것 (샌드박스). 값이 점점 비싸지는 것이 유일한 한도
-  { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기 (처음 밭 포함 최대 10구획)', max: FIELD_START + FIELD_UNLOCK.length, cost: costCurve(8000, 3.5, 5, 2) },
+  { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기 (처음 밭 포함 최대 10구획)', max: FIELD_START + FIELD_UNLOCK.length, cost: costCurve(8000, 3.5, 9, 1) }, // 한 구획마다 ×3.5 — Lv.24·28·32 에 열리는 구획도 그 레벨 수입에 맞게
   { id: 'solar',       name: '햇빛 온실',     emoji: '🪴', desc: '☀️ 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
   // 일꾼(일하는 Claude 세션)이 없을 때도 농장이 돌게 하는 장비. 일꾼이 있으면 일꾼이 직접 한다
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
@@ -459,8 +459,8 @@ export const DECOR = [
   { id: 'bakery', name: '빵집', cat: 'fx', cost: 60000, foot: 2, level: 15, perk: msg('🎃🌽 창고의 호박·옥수수 → 빵 ({x}배 값) / {s}초', { x: 2.5, s: 20 }), short: msg('🥖 ×{x} / {s}초', { x: 2.5, s: 20 }) },
   { id: 'order-board', name: '주문 게시판', cat: 'fx', cost: 800, max: 1, perk: '📋 마을 사람들의 의뢰를 받아요 — 창고 재고로 납품하면 웃돈 (창고 필요, 하나만)', short: '📋 의뢰' },
   // 🏠 농가 2단계에 열리는 건물 (house: 필요한 농가 증축 단계)
-  { id: 'goddess-statue', name: '여신 조각상', cat: 'fx', cost: 300000, foot: 2, max: 1, house: 2, perk: '🛒 떠돌이 상인이 더 자주 찾아와요 · 📋 의뢰 보상을 원하는 자원으로 골라 받아요 (하나만)', short: '🛒⏩ 📋🎁' },
-  { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 30000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
+  { id: 'goddess-statue', name: '여신 조각상', cat: 'fx', cost: 3_000_000, foot: 2, max: 1, house: 2, perk: '🛒 떠돌이 상인이 더 자주 찾아와요 · 📋 의뢰 보상을 원하는 자원으로 골라 받아요 (하나만)', short: '🛒⏩ 📋🎁' },
+  { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
   { id: 'tree-cherry', name: '벚나무', cat: 'nature', cost: 220, desc: '꽃잎이 바람에 날려요' },
@@ -500,6 +500,8 @@ export const DECOR = [
   { id: 'alpaca-barn', name: '알파카 오두막', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'alpaca', petName: '알파카', perk: '알파카 한 마리 입양 (떠돌이 상인 전용)', short: '🦙 입양' },
   // season: 그 계절에만 상인이 데려옴 (아기 펭귄은 겨울 한정)
   { id: 'penguin-igloo', name: '아기 펭귄 이글루', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'penguin', petName: '아기 펭귄', perk: '아기 펭귄 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐧 입양' },
+  { id: 'polar-bear-den', name: '아기 북극곰 눈굴', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'polarbear', petName: '아기 북극곰', perk: '아기 북극곰 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐻‍❄️ 입양' },
+  { id: 'tit-perch', name: '오목눈이 횃대', cat: 'pets', cost: null, merchant: true, season: 'winter', pet: 'tit', petName: '흰머리오목눈이', perk: '흰머리오목눈이 무리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐦 입양' },
   { id: 'hamster-house', name: '햄스터 씨앗 집', cat: 'pets', cost: null, merchant: true, season: 'spring', pet: 'hamster', petName: '햄스터', perk: '햄스터 한 마리 입양 (떠돌이 상인 · 봄 한정)', short: '🐹 입양' },
   { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
@@ -534,8 +536,9 @@ export const AUTO_PICK_LEVEL = 11;
 export const MERCHANT_LEVEL = 12;
 // 🏠 농가 증축: 농장 레벨이 되면 농가를 눌러 다음 단계로 (모습이 바뀜). unlocks: 그 단계에 열리는 추가 건물 id (꾸미기에서 짓기) — 그림이 오면 채움
 export const HOUSE_TIERS = [
-  { tier: 2, level: 20, cost: 1_000_000, unlocks: ['goddess-statue', 'name-sign'] },
-  { tier: 3, level: 25, cost: 8_000_000, unlocks: [] },
+  // 값: 그 레벨에서 다음 레벨까지 모아야 하는 코인의 1/3쯤 (그 무렵 하루치 안팎 수입 — 모아서 이루는 목표)
+  { tier: 2, level: 20, cost: 6_000_000, unlocks: ['goddess-statue', 'name-sign'] },
+  { tier: 3, level: 25, cost: 40_000_000, unlocks: [] },
 ];
 export const MERCHANT_STAY_S = 40 * 60; // 농장 화면을 처음 본 뒤로 머무는 시간
 export const MERCHANT_WAIT_S = 12 * 3600; // 아무도 안 보면 이만큼 기다리다 떠남 (방치형이라 볼 때까지 기다려 줌)
@@ -586,6 +589,11 @@ export const RABBIT_GROW = 0.15, PET_SKILL_RANGE = 2.5; // 토끼: 집 둘레 �
 export const HEDGEHOG_FERT = 0.1;
 export const FOX_MERCHANT_GAP = 0.8;     // 여우: 떠돌이 상인이 다시 오기까지 시간 ×0.8
 export const RACCOON_COIN_MULT = 3, RACCOON_RARE_CHANCE = 0.05; // 너구리: 선물이 3배, 가끔 상인 전용 희귀품
+// 아기 북극곰(하트 5개): 겨울에 BEAR_SNOWMAN_S 마다 눈굴 둘레에 눈사람을 하나 (북극곰이 만든 것은 BEAR_SNOWMAN_MAX 개까지),
+// 그 눈사람 둘레 PET_SKILL_RANGE 칸 안의 밭은 겨울 동안 BEAR_GROW 빨리 자람
+export const BEAR_SNOWMAN_S = 20 * 60, BEAR_SNOWMAN_MAX = 2, BEAR_GROW = 0.15;
+// 흰머리오목눈이(하트 5개): 겨울 아침 TIT_HOURS 시 동안 ☀️ 햇빛 수집 +TIT_SUN
+export const TIT_SUN = 0.2, TIT_HOURS = [6, 10];
 export const PENGUIN_WINTER_MULT = 2; // 아기 펭귄(하트 5개): 겨울엔 선물 코인 2배
 export const ALPACA_WATER = 1; // 알파카(하트 5개): 선물 코인만큼 💧 진짜이슬(물)도 함께 (물 1개 = 2코인 값이라 선물 값 3배 — 너구리와 같음)
 export const REDPANDA_ORDER = 0.1;       // 레서판다: 손님을 두 팔 번쩍 반겨 주문 보상 코인 +10%
@@ -603,6 +611,8 @@ export const PET_SKILLS = {
   alpaca: '🦙 복슬복슬 털에 아침 이슬을 모아 와요 — 선물에 💧 진짜이슬도 함께',
   penguin: '🐧 눈만 오면 신이 나요 — 겨울엔 선물 2배',
   hamster: '🐹 볼 가득 모은 씨앗을 나눠 줘요 — 집 둘레 밭은 심을 때 ☀️·💧 20% 덜 들어요',
+  polarbear: '🐻‍❄️ 눈을 굴려 눈사람을 만들어요 — 겨울엔 그 눈사람 둘레 밭이 15% 빨리 자라요',
+  tit: '🐦 겨울 아침(6~10시)엔 다 같이 노래해요 — ☀️ 햇빛 수집 +20%',
 };
 const nightHour = (now) => { const h = new Date(now).getHours(); return h >= 19 || h < 6; };
 const isCat = (pet) => pet.startsWith('cat-');
@@ -875,10 +885,21 @@ export class Game {
     const lv = this.level, count = (id) => this.state.decor.filter((d) => d.id === id).length, n = (id) => Math.min(fxCap(id, lv), count(id));
     return {
       water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS,
-      sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN,
+      sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN : 0),
     };
   }
 
+  // 🐦 흰머리오목눈이(하트 5개)가 노래하는 때: 겨울 아침 TIT_HOURS
+  titSinging(now = Date.now()) {
+    const h = new Date(now).getHours();
+    return h >= TIT_HOURS[0] && h < TIT_HOURS[1] && this.seasonAt(now) === 'winter' && this.hasSkilledPet('tit');
+  }
+  // 🐻‍❄️ 북극곰이 만든 눈사람 둘레 밭: 겨울 동안 BEAR_GROW 빨리 (녹기 시작한 눈사람은 빼고)
+  bearGrow(now = Date.now()) {
+    const s = this.state, men = (s.snowmen || []).filter((m) => m.by === 'bear' && !m.melted);
+    if (!men.length || this.seasonAt(now) !== 'winter') return null;
+    return s.plots.map((_, n) => { const t = plotTile(s.fields, n); return men.some((m) => Math.hypot(m.i - t.i, m.j - t.j) <= PET_SKILL_RANGE) ? BEAR_GROW : 0; });
+  }
   // 💧 보너스를 주는 물길 칸: 연못에 이어진 칸 + 아직 화면이 깔지 않은 예전 저수지 칸 (바닥이 바뀔 때만 다시 셈)
   get streamTiles() {
     const s = this.state;
@@ -1111,9 +1132,10 @@ export class Game {
     const boost = live && this.boosted ? 2 : 1, fg = this.fieldGrow();
     const hive = this.hiveBonus();
     const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => (this.petSkillNear('rabbit', i) ? RABBIT_GROW : 0)) : null;
+    const bear = this.bearGrow();
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
-      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * (1 + hive[i] + (rabbit?.[i] || 0)));
+      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
       if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machines) {
         this.harvest(i, true);
       }
@@ -1627,6 +1649,7 @@ export class Game {
       if (!seen) { s.petsSeen[pet] = { at: now, hearts: h }; this.addLog('📖 펫 도감에 새 친구가 올라갔어요: {name}', { name: kind }); }
       else if (h > seen.hearts) seen.hearts = h;
       if (h >= PET_SKILL_HEARTS && sp === 'dog') this.dogFetch(d, r, name, dt, live, rand);
+      if (h >= PET_SKILL_HEARTS && sp === 'polarbear') this.bearSnowman(d, r, name, dt, live, now, rand);
       if (!h || r.gift) continue;
       r.giftAcc += dt / PET_GIFT_EVERY_S;
       if (r.giftAcc < 1) continue;
@@ -1642,6 +1665,38 @@ export class Game {
       else r.gift = { coins: PET_GIFT_COINS * h };
       if (!live) this.addLog(isCat(pet) ? '🎁 {name|이} 사냥한 선물을 물어다 놓았어요' : '🎁 {name|이} 선물을 물어다 놓았어요', { name });
     }
+  }
+  // 아기 북극곰 (하트 5개): 겨울에 BEAR_SNOWMAN_S 마다 눈굴 둘레 빈 땅에 눈사람 (by: 'bear'). 북극곰 눈사람이 다 있거나 눈사람 자리가 없으면 쉼
+  bearSnowman(d, r, name, dt, live, now, rand) {
+    const s = this.state;
+    if (this.seasonAt(now) !== 'winter') return;
+    r.skillAcc = (r.skillAcc || 0) + dt / BEAR_SNOWMAN_S;
+    if (r.skillAcc < 1) return;
+    r.skillAcc = 0;
+    const up = (s.snowmen || []).filter((m) => !m.melted);
+    if (up.filter((m) => m.by === 'bear').length >= BEAR_SNOWMAN_MAX || up.length >= SNOWMAN_MAX) return;
+    const spot = this.snowSpots(d.i + 1, d.j + 1);
+    if (!spot.length) return;
+    const [i, j] = spot[Math.floor(rand() * spot.length)];
+    const look = Math.floor(rand() * 1000), kind = snowmanKind(look);
+    s.snowmen = s.snowmen.filter((m) => m.i !== i || m.j !== j);
+    s.snowmen.push({ i, j, at: now, look, melted: 0, by: 'bear' });
+    s.snowmenSeen[kind.id] ??= now;
+    this.petFxSeq = (this.petFxSeq || 0) + 1;
+    if (live) this.petFx = [...(this.petFx || []).slice(-4), { n: this.petFxSeq, uid: d.uid, kind: 'snowman', i, j }];
+    this.addLog('🐻‍❄️ {name|이} 눈을 굴려 {snow|을} 만들었어요', { name, snow: kind.name });
+  }
+  // (ci, cj) 둘레 3칸 안의 빈 땅: 장식·눈사람·길·물(연못과 모래 둘레 포함)·밭·건물 자리가 아닌 곳
+  snowSpots(ci, cj) {
+    const s = this.state, plots = new Set(s.plots.map((_, n) => { const t = plotTile(s.fields, n); return `${t.i},${t.j}`; }));
+    const blds = Object.values(s.buildings || {}).filter((b) => b && Number.isFinite(b.i));
+    const out = [];
+    for (let i = Math.floor(ci - 3); i <= ci + 3; i++) for (let j = Math.floor(cj - 3); j <= cj + 3; j++) {
+      if (Math.hypot(i + 0.5 - ci, j + 0.5 - cj) > 3.2 || !this.freeTile(i, j) || s.ground?.[`${i},${j}`] || s.bridges?.[`${i},${j}`] || plots.has(`${i},${j}`) || pondDist(i, j) < 1.9) continue;
+      if (blds.some((b) => i >= Math.floor(b.i) - 1 && i < b.i + 3 && j >= Math.floor(b.j) - 1 && j < b.j + 3)) continue;
+      out.push([i, j]);
+    }
+    return out;
   }
   // 강아지 (하트 5개): DOG_FETCH_S 마다 작물이 있는 밭에서 그 작물 하나를 더 물어 옴 (창고에, 자리가 없으면 판매)
   dogFetch(d, r, name, dt, live, rand) {
@@ -2369,7 +2424,7 @@ export class Game {
       const [i, j, v] = t, key = `${i},${j}`;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
       if (v !== null && !(typeof v === 'string' && BRIDGE_KINDS.some((k) => v === `${k}:i` || v === `${k}:j`))) continue;
-      if (v && s.ground?.[key] !== 'water') continue;
+      if (v && s.ground?.[key] !== 'water' && !isPond(i, j)) continue; // 물길·연못 위에만
       if (v && s.decor.some((d) => d.i === i && d.j === j)) continue; // 디딤돌 자리
       const prev = B[key] ?? null;
       if (prev === v) continue;

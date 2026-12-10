@@ -8,6 +8,21 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.8.1 — 2026-12-10
+
+- 🐻‍❄️ In winter only, the traveling merchant brings a **polar bear cub**. It rolls snowballs, scratches its ear with a hind paw, and rolls around. At 5 hearts it builds snowmen around its den, and in winter the fields around those snowmen grow 15% faster
+- 🐦 In winter only, the traveling merchant brings a flock of **long-tailed tits**. The three hop around together, and at 5 hearts they sing together on winter mornings (6–10) for +20% ☀️ sunlight
+- 📖 The pet book now has 20 pets
+- 🐱 Cats now really wiggle their behinds while stalking a butterfly
+- 🧱 Animals and workers no longer disappear under big decorations when they walk beside them
+- 🌉 You can now build **bridges over the pond**, and workers and animals cross the pond on them
+- 🌉 Fixed bridges on a stream next to the pond looking unfinished even when the end touched the sandy bank
+- 🏖️ Paths, stone and leaves painted on the pond's sandy bank now show up
+- 💰 **Big goals now cost what you earn at that point.** Coins pour in much faster at higher levels, so farmhouse upgrades and the new buildings used to take only half a day to save up for
+- 🏠 Farmhouse stage 2 costs 6,000,000🪙 and stage 3 costs 40,000,000🪙 (upgrades you already made stay)
+- ⛲ Goddess statue 3,000,000🪙 · 🪧 Name sign 300,000🪙
+- 🌾 Field sections that open from Lv.24 cost more (the Lv.24 section is 14,700,000🪙). Sections that are already open cost the same
+
 ## 0.8.0 — 2026-12-10
 
 - 🏠 **Farmhouse upgrades**: at farm Lv.20 the whole village comes out to celebrate. Click the farmhouse to upgrade it to stage 2 (stage 3 from Lv.25), and everyone celebrates again when it's done

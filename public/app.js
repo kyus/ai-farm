@@ -104,7 +104,7 @@ function renderPetCard(x, y) {
   const canName = p.hearts >= state.petHeartsAt.name;
   card.innerHTML = iconize(`<img class="face" src="/assets/props/pet-${p.pet}-face.webp" alt="">
     <div class="info"><b>${esc(p.name)}${p.name !== p.kind ? ` <span class="muted">(${tr(p.kind)})</span>` : ''}</b>${heartsHtml(p.hearts)}<span class="muted">${next}</span></div>
-    <button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${{ fish: '🐟', carrot: '🥕', bone: '🦴' }[treatOf(p.pet)]} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
+    <button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${{ fish: '🐟', carrot: '🥕', bone: '🦴', seed: '🌻' }[treatOf(p.pet)]} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
     <div class="pet-more">${petPerksHtml(p)}
       ${canName ? `<form class="pet-name"><input maxlength="10" placeholder="${t('이름 짓기')}" value="${p.name !== p.kind ? esc(p.name) : ''}" /><button class="pbtn alt">${t('저장')}</button></form>` : ''}</div>
     <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
@@ -2067,8 +2067,8 @@ const PLACE_TAB = { id: 'place', get name() { return t('📦 놓을 것'); }, ge
 const toPlaceCount = () => Object.values(state?.inventory || {}).reduce((n, v) => n + (v > 0 ? v : 0), 0);
 // 🪵 울타리: 울타리 붓·문·울타리 지우개만 모은 탭 (칸이 아니라 변에 칠함)
 const FENCE_TAB = { id: 'fences', get name() { return t('🧱 울타리'); }, get desc() { return t('칸의 아래 변을 따라 끌어서 울타리를 세워요'); } };
-// 🌉 다리: 물길을 건너는 것. 디딤돌은 원래 분류(마을)에도 그대로 있고 여기서도 보임 (조립식 다리는 그림이 오면 여기에)
-const BRIDGE_TAB = { id: 'bridges', get name() { return t('🌉 다리'); }, get desc() { return t('물길을 건너는 방향으로 끌어서 다리를 놓아요 — 이어진 칸 수에 따라 작은 다리·넓은 다리가 돼요'); } };
+// 🌉 다리: 물길·연못을 건너는 것. 디딤돌은 원래 분류(마을)에도 그대로 있고 여기서도 보임 (조립식 다리는 그림이 오면 여기에)
+const BRIDGE_TAB = { id: 'bridges', get name() { return t('🌉 다리'); }, get desc() { return t('물길·연못을 건너는 방향으로 끌어서 다리를 놓아요 — 이어진 칸 수에 따라 작은 다리·넓은 다리가 돼요'); } };
 const BRIDGE_DECOR = new Set(['stepping-stones']);
 const BRUSH_TABS = new Set(['tools', 'fences']); // 다리 탭은 붓 + 디딤돌 칸
 const decorTabs = () => [...(toPlaceCount() ? [PLACE_TAB] : []), TOOLS_TAB, FENCE_TAB, BRIDGE_TAB, ...(state?.decorCats ?? [])];
