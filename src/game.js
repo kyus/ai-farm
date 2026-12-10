@@ -4,7 +4,7 @@ import path from 'node:path';
 import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardText } from './records.js';
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
-import { isPond, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
+import { isPond, pondDist, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
 const ko = (k, v) => t(k, v, 'ko');
@@ -500,6 +500,8 @@ export const DECOR = [
   { id: 'alpaca-barn', name: '알파카 오두막', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'alpaca', petName: '알파카', perk: '알파카 한 마리 입양 (떠돌이 상인 전용)', short: '🦙 입양' },
   // season: 그 계절에만 상인이 데려옴 (아기 펭귄은 겨울 한정)
   { id: 'penguin-igloo', name: '아기 펭귄 이글루', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'penguin', petName: '아기 펭귄', perk: '아기 펭귄 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐧 입양' },
+  { id: 'polar-bear-den', name: '아기 북극곰 눈굴', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'polarbear', petName: '아기 북극곰', perk: '아기 북극곰 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐻‍❄️ 입양' },
+  { id: 'tit-perch', name: '오목눈이 횃대', cat: 'pets', cost: null, merchant: true, season: 'winter', pet: 'tit', petName: '흰머리오목눈이', perk: '흰머리오목눈이 무리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐦 입양' },
   { id: 'hamster-house', name: '햄스터 씨앗 집', cat: 'pets', cost: null, merchant: true, season: 'spring', pet: 'hamster', petName: '햄스터', perk: '햄스터 한 마리 입양 (떠돌이 상인 · 봄 한정)', short: '🐹 입양' },
   { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
@@ -587,6 +589,11 @@ export const RABBIT_GROW = 0.15, PET_SKILL_RANGE = 2.5; // 토끼: 집 둘레 �
 export const HEDGEHOG_FERT = 0.1;
 export const FOX_MERCHANT_GAP = 0.8;     // 여우: 떠돌이 상인이 다시 오기까지 시간 ×0.8
 export const RACCOON_COIN_MULT = 3, RACCOON_RARE_CHANCE = 0.05; // 너구리: 선물이 3배, 가끔 상인 전용 희귀품
+// 아기 북극곰(하트 5개): 겨울에 BEAR_SNOWMAN_S 마다 눈굴 둘레에 눈사람을 하나 (북극곰이 만든 것은 BEAR_SNOWMAN_MAX 개까지),
+// 그 눈사람 둘레 PET_SKILL_RANGE 칸 안의 밭은 겨울 동안 BEAR_GROW 빨리 자람
+export const BEAR_SNOWMAN_S = 20 * 60, BEAR_SNOWMAN_MAX = 2, BEAR_GROW = 0.15;
+// 흰머리오목눈이(하트 5개): 겨울 아침 TIT_HOURS 시 동안 ☀️ 햇빛 수집 +TIT_SUN
+export const TIT_SUN = 0.2, TIT_HOURS = [6, 10];
 export const PENGUIN_WINTER_MULT = 2; // 아기 펭귄(하트 5개): 겨울엔 선물 코인 2배
 export const ALPACA_WATER = 1; // 알파카(하트 5개): 선물 코인만큼 💧 진짜이슬(물)도 함께 (물 1개 = 2코인 값이라 선물 값 3배 — 너구리와 같음)
 export const REDPANDA_ORDER = 0.1;       // 레서판다: 손님을 두 팔 번쩍 반겨 주문 보상 코인 +10%
@@ -604,6 +611,8 @@ export const PET_SKILLS = {
   alpaca: '🦙 복슬복슬 털에 아침 이슬을 모아 와요 — 선물에 💧 진짜이슬도 함께',
   penguin: '🐧 눈만 오면 신이 나요 — 겨울엔 선물 2배',
   hamster: '🐹 볼 가득 모은 씨앗을 나눠 줘요 — 집 둘레 밭은 심을 때 ☀️·💧 20% 덜 들어요',
+  polarbear: '🐻‍❄️ 눈을 굴려 눈사람을 만들어요 — 겨울엔 그 눈사람 둘레 밭이 15% 빨리 자라요',
+  tit: '🐦 겨울 아침(6~10시)엔 다 같이 노래해요 — ☀️ 햇빛 수집 +20%',
 };
 const nightHour = (now) => { const h = new Date(now).getHours(); return h >= 19 || h < 6; };
 const isCat = (pet) => pet.startsWith('cat-');
@@ -876,10 +885,21 @@ export class Game {
     const lv = this.level, count = (id) => this.state.decor.filter((d) => d.id === id).length, n = (id) => Math.min(fxCap(id, lv), count(id));
     return {
       water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS,
-      sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN,
+      sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN : 0),
     };
   }
 
+  // 🐦 흰머리오목눈이(하트 5개)가 노래하는 때: 겨울 아침 TIT_HOURS
+  titSinging(now = Date.now()) {
+    const h = new Date(now).getHours();
+    return h >= TIT_HOURS[0] && h < TIT_HOURS[1] && this.seasonAt(now) === 'winter' && this.hasSkilledPet('tit');
+  }
+  // 🐻‍❄️ 북극곰이 만든 눈사람 둘레 밭: 겨울 동안 BEAR_GROW 빨리 (녹기 시작한 눈사람은 빼고)
+  bearGrow(now = Date.now()) {
+    const s = this.state, men = (s.snowmen || []).filter((m) => m.by === 'bear' && !m.melted);
+    if (!men.length || this.seasonAt(now) !== 'winter') return null;
+    return s.plots.map((_, n) => { const t = plotTile(s.fields, n); return men.some((m) => Math.hypot(m.i - t.i, m.j - t.j) <= PET_SKILL_RANGE) ? BEAR_GROW : 0; });
+  }
   // 💧 보너스를 주는 물길 칸: 연못에 이어진 칸 + 아직 화면이 깔지 않은 예전 저수지 칸 (바닥이 바뀔 때만 다시 셈)
   get streamTiles() {
     const s = this.state;
@@ -1112,9 +1132,10 @@ export class Game {
     const boost = live && this.boosted ? 2 : 1, fg = this.fieldGrow();
     const hive = this.hiveBonus();
     const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => (this.petSkillNear('rabbit', i) ? RABBIT_GROW : 0)) : null;
+    const bear = this.bearGrow();
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
-      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * (1 + hive[i] + (rabbit?.[i] || 0)));
+      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
       if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machines) {
         this.harvest(i, true);
       }
@@ -1628,6 +1649,7 @@ export class Game {
       if (!seen) { s.petsSeen[pet] = { at: now, hearts: h }; this.addLog('📖 펫 도감에 새 친구가 올라갔어요: {name}', { name: kind }); }
       else if (h > seen.hearts) seen.hearts = h;
       if (h >= PET_SKILL_HEARTS && sp === 'dog') this.dogFetch(d, r, name, dt, live, rand);
+      if (h >= PET_SKILL_HEARTS && sp === 'polarbear') this.bearSnowman(d, r, name, dt, live, now, rand);
       if (!h || r.gift) continue;
       r.giftAcc += dt / PET_GIFT_EVERY_S;
       if (r.giftAcc < 1) continue;
@@ -1643,6 +1665,38 @@ export class Game {
       else r.gift = { coins: PET_GIFT_COINS * h };
       if (!live) this.addLog(isCat(pet) ? '🎁 {name|이} 사냥한 선물을 물어다 놓았어요' : '🎁 {name|이} 선물을 물어다 놓았어요', { name });
     }
+  }
+  // 아기 북극곰 (하트 5개): 겨울에 BEAR_SNOWMAN_S 마다 눈굴 둘레 빈 땅에 눈사람 (by: 'bear'). 북극곰 눈사람이 다 있거나 눈사람 자리가 없으면 쉼
+  bearSnowman(d, r, name, dt, live, now, rand) {
+    const s = this.state;
+    if (this.seasonAt(now) !== 'winter') return;
+    r.skillAcc = (r.skillAcc || 0) + dt / BEAR_SNOWMAN_S;
+    if (r.skillAcc < 1) return;
+    r.skillAcc = 0;
+    const up = (s.snowmen || []).filter((m) => !m.melted);
+    if (up.filter((m) => m.by === 'bear').length >= BEAR_SNOWMAN_MAX || up.length >= SNOWMAN_MAX) return;
+    const spot = this.snowSpots(d.i + 1, d.j + 1);
+    if (!spot.length) return;
+    const [i, j] = spot[Math.floor(rand() * spot.length)];
+    const look = Math.floor(rand() * 1000), kind = snowmanKind(look);
+    s.snowmen = s.snowmen.filter((m) => m.i !== i || m.j !== j);
+    s.snowmen.push({ i, j, at: now, look, melted: 0, by: 'bear' });
+    s.snowmenSeen[kind.id] ??= now;
+    this.petFxSeq = (this.petFxSeq || 0) + 1;
+    if (live) this.petFx = [...(this.petFx || []).slice(-4), { n: this.petFxSeq, uid: d.uid, kind: 'snowman', i, j }];
+    this.addLog('🐻‍❄️ {name|이} 눈을 굴려 {snow|을} 만들었어요', { name, snow: kind.name });
+  }
+  // (ci, cj) 둘레 3칸 안의 빈 땅: 장식·눈사람·길·물(연못과 모래 둘레 포함)·밭·건물 자리가 아닌 곳
+  snowSpots(ci, cj) {
+    const s = this.state, plots = new Set(s.plots.map((_, n) => { const t = plotTile(s.fields, n); return `${t.i},${t.j}`; }));
+    const blds = Object.values(s.buildings || {}).filter((b) => b && Number.isFinite(b.i));
+    const out = [];
+    for (let i = Math.floor(ci - 3); i <= ci + 3; i++) for (let j = Math.floor(cj - 3); j <= cj + 3; j++) {
+      if (Math.hypot(i + 0.5 - ci, j + 0.5 - cj) > 3.2 || !this.freeTile(i, j) || s.ground?.[`${i},${j}`] || s.bridges?.[`${i},${j}`] || plots.has(`${i},${j}`) || pondDist(i, j) < 1.9) continue;
+      if (blds.some((b) => i >= Math.floor(b.i) - 1 && i < b.i + 3 && j >= Math.floor(b.j) - 1 && j < b.j + 3)) continue;
+      out.push([i, j]);
+    }
+    return out;
   }
   // 강아지 (하트 5개): DOG_FETCH_S 마다 작물이 있는 밭에서 그 작물 하나를 더 물어 옴 (창고에, 자리가 없으면 판매)
   dogFetch(d, r, name, dt, live, rand) {
