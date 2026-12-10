@@ -14,7 +14,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;
 export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
@@ -223,6 +223,11 @@ export const MIGRATIONS = {
   28(s) {
     s.houseTier ??= 1;
   },
+  // v29 → v30: 🌳 세계수 카드 뽑기 (다음에 뽑을 수 있는 때) · 카드가 건 30분 효과 (효과 → 끝나는 시각)
+  29(s) {
+    s.treeCard ??= { next: 0, draws: 0 };
+    s.buffs ??= {};
+  },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
 const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
@@ -427,6 +432,7 @@ export const DECOR_CATS = [
   { id: 'nature',  name: '🌳 자연',      desc: '나무·덤불·꽃' },
   { id: 'farm',    name: '🪵 농장 소품', desc: '나무통·상자·건초·손수레 같은 농장 살림' },
   { id: 'village', name: '🪑 마을·쉼터', desc: '벤치·우물·모닥불·가로등 같은 마을 시설' },
+  { id: 'landmark', name: '🏛️ 랜드마크', desc: '높은 레벨에 열리는 커다란 명소 — 종류마다 하나씩, 농장의 얼굴이 돼요' },
 ];
 export const DECOR = [
   { id: 'bush',        name: '덤불', cat: 'nature',       cost: 20 },
@@ -460,6 +466,10 @@ export const DECOR = [
   { id: 'order-board', name: '주문 게시판', cat: 'fx', cost: 800, max: 1, perk: '📋 마을 사람들의 의뢰를 받아요 — 창고 재고로 납품하면 웃돈 (창고 필요, 하나만)', short: '📋 의뢰' },
   // 🏠 농가 2단계에 열리는 건물 (house: 필요한 농가 증축 단계)
   { id: 'goddess-statue', name: '여신 조각상', cat: 'fx', cost: 3_000_000, foot: 2, max: 1, house: 2, perk: '🛒 떠돌이 상인이 더 자주 찾아와요 · 📋 의뢰 보상을 원하는 자원으로 골라 받아요 (하나만)', short: '🛒⏩ 📋🎁' },
+  // 🏛️ 랜드마크: 높은 레벨에 열리는 큰 장식 (종류마다 하나). 돈을 벌어 주는 효과는 없고 모습·움직임이 보상
+  { id: 'lighthouse', name: '등대', cat: 'landmark', cost: 5_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
+  { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', cost: 15_000_000, foot: 2, max: 1, perk: '🎈 2분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
+  { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 50_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
@@ -505,6 +515,13 @@ export const DECOR = [
   { id: 'otter-holt', name: '물가 수달 굴', cat: 'pets', cost: null, merchant: true, season: 'summer', foot: 2, pet: 'otter', petName: '아기 수달', perk: '아기 수달 한 마리 입양 (떠돌이 상인 · 여름 한정)', short: '🦦 입양' },
   { id: 'capybara-onsen', name: '유자 온천', cat: 'pets', cost: null, merchant: true, season: 'autumn', foot: 2, pet: 'capybara', petName: '아기 카피바라', perk: '아기 카피바라 한 마리 입양 (떠돌이 상인 · 가을 한정)', short: '♨️ 입양' },
   { id: 'hamster-house', name: '햄스터 씨앗 집', cat: 'pets', cost: null, merchant: true, season: 'spring', pet: 'hamster', petName: '햄스터', perk: '햄스터 한 마리 입양 (떠돌이 상인 · 봄 한정)', short: '🐹 입양' },
+  // 세계수 전설 동물의 '집' (보이지 않음 — 세계수 자리를 집으로 씀. merchant+noTrade 라 꾸미기 탭엔 안 보이고 상인도 안 팖)
+  { id: 'tree-stag', name: '은빛 수사슴', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 3, pet: 'stag', petName: '은빛 수사슴', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦌 전설' },
+  { id: 'tree-owl', name: '세계수 부엉이', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 3, pet: 'owl', petName: '세계수 부엉이', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦉 전설' },
+  // 💧 이슬 샘: 은빛 수사슴이 세계수로 올 때 함께 옴 (꾸미기 보관함). 놓으면 수사슴이 가끔 물을 마시러 감
+  // 💧 이슬 샘 · 🌱 세계수 묘목: 세계수 카드 전설로만 얻는 꾸미기 (꾸미기 보관함). 샘을 세계수 10칸 안에 놓으면 은빛 수사슴이 가끔 물을 마시러 감
+  { id: 'dew-spring', name: '이슬 샘', cat: 'nature', cost: null, merchant: true, noTrade: true, legend: true, perk: '🦌 세계수 가까이(10칸 안) 놓으면 은빛 수사슴이 가끔 물을 마시러 와요', short: '🦌 물 마시기' },
+  { id: 'world-sapling', name: '세계수 묘목', cat: 'nature', cost: null, merchant: true, noTrade: true, legend: true, perk: '🌳 세계수가 틔운 작은 묘목 — 바람에 살랑이고 계절 따라 잎 색이 바뀌어요', short: '🌳 세계수 묘목' },
   { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
   { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% (처음 {n}개까지, 농장 Lv.{e}마다 1개 더)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX, e: FX_CAP_EVERY['crystal-garden'] }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
@@ -529,6 +546,9 @@ export const DECOR_LEVELS = {
   6: ['fountain', 'tree-apple', 'doghouse-poodle', 'rabbit-hutch-lop'],
   7: ['windmill', 'tree-cherry', 'cat-tower-black'],
   8: ['cow-pen'],
+  18: ['lighthouse'],
+  21: ['balloon-port'],
+  24: ['world-tree'],
 };
 for (const [lv, ids] of Object.entries(DECOR_LEVELS)) for (const id of ids) DECOR.find((d) => d.id === id).level = Number(lv);
 // 알아서 심기: 이 레벨부터 밭 칸마다 켤 수 있음 (우클릭 메뉴)
@@ -536,6 +556,31 @@ export const AUTO_PICK_LEVEL = 11;
 // 떠돌이 상인: 농장 Lv.MERCHANT_LEVEL 부터 몇 시간마다 마차를 끌고 와서 MERCHANT_STAY_S 동안 머묾.
 // 코인 대신 창고 작물을 받고 꾸미기·반려동물을 내줌. 상인만 파는 희귀품(DECOR 의 merchant: true)을 먼저 내놓음
 export const MERCHANT_LEVEL = 12;
+// 🌳 세계수 카드 뽑기: 세계수를 놓으면 TREE_CARD_GAP_S 마다 한 장. 효과 카드는 dur 분(없으면 BUFF_S) 동안 (같은 효과를 또 뽑으면 시간이 이어 붙음)
+export const TREE_CARD_GAP_S = 3 * 3600;
+export const BUFF_S = 30 * 60;
+export const BUFF_FX = { gain: 0.3, order: 1, grow: 0.5, sell: 0.3 };
+export const TREE_CARD_FERT = 100;
+export const TREE_CARDS = [
+  { id: 'bounty', emoji: '🌾', name: '풍요의 바람', desc: '1시간 동안 💧물·☀️햇빛·🧪비료 수집 +30%', rarity: 'common', w: 22, buff: 'gain', dur: 60 },
+  { id: 'orders', emoji: '📜', name: '주문 대목', desc: '1시간 동안 주문 보상 2배', rarity: 'common', w: 22, buff: 'order', dur: 60 },
+  { id: 'fertbag', emoji: '🧪', name: '비료 한 자루', desc: '🧪 비료 100개를 바로 받아요', rarity: 'common', w: 14 },
+  { id: 'sprout', emoji: '🌿', name: '쑥쑥 자라라', desc: '30분 동안 작물이 1.5배 빨리 자라요', rarity: 'rare', w: 14, buff: 'grow' },
+  { id: 'market', emoji: '💰', name: '장터 대목', desc: '30분 동안 작물 판매값 +30%', rarity: 'rare', w: 14, buff: 'sell' },
+  { id: 'merchant', emoji: '🛒', name: '떠돌이 상인 소환', desc: '떠돌이 상인이 지금 바로 찾아와요', rarity: 'rare', w: 10 },
+  // 전설: 아직 안 모은 전설 4종(TREE_LEGENDS: 동물 둘은 세계수로 이사, 꾸미기 둘은 보관함으로) 중 하나, 다 모았으면 2시간 동안 효과 넷이 한꺼번에
+  { id: 'blessing', emoji: '✨', name: '세계수의 축복', desc: '2시간 동안 수집·주문·성장·판매 효과가 한꺼번에 켜져요', rarity: 'legend', w: 4, all: true, dur: 120 },
+  { id: 'stag', emoji: '🦌', name: '은빛 수사슴', desc: '은빛 수사슴이 세계수에 살러 왔어요', rarity: 'legend', w: 0, pet: 'stag' },
+  { id: 'owl', emoji: '🦉', name: '세계수 부엉이', desc: '세계수 가지에 부엉이가 둥지를 틀었어요', rarity: 'legend', w: 0, pet: 'owl' },
+  { id: 'spring', emoji: '💧', name: '이슬 샘', desc: '세계수 뿌리 곁에서 맑은 이슬 샘이 솟았어요', rarity: 'legend', w: 0, item: 'dew-spring' },
+  { id: 'sapling', emoji: '🌱', name: '세계수 묘목', desc: '세계수가 작은 묘목 하나를 틔웠어요', rarity: 'legend', w: 0, item: 'world-sapling' },
+];
+// 세계수 카드로 모으는 전설 4종 (동물 둘 + 꾸미기 둘) — 다 모으면 업적 '세계수의 수호자'
+export const TREE_LEGENDS = TREE_CARDS.filter((x) => x.pet || x.item);
+// 세계수에 사는 전설 동물: 집 장식 대신 세계수가 집 (DECOR 의 tree-<동물>, 저장은 treeCard.pets). 세계수를 치우면 잠깐 안 보이고 다시 놓으면 돌아옴
+export const TREE_PETS = ['stag', 'owl'];
+export const STAG_CARD_GAP = 2 / 3;   // 은빛 수사슴(하트 5개): 세계수 카드가 3시간 → 2시간마다
+export const OWL_NIGHT_GAIN = 0.2;    // 세계수 부엉이(하트 5개): 밤(19~6시) 수집 +20%
 // 🏠 농가 증축: 농장 레벨이 되면 농가를 눌러 다음 단계로 (모습이 바뀜). unlocks: 그 단계에 열리는 추가 건물 id (꾸미기에서 짓기) — 그림이 오면 채움
 export const HOUSE_TIERS = [
   // 값: 그 레벨에서 다음 레벨까지 모아야 하는 코인의 1/3쯤 (그 무렵 하루치 안팎 수입 — 모아서 이루는 목표)
@@ -621,6 +666,8 @@ export const PET_SKILLS = {
   tit: '🐦 겨울 아침(6~10시)엔 다 같이 노래해요 — ☀️ 햇빛 수집 +20%',
   otter: '🦦 여름엔 물놀이에 신이 나요 — 💧 물 수집 +15%, 선물은 반짝이는 조개로 1.5배',
   capybara: '♨️ 누구와도 금세 친구가 돼요 — 온천 둘레 반려동물이 선물을 30% 더 자주 가져와요',
+  stag: '🦌 세계수의 기운을 모아 줘요 — 세계수 카드가 3시간 → 2시간마다',
+  owl: '🦉 밤새 농장을 지켜봐요 — 밤(19~6시)엔 수집 +20%',
 };
 const nightHour = (now) => { const h = new Date(now).getHours(); return h >= 19 || h < 6; };
 const isCat = (pet) => pet.startsWith('cat-');
@@ -753,6 +800,8 @@ function freshState() {
     orders: [], // 주문 게시판: { id, items: { 작물: 개수 }, coins, fert, expires, kind, amount } — kind 가 coins 가 아니면 코인·비료 대신 그 자원 amount 개
     orderAcc: 1, // 다음 주문까지 (1 이 되면 붙음)
     nextOrder: 1,
+    treeCard: { next: 0, draws: 0 }, // 🌳 세계수 카드: next(다시 뽑을 수 있는 시각) · draws(뽑은 횟수)
+    buffs: {}, // 카드가 건 효과: { gain|seed|grow|sell: 끝나는 시각(ms) }
     merchant: null, // 떠돌이 상인: { id, arrived, seen(처음 본 시각, 못 봤으면 null), until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
     nextMerchantAt: 0, // 다음 방문 시각 (0: 아직 안 정함 → 열리면 곧 옴)
     wish: null, // 소원 우물: { weather: 'rain'|'clear', until: 끝나는 시각, next: 다시 빌 수 있는 시각 }
@@ -936,7 +985,7 @@ export class Game {
   get growthSpeed() {
     const fg = this.fieldGrow(), n = this.state.plots.length || 1;
     const avg = this.state.plots.reduce((a, _, i) => a + (fg[Math.floor(i / FIELD_PLOTS)] ?? 1), 0) / n;
-    return avg * (this.boosted ? 2 : 1);
+    return avg * (this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1);
   }
   // 밭 구획마다 성장 배율: 1 + 15% × 그 구획 가운데 스프링클러 레벨
   fieldGrow() {
@@ -1053,7 +1102,7 @@ export class Game {
       pets: DECOR.filter((c) => c.pet).map((c) => {
         const e = s.petsSeen?.[c.pet];
         const nicks = this.petHomes().filter((h) => h.pet === c.pet).map((h) => s.pets?.[h.d.uid]?.name).filter(Boolean);
-        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[petSpecies(c.pet)] || '', at: e?.at || 0, hearts: e?.hearts || 0, nicks };
+        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, legend: !!c.legend, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[petSpecies(c.pet)] || '', at: e?.at || 0, hearts: e?.hearts || 0, nicks };
       }),
     };
   }
@@ -1068,6 +1117,8 @@ export class Game {
   onUsage(u) {
     const s = this.state, t = this.day; // 세기 전에 오늘 기록부터 (날이 바뀌었으면 아침 누적을 먼저 찍음)
     const gain = usageToResources(u, s.upgrades, this.decorBonus);
+    if (this.buffOn('gain')) for (const k of Object.keys(gain)) gain[k] *= 1 + BUFF_FX.gain; // 🌾 풍요의 바람
+    if (nightHour(Date.now()) && this.hasSkilledPet('owl')) for (const k of Object.keys(gain)) gain[k] *= 1 + OWL_NIGHT_GAIN; // 🦉 밤엔 부엉이
     for (const k of Object.keys(gain)) {
       s.res[k] += gain[k];
       s.lifetime[k] += gain[k];
@@ -1145,7 +1196,7 @@ export class Game {
   advance(dt, live, crewOut = false) {
     const s = this.state;
     const machines = !crewOut;
-    const boost = live && this.boosted ? 2 : 1, fg = this.fieldGrow();
+    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1), fg = this.fieldGrow(); // 🌿 쑥쑥 자라라
     const hive = this.hiveBonus();
     const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => (this.petSkillNear('rabbit', i) ? RABBIT_GROW : 0)) : null;
     const bear = this.bearGrow();
@@ -1437,7 +1488,7 @@ export class Game {
   }
   // 작물 판매값: 제철이면 SEASON_MULT 배
   inSeason(id, now = Date.now()) { return !!SEASON_CROPS[this.seasonAt(now)]?.includes(id); }
-  cropSell(id, now = Date.now()) { const c = CROP[id]; return this.inSeason(id, now) ? Math.round(c.sell * SEASON_MULT) : c.sell; }
+  cropSell(id, now = Date.now()) { const c = CROP[id], v = this.inSeason(id, now) ? Math.round(c.sell * SEASON_MULT) : c.sell; return this.buffOn('sell', now) ? Math.round(v * (1 + BUFF_FX.sell)) : v; } // 💰 장터 대목
   // 지금 계절: 소원 우물로 정한 계절이 있으면 그것, 아니면 날짜(이 컴퓨터 시간)대로
   seasonAt(now = Date.now()) {
     const w = this.state.seasonWish;
@@ -1495,6 +1546,49 @@ export class Game {
       cost: this.wishCost,
       natural: isRaining(now) ? 'rain' : 'clear',
     };
+  }
+
+  // ---- 🌳 세계수 카드 ----
+  buffOn(k, now = Date.now()) { return (this.state.buffs?.[k] || 0) > now; }
+  get hasWorldTree() { return this.state.decor.some((d) => d.id === 'world-tree'); }
+  get treeCardGapS() { return TREE_CARD_GAP_S * (this.hasSkilledPet('stag') ? STAG_CARD_GAP : 1); }
+  treeView(now = Date.now()) {
+    const s = this.state, c = s.treeCard || { next: 0, draws: 0 };
+    const buffs = Object.entries(s.buffs || {}).filter(([, until]) => until > now).map(([k, until]) => ({ k, card: TREE_CARDS.find((x) => x.buff === k)?.id, leftMs: until - now }));
+    return { has: this.hasWorldTree, readyIn: Math.max(0, (c.next || 0) - now), draws: c.draws || 0, gapMs: this.treeCardGapS * 1000, pets: c.pets || [], items: c.items || [], buffs, cards: TREE_CARDS.map(({ w, ...x }) => x) };
+  }
+  drawTreeCard(rand = Math.random, now = Date.now()) {
+    const s = this.state, c = (s.treeCard ||= { next: 0, draws: 0 });
+    if (!this.hasWorldTree) return fail('세계수가 있어야 카드를 뽑을 수 있어요');
+    if (now < (c.next || 0)) return fail('세계수가 아직 기운을 모으는 중이에요');
+    const pool = TREE_CARDS.filter((x) => x.w > 0 && (x.id !== 'merchant' || (!s.merchant && this.level >= MERCHANT_LEVEL)));
+    let r = rand() * pool.reduce((a, x) => a + x.w, 0), card = pool[pool.length - 1];
+    for (const x of pool) { if ((r -= x.w) < 0) { card = x; break; } }
+    if (card.id === 'merchant') {
+      s.nextMerchantAt = now;
+      this.advanceMerchant(now, rand);
+      if (!s.merchant) card = TREE_CARDS.find((x) => x.id === 'fertbag'); // 상인이 바꿔 줄 물건이 없으면 비료로
+    }
+    // 전설: 아직 안 모은 전설 4종 중 하나 — 동물은 세계수로 이사 오고, 꾸미기는 보관함으로 (다 모았으면 효과 넷이 한꺼번에)
+    if (card.id === 'blessing') {
+      const miss = TREE_LEGENDS.filter((x) => !(x.pet ? (c.pets || []).includes(x.pet) : (c.items || []).includes(x.item)));
+      if (miss.length) {
+        card = miss[Math.floor(rand() * miss.length)];
+        if (card.pet) (c.pets ||= []).push(card.pet);
+        else { (c.items ||= []).push(card.item); s.inventory[card.item] = (s.inventory[card.item] || 0) + 1; }
+      }
+    }
+    const out = { id: card.id };
+    if (card.all) {
+      s.buffs ||= {};
+      for (const k of Object.keys(BUFF_FX)) s.buffs[k] = Math.max(now, s.buffs[k] || 0) + card.dur * 60 * 1000;
+      out.leftMs = card.dur * 60 * 1000;
+    }
+    if (card.buff) { s.buffs ||= {}; s.buffs[card.buff] = Math.max(now, s.buffs[card.buff] || 0) + (card.dur ? card.dur * 60 : BUFF_S) * 1000; out.leftMs = s.buffs[card.buff] - now; }
+    if (card.id === 'fertbag') { s.res.fert += TREE_CARD_FERT; s.lifetime.fert += TREE_CARD_FERT; }
+    c.next = now + this.treeCardGapS * 1000; c.draws = (c.draws || 0) + 1;
+    this.addLog('🌳 세계수 카드: {emoji} {name}', { emoji: card.emoji, name: card.name });
+    return { ok: true, card: out };
   }
 
   advanceMerchant(now = Date.now(), rand = Math.random) {
@@ -1644,7 +1738,17 @@ export class Game {
   // ---- 반려동물 ----
   // 놓인 집(uid) → { d: 집 장식, pet: 동물 시트 이름, name }
   petHomes() {
-    return this.state.decor.flatMap((d) => { const c = DECOR_BY_ID[d.id]; return c?.pet ? [{ d, pet: c.pet, name: c.petName }] : []; });
+    const s = this.state, out = s.decor.flatMap((d) => { const c = DECOR_BY_ID[d.id]; return c?.pet ? [{ d, pet: c.pet, name: c.petName }] : []; });
+    return out.concat(this.treePetHomes());
+  }
+  // 세계수 전설 동물: 세계수 자리를 집으로 (uid 'tree-<동물>' — 세계수를 옮겨도 애정이 그대로)
+  treePetHomes() {
+    const s = this.state, tree = s.decor.find((d) => d.id === 'world-tree');
+    if (!tree) return [];
+    return (s.treeCard?.pets || []).filter((p) => TREE_PETS.includes(p)).map((p) => {
+      const c = DECOR_BY_ID[`tree-${p}`];
+      return { d: { uid: c.id, id: c.id, i: tree.i, j: tree.j, flip: tree.flip }, pet: p, name: c.petName };
+    });
   }
   petRecord(uid) {
     return (this.state.pets[uid] ||= { love: 0, careAt: 0, patAt: 0, treatAt: 0, giftAcc: 0, gift: null, name: null, skillAcc: 0 });
@@ -1655,7 +1759,7 @@ export class Game {
     s.pets ||= {};
     const homes = this.petHomes();
     const alive = new Set(homes.map((h) => String(h.d.uid)));
-    for (const k of Object.keys(s.pets)) if (!alive.has(k)) delete s.pets[k];
+    for (const k of Object.keys(s.pets)) if (!alive.has(k) && !k.startsWith('tree-')) delete s.pets[k]; // 세계수 동물은 세계수를 잠깐 치워도 애정이 남음
     const capys = homes.filter(({ d, pet }) => pet === 'capybara' && petHearts(s.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS).map(({ d }) => d);
     for (const { d, pet, name: kind } of homes) {
       const r = this.petRecord(d.uid), name = r.name || kind, sp = petSpecies(pet);
@@ -1741,7 +1845,8 @@ export class Game {
       Math.hypot(d.i + 0.5 - (t.i + 0.5), d.j + 0.5 - (t.j + 0.5)) <= PET_SKILL_RANGE);
   }
   get orderRate() { return this.hasSkilledPet('panda') ? PANDA_ORDER_RATE : 1; }
-  get orderBonus() { return this.hasSkilledPet('redpanda') ? REDPANDA_ORDER : 0; }
+  get orderBonus() { return (1 + this.orderPet) * (this.buffOn('order') ? 1 + BUFF_FX.order : 1) - 1; } // 📜 주문 대목 카드: 2배
+  get orderPet() { return this.hasSkilledPet('redpanda') ? REDPANDA_ORDER : 0; }
   hasSkilledPet(species) {
     return this.petHomes().some(({ d, pet }) => petSpecies(pet) === species && petHearts(this.state.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS);
   }
@@ -1758,6 +1863,7 @@ export class Game {
     return { ok: true, name: r.name };
   }
   petHome(uid) {
+    if (typeof uid === 'string') return this.treePetHomes().find((h) => h.d.uid === uid) || null;
     const d = this.decorByUid(uid), c = d && DECOR_BY_ID[d.id];
     return c?.pet ? { d, pet: c.pet, name: c.petName } : null;
   }
@@ -2048,6 +2154,7 @@ export class Game {
       case 'signText': return this.signText(action.uid, action.text);
       case 'merchantTrade': return this.merchantTrade(action.k);
       case 'merchantSeen': return this.merchantSeen();
+      case 'treeDraw': return this.drawTreeCard();
       case 'makeWish': return this.makeWish(action.weather);
       case 'seasonWish': return this.makeSeasonWish(action.season);
       case 'claimAch': return this.claimAchievement(action.id, action.kind);
@@ -2549,6 +2656,7 @@ export class Game {
       fields: s.fields,
       // sell: 지금 판매값 (제철이면 올림), base: 원래 값, season: 제철인지
       crops: CROPS.map((c) => ({ ...c, sell: this.cropSell(c.id), base: c.sell, season: this.inSeason(c.id) })),
+      tree: this.treeView(),
       seasonMult: SEASON_MULT,
       // 🌊 물길: 연못에 이어진 칸(tiles), 아직 안 깐 예전 저수지 칸(pending), 무료로 칠할 칸(free), 다음 한 칸 값, 한 칸 보너스
       stream: { tiles: this.streamTiles - (s.waterPending || 0), pending: s.waterPending || 0, free: s.waterFree || 0, cost: this.waterTileCost(), each: WATER_TILE_BONUS },
@@ -2603,7 +2711,10 @@ export class Game {
         return [d.uid, { lv, speed: u.speed(lv), next: u.speed(lv + 1), cost: u.cost(lv) }];
       })),
       decorBonus: this.decorBonus,
-      orderBonus: this.orderBonus, // 하트 5개 레서판다: 주문 보상 +10% (주문 카드에 표시)
+      orderBonus: this.orderBonus, // 하트 5개 레서판다 +10% · 📜 주문 대목 카드 2배 (주문 카드에 표시)
+      orderPet: this.orderPet,
+      treePets: this.treePetHomes().map(({ d }) => d), // 세계수 전설 동물 (화면이 세계수 자리를 집으로 그림)
+      orderCard: this.buffOn('order'),
       flow: this.flowView(), // 최근 1시간 ☀️·💧 들어옴·씀
       coopEggs: this.coopEggs || 0, // 닭장이 비료를 낳은 횟수 (늘면 화면에서 +🧪 표시)
       // 반려동물: 집 uid → 애정·하트·물어 온 선물·간식까지 남은 시간

@@ -8,6 +8,22 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.8.3 — 2026-12-11
+
+- 🏛️ Decorate has a new **Landmarks** tab: big sights that open at high levels, one of each
+- 🗼 **Lighthouse** (Lv.18): at night its lamp turns round and round, sweeping light across the farm
+- 🎈 **Balloon port** (Lv.21): every 2 minutes the balloon rises, flies a loop over the farm and comes back. While it waits the burner puffs out flames, and you can tap the port to 'Launch now' or '🎥 Ride along' and look down on the farm as it flies
+- 🌳 **World tree** (Lv.24): a giant that towers over the forest, with leaves or snowflakes drifting down by season; fresh green leaves in spring, red leaves in autumn, snow-capped leaves in winter; at night its lanterns glow and fireflies circle it (twinkling snow crystals in winter)
+- 🃏 **World tree cards**: tap the world tree to draw a card every 3 hours. The card flips over to reveal one of: summon the traveling merchant, 1 hour of +30% gathering or double order rewards, 30 minutes of 1.5× growth or +30% sale prices, or a sack of fertilizer. Active effects show at the top with their time left
+- 🌟 **Four world tree legendaries**: a legendary card brings one you don't have yet of the **Silver Stag, World Tree Owl, Dew Spring and World Tree Sapling**. The animals come to live at the world tree; the spring and sapling go to your decoration storage. Collect all four for the 'World Tree Guardians' achievement
+- 🦌 **Silver Stag**: grazes, rears up with a silver ring spreading under its hooves, and bows. Silver sparkles rise from its hoofprints as it walks, and at night it glows softly and sleeps in the world tree's shade. At 5 hearts, world tree cards come every 2 hours
+- 🦉 **World Tree Owl**: tilts its head, spins it all the way round and hoots with little music notes. At night it flaps up onto a world tree branch and keeps watch (you can tap it up there too). At 5 hearts, +20% gathering at night
+- 💧 **Dew Spring**: a drop falls from the leaf tip and ripples spread; at night the water glows softly. Place it near the world tree and the stag sometimes comes to drink, day or night
+- 🌱 **World Tree Sapling**: bends gently in the wind, more on rainy days, and its leaves change with the seasons like the world tree's
+- ✨ Once you have all four, the legendary card is the **World Tree's Blessing**: gathering, order, growth and sale boosts all switch on together for 2 hours
+- 🌳 Workers sit on the world tree's roots or nap in its shade, and pets sometimes come to visit
+- 🏆 Place all three landmarks for the 'Landmark collector' achievement
+
 ## 0.8.2 — 2026-12-11
 
 - 🦦 In summer only, the traveling merchant brings a **baby otter**. It rolls pebbles on its tummy, washes shells in the puddle by its holt before eating them, and sleeps on its back inside the holt at night. At 5 hearts it adds 15% 💧 water in summer, and its gifts come as shiny shells (×1.5)
