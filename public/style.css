@@ -745,6 +745,11 @@ kbd {
 .pet-grid .pb-card .p-skill.on { opacity: 1; color: #5a3d14; font-weight: 600; }
 .pet-grid .pb-card .p-rare { position: absolute; top: 6px; right: 6px; padding: 1px 7px; border-radius: 999px; background: #d9a441; color: #fff; font: 400 10.5px/1.4 var(--game); }
 .pet-grid .pb-card:not(.got) .p-rare { background: #b9a681; }
+.pet-grid .pb-card .p-rare.spring { background: #e48fb0; }
+.pet-grid .pb-card .p-rare.summer { background: #5aa84a; }
+.pet-grid .pb-card .p-rare.autumn { background: #d9773a; }
+.pet-grid .pb-card .p-rare.winter { background: #6aa6d8; }
+.pet-grid .pb-card:not(.got) .p-rare.spring, .pet-grid .pb-card:not(.got) .p-rare.summer, .pet-grid .pb-card:not(.got) .p-rare.autumn, .pet-grid .pb-card:not(.got) .p-rare.winter { opacity: 0.75; }
 .pet-grid .pb-card .p-soon { height: 92px; display: grid; place-items: center; font-size: 54px; filter: grayscale(1) opacity(.45); }
 
 /* 왼쪽 일꾼 뱃지: 지금 밖에서 일하는 Claude 세션들. 누르면 화면이 그 일꾼을 따라감, 📜 는 하는 일 서랍 */
@@ -1028,6 +1033,9 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 /* 떠돌이 상인: 계절 한정 꼬리표 (지금 계절에만 데려오는 동물) */
 .mtrade .m-season { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; font: 400 11px/1.5 var(--game); vertical-align: 1px; white-space: nowrap; background: #e9b44c; color: #fff; }
 .mtrade .m-season.winter { background: #6aa6d8; }
+.mtrade .m-season.spring { background: #e48fb0; }
+.mtrade .m-season.summer { background: #5aa84a; }
+.mtrade .m-season.autumn { background: #d9773a; }
 /* 업적 보상 고르기 (하루 결산 카드 모양을 빌려 씀). 마을 소식·하루 결산이 함께 뜨면 그쪽이 위 */
 .reward { z-index: 26; }
 .reward .rw-card { width: min(560px, 94vw); }

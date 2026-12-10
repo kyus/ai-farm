@@ -8,6 +8,13 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.8.2 — 2026-12-11
+
+- 🦦 In summer only, the traveling merchant brings a **baby otter**. It rolls pebbles on its tummy, washes shells in the puddle by its holt before eating them, and sleeps on its back inside the holt at night. At 5 hearts it adds 15% 💧 water in summer, and its gifts come as shiny shells (×1.5)
+- ♨️ In autumn only, the traveling merchant brings a **baby capybara**. It strolls about with a yuzu on its head, and when it gets sleepy it slips into its yuzu hot spring for a dozy soak. At 5 hearts, pets around the hot spring bring gifts 30% more often
+- 📖 The pet book now has 22 kinds. Seasonal pets get a 🌸·☀️·🍁·❄️ tag on their card, so you can still see when they come after adopting them
+- 🐾 The red panda stump no longer looks pushed toward the back of its tile
+
 ## 0.8.1 — 2026-12-10
 
 - 🐻‍❄️ In winter only, the traveling merchant brings a **polar bear cub**. It rolls snowballs, scratches its ear with a hind paw, and rolls around. At 5 hearts it builds snowmen around its den, and in winter the fields around those snowmen grow 15% faster
