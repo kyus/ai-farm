@@ -56,6 +56,9 @@ export const ACHIEVEMENTS = [
   // 농장 가꾸기
   { id: 'pat-50', icon: '🐾', name: '쓰담쓰담', desc: '반려동물 쓰다듬기 50번', value: L('pats'), goal: 50, reward: { coins: 2000 } },
   { id: 'pet-best', icon: '💕', name: '단짝', desc: '반려동물 하트 5개 채우기', value: (g) => g.bestHearts, goal: 5, reward: { coins: 5000 } },
+  // 펫 도감: 한 번이라도 데려온 동물 종류 수 (petsSeen). 다 모으기는 가게 9종 + 떠돌이 상인 전용 9종 = 18종 (test 에서 DECOR 와 맞춤)
+  { id: 'pets-5', icon: '🐾', name: '동물 친구들', desc: '반려동물 5종 데려오기 (펫 도감)', value: (g) => Object.keys(g.state.petsSeen || {}).length, goal: 5, reward: { coins: 8000 } },
+  { id: 'pets-all', icon: '📖', name: '펫 도감 완성', desc: '반려동물 18종 모두 데려오기 (펫 도감)', value: (g) => Object.keys(g.state.petsSeen || {}).length, goal: 18, reward: { coins: 100000, fert: 50 } },
   { id: 'decor-30', icon: '🏡', name: '꾸미기 장인', desc: '장식 30개 놓기', value: (g) => g.state.decor.length, goal: 30, reward: { coins: 5000 } },
   // 겨울
   { id: 'snowman-1', icon: '⛄', name: '첫 눈사람', desc: '겨울에 눈사람 만들기', value: (g) => Object.keys(g.state.snowmenSeen || {}).length, goal: 1, reward: { coins: 500 } },

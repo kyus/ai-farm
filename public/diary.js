@@ -1,6 +1,7 @@
 // 🏆 창: 그림일기(오늘·지난 날) + 업적
 // 그림일기는 초등학생 일기장처럼: 날짜·날씨 칸, 그림 칸(오늘은 지금 농장 그림), 줄 공책에 쓴 일기, 잘한 날엔 '참 잘했어요' 도장
 import { t, tr, getLang } from './i18n.js';
+import { petClip } from './scene.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = (n) => Math.floor(n).toLocaleString();
 const ko = () => getLang() === 'ko';
@@ -41,7 +42,8 @@ export function paintCrayon(src, c) {
 }
 
 // hideNames: '이름 숨기기'(화면 공유 모드)면 프로젝트 이름을 빼고 개수만
-export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h) => h, hideNames = () => false }) {
+// onClaim(id): 업적 창에서 '보상 받기'를 누르면 (보상 고르기 창을 띄움)
+export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h) => h, hideNames = () => false, onClaim = () => {} }) {
   let data = null, page = 0, tab = 'diary', open = false;
 
   async function load() {
@@ -138,7 +140,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
         <div class="a-tx"><b>${esc(tr(a.name))}</b><span>${esc(tr(a.desc))}</span>
           ${a.at ? `<span class="a-when">${t('{date} 달성', { date: new Date(a.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US') })}</span>` : `<div class="a-bar"><i style="width:${Math.round((a.value / a.goal) * 100)}%"></i></div><span class="a-prog">${fmtVal(a)}</span>`}
         </div>
-        <div class="a-rw">${esc(a.reward)}</div>
+        ${a.pending ? `<button class="a-claim" data-claim="${esc(a.id)}">🎁 ${t('보상 받기')}</button>` : `<div class="a-rw">${esc(a.reward)}</div>`}
       </div>`).join('');
     return `<div class="ach-head">🏆 ${t('{done} / {all} 달성', { done, all: list.length })}${data.streak ? ` · 📅 ${t('{n}일 연속 출근', { n: data.streak })}` : ''}</div><div class="ach-grid">${cards}</div>`;
   }
@@ -153,6 +155,59 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
         <span>${k.at ? t('{date} 처음 만듦', { date: new Date(k.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US') }) : t('아직 못 만났어요')}</span>
       </div>`).join('');
     return `<div class="ach-head snow-head">⛄ ${t('{got} / {all} 종류 · 겨울에 빈 눈밭을 더블클릭하면 무작위로 하나가 만들어져요', { got, all: list.length })}</div><div class="snow-grid">${cards}</div>`;
+  }
+
+  // 펫 도감: 반려동물 15종. 데려온 적 있으면 색깔 얼굴·데려온 날·가장 많이 모은 하트·하트 5개 특기,
+  // 아직이면 얼굴을 흑백으로 흐리게(모습은 보여 줌 — 갖고 싶어지게) + 얻는 법
+  function renderPets() {
+    const list = data.pets, got = list.filter((p) => p.at).length;
+    const cards = list.map((p) => {
+      // 그림이 아직 없는 동물: 이모지와 '곧 와요'
+      if (p.soon) return `<div class="pb-card soon rare"><span class="p-rare">${t('곧 와요')}</span><div class="p-soon">${esc(p.skill.split(' ')[0])}</div>
+        <b>${esc(tr(p.name))}</b><span class="p-how">${p.season === 'winter' ? t('❄️ 겨울에 떠돌이 상인이 곧 데려와요') : p.season === 'spring' ? t('🌸 봄에 떠돌이 상인이 곧 데려와요') : t('🛒 떠돌이 상인이 곧 데려와요')}</span><span class="p-skill">${t('하트 5개')}: ${esc(tr(p.skill))}</span></div>`;
+      const how = p.season === 'winter' ? t('❄️ 겨울에만 떠돌이 상인이 데려와요') : p.season === 'spring' ? t('🌸 봄에만 떠돌이 상인이 데려와요') : p.merchant ? t('🛒 떠돌이 상인이 가끔 데려와요') : t('🔨 꾸미기 › 반려동물 {c}🪙', { c: num(p.cost) });
+      const hearts = '❤️'.repeat(p.hearts) + '🤍'.repeat(5 - p.hearts);
+      return `<div class="pb-card ${p.at ? 'got' : ''}${p.merchant ? ' rare' : ''}" title="${esc(tr(p.skill))}">
+        ${p.merchant ? `<span class="p-rare">${t('상인 전용')}</span>` : ''}
+        <canvas class="p-anim" data-pet="${esc(p.pet)}"></canvas>
+        <b>${esc(tr(p.name))}</b>${p.nicks?.length ? `<span class="p-nick">“${p.nicks.map(esc).join('”, “')}”</span>` : ''}
+        ${p.at ? `<span class="p-hearts">${hearts}</span><span>${t('{date} 처음 데려옴', { date: new Date(p.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US') })}</span>` : `<span class="p-how">${how}</span>`}
+        <span class="p-skill${p.hearts >= 5 ? ' on' : ''}">${p.hearts >= 5 ? '' : `${t('하트 5개')}: `}${esc(tr(p.skill))}</span>
+      </div>`;
+    }).join('');
+    return `<div class="ach-head snow-head">📖 ${t('{got} / {all} 종류 · 한 번 데려온 동물은 집을 치워도 도감에 남아요', { got, all: list.length })}</div><div class="pet-grid">${cards}</div>`;
+  }
+
+  // 펫 도감 카드의 움직이는 그림: 게임의 동물 시트에서 petClip 의 동작을 한 바퀴씩 되풀이 (탭이 열려 있는 동안만)
+  const sheets = {};
+  let animId = 0;
+  function animatePets() {
+    const id = ++animId, t0 = performance.now();
+    const cards = [...$('diary').querySelectorAll('canvas.p-anim')].map((cv, k) => {
+      const C = petClip(cv.dataset.pet);
+      if (!C) return null;
+      const dpr = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth || 140, H = cv.clientHeight || 90;
+      cv.width = W * dpr; cv.height = H * dpr;
+      if (!sheets[C.src]) { sheets[C.src] = new Image(); sheets[C.src].src = C.src; }
+      const total = C.seq.reduce((a, [, d]) => a + d, 0);
+      return { cv, C, W, H, dpr, total, off: k * 0.7 }; // 카드마다 조금씩 어긋나게
+    }).filter(Boolean);
+    const tick = (now) => {
+      if (id !== animId || !open || tab !== 'pets') return;
+      for (const c of cards) {
+        const img = sheets[c.C.src], ctx = c.cv.getContext('2d');
+        if (!img.complete || !img.naturalWidth) continue;
+        let u = ((now - t0) / 1000 + c.off) % c.total, f = c.C.seq[0][0];
+        for (const [fr, d] of c.C.seq) { if (u < d) { f = fr; break; } u -= d; }
+        const { cw, ch, ax, ay } = c.C, k = Math.min((c.W - 6) / cw, (c.H - 4) / ch);
+        ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+        ctx.clearRect(0, 0, c.W, c.H);
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, (f % 4) * cw, Math.floor(f / 4) * ch, cw, ch, c.W / 2 - ax * k, c.H - 2 - (ay - (c.C.dy[f] || 0)) * k, cw * k, ch * k);
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   // 오늘 그림: 지금 농장 화면을 크레파스 느낌으로 옮겨 그림
@@ -171,13 +226,15 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
           <div class="tabs">
             <button class="${tab === 'diary' ? 'on' : ''}" data-tab="diary">📔 ${t('그림일기')}</button>
             <button class="${tab === 'ach' ? 'on' : ''}" data-tab="ach">🏆 ${t('업적')} <b>${data ? `${done}/${data.achievements.length}` : ''}</b></button>
+            ${data?.pets ? `<button class="${tab === 'pets' ? 'on' : ''}" data-tab="pets">📖 ${t('펫 도감')} <b>${data.pets.filter((p) => p.at).length}/${data.pets.length}</b></button>` : ''}
             ${data?.snowmen ? `<button class="${tab === 'snow' ? 'on' : ''}" data-tab="snow">⛄ ${t('눈사람 도감')} <b>${data.snowmen.filter((k) => k.at).length}/${data.snowmen.length}</b></button>` : ''}
           </div>
           <button class="close" title="${t('닫기 (Esc)')}" aria-label="${t('닫기')}">×</button>
         </header>
-        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : tab === 'snow' && data.snowmen ? renderSnow() : iconize(renderAch())}</div>
+        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : tab === 'snow' && data.snowmen ? renderSnow() : tab === 'pets' && data.pets ? iconize(renderPets()) : iconize(renderAch())}</div>
       </div>`;
     if (data && tab === 'diary' && page === 0) paintFarm();
+    if (data && tab === 'pets') animatePets();
   }
 
   async function show(which = 'diary', at = 0) {
@@ -197,6 +254,8 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     if (t === $('diary') || t.closest('.close')) return hide();
     const tb = t.closest('[data-tab]');
     if (tb) { tab = tb.dataset.tab; return render(); }
+    const cl = t.closest('[data-claim]');
+    if (cl) { hide(); return onClaim(cl.dataset.claim); }
     const dd = t.closest('[data-day]');
     if (dd && !dd.disabled) { page += Number(dd.dataset.day); render(); }
   });
@@ -275,7 +334,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
 
   // 업적 달성 알림 (서버 'achievement' 이벤트)
   function onAchievement(a) {
-    toast(t('🏆 업적 달성! 「{name}」 {reward}', { name: a.name, reward: a.reward }));
+    toast(t('🏆 업적 달성! 「{name}」 — 보상을 골라 받아요', { name: tr(a.name) }));
     $('diary-btn').classList.add('new');
     if (open) load().then(render);
   }

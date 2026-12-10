@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { Game, CROPS, LEVELS, FIELD_UNLOCK, JAM_EVERY_S, JAM_MULT, WORKSHOPS, GOODS, DECOR, DECOR_LEVELS, FIELD_START, levelNeed, levelGift, levelUnlocks, stockCapAt, fertPowerAt, offlineHoursAt, orderSlotsAt } from '../src/game.js';
 
-const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json'));
+// 판매값이 날짜(계절)에 따라 바뀌지 않게 제철 보너스는 끔
+const newGame = () => { const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json')); g.inSeason = () => false; return g; };
 const blueberry = CROPS.find((c) => c.id === 'blueberry');
 
 test('레벨은 끝이 없고, 필요한 누적 코인은 계속 늘어난다 (Lv.20 위로는 1.5배씩)', () => {
@@ -114,7 +115,7 @@ test('설비·창고·마을회관은 레벨 한도 없이 코인만 있으면 �
   const up = (id) => g.view().upgrades.find((u) => u.id === id);
   g.state.coins = 1e30;
   g.state.buildings = { barn: true, hall: true };
-  for (const id of ['sprinkler', 'solar', 'reservoir', 'barn', 'hall']) {
+  for (const id of ['solar', 'barn', 'hall']) {
     g.state.upgrades[id] = 40;
     assert.equal(up(id).max, null, `${id} 끝없음`);
     assert.ok(up(id).cost > 0);
@@ -123,7 +124,7 @@ test('설비·창고·마을회관은 레벨 한도 없이 코인만 있으면 �
   }
   // 예전 한도 위로는 값이 레벨 곡선(1.5배) 근처로 오름
   const cost = (id, n) => { g.state.upgrades[id] = n; return up(id).cost; };
-  assert.ok(Math.abs(cost('sprinkler', 31) / cost('sprinkler', 30) - 1.5) < 0.01);
+  assert.ok(Math.abs(cost('solar', 31) / cost('solar', 30) - 1.5) < 0.01);
   assert.ok(Math.abs(cost('barn', 11) / cost('barn', 10) - 1.6) < 0.01);
 });
 

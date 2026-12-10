@@ -86,15 +86,60 @@ export const flowerRate = (season) => (season === 'spring' ? 0.22 : season === '
 // ---------- 겨울 그림 만들기 (원본 그림마다 한 번, 원본 해상도에서) ----------
 // k: 원본 px / 논리 px (눈 두께를 논리 px 로 맞추려고)
 // name: 원본 그림 키 (지붕 자리를 직접 적어 둔 그림인지 보려고)
-export function winterImage(img, k, { roof = false, mult = 1, name = '' } = {}) {
+export function winterImage(img, k, { roof = false, mult = 1, name = '', top = false } = {}) {
   const c = document.createElement('canvas');
   c.width = img.width; c.height = img.height;
   const cx = c.getContext('2d', { willReadFrequently: true });
   cx.drawImage(img, 0, 0);
   if (ROOF_POLYS[name]) snowRoofPoly(c, ROOF_POLYS[name]);
   else if (roof) snowRoof(c, k, roof === 'all');
-  snowCap(c, k, mult);
+  if (top) snowTop(c, k, mult, top === 'smooth'); else snowCap(c, k, mult);
   return c;
+}
+
+// 단순한 눈 덮개: 세로줄마다 그림의 맨 윗점부터 아래로 눈. 생울타리(잎 가장자리가 흐릿해 윗면 찾기가 안 됨)·
+// 흰 말뚝 울타리(뾰족한 끝마다 눈 모자, 아랫단 푸른 그늘로 흰 나무와 구별)처럼 위가 다 하늘인 그림에
+function snowTop(c, k, mult = 1, smoothOn = false) {
+  const W = c.width, H = c.height;
+  const cx = c.getContext('2d', { willReadFrequently: true });
+  const im = cx.getImageData(0, 0, W, H), d = im.data;
+  const T = Math.max(2, 2.3 * k * mult), h = Math.max(1, Math.round(0.4 * k));
+  const top = new Int32Array(W).fill(-1);
+  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (d[(y * W + x) * 4 + 3] >= 140) { top[x] = y; break; }
+  // smoothOn(생울타리·돌담): 눈 아랫선을 맨 윗점을 넓게 고른 매끈한 선으로 — 잎·돌의 울퉁불퉁함을 줄마다 따라가면
+  // 줄마다 길이가 달라 고드름 같은 세로 줄이 됨. 고른 선이 가파른 곳(양 끝 옆면)은 얇게
+  const R = Math.max(2, Math.round(1.2 * k)), sm = new Float32Array(W).fill(-1);
+  if (smoothOn) for (let x = 0; x < W; x++) {
+    let sum = 0, n = 0;
+    for (let xx = Math.max(0, x - R); xx <= Math.min(W - 1, x + R); xx++) if (top[xx] >= 0) { sum += top[xx]; n++; }
+    if (n) sm[x] = sum / n;
+  }
+  for (let x = 0; x < W; x++) {
+    const y = top[x];
+    if (y < 0) continue;
+    const wave = 0.8 + 0.2 * Math.sin((x / k) * 0.9) + 0.08 * Math.sin((x / k) * 2.1);
+    let y0 = y, bot;
+    if (smoothOn) {
+      const l = sm[Math.max(0, x - h)], r = sm[Math.min(W - 1, x + h)];
+      const slope = l < 0 || r < 0 ? 3 : Math.abs(r - l) / (2 * h);
+      const f = slope < 0.8 ? 1 : slope < 2 ? 1 - (slope - 0.8) * 0.55 : 0.34;
+      bot = sm[x] + T * f * wave;
+      if (bot <= y + 1) continue;
+    } else {
+      // 옆 세로줄의 맨 윗점과 많이 차이 나면(말뚝의 옆면·뾰족한 끝 비탈) 얇게
+      const l = top[Math.max(0, x - h)], r = top[Math.min(W - 1, x + h)];
+      const steep = Math.max(l < 0 ? 99 : Math.abs(l - y), r < 0 ? 99 : Math.abs(r - y)) / h;
+      bot = y + T * (steep > 3 ? 0.35 : steep > 1.5 ? 0.65 : 1) * wave;
+    }
+    const t = bot - y0;
+    for (let py = y0; py < Math.min(H, bot); py++) {
+      const i = (py * W + x) * 4;
+      if (d[i + 3] < 100) { if (smoothOn) continue; break; } // 잎 사이 작은 구멍은 건너뜀 (멈추면 그 줄만 초록 줄로 남음)
+      const u = (py - y0) / t, sh = u > 0.7 ? [196, 214, 236] : [250, 252, 255], m = u > 0.9 ? 0.8 : 0.95;
+      d[i] += (sh[0] - d[i]) * m; d[i + 1] += (sh[1] - d[i + 1]) * m; d[i + 2] += (sh[2] - d[i + 2]) * m;
+    }
+  }
+  cx.putImageData(im, 0, 0);
 }
 
 // 지붕 색으로 찾기 어려운 그림(공방: 가게 안 잼 솥·빵·차양이 지붕과 같은 색, 치즈 공방은 노란 지붕)은 지붕 자리를 대강 적어 두고,

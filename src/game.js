@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardText } from './records.js';
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
+import { isPond, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
 const ko = (k, v) => t(k, v, 'ko');
@@ -13,7 +14,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 23;
+export const SAVE_VERSION = 29;
 export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
@@ -159,6 +160,69 @@ export const MIGRATIONS = {
     for (const d of s.decor || []) if (lv[d.id]) d.lv = lv[d.id];
     if (s.upgrades) { delete s.upgrades.cowPen; delete s.upgrades.coop; }
   },
+  // v23 → v24: 주문 보상 종류 (kind: coins·sun·water·fert, coins 가 아니면 amount 개). 붙어 있던 주문은 예전처럼 코인
+  // 업적 보상은 해금 때 바로 주지 않고 받을 보상(값, 코인 기준)으로 두었다가 고르게 함 (achRewards: 업적 id → 값)
+  23(s) {
+    for (const o of s.orders || []) o.kind ??= 'coins';
+    s.achRewards ??= {};
+    // 펫 도감 (petsSeen: 동물 시트 이름 → { at: 처음 데려온 시각, hearts: 가장 많이 모은 하트 }). 지금 있는 동물로 채움
+    s.petsSeen ??= {};
+    for (const d of s.decor || []) {
+      const pet = DECOR_BY_ID[d.id]?.pet;
+      if (!pet) continue;
+      const e = (s.petsSeen[pet] ??= { at: Date.now(), hearts: 0 });
+      e.hearts = Math.max(e.hearts, Math.min(5, Math.floor((s.pets?.[d.uid]?.love || 0) / 20)));
+    }
+  },
+  // 저수지 증축이 없어지고 🌊 물길(연못에 이어 칠하는 물 칸)로 바뀜. 올린 단계마다 물길 RESERVOIR_TILES 칸 (보너스 같음).
+  // 그 칸은 화면을 처음 열 때 연못에서 이어지게 저절로 깔림 (waterPending). 깔리기 전에도 보너스는 그대로 셈
+  24(s) {
+    const lv = s.upgrades?.reservoir || 0;
+    if (s.upgrades) delete s.upgrades.reservoir;
+    s.waterFree ??= 0;
+    s.waterPending = (s.waterPending || 0) + lv * RESERVOIR_TILES;
+    // 스프링클러 증축도 밭 옆에 놓는 장식으로 바뀜: 올린 단계만큼 밭 구획마다 한 개씩 (sprinklerPending, 화면을 처음 열 때 울타리 옆에 깔림)
+    const sp = s.upgrades?.sprinkler || 0;
+    if (s.upgrades) delete s.upgrades.sprinkler;
+    s.sprinklerPending = (s.sprinklerPending || 0) + sp;
+    // 바뀐 점 안내 창 (화면이 한 번 보여 주고 닫으면 지움): 예전 단계와 바뀐 개수
+    // 상점이 없어지는 것은 모두에게 알림 (저수지·스프링클러를 안 올렸어도)
+    s.convertNote = { reservoir: lv, tiles: lv * RESERVOIR_TILES, sprinkler: sp, fields: (s.fields || []).length || 1, shop: true };
+  },
+  // 스프링클러가 밭 구획 가운데 한 대로 바뀜 (울타리 옆에 여러 개 → 구획마다 레벨). 레벨 = 그 구획에 붙어 있던 것 + 묻어 둔 것 + 아직 안 깐 예전 단계.
+  // 어느 구획에도 안 붙은 것·사 두고 안 놓은 것은 레벨이 낮은 구획부터 하나씩 더해 줌 (빠르기는 그대로)
+  25(s) {
+    const fields = s.fields || [], F = fields.length;
+    if (!F) return;
+    const lv = fields.map((_, k) => (s.sprinklerPending || 0) + (s.fieldSprinklers?.[k] || 0));
+    let spare = s.inventory?.sprinkler || 0;
+    for (const d of s.decor || []) {
+      if (d.id !== 'sprinkler') continue;
+      let best = -1, bd = Infinity; // 울타리 바깥 2칸 안, 가장 가까운 구획 (예전 붙는 규칙)
+      fields.forEach((f, k) => {
+        const dist = Math.max(Math.max(f.i - (d.i + 0.5), 0, d.i + 0.5 - (f.i + 4)), Math.max(f.j - (d.j + 0.5), 0, d.j + 0.5 - (f.j + 4)));
+        if (dist <= 2 && dist < bd) { bd = dist; best = k; }
+      });
+      if (best >= 0) lv[best]++; else spare++;
+    }
+    for (; spare > 0; spare--) { const k = lv.indexOf(Math.min(...lv)); lv[k]++; }
+    fields.forEach((f, k) => { if (lv[k]) f.spr = lv[k]; });
+    s.decor = (s.decor || []).filter((d) => d.id !== 'sprinkler');
+    if (s.inventory) delete s.inventory.sprinkler;
+    delete s.sprinklerPending; delete s.fieldSprinklers;
+  },
+  // 🪵 꾸미기 울타리: 칸의 아래 두 변 위에 ("i,j,L" = 왼쪽 아래 변, "i,j,R" = 오른쪽 아래 변 → 'wood' | 'picket' | 'stone' | 'hedge', 문은 '-gate')
+  26(s) {
+    s.fences ??= {};
+  },
+  // v27 → v28: 🌉 다리 (물길 칸 "i,j" → "종류:축")
+  27(s) {
+    s.bridges ??= {};
+  },
+  // v28 → v29: 🏠 농가 증축 단계 (1 = 처음 모습)
+  28(s) {
+    s.houseTier ??= 1;
+  },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
 const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
@@ -194,6 +258,15 @@ export const CROPS = [
   { id: 'blueberry',  name: '블루베리', emoji: '🫐', level: 9, cost: { water: 480, sun: 300 }, grow: 5400, sell: 2600, fert: 5 },
 ];
 const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
+// 제철 작물: 그 계절(소원 우물 계절 포함)엔 팔 때 SEASON_MULT 배 (수확해 바로 팔 때·창고에서 팔 때·판다 재롱 선물)
+export const SEASON_CROPS = { spring: ['strawberry', 'tomato'], summer: ['watermelon', 'blueberry'], autumn: ['pumpkin', 'corn'], winter: ['carrot', 'strawberry'] };
+export const SEASON_MULT = 1.5;
+// 보상 종류: 주문은 붙을 때 보상 값(코인 기준)을 이 중 하나로 무작위로 정하고 (지금 모자란 자원은 ORDER_LACK_WEIGHT 배 잘 나옴),
+// 업적은 이 중 하나를 골라 받음. per = 한 개의 코인 값
+export const REWARD_KINDS = [{ id: 'sun', per: 4 }, { id: 'water', per: 2 }, { id: 'fert', per: 250 }, { id: 'coins', per: 1 }];
+const REWARD_PER = Object.fromEntries(REWARD_KINDS.map((k) => [k.id, k.per]));
+export const rewardValue = (r = {}) => (r.coins || 0) + (r.fert || 0) * REWARD_PER.fert;
+export const ORDER_LACK_WEIGHT = 2;
 // 창고에 쌓이는 작물 말고 다른 물건: 소 목장 우유 (창고가 있으면 쌓이고, 없거나 가득 차면 바로 팔림)
 // 공방(잼·치즈·빵)은 창고의 이 물건들을 재료로 씀. 창고·주문·판매는 ITEM 으로 값과 이름을 찾는다
 export const GOODS = [
@@ -235,15 +308,25 @@ const round3 = (x) => { const k = 10 ** Math.max(0, Math.floor(Math.log10(x)) - 
 export const levelNeed = (n) => (n <= LEVELS.length ? LEVELS[Math.max(1, n) - 1] : round3(LEVELS.at(-1) * 1.5 ** (n - LEVELS.length)));
 // 업그레이드 값: 예전 한도(knee)까지는 원래 배율, 그 위로는 농장 레벨 곡선(1.5배)에 가까운 배율 — 레벨 하나 오를 때 하나쯤 올릴 수 있게
 const costCurve = (base, r, knee, r2) => (n) => Math.round(base * r ** Math.min(n, knee) * r2 ** Math.max(0, n - knee));
+const PAINT_UNDO_MAX = 20; // 되돌리기로 기억하는 칠하기 수
+// 🪵 꾸미기 울타리: 종류와 한 토막 값 — 화려할수록 비쌈 (문으로 바꾸기·지우기는 무료)
+export const FENCE_KINDS = ['wood', 'picket', 'stone', 'hedge'];
+export const FENCE_COST = { wood: 20, picket: 30, hedge: 40, stone: 60 };
+// 🌉 조립식 다리: 물길 칸마다 "종류:축" (축 i = ↘ 로 건넘, j = ↙). 이어진 칸 수로 화면이 모양을 고름
+export const BRIDGE_KINDS = ['wood', 'stone', 'garden'];
+export const BRIDGE_COST = { wood: 40, stone: 80, garden: 120 }; // 한 칸 값 — 화려할수록 비쌈
+// 울타리·다리를 지울 때 드는 값: 그 종류 값의 절반
+export const REMOVE_RATE = 0.5;
+const removeFee = (cost) => Math.round((cost || 0) * REMOVE_RATE);
+const RESERVOIR_COST = costCurve(150, 1.9, 20, 1.5); // 예전 저수지 증축 값 (물길 4칸 값)
+const SPRINKLER_COST = costCurve(120, 1.9, 20, 1.5); // 예전 스프링클러 증축 값 (밭 구획 수만큼 나눠 한 개 값)
 
 export const UPGRADES = [
   // 밭 확장: 구획마다 6레벨(4칸 → 16칸). 새 구획의 확장은 앞 구획보다 4배씩 비쌈
   { id: 'plots',       name: '밭 확장',       emoji: '🟫', desc: '밭 +2칸',                      max: 6,  cost: (n) => Math.round(60 * 2.2 ** (n % 6) * 4 ** Math.floor(n / 6)) },
   // max: Infinity 는 끝없이 올릴 수 있는 것 (샌드박스). 값이 점점 비싸지는 것이 유일한 한도
   { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기 (처음 밭 포함 최대 10구획)', max: FIELD_START + FIELD_UNLOCK.length, cost: costCurve(8000, 3.5, 5, 2) },
-  { id: 'sprinkler',   name: '스프링클러',    emoji: '🚿', desc: '성장 속도 +15%',               max: Infinity, cost: costCurve(120, 1.9, 20, 1.5) },
   { id: 'solar',       name: '햇빛 온실',     emoji: '🪴', desc: '☀️ 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
-  { id: 'reservoir',   name: '저수지',        emoji: '🛢️', desc: '💧 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
   // 일꾼(일하는 Claude 세션)이 없을 때도 농장이 돌게 하는 장비. 일꾼이 있으면 일꾼이 직접 한다
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
   { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '일꾼이 없어도 빈 밭에 바로 파종 (자원이 모이면 다시 시도)', max: 1,  cost: () => 1500 },
@@ -265,7 +348,7 @@ export const UPGRADES = [
 ];
 // 효과 건물 (꾸미기에서 사서 짓기). 지으면 같은 id 의 업그레이드가 Lv.1 이 된다
 export const BUILDINGS = [
-  { id: 'barn', name: '창고', cost: 2500, perk: msg('📦 수확물 보관 {n}개부터 (상점에서 Lv↑) + 주문 게시판 · 🧪 비료 효과 +{p}%p/Lv', { n: STOCK_PER_LV, p: BARN_FERT_PER_LV * 100 }), short: '📦 보관' },
+  { id: 'barn', name: '창고', cost: 2500, perk: msg('📦 수확물 보관 {n}개부터 (창고를 눌러 Lv↑) + 주문 게시판 · 🧪 비료 효과 +{p}%p/Lv', { n: STOCK_PER_LV, p: BARN_FERT_PER_LV * 100 }), short: '📦 보관' },
   { id: 'hall', name: '마을회관', cost: 4000, perk: msg('🌙 오프라인 성장 +{h}시간/Lv', { h: HALL_HOURS_PER_LV }), short: `🌙 +${HALL_HOURS_PER_LV}h` },
 ];
 const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
@@ -367,12 +450,17 @@ export const DECOR = [
   { id: 'flower-pot', name: '화분', cat: 'nature', cost: 25 },
   { id: 'lamp-post', name: '가로등', cat: 'village', cost: 150 },
   // 3차: 풍차·소 목장·해바라기는 효과, 나머지는 꾸미기. foot: 차지하는 칸(n×n)
+  // 스프링클러: 밭 구획 가운데에 한 대 (fields[k].spr = 레벨). 꾸미기에서 들고 밭을 누르면 설치, 맵에서 누르면 증축. 레벨마다 그 구획 +15%
+  { id: 'sprinkler', name: '스프링클러', cat: 'fx', cost: 0, perk: msg('🚿 밭 구획 가운데에 한 대 · 레벨마다 그 구획 16칸 성장 +{p}%', { p: 15 }), short: '🌱 +15%' },
   { id: 'windmill', name: '풍차', cat: 'fx', cost: 3000, foot: 2, perk: msg('💧 물 수집 +{p}% (처음 {n}대까지, 농장 Lv.{e}마다 1대 더)', { p: MILL_WATER * 100, n: MILL_MAX, e: FX_CAP_EVERY.windmill }), short: `💧 +${MILL_WATER * 100}%` },
   { id: 'cow-pen', name: '소 목장', cat: 'fx', cost: 2500, foot: 2, perk: msg('🥛 우유 1병 / {m}분 — 📦 창고에 쌓여요 (창고가 없거나 가득 차면 {c}🪙에 바로 판매)', { c: COW_COINS, m: COW_EVERY_S / 60 }), short: msg('🥛 1/{m}분', { c: COW_COINS, m: COW_EVERY_S / 60 }) },
   { id: 'jam-workshop', name: '잼 공방', cat: 'fx', cost: 30000, foot: 2, level: 13, perk: msg('🍓 창고의 딸기·블루베리 → 잼 ({x}배 값) / {m}분', { x: JAM_MULT, m: JAM_EVERY_S / 60 }), short: msg('🫙 ×{x} / {m}분', { x: JAM_MULT, m: JAM_EVERY_S / 60 }) },
   { id: 'cheese-workshop', name: '치즈 공방', cat: 'fx', cost: 12000, foot: 2, level: 11, perk: msg('🥛 창고의 우유 → 치즈 ({x}배 값) / {m}분', { x: 3, m: 1 }), short: msg('🧀 ×{x} / {m}분', { x: 3, m: 1 }) },
   { id: 'bakery', name: '빵집', cat: 'fx', cost: 60000, foot: 2, level: 15, perk: msg('🎃🌽 창고의 호박·옥수수 → 빵 ({x}배 값) / {s}초', { x: 2.5, s: 20 }), short: msg('🥖 ×{x} / {s}초', { x: 2.5, s: 20 }) },
   { id: 'order-board', name: '주문 게시판', cat: 'fx', cost: 800, max: 1, perk: '📋 마을 사람들의 의뢰를 받아요 — 창고 재고로 납품하면 웃돈 (창고 필요, 하나만)', short: '📋 의뢰' },
+  // 🏠 농가 2단계에 열리는 건물 (house: 필요한 농가 증축 단계)
+  { id: 'goddess-statue', name: '여신 조각상', cat: 'fx', cost: 300000, foot: 2, max: 1, house: 2, perk: '🛒 떠돌이 상인이 더 자주 찾아와요 · 📋 의뢰 보상을 원하는 자원으로 골라 받아요 (하나만)', short: '🛒⏩ 📋🎁' },
+  { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 30000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
   { id: 'tree-cherry', name: '벚나무', cat: 'nature', cost: 220, desc: '꽃잎이 바람에 날려요' },
@@ -408,6 +496,11 @@ export const DECOR = [
   { id: 'fawn-nest', name: '아기 사슴 쉼터', cat: 'pets', cost: null, merchant: true, pet: 'deer', petName: '아기 사슴', perk: '아기 사슴 한 마리 입양 (떠돌이 상인 전용)', short: '🦌 입양' },
   { id: 'red-panda-stump', name: '레서판다 그루터기', cat: 'pets', cost: null, merchant: true, pet: 'redpanda', petName: '레서판다', perk: '레서판다 한 마리 입양 (떠돌이 상인 전용)', short: '🐾 입양' },
   { id: 'panda-house', name: '판다 대나무 집', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'panda', petName: '판다', perk: '판다 한 마리 입양 (떠돌이 상인 전용)', short: '🐼 입양' },
+  // soon: true 면 그림(동물 시트·집)이 아직 없다는 뜻 — 상인이 내놓지 않고, 도감엔 '곧 와요'로
+  { id: 'alpaca-barn', name: '알파카 오두막', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'alpaca', petName: '알파카', perk: '알파카 한 마리 입양 (떠돌이 상인 전용)', short: '🦙 입양' },
+  // season: 그 계절에만 상인이 데려옴 (아기 펭귄은 겨울 한정)
+  { id: 'penguin-igloo', name: '아기 펭귄 이글루', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'penguin', petName: '아기 펭귄', perk: '아기 펭귄 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐧 입양' },
+  { id: 'hamster-house', name: '햄스터 씨앗 집', cat: 'pets', cost: null, merchant: true, season: 'spring', pet: 'hamster', petName: '햄스터', perk: '햄스터 한 마리 입양 (떠돌이 상인 · 봄 한정)', short: '🐹 입양' },
   { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
   { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% (처음 {n}개까지, 농장 Lv.{e}마다 1개 더)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX, e: FX_CAP_EVERY['crystal-garden'] }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
@@ -439,9 +532,16 @@ export const AUTO_PICK_LEVEL = 11;
 // 떠돌이 상인: 농장 Lv.MERCHANT_LEVEL 부터 몇 시간마다 마차를 끌고 와서 MERCHANT_STAY_S 동안 머묾.
 // 코인 대신 창고 작물을 받고 꾸미기·반려동물을 내줌. 상인만 파는 희귀품(DECOR 의 merchant: true)을 먼저 내놓음
 export const MERCHANT_LEVEL = 12;
+// 🏠 농가 증축: 농장 레벨이 되면 농가를 눌러 다음 단계로 (모습이 바뀜). unlocks: 그 단계에 열리는 추가 건물 id (꾸미기에서 짓기) — 그림이 오면 채움
+export const HOUSE_TIERS = [
+  { tier: 2, level: 20, cost: 1_000_000, unlocks: ['goddess-statue', 'name-sign'] },
+  { tier: 3, level: 25, cost: 8_000_000, unlocks: [] },
+];
 export const MERCHANT_STAY_S = 40 * 60; // 농장 화면을 처음 본 뒤로 머무는 시간
 export const MERCHANT_WAIT_S = 12 * 3600; // 아무도 안 보면 이만큼 기다리다 떠남 (방치형이라 볼 때까지 기다려 줌)
 export const MERCHANT_GAP_S = [3 * 3600, 5 * 3600]; // 떠난 뒤 다음 방문까지 (사이 무작위)
+export const GODDESS_MERCHANT_GAP = 0.7; // ⛲ 여신 조각상이 있으면 상인이 오는 간격 ×0.7
+export const SIGN_TEXT_MAX = 40; // 🪧 이름팻말 글자 수
 export const MERCHANT_FIRST_S = 60; // 처음 열렸을 땐 곧 찾아옴
 export const MERCHANT_TRADES = 3;
 export const MERCHANT_RARES = 2; // 그중 희귀품 자리, 남은 자리는 상인 전용 반려동물
@@ -456,6 +556,7 @@ export function levelUnlocks(n) {
   if (ds.length) out.push(msg('🔨 새 꾸미기: {names}', { names: ds.map((d) => d.name).join(', ') }));
   if (n === AUTO_PICK_LEVEL) out.push(msg('🤖 알아서 심기 (밭 칸마다)'));
   if (n === MERCHANT_LEVEL) out.push(msg('🛒 떠돌이 상인 (가끔 찾아와요)'));
+  for (const h of HOUSE_TIERS) if (h.level === n) out.push(msg('🏠 농가 증축 {t}단계', { t: h.tier }));
   if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
   return out;
 }
@@ -478,12 +579,15 @@ export const PET_JOY_HEARTS = 2, PET_BUDDY_HEARTS = 3, PET_NAME_HEARTS = 4, PET_
 export const PET_NAME_MAX = 10;
 export const petSpecies = (pet) => pet.split('-')[0]; // dog-corgi → dog
 // 하트 5개 능력
+export const HAMSTER_SEED_SAVE = 0.2;    // 햄스터(하트 5개): 집 둘레 밭에 심을 때 ☀️·💧 20% 덜 듦
 export const DOG_FETCH_S = 10 * 60;      // 강아지: 10분마다 밭에서 작물 하나를 더 물어 옴
 export const CAT_NIGHT_MULT = 2;         // 고양이: 밤(19시~6시)에 창고를 지켜 그때 생긴 선물이 2배
 export const RABBIT_GROW = 0.15, PET_SKILL_RANGE = 2.5; // 토끼: 집 둘레 밭 성장 +15% / 고슴도치: 둘레 밭 비료 +10%
 export const HEDGEHOG_FERT = 0.1;
 export const FOX_MERCHANT_GAP = 0.8;     // 여우: 떠돌이 상인이 다시 오기까지 시간 ×0.8
 export const RACCOON_COIN_MULT = 3, RACCOON_RARE_CHANCE = 0.05; // 너구리: 선물이 3배, 가끔 상인 전용 희귀품
+export const PENGUIN_WINTER_MULT = 2; // 아기 펭귄(하트 5개): 겨울엔 선물 코인 2배
+export const ALPACA_WATER = 1; // 알파카(하트 5개): 선물 코인만큼 💧 진짜이슬(물)도 함께 (물 1개 = 2코인 값이라 선물 값 3배 — 너구리와 같음)
 export const REDPANDA_ORDER = 0.1;       // 레서판다: 손님을 두 팔 번쩍 반겨 주문 보상 코인 +10%
 export const PANDA_ORDER_RATE = 1.25;    // 판다: 데굴데굴 재롱 구경 온 손님 — 새 주문이 1.25배 빨리 들어옴
 export const PET_SKILLS = {
@@ -496,6 +600,9 @@ export const PET_SKILLS = {
   deer: '🦌 지나간 자리에 들꽃이 피어요',
   redpanda: '🐾 손님을 두 팔 번쩍 반겨요 — 주문 보상 코인 +10%',
   panda: '🐼 데굴데굴 재롱 구경에 손님이 몰려요 — 새 주문이 더 빨리 와요',
+  alpaca: '🦙 복슬복슬 털에 아침 이슬을 모아 와요 — 선물에 💧 진짜이슬도 함께',
+  penguin: '🐧 눈만 오면 신이 나요 — 겨울엔 선물 2배',
+  hamster: '🐹 볼 가득 모은 씨앗을 나눠 줘요 — 집 둘레 밭은 심을 때 ☀️·💧 20% 덜 들어요',
 };
 const nightHour = (now) => { const h = new Date(now).getHours(); return h >= 19 || h < 6; };
 const isCat = (pet) => pet.startsWith('cat-');
@@ -537,6 +644,7 @@ const inMap = (n) => typeof n === 'number' && Number.isFinite(n) && n >= MAP_MIN
 
 const BASE_PLOTS = 4;
 const FIELD_PLOTS = 16; // 구획 하나 = 4×4
+export const SPRINKLER_GROW = 0.15; // 스프링클러 레벨마다 그 밭 구획 성장 +15%
 const START_FIELDS = [{ i: 16, j: 12 }];
 const BOOST_WINDOW_MS = 60_000; // 마지막 Claude 활동 후 이 시간 동안 성장 x2
 const OFFLINE_CAP_S = 12 * 3600; // 기본 오프라인 성장 한도. 마을회관이 늘려 줌 (offlineCap)
@@ -588,7 +696,7 @@ export const LATE_ALL_S = 5 * LATE_WINDOW_S; // 이만큼이면 창문이 다 �
 export function usageToResources(u, upgrades, bonus = {}) {
   return {
     sun: (u.output / 25) * (1 + 0.2 * upgrades.solar + (bonus.sun || 0)),
-    water: (u.cacheRead / 4000 + u.input / 200 + u.toolUses * 0.5) * (1 + 0.2 * upgrades.reservoir + (bonus.water || 0)),
+    water: (u.cacheRead / 4000 + u.input / 200 + u.toolUses * 0.5) * (1 + (bonus.water || 0)),
     fert: u.cacheWrite / 8000,
   };
 }
@@ -602,6 +710,7 @@ function freshState() {
     today: null, // 그림일기: { day, start(아침 누적), projects, crops, ach, first, last } — 처음 tick 때 채움
     days: [], // 지난 날 일기 (최근 30일)
     achievements: {}, // 업적 id → 해금 시각
+    achRewards: {}, // 아직 안 받은 업적 보상: 업적 id → 값 (코인 기준). 보상 고르기 창에서 아침햇볕·진짜이슬·비타600·코인 중 골라 받음
     upgrades: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])),
     plots: Array.from({ length: BASE_PLOTS }, () => emptyPlot()),
     lastTick: Date.now(),
@@ -613,12 +722,17 @@ function freshState() {
     buildings: structuredClone(START_BUILDINGS),
     fields: structuredClone(START_FIELDS),
     ground: startGround(),
+    waterFree: 0,    // 🌊 무료로 칠할 물길 칸 (지운 물길을 돌려받은 것)
+    waterPending: 0, // 예전 저수지에서 바뀐, 화면이 아직 깔지 않은 물길 칸 (깔기 전에도 보너스)
     groundVer: 1,
+    fences: {}, // 🪵 꾸미기 울타리 "i,j,L|R" → 종류 (문은 '-gate')
+    bridges: {}, // 🌉 다리 "i,j" → "종류:축"
+    houseTier: 1, // 🏠 농가 증축 단계
     cleared: {}, // 벤 숲 칸 "i,j" → 1
     layoutVer: 2,
     pets: {}, // 반려동물 집 uid → { love, careAt, patAt, treatAt, giftAcc, gift }
     stock: {}, // 창고 재고: 작물 id → 개수
-    orders: [], // 주문 게시판: { id, items: { 작물: 개수 }, coins, fert, expires }
+    orders: [], // 주문 게시판: { id, items: { 작물: 개수 }, coins, fert, expires, kind, amount } — kind 가 coins 가 아니면 코인·비료 대신 그 자원 amount 개
     orderAcc: 1, // 다음 주문까지 (1 이 되면 붙음)
     nextOrder: 1,
     merchant: null, // 떠돌이 상인: { id, arrived, seen(처음 본 시각, 못 봤으면 null), until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
@@ -628,6 +742,7 @@ function freshState() {
     lateNight: { night: '', sec: 0 }, // 밤샘: 그날 밤(nightOf) 일한 초
     paused: {}, // 멈춘 공방 (공방 id → true): 재료를 쓰지 않아 창고에 쌓임
     snowmenSeen: {}, // 눈사람 도감: { 종류 id: 처음 만든 시각 }
+    petsSeen: {}, // 펫 도감: { 동물 시트 이름: { at: 처음 데려온 시각, hearts: 가장 많이 모은 하트 } } — 집을 치워도 남음
     snowmen: [], // 겨울 눈사람: { i, j, at: 만든 시각, look: 생김새 번호, melted: 녹기 시작한 시각 (겨울이 아니면) }
   };
 }
@@ -753,15 +868,25 @@ export class Game {
   }
 
   get rainWater() {
-    return RAIN_WATER_PER_S * (1 + 0.2 * this.state.upgrades.reservoir + this.decorBonus.water);
+    return RAIN_WATER_PER_S * (1 + this.decorBonus.water);
   }
   // 놓인 장식이 주는 수집 보너스
   get decorBonus() {
     const lv = this.level, count = (id) => this.state.decor.filter((d) => d.id === id).length, n = (id) => Math.min(fxCap(id, lv), count(id));
     return {
-      water: n('windmill') * MILL_WATER,
+      water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS,
       sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN,
     };
+  }
+
+  // 💧 보너스를 주는 물길 칸: 연못에 이어진 칸 + 아직 화면이 깔지 않은 예전 저수지 칸 (바닥이 바뀔 때만 다시 셈)
+  get streamTiles() {
+    const s = this.state;
+    if (this._reachVer !== s.groundVer || !this._reach) { this._reach = waterReach(s.ground); this._reachVer = s.groundVer; }
+    return this._reach.size + (s.waterPending || 0);
+  }
+  get waterOwned() {
+    return Object.values(this.state.ground || {}).filter((v) => v === 'water').length + (this.state.waterFree || 0) + (this.state.waterPending || 0);
   }
 
   // 비료 한 번에 앞당기는 성장 비율 (창고 Lv 마다 +6%p)
@@ -770,8 +895,45 @@ export class Game {
     return s.buildings.barn ? fertPowerAt(s.upgrades.barn || 0) : FERT_BASE;
   }
 
+  // 화면에 보이는 성장 배율: Claude 가 일하면 ×2, 스프링클러는 밭 구획마다 달라서 칸 수로 고른 평균
   get growthSpeed() {
-    return (1 + 0.15 * this.state.upgrades.sprinkler) * (this.boosted ? 2 : 1);
+    const fg = this.fieldGrow(), n = this.state.plots.length || 1;
+    const avg = this.state.plots.reduce((a, _, i) => a + (fg[Math.floor(i / FIELD_PLOTS)] ?? 1), 0) / n;
+    return avg * (this.boosted ? 2 : 1);
+  }
+  // 밭 구획마다 성장 배율: 1 + 15% × 그 구획 가운데 스프링클러 레벨
+  fieldGrow() {
+    return this.state.fields.map((f) => 1 + SPRINKLER_GROW * (f.spr || 0));
+  }
+  // 스프링클러 다음 레벨 값: 예전 증축(모든 구획 한 단계) 값을 구획 수로 나눈 것 — 구획마다 같은 레벨로 올리면 예전과 같은 돈
+  sprinklerCost(lv) {
+    return Math.round(SPRINKLER_COST(lv) / Math.max(1, this.state.fields.length));
+  }
+  // 설치(Lv.0 → 1)·증축: 그 밭 구획 가운데 스프링클러 한 레벨
+  upgradeSprinkler(k) {
+    const s = this.state;
+    if (!isIndex(k, s.fields)) return fail('없는 밭이에요');
+    const f = s.fields[k], lv = f.spr || 0, cost = this.sprinklerCost(lv);
+    if (s.coins < cost) return fail('🪙 코인이 부족해요');
+    s.coins -= cost;
+    f.spr = lv + 1;
+    this.addLog(lv ? '🚿 {n}번째 밭 스프링클러 증축 Lv.{lv}' : '🚿 {n}번째 밭 가운데에 스프링클러 설치', { n: k + 1, lv: lv + 1 });
+    return { ok: true, lv: lv + 1 };
+  }
+  // 모든 밭 스프링클러 한 단계: 레벨이 낮은 구획부터, 코인이 되는 데까지만 (구획마다 한 번씩)
+  upgradeSprinklerAll() {
+    const s = this.state;
+    const order = s.fields.map((f, k) => k).sort((a, b) => (s.fields[a].spr || 0) - (s.fields[b].spr || 0) || a - b);
+    let n = 0, spent = 0;
+    for (const k of order) {
+      const f = s.fields[k], cost = this.sprinklerCost(f.spr || 0);
+      if (s.coins < cost) break;
+      s.coins -= cost; spent += cost;
+      f.spr = (f.spr || 0) + 1; n++;
+    }
+    if (!n) return fail('🪙 코인이 부족해요');
+    this.addLog('🚿 밭 {n}곳 스프링클러를 한 단계씩 올렸어요', { n });
+    return { ok: true, n, all: n === s.fields.length, spent };
   }
 
   // ---- 그림일기 · 업적 ----
@@ -801,11 +963,9 @@ export class Game {
       if (s.achievements[a.id] || a.value(this) < a.goal) continue;
       s.achievements[a.id] = Date.now();
       if (silent) continue;
-      const r = a.reward || {};
-      if (r.coins) { s.coins += r.coins; }
-      if (r.fert) { s.res.fert += r.fert; s.lifetime.fert += r.fert; }
+      (s.achRewards ||= {})[a.id] = rewardValue(a.reward); // 보상은 보상 고르기 창에서 골라 받음 (claimAchievement)
       this.day.ach.push(a.id);
-      this.addLog('🏆 업적 「{name}」 달성! {reward}', { name: a.name, reward: rewardText(r) });
+      this.addLog('🏆 업적 「{name}」 달성! 보상을 골라 받아요', { name: a.name });
       got.push(a);
     }
     if (silent) {
@@ -815,14 +975,49 @@ export class Game {
     }
     return got;
   }
+  // 보상 종류(주문·업적): 값(코인 기준)을 자원마다 몇 개로 받는지와, 지금 모자란 자원인지(lack). 모자란 것부터
+  // 모자람: 가진 양이 지금 심을 수 있는 가장 비싼 작물로 밭을 한 번 다 채울 만큼이 안 되거나, 최근(10분 이상 잰) 쓰는 게 들어오는 것보다 많을 때
+  rewardOptions(value) {
+    const s = this.state, n = s.plots.length || 1, f = this.flowView();
+    const top = CROPS.filter((c) => c.level <= this.level).at(-1) || CROPS[0];
+    const need = { sun: top.cost.sun * n, water: top.cost.water * n, fert: n, coins: 1000 };
+    const have = { sun: s.res.sun, water: s.res.water, fert: s.res.fert, coins: s.coins };
+    return REWARD_KINDS.map((k) => {
+      const ratio = have[k.id] / need[k.id], drain = f.mins >= 10 && f[k.id] && f[k.id].out > f[k.id].in;
+      return { id: k.id, amount: Math.max(1, Math.floor(value / k.per)), lack: ratio < 1 || !!drain, ratio };
+    }).sort((a, b) => (b.lack - a.lack) || (a.lack ? a.ratio - b.ratio : 0)).map(({ ratio, ...o }) => o);
+  }
+  // 받을 업적 보상 (화면의 보상 고르기 창): 해금한 차례대로
+  get achPending() {
+    const R = this.state.achRewards || {};
+    return ACHIEVEMENTS.filter((a) => R[a.id] != null).sort((a, b) => (this.state.achievements[a.id] || 0) - (this.state.achievements[b.id] || 0))
+      .map((a) => ({ id: a.id, icon: a.icon, name: a.name, value: R[a.id], opts: this.rewardOptions(R[a.id]) }));
+  }
+  claimAchievement(id, kind) {
+    const s = this.state, v = s.achRewards?.[id], a = ACHIEVEMENTS.find((x) => x.id === id);
+    if (v == null || !a) return fail('받을 보상이 없어요');
+    if (!REWARD_PER[kind]) return fail('잘못된 요청');
+    const n = Math.max(1, Math.floor(v / REWARD_PER[kind]));
+    if (kind === 'coins') s.coins += n;
+    else { s.res[kind] += n; if (kind === 'fert') s.lifetime.fert += n; }
+    delete s.achRewards[id];
+    this.addLog({ sun: '🏆 「{name}」 보상으로 아침햇볕을 받았어요 ☀️+{n}', water: '🏆 「{name}」 보상으로 진짜이슬을 받았어요 💧+{n}', fert: '🏆 「{name}」 보상으로 비타600을 받았어요 🧪+{n}', coins: '🏆 「{name}」 보상으로 코인을 받았어요 🪙+{n}' }[kind], { name: a.name, n: n.toLocaleString() });
+    return { ok: true, kind, n };
+  }
   diaryView() {
     const s = this.state, t = this.day;
     return {
       today: { day: t.day, ...dayDelta(s.lifetime, t.start), projects: t.projects, crops: t.crops, ach: t.ach, first: t.first, last: t.last },
       days: s.days,
       streak: this.streak,
-      achievements: ACHIEVEMENTS.map((a) => ({ id: a.id, icon: a.icon, name: a.name, desc: a.desc, goal: a.goal, unit: a.unit || '', value: Math.min(a.goal, a.value(this)), at: s.achievements[a.id] || 0, reward: rewardText(a.reward) })),
+      achievements: ACHIEVEMENTS.map((a) => ({ id: a.id, icon: a.icon, name: a.name, desc: a.desc, goal: a.goal, unit: a.unit || '', value: Math.min(a.goal, a.value(this)), at: s.achievements[a.id] || 0, reward: rewardText(a.reward), pending: s.achRewards?.[a.id] != null })),
       snowmen: SNOWMAN_KINDS.map((k) => ({ ...k, at: s.snowmenSeen?.[k.id] || 0 })), // 눈사람 도감
+      // 펫 도감: 집 장식 차례대로 (가게 → 떠돌이 상인 전용). 데려온 적 없으면 at 0 (화면은 흑백으로)
+      pets: DECOR.filter((c) => c.pet).map((c) => {
+        const e = s.petsSeen?.[c.pet];
+        const nicks = this.petHomes().filter((h) => h.pet === c.pet).map((h) => s.pets?.[h.d.uid]?.name).filter(Boolean);
+        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[petSpecies(c.pet)] || '', at: e?.at || 0, hearts: e?.hearts || 0, nicks };
+      }),
     };
   }
 
@@ -913,12 +1108,12 @@ export class Game {
   advance(dt, live, crewOut = false) {
     const s = this.state;
     const machines = !crewOut;
-    const speed = live ? this.growthSpeed : 1 + 0.15 * s.upgrades.sprinkler;
+    const boost = live && this.boosted ? 2 : 1, fg = this.fieldGrow();
     const hive = this.hiveBonus();
     const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => (this.petSkillNear('rabbit', i) ? RABBIT_GROW : 0)) : null;
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
-      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * speed * (1 + hive[i] + (rabbit?.[i] || 0)));
+      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * (1 + hive[i] + (rabbit?.[i] || 0)));
       if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machines) {
         this.harvest(i, true);
       }
@@ -1095,7 +1290,7 @@ export class Game {
       let k = Math.max(0, have - (save[id] || 0));
       if (n != null) k = Math.min(k, n);
       if (!c || !k) continue;
-      coins += c.sell * k; sold += k;
+      coins += (CROP[id] ? this.cropSell(id) : c.sell) * k; sold += k;
       s.stock[id] = have - k;
       if (!s.stock[id]) delete s.stock[id];
     }
@@ -1106,6 +1301,9 @@ export class Game {
   }
 
   // ---- 주문 게시판 ----
+  get hasGoddess() {
+    return this.state.decor.some((d) => d.id === 'goddess-statue');
+  }
   get hasBoard() {
     return this.state.decor.some((d) => d.id === 'order-board');
   }
@@ -1142,7 +1340,12 @@ export class Game {
     const coins = Math.round((value * this.orderMult) / 10) * 10;
     const fert = rand() < 0.3 ? Math.max(2, Math.ceil(units / 8)) : 0;
     const who = ORDER_FROM[Math.floor(rand() * ORDER_FROM.length)];
-    return { id: s.nextOrder++, from: who, items, coins, fert, expires: Date.now() + life * 3600_000 };
+    // 보상 종류: 무작위 (모자란 자원은 더 잘 나옴). 코인이 아니면 코인·비료 값만큼 그 자원으로
+    const opts = this.rewardOptions(coins + fert * REWARD_PER.fert), W = opts.map((o) => (o.lack ? ORDER_LACK_WEIGHT : 1));
+    let u = rand() * W.reduce((a, b) => a + b, 0), k = 0;
+    while (k < opts.length - 1 && (u -= W[k]) >= 0) k++;
+    const kind = opts[k].id;
+    return { id: s.nextOrder++, from: who, items, coins, fert, expires: Date.now() + life * 3600_000, kind, ...(kind === 'coins' ? {} : { amount: opts[k].amount }) };
   }
   // ---- 떠돌이 상인 ----
   // 서버가 켜져 있을 때만 옴 (꺼져 있던 동안 왔다 간 셈은 치지 않음). 떠날 시각이 지나면 떠나고 다음 방문을 정함
@@ -1194,6 +1397,9 @@ export class Game {
     this.addLog(weather === 'rain' ? (snow ? '❄️ 소원 우물에 빌었더니 눈이 내려요 (10분)' : '🌧️ 소원 우물에 빌었더니 비가 내려요 (10분)') : '☀️ 소원 우물에 빌었더니 하늘이 맑아졌어요 (10분)');
     return { ok: true };
   }
+  // 작물 판매값: 제철이면 SEASON_MULT 배
+  inSeason(id, now = Date.now()) { return !!SEASON_CROPS[this.seasonAt(now)]?.includes(id); }
+  cropSell(id, now = Date.now()) { const c = CROP[id]; return this.inSeason(id, now) ? Math.round(c.sell * SEASON_MULT) : c.sell; }
   // 지금 계절: 소원 우물로 정한 계절이 있으면 그것, 아니면 날짜(이 컴퓨터 시간)대로
   seasonAt(now = Date.now()) {
     const w = this.state.seasonWish;
@@ -1256,7 +1462,7 @@ export class Game {
   advanceMerchant(now = Date.now(), rand = Math.random) {
     const s = this.state;
     if (this.level < MERCHANT_LEVEL) return;
-    const gap = () => (MERCHANT_GAP_S[0] + rand() * (MERCHANT_GAP_S[1] - MERCHANT_GAP_S[0])) * 1000 * (this.hasSkilledPet('fox') ? FOX_MERCHANT_GAP : 1);
+    const gap = () => (MERCHANT_GAP_S[0] + rand() * (MERCHANT_GAP_S[1] - MERCHANT_GAP_S[0])) * 1000 * (this.hasSkilledPet('fox') ? FOX_MERCHANT_GAP : 1) * (this.hasGoddess ? GODDESS_MERCHANT_GAP : 1);
     if (s.merchant && now >= s.merchant.until) {
       s.merchant = null;
       s.nextMerchantAt = now + gap();
@@ -1289,7 +1495,8 @@ export class Game {
     // 코인으로 살 수 있는 꾸미기·반려동물 집은 내놓지 않음 (상점에서 사는 게 훨씬 싸서)
     const fresh = (list) => [...shuffle(list.filter((d) => !owned(d.id))), ...shuffle(list.filter((d) => owned(d.id)))];
     const rare = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet && ok(d)));
-    const pets = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && d.pet && ok(d)));
+    const season = this.seasonAt();
+    const pets = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.soon && d.pet && (!d.season || d.season === season) && ok(d)));
     const newPet = pets.filter((d) => !owned(d.id)).slice(0, MERCHANT_TRADES - MERCHANT_RARES);
     const items = [...rare.slice(0, MERCHANT_RARES), ...newPet, ...rare.slice(MERCHANT_RARES), ...pets].filter((d, k, a) => a.indexOf(d) === k).slice(0, MERCHANT_TRADES);
     const crops = CROPS.filter((c) => c.level <= lv);
@@ -1346,7 +1553,13 @@ export class Game {
   orderReady(o) {
     return Object.entries(o.items).every(([id, n]) => (this.state.stock[id] || 0) >= n);
   }
-  deliverOrder(id) {
+  // 이 주문 보상의 값 (코인 기준, 보상 고르기에 씀)
+  orderValue(o) {
+    const k = o.kind && o.kind !== 'coins' && REWARD_PER[o.kind] ? o.kind : 'coins', b = 1 + this.orderBonus;
+    return k === 'coins' ? Math.round(o.coins * b) + (o.fert || 0) * REWARD_PER.fert : Math.round(o.amount * b) * REWARD_PER[k];
+  }
+  // pick: ⛲ 여신 조각상이 있으면 보상을 같은 값의 원하는 자원(coins·sun·water·fert)으로
+  deliverOrder(id, pick = null) {
     const s = this.state, o = s.orders.find((x) => x.id === id);
     if (!o) return fail('없는 주문이에요');
     if (!this.orderReady(o)) return fail('창고에 작물이 모자라요');
@@ -1358,12 +1571,28 @@ export class Game {
     }
     s.orders = s.orders.filter((x) => x !== o);
     const coins = Math.round(o.coins * (1 + this.orderBonus)); // 하트 5개 레서판다가 있으면 +10%
-    s.coins += coins;
-    s.lifetime.coins += Math.max(0, coins - value); // 웃돈만큼 레벨에도
-    if (o.fert) { s.res.fert += o.fert; s.lifetime.fert += o.fert; }
+    s.lifetime.coins += Math.max(0, coins - value); // 웃돈만큼 레벨에도 (보상 종류와 상관없이)
     s.lifetime.orders = (s.lifetime.orders || 0) + 1;
+    if (pick && this.hasGoddess && REWARD_PER[pick]) {
+      const n = Math.max(1, Math.floor(this.orderValue(o) / REWARD_PER[pick]));
+      if (pick === 'coins') s.coins += n;
+      else { s.res[pick] += n; if (pick === 'fert') s.lifetime.fert += n; }
+      this.addLog({ sun: '📋 {from}에게 납품 완료! 아침햇볕 ☀️+{n}', water: '📋 {from}에게 납품 완료! 진짜이슬 💧+{n}', fert: '📋 {from}에게 납품 완료! 비타600 🧪+{n}', coins: '📋 {from}에게 납품 완료! +{n}🪙' }[pick], { from: o.from, n: n.toLocaleString() });
+      return pick === 'coins' ? { ok: true, kind: 'coins', coins: n, fert: 0 } : { ok: true, kind: pick, n };
+    }
+    const kind = o.kind && o.kind !== 'coins' && REWARD_PER[o.kind] ? o.kind : 'coins';
+    if (kind !== 'coins') {
+      // 아침햇볕(햇빛)·진짜이슬(물)·비타600(비료)
+      const n = Math.round(o.amount * (1 + this.orderBonus));
+      s.res[kind] += n;
+      if (kind === 'fert') s.lifetime.fert += n;
+      this.addLog({ sun: '📋 {from}에게 납품 완료! 아침햇볕 ☀️+{n}', water: '📋 {from}에게 납품 완료! 진짜이슬 💧+{n}', fert: '📋 {from}에게 납품 완료! 비타600 🧪+{n}' }[kind], { from: o.from, n: n.toLocaleString() });
+      return { ok: true, kind, n };
+    }
+    s.coins += coins;
+    if (o.fert) { s.res.fert += o.fert; s.lifetime.fert += o.fert; }
     this.addLog(o.fert ? '📋 {from}에게 납품 완료! +{coins}🪙 +{fert}🧪' : '📋 {from}에게 납품 완료! +{coins}🪙', { from: o.from, coins, fert: o.fert });
-    return { ok: true, coins, fert: o.fert };
+    return { ok: true, kind, coins, fert: o.fert };
   }
   // 주문 거절: 떼어 내면 다음 주문이 조금 빨리 붙음
   declineOrder(id) {
@@ -1393,6 +1622,10 @@ export class Game {
       const r = this.petRecord(d.uid), name = r.name || kind, sp = petSpecies(pet);
       if (r.careAt && now - r.careAt > PET_DECAY_AFTER_MS) r.love = Math.max(0, r.love - (dt * PET_DECAY_PER_DAY) / 86400);
       const h = petHearts(r.love);
+      // 펫 도감: 처음 데려오면 올리고, 모은 하트는 가장 많았던 만큼
+      const seen = (s.petsSeen ||= {})[pet];
+      if (!seen) { s.petsSeen[pet] = { at: now, hearts: h }; this.addLog('📖 펫 도감에 새 친구가 올라갔어요: {name}', { name: kind }); }
+      else if (h > seen.hearts) seen.hearts = h;
       if (h >= PET_SKILL_HEARTS && sp === 'dog') this.dogFetch(d, r, name, dt, live, rand);
       if (!h || r.gift) continue;
       r.giftAcc += dt / PET_GIFT_EVERY_S;
@@ -1404,7 +1637,9 @@ export class Game {
       else if (skill && sp === 'raccoon') {
         const rares = DECOR.filter((x) => x.merchant && !x.noTrade && !x.pet);
         r.gift = rand() < RACCOON_RARE_CHANCE ? { item: rares[Math.floor(rand() * rares.length)].id, why: 'shiny' } : { coins: PET_GIFT_COINS * h * RACCOON_COIN_MULT, why: 'shiny' };
-      } else r.gift = { coins: PET_GIFT_COINS * h };
+      } else if (skill && sp === 'penguin' && this.seasonAt(now) === 'winter') r.gift = { coins: PET_GIFT_COINS * h * PENGUIN_WINTER_MULT, why: 'snow' };
+      else if (skill && sp === 'alpaca') r.gift = { coins: PET_GIFT_COINS * h, water: Math.round(PET_GIFT_COINS * h * ALPACA_WATER), why: 'dew' };
+      else r.gift = { coins: PET_GIFT_COINS * h };
       if (!live) this.addLog(isCat(pet) ? '🎁 {name|이} 사냥한 선물을 물어다 놓았어요' : '🎁 {name|이} 선물을 물어다 놓았어요', { name });
     }
   }
@@ -1418,8 +1653,9 @@ export class Game {
     if (!planted.length) return;
     const plot = planted[Math.floor(rand() * planted.length)], crop = s.plots[plot].crop;
     const before = this.level;
-    if (!this.storeCrop(crop, 1)) s.coins += CROP[crop].sell;
-    s.lifetime.coins += CROP[crop].sell;
+    const v = this.cropSell(crop);
+    if (!this.storeCrop(crop, 1)) s.coins += v;
+    s.lifetime.coins += v;
     this.noteLevel(before);
     this.petFxSeq = (this.petFxSeq || 0) + 1;
     if (live) this.petFx = [...(this.petFx || []).slice(-4), { n: this.petFxSeq, uid: d.uid, kind: 'fetch', plot, crop, emoji: CROP[crop].emoji }];
@@ -1495,10 +1731,13 @@ export class Game {
     r.gift = null;
     if (g.coins) { s.coins += g.coins; s.lifetime.coins += g.coins; }
     if (g.fert) { s.res.fert += g.fert; s.lifetime.fert += g.fert; }
+    if (g.water) s.res.water += g.water;
     if (g.item) s.inventory[g.item] = (s.inventory[g.item] || 0) + 1;
     const name = r.name || home.name;
     if (g.item) this.addLog('✨ {name|이} 반짝이는 {item}을 주워 왔어요! (🔨 꾸미기 보관함)', { name, item: DECOR_BY_ID[g.item].name });
     else if (g.why === 'night') this.addLog('🎁 {name|이} 밤새 창고를 지키며 사냥한 {gift}을 가져왔어요 (🌙 ×{m})', { name, gift: `🧪${g.fert}`, m: CAT_NIGHT_MULT });
+    else if (g.why === 'snow') this.addLog('🎁 {name|이} 눈밭에서 신나게 놀다 {gift}을 가져왔어요 (❄️ ×{m})', { name, gift: `🪙${g.coins}`, m: PENGUIN_WINTER_MULT });
+    else if (g.why === 'dew') this.addLog('🎁 {name|이} 털에 모은 이슬과 {gift}을 가져왔어요 (💧 진짜이슬 +{w})', { name, gift: `🪙${g.coins}`, w: g.water });
     else if (g.why === 'shiny') this.addLog('🎁 {name|이} 반짝이는 것들을 주워 {gift}을 가져왔어요 (✨ ×{m})', { name, gift: `🪙${g.coins}`, m: RACCOON_COIN_MULT });
     else this.addLog(isCat(home.pet) ? '🎁 {name|이} 사냥해서 {gift}을 가져왔어요' : '🎁 {name|이} {gift}을 가져왔어요', { name, gift: g.coins ? `🪙${g.coins}` : `🧪${g.fert}` });
     return { ok: true, gift: g };
@@ -1534,7 +1773,7 @@ export class Game {
     const have = { ...s.stock };
     s.plots.forEach((p, k) => { if (k !== i && p.crop) have[p.crop] = (have[p.crop] || 0) + 1; });
     for (const j of this.jobs.values()) if (j.kind === 'plant' && j.plot !== i) have[j.crop] = (have[j.crop] || 0) + 1;
-    const speed = 1 + 0.15 * s.upgrades.sprinkler;
+    const speed = this.growthSpeed / (this.boosted ? 2 : 1);
     const mult = {};
     const bump = (id, m) => { mult[id] = Math.max(mult[id] || 1, m); };
     for (const [wid, w] of Object.entries(WORKSHOPS)) {
@@ -1552,7 +1791,7 @@ export class Game {
         if (miss) return miss[0];
       }
     }
-    const value = (c) => (c.sell * (mult[c.id] || 1)) / c.grow;
+    const value = (c) => (this.cropSell(c.id) * (mult[c.id] || 1)) / c.grow;
     return crops.sort((a, b) => value(b) - value(a))[0].id;
   }
   // 칸마다 알아서 심기 켜기/끄기 (Lv.AUTO_PICK_LEVEL 부터)
@@ -1712,6 +1951,14 @@ export class Game {
       case 'buyBuilding': return this.buyBuilding(action.id);
       case 'placeBuilding': return this.placeBuilding(action);
       case 'paintGround': return this.paintGround(action.tiles);
+      case 'paintBridge': return this.paintBridge(action.tiles);
+      case 'upgradeHouse': return this.upgradeHouse();
+      case 'layWater': return this.layWater(action.tiles);
+      case 'undoPaint': return this.undoPaint();
+      case 'paintFence': return this.paintFence(action.edges);
+      case 'dismissConvertNote': delete this.state.convertNote; return { ok: true };
+      case 'upgradeSprinkler': return this.upgradeSprinkler(action.field);
+      case 'upgradeSprinklerAll': return this.upgradeSprinklerAll();
       case 'placeField': return this.placeField(action);
       case 'clearTrees': return this.clearTrees(action.tiles);
       case 'moveField': return this.moveField(action);
@@ -1723,11 +1970,13 @@ export class Game {
       case 'pauseWorkshop': return this.pauseWorkshop(action.id, action.on);
       case 'upgradeDecor': return this.upgradeDecor(action.uid);
       case 'replow': return this.replow(action.plot, action.crop);
-      case 'deliverOrder': return this.deliverOrder(action.id);
+      case 'deliverOrder': return this.deliverOrder(action.id, action.pick);
+      case 'signText': return this.signText(action.uid, action.text);
       case 'merchantTrade': return this.merchantTrade(action.k);
       case 'merchantSeen': return this.merchantSeen();
       case 'makeWish': return this.makeWish(action.weather);
       case 'seasonWish': return this.makeSeasonWish(action.season);
+      case 'claimAch': return this.claimAchievement(action.id, action.kind);
       case 'buildSnowman': return this.buildSnowman(action.i, action.j);
       case 'removeSnowman': return this.removeSnowman(action.i, action.j);
       case 'declineOrder': return this.declineOrder(action.id);
@@ -1751,16 +2000,24 @@ export class Game {
     if (!p || !c) return fail('잘못된 요청');
     if (p.crop) return fail('이미 작물이 있어요');
     if (c.level > this.level) return fail('레벨 {n} 필요', { n: c.level });
-    for (const [k, v] of Object.entries(c.cost)) {
+    const cost = this.plantCost(cropId, i);
+    for (const [k, v] of Object.entries(cost)) {
       if (s.res[k] < v) return fail(k === 'sun' ? '☀️ 햇빛이 부족해요 — Claude 를 더 써보세요!' : '💧 물이 부족해요 — Claude 를 더 써보세요!');
     }
-    for (const [k, v] of Object.entries(c.cost)) { s.res[k] -= v; this.flowAdd(k, 'Out', v); }
+    for (const [k, v] of Object.entries(cost)) { s.res[k] -= v; this.flowAdd(k, 'Out', v); }
     s.plots[i] = { crop: cropId, progress: 0, last: keepLast || cropId };
     if (p.pin && p.pin !== cropId) s.plots[i].pin = p.pin; // 예약한 작물을 심을 때까지 예약은 남김
     if (p.auto) s.plots[i].auto = true;
     if (p.hold) s.plots[i].hold = true;
     if (!silent) { s.seed = cropId; this.addLog('{emoji} {name} 심음', { emoji: c.emoji, name: c.name }); } // 직접 심은 씨앗 = 일꾼이 새 칸에 심을 씨앗
     return { ok: true };
+  }
+
+  // 심는 값: 하트 5개 햄스터 집 둘레 밭이면 HAMSTER_SEED_SAVE 만큼 덜 듦 (올림 — 당근도 최소 1씩은 듦)
+  plantCost(cropId, i) {
+    const cost = CROP[cropId].cost;
+    if (!this.hasSkilledPet('hamster') || !this.petSkillNear('hamster', i)) return cost;
+    return Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, Math.max(1, Math.ceil(v * (1 - HAMSTER_SEED_SAVE)))]));
   }
 
   harvest(i, auto = false) {
@@ -1773,13 +2030,14 @@ export class Game {
     // 농장 레벨은 거둔 작물의 값으로 오름 (창고에 쌓아 둬도). 창고에 자리가 있으면 쌓고, 없으면 바로 판매
     const t = this.day; // 세기 전에 오늘 기록부터
     const before = this.level; // 코인을 더하기 전 레벨
-    s.lifetime.coins += c.sell;
+    const price = this.cropSell(c.id);
+    s.lifetime.coins += price;
     s.lifetime.harvests += 1;
     t.crops[c.id] = (t.crops[c.id] || 0) + 1;
     const stored = this.storeCrop(c.id) > 0;
-    if (!stored) s.coins += c.sell;
+    if (!stored) s.coins += price;
     s.plots[i] = emptyPlot(p.last || c.id, p.pin, p.auto, p.hold); // 대신 심었던 작물이어도 그 칸의 원래 작물·예약·알아서·파종 멈춤을 기억
-    this.addLog(stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: c.sell });
+    this.addLog(stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: price });
     this.noteLevel(before);
     if (s.upgrades.autoPlant && !this.crewOut) { // 일꾼이 나와 있으면 파종도 일꾼이
       const next = this.pickCrop(i);
@@ -1819,7 +2077,7 @@ export class Game {
     const u = own(UPGRADE, id);
     if (!u) return fail('잘못된 업그레이드');
     const lv = s.upgrades[id];
-    if (lv >= this.maxLevel(id)) return fail(id === 'plots' ? '이 구획은 다 넓혔어요 — 상점에서 새 밭 구획을 사세요' : '최대 레벨이에요');
+    if (lv >= this.maxLevel(id)) return fail(id === 'plots' ? '이 구획은 다 넓혔어요 — 🔨 꾸미기에서 새 밭 구획을 사세요' : '최대 레벨이에요');
     const need = this.upgradeNeed(id);
     if (need) return fail(need.k, need.v);
     const cost = u.cost(lv);
@@ -1838,10 +2096,13 @@ export class Game {
     const s = this.state;
     const d = own(DECOR_BY_ID, id);
     if (!d || d.cost == null) return fail('살 수 없는 장식이에요');
+    if (id === 'sprinkler') return fail('🚿 스프링클러는 들고 밭을 눌러 설치해요');
     if (d.level && this.level < d.level) return fail('농장 레벨 {n}부터 살 수 있어요', { n: d.level });
+    if (d.house && (s.houseTier || 1) < d.house) return fail('🏠 농가 {n}단계부터 지을 수 있어요', { n: d.house });
     if (d.max && s.decor.filter((x) => x.id === id).length + (s.inventory[id] || 0) >= d.max) return fail('{name|은} {n}개만 있으면 돼요', { name: d.name, n: d.max });
-    if (s.coins < d.cost) return fail('🪙 코인이 부족해요');
-    s.coins -= d.cost;
+    const cost = d.cost;
+    if (s.coins < cost) return fail('🪙 코인이 부족해요');
+    s.coins -= cost;
     s.inventory[id] = (s.inventory[id] || 0) + 1;
     this.addLog('🛒 {name} 구매', { name: d.name });
     return { ok: true };
@@ -1892,6 +2153,16 @@ export class Game {
     return { ok: true };
   }
 
+  // 🪧 이름팻말 글씨 (빈 글씨면 지움)
+  signText(uid, text) {
+    const d = this.decorByUid(uid);
+    if (!d || d.id !== 'name-sign') return fail('없는 장식이에요');
+    if (typeof text !== 'string') return fail('잘못된 요청');
+    const t = [...text.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()].slice(0, SIGN_TEXT_MAX).join('');
+    if (t) d.text = t; else delete d.text;
+    return { ok: true, text: t };
+  }
+
   storeDecor(uid) {
     const s = this.state;
     const d = this.decorByUid(uid);
@@ -1909,16 +2180,31 @@ export class Game {
     if (id === 'field') return FIELD_START + FIELD_UNLOCK.filter((n) => this.level >= n).length;
     return UPGRADE[id].max;
   }
+  // 🏠 농가 증축: 다음 단계 (없으면 null)
+  houseNext() {
+    return HOUSE_TIERS.find((h) => h.tier === (this.state.houseTier || 1) + 1) || null;
+  }
+  upgradeHouse() {
+    const s = this.state, h = this.houseNext();
+    if (!h) return fail('농가를 끝까지 증축했어요');
+    if (this.level < h.level) return fail('농장 레벨 {n}부터 증축할 수 있어요', { n: h.level });
+    if (s.coins < h.cost) return fail('코인이 부족해요');
+    s.coins -= h.cost;
+    s.houseTier = h.tier;
+    this.addLog('🏠 농가 증축 {t}단계 완료!', { t: h.tier });
+    return { ok: true, tier: h.tier };
+  }
   // 레벨이 올랐으면 기록에 남기고, 그 레벨에 열린 것도 함께 알림
   noteLevel(before) {
     for (let n = before + 1; n <= this.level; n++) {
       this.addLog('🎉 농장 레벨 {n} 달성!', { n });
       for (const c of CROPS) if (c.level === n) this.addLog('{emoji} 새 작물: {name|을} 심을 수 있어요', { emoji: c.emoji, name: c.name });
-      if (FIELD_UNLOCK.includes(n)) this.addLog('🌾 밭 구획을 하나 더 살 수 있어요 (상점)');
+      if (FIELD_UNLOCK.includes(n)) this.addLog('🌾 밭 구획을 하나 더 살 수 있어요 (🔨 꾸미기)');
       const ds = DECOR.filter((d) => d.level === n);
       if (ds.length) this.addLog('🔨 꾸미기에 새로 열렸어요: {names}', { names: ds.map((d) => d.name).join(', ') });
       if (n === AUTO_PICK_LEVEL) this.addLog('🤖 알아서 심기가 열렸어요 — 밭을 우클릭해서 한 칸이나 밭 전체(4×4)에 켤 수 있어요');
       if (n === MERCHANT_LEVEL) this.addLog('🛒 이제 떠돌이 상인이 가끔 찾아와요 — 창고 작물로 귀한 꾸미기·반려동물을 바꿔 줘요');
+      for (const h of HOUSE_TIERS) if (h.level === n) this.addLog('🏠 농가를 {t}단계로 증축할 수 있어요 — 농가를 눌러 보세요', { t: h.tier });
       // 선물: 판매가 아니라 누적 수익(레벨)에는 안 셈
       const g = levelGift(n);
       if (n > 1) { this.state.coins += g.coins; this.state.res.fert += g.fert; this.addLog('🎁 레벨 {n} 선물: +{c}🪙 · 🧪 +{f}', { n, c: g.coins.toLocaleString('en-US'), f: g.fert }); }
@@ -1977,7 +2263,7 @@ export class Game {
     s.inventory[id] -= 1;
     s.buildings[id] = { i, j, flip: !!flip };
     if (!s.upgrades[id]) s.upgrades[id] = 1;
-    this.addLog('🏗️ {name} 완공! {perk} — 상점에서 Lv 를 올릴 수 있어요', { name: b.name, perk: b.perk });
+    this.addLog('🏗️ {name} 완공! {perk} — 건물을 눌러 Lv 를 올릴 수 있어요', { name: b.name, perk: b.perk });
     return { ok: true };
   }
 
@@ -2006,18 +2292,145 @@ export class Game {
   }
 
   // 길 칠하기: tiles = [[i, j, 'path' | 'stone' | 'leaves' | null], ...]
+  // 🌊 물길: 무료 칸(waterFree, 지운 물길·예전 저수지)부터 쓰고, 없으면 코인. 값은 가진 물길 칸 수에 따라 오름 (예전 저수지 값을 4칸에 나눈 것)
+  waterTileCost(n = this.waterOwned) {
+    return Math.round(RESERVOIR_COST(Math.floor(n / RESERVOIR_TILES)) / RESERVOIR_TILES);
+  }
+  // 화면에서 길·밭·건물을 걸러서 보냄. 서버는 범위·연못·장식 겹침만 확인. 물길을 지우거나 덮으면 무료 칸으로 돌려받음
   paintGround(tiles) {
     if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
-    const g = this.state.ground;
+    const s = this.state, g = s.ground;
+    let poor = false, spent = 0;
+    const rec = []; // 되돌리기: 칸마다 전·후 바닥과 쓴 코인·무료 칸
     for (const t of tiles) {
       if (!Array.isArray(t)) continue;
-      const [i, j, kind] = t;
+      const [i, j, kind] = t, k = `${i},${j}`;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
-      if (kind === 'path' || kind === 'stone' || kind === 'leaves') g[`${i},${j}`] = kind;
-      else if (kind === null) delete g[`${i},${j}`];
+      if (!(kind === 'path' || kind === 'stone' || kind === 'leaves' || kind === 'water' || kind === null)) continue;
+      if (g[k] === kind || (kind === null && g[k] == null)) continue;
+      const r = { k, prev: g[k] ?? null, next: kind, coin: 0, used: 0, got: 0 };
+      if (kind === 'water') {
+        if (isPond(i, j) || !this.freeTile(i, j)) continue;
+        if (s.waterFree > 0) { s.waterFree--; r.used = 1; }
+        else {
+          const c = this.waterTileCost();
+          if (s.coins < c) { poor = true; continue; }
+          s.coins -= c; spent += c; r.coin = c;
+        }
+      }
+      if (g[k] === 'water') { s.waterFree = (s.waterFree || 0) + 1; r.got = 1; }
+      if (kind) g[k] = kind;
+      else delete g[k];
+      rec.push(r);
+      // 물길이 없어지면 그 위 다리도 (코인은 돌려주고, 되돌리면 다시 놓임)
+      const br = s.bridges?.[k];
+      if (br && kind !== 'water') { const b = BRIDGE_COST[br.split(':')[0]] || 0, c = b - removeFee(b); delete s.bridges[k]; s.coins += c; rec.push({ b: k, prev: br, next: null, coin: -c }); }
     }
-    this.state.groundVer = (this.state.groundVer || 0) + 1;
-    return { ok: true };
+    if (rec.length) { (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift(); }
+    s.groundVer = (s.groundVer || 0) + 1;
+    return poor ? { ok: true, poor: true, spent } : { ok: true, spent };
+  }
+  // 🪵 울타리 칠하기: edges = [[i, j, 'L' | 'R', 'wood' | 'wood-gate' | … | null], ...]. 칸의 아래 두 변 위에 섬
+  // 밭에 닿는 변(밭 울타리 자리·밭 안)은 안 됨. 새로 세우거나 종류를 바꾸면 한 토막 FENCE_COST, 지우기는 그 반값, 문으로 바꾸기는 무료
+  paintFence(edges) {
+    if (!Array.isArray(edges) || edges.length > 500) return fail('잘못된 요청');
+    const s = this.state, F = (s.fences ||= {});
+    const inField = (i, j) => s.fields.some((f) => i >= f.i && i < f.i + FIELD_N && j >= f.j && j < f.j + FIELD_N);
+    let poor = false, spent = 0;
+    const rec = [];
+    for (const e of edges) {
+      if (!Array.isArray(e)) continue;
+      const [i, j, side, v] = e, key = `${i},${j},${side}`;
+      if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j) || (side !== 'L' && side !== 'R')) continue;
+      if (v !== null && !FENCE_KINDS.some((k) => v === k || v === `${k}-gate`)) continue;
+      const [a, c] = side === 'L' ? [i, j + 1] : [i + 1, j]; // 변 건너편 칸
+      if (v && (inField(i, j) || inField(a, c))) continue;
+      const prev = F[key] ?? null;
+      if (prev === v) continue;
+      const kind = (x) => x?.replace('-gate', '');
+      const coin = v ? (kind(v) !== kind(prev) ? FENCE_COST[kind(v)] : 0) : removeFee(FENCE_COST[kind(prev)]); // 지우기는 반값
+      if (coin && s.coins < coin) { poor = true; continue; }
+      s.coins -= coin; spent += coin;
+      if (v) F[key] = v; else delete F[key];
+      rec.push({ f: key, prev, next: v, coin });
+    }
+    if (rec.length) { (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift(); }
+    return poor ? { ok: true, poor: true, spent } : { ok: true, spent };
+  }
+  // 🌉 다리 칠하기: tiles = [[i, j, "wood:i" | … | null], ...]. 물길 칸 위에만. 새로 놓거나 종류를 바꾸면 한 칸 BRIDGE_COST
+  // (축만 바꾸는 건 무료), 지우기는 그 반값
+  paintBridge(tiles) {
+    if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
+    const s = this.state, B = (s.bridges ||= {});
+    let poor = false, spent = 0;
+    const rec = [];
+    for (const t of tiles) {
+      if (!Array.isArray(t)) continue;
+      const [i, j, v] = t, key = `${i},${j}`;
+      if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
+      if (v !== null && !(typeof v === 'string' && BRIDGE_KINDS.some((k) => v === `${k}:i` || v === `${k}:j`))) continue;
+      if (v && s.ground?.[key] !== 'water') continue;
+      if (v && s.decor.some((d) => d.i === i && d.j === j)) continue; // 디딤돌 자리
+      const prev = B[key] ?? null;
+      if (prev === v) continue;
+      const kind = (x) => x?.split(':')[0];
+      const coin = v ? (kind(v) !== kind(prev) ? BRIDGE_COST[kind(v)] : 0) : removeFee(BRIDGE_COST[kind(prev)]); // 지우기는 반값
+      if (coin && s.coins < coin) { poor = true; continue; }
+      s.coins -= coin; spent += coin;
+      if (v) B[key] = v; else delete B[key];
+      rec.push({ b: key, prev, next: v, coin });
+    }
+    if (rec.length) { (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift(); }
+    return poor ? { ok: true, poor: true, spent } : { ok: true, spent };
+  }
+  // ↩ 되돌리기: 마지막으로 칠한 한 번(끌어 칠한 한 획)을 통째로 되돌림. 물길에 쓴 코인·무료 칸도 그대로 돌려줌.
+  // 그 뒤 다른 방법으로 바뀐 칸은 건드리지 않음. 서버를 다시 켜면 기록은 사라짐
+  undoPaint() {
+    const s = this.state, g = s.ground, rec = this.paintUndo?.pop();
+    if (!rec) return fail('되돌릴 칠하기가 없어요');
+    let n = 0, coins = 0;
+    const F = (s.fences ||= {}), B = (s.bridges ||= {});
+    for (const r of [...rec].reverse()) {
+      if (r.b) { // 다리 칸 (물길을 지워 같이 없어진 것도: coin 이 음수 → 되돌리면 다시 냄)
+        if ((B[r.b] ?? null) !== r.next) continue;
+        if (r.prev) B[r.b] = r.prev; else delete B[r.b];
+        s.coins += r.coin; coins += Math.max(0, r.coin); n++;
+        continue;
+      }
+      if (r.f) { // 울타리 토막
+        if ((F[r.f] ?? null) !== r.next) continue;
+        if (r.prev) F[r.f] = r.prev; else delete F[r.f];
+        s.coins += r.coin; coins += r.coin; n++;
+        continue;
+      }
+      if ((g[r.k] ?? null) !== r.next) continue;
+      if (r.prev) g[r.k] = r.prev;
+      else delete g[r.k];
+      s.coins += r.coin; coins += r.coin;
+      s.waterFree = Math.max(0, (s.waterFree || 0) + r.used - r.got);
+      n++;
+    }
+    s.groundVer = (s.groundVer || 0) + 1;
+    return { ok: true, n, coins };
+  }
+  // 예전 저수지 칸을 화면이 연못에서 이어지게 골라 보냄 (waterPending 만큼). 못 깐 칸은 무료 칸으로
+  layWater(tiles) {
+    const s = this.state, g = s.ground;
+    if (!Array.isArray(tiles) || tiles.length > 2000) return fail('잘못된 요청');
+    let n = 0;
+    for (const t of tiles) {
+      if (!(s.waterPending > 0)) break;
+      if (!Array.isArray(t)) continue;
+      const [i, j] = t, k = `${i},${j}`;
+      if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j) || g[k] || isPond(i, j) || !this.freeTile(i, j)) continue;
+      g[k] = 'water'; s.waterPending--; n++;
+    }
+    s.waterFree = (s.waterFree || 0) + (s.waterPending || 0);
+    s.waterPending = 0;
+    s.groundVer = (s.groundVer || 0) + 1;
+    if (n) this.addLog('🌊 저수지가 물길 {n}칸으로 바뀌어 연못에서 흘러나가요', { n });
+    if (s.convertNote) s.convertNote.laid = n;
+    return { ok: true, n };
   }
 
   // 클라이언트로 보낼 스냅샷
@@ -2040,6 +2453,7 @@ export class Game {
       speed: this.growthSpeed,
       weather: this.rainingAt() ? 'rain' : 'clear',
       season: this.seasonAt(),
+      achPending: this.achPending, // 받을 업적 보상 (보상 고르기 창)
       wish: this.wishView(),
       rainWater: this.rainWater,
       plots: s.plots,
@@ -2059,7 +2473,13 @@ export class Game {
         };
       }),
       fields: s.fields,
-      crops: CROPS,
+      // sell: 지금 판매값 (제철이면 올림), base: 원래 값, season: 제철인지
+      crops: CROPS.map((c) => ({ ...c, sell: this.cropSell(c.id), base: c.sell, season: this.inSeason(c.id) })),
+      seasonMult: SEASON_MULT,
+      // 🌊 물길: 연못에 이어진 칸(tiles), 아직 안 깐 예전 저수지 칸(pending), 무료로 칠할 칸(free), 다음 한 칸 값, 한 칸 보너스
+      stream: { tiles: this.streamTiles - (s.waterPending || 0), pending: s.waterPending || 0, free: s.waterFree || 0, cost: this.waterTileCost(), each: WATER_TILE_BONUS },
+      // 하트 5개 햄스터 집 둘레 밭 (심는 값 할인) — 씨앗 칸·밭 툴팁이 그 밭에선 할인 값을 보여 줌
+      seedSave: this.hasSkilledPet('hamster') ? { rate: HAMSTER_SEED_SAVE, plots: s.plots.map((_, i) => i).filter((i) => this.petSkillNear('hamster', i)) } : null,
       decor: s.decor,
       snowmen: s.snowmen,
       lateNight: this.lateNightSec(), // 오늘 밤 일한 초 (화면: 일꾼 랜턴·집 창문 불)
@@ -2067,8 +2487,17 @@ export class Game {
       buildings: s.buildings,
       ground: s.ground,
       groundVer: s.groundVer,
+      fences: s.fences || {},
+      bridges: s.bridges || {},
+      paintCost: { fence: FENCE_COST, bridge: BRIDGE_COST, remove: REMOVE_RATE },
+      houseTier: s.houseTier || 1, houseNext: this.houseNext(), houseTiers: HOUSE_TIERS, // 🏠 농가 증축 // 울타리 한 토막·다리 한 칸 값 (종류별)
       cleared: s.cleared,
       decorCatalog: DECOR,
+      fieldGrow: this.fieldGrow(), // 밭 구획마다 성장 배율 (스프링클러) — 남은 시간 계산
+      // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
+      sprinklers: s.fields.map((f) => ({ lv: f.spr || 0, grow: 1 + SPRINKLER_GROW * (f.spr || 0), next: 1 + SPRINKLER_GROW * ((f.spr || 0) + 1), cost: this.sprinklerCost(f.spr || 0) })),
+      paintUndo: this.paintUndo?.length || 0, // ↩ 되돌릴 수 있는 칠하기 수
+      convertNote: s.convertNote || null, // 저수지·스프링클러가 바뀐 안내 (한 번)
       decorCats: DECOR_CATS,
       buildingCatalog: BUILDINGS,
       fertPower: this.fertPower,
@@ -2078,7 +2507,7 @@ export class Game {
       offlineCapH: offlineCapOf(s) / 3600,
       hive: this.hiveBonus(), // 칸마다 벌통 성장 보너스 (화면에서 벌이 날아갈 칸)
       hiveRange: HIVE_RANGE, hiveStep: HIVE_BONUS, hiveMax: HIVE_MAX, // 화면이 벌통 미리보기에서 '실제로 빨라질 칸' 을 셈
-      petSkillRange: PET_SKILL_RANGE, rabbitGrow: RABBIT_GROW, hedgehogFert: HEDGEHOG_FERT, // 토끼·고슴도치 집 미리보기
+      petSkillRange: PET_SKILL_RANGE, rabbitGrow: RABBIT_GROW, hedgehogFert: HEDGEHOG_FERT, hamsterSeedSave: HAMSTER_SEED_SAVE, // 토끼·고슴도치·햄스터 집 미리보기
       // 효과가 이 개수까지만 (더 놓으면 장식으로만) · 농장 레벨에 따라 늘고, fxCapNext 레벨에 하나 더
       sunflowerCurve: { k: SUNFLOWER_K, s: SUNFLOWER_S },
       fxCaps: Object.fromEntries(Object.keys(FX_CAP_BASE).map((id) => [id, fxCap(id, lv)])),
@@ -2118,7 +2547,8 @@ export class Game {
       orderSlots: this.orderSlots,
       moreOrderSlots: this.orderSlots < orderSlotsAt(Infinity),
       hasBoard: this.hasBoard,
-      orders: s.orders.map((o) => ({ ...o, expiresIn: Math.max(0, o.expires - Date.now()), ready: this.orderReady(o) })),
+      orders: s.orders.map((o) => ({ ...o, expiresIn: Math.max(0, o.expires - Date.now()), ready: this.orderReady(o), picks: this.hasGoddess ? this.rewardOptions(this.orderValue(o)) : null })),
+      goddess: this.hasGoddess, signTextMax: SIGN_TEXT_MAX,
       merchant: s.merchant && Date.now() < s.merchant.until ? { ...s.merchant, leavesIn: s.merchant.until - Date.now(), stayMs: MERCHANT_STAY_S * 1000 } : null,
       merchantLevel: MERCHANT_LEVEL,
       nextOrderIn: this.orderSlots > s.orders.length ? Math.max(0, ((1 - s.orderAcc) * ORDER_EVERY_S) / this.orderRate) : null,
