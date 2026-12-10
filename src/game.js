@@ -325,7 +325,7 @@ export const UPGRADES = [
   // 밭 확장: 구획마다 6레벨(4칸 → 16칸). 새 구획의 확장은 앞 구획보다 4배씩 비쌈
   { id: 'plots',       name: '밭 확장',       emoji: '🟫', desc: '밭 +2칸',                      max: 6,  cost: (n) => Math.round(60 * 2.2 ** (n % 6) * 4 ** Math.floor(n / 6)) },
   // max: Infinity 는 끝없이 올릴 수 있는 것 (샌드박스). 값이 점점 비싸지는 것이 유일한 한도
-  { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기 (처음 밭 포함 최대 10구획)', max: FIELD_START + FIELD_UNLOCK.length, cost: costCurve(8000, 3.5, 5, 2) },
+  { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기 (처음 밭 포함 최대 10구획)', max: FIELD_START + FIELD_UNLOCK.length, cost: costCurve(8000, 3.5, 9, 1) }, // 한 구획마다 ×3.5 — Lv.24·28·32 에 열리는 구획도 그 레벨 수입에 맞게
   { id: 'solar',       name: '햇빛 온실',     emoji: '🪴', desc: '☀️ 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
   // 일꾼(일하는 Claude 세션)이 없을 때도 농장이 돌게 하는 장비. 일꾼이 있으면 일꾼이 직접 한다
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
@@ -459,8 +459,8 @@ export const DECOR = [
   { id: 'bakery', name: '빵집', cat: 'fx', cost: 60000, foot: 2, level: 15, perk: msg('🎃🌽 창고의 호박·옥수수 → 빵 ({x}배 값) / {s}초', { x: 2.5, s: 20 }), short: msg('🥖 ×{x} / {s}초', { x: 2.5, s: 20 }) },
   { id: 'order-board', name: '주문 게시판', cat: 'fx', cost: 800, max: 1, perk: '📋 마을 사람들의 의뢰를 받아요 — 창고 재고로 납품하면 웃돈 (창고 필요, 하나만)', short: '📋 의뢰' },
   // 🏠 농가 2단계에 열리는 건물 (house: 필요한 농가 증축 단계)
-  { id: 'goddess-statue', name: '여신 조각상', cat: 'fx', cost: 300000, foot: 2, max: 1, house: 2, perk: '🛒 떠돌이 상인이 더 자주 찾아와요 · 📋 의뢰 보상을 원하는 자원으로 골라 받아요 (하나만)', short: '🛒⏩ 📋🎁' },
-  { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 30000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
+  { id: 'goddess-statue', name: '여신 조각상', cat: 'fx', cost: 3_000_000, foot: 2, max: 1, house: 2, perk: '🛒 떠돌이 상인이 더 자주 찾아와요 · 📋 의뢰 보상을 원하는 자원으로 골라 받아요 (하나만)', short: '🛒⏩ 📋🎁' },
+  { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
   { id: 'tree-cherry', name: '벚나무', cat: 'nature', cost: 220, desc: '꽃잎이 바람에 날려요' },
@@ -534,8 +534,9 @@ export const AUTO_PICK_LEVEL = 11;
 export const MERCHANT_LEVEL = 12;
 // 🏠 농가 증축: 농장 레벨이 되면 농가를 눌러 다음 단계로 (모습이 바뀜). unlocks: 그 단계에 열리는 추가 건물 id (꾸미기에서 짓기) — 그림이 오면 채움
 export const HOUSE_TIERS = [
-  { tier: 2, level: 20, cost: 1_000_000, unlocks: ['goddess-statue', 'name-sign'] },
-  { tier: 3, level: 25, cost: 8_000_000, unlocks: [] },
+  // 값: 그 레벨에서 다음 레벨까지 모아야 하는 코인의 1/3쯤 (그 무렵 하루치 안팎 수입 — 모아서 이루는 목표)
+  { tier: 2, level: 20, cost: 6_000_000, unlocks: ['goddess-statue', 'name-sign'] },
+  { tier: 3, level: 25, cost: 40_000_000, unlocks: [] },
 ];
 export const MERCHANT_STAY_S = 40 * 60; // 농장 화면을 처음 본 뒤로 머무는 시간
 export const MERCHANT_WAIT_S = 12 * 3600; // 아무도 안 보면 이만큼 기다리다 떠남 (방치형이라 볼 때까지 기다려 줌)

@@ -8,6 +8,13 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.8.1 — 2026-12-10
+
+- 💰 **Big goals now cost what you earn at that point.** Coins pour in much faster at higher levels, so farmhouse upgrades and the new buildings used to take only half a day to save up for
+- 🏠 Farmhouse stage 2 costs 6,000,000🪙 and stage 3 costs 40,000,000🪙 (upgrades you already made stay)
+- ⛲ Goddess statue 3,000,000🪙 · 🪧 Name sign 300,000🪙
+- 🌾 Field sections that open from Lv.24 cost more (the Lv.24 section is 14,700,000🪙). Sections that are already open cost the same
+
 ## 0.8.0 — 2026-12-10
 
 - 🏠 **Farmhouse upgrades**: at farm Lv.20 the whole village comes out to celebrate. Click the farmhouse to upgrade it to stage 2 (stage 3 from Lv.25), and everyone celebrates again when it's done
