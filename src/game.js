@@ -2424,7 +2424,7 @@ export class Game {
       const [i, j, v] = t, key = `${i},${j}`;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
       if (v !== null && !(typeof v === 'string' && BRIDGE_KINDS.some((k) => v === `${k}:i` || v === `${k}:j`))) continue;
-      if (v && s.ground?.[key] !== 'water') continue;
+      if (v && s.ground?.[key] !== 'water' && !isPond(i, j)) continue; // 물길·연못 위에만
       if (v && s.decor.some((d) => d.i === i && d.j === j)) continue; // 디딤돌 자리
       const prev = B[key] ?? null;
       if (prev === v) continue;

@@ -15,6 +15,9 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 📖 The pet book now has 20 pets
 - 🐱 Cats now really wiggle their behinds while stalking a butterfly
 - 🧱 Animals and workers no longer disappear under big decorations when they walk beside them
+- 🌉 You can now build **bridges over the pond**, and workers and animals cross the pond on them
+- 🌉 Fixed bridges on a stream next to the pond looking unfinished even when the end touched the sandy bank
+- 🏖️ Paths, stone and leaves painted on the pond's sandy bank now show up
 - 💰 **Big goals now cost what you earn at that point.** Coins pour in much faster at higher levels, so farmhouse upgrades and the new buildings used to take only half a day to save up for
 - 🏠 Farmhouse stage 2 costs 6,000,000🪙 and stage 3 costs 40,000,000🪙 (upgrades you already made stay)
 - ⛲ Goddess statue 3,000,000🪙 · 🪧 Name sign 300,000🪙

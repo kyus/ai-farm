@@ -1452,6 +1452,11 @@ test('🌉 다리: 물길 칸 위에만 · 종류별 한 칸 값(나무 40·돌 
   let r = g.act({ type: 'paintBridge', tiles: [[30, 30, 'wood:i'], [31, 30, 'wood:i'], [32, 30, 'wood:i'], [31, 30, 'brick:i']] });
   assert.ok(r.ok);
   assert.deepEqual(g.state.bridges, { '30,30': 'wood:i', '31,30': 'wood:i' }, '물길이 아닌 칸·잘못된 종류는 건너뜀');
+  // 연못(기본 연못, 물길 칠이 없어도) 위에도 놓임 · 연못가 모래는 안 됨
+  r = g.act({ type: 'paintBridge', tiles: [[22, 20, 'wood:i'], [21, 23, 'wood:i']] });
+  assert.equal(g.state.bridges['22,20'], 'wood:i', '연못 칸');
+  assert.equal(g.state.bridges['21,23'], undefined, '연못가 모래 칸');
+  g.act({ type: 'paintBridge', tiles: [[22, 20, null]] }); g.state.coins = 920;
   assert.equal(g.state.coins, 920);
   g.act({ type: 'paintBridge', tiles: [[30, 30, 'wood:j']] });
   assert.equal(g.state.coins, 920, '축만 바꾸기는 무료');

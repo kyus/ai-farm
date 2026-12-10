@@ -1720,7 +1720,7 @@ export class Scene {
   // 건너는 방향 양옆 칸이 둘 다 땅이어야 함 (한 칸 폭 물길만, 물길을 따라 놓는 방향은 안 됨)
   stoneProblem(i, j, flip) {
     if (this.groundAt(i, j) !== 'water') return '';
-    const wet = (a, c) => this.groundAt(a, c) === 'water' || pondDist(a + 0.5, c + 0.5) < 1;
+    const wet = (a, c) => this.groundAt(a, c) === 'water' || isPond(a, c);
     const bank = (ax) => (ax === 'i' ? !wet(i - 1, j) && !wet(i + 1, j) : !wet(i, j - 1) && !wet(i, j + 1));
     const ax = flip ? 'i' : 'j';
     if (bank(ax)) return '';
@@ -2081,7 +2081,8 @@ export class Scene {
     if (this.groundAt(i, j) === 'water') return 'water'; // 🌊 칠한 물길
     const pd = pondDist(i, j);
     if (pd < 1) return 'water';
-    if (pd < 1.9) return 'sand';
+    // 연못가 모래 둑에도 길·돌바닥·낙엽을 칠할 수 있음 (서버는 받아 주는데 그림만 모래로 남던 것)
+    if (pd < 1.9) { const g = this.groundAt(i, j); return g === 'stone' ? (hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad') : g === 'path' || g === 'leaves' ? g : 'sand'; }
     const n = plotIndexAt(i, j);
     if (n >= 0) {
       if (n < (this.state?.plots.length || 0)) return this.state?.boosted ? 'soil-wet' : 'soil';
@@ -2354,7 +2355,7 @@ export class Scene {
     // 교각은 땅보다 깊이 박힘 → 앞쪽 칸이 땅이면 그 둑 선(땅 높이)에서, 물이면 수면(7px 아래)에서 잘라 아랫부분을 가림
     const pierClip = (k) => {
       const u = run.u0 + k, [fi, fj] = run.ax === 'i' ? [u, run.w + 1] : [run.w + 1, u];
-      const drop = this.groundAt(fi, fj) === 'water' || pondDist(fi + 0.5, fj + 0.5) < 1 ? 7 : 0;
+      const drop = this.groundAt(fi, fj) === 'water' || isPond(fi, fj) ? 7 : 0;
       const a = C(k, 1), e = C(k + 1, 1);
       return [{ x: a.x, y: a.y + drop }, { x: e.x, y: e.y + drop }];
     };
@@ -2395,10 +2396,11 @@ export class Scene {
       if (rail(k - 1, 1) || rail(k, 1)) piece(8 * (c(k, 1) + 0.5) - 0.05, 'post', k, 1, false, frontClip(k, Math.max(frontLift(run.u0 + k - 1), frontLift(run.u0 + k))));
     }
   }
-  // 다리 줄 바깥 칸 u 가 물(물길·연못)인가 → 그쪽 끝은 경사 없이 끊김
+  // 다리 줄 바깥 칸 u 가 물(물길·연못)인가 → 그쪽 끝은 경사 없이 끊김.
+  // 연못은 그림과 같은 isPond(i, j) 로 봄 (pondDist 는 이미 칸 가운데를 재므로 +0.5 를 또 더하면 모래 둑을 물로 잘못 봄)
   bridgeOpen(run, u) {
     const [i, j] = run.ax === 'i' ? [u, run.w] : [run.w, u];
-    return this.groundAt(i, j) === 'water' || pondDist(i + 0.5, j + 0.5) < 1;
+    return this.groundAt(i, j) === 'water' || isPond(i, j);
   }
   // 다리 위(양 끝 경사 포함)에 선 일꾼·동물을 얼마나 올려 그릴지 (논리 px)
   bridgeLift(i, j) {
@@ -2411,18 +2413,18 @@ export class Scene {
     }
     return 0;
   }
-  // 다리를 놓을 방향: 옆 칸에 이어 놓던 다리가 있으면 그 축, 아니면 물길이 흐르는 방향과 직각으로 (물이 j 로 이어지면 i 로 건넘)
+  // 다리를 놓을 방향: 옆 칸에 이어 놓던 다리가 있으면 그 축, 아니면 물길이 흐르는 방향과 직각으로 (물이 j 로 이어지면 i 로 건넘). 연못도 물로 셈
   bridgeAxis(i, j) {
     if (/:i$/.test(BRIDGES[`${i - 1},${j}`] || BRIDGES[`${i + 1},${j}`] || '')) return 'i';
     if (/:j$/.test(BRIDGES[`${i},${j - 1}`] || BRIDGES[`${i},${j + 1}`] || '')) return 'j';
-    const wet = (a, c) => (this.groundAt(a, c) === 'water' ? 1 : 0);
+    const wet = (a, c) => (this.groundAt(a, c) === 'water' || isPond(a, c) ? 1 : 0);
     return wet(i, j - 1) + wet(i, j + 1) > wet(i - 1, j) + wet(i + 1, j) ? 'i' : wet(i - 1, j) + wet(i + 1, j) > wet(i, j - 1) + wet(i, j + 1) ? 'j' : 'i';
   }
   removeFee(cost) { return Math.round((cost || 0) * (this.state?.paintCost?.remove ?? 0.5)); }
   bridgeProblem(i, j, brush) {
     const cur = BRIDGES[`${i},${j}`];
     if (brush === 'bridge-erase') return cur ? '' : '지울 다리가 없어요';
-    if (this.groundAt(i, j) !== 'water') return '다리는 물길 위에만 놓아요';
+    if (this.groundAt(i, j) !== 'water' && !isPond(i, j)) return '다리는 물길·연못 위에만 놓아요';
     if ((this.state?.decor || []).some((d) => d.i === i && d.j === j)) return '디딤돌이 있는 칸이에요';
     return '';
   }
@@ -4190,7 +4192,7 @@ export class Scene {
   // 밭 안은 걸을 수 있지만 울타리를 넘을 수는 없다 → crossOK 가 문으로만 드나들게 함
   blockedTile(i, j) {
     if (this.decorBlock?.has(`${i},${j}`)) return true;
-    if (pondDist(i + 0.5, j + 0.5) < 1) return true;
+    if (isPond(i, j) && !BRIDGES[`${i},${j}`]) return true; // 연못: 다리를 놓은 칸으로만 건넘
     if (this.groundAt(i, j) === 'water' && !this.stoneAt?.has(`${i},${j}`) && !BRIDGES[`${i},${j}`]) return true; // 물길: 디딤돌·다리를 놓은 칸으로만 건넘
     return Object.values(BLD).some((b) => i + 1 > b.i + 0.15 && i < b.i + b.w - 0.15 && j + 1 > b.j + 0.15 && j < b.j + b.d - 0.15);
   }
