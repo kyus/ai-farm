@@ -41,6 +41,7 @@
     </div>
     <button id="season-btn" class="season-btn" hidden></button>
     <button id="merchant-chip" class="season-btn merchant-chip" hidden></button>
+    <button id="buff-chip" class="season-btn buff-chip" hidden></button>
     <button id="reward-chip" class="season-btn reward-chip" hidden></button>
     <div id="clock" class="clock"></div>
     <div class="music" id="music">
@@ -77,7 +78,11 @@
       </div>
       <div class="hotbar wood decorbar" id="decorbar" hidden>
         <div class="decor-head">
-          <div class="decor-tabs" id="decor-tabs"></div>
+          <div class="decor-tabs-wrap">
+            <div class="decor-tabs" id="decor-tabs"></div>
+            <button class="tab-arrow l" id="tabs-prev" hidden title="왼쪽으로 넘기기">◀</button>
+            <button class="tab-arrow r" id="tabs-next" hidden title="오른쪽으로 넘기기">▶</button>
+          </div>
           <button class="owned-toggle" id="decor-owned" title="인벤토리에 있는(사 두고 아직 안 놓은) 것만 보기"><i></i>보유한 것만</button>
           <div class="decor-spacer"></div>
           <div class="decor-actions">
@@ -122,6 +127,20 @@
   <div id="tooltip" class="tooltip"></div>
   <div id="pet-card" class="pet-card" hidden></div>
   <div id="wish-card" class="pet-card wish-card" hidden></div>
+  <div id="tree-card" class="pet-card wish-card tree-card" hidden></div>
+  <div id="card-draw" class="card-draw" hidden>
+    <div class="cd-rays"></div>
+    <div class="cd-stage">
+      <div class="cd-card">
+        <div class="cd-face cd-back"><div class="cd-emblem">🌳</div><div class="cd-back-title"></div></div>
+        <div class="cd-face cd-front"><div class="cd-rarity"></div><div class="cd-emoji"></div><div class="cd-name"></div><div class="cd-desc"></div><div class="cd-time"></div></div>
+      </div>
+      <div class="cd-burst"></div>
+    </div>
+    <div class="cd-hint"></div>
+    <button class="pbtn cd-ok" hidden></button>
+  </div>
+  <div id="balloon-card" class="pet-card wish-card balloon-card" hidden></div>
   <div id="work-card" class="pet-card work-card" hidden></div>
   <!-- ? 단축키·조작 도움말 -->
   <div id="keys-help" class="keys-help" hidden>

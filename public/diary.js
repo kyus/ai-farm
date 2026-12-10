@@ -169,10 +169,10 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
       // 그림이 아직 없는 동물: 이모지와 '곧 와요'
       if (p.soon) return `<div class="pb-card soon rare"><span class="p-rare">${t('곧 와요')}</span><div class="p-soon">${esc(p.skill.split(' ')[0])}</div>
         <b>${esc(tr(p.name))}</b><span class="p-how">${p.season ? t(SOON_HOW[p.season]) : t('🛒 떠돌이 상인이 곧 데려와요')}</span><span class="p-skill">${t('하트 5개')}: ${esc(tr(p.skill))}</span></div>`;
-      const how = p.season ? t(SEASON_HOW[p.season]) : p.merchant ? t('🛒 떠돌이 상인이 가끔 데려와요') : t('🔨 꾸미기 › 반려동물 {c}🪙', { c: num(p.cost) });
+      const how = p.legend ? t('🃏 세계수 카드에서 전설이 나오면 세계수로 와요') : p.season ? t(SEASON_HOW[p.season]) : p.merchant ? t('🛒 떠돌이 상인이 가끔 데려와요') : t('🔨 꾸미기 › 반려동물 {c}🪙', { c: num(p.cost) });
       const hearts = '❤️'.repeat(p.hearts) + '🤍'.repeat(5 - p.hearts);
-      return `<div class="pb-card ${p.at ? 'got' : ''}${p.merchant ? ' rare' : ''}" title="${esc(tr(p.skill))}">
-        ${p.merchant ? `<span class="p-rare${p.season ? ` ${p.season}` : ''}">${p.season ? t(SEASON_TAG[p.season]) : t('상인 전용')}</span>` : ''}
+      return `<div class="pb-card ${p.at ? 'got' : ''}${p.merchant ? ' rare' : ''}${p.legend ? ' legend' : ''}" title="${esc(tr(p.skill))}">
+        ${p.legend ? `<span class="p-rare legend">${t('🌳 세계수 전설')}</span>` : p.merchant ? `<span class="p-rare${p.season ? ` ${p.season}` : ''}">${p.season ? t(SEASON_TAG[p.season]) : t('상인 전용')}</span>` : ''}
         <canvas class="p-anim" data-pet="${esc(p.pet)}"></canvas>
         <b>${esc(tr(p.name))}</b>${p.nicks?.length ? `<span class="p-nick">“${p.nicks.map(esc).join('”, “')}”</span>` : ''}
         ${p.at ? `<span class="p-hearts">${hearts}</span><span>${t('{date} 처음 데려옴', { date: new Date(p.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US') })}</span>` : `<span class="p-how">${how}</span>`}

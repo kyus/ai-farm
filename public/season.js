@@ -78,6 +78,37 @@ export function recolorBlossom(img, season) {
   cx.putImageData(im, 0, 0);
   return c;
 }
+// 🌳 세계수 잎만 계절 색으로 (줄기·등불·뿌리 밑 풀밭은 그대로): 그림 위쪽 top 비율 안의 초록 픽셀만.
+// 봄: 연둣빛 새잎 · 가을: 주황~다홍 단풍 · 겨울: 서리 내린 잿빛 잎 (그 위에 눈은 winterImage 가 얹음 — 겨울은 top 1 로 밑동 풀밭까지). 여름은 원본
+export function recolorLeaves(img, season, top = 0.48) {
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  const cx = c.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(img, 0, 0);
+  const im = cx.getImageData(0, 0, c.width, c.height), d = im.data, W = c.width, y1 = c.height * top;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 8) continue;
+    const p = i / 4, x = p % W, y = (p - x) / W;
+    if (y > y1) break;
+    const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
+    if (mx === mn || sat < 0.16) continue;
+    let h = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60;
+    if (h < 0) h += 360;
+    if (h < 55 || h > 175) continue;
+    // 둥근 얼룩 무늬 (줄무늬가 아니게 두 겹 곱)
+    const n = 0.5 + 0.25 * (Math.sin(x * 0.09) * Math.sin(y * 0.11) + Math.sin(x * 0.05 + y * 0.07 + 1.3) * Math.sin(y * 0.06 - x * 0.03));
+    let H, S, V;
+    if (season === 'spring') { H = h - 12; S = sat * 0.9; V = Math.min(1, mx * 1.1 + 0.02); } // 연둣빛 새잎 (분홍은 흩날리는 꽃잎으로만)
+    else if (season === 'autumn') { H = 8 + 36 * n; S = Math.min(0.92, Math.max(0.5, 0.45 + sat)); V = Math.min(1, mx * 1.02); }
+    else { H = 150; S = sat * 0.4; V = mx * 0.82; } // 겨울: 짙은 상록 잎 + 잎 덩어리마다 볕 받는 밝은 윗면에 눈이 소복이
+    const hsv = (H, S, V) => [5, 3, 1].map((k0) => { const k = (k0 + H / 60) % 6; return (V - V * S * Math.max(0, Math.min(k, 4 - k, 1))) * 255; });
+    const c0 = hsv(H, S, V);
+    if (season === 'winter') { let w = Math.max(0, Math.min(1, (mx - 0.5) / 0.14)); w = w * w * (3 - 2 * w); const sv = 0.9 + 0.1 * Math.min(1, (mx - 0.5) / 0.3); const sn = [sv * 236, sv * 244, sv * 255]; for (let q = 0; q < 3; q++) c0[q] += (sn[q] - c0[q]) * w; }
+    d[i] = c0[0]; d[i + 1] = c0[1]; d[i + 2] = c0[2];
+  }
+  cx.putImageData(im, 0, 0);
+  return c;
+}
 const GRASS = { spring: 'hue-rotate(-10deg) saturate(1.05) brightness(1.07)', summer: 'saturate(1.2)', autumn: 'hue-rotate(-28deg) saturate(1.05) brightness(1.02)' };
 export const grassFilter = (season, name) => (/^grass/.test(name) && GRASS[season]) || '';
 // 꽃 핀 풀밭 칸 비율 (봄엔 많이)

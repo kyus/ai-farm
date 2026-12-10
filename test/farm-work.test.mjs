@@ -234,6 +234,8 @@ test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 
     // 동물(pet)을 입양하는 집은 반려동물 탭에만, 반려동물 탭엔 집만
     if (d.pet) assert.equal(d.cat, 'pets', `${d.id} 는 반려동물 집이니 pets`);
     // 상인 전용 희귀품은 효과가 있어도 생김새대로의 탭에 (살 수 없고 가지고 있을 때만 보이므로)
+    // 랜드마크는 perk 에 보이는 모습(움직임)만 적고 효과는 없음 → 랜드마크 탭. 종류마다 하나, 높은 레벨에 열림
+    else if (d.cat === 'landmark') assert.ok(d.max === 1 && d.level >= 20 && d.cost >= 1e6, `${d.id} 랜드마크는 하나만 · Lv.20 이상 · 100만🪙 이상`);
     else if ((d.perk || d.id === 'solar') && !d.merchant) assert.equal(d.cat, 'fx', `${d.id} 는 효과가 있으니 fx`);
     if (d.cat === 'pets') assert.ok(d.pet, `${d.id} 는 입양할 동물(pet)이 없음`);
   }
@@ -857,7 +859,7 @@ test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
   const rares = DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet).map((d) => d.id);
   g.seasonAt = () => 'summer'; // 여름: 계절 한정 가운데 아기 수달만
-  const pets = DECOR.filter((d) => d.merchant && d.pet && !d.soon && (!d.season || d.season === 'summer')).map((d) => d.id); // soon: 그림이 아직 없어 상인이 안 내놓음
+  const pets = DECOR.filter((d) => d.merchant && !d.noTrade && d.pet && !d.soon && (!d.season || d.season === 'summer')).map((d) => d.id); // soon: 그림이 아직 없어 상인이 안 내놓음
   assert.ok(rares.length >= 6);
   assert.deepEqual(pets.sort(), ['alpaca-barn', 'fawn-nest', 'fox-den', 'hedgehog-burrow', 'otter-holt', 'panda-house', 'raccoon-log', 'red-panda-stump']);
   for (let k = 0; k < 30; k++) {
@@ -1616,4 +1618,87 @@ test('🐦 하트 5개 흰머리오목눈이: 겨울 아침에만 ☀️ 수집 
   g.seasonAt = () => 'summer';
   assert.ok(!Object.getPrototypeOf(g).titSinging.call(g, at(7)), '겨울이 아니면 안 함');
   assert.ok(!DECOR.find((d) => d.id === 'tit-perch').soon, '동물 시트가 와서 상인이 내놓음');
+});
+
+test('🌳 세계수 카드: 세계수가 있어야 · 3시간마다 한 장 · 효과(수집·주문·성장·판매)·상인 소환·전설 동물·축복', async () => {
+  const { TREE_CARDS, TREE_CARD_GAP_S, BUFF_S, BUFF_FX } = await import('../src/game.js');
+  const g = newGame();
+  const pickCard = (id) => { const pool = TREE_CARDS; let acc = 0; const tot = pool.reduce((a, x) => a + x.w, 0); for (const x of pool) { if (x.id === id) return () => (acc + 0.5 * x.w) / tot; acc += x.w; } };
+  assert.equal(g.drawTreeCard(pickCard('bounty')).ok, false, '세계수가 없으면 못 뽑음');
+  g.state.decor.push({ id: 'world-tree', i: 40, j: 40, uid: 9001 });
+  const t0 = Date.now();
+  const r = g.drawTreeCard(pickCard('bounty'), t0);
+  assert.ok(r.ok && r.card.id === 'bounty');
+  assert.equal(g.drawTreeCard(pickCard('bounty'), t0 + 1000).ok, false, '3시간 안엔 다시 못 뽑음');
+  assert.equal(g.state.treeCard.next, t0 + TREE_CARD_GAP_S * 1000);
+  // 같은 효과를 또 뽑으면 시간이 이어 붙음
+  g.drawTreeCard(pickCard('bounty'), t0 + TREE_CARD_GAP_S * 1000);
+  assert.equal(g.state.buffs.gain, t0 + TREE_CARD_GAP_S * 1000 + 60 * 60 * 1000);
+  // 🌾 수집 +30%
+  g.state.buffs = { gain: Date.now() + 60000 };
+  const u = { input: 2000, output: 2500, cacheRead: 40000, cacheWrite: 8000, toolUses: 0, at: Date.now() };
+  const boosted = g.onUsage(u);
+  g.state.buffs = {};
+  const plain = g.onUsage(u);
+  assert.ok(Math.abs(boosted.sun - plain.sun * (1 + BUFF_FX.gain)) < 1e-9 && Math.abs(boosted.water - plain.water * (1 + BUFF_FX.gain)) < 1e-9);
+  // 일반 카드(풍요의 바람·주문 대목)는 1시간, 나머지는 30분
+  assert.equal(TREE_CARDS.find((c) => c.id === 'bounty').dur, 60);
+  assert.equal(TREE_CARDS.find((c) => c.id === 'orders').dur, 60);
+  g.state.buffs = {}; g.state.treeCard.next = 0;
+  g.drawTreeCard(pickCard('orders'), t0);
+  assert.equal(g.state.buffs.order, t0 + 60 * 60 * 1000);
+  // 📜 주문 보상 2배 · 💰 판매 +30%
+  const pump = CROPS.find((c) => c.id === 'pumpkin');
+  g.state.buffs = { sell: Date.now() + 60000 };
+  assert.equal(g.orderBonus, 0);
+  g.state.buffs.order = Date.now() + 60000;
+  assert.equal(g.orderBonus, 1, '주문 대목: 보상 2배');
+  assert.ok(g.view().orderCard);
+  assert.equal(g.cropSell('carrot'), Math.round(Object.getPrototypeOf(g).cropSell.call({ ...g, buffOn: () => false, inSeason: g.inSeason.bind(g) }, 'carrot') * (1 + BUFF_FX.sell)));
+  // 🌿 성장 1.5배
+  g.state.buffs = { grow: Date.now() + 60000 };
+  g.state.plots[0] = { crop: 'pumpkin', progress: 0, last: 'pumpkin' };
+  g.advance(10, false);
+  assert.ok(Math.abs(g.state.plots[0].progress - 10 * (1 + BUFF_FX.grow) * g.fieldGrow()[0]) < 1e-6);
+  // ✨ 전설: 처음 네 번은 전설 4종이 하나씩 (동물 둘은 세계수로, 꾸미기 둘은 보관함으로) → 다 모으면 2시간 동안 효과 넷이 한꺼번에
+  g.state.buffs = {}; g.state.treeCard.next = 0;
+  const got = [], inv0 = { ...g.state.inventory };
+  for (let k = 0; k < 4; k++) { g.state.treeCard.next = 0; got.push(g.drawTreeCard(pickCard('blessing')).card.id); }
+  assert.deepEqual(got.sort(), ['owl', 'sapling', 'spring', 'stag'], '4종이 한 번씩');
+  assert.deepEqual([...g.state.treeCard.pets].sort(), ['owl', 'stag']);
+  assert.deepEqual([...g.state.treeCard.items].sort(), ['dew-spring', 'world-sapling']);
+  for (const id of ['dew-spring', 'world-sapling']) assert.equal(g.state.inventory[id], (inv0[id] || 0) + 1, `${id} 보관함에 하나`);
+  assert.ok(ACHIEVEMENTS.find((r) => r.id === 'tree-guardians').value(g) >= 4, '세계수의 수호자 달성');
+  const homes = g.petHomes().filter((h) => h.d.id.startsWith('tree-'));
+  assert.equal(homes.length, 2, '세계수가 집');
+  assert.ok(homes.every((h) => h.d.i === 40 && h.d.j === 40));
+  assert.equal(g.view().treePets.length, 2);
+  g.state.treeCard.next = 0;
+  const t1 = Date.now(), b = g.drawTreeCard(pickCard('blessing'), t1);
+  assert.equal(b.card.id, 'blessing');
+  for (const k of ['gain', 'order', 'grow', 'sell']) assert.equal(g.state.buffs[k], t1 + 120 * 60 * 1000, `축복: ${k} 2시간`);
+  // 전설 동물도 쓰다듬고 이름 지을 수 있음 (uid 'tree-stag')
+  assert.ok(g.petHome('tree-stag'));
+  // 🦌 하트 5개 수사슴: 카드가 2시간마다 · 🦉 하트 5개 부엉이: 밤 수집 +20%
+  g.advancePets(1, true);
+  g.state.pets['tree-stag'].love = 100; g.state.pets['tree-owl'].love = 100;
+  assert.equal(g.view().tree.gapMs, 2 * 3600 * 1000);
+  // 세계수를 치워도 애정은 남고, 다시 놓으면 그대로
+  const tree = g.state.decor.find((d) => d.id === 'world-tree');
+  g.state.decor = g.state.decor.filter((d) => d !== tree);
+  g.advancePets(1, true);
+  assert.equal(g.petHomes().filter((h) => h.d.id.startsWith('tree-')).length, 0);
+  g.state.decor.push(tree);
+  assert.equal(g.state.pets['tree-stag'].love, 100);
+  // 🛒 상인 소환 (상인 레벨이 되면): 바로 옴 · 이미 와 있으면 상인 카드는 안 나옴
+  g.state.treeCard.next = 0;
+  g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL + 1] ?? 1e9;
+  g.state.stock = { carrot: 50, tomato: 50 };
+  const m = g.drawTreeCard(pickCard('merchant'));
+  assert.ok(['merchant', 'fertbag'].includes(m.card.id));
+  if (m.card.id === 'merchant') {
+    assert.ok(g.state.merchant, '상인이 바로 옴');
+    g.state.treeCard.next = 0;
+    assert.notEqual(g.drawTreeCard(pickCard('merchant')).card.id, 'merchant');
+  }
 });

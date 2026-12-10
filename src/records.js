@@ -58,7 +58,9 @@ export const ACHIEVEMENTS = [
   { id: 'pet-best', icon: '💕', name: '단짝', desc: '반려동물 하트 5개 채우기', value: (g) => g.bestHearts, goal: 5, reward: { coins: 5000 } },
   // 펫 도감: 한 번이라도 데려온 동물 종류 수 (petsSeen). 다 모으기는 가게 9종 + 떠돌이 상인 전용 11종 = 20종 (test 에서 DECOR 와 맞춤)
   { id: 'pets-5', icon: '🐾', name: '동물 친구들', desc: '반려동물 5종 데려오기 (펫 도감)', value: (g) => Object.keys(g.state.petsSeen || {}).length, goal: 5, reward: { coins: 8000 } },
-  { id: 'pets-all', icon: '📖', name: '펫 도감 완성', desc: '반려동물 22종 모두 데려오기 (펫 도감)', value: (g) => Object.keys(g.state.petsSeen || {}).length, goal: 22, reward: { coins: 100000, fert: 50 } },
+  { id: 'pets-all', icon: '📖', name: '펫 도감 완성', desc: '반려동물 24종 모두 데려오기 (펫 도감)', value: (g) => Object.keys(g.state.petsSeen || {}).length, goal: 24, reward: { coins: 100000, fert: 50 } },
+  { id: 'tree-guardians', icon: '🌳', name: '세계수의 수호자', desc: '세계수 카드로 전설 4종 모두 모으기 (은빛 수사슴·세계수 부엉이·이슬 샘·세계수 묘목)', value: (g) => (g.state.treeCard?.pets || []).length + (g.state.treeCard?.items || []).length, goal: 4, reward: { coins: 10_000_000, fert: 300 } },
+  { id: 'landmarks-all', icon: '🏛️', name: '명소 수집가', desc: '랜드마크 3곳 모두 놓기 (등대·열기구 정류장·세계수)', value: (g) => new Set(g.state.decor.filter((d) => ['lighthouse', 'balloon-port', 'world-tree'].includes(d.id)).map((d) => d.id)).size, goal: 3, reward: { coins: 5_000_000, fert: 200 } },
   { id: 'decor-30', icon: '🏡', name: '꾸미기 장인', desc: '장식 30개 놓기', value: (g) => g.state.decor.length, goal: 30, reward: { coins: 5000 } },
   // 겨울
   { id: 'snowman-1', icon: '⛄', name: '첫 눈사람', desc: '겨울에 눈사람 만들기', value: (g) => Object.keys(g.state.snowmenSeen || {}).length, goal: 1, reward: { coins: 500 } },

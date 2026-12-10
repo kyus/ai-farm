@@ -77,7 +77,7 @@ async function actResult(action) {
 // ---------- 반려동물: 클릭하면 쓰다듬기(선물이 있으면 먼저 받기) + 작은 카드(하트·간식) ----------
 // 집 uid → { name, pet(시트 이름), love, hearts, gift, treatIn }
 function petInfo(uid) {
-  const d = state?.decor.find((x) => x.uid === uid);
+  const d = state?.decor.find((x) => x.uid === uid) || state?.treePets?.find((x) => x.uid === uid); // 🌳 세계수 전설 동물
   const c = d && state.decorCatalog.find((x) => x.id === d.id);
   const p = state?.pets?.[uid];
   return c?.pet && p ? { uid, kind: c.petName, pet: c.pet, ...p, name: p.name || c.petName } : null;
@@ -646,6 +646,157 @@ addEventListener('pointerdown', (e) => { if (workCardId && !$('work-card').conta
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && workCardId) closeWorkCard(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && barnPop && !sellMenu) closeBarnPop(); }); // 팔기 메뉴가 떠 있으면 그것부터
 
+// ---------- 🎈 열기구 정류장: 누르면 카드 — 언제 떠오르는지 보이고 '지금 띄우기' 버튼으로 출발 ----------
+let balloonCard = null, balloonTick = 0; // 누른 정류장 장식
+function renderBalloonCard(x, y) {
+  const card = $('balloon-card'), d = balloonCard && state?.decor?.find((v) => v.uid === balloonCard.uid);
+  if (!d) return closeBalloonCard();
+  const info = scene.balloonInfo(d);
+  const now = info.flying ? t('🎈 하늘을 날고 있어요 ({s}초 뒤 돌아와요)', { s: info.left })
+    : info.rest ? t('🪢 막 돌아와서 쉬는 중이에요 ({s}초)', { s: info.next }) : t('⏱️ {s}초 뒤에 저절로 떠올라요', { s: info.next });
+  card.innerHTML = iconize(`<img class="face" src="/assets/props/balloon.webp" alt="">
+    <div class="info"><b>${t('열기구 정류장')}</b><span>${now}</span><span class="muted">${t('2분마다 농장 위를 한 바퀴 날아요')}</span>
+      <div class="wish-btns"><button class="pbtn" data-go ${info.flying ? 'disabled' : ''}>🔥 ${t('지금 띄우기')}</button><button class="pbtn" data-ride ${!info.flying && info.rest ? 'disabled' : ''}>🎥 ${t('타고 구경하기')}</button></div></div>
+    <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
+  card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeBalloonCard(); };
+  card.querySelector('[data-go]').onclick = (e) => {
+    e.stopPropagation();
+    if (scene.launchBalloon(d)) toast(t('🎈 열기구가 떠올라요!'));
+    closeBalloonCard();
+  };
+  // 타고 구경하기: 앉아 있으면 띄우고, 나는 동안 화면이 따라감
+  card.querySelector('[data-ride]').onclick = (e) => {
+    e.stopPropagation();
+    scene.launchBalloon(d);
+    scene.followBalloon(d);
+    toast(t('🎥 열기구를 타고 둘러봐요 — 화면을 끌면 내려요'));
+    closeBalloonCard();
+  };
+  if (x == null) return;
+  card.hidden = false;
+  card.style.left = `${Math.min(x + 14, innerWidth - 300)}px`;
+  card.style.top = `${Math.max(8, y - 110)}px`;
+}
+function openBalloonCard(d, x, y) {
+  balloonCard = d;
+  renderBalloonCard(x, y);
+  clearInterval(balloonTick);
+  balloonTick = setInterval(() => (balloonCard ? renderBalloonCard() : clearInterval(balloonTick)), 1000); // 남은 초가 줄어들게
+}
+function closeBalloonCard() { balloonCard = null; clearInterval(balloonTick); $('balloon-card').hidden = true; }
+addEventListener('pointerdown', (e) => { if (balloonCard && !$('balloon-card').contains(e.target)) closeBalloonCard(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && balloonCard) closeBalloonCard(); });
+
+// ---------- 🌳 세계수: 누르면 카드 — 몇 시간마다 한 장 뽑아 30분 효과 · 상인 소환 · 축복 ----------
+let treeCard = null, treeTick = 0;
+const RARITY = { common: '일반', rare: '희귀', legend: '전설' };
+const cardOf = (id) => state?.tree?.cards?.find((c) => c.id === id);
+const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+let treeAt = 0; // state 를 받은 시각 (남은 시간을 초마다 줄여 보이게)
+function renderTreeCard(x, y) {
+  const card = $('tree-card'), T = state?.tree, d = treeCard && state?.decor?.find((v) => v.uid === treeCard.uid);
+  if (!d || !T) return closeTreeCard();
+  const left = Math.max(0, T.readyIn - (Date.now() - treeAt)), ready = left <= 0;
+  const buffs = T.buffs.map((b) => { const c = cardOf(b.card); return c ? `<span class="tc-buff">${c.emoji} ${t(c.name)} <b>${mmss(b.leftMs - (Date.now() - treeAt))}</b></span>` : ''; }).join('');
+  card.innerHTML = iconize(`<img class="face" src="/assets/props/world-tree.webp" alt="">
+    <div class="info"><b>${t('세계수')}</b><span>${ready ? t('✨ 잎 사이에서 카드 한 장이 반짝여요') : t('🌱 {m} 뒤에 새 카드가 열려요', { m: mmss(left) })}</span>
+      <span class="muted">${t('3시간마다 한 장 · 지금까지 {n}장 뽑았어요', { n: T.draws })}</span>
+      ${buffs ? `<div class="tc-buffs">${buffs}</div>` : ''}
+      <div class="wish-btns"><button class="pbtn" data-draw ${ready ? '' : 'disabled'}>🃏 ${t('카드 뽑기')}</button></div></div>
+    <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
+  card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeTreeCard(); };
+  card.querySelector('[data-draw]').onclick = async (e) => {
+    e.stopPropagation();
+    closeTreeCard();
+    const r = await actResult({ type: 'treeDraw' });
+    if (r.ok) showCardDraw(r.card);
+  };
+  if (x == null) return;
+  card.hidden = false;
+  card.style.left = `${Math.min(x + 14, innerWidth - 320)}px`;
+  card.style.top = `${Math.max(8, y - 120)}px`;
+}
+function openTreeCard(d, x, y) {
+  treeCard = d;
+  renderTreeCard(x, y);
+  clearInterval(treeTick);
+  treeTick = setInterval(() => (treeCard ? renderTreeCard() : clearInterval(treeTick)), 1000);
+}
+function closeTreeCard() { treeCard = null; clearInterval(treeTick); $('tree-card').hidden = true; }
+addEventListener('pointerdown', (e) => { if (treeCard && !$('tree-card').contains(e.target)) closeTreeCard(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && treeCard) closeTreeCard(); });
+
+// 카드 뒤집기 연출: 뒷면이 떠오름 → 누르면 빙글 뒤집히며 빛이 터짐 → 앞면(등급 색·그림·효과)
+let drawing = null;
+function showCardDraw(res) {
+  const c = cardOf(res.id), el = $('card-draw');
+  if (!c) return;
+  drawing = { res, c, flipped: false };
+  el.className = `card-draw r-${c.rarity}`;
+  el.querySelector('.cd-back-title').textContent = t('세계수 카드');
+  el.querySelector('.cd-rarity').textContent = t(RARITY[c.rarity]);
+  el.querySelector('.cd-emoji').innerHTML = c.pet ? `<img class="cd-pet" src="/assets/props/pet-${c.pet}-face.webp" alt="${c.emoji}">`
+    : c.item ? `<img class="cd-item" src="/assets/props/${c.item}.webp" alt="${c.emoji}">` : c.emoji;
+  el.querySelector('.cd-name').textContent = t(c.name);
+  el.querySelector('.cd-desc').innerHTML = iconize(t(c.desc));
+  el.querySelector('.cd-time').innerHTML = iconize(res.leftMs ? t('⏳ 남은 시간 {m}', { m: mmss(res.leftMs) })
+    : c.item ? t('🔨 꾸미기 보관함에 넣었어요 · 세계수 가까이 놓아 보세요')
+    : c.pet ? t('🌳 세계수 둘레에서 만날 수 있어요 · 📖 펫 도감에 올라가요')
+    : res.id === 'merchant' ? t('🛒 마차가 마을로 들어오고 있어요') : t('🧪 창고에 넣었어요'));
+  el.querySelector('.cd-hint').textContent = t('카드를 눌러 뒤집어요');
+  const ok = el.querySelector('.cd-ok');
+  ok.hidden = true;
+  ok.textContent = res.id === 'merchant' ? t('🛒 상인 보러 가기') : t('좋아요!');
+  el.querySelector('.cd-burst').innerHTML = '';
+  el.hidden = false;
+  void el.offsetWidth;
+  el.classList.add('in');
+  sfx.coin?.(0);
+}
+function flipDrawCard() {
+  const el = $('card-draw');
+  if (!drawing || drawing.flipped) return;
+  drawing.flipped = true;
+  el.classList.add('flipped');
+  renderBuffChip();
+  // 뒤집히는 순간 빛 조각이 사방으로 (등급이 높을수록 많이)
+  const n = { common: 14, rare: 22, legend: 36 }[drawing.c.rarity] || 14, burst = el.querySelector('.cd-burst');
+  setTimeout(() => {
+    burst.innerHTML = Array.from({ length: n }, (_, k) => {
+      const a = (k / n) * 360 + Math.random() * 12, r = 170 + Math.random() * 170, s = 8 + Math.random() * 12;
+      return `<i style="--a:${a}deg;--r:${r}px;--s:${s}px;--d:${(Math.random() * 0.15).toFixed(2)}s"></i>`;
+    }).join('');
+    el.classList.add('popped');
+    sfx.tada?.();
+  }, 1250); // cd-flip 이 앞면으로 내려앉는 순간 (1.5s 의 84%)
+  el.querySelector('.cd-hint').textContent = '';
+  setTimeout(() => { el.querySelector('.cd-ok').hidden = false; }, 1900);
+}
+function closeCardDraw(go) {
+  const el = $('card-draw'), res = drawing?.res;
+  if (!drawing) return;
+  drawing = null;
+  el.classList.remove('in');
+  setTimeout(() => { el.hidden = true; el.className = 'card-draw'; }, 250);
+  if (go && res?.id === 'merchant') goToMerchant();
+}
+$('card-draw').addEventListener('click', (e) => {
+  if (e.target.closest('.cd-ok')) return closeCardDraw(true);
+  if (e.target.closest('.cd-card')) return flipDrawCard();
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawing?.flipped) closeCardDraw(false); });
+
+// 상단 띠: 켜져 있는 카드 효과와 남은 시간 (누르면 무슨 효과인지)
+function renderBuffChip() {
+  const chip = $('buff-chip'), list = (drawing && !drawing.flipped ? [] : state?.tree?.buffs || []) /* 뒤집기 전엔 결과를 감춤 */.map((b) => ({ c: cardOf(b.card), left: b.leftMs - (Date.now() - treeAt) })).filter((b) => b.c && b.left > 0);
+  chip.hidden = !list.length;
+  if (!list.length) return;
+  chip.innerHTML = list.map((b) => `${b.c.emoji}<small>${mmss(b.left)}</small>`).join(' ');
+  chip.title = list.map((b) => `${b.c.emoji} ${t(b.c.name)} — ${t(b.c.desc)}`).join('\n');
+}
+setInterval(() => { if (state) renderBuffChip(); }, 1000);
+$('buff-chip').addEventListener('click', () => toast(((state?.tree?.buffs || []).map((b) => cardOf(b.card)).filter(Boolean).map((c) => `${c.emoji} <b>${t(c.name)}</b> ${t(c.desc)}`).join('<br>')), 5000));
+
 function closeWishCard() { wishCardOpen = false; $('wish-card').hidden = true; }
 addEventListener('pointerdown', (e) => { if (wishCardOpen && !$('wish-card').contains(e.target)) closeWishCard(); }, true);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && wishCardOpen) closeWishCard(); });
@@ -732,6 +883,8 @@ const scene = new Scene($('farm'), {
   onPlotMenu: (n, x, y) => openPlotMenu(n, x, y),
   onMerchantClick: () => openMerchantShop(),
   onWellClick: (x, y) => { wishCardOpen = true; renderWishCard(x, y); },
+  onBalloonClick: (d, x, y) => openBalloonCard(d, x, y),
+  onTreeClick: (d, x, y) => openTreeCard(d, x, y),
   onWorkshopClick: (id, x, y, uid) => { if (id === 'name-sign') return void editSign(uid); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
@@ -994,6 +1147,7 @@ function update(s) {
   renderSeeds();
   renderBarn();
   renderMerchant();
+  treeAt = Date.now(); renderBuffChip();
   renderDecor();
   renderEditButton();
   renderGoal();
@@ -1510,7 +1664,7 @@ function renderBarn() {
         const c = [...s.crops, ...(s.goods || [])].find((x) => x.id === id), have = s.stock[id] || 0;
         return `<span class="o-item${have >= n ? ' ok' : ' pick'}" ${have >= n ? '' : `data-pick="${id}"`} title="${t('{name}: 창고 {have} / 필요 {n}', { name: c.name, have, n })}${have >= n ? '' : ` · ${t(cropOf(id) ? '누르면 이 씨앗을 골라요' : '누르면 어디서 나오는지 알려 줘요')}`}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
       }).join('')}</div>
-      <div class="o-foot"><span class="o-reward${GIFTS[o.kind] ? ` gift ${o.kind}` : ''}">${t('보상')} ${orderPrize(o)}${s.orderBonus ? ` <small class="o-bonus" title="${t('하트 5개 레서판다가 손님을 반겨요')}">🐾+${Math.round(s.orderBonus * 100)}%</small>` : ''}</span>
+      <div class="o-foot"><span class="o-reward${GIFTS[o.kind] ? ` gift ${o.kind}` : ''}">${t('보상')} ${orderPrize(o)}${s.orderCard ? ` <small class="o-bonus" title="${t('📜 주문 대목 카드')}">📜×2</small>` : ''}${s.orderPet ? ` <small class="o-bonus" title="${t('하트 5개 레서판다가 손님을 반겨요')}">🐾+${Math.round(s.orderPet * 100)}%</small>` : ''}</span>
         <button class="pbtn" data-deliver="${o.id}" ${o.ready ? '' : `disabled title="${t('창고에 작물이 모자라요')}"`}>${t('납품')}</button></div>
     </div>`);
   for (let k = s.orders.length; k < s.orderSlots; k++)
@@ -2121,6 +2275,7 @@ function renderDecor(force) {
       ? `<button class="pbtn buy more" data-buy-more="${d.id}" ${buyableDecor(d.id) ? '' : 'disabled'} title="${t('하나 더 사 두기 ({cost}🪙)', { cost: d.cost })}">+</button>` : '';
     const buy = d.id === 'sprinkler' ? `<button class="pbtn buy" data-decor="sprinkler" title="${t('들고 밭 구획을 누르면 가운데에 서요 · 있으면 한 레벨 증축')}">🚿 ${t('밭에 설치')}</button>`
       : n ? `<div class="pbtns"><button class="pbtn place" data-place-decor="${d.id}" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍${more && n > 1 ? '' : ` ${t('놓기')}`}${n > 1 ? ` ×${n}` : ''}</button>${more}</div>`
+      : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
       : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
       : d.id === 'solar' ? ubuy('solar')
       : d.cost == null
@@ -2572,6 +2727,12 @@ function markTabScroll() {
   const el = $('decor-tabs'), max = el.scrollWidth - el.clientWidth;
   el.classList.toggle('more-l', el.scrollLeft > 2);
   el.classList.toggle('more-r', el.scrollLeft < max - 2);
+  $('tabs-prev').hidden = !(el.scrollLeft > 2);
+  $('tabs-next').hidden = !(el.scrollLeft < max - 2);
+}
+// 양 끝 ◀ ▶: 탭 줄을 반 너비씩 부드럽게 넘김
+for (const [id, dir] of [['tabs-prev', -1], ['tabs-next', 1]]) {
+  $(id).addEventListener('click', () => { const el = $('decor-tabs'); el.scrollBy({ left: dir * Math.max(120, el.clientWidth * 0.6), behavior: 'smooth' }); });
 }
 $('decor-tabs').addEventListener('scroll', markTabScroll);
 addEventListener('resize', markTabScroll);
