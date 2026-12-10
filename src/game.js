@@ -467,7 +467,7 @@ export const DECOR = [
   // 🏠 농가 2단계에 열리는 건물 (house: 필요한 농가 증축 단계)
   { id: 'goddess-statue', name: '여신 조각상', cat: 'fx', cost: 3_000_000, foot: 2, max: 1, house: 2, perk: '🛒 떠돌이 상인이 더 자주 찾아와요 · 📋 의뢰 보상을 원하는 자원으로 골라 받아요 (하나만)', short: '🛒⏩ 📋🎁' },
   // 🏛️ 랜드마크: 높은 레벨에 열리는 큰 장식 (종류마다 하나). 돈을 벌어 주는 효과는 없고 모습·움직임이 보상
-  { id: 'lighthouse', name: '등대', cat: 'landmark', cost: 5_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
+  { id: 'lighthouse', name: '등대', cat: 'landmark', cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
   { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', cost: 15_000_000, foot: 2, max: 1, perk: '🎈 2분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 50_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
@@ -546,7 +546,7 @@ export const DECOR_LEVELS = {
   6: ['fountain', 'tree-apple', 'doghouse-poodle', 'rabbit-hutch-lop'],
   7: ['windmill', 'tree-cherry', 'cat-tower-black'],
   8: ['cow-pen'],
-  18: ['lighthouse'],
+  20: ['lighthouse'], // 랜드마크는 Lv.20 부터
   21: ['balloon-port'],
   24: ['world-tree'],
 };

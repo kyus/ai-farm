@@ -10,8 +10,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.8.3 — 2026-12-11
 
-- 🏛️ Decorate has a new **Landmarks** tab: big sights that open at high levels, one of each
-- 🗼 **Lighthouse** (Lv.18): at night its lamp turns round and round, sweeping light across the farm
+- 🏛️ Decorate has a new **Landmarks** tab: big sights that open from farm Lv.20, one of each
+- 🗼 **Lighthouse** (Lv.20): at night its lamp turns round and round, sweeping light across the farm
 - 🎈 **Balloon port** (Lv.21): every 2 minutes the balloon rises, flies a loop over the farm and comes back. While it waits the burner puffs out flames, and you can tap the port to 'Launch now' or '🎥 Ride along' and look down on the farm as it flies
 - 🌳 **World tree** (Lv.24): a giant that towers over the forest, with leaves or snowflakes drifting down by season; fresh green leaves in spring, red leaves in autumn, snow-capped leaves in winter; at night its lanterns glow and fireflies circle it (twinkling snow crystals in winter)
 - 🃏 **World tree cards**: tap the world tree to draw a card every 3 hours. The card flips over to reveal one of: summon the traveling merchant, 1 hour of +30% gathering or double order rewards, 30 minutes of 1.5× growth or +30% sale prices, or a sack of fertilizer. Active effects show at the top with their time left

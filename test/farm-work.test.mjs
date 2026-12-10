@@ -235,7 +235,7 @@ test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 
     if (d.pet) assert.equal(d.cat, 'pets', `${d.id} 는 반려동물 집이니 pets`);
     // 상인 전용 희귀품은 효과가 있어도 생김새대로의 탭에 (살 수 없고 가지고 있을 때만 보이므로)
     // 랜드마크는 perk 에 보이는 모습(움직임)만 적고 효과는 없음 → 랜드마크 탭. 종류마다 하나, 높은 레벨에 열림
-    else if (d.cat === 'landmark') assert.ok(d.max === 1 && d.level >= 18 && d.cost >= 1e6, `${d.id} 랜드마크는 하나만 · Lv.18 이상 · 100만🪙 이상`);
+    else if (d.cat === 'landmark') assert.ok(d.max === 1 && d.level >= 20 && d.cost >= 1e6, `${d.id} 랜드마크는 하나만 · Lv.20 이상 · 100만🪙 이상`);
     else if ((d.perk || d.id === 'solar') && !d.merchant) assert.equal(d.cat, 'fx', `${d.id} 는 효과가 있으니 fx`);
     if (d.cat === 'pets') assert.ok(d.pet, `${d.id} 는 입양할 동물(pet)이 없음`);
   }
