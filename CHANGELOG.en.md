@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.8.6 — 2026-12-11
+
+- 📜 Tap 'Past news' at the bottom of the village news to read earlier updates again, version by version (click the version next to the title to open the village news any time)
+
 ## 0.8.5 — 2026-12-11
 
 - 🦜 New pet: the **green parrot** (Lv.10, 200,000🪙). Place the parrot play stand from the Decorate 'Pets' tab. It waddles around, chatters away and bobs its head in a little dance, then flies up to its perch to doze. At 5 hearts it repeats every customer order by heart, and order rewards grow 10%

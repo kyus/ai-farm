@@ -1497,6 +1497,8 @@ export const EN = {
   '쏘기': 'Launch',
   '새 랜드마크 구경하기': 'New landmarks',
   '새 랜드마크 움직이는 모습 보기': 'See the new landmarks in action',
+  '지난 소식 보기': 'Past news',
+  '지난 소식이 없어요': 'No past news yet',
   '농장 Lv.{n}부터 살 수 있어요': 'Available from farm Lv.{n}',
   "꾸미기 → '랜드마크' 탭에서 살 수 있어요": "Buy them in Decorate → 'Landmarks'",
   '좋아요': 'Nice',

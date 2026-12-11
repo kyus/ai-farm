@@ -3102,6 +3102,23 @@ document.addEventListener('click', (e) => {
   for (const el of box.querySelectorAll('.extra')) el.hidden = false;
   b.remove();
 });
+// 노트 한 줄: `코드`·**굵게**
+const changeItem = (x) => esc(x).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+// 📜 지난 소식 보기: 이 공고에 안 나온 더 예전 버전들을 버전마다 접어서 (누르면 펼침)
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-past-changes]');
+  if (!b || b.disabled) return;
+  b.disabled = true;
+  const { to, shown } = b.dataset; // shown: 공고가 이 버전 뒤부터 보여 줌 (없으면 to 하나만) → 그보다 앞이 '지난 소식'
+  let list = [];
+  try { list = (await fetch(`/api/changes?to=${to}&from=0.0.0&lang=${getLang()}`).then((r) => r.json())).changes || []; } catch {}
+  list = list.filter((s) => (shown ? cmpVer(s.version, shown) <= 0 : cmpVer(s.version, to) < 0) && s.items.length);
+  const box = b.nextElementSibling;
+  box.innerHTML = list.length ? list.map((s) => `<details><summary>v${esc(s.version)}${s.date ? ` <small>${esc(s.date)}</small>` : ''}</summary><ul>${s.items.map((x) => `<li>${changeItem(x)}</li>`).join('')}</ul>${s.version === SHOWCASE_VER ? `<button type="button" class="sc-link" data-showcase>🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}</details>`).join('')
+    : `<p class="muted">${t('지난 소식이 없어요')}</p>`;
+  box.hidden = false;
+  b.remove();
+});
 function changesListHtml(list) {
   if (!list?.length) return '';
   // 가장 새 버전은 다 (최대 9줄), 그 전 버전들은 앞의 2줄씩 (중요한 것부터 적으니까), 나머지는 '그 밖에 n가지 더' 를 누르면 펼쳐짐
@@ -3110,7 +3127,7 @@ function changesListHtml(list) {
     const cap = k === 0 ? 9 : 2;
     more += Math.max(0, s.items.length - cap);
     if (!s.items.length) return '';
-    const li = (x, i) => `<li${i >= cap ? ' class="extra" hidden' : ''}>${esc(x).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</li>`; // 노트의 `코드`·**굵게**
+    const li = (x, i) => `<li${i >= cap ? ' class="extra" hidden' : ''}>${changeItem(x)}</li>`;
     return `${list.length > 1 ? `<div class="cv">v${esc(s.version)}</div>` : ''}<ul>${s.items.map(li).join('')}</ul>`;
   }).join('');
   return `<div class="changes">${parts}${more ? `<button type="button" class="more" data-more-changes>${t('그 밖에 {n}가지 더', { n: more })} ▾</button>` : ''}</div>`;
@@ -3136,7 +3153,8 @@ async function showUpdateNotice(v, old, mode) {
       <div class="say">${reload ? t('허허, 농부 양반! 밤사이 마을 목수들이 농장을 새로 손봤다네. 창문을 한 번 열었다 닫으면 새 모습이 보일 게야!')
         : old ? t('어서 오게, 농부 양반! 자네가 자리를 비운 사이 마을 목수들이 농장을 새로 손봤다네. 무엇이 바뀌었는지 보게나!')
         : t('허허, 이번 새단장 때 바뀐 것들이라네. 천천히 둘러보게나!')}</div>
-      <div class="notice"><b>📌 ${t('공고')}</b>${old ? t('농장 새단장 완료') : t('이번 새단장 소식')} <span class="vv">${old ? `v${esc(old)} → ` : ''}<b>v${esc(v)}</b></span>${changes}${updateShowcase ? `<button type="button" class="sc-link" data-showcase>🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}</div>
+      <div class="notice"><b>📌 ${t('공고')}</b>${old ? t('농장 새단장 완료') : t('이번 새단장 소식')} <span class="vv">${old ? `v${esc(old)} → ` : ''}<b>v${esc(v)}</b></span>${changes}${updateShowcase ? `<button type="button" class="sc-link" data-showcase>🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}
+        <button type="button" class="past-link" data-past-changes data-to="${esc(v)}" data-shown="${esc(old || '')}">📜 ${t('지난 소식 보기')}</button><div class="changes past" hidden></div></div>
       ${reload
         ? `<div class="btns"><button class="pbtn go" data-update="reload">🏡 ${t('새 농장 보러 가기')}</button><button class="pbtn alt later" data-update="later">${t('조금 있다가')}</button></div>
       <small class="upd-hint">${t('새로고침하면 적용돼요 · 나중에는 제목 옆 🆕 버전을 누르세요')}</small>`
@@ -3153,8 +3171,9 @@ const SHOWCASE_LINES = {
   'fireworks-hill': ['밤 7시부터 자정까지 2분 반마다 불꽃놀이가 열려요', "언덕을 누르면 '쏘기' 버튼으로 언제든 쏘아 올려요", '밤엔 언덕의 등롱 두 개가 켜져요'],
   'ferris-wheel': ['근처 동물들이 가끔 줄을 서서 곤돌라에 타요', '1분에 한 바퀴 빙글 · 밤엔 바퀴 전구가 반짝여요', '탄 동물은 곤돌라 창 너머로 보여요'],
 };
-// 이 공고(v, 보던 버전 old)에 구경 버튼을 둘지: 이번 랜드마크가 들어온 버전을 처음 보는 공고 (old 없음 = 지금 버전 소식)
-const showcaseFor = (v, old) => cmpVer(v, SHOWCASE_VER) >= 0 && (!old || cmpVer(old, SHOWCASE_VER) < 0);
+// 이 공고(v, 보던 버전 old)에 구경 버튼을 둘지: 이번 랜드마크가 들어온 버전을 처음 보는 공고, 또는 그 버전 소식 (old 없음 = 지금 버전 소식).
+// 그 뒤 버전에선 '📜 지난 소식 보기'의 그 버전 칸에 버튼이 붙음
+const showcaseFor = (v, old) => old ? cmpVer(v, SHOWCASE_VER) >= 0 && cmpVer(old, SHOWCASE_VER) < 0 : cmpVer(v, SHOWCASE_VER) === 0;
 // ?fromVersion=0.8.3: 이 브라우저를 '그 버전을 쓰다가 탭을 닫아 둔 사이 업데이트된 사람'으로 되돌림 (시험용).
 // 본 버전 기록을 그 버전으로, 새 랜드마크 구경 기록은 지운 뒤 주소에서 빼고 평소처럼 진행 → 새로고침하면 실제처럼 다시 안 뜸
 {

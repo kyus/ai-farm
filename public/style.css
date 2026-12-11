@@ -1217,3 +1217,13 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 /* 마을 소식 공고 안의 '🎬 새 랜드마크 움직이는 모습 보기' 링크 */
 #thanks .sc-link { display: inline-block; margin: 6px 0 0; padding: 3px 10px; border: 1.5px solid #c99a3e; border-radius: 999px; background: #fff1c9; color: #6b4220; font: 700 13px var(--game); cursor: pointer; }
 #thanks .sc-link:hover { background: #ffe09a; }
+
+/* 📜 지난 소식 보기: 공고 맨 아래 링크 → 지난 버전들을 버전마다 접어서 */
+.thanks .update .past-link { display: block; margin: 6px 0 0; padding: 2px 0; border: 0; background: none; color: #8a6420; font: 600 11.5px/1.3 var(--sans); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.thanks .update .past-link:hover { color: #5a3f10; }
+.thanks .update .changes.past details { border-top: 1px dotted rgba(120, 80, 30, .25); padding: 3px 0; }
+.thanks .update .changes.past details:first-child { border-top: 0; }
+.thanks .update .changes.past summary { font: 700 11.5px/1.4 var(--sans); color: #a0521c; cursor: pointer; }
+.thanks .update .changes.past summary small { font-weight: 500; color: #9a7a52; margin-left: 4px; }
+.thanks .update .changes.past ul { margin: 2px 0 4px; }
+.thanks .update .changes.past .muted { margin: 0; font: 500 12px/1.4 var(--sans); }
