@@ -1736,7 +1736,7 @@ function renderBarn() {
         const c = [...s.crops, ...(s.goods || [])].find((x) => x.id === id), have = s.stock[id] || 0;
         return `<span class="o-item${have >= n ? ' ok' : ' pick'}" ${have >= n ? '' : `data-pick="${id}"`} title="${t('{name}: 창고 {have} / 필요 {n}', { name: c.name, have, n })}${have >= n ? '' : ` · ${t(cropOf(id) ? '누르면 이 씨앗을 골라요' : '누르면 어디서 나오는지 알려 줘요')}`}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
       }).join('')}</div>
-      <div class="o-foot"><span class="o-reward${GIFTS[o.kind] ? ` gift ${o.kind}` : ''}">${t('보상')} ${orderPrize(o)}${s.orderCard ? ` <small class="o-bonus" title="${t('📜 주문 대목 카드')}">📜×2</small>` : ''}${s.orderPet ? ` <small class="o-bonus" title="${t('하트 5개 레서판다가 손님을 반겨요')}">🐾+${Math.round(s.orderPet * 100)}%</small>` : ''}</span>
+      <div class="o-foot"><span class="o-reward${GIFTS[o.kind] ? ` gift ${o.kind}` : ''}">${t('보상')} ${orderPrize(o)}${s.orderCard ? ` <small class="o-bonus" title="${t('📜 주문 대목 카드')}">📜×2</small>` : ''}${s.orderPet ? ` <small class="o-bonus" title="${(s.orderPets || ['redpanda']).map((p) => t(p === 'parrot' ? '하트 5개 앵무새가 주문을 따라 외워요' : '하트 5개 레서판다가 손님을 반겨요')).join(' · ')}">${(s.orderPets || ['redpanda']).map((p) => (p === 'parrot' ? '🦜' : '🐾')).join('')}+${Math.round(s.orderPet * 100)}%</small>` : ''}</span>
         <button class="pbtn" data-deliver="${o.id}" ${o.ready ? '' : `disabled title="${t('창고에 작물이 모자라요')}"`}>${t('납품')}</button></div>
     </div>`);
   for (let k = s.orders.length; k < s.orderSlots; k++)
