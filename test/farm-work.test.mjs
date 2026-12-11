@@ -15,6 +15,7 @@ function newGame() {
   const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json'));
   g.state.res = { sun: 1000, water: 1000, fert: 0 };
   g.inSeason = () => false; // 판매값이 날짜(계절)에 따라 바뀌지 않게 — 제철 시험은 이걸 지우고 계절을 정함
+  g.onSnack = () => false; // 새참 때(실제 시각)에 걸려 일을 안 받는 일이 없게 — 새참 시험은 이걸 바꿈
   return g;
 }
 const ripe = (g, i) => (g.state.plots[i] = { crop: carrot.id, progress: carrot.grow, last: carrot.id });
@@ -49,6 +50,17 @@ test('일꾼 여럿은 서로 다른 칸을 맡는다', () => {
   g.farmWork([{ id: 'a' }, { id: 'b' }], Date.now());
   const plots = g.view().jobs.map((j) => j.plot);
   assert.equal(new Set(plots).size, 2);
+});
+
+test('새참 중인 일꾼은 새 일을 받지 않고, 끝나면 다시 받는다', () => {
+  const g = newGame();
+  ripe(g, 0);
+  g.onSnack = () => true;
+  g.farmWork(W, Date.now());
+  assert.equal(g.view().jobs.length, 0);
+  g.onSnack = () => false;
+  g.farmWork(W, Date.now());
+  assert.equal(g.view().jobs.length, 1);
 });
 
 test('자원이 모자라면 심지 않고, 모이면 심는다', () => {
@@ -234,8 +246,8 @@ test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 
     // 동물(pet)을 입양하는 집은 반려동물 탭에만, 반려동물 탭엔 집만
     if (d.pet) assert.equal(d.cat, 'pets', `${d.id} 는 반려동물 집이니 pets`);
     // 상인 전용 희귀품은 효과가 있어도 생김새대로의 탭에 (살 수 없고 가지고 있을 때만 보이므로)
-    // 랜드마크는 perk 에 보이는 모습(움직임)만 적고 효과는 없음 → 랜드마크 탭. 종류마다 하나, 높은 레벨에 열림
-    else if (d.cat === 'landmark') assert.ok(d.max === 1 && d.level >= 20 && d.cost >= 1e6, `${d.id} 랜드마크는 하나만 · Lv.20 이상 · 100만🪙 이상`);
+    // 랜드마크는 perk 에 보이는 모습(움직임)만 적고 효과는 없음 → 랜드마크 탭. 종류마다 하나, 중간 레벨(Lv.14) 이상에 열림
+    else if (d.cat === 'landmark') assert.ok(d.max === 1 && d.level >= 14 && d.cost >= 1e6, `${d.id} 랜드마크는 하나만 · Lv.14 이상 · 100만🪙 이상`);
     else if ((d.perk || d.id === 'solar') && !d.merchant) assert.equal(d.cat, 'fx', `${d.id} 는 효과가 있으니 fx`);
     if (d.cat === 'pets') assert.ok(d.pet, `${d.id} 는 입양할 동물(pet)이 없음`);
   }
@@ -1379,6 +1391,53 @@ test('물길: 예전 저수지 단계는 물길 4칸씩 (깔기 전에도 보너
 });
 
 // ---------- 🚿 스프링클러 (밭 구획 가운데 한 대, 레벨) ----------
+test('물비료: 스프링클러 Lv.10부터 켜고, 켠 밭에 새로 심은 씨앗마다 한 번 · 남겨 둘 수 아래로는 안 씀', () => {
+  const g = newGame();
+  g.state.res = { sun: 1e6, water: 1e6, fert: 0 };
+  assert.equal(g.act({ type: 'setFieldFeed', field: 0, on: true }).ok, false, 'Lv.10 전엔 못 켬');
+  g.state.fields[0].spr = 10;
+  assert.ok(g.act({ type: 'setFieldFeed', field: 0, on: true }).ok);
+  assert.equal(g.state.feedKeep, 100, '처음엔 100개 남겨 둠');
+  // 비료가 남겨 둘 수 아래면 안 줌
+  g.state.res.fert = 100;
+  assert.ok(g.act({ type: 'plant', plot: 0, crop: carrot.id }).ok);
+  assert.equal(g.state.plots[0].progress, 0);
+  assert.equal(g.state.res.fert, 100);
+  // 넉넉하면 심자마자 한 번 (손으로 줄 때와 같은 세기)
+  g.state.res.fert = 200;
+  assert.ok(g.act({ type: 'plant', plot: 1, crop: carrot.id }).ok);
+  assert.equal(g.state.plots[1].progress, carrot.grow * g.fertPower);
+  assert.equal(g.state.res.fert, 200 - carrot.fert);
+  g.flushFedLog();
+  assert.match(g.state.log.at(-1)?.text ?? JSON.stringify(g.state.log.at(-1)), /물비료/);
+  // 남겨 둘 수 바꾸기 → 0 이면 마지막 한 개까지
+  assert.ok(g.act({ type: 'setFeedKeep', n: 0 }).ok);
+  assert.equal(g.act({ type: 'setFeedKeep', n: -1 }).ok, false);
+  g.state.res.fert = carrot.fert;
+  assert.ok(g.act({ type: 'plant', plot: 2, crop: carrot.id }).ok);
+  assert.equal(g.state.res.fert, 0);
+  // 끄면 안 줌, 다른 밭(구획)은 상관없음
+  assert.ok(g.act({ type: 'setFieldFeed', field: 0, on: false }).ok);
+  g.state.res.fert = 500;
+  assert.ok(g.act({ type: 'plant', plot: 3, crop: carrot.id }).ok);
+  assert.equal(g.state.plots[3].progress, 0);
+  assert.equal(g.view().sprinklers[0].feed, false);
+  // 다시 켜는 순간: 자라는 칸 중 아직 물비료를 안 받은 칸(0: 그땐 비료가 모자랐음, 3)만 한 번. 다 자란 칸·빈 칸·받은 칸(1)은 그대로
+  g.state.plots[4] = { crop: carrot.id, progress: carrot.grow, last: carrot.id };
+  const p1 = g.state.plots[1].progress;
+  const r = g.act({ type: 'setFieldFeed', field: 0, on: true });
+  assert.equal(r.fed, 2);
+  assert.equal(g.state.plots[3].progress, carrot.grow * g.fertPower);
+  assert.equal(g.state.plots[1].progress, p1, '이미 받은 칸은 다시 안 줌');
+  assert.equal(g.state.res.fert, 500 - 2 * carrot.fert);
+  // 껐다 켜도 두 번 안 줌, 거둔 뒤 새로 심으면 다시 받음
+  g.act({ type: 'setFieldFeed', field: 0, on: false });
+  assert.equal(g.act({ type: 'setFieldFeed', field: 0, on: true }).fed, 0);
+  g.state.plots[3].progress = carrot.grow;
+  assert.ok(g.act({ type: 'harvest', plot: 3 }).ok);
+  assert.equal(g.state.plots[3].fed, undefined);
+});
+
 test('스프링클러: 밭 가운데 설치·증축, 레벨마다 그 구획만 +15% · 값은 예전 증축 값을 구획 수로 나눔', () => {
   const g = newGame();
   g.state.coins = 1e6;

@@ -8,6 +8,28 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.8.4 — 2026-12-11
+
+- 🎈 The balloon's 'Ride along' is more scenic: as it rises the view pulls back to look down on the farm, and sights like the world tree or lighthouse show their names as you pass over them
+- 🎈 The balloon now flies a loop over your farmhouse and up to 10 sights near the port. Flights last 3 min 20 s, every 4 minutes. At night its envelope glows like a lantern and flares up when the burner fires
+- 🔨 The decorate bar's Size, Flip, Store and Undo buttons now pop up above the bar only while you're holding something (Undo after painting), leaving more room for the tabs
+- 🎁 Tap '🎁 Lv.N' next to the level bar to open a small panel with what unlocks next and how much more you need to earn (hovering shows it too)
+- 🚿🧪 At sprinkler Lv.10 you can turn on fertigation for that field: growing plots get one dose right away, then every newly planted seed gets one dose. Set how much fertilizer to keep in reserve from the field right-click menu (100 by default). Sprinklers with fertigation on get a fertilizer barrel beside them and spray light-green droplets
+- ♨️ New landmark **Hot spring** (Lv.14, 4M🪙, 3×3): it steams gently, water trickles from the bamboo spout, and nearby animals hop in for a soak. The stone lantern lights up at night, and the steam thickens in winter
+- 🎆 New landmark **Fireworks hill** (Lv.16, 6M🪙): fireworks burst every few minutes from 7 PM to midnight, and clicking the hill shows when the next show starts, with a Launch button to fire some any time
+- 🏛️ After you close the village news, a one-time preview shows the hot spring, fireworks hill and Ferris wheel side by side, as they really move. Watch it again any time from the 🎬 link in the village news (click the version next to the title)
+- 🔤 Long names in the decorate and seed slots (like Red Panda Stump) no longer spill out of their slot; they shrink to fit
+- 🔖 The field right-click menu can now reserve the selected seed for the whole field (4×4) or every field at once, and cancel a field's reservations in one go
+- 🪙 Big prices on decorate cards (landmarks etc.) are shortened like 2.5M so they fit the button — hover for the exact amount
+- 🏛️ Landmarks you've already placed now show '✅ Placed' instead of a buy button (only one of each is allowed, so buying did nothing)
+- 🦌 The fawn now curls up inside its nest to sleep at night
+- 🧑‍🌾 When a task finishes, workers no longer head straight home: they relax for about 5 minutes on benches, hammocks or by the campfire first, and go right back to the fields if you give them more work
+- 🍙 Working crew also take a 45-second snack break about every 6 minutes at a picnic mat, lemonade stand, parasol table or campfire
+- 🎡 New landmark: the **Ferris wheel** (Lv.17, 8,000,000🪙). The big wheel turns slowly while its colorful gondolas hang upright and sway along
+- 🎡 Pets living near the Ferris wheel sometimes wait at the platform by day and hop into an empty gondola. They peek over the rail for a full turn and pop out hearts when they hop off. Until 9:30 PM they sometimes wake up to ride, and occupied gondolas light up with a lantern at night
+- 🌾 **New field prices now match what you earn at that level.** Later fields had become too cheap: Lv.10 field 120,000🪙 · Lv.16 1,000,000🪙 · Lv.20 5,200,000🪙 · Lv.24 27,000,000🪙 · Lv.28 136,000,000🪙 · Lv.32 680,000,000🪙 (fields you already bought stay as they are)
+- 📈 Lv.9 no longer comes faster than Lv.8: the Lv.9 threshold is 350,000🪙 instead of 400,000
+
 ## 0.8.3 — 2026-12-11
 
 - 🏛️ Decorate has a new **Landmarks** tab: big sights that open from farm Lv.20, one of each

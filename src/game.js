@@ -14,7 +14,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 30;
+export const SAVE_VERSION = 31;
 export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
@@ -228,6 +228,10 @@ export const MIGRATIONS = {
     s.treeCard ??= { next: 0, draws: 0 };
     s.buffs ??= {};
   },
+  // v30 → v31: 🚿🧪 물비료 — 밭 구획마다 켰는지(fields[k].feed, 처음엔 꺼짐) · 자동으로 줄 때 남겨 둘 비료 수
+  30(s) {
+    s.feedKeep ??= FEED_KEEP;
+  },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
 const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
@@ -305,9 +309,12 @@ const fmtN = (n) => n.toLocaleString('en-US');
 // 구획마다 밭 확장 값이 4배씩 비싸지므로(구획 7~10: 약 2,400만·9,600만·3.9억·15억) 레벨 문턱(Lv.20 3,500만 → Lv.32 45억)과 맞춤
 export const FIELD_UNLOCK = [10, 16, 20, 24, 28, 32];
 export const FIELD_START = 3;
+// 새 밭 구획 값 (n = 이미 산 구획 수). 처음 셋은 초반 값, 그 뒤 Lv.10·16·20·24·28·32 에 열리는 구획은 그 레벨 수입(다음 레벨까지 버는 코인)의 약 30%
+// (Lv.10 만 앞 구획 9.8만보다 싸지지 않게 12만)
+export const FIELD_COSTS = [8000, 28000, 98000, 120_000, 1_000_000, 5_200_000, 27_000_000, 136_000_000, 680_000_000];
 // Lv.1~8 은 빨리, Lv.9 부터는 한 레벨에 약 1.5배 (많이 쓰는 날 하루 40~60만 코인 기준으로 Lv.20 까지 약 석 달)
 // 레벨 끝은 없음: Lv.20 위로는 표 대신 levelNeed 가 계속 1.5배씩 (유효숫자 3자리로 반올림)
-export const LEVELS = [0, 80, 500, 2000, 7000, 20000, 60000, 150000, 400e3, 600e3, 900e3, 1.35e6, 2e6, 3e6, 4.5e6, 6.8e6, 10e6, 15e6, 23e6, 35e6];
+export const LEVELS = [0, 80, 500, 2000, 7000, 20000, 60000, 150000, 350e3, 600e3, 900e3, 1.35e6, 2e6, 3e6, 4.5e6, 6.8e6, 10e6, 15e6, 23e6, 35e6];
 const round3 = (x) => { const k = 10 ** Math.max(0, Math.floor(Math.log10(x)) - 2); return Math.round(x / k) * k; };
 // n 레벨이 되는 데 필요한 누적 코인
 export const levelNeed = (n) => (n <= LEVELS.length ? LEVELS[Math.max(1, n) - 1] : round3(LEVELS.at(-1) * 1.5 ** (n - LEVELS.length)));
@@ -330,7 +337,7 @@ export const UPGRADES = [
   // 밭 확장: 구획마다 6레벨(4칸 → 16칸). 새 구획의 확장은 앞 구획보다 4배씩 비쌈
   { id: 'plots',       name: '밭 확장',       emoji: '🟫', desc: '밭 +2칸',                      max: 6,  cost: (n) => Math.round(60 * 2.2 ** (n % 6) * 4 ** Math.floor(n / 6)) },
   // max: Infinity 는 끝없이 올릴 수 있는 것 (샌드박스). 값이 점점 비싸지는 것이 유일한 한도
-  { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기 (처음 밭 포함 최대 10구획)', max: FIELD_START + FIELD_UNLOCK.length, cost: costCurve(8000, 3.5, 9, 1) }, // 한 구획마다 ×3.5 — Lv.24·28·32 에 열리는 구획도 그 레벨 수입에 맞게
+  { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기 (처음 밭 포함 최대 10구획)', max: FIELD_START + FIELD_UNLOCK.length, cost: (n) => FIELD_COSTS[Math.min(n, FIELD_COSTS.length - 1)] },
   { id: 'solar',       name: '햇빛 온실',     emoji: '🪴', desc: '☀️ 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
   // 일꾼(일하는 Claude 세션)이 없을 때도 농장이 돌게 하는 장비. 일꾼이 있으면 일꾼이 직접 한다
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
@@ -467,8 +474,11 @@ export const DECOR = [
   // 🏠 농가 2단계에 열리는 건물 (house: 필요한 농가 증축 단계)
   { id: 'goddess-statue', name: '여신 조각상', cat: 'fx', cost: 3_000_000, foot: 2, max: 1, house: 2, perk: '🛒 떠돌이 상인이 더 자주 찾아와요 · 📋 의뢰 보상을 원하는 자원으로 골라 받아요 (하나만)', short: '🛒⏩ 📋🎁' },
   // 🏛️ 랜드마크: 높은 레벨에 열리는 큰 장식 (종류마다 하나). 돈을 벌어 주는 효과는 없고 모습·움직임이 보상
+  { id: 'onsen', name: '온천', cat: 'landmark', cost: 4_000_000, foot: 3, max: 1, perk: '♨️ 김이 모락모락 나는 온천 — 근처 동물들이 들어가 몸을 담그고 쉬어요', short: '♨️ 목욕' },
+  { id: 'fireworks-hill', name: '불꽃놀이 언덕', cat: 'landmark', cost: 6_000_000, foot: 2, max: 1, perk: '🎆 밤마다 불꽃이 펑펑 — 언덕을 눌러 언제든 쏘아 올려요', short: '🎆 불꽃' },
+  { id: 'ferris-wheel', name: '관람차', cat: 'landmark', cost: 8_000_000, foot: 2, max: 1, perk: '🎡 커다란 바퀴가 천천히 돌고, 알록달록 곤돌라가 흔들흔들 매달려 있어요', short: '🎡 빙글빙글' },
   { id: 'lighthouse', name: '등대', cat: 'landmark', cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
-  { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', cost: 15_000_000, foot: 2, max: 1, perk: '🎈 2분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
+  { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', cost: 15_000_000, foot: 2, max: 1, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 50_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
@@ -546,7 +556,10 @@ export const DECOR_LEVELS = {
   6: ['fountain', 'tree-apple', 'doghouse-poodle', 'rabbit-hutch-lop'],
   7: ['windmill', 'tree-cherry', 'cat-tower-black'],
   8: ['cow-pen'],
-  20: ['lighthouse'], // 랜드마크는 Lv.20 부터
+  14: ['onsen'], // 중간 명소 (랜드마크 탭): 온천 → 불꽃놀이 언덕 → 관람차
+  16: ['fireworks-hill'],
+  17: ['ferris-wheel'],
+  20: ['lighthouse'],
   21: ['balloon-port'],
   24: ['world-tree'],
 };
@@ -710,6 +723,9 @@ const inMap = (n) => typeof n === 'number' && Number.isFinite(n) && n >= MAP_MIN
 const BASE_PLOTS = 4;
 const FIELD_PLOTS = 16; // 구획 하나 = 4×4
 export const SPRINKLER_GROW = 0.15; // 스프링클러 레벨마다 그 밭 구획 성장 +15%
+// 🚿🧪 물비료: 스프링클러 FEED_SPR_LV 부터 그 밭 구획에 켤 수 있음. 켠 밭에 새로 심은 씨앗마다 한 번 비료를 줌 (손으로 줄 때와 같은 세기).
+// 비료가 feedKeep(남겨 둘 수, 메뉴에서 바꿈) 아래로 내려가게 되면 주지 않음
+export const FEED_SPR_LV = 10, FEED_KEEP = 100, FEED_KEEP_MAX = 1_000_000;
 const START_FIELDS = [{ i: 16, j: 12 }];
 const BOOST_WINDOW_MS = 60_000; // 마지막 Claude 활동 후 이 시간 동안 성장 x2
 const OFFLINE_CAP_S = 12 * 3600; // 기본 오프라인 성장 한도. 마을회관이 늘려 줌 (offlineCap)
@@ -801,6 +817,7 @@ function freshState() {
     orderAcc: 1, // 다음 주문까지 (1 이 되면 붙음)
     nextOrder: 1,
     treeCard: { next: 0, draws: 0 }, // 🌳 세계수 카드: next(다시 뽑을 수 있는 시각) · draws(뽑은 횟수)
+    feedKeep: FEED_KEEP, // 🚿🧪 물비료로 쓰지 않고 남겨 둘 비료 수
     buffs: {}, // 카드가 건 효과: { gain|seed|grow|sell: 끝나는 시각(ms) }
     merchant: null, // 떠돌이 상인: { id, arrived, seen(처음 본 시각, 못 봤으면 null), until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
     nextMerchantAt: 0, // 다음 방문 시각 (0: 아직 안 정함 → 열리면 곧 옴)
@@ -827,6 +844,13 @@ function emptyPlot(last = null, pin = null, auto = false, hold = false) {
 
 // 일꾼 농사: 일감을 받은 일꾼이 밭까지 걸어가는 시간. 그 뒤에 실제로 수확·파종된다
 const JOB_WALK_MS = 5000;
+// 🍙 새참: 일하는 일꾼은 SNACK_EVERY 마다 SNACK_MS 동안 밭일을 쉬고 앉아서 쉼 (일꾼마다 때가 다름 — id 로 엇갈림)
+const SNACK_EVERY = 6 * 60_000, SNACK_MS = 45_000;
+export const onSnack = (id, now = Date.now()) => {
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return (now + h) % SNACK_EVERY < SNACK_MS;
+};
 
 export class Game {
   constructor(file) {
@@ -1166,6 +1190,7 @@ export class Game {
   // workers: 지금 일하는 Claude 세션들 [{ id, project }] — 밖에 나와 있는 일꾼
   tick(workers = []) {
     const now = Date.now();
+    workers = workers.filter((w) => !w.rest); // 일을 마치고 밖에서 쉬는 일꾼은 일하는 것으로 치지 않음
     // 시스템 시계가 뒤로 돌아가면 dt 가 음수 → 작물이 거꾸로 자라지 않게 0 으로
     const dt = Math.min(offlineCapOf(this.state), Math.max(0, (now - this.state.lastTick) / 1000));
     this.state.lastTick = now;
@@ -1180,6 +1205,7 @@ export class Game {
     }
     this.advance(dt, true, this.crewOut);
     this.farmWork(workers, now);
+    this.flushFedLog();
     this.advanceMerchant(now);
     this.day; // 자정이 지났으면 어제 일기를 넘김
     // 이번에 해금한 업적: 서버가 화면에 알림으로 보냄
@@ -2072,6 +2098,8 @@ export class Game {
   // - 파종: 빈 칸에 심는다
   // 다 자란 칸이 끊이지 않으면 파종이 영영 밀리므로, 심을 수 있는 빈 칸이 있으면 수확과 파종을 번갈아 맡는다.
   // 일감을 받으면 JOB_WALK_MS 동안 걸어가고(화면에서 그 일꾼이 그 칸으로 감), 도착하면 실제로 한다.
+  // 새참 때인지 (시험에선 시각과 상관없게 바꿔 끼움)
+  onSnack(id, now) { return onSnack(id, now); }
   farmWork(workers, now) {
     const s = this.state;
     const ids = new Set(workers.map((w) => w.id));
@@ -2096,7 +2124,7 @@ export class Game {
     // 쉬는 일꾼에게 새 일
     const taken = new Set([...this.jobs.values()].map((j) => j.plot));
     for (const w of workers) {
-      if (this.jobs.has(w.id)) continue;
+      if (this.jobs.has(w.id) || this.onSnack(w.id, now)) continue; // 새참 중이면 새 일을 받지 않음 (하던 일은 마침)
       const ripe = s.plots.findIndex((p, i) => !taken.has(i) && p.crop && p.progress >= CROP[p.crop].grow);
       // 파종: 이미 다른 일꾼이 맡은 씨앗값까지 빼고 살 수 있을 때만
       const reserved = { sun: 0, water: 0 };
@@ -2138,6 +2166,8 @@ export class Game {
       case 'paintFence': return this.paintFence(action.edges);
       case 'dismissConvertNote': delete this.state.convertNote; return { ok: true };
       case 'upgradeSprinkler': return this.upgradeSprinkler(action.field);
+      case 'setFieldFeed': return this.setFieldFeed(action.field, !!action.on);
+      case 'setFeedKeep': return this.setFeedKeep(action.n);
       case 'upgradeSprinklerAll': return this.upgradeSprinklerAll();
       case 'placeField': return this.placeField(action);
       case 'clearTrees': return this.clearTrees(action.tiles);
@@ -2191,6 +2221,7 @@ export class Game {
     if (p.auto) s.plots[i].auto = true;
     if (p.hold) s.plots[i].hold = true;
     if (!silent) { s.seed = cropId; this.addLog('{emoji} {name} 심음', { emoji: c.emoji, name: c.name }); } // 직접 심은 씨앗 = 일꾼이 새 칸에 심을 씨앗
+    this.autoFeed(i);
     return { ok: true };
   }
 
@@ -2246,11 +2277,53 @@ export class Game {
     const c = CROP[p.crop];
     if (p.progress >= c.grow) return fail('이미 다 자랐어요');
     if (s.res.fert < c.fert) return fail('🧪 비료 {n}개 필요', { n: c.fert });
+    const r = this.applyFert(i);
+    this.addLog('🧪 {name}에 비료 (성장 +{p}%)', { name: c.name, p: Math.round(r * 100) });
+    return { ok: true };
+  }
+  // 비료 한 번: 작물의 비료 수만큼 쓰고, 남은 성장 대신 전체 성장의 fertPower(고슴도치 둘레면 더)만큼 앞당김. 앞당긴 비율을 돌려줌
+  applyFert(i) {
+    const s = this.state, p = s.plots[i], c = CROP[p.crop];
     s.res.fert -= c.fert;
     const r = this.fertPower * (this.petSkillNear('hedgehog', i) ? 1 + HEDGEHOG_FERT : 1);
     p.progress = Math.min(c.grow, p.progress + c.grow * r);
-    this.addLog('🧪 {name}에 비료 (성장 +{p}%)', { name: c.name, p: Math.round(r * 100) });
-    return { ok: true };
+    return r;
+  }
+  // 🚿🧪 물비료: 물비료를 켠 밭의 자라는 칸에 한 번 줌 (막 심었을 때 · 켜는 순간 이미 자라던 칸). 준 칸은 fed 로 표시해 다시 안 줌 —
+  // 거두거나 갈아엎으면 새 칸이라 표시도 사라짐. 남겨 둘 수 아래로는 안 씀. 일지는 tick 에서 밭마다 묶어서. 줬으면 true
+  autoFeed(i) {
+    const s = this.state, k = Math.floor(i / FIELD_PLOTS), f = s.fields?.[k], p = s.plots[i], c = CROP[p?.crop];
+    if (!c || p.fed || p.progress >= c.grow || !f?.feed || (f.spr || 0) < FEED_SPR_LV || s.res.fert - c.fert < (s.feedKeep ?? FEED_KEEP)) return false;
+    this.applyFert(i);
+    p.fed = true;
+    (this.fedLog ||= {})[k] = (this.fedLog[k] || 0) + 1;
+    return true;
+  }
+  // 물비료 켜기·끄기 (밭 구획 하나, 스프링클러 Lv.FEED_SPR_LV 부터)
+  setFieldFeed(k, on) {
+    const s = this.state;
+    if (!isIndex(k, s.fields)) return fail('없는 밭이에요');
+    const f = s.fields[k];
+    if (on && (f.spr || 0) < FEED_SPR_LV) return fail('🚿 스프링클러 Lv.{n}부터 물비료를 켤 수 있어요', { n: FEED_SPR_LV });
+    if (on) f.feed = true; else delete f.feed;
+    this.addLog(on ? '🚿🧪 {n}번째 밭 물비료 켬 — 새로 심는 씨앗마다 비료를 한 번' : '🚿 {n}번째 밭 물비료 끔', { n: k + 1 });
+    // 켜는 순간: 이 밭에서 이미 자라고 있는 칸에도 한 번씩 (전에 물비료를 받은 칸은 빼고)
+    let fed = 0;
+    if (on) for (let i = k * FIELD_PLOTS; i < Math.min(s.plots.length, (k + 1) * FIELD_PLOTS); i++) if (this.autoFeed(i)) fed++;
+    this.flushFedLog();
+    return { ok: true, fed };
+  }
+  // 물비료 일지: 밭마다 몇 칸에 줬는지 한 줄씩 (칸마다 쓰면 일지가 넘침)
+  flushFedLog() {
+    for (const [k, n] of Object.entries(this.fedLog || {})) this.addLog('🚿🧪 {f}번째 밭 물비료 {n}칸', { f: Number(k) + 1, n });
+    this.fedLog = {};
+  }
+  // 물비료로 쓰지 않고 남겨 둘 비료 수
+  setFeedKeep(n) {
+    const v = Math.floor(Number(n));
+    if (!Number.isFinite(v) || v < 0 || v > FEED_KEEP_MAX) return fail('잘못된 요청');
+    this.state.feedKeep = v;
+    return { ok: true, keep: v };
   }
 
   upgrade(id) {
@@ -2677,7 +2750,8 @@ export class Game {
       decorCatalog: DECOR,
       fieldGrow: this.fieldGrow(), // 밭 구획마다 성장 배율 (스프링클러) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
-      sprinklers: s.fields.map((f) => ({ lv: f.spr || 0, grow: 1 + SPRINKLER_GROW * (f.spr || 0), next: 1 + SPRINKLER_GROW * ((f.spr || 0) + 1), cost: this.sprinklerCost(f.spr || 0) })),
+      feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,
+      sprinklers: s.fields.map((f) => ({ lv: f.spr || 0, feed: !!f.feed, grow: 1 + SPRINKLER_GROW * (f.spr || 0), next: 1 + SPRINKLER_GROW * ((f.spr || 0) + 1), cost: this.sprinklerCost(f.spr || 0) })),
       paintUndo: this.paintUndo?.length || 0, // ↩ 되돌릴 수 있는 칠하기 수
       convertNote: s.convertNote || null, // 저수지·스프링클러가 바뀐 안내 (한 번)
       decorCats: DECOR_CATS,
