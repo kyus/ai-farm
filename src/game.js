@@ -509,6 +509,7 @@ export const DECOR = [
   { id: 'cat-tower-black', name: '검은 고양이 집', cat: 'pets', cost: 450, pet: 'cat-black', petName: '검은 고양이', perk: '검은 고양이 한 마리 입양', short: '🐱 입양' },
   { id: 'rabbit-hutch', name: '흰 토끼 집', cat: 'pets', cost: 400, pet: 'rabbit-white', petName: '흰 토끼', perk: '흰 토끼 한 마리 입양', short: '🐰 입양' },
   { id: 'rabbit-hutch-lop', name: '롭이어 토끼 집', cat: 'pets', cost: 450, pet: 'rabbit-lop', petName: '롭이어 토끼', perk: '귀가 처진 롭이어 토끼 한 마리 입양', short: '🐰 입양' },
+  { id: 'parrot-stand', name: '앵무새 놀이터', cat: 'pets', cost: 200_000, level: 10, pet: 'parrot', petName: '초록 앵무새', perk: '수다쟁이 초록 앵무새 한 마리 입양', short: '🦜 입양' },
   // 떠돌이 상인 전용 희귀품 (merchant: true, 코인으로는 못 삼 — 상인에게 작물로 바꿔야 생김)
   { id: 'fox-den', name: '여우 굴', cat: 'pets', cost: null, merchant: true, pet: 'fox', petName: '여우', perk: '여우 한 마리 입양 (떠돌이 상인 전용)', short: '🦊 입양' },
   { id: 'raccoon-log', name: '너구리 통나무', cat: 'pets', cost: null, merchant: true, pet: 'raccoon', petName: '너구리', perk: '너구리 한 마리 입양 (떠돌이 상인 전용)', short: '🦝 입양' },
@@ -608,6 +609,7 @@ export const SIGN_TEXT_MAX = 40; // 🪧 이름팻말 글자 수
 export const MERCHANT_FIRST_S = 60; // 처음 열렸을 땐 곧 찾아옴
 export const MERCHANT_TRADES = 3;
 export const MERCHANT_RARES = 2; // 그중 희귀품 자리, 남은 자리는 상인 전용 반려동물
+export const MERCHANT_OLD_PET = 0.2; // 반려동물 자리에 이미 데려온 적 있는 동물(한 마리 더)을 데려올 확률
 // 레벨이 오를 때마다 선물: 그 레벨 문턱의 3% 코인 + 비료 (방치해도 레벨업이 반가운 일이 되게)
 export const levelGift = (n) => ({ coins: Math.max(50, Math.round(levelNeed(n) * 0.03)), fert: 5 * n });
 // n 레벨에 열리는 것 (기록·다음 레벨 미리보기에 씀)
@@ -661,6 +663,7 @@ export const CAPY_GIFT_RATE = 1.3;
 export const PENGUIN_WINTER_MULT = 2; // 아기 펭귄(하트 5개): 겨울엔 선물 코인 2배
 export const ALPACA_WATER = 1; // 알파카(하트 5개): 선물 코인만큼 💧 진짜이슬(물)도 함께 (물 1개 = 2코인 값이라 선물 값 3배 — 너구리와 같음)
 export const REDPANDA_ORDER = 0.1;       // 레서판다: 손님을 두 팔 번쩍 반겨 주문 보상 코인 +10%
+export const PARROT_ORDER = 0.1;         // 앵무새: 주문을 따라 외워 주문 보상 +10% (레서판다와 더해짐)
 export const PANDA_ORDER_RATE = 1.25;    // 판다: 데굴데굴 재롱 구경 온 손님 — 새 주문이 1.25배 빨리 들어옴
 export const PET_SKILLS = {
   dog: '🐶 10분마다 밭에서 작물 하나를 더 물어 와요',
@@ -671,6 +674,7 @@ export const PET_SKILLS = {
   hedgehog: '🦔 집 둘레 밭의 비료 효과 +10%',
   deer: '🦌 지나간 자리에 들꽃이 피어요',
   redpanda: '🐾 손님을 두 팔 번쩍 반겨요 — 주문 보상 코인 +10%',
+  parrot: '🦜 손님 주문을 따라 외워요 — 주문 보상 +10%',
   panda: '🐼 데굴데굴 재롱 구경에 손님이 몰려요 — 새 주문이 더 빨리 와요',
   alpaca: '🦙 복슬복슬 털에 아침 이슬을 모아 와요 — 선물에 💧 진짜이슬도 함께',
   penguin: '🐧 눈만 오면 신이 나요 — 겨울엔 선물 2배',
@@ -1642,10 +1646,11 @@ export class Game {
     if (!m.seen) { m.seen = now; m.until = now + MERCHANT_STAY_S * 1000; }
     return { ok: true };
   }
-  // 상인이 내놓는 교환 MERCHANT_TRADES 개: 상인 전용 희귀품 MERCHANT_RARES 개 + 아직 없는 상인 전용 반려동물 1마리.
-  // 상인 전용 반려동물을 다 가졌으면 그 자리엔 희귀품을 하나 더 (그것도 다 가졌어도 다시 내놓음 — 여러 개 놓을 수 있음)
+  // 상인이 내놓는 교환 MERCHANT_TRADES 개: 상인 전용 희귀품 MERCHANT_RARES 개 + 상인 전용 반려동물 1마리.
+  // 반려동물은 아직 없는 것부터. 다만 MERCHANT_OLD_PET 확률(oldPet)로 이미 가진 동물을 한 마리 더 데려옴 (집을 하나 더 놓으면 한 마리 더)
+  // 데려올 동물이 없으면 그 자리엔 희귀품을 하나 더 (그것도 다 가졌어도 다시 내놓음 — 여러 개 놓을 수 있음)
   // 값은 창고 작물 1~2가지 (지금 키울 수 있는 것), 개수는 창고 한도에 맞춤
-  makeTrades(rand = Math.random) {
+  makeTrades(rand = Math.random, oldPet = rand() < MERCHANT_OLD_PET) {
     const s = this.state, lv = this.level, cap = this.stockCap || STOCK_PER_LV;
     const owned = (id) => s.decor.some((d) => d.id === id) || s.inventory[id] > 0;
     const shuffle = (a) => { for (let k = a.length - 1; k > 0; k--) { const r = Math.floor(rand() * (k + 1)); [a[k], a[r]] = [a[r], a[k]]; } return a; };
@@ -1655,8 +1660,9 @@ export class Game {
     const rare = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet && ok(d)));
     const season = this.seasonAt();
     const pets = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.soon && d.pet && (!d.season || d.season === season) && ok(d)));
-    const newPet = pets.filter((d) => !owned(d.id)).slice(0, MERCHANT_TRADES - MERCHANT_RARES);
-    const items = [...rare.slice(0, MERCHANT_RARES), ...newPet, ...rare.slice(MERCHANT_RARES), ...pets].filter((d, k, a) => a.indexOf(d) === k).slice(0, MERCHANT_TRADES);
+    const newPets = pets.filter((d) => !owned(d.id)), oldPets = pets.filter((d) => owned(d.id));
+    const pet = (oldPet && oldPets.length ? oldPets : newPets).slice(0, MERCHANT_TRADES - MERCHANT_RARES);
+    const items = [...rare.slice(0, MERCHANT_RARES), ...pet, ...rare.slice(MERCHANT_RARES), ...pets].filter((d, k, a) => a.indexOf(d) === k).slice(0, MERCHANT_TRADES);
     const crops = CROPS.filter((c) => c.level <= lv);
     return items.map((d, k) => {
       const kinds = Math.min(crops.length, 1 + Math.floor(rand() * 2));
@@ -1872,7 +1878,7 @@ export class Game {
   }
   get orderRate() { return this.hasSkilledPet('panda') ? PANDA_ORDER_RATE : 1; }
   get orderBonus() { return (1 + this.orderPet) * (this.buffOn('order') ? 1 + BUFF_FX.order : 1) - 1; } // 📜 주문 대목 카드: 2배
-  get orderPet() { return this.hasSkilledPet('redpanda') ? REDPANDA_ORDER : 0; }
+  get orderPet() { return (this.hasSkilledPet('redpanda') ? REDPANDA_ORDER : 0) + (this.hasSkilledPet('parrot') ? PARROT_ORDER : 0); } // 🐾 레서판다 + 🦜 앵무새
   hasSkilledPet(species) {
     return this.petHomes().some(({ d, pet }) => petSpecies(pet) === species && petHearts(this.state.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS);
   }
@@ -2787,6 +2793,7 @@ export class Game {
       decorBonus: this.decorBonus,
       orderBonus: this.orderBonus, // 하트 5개 레서판다 +10% · 📜 주문 대목 카드 2배 (주문 카드에 표시)
       orderPet: this.orderPet,
+      orderPets: ['redpanda', 'parrot'].filter((p) => this.hasSkilledPet(p)), // 주문 카드 표시 (🐾·🦜)
       treePets: this.treePetHomes().map(({ d }) => d), // 세계수 전설 동물 (화면이 세계수 자리를 집으로 그림)
       orderCard: this.buffOn('order'),
       flow: this.flowView(), // 최근 1시간 ☀️·💧 들어옴·씀

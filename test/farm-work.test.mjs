@@ -8,7 +8,7 @@ import path from 'node:path';
 import { pondDist } from '../public/water.js';
 import { BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks } from '../src/game.js';
 import { isPond, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
-import { Game, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
+import { Game, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -866,7 +866,7 @@ test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보�
   assert.equal(g.act({ type: 'merchantTrade', k: 1 }).ok, false, '떠난 뒤엔 못 바꿈');
 });
 
-test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아직 없는 것부터, 코인으로는 못 삼', () => {
+test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아직 없는 것부터 (가끔 가진 동물 한 마리 더), 코인으로는 못 삼', () => {
   const g = barnGame(5, true);
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
   const rares = DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet).map((d) => d.id);
@@ -880,17 +880,26 @@ test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아
     assert.equal(items.filter((id) => rares.includes(id)).length, MERCHANT_RARES);
     assert.equal(items.filter((id) => pets.includes(id)).length, 1);
   }
-  // 하나 빼고 다 가지고 있으면 그 하나는 꼭 나옴 (희귀품·반려동물 각각)
+  // 아무것도 없으면 '가진 동물' 차례여도 새 동물
+  for (let k = 0; k < 10; k++) assert.equal(g.makeTrades(Math.random, true).filter((x) => pets.includes(x.item)).length, 1);
+  // 하나 빼고 다 가지고 있으면 그 하나는 꼭 나옴 (희귀품·반려동물 각각). 가진 동물 차례면 가진 것 가운데 하나
   for (const id of [...rares.slice(1), ...pets.slice(1)]) g.state.inventory[id] = 1;
   for (let k = 0; k < 20; k++) {
-    const items = g.makeTrades().map((x) => x.item);
+    const items = g.makeTrades(Math.random, false).map((x) => x.item);
     assert.ok(items.includes(rares[0]) && items.includes(pets[0]));
+    const old = g.makeTrades(Math.random, true).map((x) => x.item).filter((id) => pets.includes(id));
+    assert.ok(old.length === 1 && old[0] !== pets[0], '가진 동물 한 마리 더');
   }
-  // 상인 전용 반려동물을 다 가졌으면 그 자리엔 희귀품
+  // 확률은 MERCHANT_OLD_PET 쯤
+  let n = 0;
+  for (let k = 0; k < 2000; k++) if (!g.makeTrades().some((x) => x.item === pets[0])) n++;
+  assert.ok(Math.abs(n / 2000 - MERCHANT_OLD_PET) < 0.05, String(n));
+  // 상인 전용 반려동물을 다 가졌으면 그 자리엔 희귀품, 가진 동물 차례면 가진 동물 한 마리 더
   g.state.inventory[pets[0]] = 1;
   for (let k = 0; k < 20; k++) {
-    const items = g.makeTrades().map((x) => x.item);
+    const items = g.makeTrades(Math.random, false).map((x) => x.item);
     assert.equal(items.filter((id) => rares.includes(id)).length, MERCHANT_TRADES);
+    assert.equal(g.makeTrades(Math.random, true).filter((x) => pets.includes(x.item)).length, 1);
   }
   g.state.coins = 1e9;
   for (const id of pets) assert.equal(g.act({ type: 'buyDecor', id }).ok, false, '상점에선 못 삼');
@@ -1158,7 +1167,7 @@ test('아기 펭귄: 떠돌이 상인이 겨울에만 데려옴, 하트 5개면 
     for (const id of DECOR.filter((d) => d.merchant && d.pet && d.id !== 'penguin-igloo').map((d) => d.id)) g.state.inventory[id] = 1; // 나머지 상인 동물은 다 있음
     for (const [season, want] of [['winter', true], ['summer', false]]) {
       g.seasonAt = () => season;
-      for (let k = 0; k < 10; k++) assert.equal(g.makeTrades().some((x) => x.item === 'penguin-igloo'), want, season);
+      for (let k = 0; k < 10; k++) assert.equal(g.makeTrades(Math.random, false).some((x) => x.item === 'penguin-igloo'), want, season);
     }
   }
   for (const [season, mult] of [['winter', PENGUIN_WINTER_MULT], ['spring', 1]]) {
@@ -1278,6 +1287,25 @@ test('하트 5개 레서판다: 주문 보상 코인 +10%', () => {
     assert.equal(r.coins, got.at(-1));
   }
   assert.deepEqual(got, [1100, 1000]);
+});
+
+test('하트 5개 앵무새: 주문 보상 +10%, 레서판다와 함께면 +20% · 가게에서 Lv.10부터 20만 코인', () => {
+  const pay = (homes) => {
+    const { g } = skillGame(homes[0], 100);
+    for (const [k, id] of homes.slice(1).entries()) { const uid = 9500 + k; g.state.decor.push({ id, i: 40 + k * 3, j: 40, flip: false, uid }); g.state.pets[uid] = { love: 100 }; }
+    g.state.stock = { carrot: 10 };
+    g.state.orders = [{ id: 1, from: '빵집 할머니', items: { carrot: 10 }, coins: 1000, fert: 0, expires: Date.now() + 3600_000 }];
+    const before = g.state.coins; assert.ok(g.deliverOrder(1).ok);
+    return g.state.coins - before;
+  };
+  assert.equal(PARROT_ORDER, 0.1);
+  assert.equal(pay(['parrot-stand']), 1100);
+  assert.equal(pay(['parrot-stand', 'red-panda-stump']), 1200);
+  const d = DECOR.find((x) => x.id === 'parrot-stand');
+  assert.ok(d.pet === 'parrot' && d.cost === 200_000 && d.level === 10 && !d.merchant);
+  const g = barnGame(5, true);
+  g.state.coins = 1e6;
+  assert.equal(g.act({ type: 'buyDecor', id: 'parrot-stand' }).ok, false, 'Lv.10 전엔 못 삼');
 });
 
 test('하트 5개 판다: 새 주문이 1.25배 빨리 들어옴', () => {
