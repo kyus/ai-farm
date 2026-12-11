@@ -43,7 +43,8 @@ test('Codex 기록: 일꾼·토큰·커밋·브라우저', () => {
   assert.equal(c.sessionFile(ID.slice(0, 8)), file);
   fs.appendFileSync(file, line('event_msg', { type: 'task_complete' }) + usage(10, 0, 5, 1065));
   c.poll();
-  assert.equal(c.activeSessions().length, 0, '일이 끝나면 들어감');
+  assert.deepEqual(c.activeSessions().map((x) => x.rest), [true], '일이 끝나면 밖에서 잠깐 쉼');
+  assert.equal(c.activeSessions(Date.now() + 5 * 60_000 + 1000).length, 0, '쉬는 시간이 지나면 들어감');
   assert.equal(usages.length, 2);
 
   const g = new Game(path.join(dir, 'save.json'));

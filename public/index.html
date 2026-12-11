@@ -27,7 +27,7 @@
         <span id="level">Lv.1</span>
         <div class="bar"><div id="level-bar"></div></div>
         <span id="level-text"></span>
-        <span id="level-next" class="level-next" hidden></span>
+        <button type="button" id="level-next" class="level-next" data-bonus="level" hidden></button>
       </div>
     </div>
     <div class="resources">
@@ -86,12 +86,15 @@
           <button class="owned-toggle" id="decor-owned" title="인벤토리에 있는(사 두고 아직 안 놓은) 것만 보기"><i></i>보유한 것만</button>
           <div class="decor-spacer"></div>
           <div class="decor-actions">
-          <button id="decor-size" class="pbtn alt" title="들고 있는 나무 크기 바꾸기 — S: 크게, Shift+S: 작게">🌳 크기 <kbd>S</kbd></button>
-          <button id="decor-flip" class="pbtn alt" title="들고 있는 장식·건물 좌우 뒤집기">↔ 뒤집기 <kbd>R</kbd></button>
-          <button id="decor-store" class="pbtn alt" title="들고 있는 장식을 인벤토리로">보관 <kbd>Del</kbd></button>
-          <button id="decor-undo" class="pbtn alt" title="방금 칠한 길·물길 되돌리기 (물길에 쓴 코인도 돌려받아요)">↩ 되돌리기 <kbd>Ctrl+Z</kbd></button>
             <button id="decor-done" class="pbtn" title="꾸미기 끝내기 (Esc 또는 E)">완료 <kbd>Esc</kbd></button>
           </div>
+        </div>
+        <!-- 들고 있을 때(되돌리기는 칠한 뒤)만 바 위 가운데에 뜨는 손 도구. 못 쓰는 버튼은 숨김 (syncHeldTools) -->
+        <div class="held-tools" id="held-tools" hidden>
+          <button id="decor-size" class="htool" title="들고 있는 나무 크기 바꾸기 — S: 크게, Shift+S: 작게">🌳<span>크기</span><kbd>S</kbd></button>
+          <button id="decor-flip" class="htool" title="들고 있는 장식·건물 좌우 뒤집기">↔<span>뒤집기</span><kbd>R</kbd></button>
+          <button id="decor-store" class="htool" title="들고 있는 장식을 인벤토리로">📦<span>보관하기</span><kbd>Del</kbd></button>
+          <button id="decor-undo" class="htool" title="방금 칠한 길·물길 되돌리기 (물길에 쓴 코인도 돌려받아요)">↩<span>되돌리기</span><kbd>Ctrl+Z</kbd></button>
         </div>
         <div class="slots" id="decor-slots"></div>
         <button class="slot-arrow l" id="decor-prev" hidden title="왼쪽으로 넘기기">◀</button>
@@ -141,6 +144,8 @@
     <button class="pbtn cd-ok" hidden></button>
   </div>
   <div id="balloon-card" class="pet-card wish-card balloon-card" hidden></div>
+  <div id="fireworks-card" class="pet-card wish-card balloon-card" hidden></div>
+  <div id="showcase" hidden></div>
   <div id="work-card" class="pet-card work-card" hidden></div>
   <!-- ? 단축키·조작 도움말 -->
   <div id="keys-help" class="keys-help" hidden>

@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
-import { Game, SaveTooNewError } from './game.js';
+import { Game, SaveTooNewError, onSnack } from './game.js';
 import { UsageCollector, DemoCollector } from './collector.js';
 import { sessionDetail } from './session.js';
 import { rewardText } from './records.js';
@@ -60,7 +60,8 @@ const clients = new Set();
 const clientErrors = new Set(); // 화면 그리기 오류 (로그에 한 번씩만)
 
 // 게임 상태 + 지금 일하는 Claude 세션들(일꾼)
-const view = () => ({ ...game.view(), workers: collector.activeSessions() });
+// rest: 일을 마치고 밖에서 쉬는 중 · snack: 일하다가 새참 중 (둘 다 화면에서 벤치·해먹·모닥불로 감)
+const view = () => ({ ...game.view(), workers: collector.activeSessions().map((w) => (!w.rest && onSnack(w.id) ? { ...w, snack: true } : w)) });
 
 function broadcast(event, data) {
   const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;

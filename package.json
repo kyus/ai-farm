@@ -1,6 +1,6 @@
 {
   "name": "project-ai-farm",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "description": "로컬 Claude 사용량으로 자원을 모아 농장을 운영하는 방치형 게임",
   "type": "module",
   "private": true,
