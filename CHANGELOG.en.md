@@ -8,6 +8,20 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.9.0 — 2026-12-11
+
+- 🚝 **Monorail** (Lv.22): in the 🚝 Monorail tab under 🔨 Decorate, buy a train and drag elevated track on pillars along any route you like. It passes over decorations and fields without touching them. The train runs along the track — around and around on a loop, or pausing and heading back at a dead end. Click the train to ride it and tour your farm — visiting neighbors can ride too. Restyle the track and train with 🌸 spring, ☀️ summer, 🍂 autumn and ❄️ winter themes (you get the current season's theme with the train; collect all four and it follows the farm season by itself)
+- 🥚 The most expensive hen in the neighborhood now lives at the **Golden coop**. When nobody is looking she hides something shiny somewhere on the farm — grab it if you spot it. What is inside? Only one way to find out 🤫 (tap the coop to check on her mood)
+- 🏘️ The new **Village** button at the top is for neighbors. Turn on **🏡 Open farm** and people on the same Wi‑Fi can come visit your farm — they only see how it looks, never your coins, log or work names (demo farmers work in place of your farmhands)
+- 🧭 **Neighbor farms**: open farms nearby show up in a list on their own. Click one to visit. Friends without AI Farm can just open the address
+- 📮 **Guestbook**: visitors leave a stamp and a note, signed with their own farm name — only neighbors who have opened their farm can sign (anyone can look around). You get a heads-up for new notes, and a letter pops up on your mailbox if you have one (click it to read)
+- 🎈 Visitors can ride the balloon from the balloon port, launch fireworks from the hill and pet your animals (only on their screen — your farm stays as it is)
+- 🏆 3 new achievements: First guest · Neighborhood hangout · Out visiting
+- 🔒 Other websites open in your browser (including a neighbor farm you are visiting) can no longer secretly act on your farm, read its records, or trick you into clicking it inside a hidden frame. Also fixed the farm freezing on certain unusually long commands
+- 🌀 The farm draws 60 frames a second while you use it, and 30 while you just watch or work in another window. Always-on blinks (the working dot, reward glow and so on) are lighter too — much easier on your fan and battery when you leave it open
+- 📐 The buttons on the right of the top bar no longer get pushed off a narrow window or when several chips show up · Buy-button prices no longer overflow (200.0k → 200k)
+- 💬 The village board opens soon — for now you can report bugs from the Village window (GitHub)
+
 ## 0.8.6 — 2026-12-11
 
 - 📜 Tap 'Past news' at the bottom of the village news to read earlier updates again, version by version (click the version next to the title to open the village news any time)

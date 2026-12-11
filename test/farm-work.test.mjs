@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pondDist } from '../public/water.js';
-import { BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks } from '../src/game.js';
+import { BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE } from '../src/game.js';
 import { isPond, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
 import { Game, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
@@ -378,6 +378,50 @@ test('하트가 있으면 시간이 지나 선물: 강아지는 코인, 고양�
     assert.equal(g.state.pets[9001].gift, null);
     assert.equal(g.act({ type: 'collectGift', uid: 9001 }).ok, false);
   }
+});
+
+test('🥚 황금 닭장: GOLDEN_EGG_EVERY_S 마다 황금알 하나, 주울 때까지 다음 알은 쉼 · 값은 레벨 구간의 GOLDEN_EGG_SHARE', () => {
+  const g = petGame('golden-coop');
+  g.advance(GOLDEN_EGG_EVERY_S - 10, true);
+  assert.equal(g.act({ type: 'collectGoldenEgg', uid: 9001 }).ok, false, '아직 알이 없음');
+  g.advance(20, true);
+  assert.equal(g.state.goldenEggs[9001].egg, true);
+  assert.equal(g.view().goldenEggs[9001].egg, true);
+  const at = g.state.goldenEggs[9001].at;
+  assert.ok(at && Math.hypot(at.di, at.dj) <= GOLDEN_EGG_RANGE, '숨긴 자리는 닭장에서 GOLDEN_EGG_RANGE 칸 안');
+  assert.deepEqual(g.view().goldenEggs[9001].at, at);
+  g.advance(GOLDEN_EGG_EVERY_S * 3, true);
+  assert.equal(g.state.goldenEggs[9001].acc, 0, '알이 있으면 다음 알은 쌓이지 않음');
+  const lv = g.level, want = Math.max(100, Math.round((levelNeed(lv + 1) - levelNeed(lv)) * GOLDEN_EGG_SHARE));
+  const c0 = g.state.coins, r = g.collectGoldenEgg(9001, () => 0);
+  assert.equal(r.kind, 'coins');
+  assert.equal(r.n, want);
+  assert.ok(g.state.coins - c0 >= want, '알값 (레벨이 오르면 레벨 선물이 더해질 수 있음)');
+  assert.equal(g.state.goldenEggs[9001].egg, false);
+  assert.equal(g.state.goldenEggs[9001].at, undefined, '주우면 자리도 지움');
+  assert.equal(g.act({ type: 'collectGoldenEgg', uid: 9001 }).ok, false, '한 번만');
+  assert.equal(g.act({ type: 'collectGoldenEgg', uid: 1 }).ok, false, '황금 닭장이 아닌 곳');
+  // 가끔 같은 값의 아침햇볕·진짜이슬 (주문 보상과 같은 환산)
+  const per = Object.fromEntries(REWARD_KINDS.map((k) => [k.id, k.per]));
+  const coinsW = GOLDEN_EGG_KINDS.find((k) => k.id === 'coins').w, sunW = GOLDEN_EGG_KINDS.find((k) => k.id === 'sun').w;
+  for (const [roll, kind] of [[coinsW + sunW / 2, 'sun'], [0.999, 'water']]) {
+    g.state.goldenEggs[9001].egg = true;
+    const v = g.goldenEggCoins, r0 = g.state.res[kind], got = g.collectGoldenEgg(9001, () => roll);
+    assert.equal(got.kind, kind);
+    assert.equal(got.n, Math.floor(v / per[kind]));
+    assert.equal(g.state.res[kind] - r0, got.n);
+  }
+  // 닭장이 둘이면 처음 놓은 닭장만 제값, 나중 닭장은 GOLDEN_EGG_EXTRA 배
+  g.state.decor.push({ id: 'golden-coop', i: 36, j: 36, flip: false, uid: 9002 });
+  g.advance(GOLDEN_EGG_EVERY_S + 1, true);
+  const full = g.goldenEggCoins, half = Math.max(100, Math.round(full * GOLDEN_EGG_EXTRA));
+  assert.equal(g.goldenEggValue(9001), full);
+  assert.equal(g.goldenEggValue(9002), half);
+  assert.equal(g.collectGoldenEgg(9002, () => 0).n, half);
+  g.act({ type: 'storeDecor', uid: 9001 });
+  g.advance(1, true);
+  assert.equal(g.state.goldenEggs[9001], undefined, '치우면 기록도 지움');
+  assert.equal(g.goldenEggValue(9002), g.goldenEggCoins, '처음 닭장을 치우면 남은 닭장이 제값');
 });
 
 test('집을 치우면 그 동물 기록도 사라진다', () => {
@@ -851,10 +895,12 @@ test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보�
   const tr = g.state.merchant.trades[0];
   assert.equal(g.act({ type: 'merchantTrade', k: tr.k }).ok, false, '작물이 없으면 못 바꿈');
   for (const [id, n] of Object.entries(tr.want)) g.state.stock[id] = n + 1;
-  const coins = g.state.coins, inv = g.state.inventory[tr.item] || 0;
+  // 요정의 집은 아주 가끔(FAIRY_QUEEN_CHANCE) 여왕 요정의 집으로 와서, 받은 물건(r.item)으로 셈
+  const coins = g.state.coins, before = { ...g.state.inventory };
   const r = g.act({ type: 'merchantTrade', k: tr.k });
   assert.ok(r.ok);
-  assert.equal(g.state.inventory[tr.item], inv + 1);
+  assert.ok(r.item === tr.item || (tr.item === 'fairy-house' && r.item === 'fairy-house-queen'), r.item);
+  assert.equal(g.state.inventory[r.item], (before[r.item] || 0) + 1);
   assert.equal(g.state.coins, coins, '코인은 안 씀');
   for (const id of Object.keys(tr.want)) assert.equal(g.state.stock[id], 1);
   assert.equal(g.act({ type: 'merchantTrade', k: tr.k }).ok, false, '한 번만');
@@ -1788,4 +1834,62 @@ test('🌳 세계수 카드: 세계수가 있어야 · 3시간마다 한 장 · 
     g.state.treeCard.next = 0;
     assert.notEqual(g.drawTreeCard(pickCard('merchant')).card.id, 'merchant');
   }
+});
+
+test('🚝 모노레일: 레벨 잠금 · 열차 한 번 · 선로 한 칸 값 · 지우기 반값 · 아래 칸 상관없음 · 되돌리기 · 구경 화면에도', async () => {
+  const g = newGame();
+  g.state.coins = 100_000_000;
+  assert.equal(g.act({ type: 'buyTrain' }).ok, false, `Lv.${MONORAIL.level} 전엔 잠김`);
+  assert.equal(g.act({ type: 'paintRail', tiles: [[30, 30, 1]] }).ok, false);
+  g.state.lifetime.coins = levelNeed(MONORAIL.level);
+  g.state.coins = 100_000_000;
+  assert.ok(g.act({ type: 'buyTrain' }).ok);
+  assert.equal(g.state.coins, 100_000_000 - MONORAIL.train);
+  assert.equal(g.act({ type: 'buyTrain' }).ok, false, '열차는 한 번만');
+  g.state.ground['31,30'] = 'water'; // 물길 위로도 지나감
+  const before = g.state.coins;
+  const r = g.act({ type: 'paintRail', tiles: [[30, 30, 1], [31, 30, 1], [32, 30, 1], [33, 30, 'x'], [1.5, 2, 1], [9999, 1, 1]] });
+  assert.ok(r.ok);
+  assert.deepEqual(g.state.rails, { '30,30': 1, '31,30': 1, '32,30': 1 }, '잘못된 값·칸은 건너뜀');
+  assert.equal(g.state.coins, before - 3 * MONORAIL.tile);
+  g.act({ type: 'paintRail', tiles: [[32, 30, null]] });
+  assert.equal(g.state.coins, before - 3 * MONORAIL.tile - MONORAIL.tile / 2, '지우기는 반값');
+  g.undoPaint(); g.undoPaint();
+  assert.deepEqual(g.state.rails, {});
+  assert.equal(g.state.coins, before, '되돌리면 코인도');
+  g.state.coins = MONORAIL.tile + 1;
+  assert.equal(g.act({ type: 'paintRail', tiles: [[1, 1, 1], [1, 2, 1]] }).poor, true);
+  assert.deepEqual(g.state.rails, { '1,1': 1 });
+  const v = g.view();
+  assert.equal(v.train, true); assert.deepEqual(v.rails, { '1,1': 1 });
+  const { visitView } = await import('../src/village.js');
+  const vv = visitView(v);
+  assert.equal(vv.train, true); assert.deepEqual(vv.rails, { '1,1': 1 }); assert.equal(vv.monorail.guest, true);
+  const s = {}; MIGRATIONS[32](s); assert.deepEqual(s, { rails: {}, train: false, railTheme: 'spring', railThemes: [], goldenEggs: {} });
+});
+
+test('🚝 모노레일 계절 테마: 열차와 함께 그때 계절 하나 · 나머지는 한 번 사면 언제든 바꿈 · 넷 다 모으면 계절 따라', () => {
+  const g = newGame();
+  g.state.lifetime.coins = levelNeed(MONORAIL.level);
+  g.state.coins = 100_000_000;
+  assert.equal(g.act({ type: 'buyRailTheme', id: 'summer' }).ok, false, '열차가 먼저');
+  const r = g.act({ type: 'buyTrain' });
+  const first = g.seasonAt();
+  assert.equal(r.theme, first);
+  assert.deepEqual(g.state.railThemes, [first]);
+  assert.equal(g.view().railTheme, first);
+  const other = MONORAIL.themes.find((t) => t !== first);
+  assert.equal(g.act({ type: 'setRailTheme', id: other }).ok, false, '없는 테마로는 못 바꿈');
+  assert.equal(g.act({ type: 'setRailTheme', id: 'auto' }).ok, false, '넷 다 모으기 전엔 계절 따라 못 함');
+  const before = g.state.coins;
+  assert.ok(g.act({ type: 'buyRailTheme', id: other }).ok);
+  assert.equal(g.state.coins, before - MONORAIL.themeCost);
+  assert.equal(g.state.railTheme, other, '사면 바로 씀');
+  assert.equal(g.act({ type: 'buyRailTheme', id: other }).ok, false, '한 번만');
+  assert.equal(g.act({ type: 'buyRailTheme', id: 'neon' }).ok, false);
+  assert.ok(g.act({ type: 'setRailTheme', id: first }).ok);
+  assert.equal(g.state.coins, before - MONORAIL.themeCost, '바꾸기는 무료');
+  for (const t of MONORAIL.themes) if (!g.state.railThemes.includes(t)) g.act({ type: 'buyRailTheme', id: t });
+  assert.ok(g.act({ type: 'setRailTheme', id: 'auto' }).ok);
+  assert.equal(g.view().railTheme, 'auto');
 });

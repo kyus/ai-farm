@@ -82,3 +82,37 @@ test('브라우저 도구: 머리 위 🖥️ 표시, 5분에 한 번만 화면 
   g.onWork({ kind: 'browser', project: 'p' });
   assert.equal(g.state.lifetime.browserChecks, 1);
 });
+
+test('작업 찾기: 이상한 긴 명령에도 느려지지 않음 (서버가 멈추지 않게)', () => {
+  const slow = [
+    'git ' + '--x '.repeat(60) + 'status', // 옵션 갈래가 겹치면 2^n 번 되짚음
+    'git ' + '-C -C '.repeat(60) + 'status',
+    'gradle '.repeat(100_000), // 700KB heredoc 같은 것
+    'mvn '.repeat(100_000),
+  ];
+  for (const c of slow) {
+    const t0 = performance.now();
+    workKinds(c);
+    assert.ok(performance.now() - t0 < 200, `${c.slice(0, 30)}… ${Math.round(performance.now() - t0)}ms`);
+  }
+  // 아주 긴 명령도 끝의 커밋·푸시는 셈
+  assert.deepEqual(workKinds(`cat > f <<EOF\n${'x\n'.repeat(10_000)}EOF\ngit commit -m y && git push`), ['commit', 'push']);
+  assert.deepEqual(workKinds('git -C -x push'), ['push']);
+});
+
+test('테스트 결과·대화 기록 읽기: 이상하게 긴 글에도 느려지지 않음', async () => {
+  let t0 = performance.now();
+  assert.equal(workOutcome('test', { content: 'Tests run:'.repeat(50_000) }), 'test-pass');
+  assert.ok(performance.now() - t0 < 200, `Tests run ${Math.round(performance.now() - t0)}ms`);
+  assert.equal(workOutcome('test', { content: 'Tests run: 5, Failures: 0, Errors: 2' }), 'test-fail');
+  assert.equal(workOutcome('test', { content: `${'x'.repeat(100_000)}\n2 failed` }), 'test-fail', '긴 출력 끝의 실패 요약');
+  const { sessionDetail } = await import('../src/session.js');
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-redos-')), 's.jsonl');
+  const at = new Date().toISOString();
+  fs.writeFileSync(f, JSON.stringify({ type: 'user', timestamp: at, message: { role: 'user', content: `${'<system-reminder>'.repeat(50_000)}끝` } }));
+  t0 = performance.now();
+  sessionDetail(f);
+  assert.ok(performance.now() - t0 < 300, `system-reminder ${Math.round(performance.now() - t0)}ms`);
+  fs.writeFileSync(f, JSON.stringify({ type: 'user', timestamp: at, message: { role: 'user', content: '앞 <system-reminder>숨김</system-reminder> 뒤' } }));
+  assert.equal(sessionDetail(f).prompt, '앞 뒤');
+});

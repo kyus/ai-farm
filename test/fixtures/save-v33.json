@@ -1,0 +1,710 @@
+{
+  "version": 33,
+  "coins": 53747,
+  "res": {
+    "sun": 2433.8169999999977,
+    "water": 51976.993989999304,
+    "fert": 2154.28525
+  },
+  "lifetime": {
+    "coins": 135032,
+    "harvests": 1122,
+    "messages": 842,
+    "tokens": 166245590,
+    "sun": 38186.81700000004,
+    "water": 78007.99398999935,
+    "fert": 2282.28525,
+    "commits": 0,
+    "pushes": 0,
+    "testsPassed": 0,
+    "testsFailed": 0,
+    "orders": 0,
+    "pats": 0,
+    "workSec": 0,
+    "nightSec": 0,
+    "maxCrew": 0,
+    "browserChecks": 0,
+    "codexMessages": 0,
+    "codexTokens": 0
+  },
+  "today": {
+    "day": "2026-12-01",
+    "start": {
+      "messages": 842,
+      "tokens": 166245590,
+      "commits": 0,
+      "pushes": 0,
+      "testsPassed": 0,
+      "testsFailed": 0,
+      "workSec": 0,
+      "harvests": 1122,
+      "coins": 135032,
+      "orders": 0,
+      "pats": 0,
+      "browserChecks": 0,
+      "codexMessages": 0,
+      "codexTokens": 0
+    },
+    "projects": {},
+    "crops": {},
+    "ach": [],
+    "first": 0,
+    "last": 0
+  },
+  "days": [],
+  "achievements": {
+    "first-harvest": 1796000000000,
+    "first-chat": 1
+  },
+  "achRewards": {
+    "first-chat": 100
+  },
+  "upgrades": {
+    "plots": 12,
+    "field": 1,
+    "solar": 7,
+    "autoHarvest": 0,
+    "autoPlant": 1,
+    "barn": 1,
+    "hall": 1
+  },
+  "plots": [
+    {
+      "crop": "strawberry",
+      "progress": 900,
+      "last": "strawberry",
+      "auto": true
+    },
+    {
+      "crop": "strawberry",
+      "progress": 900,
+      "last": "strawberry"
+    },
+    {
+      "crop": "pumpkin",
+      "progress": 1800,
+      "last": "pumpkin",
+      "auto": true
+    },
+    {
+      "crop": "strawberry",
+      "progress": 900,
+      "last": "strawberry"
+    },
+    {
+      "crop": "strawberry",
+      "progress": 900,
+      "last": "strawberry",
+      "auto": true
+    },
+    {
+      "crop": "strawberry",
+      "progress": 900,
+      "last": "strawberry"
+    },
+    {
+      "crop": "strawberry",
+      "progress": 900,
+      "last": "strawberry",
+      "auto": true
+    },
+    {
+      "crop": "strawberry",
+      "progress": 900,
+      "last": "strawberry"
+    },
+    {
+      "crop": "strawberry",
+      "progress": 900,
+      "last": "strawberry",
+      "auto": true
+    },
+    {
+      "crop": "strawberry",
+      "progress": 900,
+      "last": "strawberry"
+    },
+    {
+      "crop": "tomato",
+      "progress": 180,
+      "last": "tomato",
+      "auto": true
+    },
+    {
+      "crop": "tomato",
+      "progress": 180,
+      "last": "tomato"
+    },
+    {
+      "crop": "tomato",
+      "progress": 180,
+      "last": "tomato",
+      "auto": true
+    },
+    {
+      "crop": "tomato",
+      "progress": 180,
+      "last": "tomato"
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot",
+      "auto": true
+    },
+    {
+      "crop": "pumpkin",
+      "progress": 1800,
+      "last": "pumpkin"
+    },
+    {
+      "crop": "watermelon",
+      "progress": 3600,
+      "last": "watermelon",
+      "auto": true
+    },
+    {
+      "crop": "watermelon",
+      "progress": 3600,
+      "last": "watermelon"
+    },
+    {
+      "crop": "watermelon",
+      "progress": 3600,
+      "last": "watermelon",
+      "auto": true
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot"
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot",
+      "auto": true
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot"
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot",
+      "auto": true
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot"
+    },
+    {
+      "crop": "watermelon",
+      "progress": 3600,
+      "last": "watermelon",
+      "auto": true
+    },
+    {
+      "crop": "corn",
+      "progress": 420,
+      "last": "watermelon",
+      "pin": "watermelon"
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot",
+      "auto": true
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot"
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot",
+      "auto": true
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot"
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot",
+      "auto": true
+    },
+    {
+      "crop": "carrot",
+      "progress": 60,
+      "last": "carrot"
+    }
+  ],
+  "lastTick": 1796997659424,
+  "lastActivity": 0,
+  "log": [],
+  "decor": [
+    {
+      "id": "well",
+      "i": 7,
+      "j": 19,
+      "flip": false,
+      "uid": 5
+    },
+    {
+      "id": "campfire",
+      "i": 13,
+      "j": 19,
+      "flip": false,
+      "uid": 6
+    },
+    {
+      "id": "crate",
+      "i": 11,
+      "j": 14,
+      "flip": false,
+      "uid": 7
+    },
+    {
+      "id": "scarecrow",
+      "i": 16,
+      "j": 11,
+      "flip": true,
+      "uid": 8
+    },
+    {
+      "id": "solar",
+      "i": 17,
+      "j": 9,
+      "flip": false,
+      "uid": 9
+    },
+    {
+      "id": "solar",
+      "i": 18,
+      "j": 9,
+      "flip": false,
+      "uid": 10
+    },
+    {
+      "id": "solar",
+      "i": 19,
+      "j": 9,
+      "flip": false,
+      "uid": 11
+    },
+    {
+      "id": "solar",
+      "i": 20,
+      "j": 9,
+      "flip": false,
+      "uid": 12
+    },
+    {
+      "id": "solar",
+      "i": 21,
+      "j": 9,
+      "flip": false,
+      "uid": 13
+    },
+    {
+      "id": "crate",
+      "i": 12,
+      "j": 8,
+      "flip": false,
+      "uid": 14
+    },
+    {
+      "id": "tree-pine",
+      "i": 7,
+      "j": 7,
+      "flip": false,
+      "uid": 15
+    },
+    {
+      "id": "solar",
+      "i": 17,
+      "j": 10,
+      "flip": false,
+      "uid": 17
+    },
+    {
+      "id": "mailbox",
+      "i": 16,
+      "j": 16,
+      "flip": false,
+      "uid": 18
+    },
+    {
+      "id": "stepping-stones",
+      "i": 10,
+      "j": 19,
+      "flip": true,
+      "uid": 19
+    },
+    {
+      "id": "stepping-stones",
+      "i": 9,
+      "j": 18,
+      "flip": false,
+      "uid": 20
+    },
+    {
+      "id": "stepping-stones",
+      "i": 9,
+      "j": 19,
+      "flip": false,
+      "uid": 21
+    },
+    {
+      "id": "wheelbarrow",
+      "i": 18,
+      "j": 16,
+      "flip": true,
+      "uid": 22
+    },
+    {
+      "id": "chicken-coop",
+      "i": 10,
+      "j": 9,
+      "flip": false,
+      "uid": 23,
+      "lv": 1
+    },
+    {
+      "id": "lamp-post",
+      "i": 9,
+      "j": 9,
+      "flip": false,
+      "uid": 24
+    },
+    {
+      "id": "hay-bales",
+      "i": 20,
+      "j": 16,
+      "flip": false,
+      "uid": 25
+    },
+    {
+      "id": "hay-bales",
+      "i": 20,
+      "j": 15,
+      "flip": true,
+      "uid": 26
+    },
+    {
+      "id": "hay-bales",
+      "i": 20,
+      "j": 14,
+      "flip": true,
+      "uid": 27
+    },
+    {
+      "id": "flower-bed",
+      "i": 23,
+      "j": 23,
+      "flip": false,
+      "uid": 28
+    },
+    {
+      "id": "flower-pot",
+      "i": 24,
+      "j": 23,
+      "flip": false,
+      "uid": 29
+    },
+    {
+      "id": "lamp-post",
+      "i": 14,
+      "j": 10,
+      "flip": false,
+      "uid": 30
+    },
+    {
+      "id": "lamp-post",
+      "i": 15,
+      "j": 25,
+      "flip": true,
+      "uid": 31
+    },
+    {
+      "id": "beehive",
+      "i": 19,
+      "j": 18,
+      "flip": false,
+      "uid": 32
+    },
+    {
+      "id": "doghouse-corgi",
+      "i": 3,
+      "j": 3,
+      "flip": false,
+      "uid": 33
+    },
+    {
+      "id": "cat-tower-black",
+      "i": 5,
+      "j": 3,
+      "flip": false,
+      "uid": 34
+    }
+  ],
+  "nextUid": 35,
+  "inventory": {
+    "crate": 0,
+    "field": 0,
+    "tree-pine": 0,
+    "tree-round": 1,
+    "solar": 1,
+    "mailbox": 0,
+    "stepping-stones": 0,
+    "wheelbarrow": 0,
+    "chicken-coop": 0,
+    "lamp-post": 0,
+    "hay-bales": 1,
+    "flower-bed": 0,
+    "flower-pot": 0,
+    "beehive": 0,
+    "order-board": 1
+  },
+  "buildings": {
+    "house": {
+      "i": 8,
+      "j": 14,
+      "flip": false
+    },
+    "barn": {
+      "i": 14,
+      "j": 5.8
+    },
+    "hall": {
+      "i": 23.6,
+      "j": 13.9
+    },
+    "stall": {
+      "i": 12.4,
+      "j": 15.4
+    }
+  },
+  "fields": [
+    {
+      "i": 16,
+      "j": 12,
+      "spr": 7
+    },
+    {
+      "i": 12,
+      "j": 21,
+      "spr": 7
+    }
+  ],
+  "ground": {
+    "0,11": "path",
+    "1,11": "path",
+    "2,11": "path",
+    "3,11": "path",
+    "4,11": "path",
+    "5,11": "path",
+    "6,11": "path",
+    "7,11": "path",
+    "7,17": "stone",
+    "7,18": "stone",
+    "7,19": "stone",
+    "8,11": "path",
+    "8,17": "stone",
+    "8,18": "stone",
+    "8,19": "stone",
+    "9,11": "path",
+    "9,19": "stone",
+    "10,11": "path",
+    "10,17": "stone",
+    "10,20": "path",
+    "10,21": "path",
+    "10,22": "path",
+    "10,23": "path",
+    "10,24": "path",
+    "10,25": "path",
+    "10,26": "path",
+    "10,27": "path",
+    "10,28": "path",
+    "10,29": "path",
+    "10,30": "path",
+    "10,31": "path",
+    "10,32": "path",
+    "10,33": "path",
+    "11,11": "path",
+    "11,17": "stone",
+    "11,18": "stone",
+    "12,11": "path",
+    "12,17": "stone",
+    "12,18": "stone",
+    "12,19": "stone",
+    "13,11": "path",
+    "13,17": "stone",
+    "13,18": "stone",
+    "14,11": "path",
+    "14,17": "path",
+    "15,8": "path",
+    "15,9": "path",
+    "15,10": "path",
+    "15,15": "path",
+    "15,16": "path",
+    "15,17": "path",
+    "16,17": "path",
+    "17,16": "path",
+    "17,17": "path",
+    "18,17": "path",
+    "19,17": "path",
+    "20,17": "path",
+    "21,17": "path",
+    "22,17": "path",
+    "23,17": "path",
+    "24,17": "path",
+    "15,11": "path",
+    "15,12": "path",
+    "15,13": "path",
+    "15,14": "path"
+  },
+  "waterFree": 0,
+  "waterPending": 28,
+  "groundVer": 23,
+  "fences": {},
+  "bridges": {},
+  "houseTier": 1,
+  "cleared": {
+    "25,23": 1,
+    "26,22": 1,
+    "5,6": 1,
+    "5,7": 1,
+    "5,8": 1,
+    "6,7": 1,
+    "6,8": 1,
+    "4,5": 1,
+    "5,5": 1,
+    "2,5": 1,
+    "2,6": 1,
+    "2,7": 1,
+    "1,5": 1,
+    "0,6": 1,
+    "0,7": 1,
+    "1,9": 1,
+    "4,4": 1,
+    "6,4": 1,
+    "3,3": 1,
+    "3,4": 1,
+    "5,3": 1,
+    "2,2": 1,
+    "2,3": 1,
+    "2,4": 1,
+    "3,2": 1,
+    "4,2": 1,
+    "1,2": 1,
+    "1,3": 1,
+    "1,4": 1,
+    "-1,4": 1,
+    "-1,6": 1,
+    "7,4": 1,
+    "7,5": 1,
+    "5,9": 1,
+    "8,6": 1,
+    "9,9": 1,
+    "11,9": 1
+  },
+  "layoutVer": 2,
+  "pets": {
+    "33": {
+      "love": 46,
+      "careAt": 0,
+      "patAt": 0,
+      "treatAt": 0,
+      "giftAcc": 0,
+      "gift": {
+        "coins": 160
+      },
+      "name": "바둑이",
+      "skillAcc": 0
+    },
+    "34": {
+      "love": 20,
+      "careAt": 0,
+      "patAt": 0,
+      "treatAt": 0,
+      "giftAcc": 0,
+      "gift": {
+        "fert": 2
+      },
+      "name": null,
+      "skillAcc": 0
+    }
+  },
+  "stock": {
+    "carrot": 40,
+    "tomato": 12
+  },
+  "orders": [],
+  "orderAcc": 0.3,
+  "nextOrder": 2,
+  "treeCard": {
+    "next": 0,
+    "draws": 0
+  },
+  "feedKeep": 100,
+  "village": {
+    "guests": 0,
+    "visited": {}
+  },
+  "buffs": {},
+  "merchant": null,
+  "nextMerchantAt": 0,
+  "wish": null,
+  "seasonWish": null,
+  "lateNight": {
+    "night": "",
+    "sec": 0
+  },
+  "paused": {
+    "cheese-workshop": true
+  },
+  "snowmenSeen": {},
+  "petsSeen": {
+    "dog-brown": {
+      "at": 1765000000000,
+      "hearts": 3
+    },
+    "dog-corgi": {
+      "at": 1796979724692,
+      "hearts": 2
+    },
+    "cat-black": {
+      "at": 1796979724692,
+      "hearts": 1
+    }
+  },
+  "snowmen": [],
+  "convertNote": {
+    "reservoir": 7,
+    "tiles": 28,
+    "sprinkler": 7,
+    "fields": 2,
+    "shop": true
+  },
+  "rails": {
+    "30,30": 1,
+    "31,30": 1,
+    "31,31": 1,
+    "30,31": 1
+  },
+  "train": true,
+  "railTheme": "spring",
+  "railThemes": [
+    "spring"
+  ],
+  "goldenEggs": {}
+}

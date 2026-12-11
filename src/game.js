@@ -14,7 +14,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 33;
 export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
@@ -232,6 +232,20 @@ export const MIGRATIONS = {
   30(s) {
     s.feedKeep ??= FEED_KEEP;
   },
+  // v31 → v32: 🏘️ 마을 이웃 — 방명록 글을 받은 수 · 구경 간 이웃 농장(id → 처음 간 시각)
+  31(s) {
+    s.village ??= { guests: 0, visited: {} };
+  },
+  // v32 → v33 (0.9.0): 🚝 모노레일 (고가 선로 칸 "i,j" → 1, 열차를 들였는지, 계절 테마: 쓰는 것·가진 것)
+  //   🥚 황금 닭장의 황금알 (닭장 uid → { acc: 다음 알까지 쌓인 비율 0~1, egg: 낳아 둔 알이 있는지,
+  //   at: 숨긴 자리 — 닭장 가운데에서 노린 자리 {di, dj}. 없으면 화면이 닭장 앞에 놓음 })
+  32(s) {
+    s.rails ??= {};
+    s.train ??= false;
+    s.railTheme ??= 'spring';
+    s.railThemes ??= [];
+    s.goldenEggs ??= {};
+  },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
 const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
@@ -329,6 +343,11 @@ export const BRIDGE_KINDS = ['wood', 'stone', 'garden'];
 export const BRIDGE_COST = { wood: 40, stone: 80, garden: 120 }; // 한 칸 값 — 화려할수록 비쌈
 // 울타리·다리를 지울 때 드는 값: 그 종류 값의 절반
 export const REMOVE_RATE = 0.5;
+// 🚝 모노레일: 기둥 위 고가 선로를 칸마다 깔고(아래 칸의 장식·길은 그대로), 열차를 한 번 들이면 선로를 따라 돎.
+// 선로 칸 값은 길게 깔수록 그대로, 지우기는 그 절반. guest: 구경 온 손님도 열차를 타 볼 수 있음 (visit.js GUEST_PLAY.monorail)
+// themes: 계절 테마 (노선 전체가 한 테마). 열차를 들일 때 그때 계절 테마 하나가 따라오고, 나머지는 하나씩 themeCost 로 사서 언제든 바꿈.
+// 넷을 다 모으면 'auto'(농장 계절 따라) 도 고를 수 있음
+export const MONORAIL = { level: 22, train: 20_000_000, tile: 50_000, max: 600, guest: true, themes: SEASONS, themeCost: 8_000_000 }; // 🎈 열기구(Lv.21) 다음: 하늘에서 내려다본 뒤 내가 짠 길로 구경
 const removeFee = (cost) => Math.round((cost || 0) * REMOVE_RATE);
 const RESERVOIR_COST = costCurve(150, 1.9, 20, 1.5); // 예전 저수지 증축 값 (물길 4칸 값)
 const SPRINKLER_COST = costCurve(120, 1.9, 20, 1.5); // 예전 스프링클러 증축 값 (밭 구획 수만큼 나눠 한 개 값)
@@ -372,6 +391,17 @@ const isIndex = (n, arr) => Number.isInteger(n) && n >= 0 && n < arr.length;
 // 꾸미기: 코인으로 사서 인벤토리에 두고, 꾸미기 모드에서 타일 한 칸에 하나씩 놓는다
 // 닭장: 맵에 놓인 닭장 하나당 이 시간마다 비료 1 (서버를 꺼 둔 동안도 최대 12시간까지)
 export const COOP_FERT_EVERY_S = 120;
+// 🥚 황금 닭장(상인 전용): 닭장마다 GOLDEN_EGG_EVERY_S 초에 황금알 하나 (낳아 둔 알은 하나뿐 — 눌러서 주워야 다음 알)
+// 알 하나 = 지금 레벨 구간(다음 레벨까지 필요한 누적 코인 차이)의 GOLDEN_EGG_SHARE 만큼 코인 → 레벨이 올라도 가치가 그대로
+//   (레벨 구간은 하루 수입 3일 치쯤 → 알 하나는 평균 수입 20~30분 치. 2시간마다 꼬박꼬박 주워도 하루 수입의 1/8 안팎)
+// 닭장이 여럿이면 처음 놓은 닭장(uid 가 가장 작은 것)만 제값, 나머지는 GOLDEN_EGG_EXTRA 배 (닭장을 늘릴수록 그대로 곱절이 되지 않게)
+export const GOLDEN_EGG_EVERY_S = 2 * 60 * 60;
+export const GOLDEN_EGG_SHARE = 0.006;
+export const GOLDEN_EGG_EXTRA = 0.5;
+// 알을 숨기는 곳: 닭장 가운데에서 이 칸 수 안 (서버는 노린 자리만 정하고, 실제 칸은 화면이 그 둘레 빈 땅에서 고름 — 숲·나무·장식은 화면만 앎)
+export const GOLDEN_EGG_RANGE = 12;
+// 알을 깨 보면: 대개 코인, 가끔 같은 값의 ☀️ 아침햇볕 · 💧 진짜이슬 (주문 보상과 같은 환산 — REWARD_KINDS 의 per)
+export const GOLDEN_EGG_KINDS = [{ id: 'coins', w: 0.6 }, { id: 'sun', w: 0.2 }, { id: 'water', w: 0.2 }];
 // 요정의 집(상인 전용 희귀품): 집마다 FAIRY_EVERY_S 초에 한 번 요정이 자라는 밭 하나를 돌봄.
 // 물 주기와 비료 주기를 번갈아 하며 그 작물 성장 시간의 FAIRY_WATER / FAIRY_FERT 만큼 자라게 함 (비료는 들지 않음)
 export const FAIRY_EVERY_S = 45;
@@ -474,11 +504,12 @@ export const DECOR = [
   // 🏠 농가 2단계에 열리는 건물 (house: 필요한 농가 증축 단계)
   { id: 'goddess-statue', name: '여신 조각상', cat: 'fx', cost: 3_000_000, foot: 2, max: 1, house: 2, perk: '🛒 떠돌이 상인이 더 자주 찾아와요 · 📋 의뢰 보상을 원하는 자원으로 골라 받아요 (하나만)', short: '🛒⏩ 📋🎁' },
   // 🏛️ 랜드마크: 높은 레벨에 열리는 큰 장식 (종류마다 하나). 돈을 벌어 주는 효과는 없고 모습·움직임이 보상
+  //   guest: true → 🏘️ 구경 온 손님도 눌러서 해 볼 수 있음 (그 손님 화면에서만, 주인 농장은 그대로). 무엇을 할지는 public/visit.js 의 GUEST_PLAY[id]
   { id: 'onsen', name: '온천', cat: 'landmark', cost: 4_000_000, foot: 3, max: 1, perk: '♨️ 김이 모락모락 나는 온천 — 근처 동물들이 들어가 몸을 담그고 쉬어요', short: '♨️ 목욕' },
-  { id: 'fireworks-hill', name: '불꽃놀이 언덕', cat: 'landmark', cost: 6_000_000, foot: 2, max: 1, perk: '🎆 밤마다 불꽃이 펑펑 — 언덕을 눌러 언제든 쏘아 올려요', short: '🎆 불꽃' },
+  { id: 'fireworks-hill', name: '불꽃놀이 언덕', cat: 'landmark', cost: 6_000_000, foot: 2, max: 1, guest: true, perk: '🎆 밤마다 불꽃이 펑펑 — 언덕을 눌러 언제든 쏘아 올려요', short: '🎆 불꽃' },
   { id: 'ferris-wheel', name: '관람차', cat: 'landmark', cost: 8_000_000, foot: 2, max: 1, perk: '🎡 커다란 바퀴가 천천히 돌고, 알록달록 곤돌라가 흔들흔들 매달려 있어요', short: '🎡 빙글빙글' },
   { id: 'lighthouse', name: '등대', cat: 'landmark', cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
-  { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', cost: 15_000_000, foot: 2, max: 1, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
+  { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', cost: 15_000_000, foot: 2, max: 1, guest: true, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 50_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
@@ -533,7 +564,7 @@ export const DECOR = [
   // 💧 이슬 샘 · 🌱 세계수 묘목: 세계수 카드 전설로만 얻는 꾸미기 (꾸미기 보관함). 샘을 세계수 10칸 안에 놓으면 은빛 수사슴이 가끔 물을 마시러 감
   { id: 'dew-spring', name: '이슬 샘', cat: 'nature', cost: null, merchant: true, noTrade: true, legend: true, perk: '🦌 세계수 가까이(10칸 안) 놓으면 은빛 수사슴이 가끔 물을 마시러 와요', short: '🦌 물 마시기' },
   { id: 'world-sapling', name: '세계수 묘목', cat: 'nature', cost: null, merchant: true, noTrade: true, legend: true, perk: '🌳 세계수가 틔운 작은 묘목 — 바람에 살랑이고 계절 따라 잎 색이 바뀌어요', short: '🌳 세계수 묘목' },
-  { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true },
+  { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true, perk: '🥚 황금 닭이 가끔 농장 어딘가에 반짝이는 걸 숨겨 둬요', short: '🥚 황금알' },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
   { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% (처음 {n}개까지, 농장 Lv.{e}마다 1개 더)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX, e: FX_CAP_EVERY['crystal-garden'] }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
   { id: 'star-lamp', name: '별빛 가로등', cat: 'village', cost: null, merchant: true },
@@ -621,6 +652,7 @@ export function levelUnlocks(n) {
   if (ds.length) out.push(msg('🔨 새 꾸미기: {names}', { names: ds.map((d) => d.name).join(', ') }));
   if (n === AUTO_PICK_LEVEL) out.push(msg('🤖 알아서 심기 (밭 칸마다)'));
   if (n === MERCHANT_LEVEL) out.push(msg('🛒 떠돌이 상인 (가끔 찾아와요)'));
+  if (n === MONORAIL.level) out.push(msg('🚝 모노레일 (꾸미기에서 선로를 깔아요)'));
   for (const h of HOUSE_TIERS) if (h.level === n) out.push(msg('🏠 농가 증축 {t}단계', { t: h.tier }));
   if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
   return out;
@@ -812,6 +844,11 @@ function freshState() {
     groundVer: 1,
     fences: {}, // 🪵 꾸미기 울타리 "i,j,L|R" → 종류 (문은 '-gate')
     bridges: {}, // 🌉 다리 "i,j" → "종류:축"
+    rails: {}, // 🚝 모노레일 고가 선로 "i,j" → 1
+    train: false, // 🚝 열차를 들였나
+    railTheme: 'spring', // 🚝 쓰는 계절 테마 ('auto' = 농장 계절 따라)
+    railThemes: [], // 🚝 가진 계절 테마
+    goldenEggs: {}, // 🥚 황금 닭장 uid → { acc, egg, at: 숨긴 자리 {di, dj} }
     houseTier: 1, // 🏠 농가 증축 단계
     cleared: {}, // 벤 숲 칸 "i,j" → 1
     layoutVer: 2,
@@ -822,6 +859,7 @@ function freshState() {
     nextOrder: 1,
     treeCard: { next: 0, draws: 0 }, // 🌳 세계수 카드: next(다시 뽑을 수 있는 시각) · draws(뽑은 횟수)
     feedKeep: FEED_KEEP, // 🚿🧪 물비료로 쓰지 않고 남겨 둘 비료 수
+    village: { guests: 0, visited: {} }, // 🏘️ 방명록 글을 받은 수 · 구경 간 이웃 농장
     buffs: {}, // 카드가 건 효과: { gain|seed|grow|sell: 끝나는 시각(ms) }
     merchant: null, // 떠돌이 상인: { id, arrived, seen(처음 본 시각, 못 봤으면 null), until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
     nextMerchantAt: 0, // 다음 방문 시각 (0: 아직 안 정함 → 열리면 곧 옴)
@@ -1071,6 +1109,18 @@ export class Game {
     return Math.max(0, ...Object.values(this.state.pets || {}).map((p) => petHearts(p.love || 0)));
   }
   // 목표에 닿은 업적 해금. 반환: 이번에 해금한 것들
+  // 🏘️ 마을 이웃: 방명록에 글을 받음 · 이웃 농장을 구경함 (업적만 세고 다른 보상은 없음)
+  onGuest() {
+    (this.state.village ??= { guests: 0, visited: {} }).guests++;
+  }
+  onVisit(id) {
+    if (!/^[a-f0-9]{12}$/.test(id || '')) return false;
+    const v = (this.state.village ??= { guests: 0, visited: {} });
+    if (v.visited[id]) return false;
+    if (Object.keys(v.visited).length >= 200) return false;
+    v.visited[id] = Date.now();
+    return true;
+  }
   checkAchievements() {
     const s = this.state, got = [], silent = !!s.achSilent;
     for (const a of ACHIEVEMENTS) {
@@ -1159,7 +1209,7 @@ export class Game {
     if (u.ai === 'codex') { s.lifetime.codexMessages = (s.lifetime.codexMessages || 0) + 1; s.lifetime.codexTokens = (s.lifetime.codexTokens || 0) + tokens; }
     this.lastAi = u.ai || 'claude';
     s.lastActivity = u.at;
-    if (u.project) t.projects[u.project] = (t.projects[u.project] || 0) + 1;
+    if (u.project) t.projects[u.project] = (Object.hasOwn(t.projects, u.project) ? t.projects[u.project] : 0) + 1; // 'constructor' 같은 폴더 이름도 숫자로
     t.first ||= u.at; t.last = u.at;
     return gain;
   }
@@ -1279,6 +1329,7 @@ export class Game {
         this.noteLevel(before);
       }
     }
+    this.advanceGoldenEggs(dt, live);
     this.advanceWorkshops(dt, live);
     this.advancePets(dt, live);
     this.advanceOrders(dt, live);
@@ -1933,6 +1984,58 @@ export class Game {
     const h = petHearts(r.love);
     if (h > before) this.addLog('💕 {name|과} 더 친해졌어요 (하트 {h}개)', { name: r.name || home.name, h });
   }
+  // 🥚 황금 닭장: 닭장마다 GOLDEN_EGG_EVERY_S 초에 알 하나 (주울 때까지 다음 알은 쉼). 치운 닭장의 기록은 지움
+  advanceGoldenEggs(dt, live, rand = Math.random) {
+    const s = this.state, eggs = (s.goldenEggs ||= {});
+    const coops = s.decor.filter((d) => d.id === 'golden-coop'), alive = new Set(coops.map((d) => String(d.uid)));
+    for (const k of Object.keys(eggs)) if (!alive.has(k)) delete eggs[k];
+    let laid = 0;
+    for (const d of coops) {
+      const r = (eggs[d.uid] ||= { acc: 0, egg: false });
+      if (r.egg) continue;
+      r.acc += dt / GOLDEN_EGG_EVERY_S;
+      if (r.acc < 1) continue;
+      r.acc = 0;
+      r.egg = true;
+      // 숨길 자리: 닭장 가운데에서 GOLDEN_EGG_RANGE 칸 원 안 아무 데나 (넓이가 고르게 sqrt)
+      const a = rand() * Math.PI * 2, k = Math.sqrt(rand()) * GOLDEN_EGG_RANGE;
+      r.at = { di: Math.round(Math.cos(a) * k * 100) / 100, dj: Math.round(Math.sin(a) * k * 100) / 100 };
+      laid++;
+    }
+    if (laid && !live) this.addLog('🥚 황금 닭이 농장 어딘가에 황금알을 숨겼어요');
+  }
+  get goldenEggCoins() {
+    const lv = this.level;
+    return Math.max(100, Math.round((levelNeed(lv + 1) - levelNeed(lv)) * GOLDEN_EGG_SHARE));
+  }
+  // 이 닭장의 알값: 처음 놓은 닭장은 제값, 두 번째부터는 GOLDEN_EGG_EXTRA 배
+  goldenEggValue(uid) {
+    const first = Math.min(...this.state.decor.filter((d) => d.id === 'golden-coop').map((d) => d.uid));
+    return uid === first ? this.goldenEggCoins : Math.max(100, Math.round(this.goldenEggCoins * GOLDEN_EGG_EXTRA));
+  }
+  collectGoldenEgg(uid, rand = Math.random) {
+    const s = this.state, r = s.goldenEggs?.[uid];
+    if (!s.decor.some((d) => d.id === 'golden-coop' && d.uid === uid)) return fail('황금 닭장이 없어요');
+    if (!r?.egg) return fail('아직 황금알이 없어요');
+    const before = this.level, value = this.goldenEggValue(uid);
+    let roll = rand(), kind = GOLDEN_EGG_KINDS.at(-1).id;
+    for (const k of GOLDEN_EGG_KINDS) { if (roll < k.w) { kind = k.id; break; } roll -= k.w; }
+    const n = Math.max(1, Math.floor(value / REWARD_PER[kind]));
+    r.egg = false;
+    r.acc = 0;
+    delete r.at;
+    if (kind === 'coins') { s.coins += n; s.lifetime.coins += n; }
+    else s.res[kind] += n;
+    this.addLog({ coins: '🥚 황금알을 주웠어요 → +{n}🪙', sun: '🥚 황금알 속에서 아침햇볕이 나왔어요 → ☀️+{n}', water: '🥚 황금알 속에서 진짜이슬이 나왔어요 → 💧+{n}' }[kind], { n: n.toLocaleString() });
+    this.noteLevel(before);
+    return { ok: true, kind, n };
+  }
+  // 화면용: 닭장 uid → { egg: 알이 있는지, left: 다음 알까지 남은 ms }
+  goldenEggView() {
+    const out = {};
+    for (const [uid, r] of Object.entries(this.state.goldenEggs || {})) out[uid] = { egg: !!r.egg, at: r.egg ? r.at || null : null, left: r.egg ? 0 : Math.round((1 - r.acc) * GOLDEN_EGG_EVERY_S * 1000) };
+    return out;
+  }
   // 물어 온 선물 받기
   collectGift(uid) {
     const home = this.petHome(uid);
@@ -2166,6 +2269,10 @@ export class Game {
       case 'placeBuilding': return this.placeBuilding(action);
       case 'paintGround': return this.paintGround(action.tiles);
       case 'paintBridge': return this.paintBridge(action.tiles);
+      case 'paintRail': return this.paintRail(action.tiles);
+      case 'buyTrain': return this.buyTrain();
+      case 'buyRailTheme': return this.buyRailTheme(action.id);
+      case 'setRailTheme': return this.setRailTheme(action.id);
       case 'upgradeHouse': return this.upgradeHouse();
       case 'layWater': return this.layWater(action.tiles);
       case 'undoPaint': return this.undoPaint();
@@ -2199,6 +2306,7 @@ export class Game {
       case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);
       case 'collectGift': return this.collectGift(action.uid);
+      case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
       case 'namePet': return this.namePet(action.uid, action.name);
       case 'reset':
         this.state = freshState();
@@ -2643,6 +2751,63 @@ export class Game {
     if (rec.length) { (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift(); }
     return poor ? { ok: true, poor: true, spent } : { ok: true, spent };
   }
+  // 🚝 모노레일 선로 칠하기: tiles = [[i, j, 1 | null], ...]. 고가라 아래 칸(장식·길·밭·물길)은 상관없음.
+  // 새로 놓으면 한 칸 MONORAIL.tile, 지우기는 그 절반. 농장 레벨 MONORAIL.level 부터
+  paintRail(tiles) {
+    if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
+    if (this.level < MONORAIL.level) return fail('농장 레벨 {n}부터 쓸 수 있어요', { n: MONORAIL.level });
+    const s = this.state, R = (s.rails ||= {});
+    let poor = false, full = false, spent = 0;
+    const rec = [];
+    for (const t of tiles) {
+      if (!Array.isArray(t)) continue;
+      const [i, j, v] = t, key = `${i},${j}`;
+      if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
+      if (v !== null && v !== 1) continue;
+      const prev = R[key] ?? null;
+      if (prev === v) continue;
+      if (v && Object.keys(R).length >= MONORAIL.max) { full = true; continue; }
+      const coin = v ? MONORAIL.tile : removeFee(MONORAIL.tile);
+      if (s.coins < coin) { poor = true; continue; }
+      s.coins -= coin; spent += coin;
+      if (v) R[key] = 1; else delete R[key];
+      rec.push({ r: key, prev, next: v, coin });
+    }
+    if (rec.length) { (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift(); }
+    return { ok: true, spent, ...(poor && { poor: true }), ...(full && { full: true }) };
+  }
+  // 🚝 열차 들이기 (한 번만)
+  buyTrain() {
+    const s = this.state;
+    if (s.train) return fail('이미 열차가 있어요');
+    if (this.level < MONORAIL.level) return fail('농장 레벨 {n}부터 쓸 수 있어요', { n: MONORAIL.level });
+    if (s.coins < MONORAIL.train) return fail('코인이 부족해요');
+    s.coins -= MONORAIL.train;
+    s.train = true;
+    const season = this.seasonAt(); // 그때 계절 테마가 따라옴
+    s.railThemes = [...new Set([...(s.railThemes || []), season])];
+    s.railTheme = season;
+    return { ok: true, theme: season };
+  }
+  // 🚝 계절 테마 사기 (사면 바로 씀)
+  buyRailTheme(id) {
+    const s = this.state, own = (s.railThemes ||= []);
+    if (!s.train) return fail('열차를 먼저 들여요');
+    if (!MONORAIL.themes.includes(id)) return fail('잘못된 요청');
+    if (own.includes(id)) return fail('이미 가진 테마예요');
+    if (s.coins < MONORAIL.themeCost) return fail('코인이 부족해요');
+    s.coins -= MONORAIL.themeCost;
+    own.push(id);
+    s.railTheme = id;
+    return { ok: true };
+  }
+  // 🚝 테마 바꾸기 (가진 것만 · 'auto' 는 넷 다 모았을 때)
+  setRailTheme(id) {
+    const s = this.state, own = s.railThemes || [];
+    if (id === 'auto' ? !MONORAIL.themes.every((t) => own.includes(t)) : !own.includes(id)) return fail('아직 없는 테마예요');
+    s.railTheme = id;
+    return { ok: true };
+  }
   // ↩ 되돌리기: 마지막으로 칠한 한 번(끌어 칠한 한 획)을 통째로 되돌림. 물길에 쓴 코인·무료 칸도 그대로 돌려줌.
   // 그 뒤 다른 방법으로 바뀐 칸은 건드리지 않음. 서버를 다시 켜면 기록은 사라짐
   undoPaint() {
@@ -2655,6 +2820,13 @@ export class Game {
         if ((B[r.b] ?? null) !== r.next) continue;
         if (r.prev) B[r.b] = r.prev; else delete B[r.b];
         s.coins += r.coin; coins += Math.max(0, r.coin); n++;
+        continue;
+      }
+      if (r.r) { // 🚝 선로 칸
+        const R = (s.rails ||= {});
+        if ((R[r.r] ?? null) !== r.next) continue;
+        if (r.prev) R[r.r] = r.prev; else delete R[r.r];
+        s.coins += r.coin; coins += r.coin; n++;
         continue;
       }
       if (r.f) { // 울타리 토막
@@ -2715,6 +2887,7 @@ export class Game {
       season: this.seasonAt(),
       achPending: this.achPending, // 받을 업적 보상 (보상 고르기 창)
       wish: this.wishView(),
+      goldenEggs: this.goldenEggView(),
       rainWater: this.rainWater,
       plots: s.plots,
       // 일꾼이 맡은 일: 화면에서 그 일꾼을 그 칸으로 걸어가게 함
@@ -2750,6 +2923,7 @@ export class Game {
       groundVer: s.groundVer,
       fences: s.fences || {},
       bridges: s.bridges || {},
+      rails: s.rails || {}, train: !!s.train, monorail: MONORAIL, railTheme: s.railTheme || 'spring', railThemes: s.railThemes || [], // 🚝
       paintCost: { fence: FENCE_COST, bridge: BRIDGE_COST, remove: REMOVE_RATE },
       houseTier: s.houseTier || 1, houseNext: this.houseNext(), houseTiers: HOUSE_TIERS, // 🏠 농가 증축 // 울타리 한 토막·다리 한 칸 값 (종류별)
       cleared: s.cleared,
