@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, LEVELS, FIELD_UNLOCK, JAM_EVERY_S, JAM_MULT, WORKSHOPS, GOODS, DECOR, DECOR_LEVELS, FIELD_START, levelNeed, levelGift, levelUnlocks, stockCapAt, fertPowerAt, offlineHoursAt, orderSlotsAt } from '../src/game.js';
+import { Game, CROPS, LEVELS, FIELD_UNLOCK, JAM_EVERY_S, JAM_MULT, WORKSHOPS, GOODS, DECOR, DECOR_LEVELS, FIELD_START, levelNeed, levelNeedBase, rewardGap, rewardDecay, levelAt, LEVEL_KNEE, LEVEL_LATE, MIGRATIONS, levelGift, levelUnlocks, stockCapAt, fertPowerAt, offlineHoursAt, orderSlotsAt } from '../src/game.js';
 
 // 판매값이 날짜(계절)에 따라 바뀌지 않게 제철 보너스는 끔
 const newGame = () => { const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json')); g.inSeason = () => false; return g; };
@@ -168,4 +168,31 @@ test('치즈 공방은 창고 우유를, 빵집은 호박·옥수수를 비싸�
   g.advanceWorkshops(60, true);
   assert.deepEqual(g.state.stock, { milk: 1, carrot: 3 }, '빵집은 옥수수, 치즈 공방은 우유 하나');
   assert.equal(g.view().crafted['cheese-workshop'].last, milk * WORKSHOPS['cheese-workshop'].mult);
+});
+
+test('📈 후반 레벨: Lv.22 다음부터 요구치 1.7배씩, 보상 잣대는 1.5배 곡선 × 로그 감소, 예전에 오른 레벨은 그대로', () => {
+  for (let n = 1; n <= LEVEL_KNEE; n++) assert.equal(levelNeed(n), levelNeedBase(n), `Lv.${n} 까지는 그대로`);
+  for (let n = LEVEL_KNEE + 1; n <= 30; n++) {
+    const r = levelNeed(n) / levelNeed(n - 1);
+    assert.ok(Math.abs(r - LEVEL_LATE) < 0.01, `Lv.${n}: ${r}`);
+  }
+  assert.ok(levelNeed(26) > 6e8, 'Lv.26 은 6억 넘게');
+  // 보상 잣대: Lv.22 까지는 그 구간 그대로, 그 위로는 레벨마다 늘지만 비율은 천천히 줄어듦
+  assert.equal(rewardGap(20), levelNeed(21) - levelNeed(20));
+  for (let n = LEVEL_KNEE + 1; n <= 40; n++) {
+    assert.ok(rewardGap(n) > rewardGap(n - 1), `Lv.${n} 보상은 늘어남`);
+    assert.ok(rewardDecay(n) < rewardDecay(n - 1) && rewardDecay(n) > 0.7, `Lv.${n} 감소는 완만`);
+    assert.ok(rewardGap(n) < levelNeed(n + 1) - levelNeed(n), '요구치보다는 작게');
+  }
+  // 예전 저장(Lv.26 = 예전 곡선 3.99억): 레벨이 내려가지 않음 · Lv.22 이하는 그대로 계산
+  const old = { lifetime: { coins: levelNeedBase(26) + 1 } };
+  MIGRATIONS[32](old);
+  assert.equal(old.levelFloor, 26);
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-lv-')), 'save.json'));
+  g.state.lifetime.coins = levelNeedBase(26) + 1; g.state.levelFloor = old.levelFloor;
+  assert.equal(levelAt(g.state.lifetime.coins), 25, '새 곡선으로는 Lv.25');
+  assert.equal(g.level, 26);
+  g.state.lifetime.coins = levelNeed(27); assert.equal(g.level, 27, '새 곡선으로 따라잡으면 그대로 오름');
+  const low = { lifetime: { coins: levelNeedBase(20) } }; MIGRATIONS[32](low);
+  assert.equal(low.levelFloor, undefined, 'Lv.22 이하는 기록하지 않음');
 });

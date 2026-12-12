@@ -247,6 +247,8 @@ export const MIGRATIONS = {
     s.railThemes ??= [];
     s.goldenEggs ??= {};
     s.stars ??= freshStars(); // 🔭 별 관측소 (0.9.0 에 같이 들어가 저장 버전은 그대로)
+    // 0.9.0 에서 Lv.22 다음 레벨 요구치가 늘어남: 예전 곡선으로 이미 오른 레벨은 그대로 둠
+    if (s.lifetime && levelAt(s.lifetime.coins || 0, levelNeedBase) > LEVEL_KNEE) s.levelFloor ??= levelAt(s.lifetime.coins || 0, levelNeedBase);
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -329,11 +331,21 @@ export const FIELD_START = 3;
 // (Lv.10 만 앞 구획 9.8만보다 싸지지 않게 12만)
 export const FIELD_COSTS = [8000, 28000, 98000, 120_000, 1_000_000, 5_200_000, 27_000_000, 136_000_000, 680_000_000];
 // Lv.1~8 은 빨리, Lv.9 부터는 한 레벨에 약 1.5배 (많이 쓰는 날 하루 40~60만 코인 기준으로 Lv.20 까지 약 석 달)
-// 레벨 끝은 없음: Lv.20 위로는 표 대신 levelNeed 가 계속 1.5배씩 (유효숫자 3자리로 반올림)
+// 레벨 끝은 없음: Lv.20 위로는 표 대신 1.5배씩, LEVEL_KNEE(Lv.22) 다음부터는 LEVEL_LATE(1.7)배씩 (유효숫자 3자리로 반올림)
+//   후반은 Lv.26(별 관측소)까지 많이 쓰는 농장도 2주 넘게 걸리게 (수입은 1.5배 곡선을 따라 크니 레벨이 점점 느려짐)
 export const LEVELS = [0, 80, 500, 2000, 7000, 20000, 60000, 150000, 350e3, 600e3, 900e3, 1.35e6, 2e6, 3e6, 4.5e6, 6.8e6, 10e6, 15e6, 23e6, 35e6];
+export const LEVEL_KNEE = 22, LEVEL_LATE = 1.7;
 const round3 = (x) => { const k = 10 ** Math.max(0, Math.floor(Math.log10(x)) - 2); return Math.round(x / k) * k; };
+// 1.5배 곡선 (0.9.0 전 레벨 요구치): 보상·비용의 잣대 — 수입이 이 곡선을 따라 자라므로 요구치를 늘려도 보상이 덩달아 커지지 않게
+export const levelNeedBase = (n) => (n <= LEVELS.length ? LEVELS[Math.max(1, n) - 1] : round3(LEVELS.at(-1) * 1.5 ** (n - LEVELS.length)));
 // n 레벨이 되는 데 필요한 누적 코인
-export const levelNeed = (n) => (n <= LEVELS.length ? LEVELS[Math.max(1, n) - 1] : round3(LEVELS.at(-1) * 1.5 ** (n - LEVELS.length)));
+export const levelNeed = (n) => (n <= LEVEL_KNEE ? levelNeedBase(n) : round3(LEVELS.at(-1) * 1.5 ** (LEVEL_KNEE - LEVELS.length) * LEVEL_LATE ** (n - LEVEL_KNEE)));
+// 레벨 구간 % 로 주는 보상(황금알·별·레벨 선물)의 잣대: 1.5배 곡선의 구간 × LEVEL_KNEE 위로는 로그로 천천히 줄어드는 비율
+//   → 레벨이 오르면 보상도 늘지만 수입보다 천천히 (Lv.26 0.92배 · Lv.30 0.87배 · Lv.40 0.77배)
+export const rewardDecay = (lv) => (lv <= LEVEL_KNEE ? 1 : 1 / (1 + 0.5 * Math.log(lv / LEVEL_KNEE)));
+export const rewardGap = (lv) => (levelNeedBase(lv + 1) - levelNeedBase(lv)) * rewardDecay(lv);
+// 누적 코인 c 로 오르는 레벨 (need: 요구치 곡선)
+export const levelAt = (c, need = levelNeed) => { let lv = 1; while (c >= need(lv + 1)) lv++; return lv; };
 // 업그레이드 값: 예전 한도(knee)까지는 원래 배율, 그 위로는 농장 레벨 곡선(1.5배)에 가까운 배율 — 레벨 하나 오를 때 하나쯤 올릴 수 있게
 const costCurve = (base, r, knee, r2) => (n) => Math.round(base * r ** Math.min(n, knee) * r2 ** Math.max(0, n - knee));
 const PAINT_UNDO_MAX = 20; // 되돌리기로 기억하는 칠하기 수
@@ -675,8 +687,8 @@ export const MERCHANT_FIRST_S = 60; // 처음 열렸을 땐 곧 찾아옴
 export const MERCHANT_TRADES = 3;
 export const MERCHANT_RARES = 2; // 그중 희귀품 자리, 남은 자리는 상인 전용 반려동물
 export const MERCHANT_OLD_PET = 0.2; // 반려동물 자리에 이미 데려온 적 있는 동물(한 마리 더)을 데려올 확률
-// 레벨이 오를 때마다 선물: 그 레벨 문턱의 3% 코인 + 비료 (방치해도 레벨업이 반가운 일이 되게)
-export const levelGift = (n) => ({ coins: Math.max(50, Math.round(levelNeed(n) * 0.03)), fert: 5 * n });
+// 레벨이 오를 때마다 선물: 그 레벨 문턱(1.5배 곡선 × rewardDecay)의 3% 코인 + 비료 (방치해도 레벨업이 반가운 일이 되게)
+export const levelGift = (n) => ({ coins: Math.max(50, Math.round(levelNeedBase(n) * 0.03 * rewardDecay(n))), fert: 5 * n });
 // n 레벨에 열리는 것 (기록·다음 레벨 미리보기에 씀)
 export function levelUnlocks(n) {
   const out = [];
@@ -1026,9 +1038,8 @@ export class Game {
   }
 
   get level() {
-    let lv = 1;
-    while (this.state.lifetime.coins >= levelNeed(lv + 1)) lv++;
-    return lv;
+    // levelFloor: 0.9.0 에서 후반 요구치가 늘기 전에 이미 오른 레벨 (마이그레이션이 남김) — 레벨이 내려가지 않게
+    return Math.max(levelAt(this.state.lifetime.coins), this.state.levelFloor || 0);
   }
 
   get boosted() {
@@ -1587,7 +1598,7 @@ export class Game {
     return isRaining(now);
   }
   get wishCost() {
-    const next = levelNeed(this.level + 1);
+    const next = levelNeedBase(this.level + 1); // 비용은 수입 잣대(1.5배 곡선)
     return Math.max(WISH_COST_MIN, Math.round((next * WISH_COST_RATE) / 100) * 100);
   }
   // 소원 우물에 소원 빌기: 우물이 놓여 있어야 하고 wishCost 코인을 냄. 비는 순간부터 WISH_MS 동안 그 날씨
@@ -2042,7 +2053,7 @@ export class Game {
   }
   get goldenEggCoins() {
     const lv = this.level;
-    return Math.max(100, Math.round((levelNeed(lv + 1) - levelNeed(lv)) * GOLDEN_EGG_SHARE));
+    return Math.max(100, Math.round(rewardGap(lv) * GOLDEN_EGG_SHARE));
   }
   // 이 닭장의 알값: 처음 놓은 닭장은 제값, 두 번째부터는 GOLDEN_EGG_EXTRA 배
   goldenEggValue(uid) {
@@ -2086,7 +2097,7 @@ export class Game {
   // 별 하나 몫 코인 (지금 레벨 구간 × STAR_SHARE)
   get starCoins() {
     const lv = this.level;
-    return Math.max(100, Math.round((levelNeed(lv + 1) - levelNeed(lv)) * STAR_SHARE));
+    return Math.max(100, Math.round(rewardGap(lv) * STAR_SHARE));
   }
   get dustCoins() { return Math.max(100, Math.round(this.starCoins * STAR_DUST)); }
   get dustSun() { return Math.max(1, Math.floor(this.starCoins * STAR_DUST_SUN / REWARD_PER.sun)); }

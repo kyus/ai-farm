@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, DECOR, levelNeed, nightSeconds, STAR_FALL_MAX, STAR_SHARE, STAR_DUST, STAR_SEASON_FERT, STAR_CATCH_GAP_S, STAR_DUST_SUN, STORM_CATCH_GAP_S, STORM_DUST_K, TREE_CARDS } from '../src/game.js';
+import { Game, DECOR, levelNeed, rewardGap, nightSeconds, STAR_FALL_MAX, STAR_SHARE, STAR_DUST, STAR_SEASON_FERT, STAR_CATCH_GAP_S, STAR_DUST_SUN, STORM_CATCH_GAP_S, STORM_DUST_K, TREE_CARDS } from '../src/game.js';
 import { CONSTELLATIONS, seasonStarTotal } from '../public/stars.js';
 import { ACHIEVEMENTS } from '../src/records.js';
 
@@ -76,7 +76,7 @@ test('🔭 별 줍기: 지금 계절 별자리를 차례로 켜고, 완성하면
   assert.deepEqual(r.lit, [{ id: 'snowman', k: 0 }]);
   assert.equal(g.collectStar(first, NIGHT).ok, false, '같은 별은 한 번만');
   const snow = CONSTELLATIONS.winter[0], star = g.starCoins;
-  assert.equal(star, Math.max(100, Math.round((levelNeed(g.level + 1) - levelNeed(g.level)) * STAR_SHARE)));
+  assert.equal(star, Math.max(100, Math.round(rewardGap(g.level) * STAR_SHARE))); // 보상 잣대: 1.5배 곡선 구간 × 로그 감소
   const c0 = g.state.coins;
   const r2 = g.addStars(snow.pts.length - 1, NIGHT);
   assert.deepEqual(r2.done, ['snowman']);
