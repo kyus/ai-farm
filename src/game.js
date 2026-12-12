@@ -398,7 +398,7 @@ export const COOP_FERT_EVERY_S = 120;
 //   (레벨 구간은 하루 수입 3일 치쯤 → 알 하나는 평균 수입 20~30분 치. 2시간마다 꼬박꼬박 주워도 하루 수입의 1/8 안팎)
 // 닭장이 여럿이면 처음 놓은 닭장(uid 가 가장 작은 것)만 제값, 나머지는 GOLDEN_EGG_EXTRA 배 (닭장을 늘릴수록 그대로 곱절이 되지 않게)
 export const GOLDEN_EGG_EVERY_S = 2 * 60 * 60;
-export const GOLDEN_EGG_SHARE = 0.006;
+export const GOLDEN_EGG_SHARE = 0.005;
 export const GOLDEN_EGG_EXTRA = 0.5;
 // 알을 숨기는 곳: 닭장 가운데에서 이 칸 수 안 (서버는 노린 자리만 정하고, 실제 칸은 화면이 그 둘레 빈 땅에서 고름 — 숲·나무·장식은 화면만 앎)
 export const GOLDEN_EGG_RANGE = 12;
@@ -406,15 +406,19 @@ export const GOLDEN_EGG_RANGE = 12;
 export const GOLDEN_EGG_KINDS = [{ id: 'coins', w: 0.6 }, { id: 'sun', w: 0.2 }, { id: 'water', w: 0.2 }];
 // 🔭 별 관측소 (Lv.26 랜드마크): 밤(19~6시)에만 별똥별이 관측소 둘레에 떨어져 주울 때까지 기다림 (⭐1).
 //   떨어지는 간격은 밤 시간으로 평균 STAR_FALL_S (0.5~1.5배 사이 무작위), 바닥에 STAR_FALL_MAX 개까지 쌓이면 쉼.
-//   가끔 하늘을 스쳐 지나가는 별은 화면이 띄움 (볼 때만) — 잡으면 ⭐2. 서버는 밤·관측소·STAR_CATCH_GAP_S 간격만 확인
+//   하늘을 스쳐 지나가는 별은 화면이 띄움 (볼 때만, 밤 평균 15분마다) — 잡으면 별자리 대신 ✨ 별가루 하나. 서버는 밤·관측소·STAR_CATCH_GAP_S 간격만 확인
 // 별 하나 = 지금 계절 별자리의 빈 별 하나를 켬. 별자리를 다 켜면 별 수 × STAR_SHARE × 레벨 구간 코인 (황금알과 같은 잣대)
-//   계절 별자리를 모두 켜면 STAR_SEASON_FERT 🧪 덤. 그 계절을 다 채운 뒤 주운 별은 ✨ 별가루가 되어 별 하나 몫의 STAR_DUST 배 코인
+//   계절 별자리를 모두 켜면 STAR_SEASON_FERT 🧪 덤. 그 계절을 다 채운 뒤 주운 별은 ✨ 별가루가 되어 별 하나 몫의 STAR_DUST 배 코인 + STAR_DUST_SUN 배 값어치의 ☀️ 햇빛 (REWARD_KINDS 환산)
 export const STAR_FALL_S = 60 * 60;
 export const STAR_FALL_MAX = 3;
 export const STAR_RANGE = 6; // 관측소 가운데에서 이 칸 수 안 (실제 칸은 화면이 그 둘레 빈 땅에서 고름 — 황금알과 같음)
-export const STAR_CATCH_GAP_S = 5 * 60;
+export const STORM_EVERY_S = 15;      // 🌠 별폭풍 카드: 유성 간격
+export const STORM_CATCH_GAP_S = 12;  // 별폭풍 중 서버가 받는 잡기 간격 (5분에 25개까지)
+export const STORM_DUST_K = 0.3;      // 별폭풍 유성은 자주 오니 별가루 하나의 0.3배 (20개 다 잡아도 별가루 6개 몫)
+export const STAR_CATCH_GAP_S = 60; // 지나가는 별은 화면이 띄우니 서버는 너무 잦은 잡기(1분 안에 또)만 막음 — 화면도 잡은 뒤 그동안은 새 별을 띄우지 않음
 export const STAR_SHARE = 0.008;
-export const STAR_DUST = 0.5;
+export const STAR_DUST = 0.25;     // 별가루 하나 = 별 하나 몫의 0.25배 코인
+export const STAR_DUST_SUN = 0.1;  // + 별 하나 몫의 0.1배 값어치 ☀️ (REWARD_PER.sun 으로 환산 — 하룻밤 별가루 햇빛이 하루 햇빛 수입을 넘지 않게)
 export const STAR_SEASON_FERT = 300;
 export const freshStars = () => ({ acc: 0, need: STAR_FALL_S, fallen: [], next: 1, got: {}, dust: 0, caught: 0, lastCatch: 0 });
 // 밤(19~6시)에 든 초: t0~t1 (ms) 사이
@@ -641,6 +645,8 @@ export const TREE_CARDS = [
   { id: 'sprout', emoji: '🌿', name: '쑥쑥 자라라', desc: '30분 동안 작물이 1.5배 빨리 자라요', rarity: 'rare', w: 14, buff: 'grow' },
   { id: 'market', emoji: '💰', name: '장터 대목', desc: '30분 동안 작물 판매값 +30%', rarity: 'rare', w: 14, buff: 'sell' },
   { id: 'merchant', emoji: '🛒', name: '떠돌이 상인 소환', desc: '떠돌이 상인이 지금 바로 찾아와요', rarity: 'rare', w: 10 },
+  // 🌠 별폭풍: 관측소·밤이 아니어도 5분 동안 STORM_EVERY_S 마다 유성이 하늘을 지나감 (화면이 띄움) — 잡으면 ✨ 별가루 (별 관측소 미리 맛보기)
+  { id: 'starstorm', emoji: '🌠', name: '별폭풍', desc: '5분 동안 15초마다 하늘에 유성이 지나가요 — 눌러 잡으면 ✨ 별가루 조금(🪙·☀️)', rarity: 'rare', w: 10, buff: 'storm', dur: 5 },
   // 전설: 아직 안 모은 전설 4종(TREE_LEGENDS: 동물 둘은 세계수로 이사, 꾸미기 둘은 보관함으로) 중 하나, 다 모았으면 2시간 동안 효과 넷이 한꺼번에
   { id: 'blessing', emoji: '✨', name: '세계수의 축복', desc: '2시간 동안 수집·주문·성장·판매 효과가 한꺼번에 켜져요', rarity: 'legend', w: 4, all: true, dur: 120 },
   { id: 'stag', emoji: '🦌', name: '은빛 수사슴', desc: '은빛 수사슴이 세계수에 살러 왔어요', rarity: 'legend', w: 0, pet: 'stag' },
@@ -2082,14 +2088,22 @@ export class Game {
     const lv = this.level;
     return Math.max(100, Math.round((levelNeed(lv + 1) - levelNeed(lv)) * STAR_SHARE));
   }
+  get dustCoins() { return Math.max(100, Math.round(this.starCoins * STAR_DUST)); }
+  get dustSun() { return Math.max(1, Math.floor(this.starCoins * STAR_DUST_SUN / REWARD_PER.sun)); }
+  // 별가루 n개를 out 에 더함 (코인·☀️ 는 부르는 쪽에서 상태에 넣음)
+  dustInto(out, n, k = 1) { // k: 별가루 하나 몫의 배수 (별폭풍 유성은 STORM_DUST_K)
+    const v = Math.max(1, Math.round(this.dustCoins * k)), sun = Math.max(1, Math.floor(this.dustSun * k)), st = (this.state.stars ||= freshStars());
+    st.dust = (st.dust || 0) + n; out.dust += n; out.coins += v * n; out.dustCoins += v * n; out.sun += sun * n;
+    return out;
+  }
   // 별 n개를 지금 계절 별자리에 차례로 켬 → { lit: [{id, k}], done: [완성한 별자리 id], season: 다 채운 계절, dust, coins, fert }
   addStars(n, now = Date.now()) {
     const s = this.state, st = (s.stars ||= freshStars()), season = this.seasonAt(now), list = CONSTELLATIONS[season];
-    const out = { season, lit: [], done: [], seasonDone: false, dust: 0, coins: 0, fert: 0 };
+    const out = { season, lit: [], done: [], seasonDone: false, dust: 0, coins: 0, fert: 0, sun: 0, dustCoins: 0 };
     const before = this.level, star = this.starCoins;
     for (let i = 0; i < n; i++) {
       const c = list.find((x) => (st.got[x.id] || 0) < x.pts.length);
-      if (!c) { st.dust++; out.dust++; out.coins += Math.max(100, Math.round(star * STAR_DUST)); continue; }
+      if (!c) { this.dustInto(out, 1); continue; }
       st.got[c.id] = (st.got[c.id] || 0) + 1;
       out.lit.push({ id: c.id, k: st.got[c.id] - 1 });
       if (st.got[c.id] === c.pts.length) {
@@ -2102,9 +2116,10 @@ export class Game {
         }
       }
     }
-    if (out.dust) this.addLog('✨ 별 {n}개가 별가루가 되어 흩어졌어요 → +{c}🪙', { n: out.dust, c: out.coins.toLocaleString() });
+    if (out.dust) this.addLog('✨ 별 {n}개가 별가루가 되어 흩어졌어요 → +{c}🪙 ☀️+{s}', { n: out.dust, c: out.dustCoins.toLocaleString(), s: out.sun.toLocaleString() });
     s.coins += out.coins; s.lifetime.coins += out.coins;
     s.res.fert += out.fert; s.lifetime.fert += out.fert;
+    s.res.sun += out.sun;
     this.noteLevel(before);
     return out;
   }
@@ -2118,12 +2133,17 @@ export class Game {
   // 하늘을 스쳐 가는 별 잡기 (화면이 볼 때만 띄움): 밤·관측소가 있을 때, STAR_CATCH_GAP_S 에 한 번까지
   catchStar(now = Date.now()) {
     const st = (this.state.stars ||= freshStars());
-    if (!this.state.decor.some((d) => d.id === 'observatory')) return fail('별 관측소가 없어요');
-    if (!nightHour(now)) return fail('별똥별은 밤에만 떨어져요');
-    if (now - (st.lastCatch || 0) < STAR_CATCH_GAP_S * 1000) return fail('별이 너무 빨리 지나갔어요');
+    const storm = this.buffOn('storm', now); // 🌠 별폭풍 카드: 관측소·밤 없이도
+    if (!storm && !this.state.decor.some((d) => d.id === 'observatory')) return fail('별 관측소가 없어요');
+    if (!storm && !nightHour(now)) return fail('별똥별은 밤에만 떨어져요');
+    if (now - (st.lastCatch || 0) < (storm ? STORM_CATCH_GAP_S : STAR_CATCH_GAP_S) * 1000) return fail('별이 너무 빨리 지나갔어요');
     st.lastCatch = now;
     st.caught = (st.caught || 0) + 1;
-    return { ok: true, n: 2, ...this.addStars(2, now) };
+    // 지나가는 별은 별자리를 켜지 않고 ✨ 별가루 하나 (기록은 남기지 않음 — 화면에서 바로 보임)
+    const before = this.level, out = this.dustInto({ season: this.seasonAt(now), lit: [], done: [], seasonDone: false, dust: 0, coins: 0, fert: 0, sun: 0, dustCoins: 0, passing: true, storm }, 1, storm ? STORM_DUST_K : 1);
+    this.state.coins += out.coins; this.state.lifetime.coins += out.coins; this.state.res.sun += out.sun;
+    this.noteLevel(before);
+    return { ok: true, n: 1, ...out };
   }
   // 화면용: 떨어진 별 · 별자리 진행 (관측소가 없어도 도감 진행은 보냄)
   starsView(now = Date.now()) {
@@ -2135,6 +2155,7 @@ export class Game {
       done: Object.fromEntries(STAR_SEASONS.map((x) => [x, done(x)])),
       catchIn: Math.max(0, Math.round(((st.lastCatch || 0) + STAR_CATCH_GAP_S * 1000 - now) / 1000)),
       star: this.starCoins, dustK: STAR_DUST, seasonFert: STAR_SEASON_FERT,
+      dustCoins: this.dustCoins, dustSun: this.dustSun, // 별가루 하나
     };
   }
   // 화면용: 닭장 uid → { egg: 알이 있는지, left: 다음 알까지 남은 ms }

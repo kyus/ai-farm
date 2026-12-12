@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, DECOR, levelNeed, nightSeconds, STAR_FALL_MAX, STAR_SHARE, STAR_DUST, STAR_SEASON_FERT, STAR_CATCH_GAP_S } from '../src/game.js';
+import { Game, DECOR, levelNeed, nightSeconds, STAR_FALL_MAX, STAR_SHARE, STAR_DUST, STAR_SEASON_FERT, STAR_CATCH_GAP_S, STAR_DUST_SUN, STORM_CATCH_GAP_S, STORM_DUST_K, TREE_CARDS } from '../src/game.js';
 import { CONSTELLATIONS, seasonStarTotal } from '../public/stars.js';
 import { ACHIEVEMENTS } from '../src/records.js';
 
@@ -85,17 +85,20 @@ test('🔭 별 줍기: 지금 계절 별자리를 차례로 켜고, 완성하면
   assert.equal(g.addStars(1, NIGHT).lit[0].id, CONSTELLATIONS.winter[1].id, '다음 별자리로');
 });
 
-test('🔭 계절을 다 채우면 🧪 덤, 그 뒤 별은 별가루(별 하나 몫의 반) · 업적', () => {
+test('🔭 계절을 다 채우면 🧪 덤, 그 뒤 별은 별가루(별 하나 몫의 반 코인 + 같은 값의 햇빛) · 업적', () => {
   const g = withObs();
   const f0 = g.state.res.fert;
   const r = g.addStars(seasonStarTotal('winter'), NIGHT);
   assert.equal(r.done.length, 8);
   assert.equal(r.seasonDone, true);
   assert.equal(g.state.res.fert - f0, STAR_SEASON_FERT);
-  const c0 = g.state.coins, star = g.starCoins;
+  const c0 = g.state.coins, s0 = g.state.res.sun, star = g.starCoins, v = Math.max(100, Math.round(star * STAR_DUST));
   const d = g.addStars(2, NIGHT);
   assert.equal(d.dust, 2);
-  assert.equal(g.state.coins - c0, 2 * Math.max(100, Math.round(star * STAR_DUST)));
+  assert.equal(g.state.coins - c0, 2 * v);
+  const sun = Math.floor(star * STAR_DUST_SUN / 4); // 별 하나 몫의 0.1배 값어치 · ☀️ 1 = 4🪙 (주문 보상 환산)
+  assert.equal(g.state.res.sun - s0, 2 * sun);
+  assert.equal(g.starsView(NIGHT).dustSun, sun);
   assert.equal(g.starsView(NIGHT).done.winter, 8);
   const got = g.checkAchievements().map((a) => a.id);
   assert.ok(got.includes('star-1') && got.includes('star-season') && !got.includes('star-all'));
@@ -104,15 +107,19 @@ test('🔭 계절을 다 채우면 🧪 덤, 그 뒤 별은 별가루(별 하나
   assert.equal(g.addStars(1, at(4, 10, 22)).lit[0].id, CONSTELLATIONS.spring[0].id);
 });
 
-test('🔭 지나가는 별 잡기: 밤·관측소일 때만 ⭐2, 너무 잦으면 거절', () => {
+test('🔭 지나가는 별 잡기: 밤·관측소일 때만 ✨ 별가루 하나(별자리는 안 켬), 너무 잦으면 거절', () => {
   const none = newGame();
   assert.equal(none.catchStar(NIGHT).ok, false);
   const g = withObs();
   assert.equal(g.catchStar(DAY).ok, false, '낮엔 안 됨');
+  const c0 = g.state.coins, s0 = g.state.res.sun, v = Math.max(100, Math.round(g.starCoins * STAR_DUST));
   const r = g.catchStar(NIGHT);
   assert.equal(r.ok, true);
-  assert.equal(r.n, 2);
-  assert.equal(r.lit.length, 2);
+  assert.equal(r.dust, 1);
+  assert.equal(r.lit.length, 0);
+  assert.deepEqual(g.state.stars.got, {}, '별자리는 그대로');
+  assert.equal(g.state.coins - c0, v);
+  assert.equal(g.state.res.sun - s0, Math.floor(g.starCoins * STAR_DUST_SUN / 4));
   assert.equal(g.catchStar(NIGHT + 1000).ok, false, '곧바로 또는 안 됨');
   assert.equal(g.catchStar(NIGHT + STAR_CATCH_GAP_S * 1000).ok, true);
   assert.equal(g.state.stars.caught, 2);
@@ -129,4 +136,28 @@ test('🔭 화면용 starsView · 구경 화면엔 별 기록이 나가지 않�
   const { visitView } = await import('../src/village.js');
   assert.equal(visitView(v).stars, undefined);
   assert.ok(visitView(v).decor.some((d) => d.id === 'observatory'), '관측소 모습은 보임');
+});
+
+test('🌠 세계수 희귀 카드 별폭풍: 5분 동안 관측소·밤 없이도 유성을 잡아 ✨ 별가루', () => {
+  const card = TREE_CARDS.find((x) => x.id === 'starstorm');
+  assert.equal(card.rarity, 'rare'); assert.ok(card.w > 0); assert.equal(card.buff, 'storm'); assert.equal(card.dur, 5);
+  const g = newGame(); g.state.lifetime.coins = (levelNeed(18) + levelNeed(19)) / 2; // 관측소 없는 Lv.18 농장, 낮 (레벨업 선물이 섞이지 않게 구간 한가운데)
+  g.state.decor.push({ id: 'world-tree', uid: 9002, i: 20, j: 20 });
+  assert.equal(g.catchStar(DAY).ok, false, '별폭풍 없이 관측소가 없으면 안 됨');
+  // Lv.18 · 상인 없음: 상인 카드도 뽑기 후보
+  const pool = TREE_CARDS.filter((x) => x.w > 0), i = pool.findIndex((x) => x.id === 'starstorm'), tot = pool.reduce((a, x) => a + x.w, 0), before = pool.slice(0, i).reduce((a, x) => a + x.w, 0);
+  const r = g.drawTreeCard(() => (before + 0.5) / tot, DAY);
+  assert.equal(r.card.id, 'starstorm');
+  assert.equal(r.card.leftMs, 5 * 60 * 1000);
+  assert.equal(g.treeView(DAY).buffs.find((b) => b.k === 'storm').card, 'starstorm');
+  const c0 = g.state.coins, s0 = g.state.res.sun;
+  const a = g.catchStar(DAY + 6000);
+  assert.equal(a.ok, true); assert.equal(a.storm, true); assert.equal(a.dust, 1);
+  assert.equal(g.state.coins - c0, Math.round(g.dustCoins * STORM_DUST_K), '별가루 하나보다 적게');
+  assert.equal(g.state.res.sun - s0, Math.floor(g.dustSun * STORM_DUST_K));
+  assert.ok(g.state.coins - c0 < g.dustCoins);
+  assert.equal(g.catchStar(DAY + 9000).ok, false, '12초 안에 또는 안 됨');
+  assert.equal(g.catchStar(DAY + 6000 + STORM_CATCH_GAP_S * 1000).ok, true);
+  assert.equal(g.catchStar(DAY + 5 * 60 * 1000 + 60_000).ok, false, '끝나면 다시 관측소가 있어야 함');
+  assert.deepEqual(g.state.stars.got, {}, '별자리는 켜지 않음');
 });

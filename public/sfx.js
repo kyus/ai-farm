@@ -160,6 +160,21 @@ export class Sfx {
     s.connect(f).connect(g).connect(this.out);
     s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02); l.start(t); l.stop(t + dur);
   }
+  // 🌠 지나가는 별을 잡음: 반짝반짝 높이 올라가는 종소리 + 쉬익 반짝임
+  starCatch() {
+    const t = this.slot(0.01);
+    if (t == null) return;
+    [1568, 2093, 2637, 3136, 4186].forEach((f, k) => { this.tone(t + k * 0.045, { type: 'triangle', from: f, dur: 0.5 - k * 0.05, gain: 0.09 }); this.tone(t + k * 0.045, { from: f * 2, dur: 0.22, gain: 0.025 }); });
+    this.hiss(t, { dur: 0.35, gain: 0.06, type: 'highpass', freq: 6000 });
+  }
+  // ⭐ 떨어진 별을 주움: 맑은 두 음 띵-똥
+  starPick() {
+    const t = this.slot(0.01);
+    if (t == null) return;
+    this.tone(t, { type: 'triangle', from: 1319, dur: 0.25, gain: 0.1 });
+    this.tone(t + 0.08, { type: 'triangle', from: 1976, dur: 0.4, gain: 0.09 });
+    this.tone(t + 0.08, { from: 3951, dur: 0.18, gain: 0.02 });
+  }
   // 🔭 관측소 돔이 돌아가는 소리: 모터 웅~ + 톱니 째깍째깍 + 끝에 덜컹 (dur 초)
   domeTurn(t, dur, up) {
     this.hum(t, { from: up ? 88 : 116, to: up ? 116 : 88, dur, gain: 0.05, freq: 700 }); // 노트북 스피커에서도 들리게 너무 낮지 않게

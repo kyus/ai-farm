@@ -1289,6 +1289,9 @@ export class Scene {
       if (e.button !== 0) return;
       // 누른 순간 아래에 있던 일꾼 (떼기 전에 걸어 나가도 그 일꾼을 연다)
       this.downWorker = this.edit ? null : this.workerAt(e);
+      // 🌠 지나가는 별은 누른 순간의 자리로 판정 (떼는 사이 별이 지나가 버리지 않게)
+      const ds = this.edit ? null : this.starAt(e);
+      this.downStar = ds?.passing ? ds : null;
       // 길 칠하기: 꾹(HOLD_PAINT_MS) 누른 뒤 끌면 지나가는 칸을 칠함. 바로 끌면 화면 이동, 움직이지 않고 떼면 그 한 칸만
       if (this.edit && this.ghost?.brush) {
         const d = this.drag = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y, moved: false, brush: true };
@@ -1380,7 +1383,8 @@ export class Scene {
     canvas.addEventListener('click', (e) => {
       if (this.justDragged) return;
       if (this.edit) return this.onTileClick?.(this.tileAt(e));
-      const sk = this.starAt(e);
+      const sk = (this.downStar && !this.downStar.passing.caught ? this.downStar : null) || this.starAt(e);
+      this.downStar = null;
       if (sk) return this.onStarClick?.(sk); // 🔭 별똥별: 지나가는 별 잡기 · 떨어진 별 줍기 (무엇보다 먼저)
       const egg = this.eggAt(e);
       if (egg) return this.onWorkshopClick?.(egg.id, e.clientX, e.clientY, egg.uid, egg.at); // 🥚 황금알: 건물 뒤에 숨어 있어도
@@ -5447,25 +5451,51 @@ export class Scene {
   starAt(e) {
     if (this.edit) return null;
     const p = this.toLocal(e), r = Math.max(6, 16 / this.cam.z);
-    for (const ps of this.passStars || []) if (!ps.caught && Math.hypot(p.x - ps.x, p.y - ps.y) < r * 1.4) return { passing: ps };
+    // 지나가는 별: 머리 둘레만이 아니라 꼬리 쪽(0.35초 뒤)부터 조금 앞(0.12초)까지 이어진 긴 띠 안이면 잡힘 (움직이는 걸 누르기 쉽게)
+    const R = Math.max(10, 26 / this.cam.z);
+    for (const ps of this.passStars || []) {
+      if (ps.caught) continue;
+      const ax = ps.x - ps.vx * 0.35, ay = ps.y - ps.vy * 0.35, bx = ps.x + ps.vx * 0.12, by = ps.y + ps.vy * 0.12;
+      const dx = bx - ax, dy = by - ay, u = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(p.x - (ax + dx * u), p.y - (ay + dy * u)) < R) return { passing: ps };
+    }
     for (const [id, at] of this.starSpots()) {
       const x = iso.x(at.i, at.j), y = iso.y(at.i, at.j) - 3;
       if (Math.hypot(p.x - x, p.y - y) < r) return { id, at, x, y };
     }
     return null;
   }
-  // 지나가는 별: 밤에 관측소가 있고 화면을 보고 있을 때만, 평균 30분에 하나 (?stars=fast 면 자주). 화면 위쪽에서 왼쪽 아래로 스쳐 감
+  // 지나가는 별: 밤에 관측소가 있고 화면을 보고 있을 때만, 평균 15분에 하나 (?stars=fast 면 자주). 화면 위쪽에서 왼쪽 아래로 스쳐 감
   updatePassStars(dt, v, obs) {
     const list = (this.passStars ||= []);
-    for (const p of list) { p.x += p.vx * dt; p.y += p.vy * dt; p.trail.push({ x: p.x, y: p.y }); if (p.trail.length > 28) p.trail.shift(); }
-    this.passStars = list.filter((p) => !p.caught && this.t - p.t0 < 9 && p.x > v.x - 40 && p.y < v.y + v.h + 40);
-    if (!obs || !this.onStarClick || this.edit || dt <= 0 || (typeof document !== 'undefined' && document.hidden) || this.passStars.length) return; // 구경 화면(이웃 농장)엔 띄우지 않음
+    for (const p of list) { p.x += p.vx * dt; p.y += p.vy * dt; p.trail.push({ x: p.x, y: p.y }); if (p.trail.length > 20) p.trail.shift(); }
+    this.passStars = list.filter((p) => !p.caught && this.t - p.t0 < 8 && p.x > v.x - 40 && p.y < v.y + v.h + 40);
+    // 🌠 별폭풍 카드(stormUntil, 화면 시계 ms): 관측소·밤이 아니어도 STORM_EVERY_S(15초)마다 하나씩 — 첫 별은 카드를 닫을 즈음
+    const storm = (this.stormUntil || 0) > Date.now();
+    if (!storm) this.stormNextT = null;
+    else if (this.stormNextT == null) this.stormNextT = this.t + 5;
+    const quiet = !this.onStarClick || this.edit || dt <= 0 || (typeof document !== 'undefined' && document.hidden); // 구경 화면(이웃 농장)엔 띄우지 않음
+    if (storm && this.t >= this.stormNextT) {
+      this.stormNextT += 15;
+      if (!quiet) { this.spawnPassStar(v); return; }
+    }
+    if (!obs || quiet || this.passStars.length) return;
     if (!STAR_FAST && !nightHourNow()) return;
-    if (Math.random() >= dt / (STAR_FAST ? 12 : 30 * 60)) return;
-    const a = 2.5 + Math.random() * 0.25, sp = v.w * 0.2; // 4~5초에 걸쳐 화면을 건넘 (누를 틈)
+    if (this.lastCatchT != null && this.t - this.lastCatchT < 65) return;
+    if (Math.random() >= dt / (STAR_FAST ? 12 : 15 * 60)) return; // 밤 평균 15분마다
+    this.spawnPassStar(v);
+  }
+  spawnPassStar(v) {
+    const a = 2.5 + Math.random() * 0.25, sp = v.w * 0.24; // 3~4초에 휙 (누르는 판정은 누른 순간·꼬리까지 넉넉하게 — starAt)
     this.passStars.push({ x: v.x + v.w * (0.5 + Math.random() * 0.45), y: v.y + v.h * (0.03 + Math.random() * 0.1), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t0: this.t, trail: [] });
   }
   // 별을 주우면(잡으면): 금빛 반짝이가 흩어지고 받은 것이 떠오름
+  // 지나가는 별을 잡은 순간 (서버 답을 기다리지 않고 바로): 하늘에서 번쩍 크게 터지고 '잡았다!'
+  catchFx(x, y) {
+    (this.starPops ||= []).push({ x, y, t0: this.t, big: true, seed: Math.random() * 100 });
+    if (!((this.stormUntil || 0) > Date.now())) this.lastCatchT = this.t; // 서버는 STAR_CATCH_GAP_S(1분) 안에 또 잡는 걸 받지 않음 → 그동안은 새 별을 띄우지 않음
+    this.float('✨ ' + (this.catchLabel || 'Caught!'), x, y - 14, '#fff2b0', true);
+  }
   starFx(x, y, label) {
     (this.starPops ||= []).push({ x, y, t0: this.t }); // 금빛 고리 + 떠오르는 별 (밤엔 어둠 위에 그림)
     for (let k = 0; k < 18; k++) this.particles.push({ k: 'spark', x: x + (Math.random() - 0.5) * 12, y: y - 2 - Math.random() * 10, life: 0.9, d: k * 0.03 });
@@ -5473,15 +5503,28 @@ export class Scene {
   }
   // 별을 주운 순간: 금빛 고리가 퍼지고, 별이 통 튀어 올라 반짝 사라짐 (1초)
   drawStarPop(p, k = 1) {
-    const ctx = this.ctx, u = (this.t - p.t0) / 1, e = 1 - (1 - u) ** 3;
+    const ctx = this.ctx, u = (this.t - p.t0) / (p.big ? 1.2 : 1), e = 1 - (1 - u) ** 3;
     if (u < 0 || u >= 1) return;
+    if (p.big) k *= 1.9;
     ctx.save();
+    if (p.big) { // 번쩍: 처음 0.15초 하얀 섬광이 크게 → 사방으로 튀는 불꽃 18개 (중력으로 살짝 떨어짐)
+      ctx.globalCompositeOperation = 'lighter';
+      const fl = Math.max(0, 1 - u / 0.18), fg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 34 * k * (0.6 + u));
+      fg.addColorStop(0, `rgba(255,255,240,${0.95 * fl})`); fg.addColorStop(0.3, `rgba(255,236,170,${0.5 * fl})`); fg.addColorStop(1, 'rgba(255,220,140,0)');
+      ctx.fillStyle = fg; ctx.fillRect(p.x - 40 * k, p.y - 40 * k, 80 * k, 80 * k);
+      for (let n = 0; n < 18; n++) {
+        const a = (n / 18) * Math.PI * 2 + p.seed, sp = (14 + hash(n, 3, p.seed | 0) * 14) * k, d = sp * e, gy = 9 * k * u * u;
+        const sx = p.x + Math.cos(a) * d, sy = p.y + Math.sin(a) * d * 0.8 + gy;
+        this.drawTwinkle(sx, sy, (1.1 - u) * 1.3 * k / 1.9, 1 - u, n % 3 ? '255,235,160' : '200,220,255');
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
     ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, (8 + 22 * e) * k);
     g.addColorStop(0, `rgba(255,236,160,${0.55 * (1 - u)})`); g.addColorStop(1, 'rgba(255,220,120,0)');
     ctx.fillStyle = g; ctx.fillRect(p.x - 30 * k, p.y - 30 * k, 60 * k, 60 * k);
     ctx.strokeStyle = `rgba(255,232,150,${0.9 * (1 - u)})`; ctx.lineWidth = (1.6 - u) * k;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, (4 + 20 * e) * k, (2 + 10 * e) * k, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, (4 + 20 * e) * k, (p.big ? 3.6 + 18 * e : 2 + 10 * e) * k, 0, 0, Math.PI * 2); ctx.stroke(); // 하늘에서 잡으면 둥근 고리, 바닥에서 주우면 납작한 고리
     for (let r = 0; r < 8; r++) { // 사방으로 튀는 빛살
       const a = (r / 8) * Math.PI * 2 + 0.3, d0 = (3 + 10 * e) * k, d1 = (6 + 18 * e) * k;
       ctx.strokeStyle = `rgba(255,246,210,${0.85 * (1 - u)})`; ctx.lineWidth = 1 * k;
@@ -5527,29 +5570,35 @@ export class Scene {
     for (let k = 0; k < 3; k++) { const a = t * 1.5 + k * 2.1 + seed, tw = (Math.sin(t * 5 + k * 2 + seed) + 1) / 2; this.drawTwinkle(x + Math.cos(a) * 4.6, sy + Math.sin(a) * 2.6, 0.25 + tw * 0.3, 0.4 + tw * 0.6, '255,240,160'); }
   }
   // 하늘을 가르는 별 (꼬리: 끝은 금빛, 뒤는 푸른빛)
-  drawShootingStar(p, k = 1) {
+  // 별똥별: 가는 꼬리(뒤는 푸르스름, 앞은 크림빛) + 은은한 머리 빛 + 반짝. k: 크기·밝기 (줌 아웃하면 키움)
+  drawShootingStar(p, k = 1, day = false) {
     const ctx = this.ctx, tr = p.trail, n = tr.length;
-    ctx.save(); ctx.lineCap = 'round';
-    // 꼬리: 바깥 푸른 번짐 → 안쪽 크림빛 (눈 덮인 밝은 땅 위에서도 보이게 'lighter' 대신 보통 칠 + 옅은 남색 그늘)
+    if (day) return this.drawDayStar(p, k);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'butt'; // 겹치는 둥근 끝이 구슬처럼 밝아지지 않게
     for (let i = 1; i < n; i++) {
       const u = i / n;
-      ctx.strokeStyle = `rgba(30,40,90,${0.18 * u})`; ctx.lineWidth = (1 + 4.2 * u) * k;
+      ctx.strokeStyle = u > 0.55 ? `rgba(255,240,205,${Math.pow(u, 1.4) * k})` : `rgba(165,195,255,${Math.pow(u, 1.6) * 0.9 * k})`;
+      ctx.lineWidth = (0.15 + 1.3 * u) * k;
       ctx.beginPath(); ctx.moveTo(tr[i - 1].x, tr[i - 1].y); ctx.lineTo(tr[i].x, tr[i].y); ctx.stroke();
     }
-    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'butt'; // 겹치는 둥근 끝이 구슬처럼 밝아지지 않게
-    for (let i = 1; i < n; i++) {
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 7 * k); g.addColorStop(0, 'rgba(255,248,220,.95)'); g.addColorStop(1, 'rgba(255,240,200,0)');
+    ctx.fillStyle = g; ctx.fillRect(p.x - 7 * k, p.y - 7 * k, 14 * k, 14 * k);
+    this.drawTwinkle(p.x, p.y, (1.2 + Math.sin(this.t * 30) * 0.2) * k, 0.95, '255,255,245');
+    ctx.restore();
+  }
+  // 낮의 유성(🌠 별폭풍): 밝은 땅 위에선 더하는 빛이 묻히므로 같은 가는 꼬리를 금빛으로 덧그림 (아래에 옅은 갈색 그림자 한 겹)
+  drawDayStar(p, k = 1) {
+    const ctx = this.ctx, tr = p.trail, n = tr.length;
+    ctx.save(); ctx.lineCap = 'butt';
+    for (const pass of [0, 1]) for (let i = 1; i < n; i++) {
       const u = i / n;
-      ctx.strokeStyle = `rgba(150,185,255,${Math.pow(u, 1.3) * 0.75})`; ctx.lineWidth = (0.6 + 3 * u) * k;
+      ctx.strokeStyle = pass ? `rgba(255,${Math.round(160 + 80 * u)},${Math.round(40 + 120 * u)},${Math.pow(u, 1.2)})` : `rgba(110,60,10,${0.28 * Math.pow(u, 1.2)})`;
+      ctx.lineWidth = (0.3 + 1.5 * u) * k + (pass ? 0 : 1.6 * k);
       ctx.beginPath(); ctx.moveTo(tr[i - 1].x, tr[i - 1].y); ctx.lineTo(tr[i].x, tr[i].y); ctx.stroke();
-      ctx.strokeStyle = `rgba(255,242,205,${Math.pow(u, 1.8)})`; ctx.lineWidth = (0.3 + 1.6 * u) * k;
-      ctx.stroke();
     }
-    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 11 * k); g.addColorStop(0, 'rgba(255,246,210,.95)'); g.addColorStop(0.4, 'rgba(255,225,140,.45)'); g.addColorStop(1, 'rgba(255,220,140,0)');
-    ctx.fillStyle = g; ctx.fillRect(p.x - 11 * k, p.y - 11 * k, 22 * k, 22 * k);
-    ctx.globalCompositeOperation = 'source-over';
-    this.drawStarShape(p.x, p.y, (3.4 + Math.sin(this.t * 14) * 0.35) * k, this.t * 2.2, '#ffe27a');
-    this.drawStarShape(p.x, p.y, 1.7 * k, this.t * 2.2, '#fffbe6');
-    this.drawTwinkle(p.x, p.y, (2 + Math.sin(this.t * 30) * 0.3) * k, 0.95, '255,255,245');
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 7 * k); g.addColorStop(0, 'rgba(255,236,150,.95)'); g.addColorStop(0.5, 'rgba(255,190,60,.45)'); g.addColorStop(1, 'rgba(255,170,40,0)');
+    ctx.fillStyle = g; ctx.fillRect(p.x - 7 * k, p.y - 7 * k, 14 * k, 14 * k);
+    this.drawTwinkle(p.x, p.y, (1.3 + Math.sin(this.t * 30) * 0.2) * k, 1, '255,252,235');
     ctx.restore();
   }
   // 황금알을 주우면: 알 자리에서 금빛 반짝이가 흩어지고 받은 것이 떠오름
@@ -5792,10 +5841,10 @@ export class Scene {
   }
 
 
-  float(text, x, y, color) {
+  float(text, x, y, color, big = false) {
     if (this.edit) return; // 꾸미기 중엔 떠오르는 글자 없음
     const el = document.createElement('div');
-    el.className = 'pfloat';
+    el.className = big ? 'pfloat big' : 'pfloat';
     el.innerHTML = text.replace(/🪙|☀\uFE0F?|💧/gu, (m) => `<img class="ic" src="/assets/sprites/icon-${m === '🪙' ? 'coin' : m === '💧' ? 'water' : 'sun'}.svg" alt="">`);
     const p = this.screenPct(x, y);
     el.style.left = `${p.l}%`;
@@ -6781,9 +6830,9 @@ export class Scene {
       this.obsTgt = ps ? { dx: (ps.x - ox) * om, up: oy - ps.y } : near;
       this.obsStep(dt, light.night, !this.edit && inView(ox, oy - 30) && !(typeof document !== 'undefined' && document.hidden));
     }
-    this.starPops = (this.starPops || []).filter((p) => this.t - p.t0 < 1);
+    this.starPops = (this.starPops || []).filter((p) => this.t - p.t0 < (p.big ? 1.2 : 1));
     if (!light.night) for (const p of this.starPops) draw.push({ base: 1e9 + 2, f: () => this.drawStarPop(p, Math.max(1, 2 / this.cam.z)) });
-    if (!light.night) for (const ps of this.skyStars) draw.push({ base: 1e9 + 1, f: () => this.drawShootingStar(ps, Math.max(1, 2.2 / this.cam.z)) });
+    if (!light.night) for (const ps of this.skyStars) draw.push({ base: 1e9 + 1, f: () => this.drawShootingStar(ps, Math.max(1, 2.2 / this.cam.z), true) });
     // 강아지·고양이: 개집·캣타워마다 한 마리가 근처를 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠 (밤엔 집 앞에서 잠)
     for (const w of this.wildflowers || []) {
       const y = iso.y(w.i, w.j);

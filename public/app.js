@@ -3,7 +3,8 @@ initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장�
 import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
 import { SEASONS, SEASON_INFO, SNOWMAN_KINDS, currentSeason } from './season.js';
-import { CONSTELLATIONS, CONSTELLATION, seasonStarTotal } from './stars.js';
+import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
+import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx } from './sfx.js';
 const sfx = new Sfx();
 import { Scene, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, nextCropOf, treatOf } from './scene.js';
@@ -380,16 +381,16 @@ async function collectGoldenEgg(uid, at) {
   showEggOpen(r.kind, r.n);
 }
 
-// 🔭 별똥별: 떨어진 별을 누르면 줍기(⭐1), 하늘을 스쳐 가는 별을 누르면 잡기(⭐2). 별은 지금 계절 별자리의 빈 별을 차례로 켬
+// 🔭 별똥별: 떨어진 별을 누르면 줍기(⭐1 — 지금 계절 별자리의 빈 별을 차례로 켬), 하늘을 스쳐 가는 별을 누르면 잡기(✨ 별가루 하나)
 async function onStarClick(sk) {
   const at = sk.passing ? { x: sk.passing.x, y: sk.passing.y } : { x: sk.x, y: sk.y };
-  if (sk.passing) sk.passing.caught = true; // 누르자마자 화면에서 치움 (두 번 눌러도 한 번만)
-  else if (state?.stars) state.stars.fallen = state.stars.fallen.filter((f) => f.id !== sk.id);
+  if (sk.passing) { sk.passing.caught = true; scene.catchLabel = t('잡았다!'); scene.catchFx(at.x, at.y); sfx.starCatch?.(); } // 누르자마자 번쩍 + 소리 (두 번 눌러도 한 번만)
+  else { sfx.starPick?.(); if (state?.stars) state.stars.fallen = state.stars.fallen.filter((f) => f.id !== sk.id); }
   scene.starSpotCache = null;
   const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sk.passing ? { type: 'catchStar' } : { type: 'collectStar', id: sk.id }) }).then((x) => x.json());
   update(r.state);
   if (!r.ok) { if (sk.passing) toast(r.msg ? tr(r.msg) : r.error); return; }
-  scene.starFx(at.x, at.y, sk.passing ? t('잡았다! +{n} ⭐', { n: r.n }) : '+1 ⭐');
+  if (!sk.passing) scene.starFx(at.x, at.y, '+1 ⭐');
   showStarPop(r);
   if (starBook) renderStarBook();
 }
@@ -413,7 +414,7 @@ function showStarPop(r) {
       </div>
     </div>`;
   } else {
-    html = `<div class="sp-card dust"><div class="sp-dust">✨</div><div class="sp-txt"><b>${t('별가루')}</b><span class="sp-gain">+${fmtCost(r.coins)}🪙</span><small>${t('이번 계절 별자리를 다 채워서 별이 별가루가 됐어요')}</small></div></div>`;
+    html = `<div class="sp-card dust"><div class="sp-dust">✨</div><div class="sp-txt"><b>${t('별가루')}</b><span class="sp-gain">+${fmtCost(r.dustCoins)}🪙 ☀️+${fmtCost(r.sun)}</span><small>${r.storm ? t('별폭풍 유성이 별가루를 뿌리고 갔어요') : r.passing ? t('지나가던 별이 별가루를 뿌리고 갔어요') : t('이번 계절 별자리를 다 채워서 별이 별가루가 됐어요')}</small></div></div>`;
   }
   el.innerHTML = iconize(html);
   el.hidden = false;
@@ -430,29 +431,11 @@ function openStarBook(season = null) {
   $('starbook').hidden = false;
 }
 function closeStarBook() { starBook = null; $('starbook').hidden = true; $('starbook').innerHTML = ''; }
-// fresh: 방금 켠 별 번호 (별 카드에서 반짝 켜지고, 그 별로 이어지는 선이 그어짐)
-function constellationSvg(c, got, fresh = null) {
-  const P = c.pts.map(([x, y]) => [8 + x * 104, 6 + y * 76]), on = (k) => k < got, nw = (k) => !!fresh?.has(k);
-  const line = ([a, b]) => `<line class="${on(a) && on(b) ? 'on' : ''}${on(a) && on(b) && (nw(a) || nw(b)) ? ' new' : ''}" x1="${P[a][0]}" y1="${P[a][1]}" x2="${P[b][0]}" y2="${P[b][1]}"/>`;
-  const dot = ([x, y], k) => `${nw(k) ? `<circle class="burst" cx="${x}" cy="${y}" r="3"/>` : ''}<circle class="${on(k) ? 'on' : ''}${nw(k) ? ' new' : ''}" cx="${x}" cy="${y}" r="${on(k) ? 3.4 : 2.6}"/>`;
-  return `<svg viewBox="0 0 120 88" class="sb-sky">${c.lines.map(line).join('')}${P.map(dot).join('')}</svg>`;
-}
 function renderStarBook() {
   if (!starBook) return;
-  const sv = state?.stars || { got: {}, done: {}, dust: 0, star: 0, dustK: 0.5, seasonFert: 0 }, sea = starBook.season, now = currentSeason(state?.season);
-  const list = CONSTELLATIONS[sea], lit = list.reduce((a, c) => a + Math.min(c.pts.length, sv.got[c.id] || 0), 0), total = seasonStarTotal(sea);
-  const tab = (k) => `<button class="sb-tab${k === sea ? ' on' : ''}" data-sb-season="${k}">${SEASON_INFO[k].icon} ${t(SEASON_INFO[k].name)} <small>${sv.done?.[k] || 0}/${CONSTELLATIONS[k].length}</small>${k === now ? `<i>${t('지금')}</i>` : ''}</button>`;
-  const card = (c) => {
-    const got = Math.min(c.pts.length, sv.got[c.id] || 0), done = got >= c.pts.length;
-    return `<div class="sb-con${done ? ' done' : ''}">${constellationSvg(c, got)}<div class="sb-name">${c.emoji} ${t(c.name)} <small>${done ? `🌟 ${t('완성')}` : `${got}/${c.pts.length}`}</small></div></div>`;
-  };
-  // 계절 탭의 ☀️ 가 햇빛 자원 그림으로 바뀌지 않게 아이콘은 아래 안내에만
   $('starbook').innerHTML = `<div class="sb-card" role="dialog" aria-modal="true">
     <div class="sb-head"><b>🔭 ${t('별자리 도감')}</b><button class="close" data-sb-close title="${t('닫기 (Esc)')}">×</button></div>
-    <div class="sb-tabs">${SEASONS.map(tab).join('')}</div>
-    <div class="sb-sub">${sea === now ? t('지금 밤하늘: 주운 별이 이 계절 별자리를 차례로 켜요') : t('이 계절이 오면 채울 수 있어요')} · ⭐ ${lit}/${total}${sv.dust ? ` · ✨ ${t('별가루 {n}', { n: sv.dust })}` : ''}</div>
-    <div class="sb-grid">${list.map(card).join('')}</div>
-    <div class="sb-foot"><small>${iconize(`${t('🌠 밤(19~6시)마다 별똥별이 관측소 둘레에 떨어져요 — 누르면 ⭐1 · 하늘을 스쳐 가는 별을 누르면 ⭐2')}<br>${t('별자리를 완성하면 별 하나에 {c}🪙 · 계절을 다 채우면 🧪{f} · 그 뒤 별은 ✨ 별가루 (별 하나 {d}🪙)', { c: fmtCost(sv.star || 0), f: sv.seasonFert || 0, d: fmtCost(Math.round((sv.star || 0) * (sv.dustK || 0.5))) })}`)}</small></div>
+    ${starBookBody(state, starBook.season, iconize, fmtCost)}
   </div>`;
 }
 $('starbook').addEventListener('click', (e) => {
@@ -1217,7 +1200,7 @@ addEventListener('keydown', unlockSfx, true);
 renderSfx();
 
 // 🏆 그림일기·업적 창
-const diary = createDiary({ $, getState: () => state, toast, cropOf, snapshot: () => scene.cv, iconize, hideNames: () => hideNames, onClaim: (id) => openReward(id) });
+const diary = createDiary({ $, getState: () => state, toast, cropOf, snapshot: () => scene.cv, iconize, fmtCost, hideNames: () => hideNames, onClaim: (id) => openReward(id) });
 
 // 주문 보상 종류 (서버가 주문을 붙일 때 무작위로 정함): 코인이 아니면 그 자원을 병 그림과 함께
 const GIFTS = { sun: { name: '아침햇볕', img: 'reward-sun', unit: '☀️' }, water: { name: '진짜이슬', img: 'reward-water', unit: '💧' }, fert: { name: '비타600', img: 'reward-fert', unit: '🧪' } };
@@ -1374,6 +1357,7 @@ function update(s) {
   renderBarn();
   renderMerchant();
   treeAt = Date.now(); renderBuffChip();
+  { const b = state.tree?.buffs?.find((x) => x.k === 'storm'); scene.stormUntil = b ? treeAt + b.leftMs : 0; } // 🌠 별폭풍: 화면이 유성을 띄움
   renderDecor();
   renderEditButton();
   renderGoal();
@@ -1397,7 +1381,7 @@ let recapBusy = false;
 const recapDue = () => !!state?.lastDay?.day && localStorage.getItem('ai-farm-recap-seen') !== state.lastDay.day && !diary.open;
 function maybeRecap() {
   const day = state.lastDay?.day;
-  if (!day || recapBusy || diary.recapOpen || diary.open || editing || !$('thanks').hidden || !versionChecked || pendingUpdate) return;
+  if (!day || recapBusy || diary.recapOpen || diary.open || editing || !$('thanks').hidden || !versionChecked || pendingUpdate || noticeLoading || showcasePending || showcase) return;
   if (localStorage.getItem('ai-farm-recap-seen') === day) return;
   recapBusy = true;
   localStorage.setItem('ai-farm-recap-seen', day);
@@ -2171,10 +2155,11 @@ $('thanks').addEventListener('click', (e) => {
   if (updateNotice) {
     if (e.target.closest('[data-update="reload"]')) return location.reload();
     if (e.target.closest('[data-update="install"]')) { updateNotice = false; closeThanks(); return installUpdate(); }
-    if (e.target.closest('[data-showcase]')) { updateNotice = false; closeThanks(); return openShowcase(); } // 🎬 공고의 링크: 닫고 바로 구경
+    const scb = e.target.closest('[data-showcase]');
+    if (scb) { updateNotice = false; closeThanks(); return openShowcase(SHOWCASES.find((x) => x.ver === scb.dataset.showcase)); } // 🎬 공고의 링크: 닫고 바로 구경
     if (!e.target.closest('[data-update="later"]')) return; // 공고문은 버튼으로만 닫음
     updateNotice = false;
-    if (updateShowcase === 'always' || (updateShowcase && !localStorage.getItem(SHOWCASE_SEEN))) showcasePending = true; // 공고를 닫으면 이어서 새 랜드마크 구경
+    if (updateShowcase && (updateShowcase.mode === 'always' || !showcaseSeen(updateShowcase.e))) showcasePending = updateShowcase.e; // 공고를 닫으면 이어서 새 랜드마크 구경
     return closeThanks();
   }
   // 상인 도착 알림: 누르면 닫고 마차 쪽으로 화면을 옮김
@@ -3324,7 +3309,7 @@ async function checkVersion() {
       const seen = localStorage.getItem(SEEN_VER) || prev;
       if (first && !asVersion && seen && cmpVer(seen, v) < 0) queueUpdate(v, seen, 'since');
       // 열린 화면에서 새 버전으로 바뀌었으면 공고는 예전 화면 코드가 띄움(구경 모달 모름) → 새로고침한 뒤 한 번 구경 모달
-      else if (first && !asVersion && seen && showcaseFor(v, null) && !localStorage.getItem(SHOWCASE_SEEN)) showcasePending = true;
+      else if (first && !asVersion && seen && showcaseFor(v, null) && !showcaseSeen(showcaseFor(v, null))) showcasePending = showcaseFor(v, null);
       if (!asVersion) localStorage.setItem(SEEN_VER, v);
       return;
     }
@@ -3345,12 +3330,13 @@ const queueUpdate = (...a) => { pendingUpdate = a; pumpNotices(); };
 // ---------- 큰 알림은 한 번에 하나씩 ----------
 // 큰 알림(가운데 카드): 마을 소식 > 하루 결산 > 상인 인사 순. 납품 인사·선물처럼 누른 결과로 뜨는 건 바로.
 // 큰 알림이 떠 있는 동안 작은 말풍선(놓을 것·꾸미기 첫 안내·효과음)은 숨김
-function bigOpen() { return !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
+let noticeLoading = false; // 마을 소식 공고를 준비하는 중(바뀐 점 불러오는 중): 그 틈에 하루 결산이 먼저 떠서 구경 창 순서가 밀리지 않게
+function bigOpen() { return noticeLoading || !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
 let wasBig = null;
 function pumpNotices() {
   const big = bigOpen();
   if (!big && pendingUpdate) { const a = pendingUpdate; pendingUpdate = null; showUpdateNotice(...a); }
-  else if (!big && showcasePending && state) { showcasePending = false; openShowcase(); }
+  else if (!big && showcasePending && state) { const e = showcasePending; showcasePending = false; openShowcase(e === true ? undefined : e); }
   else if (!big && pendingLatest && latest && !latest.updating) { pendingLatest = false; showLatestNotice(); }
   else if (!big && state && versionChecked) { maybeRecap(); if (!bigOpen()) renderMerchant(); }
   const now = bigOpen();
@@ -3383,7 +3369,7 @@ document.addEventListener('click', async (e) => {
   try { list = (await fetch(`/api/changes?to=${to}&from=0.0.0&lang=${getLang()}`).then((r) => r.json())).changes || []; } catch {}
   list = list.filter((s) => (shown ? cmpVer(s.version, shown) <= 0 : cmpVer(s.version, to) < 0) && s.items.length);
   const box = b.nextElementSibling;
-  box.innerHTML = list.length ? list.map((s) => `<details><summary>v${esc(s.version)}${s.date ? ` <small>${esc(s.date)}</small>` : ''}</summary><ul>${s.items.map((x) => `<li>${changeItem(x)}</li>`).join('')}</ul>${s.version === SHOWCASE_VER ? `<button type="button" class="sc-link" data-showcase>🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}</details>`).join('')
+  box.innerHTML = list.length ? list.map((s) => `<details><summary>v${esc(s.version)}${s.date ? ` <small>${esc(s.date)}</small>` : ''}</summary><ul>${s.items.map((x) => `<li>${changeItem(x)}</li>`).join('')}</ul>${SHOWCASES.some((e) => e.ver === s.version) ? `<button type="button" class="sc-link" data-showcase="${esc(s.version)}">🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}</details>`).join('')
     : `<p class="muted">${t('지난 소식이 없어요')}</p>`;
   box.hidden = false;
   b.remove();
@@ -3403,11 +3389,13 @@ function changesListHtml(list) {
 }
 // mode: 기본 = 열린 화면에서 서버가 새 버전으로 다시 켜짐 (새로고침 권함)
 //       'since' = 탭을 닫아 둔 사이 업데이트됨 (이미 새 화면이라 닫기만) · old 없음 = 버전 표시를 눌러 지금 버전 소식
-let updateShowcase = false; // 이 공고를 닫으면 새 랜드마크 구경 모달을 이어서 띄울지: 'once' 새 버전 공고(한 번만) · 'always' 버전 표시를 눌러 연 이번 소식
+let updateShowcase = false; // 이 공고를 닫으면 이어서 띄울 구경 창 { e: SHOWCASES 항목, mode: 'once' 새 버전 공고(한 번만) · 'always' 버전 표시를 눌러 연 이번 소식 }
 async function showUpdateNotice(v, old, mode) {
   const reload = old && mode !== 'since';
-  updateShowcase = showcaseFor(v, old) && (old && !asVersion ? 'once' : 'always'); // ?asVersion 시험은 볼 때마다
-  const changes = await changesHtml(v, old);
+  const sce = showcaseFor(v, old);
+  updateShowcase = sce && { e: sce, mode: old && !asVersion ? 'once' : 'always' }; // ?asVersion 시험은 볼 때마다
+  noticeLoading = true;
+  const changes = await changesHtml(v, old).finally(() => { noticeLoading = false; });
   updateNotice = true;
   merchantNotice = null; // 상인 인사 중이었으면 그 자리를 넘겨받음 (상인은 다음에 다시 인사)
   clearTimeout(merchantNoticeTimer);
@@ -3422,7 +3410,7 @@ async function showUpdateNotice(v, old, mode) {
       <div class="say">${reload ? t('허허, 농부 양반! 밤사이 마을 목수들이 농장을 새로 손봤다네. 창문을 한 번 열었다 닫으면 새 모습이 보일 게야!')
         : old ? t('어서 오게, 농부 양반! 자네가 자리를 비운 사이 마을 목수들이 농장을 새로 손봤다네. 무엇이 바뀌었는지 보게나!')
         : t('허허, 이번 새단장 때 바뀐 것들이라네. 천천히 둘러보게나!')}</div>
-      <div class="notice"><b>📌 ${t('공고')}</b>${old ? t('농장 새단장 완료') : t('이번 새단장 소식')} <span class="vv">${old ? `v${esc(old)} → ` : ''}<b>v${esc(v)}</b></span>${changes}${updateShowcase ? `<button type="button" class="sc-link" data-showcase>🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}
+      <div class="notice"><b>📌 ${t('공고')}</b>${old ? t('농장 새단장 완료') : t('이번 새단장 소식')} <span class="vv">${old ? `v${esc(old)} → ` : ''}<b>v${esc(v)}</b></span>${changes}${updateShowcase ? `<button type="button" class="sc-link" data-showcase="${esc(updateShowcase.e.ver)}">🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}
         <button type="button" class="past-link" data-past-changes data-to="${esc(v)}" data-shown="${esc(old || '')}">📜 ${t('지난 소식 보기')}</button><div class="changes past" hidden></div></div>
       ${reload
         ? `<div class="btns"><button class="pbtn go" data-update="reload">🏡 ${t('새 농장 보러 가기')}</button><button class="pbtn alt later" data-update="later">${t('조금 있다가')}</button></div>
@@ -3611,8 +3599,15 @@ $('community').addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('community').hidden) { e.stopImmediatePropagation(); closeCommunity(); } }, true);
 
 // ---------- 🏛️ 새 랜드마크 구경: 마을 소식의 버튼으로 열리는 모달. 게임 그리기 코드를 그대로 돌려 움직이는 모습을 보여 줌 ----------
-const SHOWCASE = ['onsen', 'fireworks-hill', 'ferris-wheel'], SHOWCASE_VER = '0.8.4', SHOWCASE_SEEN = 'ai-farm-showcase-seen';
-const SHOWCASE_ICON = { onsen: '♨️', 'fireworks-hill': '🎆', 'ferris-wheel': '🎡' };
+// 🏛️ 버전마다 새 랜드마크 구경 창: 그 버전 공고를 닫으면 이어서 뜨고, '📜 지난 소식 보기'의 그 버전 칸에도 버튼.
+// 여러 버전을 건너뛴 사람은 가장 새 버전 것. 본 기록(SHOWCASE_SEEN)은 마지막으로 본 구경 창의 버전
+const SHOWCASES = [
+  { ver: '0.8.4', ids: ['onsen', 'fireworks-hill', 'ferris-wheel'] },
+  { ver: '0.9.0', ids: ['observatory'], stars: true }, // 🔭 별 관측소 · 별자리 수집 안내
+];
+const SHOWCASE_SEEN = 'ai-farm-showcase-seen';
+const showcaseSeen = (e) => { const v = localStorage.getItem(SHOWCASE_SEEN); return !!v && /^\d+\.\d+\.\d+$/.test(v) && cmpVer(v, e.ver) >= 0; };
+const SHOWCASE_ICON = { onsen: '♨️', 'fireworks-hill': '🎆', 'ferris-wheel': '🎡', observatory: '🔭' };
 const SHOWCASE_LINES = {
   onsen: ['근처 동물들이 가끔 찾아와 폴짝 뛰어들어 1~2분 몸을 담가요', '대나무 관에서 물이 졸졸 흐르고 김이 모락모락 (겨울엔 더 짙게)', '밤엔 석등이 따뜻하게 켜져요'],
   'fireworks-hill': ['밤 7시부터 자정까지 2분 반마다 불꽃놀이가 열려요', "언덕을 누르면 '쏘기' 버튼으로 언제든 쏘아 올려요", '밤엔 언덕의 등롱 두 개가 켜져요'],
@@ -3620,7 +3615,7 @@ const SHOWCASE_LINES = {
 };
 // 이 공고(v, 보던 버전 old)에 구경 버튼을 둘지: 이번 랜드마크가 들어온 버전을 처음 보는 공고, 또는 그 버전 소식 (old 없음 = 지금 버전 소식).
 // 그 뒤 버전에선 '📜 지난 소식 보기'의 그 버전 칸에 버튼이 붙음
-const showcaseFor = (v, old) => old ? cmpVer(v, SHOWCASE_VER) >= 0 && cmpVer(old, SHOWCASE_VER) < 0 : cmpVer(v, SHOWCASE_VER) === 0;
+const showcaseFor = (v, old) => SHOWCASES.findLast((e) => old ? cmpVer(v, e.ver) >= 0 && cmpVer(old, e.ver) < 0 : cmpVer(v, e.ver) === 0) || null;
 // ?fromVersion=0.8.3: 이 브라우저를 '그 버전을 쓰다가 탭을 닫아 둔 사이 업데이트된 사람'으로 되돌림 (시험용).
 // 본 버전 기록을 그 버전으로, 새 랜드마크 구경 기록은 지운 뒤 주소에서 빼고 평소처럼 진행 → 새로고침하면 실제처럼 다시 안 뜸
 {
@@ -3634,10 +3629,10 @@ const showcaseFor = (v, old) => old ? cmpVer(v, SHOWCASE_VER) >= 0 && cmpVer(old
 }
 let showcase = null, showcasePending = false;
 // 세 랜드마크를 한 화면에 나란히: 칸마다 캔버스 하나, 한 반복에서 셋을 모두 그림
-function openShowcase() {
-  if (!asVersion) localStorage.setItem(SHOWCASE_SEEN, SHOWCASE_VER); // 시험(?asVersion)은 기록하지 않음
+function openShowcase(e = SHOWCASES.at(-1)) {
+  if (!asVersion && !showcaseSeen(e)) localStorage.setItem(SHOWCASE_SEEN, e.ver); // 시험(?asVersion)은 기록하지 않음 · 예전 버전 것을 다시 봐도 기록은 그대로
   const tok = {};
-  showcase = { tok, last: performance.now() };
+  showcase = { tok, e, last: performance.now() };
   renderShowcase();
   $('showcase').hidden = false;
   const loop = (now) => {
@@ -3655,6 +3650,7 @@ function openShowcase() {
   requestAnimationFrame(loop);
 }
 function renderShowcase() {
+  if (showcase?.e?.stars) return renderStarShowcase();
   const cat = state?.decorCatalog || [];
   const col = (id) => {
     const d = cat.find((x) => x.id === id) || {}, lock = d.level && state && state.level < d.level;
@@ -3667,9 +3663,38 @@ function renderShowcase() {
   };
   $('showcase').innerHTML = iconize(`<div class="sc-card" role="dialog" aria-modal="true">
     <div class="sc-head"><b>🏛️ ${t('새 랜드마크 구경하기')}</b><button class="close" data-sc-close title="${t('닫기 (Esc)')}">×</button></div>
-    <div class="sc-grid">${SHOWCASE.map(col).join('')}</div>
+    <div class="sc-grid">${showcase.e.ids.map(col).join('')}</div>
     <div class="sc-foot"><small>${t("꾸미기 → '랜드마크' 탭에서 살 수 있어요")}</small><button class="pbtn go" data-sc-close>${t('좋아요')}</button></div>
   </div>`);
+}
+// 🔭 0.9.0 별 관측소 안내: 왼쪽 밤 장면(돔이 열리고 별을 따라보고 별이 떨어짐), 오른쪽 하는 법, 아래 이번 계절 별자리 8개
+const STAR_SHOW_LINES = [
+  ['🌙', '밤(19~6시)이 되면 돔이 열리고 망원경이 솟아 하늘을 살펴요'],
+  ['🌠', '밤마다 별똥별이 관측소 둘레에 떨어져요 — 누르면 ⭐1'],
+  ['💫', '하늘을 스쳐 가는 별을 재빨리 누르면 ✨ 별가루(코인·☀️ 햇빛)'],
+  ['✨', '주운 별은 지금 계절 별자리를 하나씩 켜요 — 계절마다 8개, 사계절 32개'],
+  ['🎁', '별자리를 완성하면 코인, 계절을 다 채우면 🧪 비료, 그 뒤 떨어진 별도 별가루가 돼요'],
+  ['📖', '관측소를 누르거나 🏆 일기장의 🔭 별자리 도감 탭에서 모은 별자리를 봐요'],
+];
+function renderStarShowcase() {
+  const d = (state?.decorCatalog || []).find((x) => x.id === 'observatory') || {}, lock = d.level && state && state.level < d.level;
+  const sea = currentSeason(state?.season), list = CONSTELLATIONS[sea];
+  const sky = list.map((c, n) => `<div class="ss-con" style="--d:${n * 0.35}s">${constellationSvg(c, c.pts.length)}<span>${c.emoji} ${t(c.name)}</span></div>`).join('');
+  $('showcase').innerHTML = `<div class="sc-card ss-card" role="dialog" aria-modal="true">
+    <div class="sc-head"><b>🔭 ${t('새 랜드마크 · 별 관측소')}</b><button class="close" data-sc-close title="${t('닫기 (Esc)')}">×</button></div>
+    <div class="ss-top">
+      <canvas data-sc="observatory"></canvas>
+      <div class="ss-info">
+        <div class="sc-name"><b>🔭 ${tr(d.name || '별 관측소')}</b><span class="sc-meta">${iconize(`Lv.${d.level ?? 26} · ${fmtCost(d.cost || 0)}🪙 · ${d.foot ?? 2}×${d.foot ?? 2}`)}</span></div>
+        ${lock ? `<span class="sc-lock">🔒 ${t('농장 Lv.{n}부터 살 수 있어요', { n: d.level })}</span>` : ''}
+        <p class="ss-lead">${t('밤하늘에서 떨어지는 별을 주워 계절마다 바뀌는 농장 별자리를 채워 보세요!')}</p>
+        <ul class="ss-how">${STAR_SHOW_LINES.map(([ic, l]) => `<li><i>${ic}</i><span>${iconize(t(l))}</span></li>`).join('')}</ul>
+      </div>
+    </div>
+    <div class="ss-sky-head">${SEASON_INFO[sea].icon} ${t('이번 계절 밤하늘에 숨은 별자리')}</div>
+    <div class="ss-sky">${sky}</div>
+    <div class="sc-foot"><small>${t("꾸미기 → '랜드마크' 탭에서 살 수 있어요")}</small><button class="pbtn go" data-sc-close>${t('좋아요')}</button></div>
+  </div>`;
 }
 function closeShowcase() { showcase = null; $('showcase').hidden = true; $('showcase').innerHTML = ''; }
 $('showcase').addEventListener('click', (e) => {
