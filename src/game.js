@@ -329,7 +329,8 @@ export const FIELD_UNLOCK = [10, 16, 20, 24, 28, 32];
 export const FIELD_START = 3;
 // 새 밭 구획 값 (n = 이미 산 구획 수). 처음 셋은 초반 값, 그 뒤 Lv.10·16·20·24·28·32 에 열리는 구획은 그 레벨 수입(다음 레벨까지 버는 코인)의 약 30%
 // (Lv.10 만 앞 구획 9.8만보다 싸지지 않게 12만)
-export const FIELD_COSTS = [8000, 28000, 98000, 120_000, 1_000_000, 5_200_000, 27_000_000, 136_000_000, 680_000_000];
+// Lv.24·28·32 구획은 그 레벨 요구치가 늘어난 비율(levelNeed ÷ levelNeedBase)만큼 올림 (×1.29·×2.12·×3.5)
+export const FIELD_COSTS = [8000, 28000, 98000, 120_000, 1_000_000, 5_200_000, 35_000_000, 290_000_000, 2_400_000_000];
 // Lv.1~8 은 빨리, Lv.9 부터는 한 레벨에 약 1.5배 (많이 쓰는 날 하루 40~60만 코인 기준으로 Lv.20 까지 약 석 달)
 // 레벨 끝은 없음: Lv.20 위로는 표 대신 1.5배씩, LEVEL_KNEE(Lv.22) 다음부터는 LEVEL_LATE(1.7)배씩 (유효숫자 3자리로 반올림)
 //   후반은 Lv.26(별 관측소)까지 많이 쓰는 농장도 2주 넘게 걸리게 (수입은 1.5배 곡선을 따라 크니 레벨이 점점 느려짐)
@@ -552,8 +553,8 @@ export const DECOR = [
   { id: 'ferris-wheel', name: '관람차', cat: 'landmark', cost: 8_000_000, foot: 2, max: 1, perk: '🎡 커다란 바퀴가 천천히 돌고, 알록달록 곤돌라가 흔들흔들 매달려 있어요', short: '🎡 빙글빙글' },
   { id: 'lighthouse', name: '등대', cat: 'landmark', cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
   { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', cost: 15_000_000, foot: 2, max: 1, guest: true, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
-  { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 100_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
-  { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 50_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
+  { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
+  { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
@@ -676,7 +677,7 @@ export const OWL_NIGHT_GAIN = 0.2;    // 세계수 부엉이(하트 5개): 밤(1
 export const HOUSE_TIERS = [
   // 값: 그 레벨에서 다음 레벨까지 모아야 하는 코인의 1/3쯤 (그 무렵 하루치 안팎 수입 — 모아서 이루는 목표)
   { tier: 2, level: 20, cost: 6_000_000, unlocks: ['goddess-statue', 'name-sign'] },
-  { tier: 3, level: 25, cost: 40_000_000, unlocks: [] },
+  { tier: 3, level: 25, cost: 60_000_000, unlocks: [] }, // Lv.22 다음 요구치가 늘어난 만큼 (×1.45)
 ];
 export const MERCHANT_STAY_S = 40 * 60; // 농장 화면을 처음 본 뒤로 머무는 시간
 export const MERCHANT_WAIT_S = 12 * 3600; // 아무도 안 보면 이만큼 기다리다 떠남 (방치형이라 볼 때까지 기다려 줌)

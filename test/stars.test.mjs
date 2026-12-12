@@ -14,11 +14,11 @@ const NIGHT = at(12, 12, 23), DAY = at(12, 12, 13); // 겨울 밤 · 낮
 // 관측소를 놓은 Lv.26 농장 (별 보상으로 레벨이 올라 선물이 섞이지 않게 레벨 구간 한가운데)
 const withObs = () => { const g = newGame(); g.state.lifetime.coins = (levelNeed(26) + levelNeed(27)) / 2; g.state.decor.push({ id: 'observatory', uid: 9001, i: 20, j: 20 }); return g; };
 
-test('🔭 별 관측소: Lv.26 랜드마크 · 1억 코인 · 하나만', () => {
+test('🔭 별 관측소: Lv.26 랜드마크 · 1.65억 코인 · 하나만', () => {
   const d = DECOR.find((x) => x.id === 'observatory');
   assert.equal(d.cat, 'landmark');
   assert.equal(d.level, 26);
-  assert.equal(d.cost, 100_000_000);
+  assert.equal(d.cost, 165_000_000);
   assert.equal(d.max, 1);
   assert.ok(d.level > DECOR.find((x) => x.id === 'world-tree').level, '세계수보다 뒤');
 });
