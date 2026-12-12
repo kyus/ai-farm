@@ -1718,7 +1718,7 @@ function renderPlotMenu() {
   }
   // 알아서 심기 (Lv 해금): 이 칸 / 이 칸이 있는 밭 구획(16칸) 전체 켜기·끄기
   const field = Math.floor(n / 16), fieldPlots = state.plots.map((_, k) => k).filter((k) => Math.floor(k / 16) === field);
-  const fieldOn = fieldPlots.every((k) => state.plots[k].auto);
+  const fieldOn = fieldPlots.every((k) => state.plots[k].auto), allOn = state.plots.every((q) => q.auto);
   const pick = cropOf(state.smartPick);
   // 🔖 고른 씨앗을 이 밭 구획(16칸) 전체 · 모든 밭에 한 번에 예약 (자라는 칸은 거둔 뒤, 빈 칸은 바로 그 작물로). 이미 다 그 작물이면 흐리게
   const isNext = (k) => nextCropOf(state.plots[k], unlocked && !!state.plots[k].auto) === selectedCrop;
@@ -1750,7 +1750,8 @@ function renderPlotMenu() {
   rows += unlocked
     ? `<div class="pm-sep"></div>
       <button data-m="auto" data-on="${auto ? 0 : 1}">🤖 ${t(auto ? '이 칸 알아서 심기 그만' : '이 칸만 알아서 심기')}${auto && hold ? ` <span class="muted">${t('(✋ 멈춤 중)')}</span>` : auto && pick && !next ? ` <span class="muted">${t('(지금이면 {emoji})', { emoji: pick.emoji })}</span>` : ''}</button>
-      <button data-m="auto-field" data-on="${fieldOn ? 0 : 1}">🤖 ${t(fieldOn ? '이 밭 전체 알아서 심기 그만' : '이 밭 전체(4×4) 알아서 심기')}</button>`
+      <button data-m="auto-field" data-on="${fieldOn ? 0 : 1}">🤖 ${t(fieldOn ? '이 밭 전체 알아서 심기 그만' : '이 밭 전체(4×4) 알아서 심기')}</button>
+      ${state.plots.length > 16 ? `<button data-m="auto-all" data-on="${allOn ? 0 : 1}">🤖 ${t(allOn ? '모든 밭 알아서 심기 그만' : '모든 밭 알아서 심기')} <span class="muted">${t('{n}칸', { n: state.plots.length })}</span></button>` : ''}`
     : `<div class="pm-sep"></div><button disabled>🔒 ${t('농장 레벨 {n}: 🤖 알아서 심기', { n: state.autoPickLevel })}</button>`;
   el.innerHTML = iconize(`<div class="pm-head">${head}${auto ? ` <span class="pm-auto">🤖</span>` : ''}${hold ? ` <span class="pm-auto" title="${t('자동 파종 멈춤')}">✋</span>` : ''}</div><div class="pm-seeds">${seeds}</div>${rows}
     <div class="pm-tip muted">${t('Shift+클릭/끌기: 고른 씨앗으로 여러 칸 예약')}</div>`);
@@ -1775,6 +1776,10 @@ $('plot-menu').addEventListener('click', async (e) => {
   }
   else if (b.dataset.m === 'auto') act({ type: 'setPlotAuto', plots: [n], on: b.dataset.on === '1' });
   else if (b.dataset.m === 'auto-field') act({ type: 'setPlotAuto', plots: state.plots.map((_, k) => k).filter((k) => Math.floor(k / 16) === Math.floor(n / 16)), on: b.dataset.on === '1' });
+  else if (b.dataset.m === 'auto-all') {
+    const on = b.dataset.on === '1', r = await actResult({ type: 'setPlotAuto', plots: state.plots.map((_, k) => k), on });
+    if (r.ok && r.count) toast(t(on ? '🤖 밭 {n}칸 모두 알아서 심어요 — 예약한 칸은 예약대로 한 번 심고 나서' : '🤖 밭 {n}칸 알아서 심기를 껐어요 — 칸마다 마지막에 심은 작물을 다시 심어요', { n: state.plots.length })); // 이미 켜진 칸도 있으니 바뀐 수 말고 전체 칸 수
+  }
   else if (b.dataset.m === 'hold' || b.dataset.m === 'hold-field') {
     const on = b.dataset.on === '1', plots = b.dataset.m === 'hold' ? [n] : state.plots.map((_, k) => k).filter((k) => Math.floor(k / 16) === Math.floor(n / 16));
     if (await act({ type: 'setPlotHold', plots, on })) toast(t(on ? '✋ 자동 파종 멈춤 — 수확만 하고, 빈 칸은 직접 심을 때까지 비워 둬요' : '🌱 자동 파종 다시 — 일꾼이 빈 칸에 심어요'));
