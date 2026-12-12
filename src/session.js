@@ -39,12 +39,24 @@ export function toolLine(name, input = {}) {
 }
 
 // 사용자가 직접 쓴 요청인지 (명령 출력·자동 알림 등은 제외)
+// 여는 표시~닫는 표시 덩어리를 지움 (한 번 훑기). 정규식 [\s\S]*? 로 하면 닫는 표시 없이 여는 표시만 많은 글에서 느려짐
+function stripBlocks(t, open, close) {
+  let out = '', i = 0;
+  for (;;) {
+    const a = t.indexOf(open, i);
+    if (a < 0) return out + t.slice(i);
+    const b = t.indexOf(close, a + open.length);
+    if (b < 0) return out + t.slice(i);
+    out += t.slice(i, a);
+    i = b + close.length;
+  }
+}
 function promptText(rec) {
   if (rec.type !== 'user' || rec.isMeta || rec.isSidechain) return null;
   const c = rec.message?.content;
   let t = typeof c === 'string' ? c : Array.isArray(c) ? c.filter((x) => x.type === 'text').map((x) => x.text).join('\n') : '';
   if (!t || Array.isArray(c) && c.some((x) => x.type === 'tool_result')) return null;
-  t = t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim(); // 자동으로 붙는 안내는 빼고
+  t = stripBlocks(t, '<system-reminder>', '</system-reminder>').trim(); // 자동으로 붙는 안내는 빼고
   if (/^\s*<(local-command|command-|system-reminder|task-notification|bash-)/.test(t)) {
     const cmd = /<command-name>([^<]+)<\/command-name>/.exec(t);
     return cmd ? cmd[1].trim() : null; // 슬래시 명령은 이름만

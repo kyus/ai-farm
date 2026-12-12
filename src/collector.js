@@ -19,7 +19,9 @@ const MAX_WORKERS = 8;
 
 // Claude 가 실행한 셸 명령 중 농장에 보여 줄 '작업': 커밋·푸시·테스트. 한 명령에 여럿이면(commit && push) 모두
 // 결과(tool_result)가 오면 성공·실패를 보고 'work' 이벤트를 냄
-const GIT = String.raw`\bgit\s+(?:-[Cc]\s+\S+\s+|--?[\w-]+(?:=\S+)?\s+)*`;
+// 옵션 갈래가 서로 겹치지 않게 (-C 경로 · -x · --xx 를 한 가지 방법으로만 읽음). 겹치면 'git --x --x … status' 같은 줄에서
+// 되짚기가 2^n 번으로 불어나 서버 전체가 멈춤 (명령 글자는 Claude 가 웹에서 옮긴 글·heredoc 파일 내용일 수도 있음)
+const GIT = String.raw`\bgit\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\w[\w-]*(?:=\S+)?\s+|--\w[\w-]*(?:=\S+)?\s+)*`;
 const WORK_CMDS = [
   ['commit', new RegExp(GIT + String.raw`commit\b(?![^|;&]*--dry-run)`)],
   ['push', new RegExp(GIT + String.raw`push\b(?![^|;&]*--dry-run)`)],
@@ -37,9 +39,12 @@ const WORK_CMDS = [
 ];
 // 따옴표 안의 글자는 명령이 아님 (echo "git commit", 커밋 메시지 속 'npm test' 등)
 const unquote = (cmd) => cmd.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+// 아주 긴 명령(heredoc 으로 파일을 통째로 쓰는 것 등)은 앞뒤만 봄: 커밋·푸시·테스트는 보통 앞이나 끝(&& git push)에 있고,
+// 통째로 보면 gradle·mvn 갈래처럼 길이에 따라 느려지는 검사가 서버를 붙잡음
+const WORK_SCAN = 4000;
 export function workKinds(command) {
   if (typeof command !== 'string') return [];
-  const c = unquote(command);
+  const c = unquote(command.length > WORK_SCAN * 2 ? `${command.slice(0, WORK_SCAN)}\n${command.slice(-WORK_SCAN)}` : command);
   return WORK_CMDS.filter(([, re]) => re.test(c)).map(([k]) => k);
 }
 // 출력에 실패가 보이면 실패 (`npm test | grep …` 처럼 파이프 끝의 종료 코드만 남는 경우).
@@ -48,11 +53,13 @@ const TEST_FAILED = [
   /\b[1-9]\d*\s+(?:failed|failing|failures?|errors?)\b/i, // pytest·jest·mocha·rspec
   /^ℹ fail [1-9]/m, /^# fail [1-9]/m, // node --test
   /^(?:FAIL|--- FAIL)\b/m, // jest·go
-  /test result: FAILED/, /BUILD FAILED/, /Tests run:.*(?:Failures|Errors): [1-9]/,
+  /test result: FAILED/, /BUILD FAILED/, /Tests run: \d+, Failures: (?:[1-9]|\d+, Errors: [1-9])/, // maven·gradle (.* 로 쓰면 'Tests run:' 이 많은 줄에서 느려짐)
 ];
 // 도구 결과 → 이 작업이 잘 됐는지
 export function workOutcome(kind, result) {
-  const text = Array.isArray(result.content) ? result.content.map((c) => c.text || '').join('\n') : String(result.content || '');
+  const all = Array.isArray(result.content) ? result.content.map((c) => c.text || '').join('\n') : String(result.content || '');
+  // 아주 긴 출력은 앞·끝만 (실패 요약은 보통 끝에): 통째로 검사하면 출력 길이에 따라 서버가 붙잡힐 수 있음
+  const text = all.length > 40_000 ? `${all.slice(0, 4000)}\n${all.slice(-36_000)}` : all;
   if (kind === 'commit' && /nothing to commit|no changes added to commit/.test(text)) return null; // 커밋할 게 없었음: 아무 일도 아님
   if (kind === 'push' && /Everything up-to-date/.test(text)) return null;
   const ok = !result.is_error;

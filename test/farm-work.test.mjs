@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pondDist } from '../public/water.js';
-import { BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks } from '../src/game.js';
+import { BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE } from '../src/game.js';
 import { isPond, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
 import { Game, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
@@ -380,6 +380,50 @@ test('하트가 있으면 시간이 지나 선물: 강아지는 코인, 고양�
   }
 });
 
+test('🥚 황금 닭장: GOLDEN_EGG_EVERY_S 마다 황금알 하나, 주울 때까지 다음 알은 쉼 · 값은 레벨 구간의 GOLDEN_EGG_SHARE', () => {
+  const g = petGame('golden-coop');
+  g.advance(GOLDEN_EGG_EVERY_S - 10, true);
+  assert.equal(g.act({ type: 'collectGoldenEgg', uid: 9001 }).ok, false, '아직 알이 없음');
+  g.advance(20, true);
+  assert.equal(g.state.goldenEggs[9001].egg, true);
+  assert.equal(g.view().goldenEggs[9001].egg, true);
+  const at = g.state.goldenEggs[9001].at;
+  assert.ok(at && Math.hypot(at.di, at.dj) <= GOLDEN_EGG_RANGE, '숨긴 자리는 닭장에서 GOLDEN_EGG_RANGE 칸 안');
+  assert.deepEqual(g.view().goldenEggs[9001].at, at);
+  g.advance(GOLDEN_EGG_EVERY_S * 3, true);
+  assert.equal(g.state.goldenEggs[9001].acc, 0, '알이 있으면 다음 알은 쌓이지 않음');
+  const lv = g.level, want = Math.max(100, Math.round((levelNeed(lv + 1) - levelNeed(lv)) * GOLDEN_EGG_SHARE));
+  const c0 = g.state.coins, r = g.collectGoldenEgg(9001, () => 0);
+  assert.equal(r.kind, 'coins');
+  assert.equal(r.n, want);
+  assert.ok(g.state.coins - c0 >= want, '알값 (레벨이 오르면 레벨 선물이 더해질 수 있음)');
+  assert.equal(g.state.goldenEggs[9001].egg, false);
+  assert.equal(g.state.goldenEggs[9001].at, undefined, '주우면 자리도 지움');
+  assert.equal(g.act({ type: 'collectGoldenEgg', uid: 9001 }).ok, false, '한 번만');
+  assert.equal(g.act({ type: 'collectGoldenEgg', uid: 1 }).ok, false, '황금 닭장이 아닌 곳');
+  // 가끔 같은 값의 아침햇볕·진짜이슬 (주문 보상과 같은 환산)
+  const per = Object.fromEntries(REWARD_KINDS.map((k) => [k.id, k.per]));
+  const coinsW = GOLDEN_EGG_KINDS.find((k) => k.id === 'coins').w, sunW = GOLDEN_EGG_KINDS.find((k) => k.id === 'sun').w;
+  for (const [roll, kind] of [[coinsW + sunW / 2, 'sun'], [0.999, 'water']]) {
+    g.state.goldenEggs[9001].egg = true;
+    const v = g.goldenEggCoins, r0 = g.state.res[kind], got = g.collectGoldenEgg(9001, () => roll);
+    assert.equal(got.kind, kind);
+    assert.equal(got.n, Math.floor(v / per[kind]));
+    assert.equal(g.state.res[kind] - r0, got.n);
+  }
+  // 닭장이 둘이면 처음 놓은 닭장만 제값, 나중 닭장은 GOLDEN_EGG_EXTRA 배
+  g.state.decor.push({ id: 'golden-coop', i: 36, j: 36, flip: false, uid: 9002 });
+  g.advance(GOLDEN_EGG_EVERY_S + 1, true);
+  const full = g.goldenEggCoins, half = Math.max(100, Math.round(full * GOLDEN_EGG_EXTRA));
+  assert.equal(g.goldenEggValue(9001), full);
+  assert.equal(g.goldenEggValue(9002), half);
+  assert.equal(g.collectGoldenEgg(9002, () => 0).n, half);
+  g.act({ type: 'storeDecor', uid: 9001 });
+  g.advance(1, true);
+  assert.equal(g.state.goldenEggs[9001], undefined, '치우면 기록도 지움');
+  assert.equal(g.goldenEggValue(9002), g.goldenEggCoins, '처음 닭장을 치우면 남은 닭장이 제값');
+});
+
 test('집을 치우면 그 동물 기록도 사라진다', () => {
   const g = petGame('doghouse');
   g.act({ type: 'petAnimal', uid: 9001 });
@@ -671,47 +715,58 @@ test('알아서 심기: 평소엔 가장 이득인 작물, 주문에 모자란 �
   assert.equal(g.state.plots[0].crop, 'blueberry');
 });
 
-test('알아서 심기 중 예약: 예약한 칸은 예약한 작물을 한 번 심고 다시 알아서, 취소하면 바로 알아서', () => {
+test('칸은 🔖 고정 작물과 🤖 알아서 둘 중 하나: 예약하면 알아서 심기가 꺼지고 계속 그 작물, 알아서 심기를 켜면 예약이 풀림', () => {
   const g = barnGame(1, false);
-  g.state.lifetime.coins = LEVELS[9];
+  g.state.lifetime.coins = LEVELS[10];
   g.state.res = { sun: 1e6, water: 1e6, fert: 0 };
   g.state.plots.forEach((p, i) => { g.state.plots[i] = { crop: 'carrot', progress: 0, last: 'carrot' }; });
-  // 켜기 전에 예약 (꺼져 있을 때의 예약도 pin 으로 남음)
-  assert.ok(g.act({ type: 'reservePlots', plots: [0, 1], crop: 'tomato' }).ok);
-  g.state.lifetime.coins = LEVELS[10];
-  g.act({ type: 'setPlotAuto', plots: [0, 1, 2, 3], on: true });
-  // 켠 뒤에도 예약 가능
-  assert.ok(g.act({ type: 'reservePlots', plots: [2], crop: 'corn' }).ok);
   const ripe = (i) => { g.state.plots[i].progress = 1e9; g.harvest(i); };
-  [0, 1, 2, 3].forEach(ripe);
-  assert.deepEqual([0, 1, 2, 3].map((i) => g.seedFor(i)), ['tomato', 'tomato', 'corn', 'blueberry']);
-  g.plant(0, g.seedFor(0), true, g.state.plots[0].last);
-  assert.equal(g.state.plots[0].crop, 'tomato');
-  assert.equal(g.state.plots[0].pin, undefined, '예약한 작물을 심으면 예약은 끝');
+  // 꺼진 칸에 예약 → 거둔 뒤부터 계속 그 작물
+  assert.ok(g.act({ type: 'reservePlots', plots: [0, 1], crop: 'tomato' }).ok);
   ripe(0);
-  assert.equal(g.seedFor(0), 'blueberry', '그다음부터 다시 알아서');
-  // 취소 (crop: null)
-  assert.ok(g.act({ type: 'reservePlots', plots: [1], crop: null }).ok);
-  assert.equal(g.seedFor(1), 'blueberry');
-  // 예약한 작물을 살 자원이 없으면 다른 걸 대신 심지 않고 기다림. 예약은 남음
-  g.state.res = { sun: 12, water: 18, fert: 0 }; // 옥수수(💧30 ☀️22)는 못 사고 토마토까진 됨
-  assert.equal(g.pickCrop(2), null);
-  assert.equal(g.state.plots[2].pin, 'corn');
-  // 알아서 고른 작물(블루베리)도 자원이 모자라면 싼 작물로 대신 심지 않고 기다림
-  assert.equal(g.seedFor(1), 'blueberry');
-  assert.equal(g.pickCrop(1), null, '토마토로 대신 심지 않음');
-  g.state.res = { sun: 1e6, water: 1e6, fert: 0 };
-  assert.equal(g.pickCrop(1), 'blueberry', '자원이 모이면 고른 작물');
-  // 끄면 예약·기억한 작물대로
-  g.act({ type: 'setPlotAuto', plots: [3], on: false });
+  assert.equal(g.seedFor(0), 'tomato');
+  g.plant(0, g.seedFor(0), true, g.state.plots[0].last);
+  ripe(0);
+  assert.equal(g.seedFor(0), 'tomato', '한 번 심고 끝이 아니라 계속');
+  // 알아서 심기를 켜면 예약은 풀리고 알아서
+  g.act({ type: 'setPlotAuto', plots: [1, 2, 3], on: true });
+  assert.equal(g.state.plots[1].pin, undefined, '알아서 심기를 켜면 예약이 풀림');
+  [1, 2, 3].forEach(ripe);
+  assert.deepEqual([1, 2, 3].map((i) => g.seedFor(i)), ['blueberry', 'blueberry', 'blueberry']);
+  // 알아서 심기 칸에 예약 → 알아서 심기가 꺼지고 그 작물로 고정 (한 번만이 아님)
+  assert.ok(g.act({ type: 'reservePlots', plots: [2], crop: 'corn' }).ok);
+  assert.equal(g.state.plots[2].auto, undefined, '예약하면 알아서 심기가 꺼짐');
+  assert.equal(g.seedFor(2), 'corn');
+  g.plant(2, g.seedFor(2), true, g.state.plots[2].last);
+  ripe(2);
+  assert.equal(g.seedFor(2), 'corn', '계속 옥수수');
+  // 지금 자라는 작물로 예약해도 그 작물로 고정 (알아서 심기 꺼짐)
+  g.plant(3, 'carrot', true);
+  assert.ok(g.act({ type: 'reservePlots', plots: [3], crop: 'carrot' }).ok);
+  assert.equal(g.state.plots[3].auto, undefined, '지금 작물로 예약해도 알아서 심기가 꺼짐');
   ripe(3);
-  assert.equal(g.seedFor(3), 'carrot', '끈 칸은 원래 기억한 작물');
+  assert.equal(g.seedFor(3), 'carrot');
+  g.act({ type: 'setPlotAuto', plots: [3], on: true });
+  // 취소 (crop: null): 자라는 칸은 지금 작물로 되돌림
+  g.plant(1, 'carrot', true);
+  g.act({ type: 'setPlotAuto', plots: [1], on: false });
+  assert.ok(g.act({ type: 'reservePlots', plots: [1], crop: 'tomato' }).ok);
+  assert.ok(g.act({ type: 'reservePlots', plots: [1], crop: null }).ok);
+  ripe(1);
+  assert.equal(g.seedFor(1), 'carrot');
+  // 예약한 작물을 살 자원이 없으면 다른 걸 대신 심지 않고 기다림
+  g.state.res = { sun: 12, water: 18, fert: 0 }; // 옥수수(💧30 ☀️22)는 못 사고 토마토까진 됨
+  g.state.plots[2] = { crop: null, progress: 0, last: 'corn' };
+  assert.equal(g.pickCrop(2), null);
+  // 알아서 고른 작물(블루베리)도 자원이 모자라면 싼 작물로 대신 심지 않고 기다림
+  assert.equal(g.seedFor(3), 'blueberry');
+  assert.equal(g.pickCrop(3), null, '토마토로 대신 심지 않음');
+  g.state.res = { sun: 1e6, water: 1e6, fert: 0 };
+  assert.equal(g.pickCrop(3), 'blueberry', '자원이 모이면 고른 작물');
+  assert.equal(g.state.plots[3].auto, true, '수확·심기를 거쳐도 칸의 알아서 표시는 남음');
+  // 끄면 그 칸이 마지막에 기억한 작물
+  g.act({ type: 'setPlotAuto', plots: [3], on: false });
   assert.equal(g.seedFor(5), 'carrot', '켜지 않은 칸은 처음부터 기억한 작물');
-  assert.equal(g.state.plots[1].auto, true, '수확·심기를 거쳐도 칸의 알아서 표시는 남음');
-  // 알아서 심기를 끈 칸도 기억한 작물을 심을 자원이 없으면 대신 심지 않고 기다림
-  g.state.plots[3].last = 'corn';
-  g.state.res = { sun: 12, water: 18, fert: 0 }; // 옥수수(💧30 ☀️22)는 못 사고 당근·토마토는 됨
-  assert.equal(g.pickCrop(3), null, '옥수수 칸에 당근을 대신 심지 않음');
 });
 
 test('공방 잠깐 멈추기: 멈춘 동안은 재료를 쓰지 않아 창고에 쌓이고, 다시 켜면 만듦', () => {
@@ -851,10 +906,12 @@ test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보�
   const tr = g.state.merchant.trades[0];
   assert.equal(g.act({ type: 'merchantTrade', k: tr.k }).ok, false, '작물이 없으면 못 바꿈');
   for (const [id, n] of Object.entries(tr.want)) g.state.stock[id] = n + 1;
-  const coins = g.state.coins, inv = g.state.inventory[tr.item] || 0;
+  // 요정의 집은 아주 가끔(FAIRY_QUEEN_CHANCE) 여왕 요정의 집으로 와서, 받은 물건(r.item)으로 셈
+  const coins = g.state.coins, before = { ...g.state.inventory };
   const r = g.act({ type: 'merchantTrade', k: tr.k });
   assert.ok(r.ok);
-  assert.equal(g.state.inventory[tr.item], inv + 1);
+  assert.ok(r.item === tr.item || (tr.item === 'fairy-house' && r.item === 'fairy-house-queen'), r.item);
+  assert.equal(g.state.inventory[r.item], (before[r.item] || 0) + 1);
   assert.equal(g.state.coins, coins, '코인은 안 씀');
   for (const id of Object.keys(tr.want)) assert.equal(g.state.stock[id], 1);
   assert.equal(g.act({ type: 'merchantTrade', k: tr.k }).ok, false, '한 번만');
@@ -1788,4 +1845,62 @@ test('🌳 세계수 카드: 세계수가 있어야 · 3시간마다 한 장 · 
     g.state.treeCard.next = 0;
     assert.notEqual(g.drawTreeCard(pickCard('merchant')).card.id, 'merchant');
   }
+});
+
+test('🚝 모노레일: 레벨 잠금 · 열차 한 번 · 선로 한 칸 값 · 지우기 반값 · 아래 칸 상관없음 · 되돌리기 · 구경 화면에도', async () => {
+  const g = newGame();
+  g.state.coins = 100_000_000;
+  assert.equal(g.act({ type: 'buyTrain' }).ok, false, `Lv.${MONORAIL.level} 전엔 잠김`);
+  assert.equal(g.act({ type: 'paintRail', tiles: [[30, 30, 1]] }).ok, false);
+  g.state.lifetime.coins = levelNeed(MONORAIL.level);
+  g.state.coins = 100_000_000;
+  assert.ok(g.act({ type: 'buyTrain' }).ok);
+  assert.equal(g.state.coins, 100_000_000 - MONORAIL.train);
+  assert.equal(g.act({ type: 'buyTrain' }).ok, false, '열차는 한 번만');
+  g.state.ground['31,30'] = 'water'; // 물길 위로도 지나감
+  const before = g.state.coins;
+  const r = g.act({ type: 'paintRail', tiles: [[30, 30, 1], [31, 30, 1], [32, 30, 1], [33, 30, 'x'], [1.5, 2, 1], [9999, 1, 1]] });
+  assert.ok(r.ok);
+  assert.deepEqual(g.state.rails, { '30,30': 1, '31,30': 1, '32,30': 1 }, '잘못된 값·칸은 건너뜀');
+  assert.equal(g.state.coins, before - 3 * MONORAIL.tile);
+  g.act({ type: 'paintRail', tiles: [[32, 30, null]] });
+  assert.equal(g.state.coins, before - 3 * MONORAIL.tile - MONORAIL.tile / 2, '지우기는 반값');
+  g.undoPaint(); g.undoPaint();
+  assert.deepEqual(g.state.rails, {});
+  assert.equal(g.state.coins, before, '되돌리면 코인도');
+  g.state.coins = MONORAIL.tile + 1;
+  assert.equal(g.act({ type: 'paintRail', tiles: [[1, 1, 1], [1, 2, 1]] }).poor, true);
+  assert.deepEqual(g.state.rails, { '1,1': 1 });
+  const v = g.view();
+  assert.equal(v.train, true); assert.deepEqual(v.rails, { '1,1': 1 });
+  const { visitView } = await import('../src/village.js');
+  const vv = visitView(v);
+  assert.equal(vv.train, true); assert.deepEqual(vv.rails, { '1,1': 1 }); assert.equal(vv.monorail.guest, true);
+  const s = {}; MIGRATIONS[32](s); assert.deepEqual(s, { rails: {}, train: false, railTheme: 'spring', railThemes: [], goldenEggs: {}, stars: { acc: 0, need: 3600, fallen: [], next: 1, got: {}, dust: 0, caught: 0, lastCatch: 0 } });
+});
+
+test('🚝 모노레일 계절 테마: 열차와 함께 그때 계절 하나 · 나머지는 한 번 사면 언제든 바꿈 · 넷 다 모으면 계절 따라', () => {
+  const g = newGame();
+  g.state.lifetime.coins = levelNeed(MONORAIL.level);
+  g.state.coins = 100_000_000;
+  assert.equal(g.act({ type: 'buyRailTheme', id: 'summer' }).ok, false, '열차가 먼저');
+  const r = g.act({ type: 'buyTrain' });
+  const first = g.seasonAt();
+  assert.equal(r.theme, first);
+  assert.deepEqual(g.state.railThemes, [first]);
+  assert.equal(g.view().railTheme, first);
+  const other = MONORAIL.themes.find((t) => t !== first);
+  assert.equal(g.act({ type: 'setRailTheme', id: other }).ok, false, '없는 테마로는 못 바꿈');
+  assert.equal(g.act({ type: 'setRailTheme', id: 'auto' }).ok, false, '넷 다 모으기 전엔 계절 따라 못 함');
+  const before = g.state.coins;
+  assert.ok(g.act({ type: 'buyRailTheme', id: other }).ok);
+  assert.equal(g.state.coins, before - MONORAIL.themeCost);
+  assert.equal(g.state.railTheme, other, '사면 바로 씀');
+  assert.equal(g.act({ type: 'buyRailTheme', id: other }).ok, false, '한 번만');
+  assert.equal(g.act({ type: 'buyRailTheme', id: 'neon' }).ok, false);
+  assert.ok(g.act({ type: 'setRailTheme', id: first }).ok);
+  assert.equal(g.state.coins, before - MONORAIL.themeCost, '바꾸기는 무료');
+  for (const t of MONORAIL.themes) if (!g.state.railThemes.includes(t)) g.act({ type: 'buyRailTheme', id: t });
+  assert.ok(g.act({ type: 'setRailTheme', id: 'auto' }).ok);
+  assert.equal(g.view().railTheme, 'auto');
 });

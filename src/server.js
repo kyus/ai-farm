@@ -12,6 +12,7 @@ import { rewardText } from './records.js';
 import { changesBetween } from './changelog.js';
 import { savePic, listPics, prunePics, picPath, PIC_MAX_BYTES } from './diary-pics.js';
 import { fetchLatest, prefetch, relaunch, installVia, pinSpec, isUpgrade, NPX_SPEC } from './updater.js';
+import { ShareConfig, Guestbook, Neighbors, createVisitServer, guestIdentifier, visitView, lanAddresses, cleanText, FARM_NAME_MAX } from './village.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // --version: 버전만 찍고 끝 (업데이트 전에 새 버전을 받아 실행되는지 확인할 때 씀 · 저장은 건드리지 않음)
@@ -61,7 +62,61 @@ const clientErrors = new Set(); // 화면 그리기 오류 (로그에 한 번씩
 
 // 게임 상태 + 지금 일하는 Claude 세션들(일꾼)
 // rest: 일을 마치고 밖에서 쉬는 중 · snack: 일하다가 새참 중 (둘 다 화면에서 벤치·해먹·모닥불로 감)
-const view = () => ({ ...game.view(), workers: collector.activeSessions().map((w) => (!w.rest && onSnack(w.id) ? { ...w, snack: true } : w)) });
+const view = () => ({ ...game.view(), workers: collector.activeSessions().map((w) => (!w.rest && onSnack(w.id) ? { ...w, snack: true } : w)), village: villageBrief() });
+
+// ---------- 🏘️ 마을 이웃: 농장 열어 두기(방문용 창구) · 방명록 · 근처 농장 찾기 (src/village.js) ----------
+// 주인 창구(PORT)는 127.0.0.1 그대로. 열어 두기를 켰을 때만 방문용 창구(VISIT_PORT)를 같은 네트워크에 엶
+const VISIT_PORT = Number(process.env.AI_FARM_VISIT_PORT) || PORT + 10;
+const share = new ShareConfig(path.join(SAVE_DIR, DEMO ? 'share-demo.json' : 'share.json'));
+const guestbook = new Guestbook(path.join(SAVE_DIR, DEMO ? 'guestbook-demo.json' : 'guestbook.json'));
+const neighbors = new Neighbors({ selfId: share.id, info: () => ({ open: !!visitServer, name: share.name, level: game.level, port: VISIT_PORT }) });
+let visitServer = null, visitError = null, visitTick = 0;
+const visitState = () => visitView(game.view(), { name: share.name, id: share.id, version: PKG.version });
+const villageBrief = () => ({ open: !!visitServer, unread: guestbook.unread });
+// 방명록 손님: 글이 온 주소에 열어 둔 농장이 있는지 물어 그 이름으로 (손님 화면이 알려 준 포트 → 기본 4327 → 이웃 목록에서 본 그 주소의 다른 포트)
+const identifyGuest = guestIdentifier({ selfId: () => share.id, portsFor: (ip) => neighbors.portsFor(ip) });
+function openVisit() {
+  return new Promise((done) => {
+    if (visitServer) return done(true);
+    const srv = createVisitServer({
+      publicDir: PUBLIC, getState: visitState, guestbook, identify: identifyGuest,
+      hello: () => ({ id: share.id, name: share.name, level: game.level, version: PKG.version }),
+      onGuest(e) {
+        game.onGuest();
+        console.log(`  📮 방명록: ${e.stamp} ${e.name} — ${e.text}`);
+        broadcast('guest', e);
+      },
+    });
+    srv.once('error', (e) => {
+      visitError = e.code === 'EADDRINUSE' ? `포트 ${VISIT_PORT} 가 이미 사용 중이에요` : String(e.message || e);
+      console.error(`⚠️ 농장을 열지 못했어요: ${visitError}`);
+      done(false);
+    });
+    // 같은 네트워크에서 들어올 수 있게 모든 주소에 (이 창구엔 구경·방명록만 있음)
+    srv.listen(VISIT_PORT, '0.0.0.0', () => {
+      visitServer = srv;
+      visitError = null;
+      neighbors.refresh();
+      const urls = lanAddresses().map((ip) => `http://${ip}:${VISIT_PORT}`);
+      console.log(`🏡 농장 열어 두기: 같은 네트워크에서 ${urls.join(' · ') || `포트 ${VISIT_PORT}`} 로 구경 올 수 있어요`);
+      done(true);
+    });
+  });
+}
+function closeVisit() {
+  if (!visitServer) return;
+  visitServer.endClients();
+  visitServer.close();
+  visitServer.closeAllConnections?.();
+  visitServer = null;
+  console.log('🏡 농장 열어 두기를 껐어요');
+}
+const villageView = () => ({
+  open: !!visitServer, name: share.name, id: share.id, port: VISIT_PORT, error: visitError,
+  urls: visitServer ? lanAddresses().map((ip) => `http://${ip}:${VISIT_PORT}/`) : [],
+  guestbook: guestbook.entries, unread: guestbook.unread, seenAt: guestbook.seenAt,
+});
+if (share.open) openVisit();
 
 function broadcast(event, data) {
   const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -92,6 +147,7 @@ setInterval(() => {
     broadcast('achievement', { id: a.id, icon: a.icon, name: a.name, desc: a.desc, reward: rewardText(a.reward) });
   }
   broadcast('state', view());
+  if (visitServer && ++visitTick % 2 === 0) visitServer.broadcast(); // 구경하는 화면엔 2초마다
 }, 1000);
 setInterval(() => game.save(), 10_000);
 setInterval(() => { try { prunePics(PIC_DIR); } catch {} }, 3600_000); // 오래된 그림일기 그림 정리 (한 시간마다)
@@ -99,8 +155,27 @@ setInterval(() => { try { prunePics(PIC_DIR); } catch {} }, 3600_000); // 오래
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const TEXT = new Set(['.html', '.js', '.css', '.svg', '.json']);
 
+// 주인 창구는 이 컴퓨터의 우리 화면만 씀:
+// - 주소창 이름이 localhost·127.0.0.1 이 아니면 아무것도 주지 않음 (다른 사이트가 DNS 를 바꿔치기해 개인 기록을 읽는 것 막기)
+// - 바꾸는 요청(POST 등)은 우리 화면에서 온 것만: 브라우저가 붙이는 Origin 이 우리 주소여야 하고, Origin 이 없으면(스크립트) JSON·그림만
+//   (다른 사이트의 폼·fetch 는 Origin 이 그 사이트라 여기서 걸림)
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+const LOCAL_ORIGINS = new Set(LOCAL_HOSTS.map((h) => `http://${h}:${PORT}`));
+function ownerOnly(req) {
+  const host = String(req.headers.host || '').replace(/:\d+$/, '');
+  if (!LOCAL_HOSTS.includes(host)) return false;
+  if (req.method === 'GET' || req.method === 'HEAD') return true;
+  const origin = req.headers.origin, ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  return origin ? LOCAL_ORIGINS.has(origin) : ct === 'application/json' || ct === 'image/webp';
+}
+
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+  // 다른 사이트가 농장 화면을 안 보이게 겹쳐 띄워 누르게 하는 것(클릭재킹) 막기: 주인 화면은 어떤 페이지에도 들어가지 않음
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+  if (!ownerOnly(req)) return res.writeHead(403, { 'Content-Type': 'application/json' }).end('{"ok":false,"error":"forbidden"}');
+  let url;
+  try { url = new URL(req.url, 'http://localhost'); } catch { return res.writeHead(400).end('bad request'); }
 
   // 이 포트에 떠 있는 게 AI Farm 인지 확인용 (스킬·스크립트가 씀)
   if (url.pathname === '/api/health') {
@@ -166,6 +241,38 @@ const server = http.createServer((req, res) => {
     if (!file || !fs.existsSync(file)) return res.writeHead(404).end('not found');
     res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'no-cache' });
     return fs.createReadStream(file).pipe(res);
+  }
+  // 🏘️ 마을 창: 열어 두기 상태·방명록 (GET ?look=1 이면 근처 농장도 찾음) · POST { op } 로 바꿈
+  if (url.pathname === '/api/village') {
+    const host = String(req.headers.host || '').replace(/:\d+$/, '');
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) return res.writeHead(403).end('forbidden');
+    if (req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ ...villageView(), neighbors: url.searchParams.get('look') ? neighbors.look() : [] }));
+    }
+    if (req.method !== 'POST' || req.headers['content-type'] !== 'application/json') return res.writeHead(403).end('forbidden');
+    let body = '';
+    req.on('data', (c) => { if (body.length < 4000) body += c; });
+    req.on('end', async () => {
+      let r = { ok: true };
+      try {
+        const a = JSON.parse(body);
+        if (a.op === 'open') {
+          const name = cleanText(a.name, FARM_NAME_MAX);
+          if (!name) r = { ok: false, error: '농장 이름을 적어 주세요' };
+          else { share.set({ name, open: true }); r = { ok: await openVisit(), error: visitError }; if (!r.ok) share.set({ open: false }); }
+        } else if (a.op === 'close') { share.set({ open: false }); closeVisit(); }
+        else if (a.op === 'rename') { const name = cleanText(a.name, FARM_NAME_MAX); if (name) share.set({ name }); neighbors.refresh(); }
+        else if (a.op === 'seen') guestbook.markSeen();
+        else if (a.op === 'remove') r = { ok: guestbook.remove(String(a.id || '')) };
+        else if (a.op === 'visit') r = { ok: true, first: game.onVisit(String(a.id || '')) };
+        else r = { ok: false, error: 'unknown op' };
+      } catch (e) { r = { ok: false, error: String(e.message || e) }; }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ...r, village: villageView() }));
+      broadcast('state', view());
+    });
+    return;
   }
   if (url.pathname === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
@@ -331,6 +438,7 @@ function stopServing(done) {
   } catch {}
   for (const c of clients) c.end();
   clients.clear();
+  closeVisit();
   server.close(done);
   server.closeAllConnections?.();
 }

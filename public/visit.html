@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Farm · 이웃 농장 구경</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<!-- 🏘️ 이웃 농장 구경 화면: 열어 둔 농장의 방문용 창구가 보여 줌. 농장 모습만 보고(조작 없음) 방명록을 남김 (visit.js) -->
+<body class="visit">
+  <div id="loading" class="loading" role="progressbar" aria-label="농장 불러오는 중" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div class="ld-card">
+      <div class="ld-title">AI FARM</div>
+      <div class="ld-field">
+        <div class="ld-fill" id="ld-fill"></div>
+        <div class="ld-farmer" id="ld-farmer"><img src="/assets/sprites/farmer-right-0.svg" alt=""><img src="/assets/sprites/farmer-right-1.svg" alt=""></div>
+      </div>
+      <div class="ld-phase" id="ld-phase">이웃 농장으로 가는 중…</div>
+    </div>
+  </div>
+  <header class="wood vbar">
+    <div class="vb-name"><span class="vb-home">🏡</span><b id="vb-farm">이웃 농장</b><span id="vb-level" class="vb-lv"></span></div>
+    <span class="vb-tag">구경 중</span>
+    <button id="vb-guest" class="pbtn" title="방명록 — 다녀간 흔적을 남겨요">📮<span class="bt"> 방명록</span></button>
+    <button id="lang-btn" class="pbtn alt" title="Language / 언어">EN</button>
+  </header>
+  <div class="viewport" id="viewport">
+    <canvas id="farm"></canvas>
+    <div id="floats" class="floats"></div>
+    <div class="cam-ctl" title="드래그: 화면 이동 · 휠: 확대/축소">
+      <button class="pbtn alt" id="zoom-in" title="확대">＋</button>
+      <button class="pbtn alt" id="zoom-out" title="축소">－</button>
+      <button class="pbtn alt" id="zoom-reset" title="처음 화면으로">⌂</button>
+    </div>
+  </div>
+  <a class="vb-about" href="https://github.com/kyus/ai-farm" target="_blank" rel="noopener">🌾 <b>AI Farm</b> · <span id="vb-about">Claude Code 를 쓸수록 자라는 농장</span></a>
+  <div id="guestbook" hidden></div>
+  <div id="closed" class="v-closed" hidden><div class="cm-card"><b>🚪 <span id="closed-title">농장 문이 닫혔어요</span></b><small id="closed-say">주인이 열어 두기를 끄거나 농장을 껐어요. 다시 열리면 저절로 이어져요</small></div></div>
+  <div id="toast"></div>
+  <script type="module" src="/visit.js"></script>
+</body>
+</html>

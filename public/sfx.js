@@ -45,7 +45,7 @@ export class Sfx {
     o.type = type;
     o.frequency.setValueAtTime(from, t);
     if (to !== from) o.frequency.exponentialRampToValueAtTime(to, t + dur);
-    g.gain.setValueAtTime(0.0001, t);
+    g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); // 시작 전 기본값(1)이 소리 첫 샘플에 새어 딱 튀지 않게
     g.gain.linearRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     let node = o.connect(g);
@@ -57,7 +57,7 @@ export class Sfx {
     const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
     s.buffer = this.noise;
     f.type = type; f.frequency.value = freq; f.Q.value = q;
-    g.gain.setValueAtTime(0.0001, t);
+    g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); // 시작 전 기본값(1)이 소리 첫 샘플에 새어 딱 튀지 않게
     g.gain.linearRampToValueAtTime(gain, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     if (wobble) { // 출렁임: 소리 크기를 흔듦
@@ -140,6 +140,69 @@ export class Sfx {
     const t2 = t + run.length * 0.055;
     for (const f of [1047, 1319, 1568, 2093]) note('square', f, t2, 0.9, 0.06, 7);
     note('triangle', 131, t2, 0.9, 0.25);
+  }
+  // 계속 울리는 소리 (모터 웅웅·바닥 덜덜): 천천히 커졌다가 끝에서 잦아듦
+  hum(t, { type = 'sawtooth', from, to = from, dur, gain = 0.06, freq = 500, attack = 0.15, release = 0.25 }) {
+    const c = this.ctx, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.linearRampToValueAtTime(to, t + dur);
+    f.type = 'lowpass'; f.frequency.value = freq;
+    g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.setValueAtTime(gain, t + dur - release); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    o.connect(f).connect(g).connect(this.out); o.start(t); o.stop(t + dur + 0.02);
+  }
+  rumble(t, { dur, gain = 0.06, freq = 320, wobble = 9, attack = 0.15, release = 0.25 }) {
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain();
+    s.buffer = this.noise; s.loop = true;
+    f.type = 'lowpass'; f.frequency.value = freq;
+    g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + attack);
+    g.gain.setValueAtTime(gain, t + dur - release); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    l.frequency.value = wobble; lg.gain.value = gain * 0.5; l.connect(lg).connect(g.gain); // 덜덜 떨림
+    s.connect(f).connect(g).connect(this.out);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02); l.start(t); l.stop(t + dur);
+  }
+  // 🌠 지나가는 별을 잡음: 반짝반짝 높이 올라가는 종소리 + 쉬익 반짝임
+  starCatch() {
+    const t = this.slot(0.01);
+    if (t == null) return;
+    [1568, 2093, 2637, 3136, 4186].forEach((f, k) => { this.tone(t + k * 0.045, { type: 'triangle', from: f, dur: 0.5 - k * 0.05, gain: 0.09 }); this.tone(t + k * 0.045, { from: f * 2, dur: 0.22, gain: 0.025 }); });
+    this.hiss(t, { dur: 0.35, gain: 0.06, type: 'highpass', freq: 6000 });
+  }
+  // ⭐ 떨어진 별을 주움: 맑은 두 음 띵-똥
+  starPick() {
+    const t = this.slot(0.01);
+    if (t == null) return;
+    this.tone(t, { type: 'triangle', from: 1319, dur: 0.25, gain: 0.1 });
+    this.tone(t + 0.08, { type: 'triangle', from: 1976, dur: 0.4, gain: 0.09 });
+    this.tone(t + 0.08, { from: 3951, dur: 0.18, gain: 0.02 });
+  }
+  // 🔭 관측소 돔이 돌아가는 소리: 모터 웅~ + 톱니 째깍째깍 + 끝에 덜컹 (dur 초)
+  domeTurn(t, dur, up) {
+    this.hum(t, { from: up ? 88 : 116, to: up ? 116 : 88, dur, gain: 0.05, freq: 700 }); // 노트북 스피커에서도 들리게 너무 낮지 않게
+    this.hum(t, { type: 'square', from: up ? 176 : 232, to: up ? 232 : 176, dur, gain: 0.012, freq: 900 });
+    this.rumble(t, { dur, gain: 0.05, freq: 500, wobble: 11 });
+    for (let k = 0.12; k < dur - 0.1; k += 0.14) { // 톱니
+      this.tone(t + k, { type: 'triangle', from: 1700 + (k * 37 % 1) * 300, to: 1100, dur: 0.03, gain: 0.028 });
+      this.hiss(t + k, { dur: 0.02, gain: 0.03, type: 'highpass', freq: 3500 });
+    }
+    // 덜컹: 날개가 끝에 닿아 멈춤
+    this.tone(t + dur, { type: 'triangle', from: 150, to: 62, dur: 0.22, gain: 0.26 });
+    this.tone(t + dur, { type: 'square', from: 420, to: 260, dur: 0.05, gain: 0.04, filter: { type: 'lowpass', freq: 1200 } });
+    this.hiss(t + dur, { dur: 0.1, gain: 0.16, type: 'lowpass', freq: 900 });
+  }
+  // 🔭 망원경이 오르내리는 소리: 위잉 (오를 땐 높아지고 내릴 땐 낮아짐) + 끝에 딸깍
+  scopeSlide(t, dur, up) {
+    this.hum(t, { from: up ? 170 : 340, to: up ? 340 : 170, dur, gain: 0.14, freq: 1400, attack: 0.08, release: 0.12 });
+    this.hum(t, { type: 'triangle', from: up ? 340 : 680, to: up ? 680 : 340, dur, gain: 0.07, freq: 2400, attack: 0.08, release: 0.12 });
+    this.tone(t + dur, { type: 'triangle', from: 950, to: 700, dur: 0.05, gain: 0.1 });
+    this.hiss(t + dur, { dur: 0.03, gain: 0.05, type: 'highpass', freq: 2500 });
+  }
+  // 밤이 되어 열림: 돔 날개가 열리고(1.6초) → 망원경이 솟음(0.7초). 아침에 닫힘: 망원경이 내려가고(0.5초) → 날개가 닫힘(1.6초)
+  // (화면의 움직임과 같은 시간 — scene.js obsStep)
+  observatory(open) {
+    const t = this.slot(0.03);
+    if (t == null) return;
+    if (open) { this.domeTurn(t, 1.6, true); this.scopeSlide(t + 1.62, 0.7, true); }
+    else { this.scopeSlide(t, 0.5, false); this.domeTurn(t + 0.52, 1.6, false); }
   }
   // 창고 상자에 쏙: 톡
   crate(delay) {

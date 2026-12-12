@@ -2,6 +2,8 @@
 // 그림일기는 초등학생 일기장처럼: 날짜·날씨 칸, 그림 칸(오늘은 지금 농장 그림), 줄 공책에 쓴 일기, 잘한 날엔 '참 잘했어요' 도장
 import { t, tr, getLang } from './i18n.js';
 import { petClip } from './scene.js';
+import { starBookBody, starBookTab } from './starbook.js';
+import { currentSeason } from './season.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = (n) => Math.floor(n).toLocaleString();
 const ko = () => getLang() === 'ko';
@@ -47,8 +49,8 @@ export function paintCrayon(src, c) {
 
 // hideNames: '이름 숨기기'(화면 공유 모드)면 프로젝트 이름을 빼고 개수만
 // onClaim(id): 업적 창에서 '보상 받기'를 누르면 (보상 고르기 창을 띄움)
-export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h) => h, hideNames = () => false, onClaim = () => {} }) {
-  let data = null, page = 0, tab = 'diary', open = false;
+export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h) => h, fmtCost = (n) => String(n), hideNames = () => false, onClaim = () => {} }) {
+  let data = null, page = 0, tab = 'diary', open = false, starSeason = null;
 
   async function load() {
     try { data = await fetch('/api/diary').then((r) => r.json()); } catch { data = null; }
@@ -223,7 +225,8 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
   function render() {
     if (!open) return;
     const box = $('diary');
-    const done = data ? data.achievements.filter((a) => a.at).length : 0;
+    const done = data ? data.achievements.filter((a) => a.at).length : 0, sb = starBookTab(getState());
+    if (tab === 'stars' && !sb) tab = 'ach';
     box.innerHTML = `
       <div class="diary-card">
         <header>
@@ -232,10 +235,11 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
             <button class="${tab === 'ach' ? 'on' : ''}" data-tab="ach">🏆 ${t('업적')} <b>${data ? `${done}/${data.achievements.length}` : ''}</b></button>
             ${data?.pets ? `<button class="${tab === 'pets' ? 'on' : ''}" data-tab="pets">📖 ${t('펫 도감')} <b>${data.pets.filter((p) => p.at).length}/${data.pets.length}</b></button>` : ''}
             ${data?.snowmen ? `<button class="${tab === 'snow' ? 'on' : ''}" data-tab="snow">⛄ ${t('눈사람 도감')} <b>${data.snowmen.filter((k) => k.at).length}/${data.snowmen.length}</b></button>` : ''}
+            ${sb ? `<button class="${tab === 'stars' ? 'on' : ''}" data-tab="stars">🔭 ${t('별자리 도감')} <b>${sb.done}/${sb.all}</b></button>` : ''}
           </div>
           <button class="close" title="${t('닫기 (Esc)')}" aria-label="${t('닫기')}">×</button>
         </header>
-        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : tab === 'snow' && data.snowmen ? renderSnow() : tab === 'pets' && data.pets ? iconize(renderPets()) : iconize(renderAch())}</div>
+        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : tab === 'stars' ? `<div class="diary-stars">${starBookBody(getState(), starSeason ||= currentSeason(getState()?.season), iconize, fmtCost)}</div>` : tab === 'snow' && data.snowmen ? renderSnow() : tab === 'pets' && data.pets ? iconize(renderPets()) : iconize(renderAch())}</div>
       </div>`;
     if (data && tab === 'diary' && page === 0) paintFarm();
     if (data && tab === 'pets') animatePets();
@@ -258,6 +262,8 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     if (t === $('diary') || t.closest('.close')) return hide();
     const tb = t.closest('[data-tab]');
     if (tb) { tab = tb.dataset.tab; return render(); }
+    const ss = t.closest('[data-sb-season]');
+    if (ss) { starSeason = ss.dataset.sbSeason; return render(); }
     const cl = t.closest('[data-claim]');
     if (cl) { hide(); return onClaim(cl.dataset.claim); }
     const dd = t.closest('[data-day]');
