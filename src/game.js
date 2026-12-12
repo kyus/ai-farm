@@ -2120,7 +2120,7 @@ export class Game {
     for (const i of ids) {
       const p = s.plots[i];
       if (!!p.auto === !!on) continue;
-      if (on) p.auto = true; else delete p.auto;
+      if (on) { p.auto = true; delete p.pin; } else delete p.auto; // 알아서 심기를 켜면 고정 작물(예약)은 풀림
       n++;
     }
     if (n) this.addLog(on ? '🤖 밭 {n}칸: 알아서 심기 켬' : '🤖 밭 {n}칸: 알아서 심기 끔', { n });
@@ -2128,7 +2128,8 @@ export class Game {
   }
   // 실제로 심을 작물: 원래 심던 작물(seedFor)을 살 수 있으면 그것, 모자라면 지금 자원으로 살 수 있는 것 중 가장 비싸게 팔리는 것.
   // reserved: 다른 일꾼이 이미 맡아 둔 씨앗값. 아무것도 못 사면 null
-  // 다음 작물 예약: 칸이 기억하는 작물(last)을 바꿔 둠. 지금 자라는 건 그대로, 거둔 뒤 일꾼·파종기가 이걸 심음
+  // 다음 작물 예약 = 이 칸 작물 고정: 칸이 기억하는 작물(last)을 바꿔 둠. 지금 자라는 건 그대로, 거둔 뒤부터 일꾼·파종기가 계속 이걸 심음
+  // 칸은 '🔖 고정 작물'과 '🤖 알아서' 둘 중 하나 — 예약하면 알아서 심기를 끄고, 알아서 심기를 켜면 예약이 풀림 (같은 버튼이 늘 같은 일)
   // cropId 가 null 이면 예약 취소 (기억은 지금 자라는 작물로, 알아서 심기면 다시 알아서)
   reservePlots(plots, cropId) {
     const s = this.state, c = cropId == null ? null : own(CROP, cropId);
@@ -2139,11 +2140,13 @@ export class Game {
     let n = 0;
     for (const i of ids) {
       const p = s.plots[i];
-      if (!c || c.id === p.crop) { // 취소 (또는 지금 작물로 되돌림)
-        if (p.pin || (p.crop && p.last !== p.crop)) { delete p.pin; if (p.crop) p.last = p.crop; n++; }
+      if (!c || c.id === p.crop) { // 취소 (또는 지금 작물로 되돌림). 지금 자라는 작물로 예약하면 그 작물로 고정 → 알아서 심기는 끔
+        const fix = c && p.auto;
+        if (p.pin || (p.crop && p.last !== p.crop) || fix) { delete p.pin; if (p.crop) p.last = p.crop; if (fix) delete p.auto; n++; }
         continue;
       }
-      if (p.last !== c.id || p.pin !== c.id) { p.last = c.id; p.pin = c.id; n++; }
+      // 예약 = 이 칸 작물 고정 ('앞으로 계속'). 🤖 알아서 심기와는 둘 중 하나라 켜져 있으면 끔
+      if (p.last !== c.id || p.pin !== c.id || p.auto) { p.last = c.id; p.pin = c.id; delete p.auto; n++; }
     }
     if (n && c) this.addLog('🔖 밭 {n}칸: 다음엔 {emoji} {name}', { n, emoji: c.emoji, name: c.name });
     return { ok: true, count: n };

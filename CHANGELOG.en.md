@@ -19,7 +19,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🏆 3 new achievements: First guest · Neighborhood hangout · Out visiting
 - 🔒 Other websites open in your browser (including a neighbor farm you are visiting) can no longer secretly act on your farm, read its records, or trick you into clicking it inside a hidden frame. Also fixed the farm freezing on certain unusually long commands
 - 🌀 The farm draws 60 frames a second while you use it, and 30 while you just watch or work in another window. Always-on blinks (the working dot, reward glow and so on) are lighter too — much easier on your fan and battery when you leave it open
-- 🤖 Right-click a plot to turn **auto-plant on all fields** on or off at once (reserved plots get their reserved crop once first)
+- 🤖 Right-click a plot to turn **auto-plant on all fields** on or off at once
+- 🔖 Each plot is now either **🔖 reserved (keeps planting that crop)** or **🤖 auto (picks the best crop each time)**. Reserving turns auto-plant off for that plot, and turning auto-plant on clears the reservation — no more reservations that were sometimes one-time and sometimes permanent
 - 📐 The buttons on the right of the top bar no longer get pushed off a narrow window or when several chips show up · Buy-button prices no longer overflow (200.0k → 200k)
 - 💬 The village board opens soon — for now you can report bugs from the Village window (GitHub)
 
