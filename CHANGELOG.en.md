@@ -22,7 +22,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🤖 Right-click a plot to turn **auto-plant on all fields** on or off at once
 - 🔖 Each plot is now either **🔖 reserved (keeps planting that crop)** or **🤖 auto (picks the best crop each time)**. Reserving turns auto-plant off for that plot, and turning auto-plant on clears the reservation — no more reservations that were sometimes one-time and sometimes permanent
 - 📐 The buttons on the right of the top bar no longer get pushed off a narrow window or when several chips show up · Buy-button prices no longer overflow (200.0k → 200k)
-- 💬 The village board opens soon — for now you can report bugs from the Village window (GitHub)
+- 💬 The **village board** is open — in the Village window, 📸 Show off your farm · 💡 Suggest an idea · 📋 Browse the board open Reddit (r/AIFarmGame) in a new tab. Bugs still go to GitHub
 
 ## 0.8.6 — 2026-12-11
 

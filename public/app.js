@@ -3350,7 +3350,7 @@ async function showUpdateNotice(v, old, mode) {
 // (복사가 안 되는 브라우저면 그림 파일로 내려받음). 서브레딧 이름이 바뀌면 SUBREDDIT 만 고치면 됨
 const REPO_URL = 'https://github.com/kyus/ai-farm';
 const SUBREDDIT = 'https://www.reddit.com/r/AIFarmGame';
-const COMMUNITY_READY = false; // 게시판(서브레딧)이 열리기 전: 창엔 '준비 중' 안내와 버그 알리기(GitHub)만
+const COMMUNITY_READY = true; // false 로 두면 게시판(서브레딧)이 열리기 전처럼: 창엔 '준비 중' 안내와 버그 알리기(GitHub)만
 const COMMUNITY = [
   { k: 'show', icon: '📸', name: '내 농장 자랑하기', desc: '지금 농장 그림을 복사해 둬요 — 글쓰기 창에 붙여 넣기만 하면 돼요' },
   { k: 'idea', icon: '💡', name: '아이디어 제안', desc: '이런 게 있으면 좋겠어요' },
