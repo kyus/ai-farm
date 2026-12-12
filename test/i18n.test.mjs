@@ -75,7 +75,7 @@ function htmlTexts(html) {
 }
 
 test('화면에 나가는 한국어 문장이 모두 영어 사전에 있다', () => {
-  const files = ['src/game.js', 'src/records.js', 'src/collector.js', 'src/session.js', 'src/village.js', 'public/app.js', 'public/scene.js', 'public/diary.js', 'public/visit.js'];
+  const files = ['src/game.js', 'src/records.js', 'src/collector.js', 'src/session.js', 'src/village.js', 'public/app.js', 'public/scene.js', 'public/diary.js', 'public/visit.js', 'public/stars.js'];
   const found = new Map();
   for (const f of files) for (const s of literals(fs.readFileSync(path.join(ROOT, f), 'utf8'))) if (HANGUL.test(s)) found.set(s, f);
   for (const h of ['index.html', 'visit.html']) for (const s of htmlTexts(fs.readFileSync(path.join(ROOT, 'public', h), 'utf8'))) if (HANGUL.test(s)) found.set(s, h);

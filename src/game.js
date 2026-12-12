@@ -5,6 +5,7 @@ import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardTe
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { isPond, pondDist, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
+import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
 const ko = (k, v) => t(k, v, 'ko');
@@ -245,6 +246,7 @@ export const MIGRATIONS = {
     s.railTheme ??= 'spring';
     s.railThemes ??= [];
     s.goldenEggs ??= {};
+    s.stars ??= freshStars(); // 🔭 별 관측소 (0.9.0 에 같이 들어가 저장 버전은 그대로)
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -402,6 +404,30 @@ export const GOLDEN_EGG_EXTRA = 0.5;
 export const GOLDEN_EGG_RANGE = 12;
 // 알을 깨 보면: 대개 코인, 가끔 같은 값의 ☀️ 아침햇볕 · 💧 진짜이슬 (주문 보상과 같은 환산 — REWARD_KINDS 의 per)
 export const GOLDEN_EGG_KINDS = [{ id: 'coins', w: 0.6 }, { id: 'sun', w: 0.2 }, { id: 'water', w: 0.2 }];
+// 🔭 별 관측소 (Lv.26 랜드마크): 밤(19~6시)에만 별똥별이 관측소 둘레에 떨어져 주울 때까지 기다림 (⭐1).
+//   떨어지는 간격은 밤 시간으로 평균 STAR_FALL_S (0.5~1.5배 사이 무작위), 바닥에 STAR_FALL_MAX 개까지 쌓이면 쉼.
+//   가끔 하늘을 스쳐 지나가는 별은 화면이 띄움 (볼 때만) — 잡으면 ⭐2. 서버는 밤·관측소·STAR_CATCH_GAP_S 간격만 확인
+// 별 하나 = 지금 계절 별자리의 빈 별 하나를 켬. 별자리를 다 켜면 별 수 × STAR_SHARE × 레벨 구간 코인 (황금알과 같은 잣대)
+//   계절 별자리를 모두 켜면 STAR_SEASON_FERT 🧪 덤. 그 계절을 다 채운 뒤 주운 별은 ✨ 별가루가 되어 별 하나 몫의 STAR_DUST 배 코인
+export const STAR_FALL_S = 60 * 60;
+export const STAR_FALL_MAX = 3;
+export const STAR_RANGE = 6; // 관측소 가운데에서 이 칸 수 안 (실제 칸은 화면이 그 둘레 빈 땅에서 고름 — 황금알과 같음)
+export const STAR_CATCH_GAP_S = 5 * 60;
+export const STAR_SHARE = 0.008;
+export const STAR_DUST = 0.5;
+export const STAR_SEASON_FERT = 300;
+export const freshStars = () => ({ acc: 0, need: STAR_FALL_S, fallen: [], next: 1, got: {}, dust: 0, caught: 0, lastCatch: 0 });
+// 밤(19~6시)에 든 초: t0~t1 (ms) 사이
+export function nightSeconds(t0, t1) {
+  let sec = 0, t = t0;
+  while (t < t1) {
+    const d = new Date(t), next = Math.min(t1, new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime());
+    const h = d.getHours();
+    if (h >= 19 || h < 6) sec += (next - t) / 1000;
+    t = next;
+  }
+  return sec;
+}
 // 요정의 집(상인 전용 희귀품): 집마다 FAIRY_EVERY_S 초에 한 번 요정이 자라는 밭 하나를 돌봄.
 // 물 주기와 비료 주기를 번갈아 하며 그 작물 성장 시간의 FAIRY_WATER / FAIRY_FERT 만큼 자라게 함 (비료는 들지 않음)
 export const FAIRY_EVERY_S = 45;
@@ -510,6 +536,7 @@ export const DECOR = [
   { id: 'ferris-wheel', name: '관람차', cat: 'landmark', cost: 8_000_000, foot: 2, max: 1, perk: '🎡 커다란 바퀴가 천천히 돌고, 알록달록 곤돌라가 흔들흔들 매달려 있어요', short: '🎡 빙글빙글' },
   { id: 'lighthouse', name: '등대', cat: 'landmark', cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
   { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', cost: 15_000_000, foot: 2, max: 1, guest: true, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
+  { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 100_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 50_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
@@ -594,6 +621,7 @@ export const DECOR_LEVELS = {
   20: ['lighthouse'],
   21: ['balloon-port'],
   24: ['world-tree'],
+  26: ['observatory'], // 🔭 별자리 수집을 여는 마지막 명소 (세계수 다음)
 };
 for (const [lv, ids] of Object.entries(DECOR_LEVELS)) for (const id of ids) DECOR.find((d) => d.id === id).level = Number(lv);
 // 알아서 심기: 이 레벨부터 밭 칸마다 켤 수 있음 (우클릭 메뉴)
@@ -849,6 +877,7 @@ function freshState() {
     railTheme: 'spring', // 🚝 쓰는 계절 테마 ('auto' = 농장 계절 따라)
     railThemes: [], // 🚝 가진 계절 테마
     goldenEggs: {}, // 🥚 황금 닭장 uid → { acc, egg, at: 숨긴 자리 {di, dj} }
+    stars: freshStars(), // 🔭 별똥별 { acc·need: 다음 별까지 밤 초, fallen: 바닥에 떨어진 별 [{id, di, dj}], got: 별자리 id → 켠 별 수, dust: 별가루가 된 별 수, caught: 잡은 지나가는 별 수 }
     houseTier: 1, // 🏠 농가 증축 단계
     cleared: {}, // 벤 숲 칸 "i,j" → 1
     layoutVer: 2,
@@ -1330,6 +1359,7 @@ export class Game {
       }
     }
     this.advanceGoldenEggs(dt, live);
+    this.advanceStars(dt, live);
     this.advanceWorkshops(dt, live);
     this.advancePets(dt, live);
     this.advanceOrders(dt, live);
@@ -2030,6 +2060,83 @@ export class Game {
     this.noteLevel(before);
     return { ok: true, kind, n };
   }
+  // 🔭 별똥별: 관측소가 있으면 밤 시간만 쌓아 별을 떨어뜨림 (바닥에 STAR_FALL_MAX 개까지). 관측소를 치우면 떨어진 별도 사라짐
+  advanceStars(dt, live, now = Date.now(), rand = Math.random) {
+    const st = (this.state.stars ||= freshStars());
+    if (!this.state.decor.some((d) => d.id === 'observatory')) { st.fallen = []; return; }
+    if (st.fallen.length >= STAR_FALL_MAX) { st.acc = Math.min(st.acc, st.need); return; }
+    st.acc += nightSeconds(now - dt * 1000, now);
+    let fell = 0;
+    while (st.acc >= st.need && st.fallen.length < STAR_FALL_MAX) {
+      st.acc -= st.need;
+      st.need = Math.round(STAR_FALL_S * (0.5 + rand()));
+      const a = rand() * Math.PI * 2, k = (0.35 + Math.sqrt(rand()) * 0.65) * STAR_RANGE; // 관측소 바로 밑은 비움
+      st.fallen.push({ id: st.next++, di: Math.round(Math.cos(a) * k * 100) / 100, dj: Math.round(Math.sin(a) * k * 100) / 100 });
+      fell++;
+    }
+    if (st.fallen.length >= STAR_FALL_MAX) st.acc = Math.min(st.acc, st.need);
+    if (fell && !live) this.addLog('🌠 밤사이 별똥별 {n}개가 관측소 둘레에 떨어졌어요', { n: fell });
+  }
+  // 별 하나 몫 코인 (지금 레벨 구간 × STAR_SHARE)
+  get starCoins() {
+    const lv = this.level;
+    return Math.max(100, Math.round((levelNeed(lv + 1) - levelNeed(lv)) * STAR_SHARE));
+  }
+  // 별 n개를 지금 계절 별자리에 차례로 켬 → { lit: [{id, k}], done: [완성한 별자리 id], season: 다 채운 계절, dust, coins, fert }
+  addStars(n, now = Date.now()) {
+    const s = this.state, st = (s.stars ||= freshStars()), season = this.seasonAt(now), list = CONSTELLATIONS[season];
+    const out = { season, lit: [], done: [], seasonDone: false, dust: 0, coins: 0, fert: 0 };
+    const before = this.level, star = this.starCoins;
+    for (let i = 0; i < n; i++) {
+      const c = list.find((x) => (st.got[x.id] || 0) < x.pts.length);
+      if (!c) { st.dust++; out.dust++; out.coins += Math.max(100, Math.round(star * STAR_DUST)); continue; }
+      st.got[c.id] = (st.got[c.id] || 0) + 1;
+      out.lit.push({ id: c.id, k: st.got[c.id] - 1 });
+      if (st.got[c.id] === c.pts.length) {
+        const coins = star * c.pts.length;
+        out.done.push(c.id); out.coins += coins;
+        this.addLog('🌟 {emoji} {name} 완성! → +{c}🪙', { emoji: c.emoji, name: c.name, c: coins.toLocaleString() });
+        if (list.every((x) => (st.got[x.id] || 0) >= x.pts.length)) {
+          out.seasonDone = true; out.fert += STAR_SEASON_FERT;
+          this.addLog('🔭 이번 계절 별자리를 모두 채웠어요! → 🧪+{f}', { f: STAR_SEASON_FERT });
+        }
+      }
+    }
+    if (out.dust) this.addLog('✨ 별 {n}개가 별가루가 되어 흩어졌어요 → +{c}🪙', { n: out.dust, c: out.coins.toLocaleString() });
+    s.coins += out.coins; s.lifetime.coins += out.coins;
+    s.res.fert += out.fert; s.lifetime.fert += out.fert;
+    this.noteLevel(before);
+    return out;
+  }
+  collectStar(id, now = Date.now()) {
+    const st = this.state.stars;
+    const i = st?.fallen?.findIndex((f) => f.id === id) ?? -1;
+    if (i < 0) return fail('여기엔 별이 없어요');
+    st.fallen.splice(i, 1);
+    return { ok: true, n: 1, ...this.addStars(1, now) };
+  }
+  // 하늘을 스쳐 가는 별 잡기 (화면이 볼 때만 띄움): 밤·관측소가 있을 때, STAR_CATCH_GAP_S 에 한 번까지
+  catchStar(now = Date.now()) {
+    const st = (this.state.stars ||= freshStars());
+    if (!this.state.decor.some((d) => d.id === 'observatory')) return fail('별 관측소가 없어요');
+    if (!nightHour(now)) return fail('별똥별은 밤에만 떨어져요');
+    if (now - (st.lastCatch || 0) < STAR_CATCH_GAP_S * 1000) return fail('별이 너무 빨리 지나갔어요');
+    st.lastCatch = now;
+    st.caught = (st.caught || 0) + 1;
+    return { ok: true, n: 2, ...this.addStars(2, now) };
+  }
+  // 화면용: 떨어진 별 · 별자리 진행 (관측소가 없어도 도감 진행은 보냄)
+  starsView(now = Date.now()) {
+    const st = this.state.stars || freshStars();
+    const done = (season) => CONSTELLATIONS[season].filter((c) => (st.got[c.id] || 0) >= c.pts.length).length;
+    return {
+      fallen: st.fallen.map((f) => ({ id: f.id, di: f.di, dj: f.dj })),
+      got: { ...st.got }, dust: st.dust || 0, caught: st.caught || 0,
+      done: Object.fromEntries(STAR_SEASONS.map((x) => [x, done(x)])),
+      catchIn: Math.max(0, Math.round(((st.lastCatch || 0) + STAR_CATCH_GAP_S * 1000 - now) / 1000)),
+      star: this.starCoins, dustK: STAR_DUST, seasonFert: STAR_SEASON_FERT,
+    };
+  }
   // 화면용: 닭장 uid → { egg: 알이 있는지, left: 다음 알까지 남은 ms }
   goldenEggView() {
     const out = {};
@@ -2310,6 +2417,8 @@ export class Game {
       case 'treatAnimal': return this.treatAnimal(action.uid);
       case 'collectGift': return this.collectGift(action.uid);
       case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
+      case 'collectStar': return this.collectStar(action.id);
+      case 'catchStar': return this.catchStar();
       case 'namePet': return this.namePet(action.uid, action.name);
       case 'reset':
         this.state = freshState();
@@ -2891,6 +3000,7 @@ export class Game {
       achPending: this.achPending, // 받을 업적 보상 (보상 고르기 창)
       wish: this.wishView(),
       goldenEggs: this.goldenEggView(),
+      stars: this.starsView(),
       rainWater: this.rainWater,
       plots: s.plots,
       // 일꾼이 맡은 일: 화면에서 그 일꾼을 그 칸으로 걸어가게 함

@@ -3,6 +3,7 @@ initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장�
 import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
 import { SEASONS, SEASON_INFO, SNOWMAN_KINDS, currentSeason } from './season.js';
+import { CONSTELLATIONS, CONSTELLATION, seasonStarTotal } from './stars.js';
 import { Sfx } from './sfx.js';
 const sfx = new Sfx();
 import { Scene, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, nextCropOf, treatOf } from './scene.js';
@@ -378,6 +379,90 @@ async function collectGoldenEgg(uid, at) {
   scene.goldenEggFx(uid, got, at); // 주운 뒤엔 알이 없어 자리를 다시 못 구하므로 누른 자리를 넘김
   showEggOpen(r.kind, r.n);
 }
+
+// 🔭 별똥별: 떨어진 별을 누르면 줍기(⭐1), 하늘을 스쳐 가는 별을 누르면 잡기(⭐2). 별은 지금 계절 별자리의 빈 별을 차례로 켬
+async function onStarClick(sk) {
+  const at = sk.passing ? { x: sk.passing.x, y: sk.passing.y } : { x: sk.x, y: sk.y };
+  if (sk.passing) sk.passing.caught = true; // 누르자마자 화면에서 치움 (두 번 눌러도 한 번만)
+  else if (state?.stars) state.stars.fallen = state.stars.fallen.filter((f) => f.id !== sk.id);
+  scene.starSpotCache = null;
+  const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sk.passing ? { type: 'catchStar' } : { type: 'collectStar', id: sk.id }) }).then((x) => x.json());
+  update(r.state);
+  if (!r.ok) { if (sk.passing) toast(r.msg ? tr(r.msg) : r.error); return; }
+  scene.starFx(at.x, at.y, sk.passing ? t('잡았다! +{n} ⭐', { n: r.n }) : '+1 ⭐');
+  showStarPop(r);
+  if (starBook) renderStarBook();
+}
+// 별을 주우면 화면 위쪽에 별자리 카드: 방금 켠 별이 그 자리에서 반짝 켜짐. 완성하면 금빛 카드 + 보상, 계절을 다 채우면 그것도.
+// 별자리를 다 채운 뒤의 별은 별가루 카드. 카드를 누르면 별자리 도감
+function showStarPop(r) {
+  const el = $('star-pop'), done = r.done[0], last = r.lit.at(-1);
+  const id = done || last?.id, c = id && CONSTELLATION[id];
+  let html;
+  if (c) {
+    const got = Math.min(c.pts.length, state?.stars?.got?.[id] ?? 0), fresh = new Set(r.lit.filter((x) => x.id === id).map((x) => x.k));
+    const next = done && last && last.id !== done ? CONSTELLATION[last.id] : null;
+    html = `<div class="sp-card${done ? ' done' : ''}">
+      ${constellationSvg(c, got, fresh)}
+      <div class="sp-txt">
+        <b>${c.emoji} ${t(c.name)}</b>
+        <span class="sp-cnt">${done ? `🌟 ${t('완성!')}` : `⭐ ${got}/${c.pts.length}`}</span>
+        ${done ? `<span class="sp-gain">+${fmtCost(r.coins)}🪙</span>` : `<small>${t('별 {n}개 더 모으면 완성', { n: c.pts.length - got })}</small>`}
+        ${r.seasonDone ? `<span class="sp-season">🔭 ${t('이번 계절 별자리를 모두 채웠어요!')} 🧪+${r.fert}</span>` : ''}
+        ${next ? `<small>${t('다음 별자리: {emoji} {name}', { emoji: next.emoji, name: t(next.name) })}</small>` : ''}
+      </div>
+    </div>`;
+  } else {
+    html = `<div class="sp-card dust"><div class="sp-dust">✨</div><div class="sp-txt"><b>${t('별가루')}</b><span class="sp-gain">+${fmtCost(r.coins)}🪙</span><small>${t('이번 계절 별자리를 다 채워서 별이 별가루가 됐어요')}</small></div></div>`;
+  }
+  el.innerHTML = iconize(html);
+  el.hidden = false;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(showStarPop.t);
+  showStarPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, done || r.seasonDone ? 5200 : 3200);
+}
+$('star-pop').addEventListener('click', () => { $('star-pop').classList.remove('show'); $('star-pop').hidden = true; openStarBook(); });
+// 🔭 별자리 도감 (관측소를 누름): 계절마다 8개, 켠 별은 밝게 · 아직인 별은 흐린 점선 밑그림
+let starBook = null;
+function openStarBook(season = null) {
+  starBook = { season: season || currentSeason(state?.season) };
+  renderStarBook();
+  $('starbook').hidden = false;
+}
+function closeStarBook() { starBook = null; $('starbook').hidden = true; $('starbook').innerHTML = ''; }
+// fresh: 방금 켠 별 번호 (별 카드에서 반짝 켜지고, 그 별로 이어지는 선이 그어짐)
+function constellationSvg(c, got, fresh = null) {
+  const P = c.pts.map(([x, y]) => [8 + x * 104, 6 + y * 76]), on = (k) => k < got, nw = (k) => !!fresh?.has(k);
+  const line = ([a, b]) => `<line class="${on(a) && on(b) ? 'on' : ''}${on(a) && on(b) && (nw(a) || nw(b)) ? ' new' : ''}" x1="${P[a][0]}" y1="${P[a][1]}" x2="${P[b][0]}" y2="${P[b][1]}"/>`;
+  const dot = ([x, y], k) => `${nw(k) ? `<circle class="burst" cx="${x}" cy="${y}" r="3"/>` : ''}<circle class="${on(k) ? 'on' : ''}${nw(k) ? ' new' : ''}" cx="${x}" cy="${y}" r="${on(k) ? 3.4 : 2.6}"/>`;
+  return `<svg viewBox="0 0 120 88" class="sb-sky">${c.lines.map(line).join('')}${P.map(dot).join('')}</svg>`;
+}
+function renderStarBook() {
+  if (!starBook) return;
+  const sv = state?.stars || { got: {}, done: {}, dust: 0, star: 0, dustK: 0.5, seasonFert: 0 }, sea = starBook.season, now = currentSeason(state?.season);
+  const list = CONSTELLATIONS[sea], lit = list.reduce((a, c) => a + Math.min(c.pts.length, sv.got[c.id] || 0), 0), total = seasonStarTotal(sea);
+  const tab = (k) => `<button class="sb-tab${k === sea ? ' on' : ''}" data-sb-season="${k}">${SEASON_INFO[k].icon} ${t(SEASON_INFO[k].name)} <small>${sv.done?.[k] || 0}/${CONSTELLATIONS[k].length}</small>${k === now ? `<i>${t('지금')}</i>` : ''}</button>`;
+  const card = (c) => {
+    const got = Math.min(c.pts.length, sv.got[c.id] || 0), done = got >= c.pts.length;
+    return `<div class="sb-con${done ? ' done' : ''}">${constellationSvg(c, got)}<div class="sb-name">${c.emoji} ${t(c.name)} <small>${done ? `🌟 ${t('완성')}` : `${got}/${c.pts.length}`}</small></div></div>`;
+  };
+  // 계절 탭의 ☀️ 가 햇빛 자원 그림으로 바뀌지 않게 아이콘은 아래 안내에만
+  $('starbook').innerHTML = `<div class="sb-card" role="dialog" aria-modal="true">
+    <div class="sb-head"><b>🔭 ${t('별자리 도감')}</b><button class="close" data-sb-close title="${t('닫기 (Esc)')}">×</button></div>
+    <div class="sb-tabs">${SEASONS.map(tab).join('')}</div>
+    <div class="sb-sub">${sea === now ? t('지금 밤하늘: 주운 별이 이 계절 별자리를 차례로 켜요') : t('이 계절이 오면 채울 수 있어요')} · ⭐ ${lit}/${total}${sv.dust ? ` · ✨ ${t('별가루 {n}', { n: sv.dust })}` : ''}</div>
+    <div class="sb-grid">${list.map(card).join('')}</div>
+    <div class="sb-foot"><small>${iconize(`${t('🌠 밤(19~6시)마다 별똥별이 관측소 둘레에 떨어져요 — 누르면 ⭐1 · 하늘을 스쳐 가는 별을 누르면 ⭐2')}<br>${t('별자리를 완성하면 별 하나에 {c}🪙 · 계절을 다 채우면 🧪{f} · 그 뒤 별은 ✨ 별가루 (별 하나 {d}🪙)', { c: fmtCost(sv.star || 0), f: sv.seasonFert || 0, d: fmtCost(Math.round((sv.star || 0) * (sv.dustK || 0.5))) })}`)}</small></div>
+  </div>`;
+}
+$('starbook').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sb-season]');
+  if (b) { starBook.season = b.dataset.sbSeason; return renderStarBook(); }
+  if (e.target.closest('[data-sb-close]') || e.target === e.currentTarget) closeStarBook();
+});
+addEventListener('keydown', (e) => {
+  if (starBook && e.key === 'Escape') { e.stopPropagation(); closeStarBook(); }
+}, true);
 
 // 🥚 황금알 깨기 연출: 알이 흔들흔들 → (누르거나 잠깐 뒤) 쩍 갈라지며 빛이 터짐 → 안에서 나온 것
 const EGG_PRIZE = {
@@ -1022,7 +1107,9 @@ const scene = new Scene($('farm'), {
   onFireworksClick: (d, x, y) => openFireworksCard(d, x, y),
   onTrainClick: () => { if (scene.followTrain()) toast(t('🎥 열차를 타고 둘러봐요 — 화면을 끌면 내려요')); },
   onTreeClick: (d, x, y) => openTreeCard(d, x, y),
-  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openVillage('book'); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
+  onStarClick,
+  onObsSound: (open) => sfx.observatory?.(open),
+  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openVillage('book'); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
     workCardId = `bld:${id}`; workCardUid = null; renderWorkCard(x, y);

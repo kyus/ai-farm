@@ -1876,7 +1876,7 @@ test('🚝 모노레일: 레벨 잠금 · 열차 한 번 · 선로 한 칸 값 �
   const { visitView } = await import('../src/village.js');
   const vv = visitView(v);
   assert.equal(vv.train, true); assert.deepEqual(vv.rails, { '1,1': 1 }); assert.equal(vv.monorail.guest, true);
-  const s = {}; MIGRATIONS[32](s); assert.deepEqual(s, { rails: {}, train: false, railTheme: 'spring', railThemes: [], goldenEggs: {} });
+  const s = {}; MIGRATIONS[32](s); assert.deepEqual(s, { rails: {}, train: false, railTheme: 'spring', railThemes: [], goldenEggs: {}, stars: { acc: 0, need: 3600, fallen: [], next: 1, got: {}, dust: 0, caught: 0, lastCatch: 0 } });
 });
 
 test('🚝 모노레일 계절 테마: 열차와 함께 그때 계절 하나 · 나머지는 한 번 사면 언제든 바꿈 · 넷 다 모으면 계절 따라', () => {

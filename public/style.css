@@ -1229,6 +1229,52 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .sc-col ul { margin: 0; padding-left: 17px; font-size: 13px; line-height: 1.4; }
 .sc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .sc-foot small { color: #8a6a43; }
+/* 🔭 별자리 도감 (관측소를 누름) */
+#starbook { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(10, 12, 30, .55); }
+#starbook[hidden] { display: none; }
+.sb-card { width: min(860px, 96vw); max-height: 94vh; overflow: auto; background: #fff8e8; border: 3px solid #8a5a2b; border-radius: 16px; box-shadow: 0 12px 40px rgba(0,0,0,.45); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; font: 400 14px/1.45 var(--game); color: #4a2e14; }
+.sb-head { display: flex; align-items: center; justify-content: space-between; font-size: 17px; }
+.sb-head .close { border: 0; background: none; font-size: 24px; line-height: 1; cursor: pointer; color: #8a5a2b; }
+.sb-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.sb-tab { position: relative; border: 2px solid #e2c48e; background: #fdf0d4; border-radius: 999px; padding: 3px 12px; font: 700 13.5px var(--game); color: #6b4220; cursor: pointer; }
+.sb-tab small { font-weight: 400; color: #8a6a43; margin-left: 2px; }
+.sb-tab i { font-style: normal; font-size: 10.5px; background: #3b4a8c; color: #fff; border-radius: 999px; padding: 0 6px; margin-left: 5px; vertical-align: 1px; }
+.sb-tab.on { background: #2a3160; border-color: #2a3160; color: #ffe9a8; }
+.sb-tab.on small { color: #c9d0f5; }
+.sb-sub { font-size: 13px; color: #6b5030; }
+.sb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.sb-con { background: linear-gradient(#161b3d, #2a3160); border: 2px solid #3b4a8c; border-radius: 12px; padding: 6px 6px 7px; display: flex; flex-direction: column; gap: 4px; }
+.sb-con.done { border-color: #e7c35a; box-shadow: 0 0 0 2px rgba(231,195,90,.25), 0 0 14px rgba(255,214,110,.35); }
+.sb-sky { width: 100%; height: auto; display: block; }
+.sb-sky line { stroke: #8a95c8; stroke-width: 1; stroke-dasharray: 2 3; opacity: .45; }
+.sb-sky line.on { stroke: #ffe9a8; stroke-dasharray: none; opacity: .9; stroke-width: 1.3; }
+.sb-sky circle { fill: none; stroke: #8a95c8; stroke-width: 1; stroke-dasharray: 1.5 1.5; opacity: .7; }
+.sb-sky circle.on { fill: #ffe27a; stroke: #fff6cf; stroke-dasharray: none; opacity: 1; filter: drop-shadow(0 0 2.5px rgba(255,226,122,.9)); }
+.sb-name { color: #fff3d6; font-size: 13.5px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; gap: 4px; padding: 0 2px; }
+.sb-name small { font-weight: 400; color: #c9d0f5; }
+.sb-con.done .sb-name small { color: #ffe27a; }
+.sb-foot small { color: #8a6a43; line-height: 1.5; }
+/* 🌠 별을 주우면 위쪽에 뜨는 별자리 카드 */
+#star-pop { position: fixed; top: 92px; left: 50%; z-index: 55; transform: translate(-50%, -24px) scale(.9); opacity: 0; transition: transform .35s cubic-bezier(.2,1.4,.4,1), opacity .3s; cursor: pointer; }
+#star-pop[hidden] { display: none; }
+#star-pop.show { transform: translate(-50%, 0) scale(1); opacity: 1; }
+.sp-card { display: flex; align-items: center; gap: 14px; min-width: 340px; padding: 12px 18px 12px 12px; border-radius: 16px; background: linear-gradient(135deg, #141a3e, #2b3474); border: 2px solid #4a5bb0; box-shadow: 0 10px 30px rgba(5,8,30,.55), 0 0 24px rgba(120,150,255,.35); color: #fff3d6; font: 400 14px/1.35 var(--game); }
+.sp-card .sb-sky { width: 150px; flex: none; }
+.sp-card.done { border-color: #f1cf62; box-shadow: 0 10px 30px rgba(5,8,30,.55), 0 0 0 3px rgba(241,207,98,.3), 0 0 36px rgba(255,214,110,.65); animation: sp-glow 1.6s ease-in-out infinite; }
+@keyframes sp-glow { 50% { box-shadow: 0 10px 30px rgba(5,8,30,.55), 0 0 0 5px rgba(241,207,98,.45), 0 0 52px rgba(255,214,110,.9); } }
+.sp-txt { display: flex; flex-direction: column; gap: 3px; }
+.sp-txt b { font-size: 19px; color: #ffe9a8; }
+.sp-cnt { font-size: 22px; font-weight: 800; color: #ffe27a; text-shadow: 0 0 10px rgba(255,214,110,.7); }
+.sp-gain { font-size: 20px; font-weight: 800; color: #ffe27a; }
+.sp-season { font-size: 13.5px; font-weight: 700; color: #c9f5d0; }
+.sp-txt small { font-size: 12.5px; color: #c9d0f5; }
+.sp-dust { font-size: 46px; filter: drop-shadow(0 0 10px rgba(255,226,122,.8)); }
+.sb-sky circle.new { animation: sp-new 1s cubic-bezier(.2,1.6,.4,1) both; transform-box: fill-box; transform-origin: center; }
+@keyframes sp-new { 0% { transform: scale(0); } 60% { transform: scale(2.2); } 100% { transform: scale(1); } }
+.sb-sky circle.burst { fill: none; stroke: #ffe9a8; stroke-width: 1.5; opacity: 0; animation: sp-burst 1.1s ease-out .15s; transform-box: fill-box; transform-origin: center; }
+@keyframes sp-burst { 0% { opacity: .95; transform: scale(1); } 100% { opacity: 0; transform: scale(5); } }
+.sb-sky line.new { stroke-dasharray: 60; stroke-dashoffset: 60; animation: sp-line .6s ease-out .35s forwards; }
+@keyframes sp-line { to { stroke-dashoffset: 0; } }
 /* 마을 소식 공고 안의 '🎬 새 랜드마크 움직이는 모습 보기' 링크 */
 #thanks .sc-link { display: inline-block; margin: 6px 0 0; padding: 3px 10px; border: 1.5px solid #c99a3e; border-radius: 999px; background: #fff1c9; color: #6b4220; font: 700 13px var(--game); cursor: pointer; }
 #thanks .sc-link:hover { background: #ffe09a; }
