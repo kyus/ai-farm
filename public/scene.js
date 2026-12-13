@@ -390,6 +390,39 @@ const SAYINGS = {
   // 세션 일이 끝나 집에 들어갈 때
   home: ['오늘 일 끝!', '수고했어요~', '퇴근합니다!', '다 했다~ 쉬러 가야지', '작업 완료!', '또 불러 주세요!'],
   homeNight: ['오늘 일 끝! 잘 자요~', '늦게까지 수고했어요', '이제 자러 가야지…'],
+  // 🪑 쉼터에 가까이 앉은 둘의 수다: [먼저 말하는 쪽, 받는 쪽]. 계절·날씨·밤에 맞는 것이 섞여 나옴 (chatLines)
+  chat: [
+    ['오늘 수확 많이 했어?', '손이 모자랄 지경이야!'],
+    ['여기 앉으니까 바람이 시원하다', '그러게, 조금만 더 쉬자'],
+    ['요즘 Claude가 일을 많이 하네', '덕분에 우리도 바빠졌지 뭐'],
+    ['저녁엔 뭐 먹을까?', '빵집 할머니 빵 어때?'],
+    ['고양이가 또 낮잠 자더라', '부럽다… 나도 자고 싶어'],
+    ['이번엔 뭐 심을 거야?', '제일 비싼 거! 하하'],
+    ['허리가 뻐근하네', '여기서 좀 펴고 가자'],
+    ['밭이 점점 넓어지는 것 같아', '그만큼 우리 일도 늘었지!'],
+    ['방금 커밋 봤어?', '응, 초록불이더라!'],
+    ['우리 농장 참 예쁘다', '다 우리가 가꾼 거지~'],
+  ],
+  chatWinter: [
+    ['손이 꽁꽁 얼었어', '군밤 하나 먹고 싶다…'],
+    ['저수지가 꽁꽁 얼었더라', '얼음 위에서 미끄러질 뻔했어!'],
+    ['눈사람 하나 만들까?', '코는 당근으로 하자!'],
+  ],
+  chatRain: [
+    ['비가 오니까 물 걱정은 없겠다', '작물들이 좋아하겠어'],
+    ['우산 가져왔어?', '아니… 그냥 맞고 가지 뭐'],
+  ],
+  chatNight: [
+    ['벌써 밤이네', '오늘도 수고 많았어'],
+    ['별이 참 많다', '내일도 날씨 좋겠다'],
+  ],
+  // 손님(이웃)과 함께 앉았을 때: [일꾼, 손님]
+  chatGuest: [
+    ['어서 와요! 우리 농장 어때요?', '정말 예뻐요! 오래 있고 싶어요'],
+    ['멀리서 오셨어요?', '옆 마을에서 놀러 왔어요~'],
+    ['같이 좀 쉬다 가요', '고마워요, 다리가 좀 아팠거든요'],
+    ['우리 농장 자랑 좀 해도 돼요?', '얼마든지요! 다 듣고 갈게요'],
+  ],
 };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -7244,6 +7277,31 @@ export class Scene {
       w.wait = 0.8; // 도착하면 잠깐 서서 일함
     }
     for (const f of [...this.crew.values()]) this.updateFarmer(f, dt);
+    this.chatter();
+  }
+  // 🪑 쉼터에 가까이(3칸 안) 앉은 둘이 가끔 수다: 한쪽이 말하고 조금 뒤 다른 쪽이 받음. 낮잠(누운 자리) 중엔 안 함.
+  // 4초마다 한 번 살피고, 다른 말풍선이 막 나왔으면 미룸. 한 번 수다 떤 둘은 40초 쉼
+  chatter() {
+    if (this.edit || this.t < (this.chatAt || 0)) return;
+    this.chatAt = this.t + 4;
+    if (this.t - (this.lastSay || -99) < 5 || Math.random() < 0.4) return;
+    const lying = (f) => { const d = this.state?.decor?.find((x) => x.uid === f.seat.uid); return !!SEATS[d?.id]?.[f.seat.k]?.lie; };
+    const sit = [...this.crew.values()].filter((f) => f.seat && !f.goingHome && !(f.chatT > this.t) && !lying(f));
+    for (let x = 0; x < sit.length; x++) for (let y = x + 1; y < sit.length; y++) {
+      let a = sit[x], b = sit[y];
+      if (Math.hypot(a.i - b.i, a.j - b.j) > 3 || (a.guest && b.guest)) continue;
+      if (a.guest || (!b.guest && Math.random() < 0.5)) [a, b] = [b, a]; // 손님과 함께면 일꾼(a)이 먼저 말을 걺 · 일꾼끼리는 아무나 먼저
+      const [q, r] = pick(b.guest ? SAYINGS.chatGuest : this.chatLines());
+      a.chatT = b.chatT = this.t + 40;
+      this.say(q, a);
+      setTimeout(() => { if (b.seat && !b.goingHome && this.crew.get(b.key) === b) this.say(r, b); }, 2400); // 그사이 일어났거나 집에 가면 대답 없음 (say 가 다른 일꾼을 고르지 않게)
+      return;
+    }
+  }
+  // 수다 거리: 늘 하는 이야기 + 지금 계절·날씨·밤에 맞는 이야기 (맞는 게 있으면 그쪽이 더 자주)
+  chatLines() {
+    const extra = [...(this.season === 'winter' ? SAYINGS.chatWinter : []), ...((this.rain || 0) > 0.5 && this.season !== 'winter' ? SAYINGS.chatRain : []), ...(this.daylight().night > 0.5 ? SAYINGS.chatNight : [])];
+    return extra.length && Math.random() < 0.5 ? extra : SAYINGS.chat;
   }
   updateFarmer(f, dt) {
     if (f.key === this.hoverWorker && !f.seat && !f.goingHome) { f.frame = 0; return; }
