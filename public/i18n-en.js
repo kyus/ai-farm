@@ -798,6 +798,8 @@ export const EN = {
   '도구 불러오기': 'Load tools',
   '🏷️ 이름 보이기': '🏷️ Show names',
   '⬇️ 받는 중…': '⬇️ Updating…',
+  '군밤 기계': 'Chestnut roaster',
+  '🌰 기계를 누르면 군밤이 톡 튀어요': '🌰 Click the roaster and a chestnut pops',
   '🎁 이번에 새로 들어온 것들': '🎁 What\'s new this time',
   '🛒 떠돌이 상인이 가끔 가져와요 · 🐢 거북이 돌집은 꾸미기 → \'반려동물\' 탭에서': '🛒 The traveling merchant brings these now and then · 🐢 the tortoise stone house is in Decorate → \'Pets\'',
   '구경하기': 'Take a look',

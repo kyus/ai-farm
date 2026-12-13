@@ -610,6 +610,10 @@ const IMG_TREES = {
   'sun-prism': { src: '/assets/props/prism-base.webp', icon: '/assets/props/sun-prism.webp', ax: 149, ay: 224, crown: 0 }, // 🔆 받침(대야 가운데). 유리 프리즘은 따로 그 위에 둥실 (drawPrismGlass)
   'prism-glass': { src: '/assets/props/prism-glass.webp', ax: 147, ay: 108, crown: 0 }, // 떠 있는 유리 프리즘 (가운데)
   'easel': { src: '/assets/props/easel.webp', ax: 150, ay: 280, crown: 0 }, // 🎨 캔버스 자리는 뚫려 있고 그 뒤에 그림일기를 비틀어 그림 (EASEL_QUAD)
+  'chestnut-brazier': { src: '/assets/props/chestnut-brazier.webp', ax: 262, ay: 375, crown: 0 }, // 🌰 군밤 기계 (2×2 — 불통 바닥 가운데). 자리는 BRAZIER
+  'chestnut-wheel': { src: '/assets/props/chestnut-wheel.webp', ax: 120, ay: 120, crown: 0 }, // 원통 끝 바퀴 (정면 원 · 가운데 축) — 아이소로 눕혀 돌림
+  'chestnut-crank': { src: '/assets/props/chestnut-crank.webp', ax: 6, ay: 14, crown: 0 }, // 바퀴 손잡이 (핀 끝이 기준점 · 늘 축 방향 오른쪽 아래로 튀어나옴)
+  'chestnut': { src: '/assets/props/chestnut.webp', ax: 32, ay: 28, crown: 0 }, // 톡 튀어 오르는 군밤 한 알
   'bubble-machine': { src: '/assets/props/bubble-machine.webp', ax: 120, ay: 300, crown: 0 }, // 🫧 네 발 가운데. 고리 가운데는 (258, 110)
   fairy: { src: '/assets/props/fairy.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 요정 동작 시트 (FAIRY)
   'fairy-queen': { src: '/assets/props/fairy-queen.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 여왕 요정 (FAIRY_QUEEN)
@@ -736,6 +740,9 @@ const TREE_VARIANTS = {
   'lantern-pavilion': { img: 'lantern-pavilion', w: 86 },
   'lantern-pavilion-lit': { img: 'lantern-pavilion-lit', w: 86 },
   'sky-lantern': { img: 'sky-lantern', w: 9 },
+  'chestnut-brazier': { img: 'chestnut-brazier', w: 45 },
+  'chestnut-crank': { img: 'chestnut-crank', w: 6 },
+  'chestnut': { img: 'chestnut', w: 5.6 },
   'bubble-machine': { img: 'bubble-machine', w: 34 },
   'easel': { img: 'easel', w: 36 },
   'sun-prism': { img: 'sun-prism', w: 31 },
@@ -781,7 +788,7 @@ const DECOR_ART = {
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'sprinkler': 'sprinkler', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
-  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'turtle-house': 'turtle-house', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'bubble-machine': 'bubble-machine', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
+  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'turtle-house': 'turtle-house', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'bubble-machine': 'bubble-machine', 'chestnut-brazier': 'chestnut-brazier', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
@@ -1072,6 +1079,7 @@ const SEATS = {
   ],
   // 🏮 등불 정자: 안쪽 벤치 오른쪽 끝에 앉음 (계단 쪽 칸에서 들어감). over: 앞 기둥 · 그 옆 처마 등불(타원)만 앉은 일꾼 앞을 가림 — 넓게 잡으면 뒤 난간까지 덮여 깨져 보임
   'lantern-pavilion': [{ p: [292, 350], dir: 'down', front: [2.5, 1.2], over: [[[233, 252], [256, 252], [256, 506], [233, 506]], [[289, 279], [288, 288], [283, 296], [277, 301], [270, 303], [263, 301], [257, 296], [252, 288], [251, 279], [252, 270], [257, 262], [263, 257], [270, 255], [277, 257], [283, 262], [288, 270]]] }],
+  'chestnut-brazier': [{ p: [57, 322], dir: 'right', front: [0.6, 2.5] }], // 🌰 왼쪽 통나무 의자에 앉아 불통 쪽으로 손을 쬠 (의자 왼쪽 앞 칸에서 들어감)
   hammock: [{ p: [158, 150], dir: 'down', lie: true, head: [0.88, -0.475], over: [[52, 150], [118, 186], [180, 184], [232, 152], [262, 108], [282, 118], [262, 168], [206, 208], [120, 222], [40, 190]] }],
 };
 const seatFront = (d) => (d.flip ? { i: d.i + 1.5, j: d.j + 0.5 } : { i: d.i + 0.5, j: d.j + 1.5 });
@@ -1167,6 +1175,10 @@ function hslRgb(h) {
   return `${f(0)},${f(8)},${f(4)}`;
 }
 // 🎁 0.9.1 새것 구경 칸 (drawShowcase): 작은 꾸미기라 크게 · 정자는 해 질 녘 하늘
+// 🌰 군밤 기계 그림(448px) 기준 자리: 기준점(ax, ay) · K 그림 1px = 논리 px · hub 원통 끝 축 머리(바퀴가 끼워지는 곳 — 원판 가운데에서 축 방향으로 조금 앞) · r 바퀴 반지름(칸) · V 세로 1칸 높이(px)
+// steam 원통 위 김 · fire 화구 불빛 · pop 군밤이 튀어 오르는 곳 · spin 바퀴가 도는 빠르기(라디안/초)
+const BRAZIER = { K: 45 / 448, ax: 262, ay: 375, hub: [390, 211], r: 0.4, V: 19, steam: [235, 62], fire: [190, 340], pop: [235, 72], spin: 1.6 };
+const brazierPt = (x, y, m, p) => ({ x: x + m * (p[0] - BRAZIER.ax) * BRAZIER.K, y: y + (p[1] - BRAZIER.ay) * BRAZIER.K });
 const MINI_SHOW = { 'sun-prism': { k: 7, fy: 0.8, sky: ['#bfe3ff', '#f1f9ff'] }, 'cloud-machine': { k: 6.4, fy: 0.84, sky: ['#cfe6ff', '#f4f9ff'] }, 'bubble-machine': { k: 6.2, fy: 0.8, sky: ['#c9ecff', '#f4fbff'] },
   'lantern-pavilion': { k: 4.3, fy: 0.84, sky: ['#ffcf9a', '#fff1dc'] }, 'turtle-house': { k: 7.2, fy: 0.66, sky: ['#d4f0d0', '#f6fff2'] } };
 const PRISM_FLOAT_Y = -12, PRISM_REST_Y = 10; // 🔆 프리즘 가운데 높이 (받침 그림 300px 기준): 일할 땐 요람 위에 떠 있고, 쉴 땐 요람에 내려앉음
@@ -1442,6 +1454,8 @@ export class Scene {
       if (bub) return this.popBubble(bub, true); // 🫧 비눗방울: 눌러 톡
       const gift = this.giftAt(e);
       if (gift) return this.onGiftClick?.(gift);
+      const nut = this.brazierAt(e);
+      if (nut) return this.popNut(nut.gx, nut.gy, nut.m, true); // 🌰 군밤 화로: 누르면 한 알 톡
       const conv = this.convAt(e);
       if (conv) return this.onConvClick?.(conv, e.clientX, e.clientY); // 🔆☁️ 장치 카드: 지금 상태 · 지금 맞추기 // 🎁 눈꽃 트리 밑 선물 상자
       if (this.boardAt(e)) { this.boardPoke = this.t; return this.onBoardClick?.(); } // 누르면 게시판이 톡 눌렸다 튀어 오름
@@ -1587,7 +1601,7 @@ export class Scene {
     for (const [name, v] of Object.entries(TREE_VARIANTS)) if (v.img && !v.raw && !name.includes('@')) (ws[v.img] ||= []).push(v.w);
     for (const [img, list] of Object.entries(ws)) { list.sort((a, b) => a - b); minW[img] = list[Math.floor(list.length / 2)]; }
     for (const n of Object.keys(IMG_TREES)) {
-      if (/^(balloon|balloon-port-front|windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜
+      if (/^(balloon|balloon-port-front|windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck|chestnut-brazier|chestnut|chestnut-wheel|chestnut-crank)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜 · 🌰 불 피운 화로엔 눈이 안 쌓임
       const img = this.origImgs[`img-tree-${n}`];
       if (!img) continue;
       const k = n === 'fence' ? 14 : minW[n] ? img.width / minW[n] : 0;
@@ -6052,7 +6066,7 @@ export class Scene {
     const g = board ? null : this.petAt(e);
     const ws = !g && !board ? this.workshopAt(e) : null;
     this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
-    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e)) {
+    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e)) {
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -6318,6 +6332,48 @@ export class Scene {
       }).catch(() => {});
     }
     return this.easelPic || null;
+  }
+  // 🌰 군밤 톡: 석쇠(gx, gy)에서 한 알이 빙글 돌며 튀어 올랐다 옆으로 떨어져 사라짐
+  popNut(gx, gy, m = 1, byHand = false) {
+    (this.nutPops ||= []).push({ x: gx + (Math.random() - 0.5) * 6, y: gy, t0: this.t, vx: (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 7), up: 11 + Math.random() * 6, spin: (Math.random() - 0.5) * 14 });
+    if (byHand) this.onBubblePop?.();
+  }
+  stepNuts(draw) {
+    if (!this.nutPops?.length) return;
+    const T = 0.95;
+    this.nutPops = this.nutPops.filter((p) => this.t - p.t0 < T);
+    for (const p of this.nutPops) {
+      const u = (this.t - p.t0) / T, x = p.x + p.vx * u, y = p.y - p.up * 4 * u * (1 - u) + u * u * 7, a = u < 0.8 ? 1 : (1 - u) / 0.2;
+      draw.push({ base: 1e9, f: () => { const ctx = this.ctx; ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(p.spin * u); this.drawSprite('chestnut', 0, 0); ctx.restore(); } });
+    }
+  }
+  // 🌰 군밤 기계 바퀴: 정면 원 그림을 원통 끝 면(축 = 오른쪽 아래, 면 = 칸의 j 방향 × 세로)에 눕혀 a 만큼 돌려 그리고,
+  // 손잡이는 바퀴 살 끝(반지름 0.8)을 따라 돌며 늘 축 방향으로 튀어나오게 그대로 얹음
+  drawBrazierWheel(hx, hy, m, a) {
+    const img = this.spriteImgs['img-tree-chestnut-wheel'];
+    if (!img) return;
+    const ctx = this.ctx, k = BRAZIER.r / 119, ux = 16 * m * k, uy = -8 * k, vy = BRAZIER.V * k; // 바퀴 그림 1px → 화면: 가로축 (ux, uy), 세로축 (0, vy)
+    ctx.save();
+    ctx.transform(ux, uy, 0, vy, hx, hy);
+    ctx.rotate(a);
+    ctx.drawImage(img, -120, -120, 240, 240);
+    ctx.restore();
+    const px = Math.cos(a) * 119 * 0.8, py = Math.sin(a) * 119 * 0.8;
+    const cx = hx + ux * px, cy = hy + uy * px + vy * py;
+    if (m < 0) { ctx.save(); ctx.translate(cx, cy); ctx.scale(-1, 1); this.drawSprite('chestnut-crank', 0, 0); ctx.restore(); }
+    else this.drawSprite('chestnut-crank', cx, cy);
+  }
+  // 누른 곳이 군밤 기계 그림이면 그 기계의 원통 위 자리
+  brazierAt(e) {
+    if (this.edit) return null;
+    const p = this.toLocal(e), s = this.sp['chestnut-brazier'];
+    if (!s) return null;
+    for (const d of this.state?.decor || []) {
+      if (d.id !== 'chestnut-brazier') continue;
+      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), m = d.flip ? -1 : 1, x0 = d.flip ? x - (s.w - s.ax) : x - s.ax;
+      if (p.x > x0 && p.x < x0 + s.w && p.y > y - s.ay && p.y < y - s.ay + s.h) { const q = brazierPt(x, y, m, BRAZIER.pop); return { gx: q.x, gy: q.y, m }; }
+    }
+    return null;
   }
   // 🫧 비눗방울: 기계마다 몇 초에 한 번 고리에서 한 무더기가 차례로 불려 나와 앞으로 둥실 떠오르며 흔들리다 저절로 톡 터짐
   stepBubbles(dt, bubblers, draw) {
@@ -7305,6 +7361,14 @@ export class Scene {
         const fl = this.t - (this.prismFlashT ?? -9);
         if (fl < 0.7) draw.push({ base: base + 0.02, f: () => this.drawPrismFlash(gx, gy, fl) });
       }
+      if (d.id === 'chestnut-brazier') { // 🌰 원통 끝 바퀴가 손잡이와 함께 빙글빙글 · 원통 위로 김 · 밤엔 화구가 따뜻하게 · 가끔(누르면 바로) 군밤이 톡
+        const m = d.flip ? -1 : 1, uid = d.uid || 1, nx = (this.nutNext ||= {}), st = brazierPt(x, y, m, BRAZIER.steam), fi = brazierPt(x, y, m, BRAZIER.fire), po = brazierPt(x, y, m, BRAZIER.pop), hub = brazierPt(x, y, m, BRAZIER.hub);
+        draw.push({ base: base + 0.02, f: () => this.drawBrazierWheel(hub.x, hub.y, m, this.t * BRAZIER.spin) });
+        draw.push({ base: base + 0.01, f: () => this.drawSteam(st.x, st.y, uid, 0.8) });
+        warmLamps.push({ x: fi.x, y: fi.y, base });
+        if (nx[uid] == null) nx[uid] = this.t + 3 + Math.random() * 6;
+        if (this.t >= nx[uid] && !this.edit) { this.popNut(po.x, po.y, m); nx[uid] = this.t + 7 + Math.random() * 9; }
+      }
       if (d.id === 'bubble-machine') { const m = d.flip ? -1 : 1, K = 34 / 300; bubblers.push({ x: x + m * (258 - 120) * K, y: y + (110 - 300) * K, gy: y, m, uid: d.uid || 1 }); }
       if (d.id === 'lantern-pavilion') { // 🏮 처마 등불 넷(그림 400px 기준)은 밤에 어둠 위에서 빛나고, 지붕 꼭대기 위로 풍등이 떠오름
         const m = d.flip ? -1 : 1, K = 86 / 400;
@@ -7411,6 +7475,7 @@ export class Scene {
     this.starPops = (this.starPops || []).filter((p) => this.t - p.t0 < (p.big ? 1.2 : 1));
     this.giftPops = (this.giftPops || []).filter((p) => this.t - p.t0 < 1.8);
     this.stepBubbles(dt, bubblers, draw);
+    this.stepNuts(draw);
     this.notePrism(dt);
     this.stepClouds(draw);
     if (!light.night) for (const p of this.giftPops) draw.push({ base: 1e9 + 2, f: () => this.drawGiftPop(p) });
