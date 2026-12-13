@@ -3275,6 +3275,7 @@ export class Game {
       smartPick: this.level >= AUTO_PICK_LEVEL && s.plots.some((p) => p.auto) ? this.smartCrop() : null, // 알아서 칸이 지금 비면 심을 작물
       nextUnlocks: levelUnlocks(this.level + 1),
       nextPreview: levelPreview(this.level + 1), // 🎁 다음 레벨 창: 그림·설명 카드
+      levelOpened: levelPreview(this.level), // 🎉 레벨이 오른 순간: 방금 열린 것 카드
       levelFrom: levelNeed(this.level),
       boosted: this.boosted,
       lastAi: this.lastAi || 'claude', // 마지막으로 응답한 AI (상단 '… 작업 중' 표시)

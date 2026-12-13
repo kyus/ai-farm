@@ -8,7 +8,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
-## 0.9.1 — 2026-12-13
+## 0.10.0 — 2026-12-13
 
 - 🌰 In winter the wandering merchant brings a chestnut roaster — its mesh drum turns and steams, it pops a chestnut when clicked, and resting workers warm their hands on the stool beside it
 - 🎣 In winter the wandering merchant also brings an ice fishing spot — a resting worker sits on the log stool and drops a line, when a fish bites they yank it up and toss it into the bucket. Nearby cats come running to watch, and sometimes one snatches the fish mid-air and runs off with it (click it to reel one in)

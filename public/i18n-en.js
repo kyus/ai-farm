@@ -1843,6 +1843,8 @@ export const EN = {
   '농가를 눌러 {cost}🪙에 증축하면 모습이 바뀌어요': 'Click the farmhouse to expand it for {cost}🪙 and it gets a new look',
   '새로 지을 수 있어요: {names}': 'Now buildable: {names}',
   '레벨업 선물': 'Level-up gift',
+  '{c}🪙 · 🧪{f} 받았어요': 'Received {c}🪙 · 🧪{f}',
+  '새로 열린 것들이에요': 'Here\'s what just unlocked',
   '{s}초': '{s}s',
   '😴 쉬는 일꾼이 와서 낮잠을 자요': '😴 Resting workers come over for a nap',
   '🪑 쉬는 일꾼이 와서 앉아 쉬어요': '🪑 Resting workers come over and sit down',

@@ -1687,7 +1687,8 @@ function flowHtml(kind) {
 }
 // 🎁 다음 레벨: 열리는 것 목록과 남은 코인 (눌러서 열고, 바깥을 누르거나 Esc 로 닫기)
 // 열리는 것마다 그림(없으면 큰 이모지) · 이름 · 갈래 · 설명 한 줄 (예전 서버라 nextPreview 가 없으면 글 목록)
-function levelCard(u) {
+// got: 레벨이 막 올라 이미 받은 것 (선물은 '받았어요')
+function levelCard(u, got = false) {
   const s = state;
   const card = (pic, name, tag, desc) => `<li class="lv-card"><span class="lv-pic">${pic}</span>
     <span class="lv-body"><span class="lv-name">${name}<em>${tag}</em></span><span class="lv-desc">${desc}</span></span></li>`;
@@ -1718,7 +1719,7 @@ function levelCard(u) {
     return card(img(`/assets/buildings/house-farm-${u.tier}.webp`), t('농가 증축 {t}단계', { t: u.tier }), t('농가'),
       t('농가를 눌러 {cost}🪙에 증축하면 모습이 바뀌어요', { cost: fmt(u.cost) }) + (more ? ` · ${t('새로 지을 수 있어요: {names}', { names: more })}` : ''));
   }
-  if (u.kind === 'gift') return card(emo('🎁'), t('레벨업 선물'), t('선물'), t('{c}🪙 · 🧪{f} — 레벨이 오르면 바로 받아요', { c: fmt(u.coins), f: u.fert }));
+  if (u.kind === 'gift') return card(emo('🎁'), t('레벨업 선물'), t('선물'), t(got ? '{c}🪙 · 🧪{f} 받았어요' : '{c}🪙 · 🧪{f} — 레벨이 오르면 바로 받아요', { c: fmt(u.coins), f: u.fert }));
   return '';
 }
 function levelPopHtml() {
@@ -1782,8 +1783,12 @@ function renderMult() {
 }
 function renderHud() {
   const s = state;
-  if (seenLevel && s.level > seenLevel) toast(t('🎉 농장 레벨 {n} 달성! 선물이 도착했어요 🎁', { n: s.level }));
+  if (seenLevel && s.level > seenLevel) {
+    if (s.levelOpened) levelUpShow = s.level; // 🎉 방금 열린 것 카드 창 (다른 창이 떠 있으면 닫힌 뒤에)
+    else toast(t('🎉 농장 레벨 {n} 달성! 선물이 도착했어요 🎁', { n: s.level })); // 예전 서버
+  }
   seenLevel = s.level;
+  maybeLevelUp();
   maybeHouseParty();
   $('coins').textContent = fmt(s.coins);
   $('sun').textContent = fmt(s.res.sun);
@@ -2247,9 +2252,27 @@ async function showHouseUnlocks(tier) {
   });
   if (pick === 'go') goTo({ to: 'decor', id: items[0].id }, {});
 }
+// 🎉 레벨이 오른 순간: 이번 레벨에 열린 것을 카드로 (🎁 다음 레벨 창과 같은 카드). 여러 레벨을 한꺼번에 올랐으면 지금 레벨 것만.
+// 다른 창(확인 창·알림·잔치)이 떠 있으면 닫힌 뒤에. 증축이 열리는 레벨은 이 창을 닫은 뒤 마을 잔치
+let levelUpShow = 0, levelUpOpen = false;
+async function maybeLevelUp() {
+  if (!levelUpShow || levelUpOpen || !$('confirm-pop').hidden || !$('thanks').hidden || !$('showcase').hidden) return;
+  const n = levelUpShow, cards = (state.level === n ? state.levelOpened || [] : []).map((u) => levelCard(u, true)).filter(Boolean).join('');
+  levelUpShow = 0;
+  if (!cards) return void toast(t('🎉 농장 레벨 {n} 달성! 선물이 도착했어요 🎁', { n }));
+  levelUpOpen = true;
+  await confirmBox({
+    title: t('🎉 농장 Lv.{n} 달성!', { n }),
+    body: `<p>${t('새로 열린 것들이에요')}</p><ul class="lv-list">${cards}</ul>`,
+    buttons: [['ok', t('좋아요'), 'go']],
+  });
+  levelUpOpen = false;
+  maybeHouseParty();
+}
 // 농장 레벨이 증축 문턱을 넘으면 (단계마다 한 번만) 잔치. 다른 알림이 떠 있으면 다음에
 function maybeHouseParty() {
   const h = state?.houseNext;
+  if (levelUpShow || levelUpOpen) return; // 🎉 레벨 카드 창을 먼저
   if (!h || state.level < h.level || !$('thanks').hidden || localStorage.getItem(`houseParty:${h.tier}`)) return;
   localStorage.setItem(`houseParty:${h.tier}`, '1');
   showVillageParty('open', h.tier);
@@ -3721,7 +3744,7 @@ const SHOWCASES = [
   { ver: '0.8.4', ids: ['onsen', 'fireworks-hill', 'ferris-wheel'] },
   { ver: '0.9.0', ids: ['observatory'], stars: true }, // 🔭 별 관측소 · 별자리 수집 안내
   // 🎁 랜드마크가 아니라 작은 새것 여럿: 제목·아래 안내가 다르고 칸이 작음 (mini)
-  { ver: '0.9.1', ids: ['sun-prism', 'cloud-machine', 'bubble-machine', 'lantern-pavilion', 'turtle-house', 'snow-tree', 'chestnut-brazier', 'ice-fishing'], mini: true, title: '🎁 이번에 새로 들어온 것들', foot: "🛒 떠돌이 상인이 가끔 가져와요 (❄️ 겨울 특선은 겨울에만 가져와요) · 🐢 거북이 돌집은 꾸미기 → '반려동물' 탭에서" },
+  { ver: '0.10.0', ids: ['sun-prism', 'cloud-machine', 'bubble-machine', 'lantern-pavilion', 'turtle-house', 'snow-tree', 'chestnut-brazier', 'ice-fishing'], mini: true, title: '🎁 이번에 새로 들어온 것들', foot: "🛒 떠돌이 상인이 가끔 가져와요 (❄️ 겨울 특선은 겨울에만 가져와요) · 🐢 거북이 돌집은 꾸미기 → '반려동물' 탭에서" },
 ];
 const SHOWCASE_SEEN = 'ai-farm-showcase-seen';
 const showcaseSeen = (e) => { const v = localStorage.getItem(SHOWCASE_SEEN); return !!v && /^\d+\.\d+\.\d+$/.test(v) && cmpVer(v, e.ver) >= 0; };
