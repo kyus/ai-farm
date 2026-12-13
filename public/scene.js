@@ -7119,7 +7119,9 @@ export class Scene {
           const taken = [...this.crew.values()].some((o) => o !== f && o.seat?.uid === g.uid && o.seat.k === g.k);
           if (!taken && Math.hypot(f.i - g.i, f.j - g.j) < 0.1) {
             f.seat = { uid: g.uid, k: g.k };
-            f.wait += this.state?.decor?.find((x) => x.uid === g.uid)?.id === 'hammock' ? 10 + Math.random() * 10 : 4 + Math.random() * 6; // 해먹에선 낮잠이라 더 오래
+            const sd = this.state?.decor?.find((x) => x.uid === g.uid), sid = sd?.id;
+            f.wait += sid === 'hammock' ? 10 + Math.random() * 10 : sid === 'ice-fishing' ? 25 + Math.random() * 15 : 4 + Math.random() * 6; // 해먹에선 낮잠이라 더 오래 · 🎣 낚시는 한두 마리 낚을 만큼
+            if (sid === 'ice-fishing') { const st = this.fishState(sd); if (st.bite == null) st.next = Math.min(st.next, this.t + 3 + Math.random() * 5); } // 앉으면 곧 입질
           }
         }
         f.wait -= dt; f.frame = 0; return;

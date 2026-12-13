@@ -12,6 +12,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 - 🌰 In winter the wandering merchant brings a chestnut roaster — its mesh drum turns and steams, it pops a chestnut when clicked, and resting workers warm their hands on the stool beside it
 - 🎣 In winter the wandering merchant also brings an ice fishing spot — a resting worker sits on the log stool and drops a line, when a fish bites they yank it up and toss it into the bucket. Nearby cats come running to watch, and sometimes one snatches the fish mid-air and runs off with it (click it to reel one in)
+- 🪑 In the daytime, workers who finish up stay out for 10 minutes, wandering between rest spots like benches, hammocks, the campfire and the fishing spot before heading home (5 minutes in the evening and at night, as before)
 - 📮 Click the mailbox to flip through every new-item and landmark tip so far plus the village chief's first tips (each click shows the next · the guestbook is a button inside) · plus a 🎁 tour of this version's new things
 - 🐢 The pet shop now sells a **Tortoise stone house** (200,000🪙) · it ambles slowly and munches lettuce
 - 🫧 Nearby cats and dogs chase bubbles and leap up to pop them · resting workers sit on the 🏮 lantern pavilion bench

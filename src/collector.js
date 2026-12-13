@@ -12,8 +12,11 @@ const SEEN_LIMIT = 20000;
 // 일하는 세션: 대화 줄(사용자·Claude·도구)이 쓰이면 시작, 턴이 끝나면(end_turn / turn_duration) 바로 쉼.
 // 종료 신호 없이 멈춘 세션(강제 종료 등)은 이 시간 동안 조용하면 쉼으로 침
 const ACTIVE_MS = 10 * 60_000;
-// 턴이 끝난 세션의 일꾼은 바로 들어가지 않고 이만큼 밖에서 쉬다가(벤치·해먹·모닥불) 퇴근. 그사이 다시 일하면 그대로 일하러 감
+// 턴이 끝난 세션의 일꾼은 바로 들어가지 않고 이만큼 밖에서 쉬다가(벤치·해먹·모닥불 등 쉼터를 돌아다니며) 퇴근. 그사이 다시 일하면 그대로 일하러 감
+// 낮(화면이 밝은 7시~17시 반, 컴퓨터 시각)엔 10분 동안 쉼터에서 놀다 들어가고, 저녁·밤엔 5분
 export const REST_MS = 5 * 60_000;
+export const REST_DAY_MS = 10 * 60_000;
+export const restMs = (now = Date.now()) => { const d = new Date(now), h = d.getHours() + d.getMinutes() / 60; return h >= 7 && h < 17.5 ? REST_DAY_MS : REST_MS; };
 const WORK_TYPES = new Set(['user', 'assistant', 'attachment', 'progress', 'api-request']);
 const MAX_WORKERS = 8;
 
@@ -128,7 +131,7 @@ export class UsageCollector extends EventEmitter {
   activeSessions(now = Date.now()) {
     const out = [];
     for (const [id, s] of this.sessions) {
-      if (now - s.last > ACTIVE_MS || (s.restAt && now - s.restAt > REST_MS)) { this.sessions.delete(id); continue; }
+      if (now - s.last > ACTIVE_MS || (s.restAt && now - s.restAt > restMs(now))) { this.sessions.delete(id); continue; }
       const b = this.browserAt.get(id);
       const label = this.labelOf(id, s.ai);
       out.push({ id: id.slice(0, 8), project: s.project, since: s.since, ...(label ? { label } : {}), ...(s.ai !== 'claude' ? { ai: s.ai } : {}), ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}), ...(s.restAt ? { rest: true } : {}) });
@@ -136,7 +139,7 @@ export class UsageCollector extends EventEmitter {
     // 일하는 일꾼이 먼저 (자리가 모자라면 쉬는 일꾼이 빠짐), 그 안에서는 먼저 시작한 순
     return out.sort((a, b) => !!a.rest - !!b.rest || a.since - b.since).slice(0, MAX_WORKERS);
   }
-  // 턴이 끝남: 일꾼은 REST_MS 동안 밖에서 쉬다가 들어감 (activeSessions 의 rest)
+  // 턴이 끝남: 일꾼은 restMs(낮 10분 · 밤 5분) 동안 밖에서 쉬다가 들어감 (activeSessions 의 rest)
   rest(sid) {
     const s = this.sessions.get(sid);
     if (s) s.restAt ||= Date.now();

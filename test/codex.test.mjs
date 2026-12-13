@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { UsageCollector } from '../src/collector.js';
+import { UsageCollector, restMs } from '../src/collector.js';
 import { codexCommand, codexResult, codexToolLine, isCodexBrowserTool } from '../src/codex.js';
 import { summarize } from '../src/session.js';
 import { Game } from '../src/game.js';
@@ -44,7 +44,7 @@ test('Codex 기록: 일꾼·토큰·커밋·브라우저', () => {
   fs.appendFileSync(file, line('event_msg', { type: 'task_complete' }) + usage(10, 0, 5, 1065));
   c.poll();
   assert.deepEqual(c.activeSessions().map((x) => x.rest), [true], '일이 끝나면 밖에서 잠깐 쉼');
-  assert.equal(c.activeSessions(Date.now() + 5 * 60_000 + 1000).length, 0, '쉬는 시간이 지나면 들어감');
+  assert.equal(c.activeSessions(Date.now() + 10 * 60_000 + 1000).length, 0, '쉬는 시간(낮 10분 · 밤 5분)이 지나면 들어감');
   assert.equal(usages.length, 2);
 
   const g = new Game(path.join(dir, 'save.json'));
@@ -108,4 +108,14 @@ test('세션 이름: 같은 폴더의 세션끼리 구분 (Claude 이름·제목
   assert.equal(now.aaaaaaaa, '로그인 화면');
   assert.equal(now.bbbbbbbb, '다크 모드');
   assert.equal(now.cccccccc, undefined, '이름이 아직 없으면 label 없음 (화면은 #2 · #3)');
+});
+
+test('일 마친 일꾼은 낮엔 10분, 저녁·밤엔 5분 쉼터에서 쉬다 들어감', () => {
+  const at = (h, m = 0) => new Date(2026, 11, 13, h, m).getTime();
+  assert.equal(restMs(at(12)), 10 * 60_000, '한낮');
+  assert.equal(restMs(at(7)), 10 * 60_000, '아침 7시부터 낮');
+  assert.equal(restMs(at(17, 29)), 10 * 60_000);
+  assert.equal(restMs(at(17, 30)), 5 * 60_000, '해 질 녘부터 밤');
+  assert.equal(restMs(at(23)), 5 * 60_000);
+  assert.equal(restMs(at(6, 59)), 5 * 60_000);
 });
