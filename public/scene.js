@@ -2453,9 +2453,9 @@ export class Scene {
     for (let a = d.i; a < d.i + n; a++) for (let c = d.j; c < d.j + n; c++) if (!isPond(a, c)) return 0;
     return 7;
   }
-  // ❄️ 겨울에 언 물길·연못 위를 걷는 일꾼·동물은 한 단 낮은 얼음 위에 (둑 가까이서 부드럽게 내려감)
+  // ❄️ 겨울에 언 물길·연못 위를 걷는 일꾼·동물은 한 단 낮은 얼음 위에 (둑 가까이서 부드럽게 내려감).
+  // 얼음이 녹은 뒤 물에 남은 일꾼도 물 높이로 (물 위에 떠 보이지 않게, 걸어 나올 때까지)
   iceDip(i, j) {
-    if (this.season !== 'winter') return 0;
     const wet = (a, c) => isPond(a, c) || (this.groundAt(a, c) === 'water' && !this.stoneAt?.has(`${a},${c}`));
     const a = Math.floor(i), c = Math.floor(j);
     if (!wet(a, c)) return 0;
@@ -7145,13 +7145,15 @@ export class Scene {
     const W2 = i1 - i0 + 1, key = (i, j) => (j - j0) * W2 + (i - i0);
     const prev = new Map([[key(si, sj), -1]]);
     const q = [[si, sj]];
+    // 막힌 칸에 서 있으면(겨울이 끝나 녹은 얼음 위 등) 막힌 칸끼리는 이어 걸어 가장 가까운 땅으로 나옴 — 한 번 땅에 오르면 다시 안 들어감
+    const stranded = this.blockedTile(si, sj);
     for (let h = 0; h < q.length; h++) {
       const [i, j] = q[h];
       if (i === gi && j === gj) break;
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const a = i + di, c = j + dj;
         if (a < i0 || a > i1 || c < j0 || c > j1 || prev.has(key(a, c))) continue;
-        if (!(a === gi && c === gj) && this.blockedTile(a, c)) continue; // 도착 칸은 막혀 있어도 들어감 (문 앞 등)
+        if (!(a === gi && c === gj) && this.blockedTile(a, c) && !(stranded && this.blockedTile(i, j))) continue; // 도착 칸은 막혀 있어도 들어감 (문 앞 등)
         if (!crossOK(i, j, a, c)) continue; // 울타리는 문으로만
         if (!this.archOK(i, j, a, c)) continue; // 아치는 입구로만
         prev.set(key(a, c), key(i, j));
@@ -7289,7 +7291,7 @@ export class Scene {
   // 앉은 일꾼의 화면 위치: 좌석 점(원본 px)을 장식 그림 좌표로 옮김. 그네는 의자와 같은 각도로 흔들림
   seatPose(f) {
     const d = this.state?.decor?.find((x) => x.uid === f.seat.uid), S = d && SEATS[d.id]?.[f.seat.k];
-    if (!S) { f.seat = null; return null; }
+    if (!S) { f.seat = null; f.seatGoal = null; f.wait = Math.min(f.wait, 0.5); return null; } // 앉은 장식이 없어짐(창고로·겨울이 끝나 낚시터가 들어감 등): 바로 일어나 다른 데로
     const art = d.id === 'lantern-pavilion' && this.daylight().night > 0.4 ? 'lantern-pavilion-lit' : artOf(d), s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`]; // 밤엔 등불 켠 그림으로 덮음
     if (!s || !img) return null;
     const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) + this.decorDip(d), m = d.flip ? -1 : 1, r = s.w / img.width;
