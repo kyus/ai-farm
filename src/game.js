@@ -651,6 +651,7 @@ export const DECOR = [
   { id: 'easel', name: '화가의 이젤', cat: 'village', cost: null, merchant: true, perk: msg('🖼️ 캔버스에 어제의 그림일기 그림이 걸려요') },
   // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리 밑에 선물 상자 (openTreeGift)
   { id: 'chestnut-brazier', name: '군밤 기계', cat: 'village', cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🌰 기계를 누르면 군밤이 톡 튀어요') },
+  { id: 'ice-fishing', name: '얼음 낚시터', cat: 'village', cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🎣 쉬는 일꾼이 앉아 낚시해요 — 누르면 바로 낚이고, 근처 고양이가 구경 오다 가끔 물고기를 훔쳐 가요') },
   { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }) },
   // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
   { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true },
