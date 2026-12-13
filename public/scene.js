@@ -610,9 +610,9 @@ const IMG_TREES = {
   'sun-prism': { src: '/assets/props/prism-base.webp', icon: '/assets/props/sun-prism.webp', ax: 149, ay: 224, crown: 0 }, // 🔆 받침(대야 가운데). 유리 프리즘은 따로 그 위에 둥실 (drawPrismGlass)
   'prism-glass': { src: '/assets/props/prism-glass.webp', ax: 147, ay: 108, crown: 0 }, // 떠 있는 유리 프리즘 (가운데)
   'easel': { src: '/assets/props/easel.webp', ax: 150, ay: 280, crown: 0 }, // 🎨 캔버스 자리는 뚫려 있고 그 뒤에 그림일기를 비틀어 그림 (EASEL_QUAD)
-  'chestnut-brazier': { src: '/assets/props/chestnut-brazier.webp', ax: 262, ay: 375, crown: 0 }, // 🌰 군밤 기계 (2×2 — 불통 바닥 가운데). 자리는 BRAZIER
+  'chestnut-brazier': { src: '/assets/props/chestnut-brazier.webp', ax: 256, ay: 372, crown: 0 }, // 🌰 군밤 기계 (2×2 — 불통 바닥 가운데). 자리는 BRAZIER
   'chestnut-wheel': { src: '/assets/props/chestnut-wheel.webp', ax: 120, ay: 120, crown: 0 }, // 원통 끝 바퀴 (정면 원 · 가운데 축) — 아이소로 눕혀 돌림
-  'chestnut-crank': { src: '/assets/props/chestnut-crank.webp', ax: 6, ay: 14, crown: 0 }, // 바퀴 손잡이 (핀 끝이 기준점 · 늘 축 방향 오른쪽 아래로 튀어나옴)
+  'chestnut-crank': { src: '/assets/props/chestnut-crank.webp', ax: 11, ay: 21, crown: 0 }, // 바퀴 손잡이 (핀 끝이 기준점 · 늘 축 방향 오른쪽 아래로 튀어나옴)
   'chestnut': { src: '/assets/props/chestnut.webp', ax: 32, ay: 28, crown: 0 }, // 톡 튀어 오르는 군밤 한 알
   'bubble-machine': { src: '/assets/props/bubble-machine.webp', ax: 120, ay: 300, crown: 0 }, // 🫧 네 발 가운데. 고리 가운데는 (258, 110)
   fairy: { src: '/assets/props/fairy.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 요정 동작 시트 (FAIRY)
@@ -741,7 +741,7 @@ const TREE_VARIANTS = {
   'lantern-pavilion-lit': { img: 'lantern-pavilion-lit', w: 86 },
   'sky-lantern': { img: 'sky-lantern', w: 9 },
   'chestnut-brazier': { img: 'chestnut-brazier', w: 45 },
-  'chestnut-crank': { img: 'chestnut-crank', w: 6 },
+  'chestnut-crank': { img: 'chestnut-crank', w: 3.4 },
   'chestnut': { img: 'chestnut', w: 5.6 },
   'bubble-machine': { img: 'bubble-machine', w: 34 },
   'easel': { img: 'easel', w: 36 },
@@ -1079,7 +1079,7 @@ const SEATS = {
   ],
   // 🏮 등불 정자: 안쪽 벤치 오른쪽 끝에 앉음 (계단 쪽 칸에서 들어감). over: 앞 기둥 · 그 옆 처마 등불(타원)만 앉은 일꾼 앞을 가림 — 넓게 잡으면 뒤 난간까지 덮여 깨져 보임
   'lantern-pavilion': [{ p: [292, 350], dir: 'down', front: [2.5, 1.2], over: [[[233, 252], [256, 252], [256, 506], [233, 506]], [[289, 279], [288, 288], [283, 296], [277, 301], [270, 303], [263, 301], [257, 296], [252, 288], [251, 279], [252, 270], [257, 262], [263, 257], [270, 255], [277, 257], [283, 262], [288, 270]]] }],
-  'chestnut-brazier': [{ p: [57, 322], dir: 'right', front: [0.6, 2.5] }], // 🌰 왼쪽 통나무 의자에 앉아 불통 쪽으로 손을 쬠 (의자 왼쪽 앞 칸에서 들어감)
+  'chestnut-brazier': [{ p: [57, 309], dir: 'right', front: [0.6, 2.5] }], // 🌰 왼쪽 통나무 의자에 앉아 불통 쪽으로 손을 쬠 (의자 왼쪽 앞 칸에서 들어감)
   hammock: [{ p: [158, 150], dir: 'down', lie: true, head: [0.88, -0.475], over: [[52, 150], [118, 186], [180, 184], [232, 152], [262, 108], [282, 118], [262, 168], [206, 208], [120, 222], [40, 190]] }],
 };
 const seatFront = (d) => (d.flip ? { i: d.i + 1.5, j: d.j + 0.5 } : { i: d.i + 0.5, j: d.j + 1.5 });
@@ -1175,9 +1175,11 @@ function hslRgb(h) {
   return `${f(0)},${f(8)},${f(4)}`;
 }
 // 🎁 0.9.1 새것 구경 칸 (drawShowcase): 작은 꾸미기라 크게 · 정자는 해 질 녘 하늘
-// 🌰 군밤 기계 그림(448px) 기준 자리: 기준점(ax, ay) · K 그림 1px = 논리 px · hub 원통 끝 축 머리(바퀴가 끼워지는 곳 — 원판 가운데에서 축 방향으로 조금 앞) · r 바퀴 반지름(칸) · V 세로 1칸 높이(px)
-// steam 원통 위 김 · fire 화구 불빛 · pop 군밤이 튀어 오르는 곳 · spin 바퀴가 도는 빠르기(라디안/초)
-const BRAZIER = { K: 45 / 448, ax: 262, ay: 375, hub: [390, 211], r: 0.4, V: 19, steam: [235, 62], fire: [190, 340], pop: [235, 72], spin: 1.6 };
+// 🌰 군밤 기계 그림(448px) 기준 자리: 기준점(ax, ay) · K 그림 1px = 논리 px · hub 그림 속 축 머리(받침 기둥 위 둥근 꼭지) — 바퀴가 이 점을 중심으로 돎
+// ell 원통 축(몸통 윤곽 기울기 ≈ 0.44, 게임 아이소 0.5)에 수직인 원(반지름 1)의 모양: 가로축 → (ell[0], ell[1]), 세로축 → (0, ell[2]) 그림 px
+//   (그림의 원판은 몸통보다 정면을 보게 그려져 있어 원판 모양이 아니라 몸통 축에 맞춤) · ws 바퀴 크기 · wr 바퀴 그림 반지름
+// steam 원통 위 김 · fire 화구 불빛 · holes 불통 아래 공기구멍(밤에 숯불빛이 새어 나옴) · pop 군밤이 튀어 오르는 곳 · spin 바퀴가 도는 빠르기(라디안/초)
+const BRAZIER = { K: 45 / 448, ax: 256, ay: 372, hub: [375, 206], ell: [61.9, -31, 75.8], ws: 0.86, wr: 114, crankTilt: 0.08, steam: [250, 50], fire: [145, 315], holes: [[192, 363], [210, 372], [230, 382], [250, 392], [269, 402], [319, 402], [338, 393], [356, 383], [375, 374], [392, 365], [411, 355]], pop: [240, 60], spin: 1.6 };
 const brazierPt = (x, y, m, p) => ({ x: x + m * (p[0] - BRAZIER.ax) * BRAZIER.K, y: y + (p[1] - BRAZIER.ay) * BRAZIER.K });
 const MINI_SHOW = { 'sun-prism': { k: 7, fy: 0.8, sky: ['#bfe3ff', '#f1f9ff'] }, 'cloud-machine': { k: 6.4, fy: 0.84, sky: ['#cfe6ff', '#f4f9ff'] }, 'bubble-machine': { k: 6.2, fy: 0.8, sky: ['#c9ecff', '#f4fbff'] },
   'lantern-pavilion': { k: 4.3, fy: 0.84, sky: ['#ffcf9a', '#fff1dc'] }, 'turtle-house': { k: 7.2, fy: 0.66, sky: ['#d4f0d0', '#f6fff2'] } };
@@ -6347,21 +6349,22 @@ export class Scene {
       draw.push({ base: 1e9, f: () => { const ctx = this.ctx; ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(p.spin * u); this.drawSprite('chestnut', 0, 0); ctx.restore(); } });
     }
   }
-  // 🌰 군밤 기계 바퀴: 정면 원 그림을 원통 끝 면(축 = 오른쪽 아래, 면 = 칸의 j 방향 × 세로)에 눕혀 a 만큼 돌려 그리고,
+  // 🌰 군밤 기계 바퀴: 정면 원 그림을 원통 끝 원판과 같은 타원(BRAZIER.ell)으로 눕혀 a 만큼 돌려 그리고,
   // 손잡이는 바퀴 살 끝(반지름 0.8)을 따라 돌며 늘 축 방향으로 튀어나오게 그대로 얹음
   drawBrazierWheel(hx, hy, m, a) {
     const img = this.spriteImgs['img-tree-chestnut-wheel'];
     if (!img) return;
-    const ctx = this.ctx, k = BRAZIER.r / 119, ux = 16 * m * k, uy = -8 * k, vy = BRAZIER.V * k; // 바퀴 그림 1px → 화면: 가로축 (ux, uy), 세로축 (0, vy)
+    const B = BRAZIER, ctx = this.ctx, k = (B.K * B.ws) / B.wr, ux = B.ell[0] * m * k, uy = B.ell[1] * k, vy = B.ell[2] * k; // 바퀴 그림 1px → 화면: 가로축 (ux, uy), 세로축 (0, vy) — 원판과 같은 모양으로 눕힘
     ctx.save();
     ctx.transform(ux, uy, 0, vy, hx, hy);
     ctx.rotate(a);
     ctx.drawImage(img, -120, -120, 240, 240);
     ctx.restore();
-    const px = Math.cos(a) * 119 * 0.8, py = Math.sin(a) * 119 * 0.8;
+    // 손잡이: 바퀴 테두리 가까이(0.85)에 붙어, 바퀴 면에서 수직으로(원통 축 방향 = 보는 사람 쪽) 짧게 튀어나옴.
+    // 손잡이 그림은 기울기 0.41 로 그려져 있어 crankTilt 만큼 더 돌려 원통 축 방향(기울기 약 0.5)에 맞춤
+    const px = Math.cos(a) * B.wr * 0.85, py = Math.sin(a) * B.wr * 0.85;
     const cx = hx + ux * px, cy = hy + uy * px + vy * py;
-    if (m < 0) { ctx.save(); ctx.translate(cx, cy); ctx.scale(-1, 1); this.drawSprite('chestnut-crank', 0, 0); ctx.restore(); }
-    else this.drawSprite('chestnut-crank', cx, cy);
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(m, 1); ctx.rotate(B.crankTilt); this.drawSprite('chestnut-crank', 0, 0); ctx.restore();
   }
   // 누른 곳이 군밤 기계 그림이면 그 기계의 원통 위 자리
   brazierAt(e) {
@@ -7306,7 +7309,7 @@ export class Scene {
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
     const fires = [], lamps = [], chimneys = [], shrooms = [], greens = [];
     const snowTrees = [], pavilions = [], fronts = [], bubblers = [];
-    const starLamps = [], queenHouses = [], crystals = [], beacons = [], treeLights = [], ferrisLights = [], warmLamps = [], fwHills = [];
+    const starLamps = [], queenHouses = [], crystals = [], beacons = [], treeLights = [], ferrisLights = [], warmLamps = [], fwHills = [], emberHoles = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
       if (this.edit && this.ghost?.uid === d.uid) return;
@@ -7366,6 +7369,7 @@ export class Scene {
         draw.push({ base: base + 0.02, f: () => this.drawBrazierWheel(hub.x, hub.y, m, this.t * BRAZIER.spin) });
         draw.push({ base: base + 0.01, f: () => this.drawSteam(st.x, st.y, uid, 0.8) });
         warmLamps.push({ x: fi.x, y: fi.y, base });
+        for (const h of BRAZIER.holes) { const q = brazierPt(x, y, m, h); emberHoles.push({ x: q.x, y: q.y, base, ph: h[0] * 0.13 }); }
         if (nx[uid] == null) nx[uid] = this.t + 3 + Math.random() * 6;
         if (this.t >= nx[uid] && !this.edit) { this.popNut(po.x, po.y, m); nx[uid] = this.t + 7 + Math.random() * 9; }
       }
@@ -7823,6 +7827,13 @@ export class Scene {
       if (this.ferrisLitT === this.t) for (const l of this.ferrisLit) {
         const fl = 1 + Math.sin(this.t * 7 + l.ph) * 0.05 + Math.sin(this.t * 17 + l.ph * 3) * 0.03;
         glow(l.x, l.y, 8 * fl, 0.22 * light.night); glow(l.x, l.y - 1, 3, 0.18 * light.night);
+      }
+      // 🌰 군밤 기계 공기구멍: 숯불빛이 구멍마다 조금씩 다르게 일렁이며 새어 나옴
+      for (const h of emberHoles) {
+        if (this.coveredAt(fronts, h.x, h.y, h.base)) continue;
+        const fl = 0.75 + 0.25 * Math.sin(this.t * 4.3 + h.ph) * Math.sin(this.t * 2.1 + h.ph * 2.7), gg = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 1.6);
+        gg.addColorStop(0, `rgba(255,190,90,${0.75 * fl * light.night})`); gg.addColorStop(1, 'rgba(255,120,40,0)');
+        ctx.fillStyle = gg; ctx.fillRect(h.x - 1.6, h.y - 1.6, 3.2, 3.2);
       }
       // ♨️ 석등 · 🎆 등롱: 은은하게 일렁이는 등불
       for (const l of warmLamps) { if (l.base != null && this.coveredAt(fronts, l.x, l.y, l.base)) continue; const fl = 1 + Math.sin(this.t * 5 + l.x) * 0.06; glow(l.x, l.y, 9 * fl, 0.4); glow(l.x, l.y, 2.5, 0.5); }
