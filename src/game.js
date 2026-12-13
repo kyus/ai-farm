@@ -1928,7 +1928,7 @@ export class Game {
   }
   // 상인이 내놓는 교환 MERCHANT_TRADES 개: 상인 전용 희귀품 MERCHANT_RARES 개 + 상인 전용 반려동물 1마리.
   // 반려동물은 아직 없는 것부터. 다만 MERCHANT_OLD_PET 확률(oldPet)로 이미 가진 동물을 한 마리 더 데려옴 (집을 하나 더 놓으면 한 마리 더)
-  // 데려올 동물이 없으면 그 자리엔 희귀품을 하나 더 (그것도 다 가졌어도 다시 내놓음 — 여러 개 놓을 수 있음)
+  // (이번 계절에 데려올 수 있는 동물을 다 모았으면 늘 가진 동물 한 마리 더) · 데려올 동물이 아예 없으면 그 자리엔 희귀품을 하나 더 (그것도 다 가졌어도 다시 내놓음 — 여러 개 놓을 수 있음)
   // 값은 창고 작물 1~2가지 (지금 키울 수 있는 것), 개수는 창고 한도에 맞춤
   makeTrades(rand = Math.random, oldPet = rand() < MERCHANT_OLD_PET) {
     const s = this.state, lv = this.level, cap = this.stockCap || STOCK_PER_LV;
@@ -1944,7 +1944,7 @@ export class Game {
     const rare = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet && (!d.season || d.season === season) && ok(d)));
     const pets = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.soon && d.pet && (!d.season || d.season === season) && ok(d)));
     const newPets = pets.filter((d) => !owned(d.id)), oldPets = pets.filter((d) => owned(d.id));
-    const pet = (oldPet && oldPets.length ? oldPets : newPets).slice(0, MERCHANT_TRADES - MERCHANT_RARES);
+    const pet = ((oldPet || !newPets.length) && oldPets.length ? oldPets : newPets).slice(0, MERCHANT_TRADES - MERCHANT_RARES);
     const items = [...rare.slice(0, MERCHANT_RARES), ...pet, ...rare.slice(MERCHANT_RARES), ...pets].filter((d, k, a) => a.indexOf(d) === k).slice(0, MERCHANT_TRADES);
     const crops = CROPS.filter((c) => c.level <= lv);
     return items.map((d, k) => {

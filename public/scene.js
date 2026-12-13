@@ -6094,13 +6094,13 @@ export class Scene {
     let ti, tj;
     if (near.length) { const p = near[Math.floor(Math.random() * near.length)]; ti = p.i + 0.5; tj = p.j + 0.5; }
     else { const a = Math.random() * Math.PI * 2; ti = sp.i + Math.cos(a) * 2.5; tj = sp.j + Math.sin(a) * 2.5; } // 근처에 밭이 없으면 기계 둘레
-    (this.clouds ||= []).push({ x0: sp.x, y0: sp.y, tx: iso.x(ti, tj), ty: iso.y(ti, tj), t0: this.t + ago, move: Math.max(1, rain - 2), water, ph: Math.random() * 6, said: false });
+    (this.rainClouds ||= []).push({ x0: sp.x, y0: sp.y, tx: iso.x(ti, tj), ty: iso.y(ti, tj), t0: this.t + ago, move: Math.max(1, rain - 2), water, ph: Math.random() * 6, said: false });
   }
   stepClouds(draw) {
-    if (!this.clouds?.length) return;
+    if (!this.rainClouds?.length) return; // (하늘 구름 그림자 this.clouds 와 따로 — 같이 쓰면 그림자가 첫 프레임에 지워짐)
     const H = 26, GROW = 2, RAIN = 12, FADE = 3;
-    this.clouds = this.clouds.filter((c) => this.t - c.t0 < GROW + c.move + RAIN + FADE);
-    for (const c of this.clouds) {
+    this.rainClouds = this.rainClouds.filter((c) => this.t - c.t0 < GROW + c.move + RAIN + FADE);
+    for (const c of this.rainClouds) {
       const MOVE = c.move;
       const u = this.t - c.t0, ease = (v) => v * v * (3 - 2 * v);
       let x, y, s = 1, a = 1, raining = false;

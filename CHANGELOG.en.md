@@ -10,7 +10,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.9.1 — 2026-12-13
 
-- 🐢 The pet shop now sells a **Tortoise stone house** (200,000🪙) · it ambles slowly, munches lettuce, and pulls into its shell to blink out when you touch it
+- 🐢 The pet shop now sells a **Tortoise stone house** (200,000🪙) · it ambles slowly and munches lettuce
 - 🫧 Nearby cats and dogs chase bubbles and leap up to pop them · resting workers sit on the 🏮 lantern pavilion bench
 - ⬆️ When a new version is out, the title now shows **Update available** instead of the version number (so it isn't mistaken for your current version)
 - 🔆☁️ Click the sun prism or little cloud machine to see whether it's working, and use **Balance now** to even out your storage right away — placing more makes them faster and less wasteful

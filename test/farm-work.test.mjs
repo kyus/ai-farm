@@ -923,7 +923,7 @@ test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보�
   assert.equal(g.act({ type: 'merchantTrade', k: 1 }).ok, false, '떠난 뒤엔 못 바꿈');
 });
 
-test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아직 없는 것부터 (가끔 가진 동물 한 마리 더), 코인으로는 못 삼', () => {
+test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아직 없는 것부터 (가끔·다 모았으면 늘 가진 동물 한 마리 더), 코인으로는 못 삼', () => {
   const g = barnGame(5, true);
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
   const rares = DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet).map((d) => d.id);
@@ -951,12 +951,14 @@ test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아
   let n = 0;
   for (let k = 0; k < 2000; k++) if (!g.makeTrades().some((x) => x.item === pets[0])) n++;
   assert.ok(Math.abs(n / 2000 - MERCHANT_OLD_PET) < 0.05, String(n));
-  // 상인 전용 반려동물을 다 가졌으면 그 자리엔 희귀품, 가진 동물 차례면 가진 동물 한 마리 더
+  // 이번 계절 상인 전용 반려동물을 다 가졌으면 늘 가진 동물 한 마리 더 (가진 동물 차례가 아니어도)
   g.state.inventory[pets[0]] = 1;
   for (let k = 0; k < 20; k++) {
-    const items = g.makeTrades(Math.random, false).map((x) => x.item);
-    assert.equal(items.filter((id) => rares.includes(id)).length, MERCHANT_TRADES);
-    assert.equal(g.makeTrades(Math.random, true).filter((x) => pets.includes(x.item)).length, 1);
+    for (const old of [false, true]) {
+      const items = g.makeTrades(Math.random, old).map((x) => x.item);
+      assert.equal(items.filter((id) => rares.includes(id)).length, MERCHANT_RARES);
+      assert.equal(items.filter((id) => pets.includes(id)).length, 1);
+    }
   }
   g.state.coins = 1e9;
   for (const id of pets) assert.equal(g.act({ type: 'buyDecor', id }).ok, false, '상점에선 못 삼');

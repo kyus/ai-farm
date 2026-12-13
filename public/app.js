@@ -2249,7 +2249,8 @@ function renderMerchant() {
   const m = state.merchant, visible = document.visibilityState === 'visible';
   if (m && visible && !m.seen && merchantSeenSent !== m.id) {
     merchantSeenSent = m.id;
-    actResult({ type: 'merchantSeen' }); // 응답 state 로 다시 그려짐 (남은 시간이 40분으로)
+    // 응답 state 로 다시 그려짐 (남은 시간이 40분으로). 서버가 재시작 중이라 못 보냈으면 다음 그리기 때 다시 보냄
+    actResult({ type: 'merchantSeen' }).then((r) => { if (!r.ok) merchantSeenSent = null; }, () => { merchantSeenSent = null; });
   }
   // 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 화면이 보일 때만, 꾸미기·다른 인사 중엔 미룸
   if (m && m.seen && visible && !merchantNotice && !updateNotice && !merchantAcked(m) && !editing && !bigOpen() && versionChecked && !pendingUpdate && !recapDue()) showMerchantNotice(m);
