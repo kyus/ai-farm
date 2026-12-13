@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.10.2 — 2026-12-14
+
+- 🔆☁️ **Balance now** on the sun prism and little cloud machine works at night too — automatic converting still only runs in the daytime (6 AM–7 PM)
+
 ## 0.10.1 — 2026-12-14
 
 - 🪙 Big numbers are now rounded down instead of to the nearest value — 5,992,783 coins no longer shows as 6.0M and looks like enough for a 6M item (hover the coin counter to see the exact amount)

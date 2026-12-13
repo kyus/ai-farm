@@ -2105,7 +2105,7 @@ test('🔆☁️ 창고가 쏠려도 수입 흐름이 같은 쪽으로 쏠리지
   assert.equal(w0, 0);
 });
 
-test('🔆☁️ 장치 카드: 쉬는 까닭 · 지금 맞추기는 창고를 작물 비율까지 한 번에 (수입 흐름·쉬는 시간과 상관없이, 밤엔 안 됨)', async () => {
+test('🔆☁️ 장치 카드: 쉬는 까닭 · 지금 맞추기는 창고를 작물 비율까지 한 번에 (수입 흐름·쉬는 시간·밤과 상관없이)', async () => {
   const { PRISM_RATIO, PRISM_BAL, CLOUD_SUN, CLOUD_WATER, CLOUD_RAIN_DELAY_MS } = await import('../src/game.js');
   const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-convnow-')), 'save.json'));
   const noon = new Date(2026, 11, 13, 12).getTime(), night = new Date(2026, 11, 13, 23).getTime();
@@ -2116,8 +2116,11 @@ test('🔆☁️ 장치 카드: 쉬는 까닭 · 지금 맞추기는 창고를 �
   g.state.incomeAvg = { sun: 100, water: 140, at: noon }; // 수입은 햇빛 쪽 → 자동으론 안 바꿈
   const v = g.converterView('prism', noon);
   assert.equal(v.on, false); assert.equal(v.why, 'trend'); assert.ok(v.all.to > 0);
-  assert.equal(g.converterView('prism', night).why, 'night');
-  assert.equal(g.convertNow('prism', night).ok, false, '밤엔 안 됨');
+  assert.equal(g.converterView('prism', night).why, 'night', '밤엔 자동으로는 쉼');
+  assert.equal(g.prismPlan(night), 0);
+  const save = JSON.stringify(g.state.res);
+  assert.equal(g.convertNow('prism', night).ok, true, '밤에도 직접 누르면 맞춤');
+  g.state.res = JSON.parse(save); g.state.convLast = {};
   const r = g.convertNow('prism', noon);
   assert.equal(r.ok, true); assert.equal(r.from, r.to * PRISM_RATIO);
   assert.ok(Math.abs(g.state.res.water - PRISM_BAL * g.state.res.sun) < PRISM_RATIO * 3, '한 번에 작물 비율까지');

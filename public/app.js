@@ -1044,7 +1044,7 @@ function renderConvCard(x, y) {
   const n = (a) => fmtCost(a);
   const status = v.on ? `🟢 ${t('일하는 중 — 1분마다 {a} → {b}', { a: `${I.from}${n(v.step.from)}`, b: `${I.to}${n(v.step.to)}` })}`
     : v.paused ? `⏸ ${t('멈춤 — 다시 켤 때까지 자동으로 바꾸지 않아요')}`
-    : `💤 ${t('쉬는 중')} — ${v.why === 'night' ? t('밤엔 해가 없어서 쉬어요') : v.why === 'balanced' ? t(I.balanced) : v.why === 'cooldown' ? t('{name|이} 방금 일해서 {m}분 더 쉬어요', { name: t(I.other), m: v.coolMin }) : v.why === 'trend' ? t(I.trend) : t('조금 쏠린 건 그냥 둬요 (창고의 5% 넘게 쏠리면 바꿔요)')}`;
+    : `💤 ${t('쉬는 중')} — ${v.why === 'night' ? t('밤엔 자동으로 바꾸지 않아요 (지금 맞추기는 돼요)') : v.why === 'balanced' ? t(I.balanced) : v.why === 'cooldown' ? t('{name|이} 방금 일해서 {m}분 더 쉬어요', { name: t(I.other), m: v.coolMin }) : v.why === 'trend' ? t(I.trend) : t('조금 쏠린 건 그냥 둬요 (창고의 5% 넘게 쏠리면 바꿔요)')}`;
   const stock = t('창고 💧{w} · ☀️{s} (작물은 💧1.6 : ☀️1 로 써요)', { w: n(state.res.water), s: n(state.res.sun) });
   const pct = (x) => Math.round(x * 100), rt = (r) => ({ a: `${I.from}${+r.from.toFixed(2)}`, b: `${I.to}${+r.to.toFixed(2)}` });
   const rateLine = v.rate ? (v.loss > 0.005 ? t('지금 비율 {a} → {b} · 바꿀 때 {p}% 사라져요', { ...rt(v.rate), p: pct(v.loss) }) : t('지금 비율 {a} → {b} · 사라지는 것 없이 바꿔요', rt(v.rate))) : '';

@@ -1466,7 +1466,7 @@ export class Game {
     const rate = (kk) => (kind === 'prism' ? { from: prismRatio(kk), to: 1 } : { from: CLOUD_SUN, to: cloudWater(kk) });
     return { n, k, paused, rate: rate(k), loss: convLoss(kind, k), next: k < PRISM_STACK ? { rate: rate(k + 1), loss: convLoss(kind, k + 1) } : null, on: step > 0, why, coolMin: Math.ceil(coolMs / 60_000), soon, step: step > 0 ? amt(step) : null, all: all && !nightHour(now) ? amt(all) : null };
   }
-  // 지금 맞추기: 창고를 작물 비율까지 한 번에 바꿀 몫 (프리즘: 만들 ☀️, 구름: ☀️CLOUD_SUN 묶음 수). 수입 흐름·켜지는 기준·반대쪽 쉬는 시간은 안 따짐 (사용자가 고름)
+  // 지금 맞추기: 창고를 작물 비율까지 한 번에 바꿀 몫 (프리즘: 만들 ☀️, 구름: ☀️CLOUD_SUN 묶음 수). 수입 흐름·켜지는 기준·반대쪽 쉬는 시간·밤은 안 따짐 (사용자가 고름)
   // raw: 기준 없이 (1개만 어긋나도). 아니면 자동 작동과 같은 켜지는 기준(창고의 5%·최소 200)을 넘어야 함
   convertAll(kind, raw = false) {
     const s = this.state, r = s.res, k = this.convK(kind);
@@ -1481,7 +1481,7 @@ export class Game {
   convertNow(kind, now = Date.now()) {
     const s = this.state, r = s.res, id = kind === 'prism' ? 'sun-prism' : kind === 'cloud' ? 'cloud-machine' : null;
     if (!id || !s.decor.some((d) => d.id === id)) return fail(kind === 'prism' ? '햇빛 프리즘이 없어요' : '꼬마 구름 기계가 없어요');
-    if (nightHour(now)) return fail('밤엔 해가 없어서 쉬어요 — 아침 6시부터 바꿀 수 있어요');
+    // 밤(19시~6시)엔 자동으로 바꾸지 않지만, 직접 누른 지금 맞추기는 언제든 (0.10.2)
     const u = this.convertAll(kind);
     if (u < 1) return fail(this.convertAll(kind, true) ? '조금 쏠린 건 바꾸지 않아요 — 창고의 5% 넘게 쏠리면 바꿀 수 있어요' : kind === 'prism' ? '바꿀 만큼 남는 물이 없어요' : '바꿀 만큼 남는 햇빛이 없어요');
     if (kind === 'prism') {
