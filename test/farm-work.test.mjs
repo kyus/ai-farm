@@ -2154,3 +2154,24 @@ test('🫧 동물이 비눗방울을 잡으면 일지에 하루 한 줄만', () 
   assert.equal(g.petBubble(9990, noon + 86_400_000).logged, true, '다음 날엔 다시');
   assert.equal(g.state.log.length, n0 + 2);
 });
+
+test('🎣 얼음 낚시터: 겨울엔 저수지 한가운데에도 놓고(둑에 걸치면 안 됨), 겨울이 끝나면 저수지 위 것만 창고로', () => {
+  const g = newGame();
+  const s = g.state;
+  s.inventory['ice-fishing'] = 3;
+  let season = 'winter';
+  g.seasonAt = () => season;
+  assert.ok([[21, 19], [21, 20], [22, 19], [22, 20]].every(([i, j]) => isPond(i, j)), '시험 자리는 연못 안');
+  assert.equal(g.placeDecor({ id: 'ice-fishing', i: 20, j: 18 }).ok, false, '둑에 걸침');
+  assert.equal(g.placeDecor({ id: 'ice-fishing', i: 21, j: 19 }).ok, true, '겨울: 저수지 한가운데');
+  assert.equal(g.placeDecor({ id: 'ice-fishing', i: 34, j: 34 }).ok, true, '땅 위');
+  g.thawIce();
+  assert.equal(s.decor.filter((d) => d.id === 'ice-fishing').length, 2, '겨울엔 그대로');
+  season = 'spring';
+  g.thawIce();
+  const left = s.decor.filter((d) => d.id === 'ice-fishing');
+  assert.deepEqual(left.map((d) => [d.i, d.j]), [[34, 34]], '저수지 위 것만 창고로');
+  assert.equal(s.inventory['ice-fishing'], 2);
+  assert.equal(g.placeDecor({ id: 'ice-fishing', i: 21, j: 19 }).ok, false, '봄엔 저수지 위에 못 놓음');
+  assert.equal(g.moveDecor({ uid: left[0].uid, i: 21, j: 19 }).ok, false, '옮기기도');
+});

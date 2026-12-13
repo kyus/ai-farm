@@ -1338,6 +1338,7 @@ export class Game {
     const dt = Math.min(offlineCapOf(this.state), Math.max(0, (now - this.state.lastTick) / 1000));
     this.state.lastTick = now;
     this.meltSnowmen(now);
+    this.thawIce(now);
     this.crewOut = workers.length > 0;
     const L = this.state.lifetime;
     if (workers.length) {
@@ -1837,6 +1838,27 @@ export class Game {
     const s = this.state, n = s.snowmen.length;
     s.snowmen = s.snowmen.filter((m) => m.i !== i || m.j !== j);
     return n === s.snowmen.length ? fail('눈사람이 없어요') : { ok: true };
+  }
+  // 🎣 얼음 낚시터는 겨울엔 언 저수지 한가운데(네 칸 모두 연못)에도 놓을 수 있음. 겨울이 끝나면 저수지 위 낚시터는 꾸미기 창고로 (땅 위 낚시터는 그대로)
+  pondTiles(i, j, n) {
+    let k = 0;
+    for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (isPond(a, c)) k++;
+    return k;
+  }
+  iceProblem(id, i, j, n, now = Date.now()) {
+    const k = this.pondTiles(i, j, n);
+    if (!k) return '';
+    if (id !== 'ice-fishing') return ''; // 다른 장식은 화면이 걸러 보냄 (예전 그대로)
+    if (k < n * n) return '저수지와 땅 경계엔 놓을 수 없어요';
+    return this.seasonAt(now) !== 'winter' ? '저수지 위엔 물이 언 겨울에만 놓을 수 있어요' : '';
+  }
+  thawIce(now = Date.now()) {
+    const s = this.state;
+    if (this.seasonAt(now) === 'winter') return;
+    const thawed = s.decor.filter((d) => d.id === 'ice-fishing' && this.pondTiles(d.i, d.j, footOf(d.id)));
+    if (!thawed.length) return;
+    for (const d of thawed) { s.decor.splice(s.decor.indexOf(d), 1); s.inventory[d.id] = (s.inventory[d.id] || 0) + 1; }
+    this.addLog('🎣 얼음이 녹아서 저수지 위 얼음 낚시터를 꾸미기 창고에 넣어 뒀어요');
   }
   // 겨울이 아니면 녹기 시작, 다 녹은 지 오래면 치움
   meltSnowmen(now = Date.now()) {
@@ -2850,6 +2872,8 @@ export class Game {
     if (!own(DECOR_BY_ID, id)) return fail('잘못된 장식');
     if (!(s.inventory[id] > 0)) return fail('가지고 있지 않아요 — 먼저 구매하세요');
     if (!this.freeTile(i, j, 0, footOf(id))) return fail('여기엔 놓을 수 없어요');
+    const ice = this.iceProblem(id, i, j, footOf(id));
+    if (ice) return fail(ice);
     s.inventory[id] -= 1;
     const d = { id, i, j, flip: !!flip, uid: s.nextUid++ };
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size; // 나무 크기 단계 (그림 고르기는 화면 쪽)
@@ -2861,6 +2885,8 @@ export class Game {
   buyPlaceDecor(action) {
     if (!own(DECOR_BY_ID, action.id)) return fail('잘못된 장식');
     if (!this.freeTile(action.i, action.j, 0, footOf(action.id))) return fail('여기엔 놓을 수 없어요');
+    const ice = this.iceProblem(action.id, action.i, action.j, footOf(action.id));
+    if (ice) return fail(ice);
     const r = this.buyDecor(action.id);
     if (!r.ok) return r;
     return this.placeDecor(action);
@@ -2870,6 +2896,8 @@ export class Game {
     const d = this.decorByUid(uid);
     if (!d) return fail('없는 장식이에요');
     if (!this.freeTile(i, j, uid, footOf(d.id))) return fail('여기엔 놓을 수 없어요');
+    const ice = this.iceProblem(d.id, i, j, footOf(d.id));
+    if (ice) return fail(ice);
     Object.assign(d, { i, j, flip: !!flip });
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size;
     return { ok: true };

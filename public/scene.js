@@ -2446,12 +2446,40 @@ export class Scene {
   groundAt(i, j) {
     return this.state?.ground?.[`${i},${j}`];
   }
+  // 🎣 저수지 한가운데 얼음 낚시터는 한 단 낮은 얼음(물 높이)에 앉음
+  decorDip(d) {
+    if (d.id !== 'ice-fishing') return 0;
+    const n = footOf(d.id);
+    for (let a = d.i; a < d.i + n; a++) for (let c = d.j; c < d.j + n; c++) if (!isPond(a, c)) return 0;
+    return 7;
+  }
+  // ❄️ 겨울에 언 물길·연못 위를 걷는 일꾼·동물은 한 단 낮은 얼음 위에 (둑 가까이서 부드럽게 내려감)
+  iceDip(i, j) {
+    if (this.season !== 'winter') return 0;
+    const wet = (a, c) => isPond(a, c) || (this.groundAt(a, c) === 'water' && !this.stoneAt?.has(`${a},${c}`));
+    const a = Math.floor(i), c = Math.floor(j);
+    if (!wet(a, c)) return 0;
+    const fi = i - a, fj = j - c, R = 0.3;
+    let e = R;
+    if (!wet(a - 1, c)) e = Math.min(e, fi);
+    if (!wet(a + 1, c)) e = Math.min(e, 1 - fi);
+    if (!wet(a, c - 1)) e = Math.min(e, fj);
+    if (!wet(a, c + 1)) e = Math.min(e, 1 - fj);
+    return 7 * Math.max(0, e) / R;
+  }
+  // 🎣 겨울 저수지 한가운데: n×n 칸이 모두 연못 안 (둑에 걸치면 아님)
+  iceOnPond(i, j, n) {
+    if (this.season !== 'winter') return false;
+    for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (!isPond(a, c)) return false;
+    return true;
+  }
   // 장식을 놓을 수 있는 칸: 풀밭·광장. 밭(울타리 포함)·건물·흙길·물·다른 장식은 막힘
   // n: 놓을 장식의 발자국 (n×n). 모든 칸이 비어 있어야 함
   canPlace(i, j, exceptUid = 0, n = 1, id = null, flip = false) {
     const dr = door(), arch = PASS_UNDER.has(id);
     // 통로 장식(아치)은 밭 문 앞·농가 문 앞에도 세울 수 있음 — 사람이 드나드는 방향과 통로 방향이 맞을 때만
     const gateTile = (a, c) => FIELDS.some((f) => { const g = gateOf(f); return g.i === a && g.j === c; });
+    const iceOnPond = id === 'ice-fishing' && this.iceOnPond(i, j, n); // 겨울이 끝나면 서버가 창고로
     const doorAxis = HOUSE.flip ? 'i' : 'j';
     for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) {
       if (!this.inWorld(a, c)) return false;
@@ -2462,6 +2490,7 @@ export class Scene {
       const wet = id === '__water';
       // 연못가(1.9) 는 장식 금지지만, 연못에서 흘러나가는 물길 칸의 디딤돌은 연못 안(1)만 아니면 됨 — 물길 첫머리에도 다리를 놓게
       const stoneOnWater = id === 'stepping-stones' && this.groundAt(a, c) === 'water';
+      if (iceOnPond) { if (BRIDGES[`${a},${c}`]) return false; continue; } // 🎣 겨울 저수지 한가운데 얼음 낚시터 (네 칸 모두 연못 — 둑에 걸치면 아래 땅 규칙대로 막힘)
       if (wet || stoneOnWater ? pondDist(a, c) < 1 : (this.groundAt(a, c) === 'path' && !PASS_UNDER.has(id)) || pondDist(a, c) < 1.9) return false;
       if (!wet && this.groundAt(a, c) === 'water' && id !== 'stepping-stones') return false; // 물길 위엔 디딤돌만 (다리)
       if (!wet && BRIDGES[`${a},${c}`]) return false; // 🌉 다리 놓인 칸엔 안 됨
@@ -3109,7 +3138,7 @@ export class Scene {
     let best = null, bestBase = -Infinity;
     const take = (base, v) => { if (base > bestBase) { best = v; bestBase = base; } };
     for (const d of this.state?.decor || []) {
-      const c = centerOf(d), cx = iso.x(c.i, c.j), cy = iso.y(c.i, c.j);
+      const c = centerOf(d), cx = iso.x(c.i, c.j), cy = iso.y(c.i, c.j) + this.decorDip(d);
       const art = d.id === 'scarecrow' ? 'scarecrow-off' : artOf(d);
       if (inFoot(d, i, j) || this.spriteHit(art, cx, cy, d.flip, x, y)) take(cy, { kind: 'decor', d });
     }
@@ -3463,7 +3492,7 @@ export class Scene {
     ctx.restore();
   }
   // 한 줄의 조각들을 그리기 목록에. 그리기 순서는 칸·꼭짓점마다 (i+j) 로 — 나란히 붙은 다리끼리도 앞뒤가 맞게.
-  // 꼭짓점 (u0+k, 가로 side) 의 i+j = c(k, side). 칸 k 의 뒤 변 c(k,0)~c(k+1,0), 앞 변 c(k,1)~c(k+1,1). 화면 y = 8·(i+j)
+  // 꼭짓점 (u0+k, 가로 side) 의 i+j = c(k, side). 칸 k 의 뒤 변 c(k,0)~c(k+1,0), 앞 변 c(k,1)~c(k+1,1). 화면 y = OY + 8·(i+j) (아래 base 는 8·(i+j) 로 적고 piece 가 OY 를 더함)
   // 교각(앞 칸 바닥보다 먼저) → 바닥판·끝 조각(칸 위 꼭짓점) → 뒤 난간(뒤 변 가운데)·기둥 → 그 위 일꾼 → 앞 난간(앞 변 가운데)·기둥
   bridgeParts(run, draw) {
     const { kind, n } = run, tier = bridgeTier(n), mirror = run.ax === 'j';
@@ -3471,7 +3500,7 @@ export class Scene {
     const c = (k, side) => run.u0 + k + run.w + side;
     const piece = (base, name, k, side, flip = false, clip = null) => {
       const p = C(k, side), s = name === 'post' || name === 'pier' ? 0 : b(k + 1) - b(k);
-      draw.push({ base, f: () => this.drawBridgePiece(kind, name, p.x, p.y, b(k), s, mirror, flip, clip) });
+      draw.push({ base: OY + base, f: () => this.drawBridgePiece(kind, name, p.x, p.y, b(k), s, mirror, flip, clip) }); // 다른 그림(iso.y)과 같은 기준으로 — 빠지면 다리가 11줄 앞으로 정렬돼 위·뒤를 지나는 일꾼·동물을 덮음
     };
     // 교각은 땅보다 깊이 박힘 → 앞쪽 칸이 땅이면 그 둑 선(땅 높이)에서, 물이면 수면(7px 아래)에서 잘라 아랫부분을 가림
     const pierClip = (k) => {
@@ -3532,7 +3561,7 @@ export class Scene {
       if (u > run.u0 + run.n) return this.bridgeOpen(run, run.u0 + run.n) ? BRIDGE_DH : (BRIDGE_DH * (run.u0 + run.n + BRIDGE_RAMP - u)) / BRIDGE_RAMP;
       return BRIDGE_DH + bridgeRise(run, u - run.u0);
     }
-    return 0;
+    return -this.iceDip(i, j); // 다리가 아니면: 겨울 얼음 위는 한 단 아래
   }
   // 다리를 놓을 방향: 옆 칸에 이어 놓던 다리가 있으면 그 축, 아니면 물길이 흐르는 방향과 직각으로 (물이 j 로 이어지면 i 로 건넘). 연못도 물로 셈
   bridgeAxis(i, j) {
@@ -6608,7 +6637,7 @@ export class Scene {
     if (!s) return null;
     for (const d of this.state?.decor || []) {
       if (d.id !== 'ice-fishing') continue;
-      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), x0 = d.flip ? x - (s.w - s.ax) : x - s.ax;
+      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) + this.decorDip(d), x0 = d.flip ? x - (s.w - s.ax) : x - s.ax;
       if (p.x > x0 && p.x < x0 + s.w && p.y > y - s.ay - 8 && p.y < y - s.ay + s.h) return d; // 낚싯대가 얼음 판 위로 조금 솟음
     }
     return null;
@@ -7084,6 +7113,15 @@ export class Scene {
       if (x < cx - half - 2 || x > cx + half + 2) continue;
       base = Math.max(base, iso.y(d.i + n, d.j + n) - 4 + 0.01);
     }
+    // 🌉 다리 바로 앞·뒤(겨울 얼음 위·둑)에 선 일꾼·동물: 칸 가운데 한 점으로 순서를 정하면 기둥 모서리 가까이서 섞임
+    // → 앞이면 그 다리의 앞 난간·기둥보다 나중에(머리를 덮지 않게), 뒤면 교각·바닥판·뒤 난간보다 먼저(난간 위로 나오지 않게)
+    for (const run of this.bridgeRuns || []) {
+      const u = run.ax === 'i' ? i : j, p = run.ax === 'i' ? j : i;
+      if (u < run.u0 - 0.6 || u > run.u0 + run.n + 0.6) continue;
+      const k0 = Math.floor(u - run.u0);
+      if (p >= run.w + 1 && p <= run.w + 2.5) base = Math.max(base, OY + 8 * (run.u0 + Math.max(0, Math.min(run.n, k0 + 1)) + run.w + 1.5) + 0.01); // 옆(큰 쪽) 모서리 기둥까지
+      else if (p < run.w && p >= run.w - 1.5) base = Math.min(base, OY + 8 * (run.u0 + Math.max(0, Math.min(run.n, k0 - 1)) + run.w - 1) - 0.31); // 옆(작은 쪽) 칸 교각보다도 먼저
+    }
     return base;
   }
   // ---------- 길찾기 ----------
@@ -7091,8 +7129,9 @@ export class Scene {
   // 밭 안은 걸을 수 있지만 울타리를 넘을 수는 없다 → crossOK 가 문으로만 드나들게 함
   blockedTile(i, j) {
     if (this.decorBlock?.has(`${i},${j}`)) return true;
-    if (isPond(i, j) && !BRIDGES[`${i},${j}`]) return true; // 연못: 다리를 놓은 칸으로만 건넘
-    if (this.groundAt(i, j) === 'water' && !this.stoneAt?.has(`${i},${j}`) && !BRIDGES[`${i},${j}`]) return true; // 물길: 디딤돌·다리를 놓은 칸으로만 건넘
+    const frozen = this.season === 'winter'; // ❄️ 겨울엔 물길·연못이 얼어 그 위로 걸어 다님
+    if (!frozen && isPond(i, j) && !BRIDGES[`${i},${j}`]) return true; // 연못: 다리를 놓은 칸으로만 건넘
+    if (!frozen && this.groundAt(i, j) === 'water' && !this.stoneAt?.has(`${i},${j}`) && !BRIDGES[`${i},${j}`]) return true; // 물길: 디딤돌·다리를 놓은 칸으로만 건넘
     return Object.values(BLD).some((b) => i + 1 > b.i + 0.15 && i < b.i + b.w - 0.15 && j + 1 > b.j + 0.15 && j < b.j + b.d - 0.15);
   }
   // 칸 중심을 따라 막힌 칸을 돌아가는 길 (BFS, 출발·도착 주변 상자 안에서만). 못 찾으면 null
@@ -7253,7 +7292,7 @@ export class Scene {
     if (!S) { f.seat = null; return null; }
     const art = d.id === 'lantern-pavilion' && this.daylight().night > 0.4 ? 'lantern-pavilion-lit' : artOf(d), s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`]; // 밤엔 등불 켠 그림으로 덮음
     if (!s || !img) return null;
-    const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), m = d.flip ? -1 : 1, r = s.w / img.width;
+    const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) + this.decorDip(d), m = d.flip ? -1 : 1, r = s.w / img.width;
     let qx = S.p[0] * r, qy = S.p[1] * r, a = 0;
     const P = PARTS[art];
     if (P?.kind === 'sway') {
@@ -7579,7 +7618,7 @@ export class Scene {
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
       if (this.edit && this.ghost?.uid === d.uid) return;
-      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) + this.decorDip(d);
       if (d.id === 'balloon-port') this.balloonFx(d, x, y, draw, night); // 🎈 정류장이 화면 밖이어도 나는 열기구는 보이게 (컬링 전에)
       // 아주 큰 나무는 밑동이 화면 밖이어도 가지가 화면에 걸칠 수 있음 → 그림 크기만큼 넓게 봄
       const big = this.sp[artOf(d)];

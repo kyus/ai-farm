@@ -3448,7 +3448,7 @@ document.addEventListener('click', async (e) => {
   try { list = (await fetch(`/api/changes?to=${to}&from=0.0.0&lang=${getLang()}`).then((r) => r.json())).changes || []; } catch {}
   list = list.filter((s) => (shown ? cmpVer(s.version, shown) <= 0 : cmpVer(s.version, to) < 0) && s.items.length);
   const box = b.nextElementSibling;
-  box.innerHTML = list.length ? list.map((s) => `<details><summary>v${esc(s.version)}${s.date ? ` <small>${esc(s.date)}</small>` : ''}</summary><ul>${s.items.map((x) => `<li>${changeItem(x)}</li>`).join('')}</ul>${SHOWCASES.some((e) => e.ver === s.version) ? `<button type="button" class="sc-link" data-showcase="${esc(s.version)}">🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}</details>`).join('')
+  box.innerHTML = list.length ? list.map((s) => `<details><summary>v${esc(s.version)}${s.date ? ` <small>${esc(s.date)}</small>` : ''}</summary><ul>${s.items.map((x) => `<li>${changeItem(x)}</li>`).join('')}</ul>${SHOWCASES.some((e) => e.ver === s.version) ? `<button type="button" class="sc-link" data-showcase="${esc(s.version)}">🎬 ${showcaseBtn(SHOWCASES.find((e) => e.ver === s.version))}</button>` : ''}</details>`).join('')
     : `<p class="muted">${t('지난 소식이 없어요')}</p>`;
   box.hidden = false;
   b.remove();
@@ -3489,7 +3489,7 @@ async function showUpdateNotice(v, old, mode) {
       <div class="say">${reload ? t('허허, 농부 양반! 밤사이 마을 목수들이 농장을 새로 손봤다네. 창문을 한 번 열었다 닫으면 새 모습이 보일 게야!')
         : old ? t('어서 오게, 농부 양반! 자네가 자리를 비운 사이 마을 목수들이 농장을 새로 손봤다네. 무엇이 바뀌었는지 보게나!')
         : t('허허, 이번 새단장 때 바뀐 것들이라네. 천천히 둘러보게나!')}</div>
-      <div class="notice"><b>📌 ${t('공고')}</b>${old ? t('농장 새단장 완료') : t('이번 새단장 소식')} <span class="vv">${old ? `v${esc(old)} → ` : ''}<b>v${esc(v)}</b></span>${changes}${updateShowcase ? `<button type="button" class="sc-link" data-showcase="${esc(updateShowcase.e.ver)}">🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}
+      <div class="notice"><b>📌 ${t('공고')}</b>${old ? t('농장 새단장 완료') : t('이번 새단장 소식')} <span class="vv">${old ? `v${esc(old)} → ` : ''}<b>v${esc(v)}</b></span>${changes}${updateShowcase ? `<button type="button" class="sc-link" data-showcase="${esc(updateShowcase.e.ver)}">🎬 ${showcaseBtn(updateShowcase.e)}</button>` : ''}
         <button type="button" class="past-link" data-past-changes data-to="${esc(v)}" data-shown="${esc(old || '')}">📜 ${t('지난 소식 보기')}</button><div class="changes past" hidden></div></div>
       ${reload
         ? `<div class="btns"><button class="pbtn go" data-update="reload">🏡 ${t('새 농장 보러 가기')}</button><button class="pbtn alt later" data-update="later">${t('조금 있다가')}</button></div>
@@ -3702,6 +3702,8 @@ const SHOWCASE_LINES = {
   'chestnut-brazier': ['철망 통이 빙글빙글 돌며 김이 모락모락', '누르면 군밤이 톡 튀어요', '쉬는 일꾼이 옆 의자에서 손을 쬐어요'],
   'ice-fishing': ['쉬는 일꾼이 앉아 얼음 구멍에 낚싯대를 드리워요', '입질이 오면 휙 낚아 올려 양동이에 쏙 (누르면 바로)', ['근처 고양이들이 우르르 구경 와요', '조심하세요! 고양이는 생선을 아주 좋아하거든요 🐟']],
 };
+// 공고·지난 소식의 구경 버튼 글자: 랜드마크가 아닌 작은 새것 여럿(mini)이면 '새로 들어온 것들'
+const showcaseBtn = (e) => t(e?.mini ? '새로 들어온 것들 움직이는 모습 보기' : '새 랜드마크 움직이는 모습 보기');
 // 한 줄: 글자 하나 또는 [본문, 아랫줄에 작은 글씨로 덧붙임]
 const scLine = (l) => (Array.isArray(l) ? `${t(l[0])} <small class="sc-aside">${t(l[1])}</small>` : t(l));
 // 이 공고(v, 보던 버전 old)에 구경 버튼을 둘지: 이번 랜드마크가 들어온 버전을 처음 보는 공고, 또는 그 버전 소식 (old 없음 = 지금 버전 소식).
