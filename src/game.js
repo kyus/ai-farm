@@ -432,6 +432,8 @@ export const STAR_CATCH_GAP_S = 60; // 지나가는 별은 화면이 띄우니 �
 export const STAR_SHARE = 0.008;
 // 🎄 눈꽃 트리 선물 상자 (하루 한 번): 레벨 구간의 0.2% 코인 + 비료 — 황금알(2시간마다 0.5%)보다 훨씬 작은 덤
 export const TREE_GIFT_SHARE = 0.002, TREE_GIFT_FERT = 20;
+// 🔆 햇빛 프리즘: 낮에 1분마다, 창고가 작물 비율(💧PRISM_BAL : ☀️1)보다 물 쪽으로 쏠린 만큼의 PRISM_RATE 를 💧PRISM_RATIO → ☀️1 로 바꿈 (그 비율이 되면 멈춤)
+export const PRISM_RATIO = 3, PRISM_BAL = 1.6, PRISM_RATE = 0.1, PRISM_EVERY_S = 60;
 export const STAR_DUST = 0.25;     // 별가루 하나 = 별 하나 몫의 0.25배 코인
 export const STAR_DUST_SUN = 0.1;  // + 별 하나 몫의 0.1배 값어치 ☀️ (REWARD_PER.sun 으로 환산 — 하룻밤 별가루 햇빛이 하루 햇빛 수입을 넘지 않게)
 export const STAR_SEASON_FERT = 300;
@@ -618,6 +620,12 @@ export const DECOR = [
   { id: 'fairy-house', name: '요정의 집', cat: 'village', cost: null, merchant: true },
   // 🏮 등불 정자 (2×2): 밤이면 처마 등불이 켜지고 풍등이 하나씩 하늘로 떠오름 (보는 재미)
   { id: 'lantern-pavilion', name: '등불 정자', cat: 'village', cost: null, merchant: true, foot: 2 },
+  // 🫧 비눗방울 기계: 가끔 고리에서 비눗방울이 둥실둥실 — 눌러 톡 터뜨리는 손맛 (보상 없음)
+  { id: 'bubble-machine', name: '비눗방울 기계', cat: 'village', cost: null, merchant: true },
+  // 🎨 화가의 이젤: 캔버스에 어제의 그림일기 그림이 걸림 (그림이 없으면 연필 밑그림)
+  // 🔆 햇빛 프리즘: 낮에 남는 물을 햇빛으로 (하나만 효과 — once)
+  { id: 'sun-prism', name: '햇빛 프리즘', cat: 'village', cost: null, merchant: true, once: true, perk: msg('☀️ 낮에 남는 물을 햇빛으로 바꿔요 (💧{r} → ☀️1, 물이 작물에 쓸 만큼보다 남을 때만)', { r: PRISM_RATIO }), short: '💧→☀️' },
+  { id: 'easel', name: '화가의 이젤', cat: 'village', cost: null, merchant: true, perk: msg('🖼️ 캔버스에 어제의 그림일기 그림이 걸려요') },
   // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리 밑에 선물 상자 (openTreeGift)
   { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }) },
   // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
@@ -1323,6 +1331,27 @@ export class Game {
       this.state.lifetime.water += w;
       this.flowAdd('water', 'In', w);
     }
+    this.runPrism(now, dt);
+  }
+
+  // 🔆 햇빛 프리즘 한 걸음 (낮에만). 반환: 이번에 바꾼 { water, sun } 또는 null
+  runPrism(now = Date.now(), dt = PRISM_EVERY_S) {
+    const s = this.state;
+    if (nightHour(now) || !s.decor.some((d) => d.id === 'sun-prism')) return null;
+    this.prismT = (this.prismT || 0) + dt;
+    if (this.prismT < PRISM_EVERY_S) return null;
+    this.prismT = 0;
+    const r = s.res, gap = (r.water - PRISM_BAL * r.sun) / (1 + PRISM_BAL / PRISM_RATIO); // 이만큼 바꾸면 창고가 작물 비율이 됨
+    const sun = Math.floor(Math.max(0, gap) * PRISM_RATE / PRISM_RATIO);
+    if (sun < 1) return null;
+    const water = sun * PRISM_RATIO;
+    r.water -= water; r.sun += sun; s.lifetime.sun += sun;
+    this.flowAdd('water', 'Out', water); this.flowAdd('sun', 'In', sun);
+    this.prismLast = { at: now, sun };
+    const acc = (s.prismAcc ||= { water: 0, sun: 0, at: now }); // 일지는 한 시간에 한 줄
+    acc.water += water; acc.sun += sun;
+    if (now - acc.at >= 3600_000) { this.addLog('🔆 햇빛 프리즘이 물 {w}을 햇빛 {s}으로 바꿨어요', { w: acc.water.toLocaleString(), s: acc.sun.toLocaleString() }); s.prismAcc = { water: 0, sun: 0, at: now }; }
+    return { water, sun };
   }
 
   // crewOut: 일꾼이 나와 있으면 자동 장비는 쉬고 일꾼이 직접 한다
@@ -3056,6 +3085,7 @@ export class Game {
       goldenEggs: this.goldenEggView(),
       stars: this.starsView(),
       treeGift: this.treeGiftReady(),
+      prism: this.prismLast || null, // 🔆 마지막으로 바꾼 때 · 햇빛 (화면이 번쩍 + ☀️ 띄움)
       rainWater: this.rainWater,
       plots: s.plots,
       // 일꾼이 맡은 일: 화면에서 그 일꾼을 그 칸으로 걸어가게 함

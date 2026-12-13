@@ -1104,6 +1104,7 @@ const scene = new Scene($('farm'), {
   onStarClick,
   onObsSound: (open) => sfx.observatory?.(open),
   onGiftClick: openTreeGift,
+  onBubblePop: () => sfx.bubblePop?.(),
   onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openVillage('book'); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');

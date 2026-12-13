@@ -604,6 +604,9 @@ const IMG_TREES = {
   'lantern-pavilion': { src: '/assets/props/lantern-pavilion.webp', ax: 200, ay: 384, crown: 0 }, // 🏮 2×2 칸 — 바닥 단 가운데
   'lantern-pavilion-lit': { src: '/assets/props/lantern-pavilion-lit.webp', ax: 200, ay: 384, crown: 0 }, // 밤: 등불이 켜진 같은 정자
   'sky-lantern': { src: '/assets/props/sky-lantern.webp', ax: 50, ay: 120, crown: 0 }, // 떠오르는 풍등 (밑 가운데)
+  'sun-prism': { src: '/assets/props/sun-prism.webp', ax: 147, ay: 290, crown: 0 }, // 🔆 대야 가운데. 프리즘 가운데 빛은 (150, 107)
+  'easel': { src: '/assets/props/easel.webp', ax: 150, ay: 280, crown: 0 }, // 🎨 캔버스 자리는 뚫려 있고 그 뒤에 그림일기를 비틀어 그림 (EASEL_QUAD)
+  'bubble-machine': { src: '/assets/props/bubble-machine.webp', ax: 120, ay: 300, crown: 0 }, // 🫧 네 발 가운데. 고리 가운데는 (258, 110)
   fairy: { src: '/assets/props/fairy.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 요정 동작 시트 (FAIRY)
   'fairy-queen': { src: '/assets/props/fairy-queen.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 여왕 요정 (FAIRY_QUEEN)
   // 겨울 눈사람 (SNOWMEN: 생김새 번호 → 그림). 녹은 모습은 하나를 좌우만 바꿔 씀
@@ -728,6 +731,9 @@ const TREE_VARIANTS = {
   'lantern-pavilion': { img: 'lantern-pavilion', w: 86 },
   'lantern-pavilion-lit': { img: 'lantern-pavilion-lit', w: 86 },
   'sky-lantern': { img: 'sky-lantern', w: 9 },
+  'bubble-machine': { img: 'bubble-machine', w: 34 },
+  'easel': { img: 'easel', w: 36 },
+  'sun-prism': { img: 'sun-prism', w: 31 },
   'fairy-house-queen': { img: 'fairy-house', w: 38 }, // 여왕 요정의 집: 같은 그림 + 반짝이
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
@@ -767,7 +773,7 @@ const DECOR_ART = {
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'sprinkler': 'sprinkler', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
-  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion',
+  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'bubble-machine': 'bubble-machine', 'easel': 'easel', 'sun-prism': 'sun-prism',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
@@ -1229,7 +1235,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBuildingClick, onSnowman, onLoad }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onBuildingClick, onSnowman, onLoad }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -1253,6 +1259,7 @@ export class Scene {
     this.onWorkshopClick = onWorkshopClick;
     this.onStarClick = onStarClick;
     this.onGiftClick = onGiftClick;
+    this.onBubblePop = onBubblePop;
     this.onObsSound = onObsSound; // 🔭 관측소가 열리고 닫힐 때 소리 (true 열림 · false 닫힘)
     this.onBuildingClick = onBuildingClick;
     this.onHarvestSound = onHarvestSound;
@@ -1405,6 +1412,8 @@ export class Scene {
       if (sk) return this.onStarClick?.(sk); // 🔭 별똥별: 지나가는 별 잡기 · 떨어진 별 줍기 (무엇보다 먼저)
       const egg = this.eggAt(e);
       if (egg) return this.onWorkshopClick?.(egg.id, e.clientX, e.clientY, egg.uid, egg.at); // 🥚 황금알: 건물 뒤에 숨어 있어도
+      const bub = this.bubbleAt(e);
+      if (bub) return this.popBubble(bub, true); // 🫧 비눗방울: 눌러 톡
       const gift = this.giftAt(e);
       if (gift) return this.onGiftClick?.(gift); // 🎁 눈꽃 트리 밑 선물 상자
       if (this.boardAt(e)) { this.boardPoke = this.t; return this.onBoardClick?.(); } // 누르면 게시판이 톡 눌렸다 튀어 오름
@@ -2091,6 +2100,7 @@ export class Scene {
     if (this.edit && FERRIS[name]) name = FERRIS[name].still;
     if (FERRIS[name]) return this.drawFerris(FERRIS[name], name, x, y, flip);
     if (name === 'observatory' && this.drawObservatory(x, y, flip)) return;
+    if (name === 'easel') this.drawEaselCanvas(x, y, flip); // 그림이 먼저, 이젤(집게·틀)이 그 위에
     const s = this.sp[name];
     if (!s) return;
     const ctx = this.ctx;
@@ -5921,7 +5931,7 @@ export class Scene {
     const g = board ? null : this.petAt(e);
     const ws = !g && !board ? this.workshopAt(e) : null;
     this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
-    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.eggAt(e) || this.giftAt(e)) {
+    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e)) {
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -6023,6 +6033,154 @@ export class Scene {
       if (a.d && a.d[(Math.floor(ly * a.h / s.h) * a.w + Math.floor(lx * a.w / s.w)) * 4 + 3] > 140) return true;
     }
     return false;
+  }
+  // 🔆 프리즘 빛줄기: 프리즘 가운데에서 앞(뒤집으면 반대쪽) 땅으로 퍼지는 일곱 빛깔 띠 (살짝 일렁임)
+  drawPrismRainbow(x, y, gx, gy, m) {
+    const ctx = this.ctx, cols = ['255,80,80', '255,160,60', '255,230,80', '110,220,110', '90,190,255', '120,120,255', '190,110,255'];
+    const a = 0.2 + Math.sin(this.t * 0.8) * 0.04, ex = x + m * 30, ey = y + 10, spread = 9;
+    ctx.save();
+    cols.forEach((c, k) => {
+      const o0 = (k - 3) * 0.5, o1 = (k - 3) * spread / 7, o2 = (k - 2) * spread / 7;
+      ctx.fillStyle = `rgba(${c},${a})`;
+      ctx.beginPath(); ctx.moveTo(gx + m * 2, gy + o0 + 2); ctx.lineTo(ex - o1 * 0.5 * m, ey + o1); ctx.lineTo(ex - o2 * 0.5 * m, ey + o2); ctx.lineTo(gx + m * 2, gy + o0 + 2.5); ctx.closePath(); ctx.fill();
+    });
+    ctx.restore();
+  }
+  // 물을 햇빛으로 바꾼 순간: 프리즘이 금빛으로 번쩍 (fl: 지난 초)
+  drawPrismFlash(gx, gy, fl) {
+    const ctx = this.ctx, u = fl / 0.7, a = (1 - u) * 0.85, R = 6 + u * 14;
+    const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, R);
+    g.addColorStop(0, `rgba(255,245,200,${a})`); g.addColorStop(0.5, `rgba(255,210,90,${a * 0.5})`); g.addColorStop(1, 'rgba(255,200,80,0)');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(gx - R, gy - R, R * 2, R * 2); ctx.restore();
+    this.drawTwinkle(gx, gy, 3.5 * (1 - u), 1 - u);
+  }
+  // 서버가 프리즘으로 물을 바꿨으면(state.prism.at 이 바뀜) 번쩍 + ☀️ 띄움. 처음 받은 값은 지난 일이라 건너뜀
+  notePrism() {
+    const p = this.state?.prism;
+    if (!p || p.at === this.prismSeen) return;
+    const first = this.prismSeen === undefined;
+    this.prismSeen = p.at;
+    if (first || !this.prismSpot || Date.now() - p.at > 30_000) return;
+    this.prismFlashT = this.t;
+    this.float(`☀️+${p.sun.toLocaleString()}`, this.prismSpot.x, this.prismSpot.y - 10, '#ffe08a', false);
+  }
+  // 🎨 이젤 캔버스: 그림(300px 기준)의 뚫린 평행사변형 — 왼쪽 위·오른쪽 위·왼쪽 아래 (틈이 안 보이게 1px 넉넉히)
+  drawEaselCanvas(x, y, flip) {
+    const K = 36 / 300, m = flip ? -1 : 1, Q = { tl: [24, 30], tr: [208, 121], bl: [24, 136] };
+    const P = ([px, py]) => ({ x: x + m * (px - 150) * K, y: y + (py - 280) * K });
+    const A = P(Q.tl), B = P(Q.tr), C = P(Q.bl), D = { x: B.x + C.x - A.x, y: B.y + C.y - A.y };
+    const L = m > 0 ? A : B, R = m > 0 ? B : A, LB = m > 0 ? C : D; // 뒤집어도 그림은 거울상이 아니게: 화면 왼쪽이 그림 왼쪽
+    const ctx = this.ctx, pic = this.easelPicture(), W = 560, H = 300;
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(D.x, D.y); ctx.lineTo(C.x, C.y); ctx.closePath();
+    ctx.fillStyle = '#f7f0e2'; ctx.fill(); ctx.clip();
+    ctx.transform((R.x - L.x) / W, (R.y - L.y) / W, (LB.x - L.x) / H, (LB.y - L.y) / H, L.x, L.y);
+    if (pic) ctx.drawImage(pic, 0, 0, W, H);
+    else { // 그림일기 그림이 아직 없으면: 연필 밑그림 (언덕·해·나무)
+      ctx.strokeStyle = 'rgba(80,80,90,0.45)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(30, 230); ctx.quadraticCurveTo(170, 120, 300, 210); ctx.quadraticCurveTo(420, 150, 530, 200); ctx.stroke();
+      ctx.beginPath(); ctx.arc(430, 80, 34, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(160, 200); ctx.lineTo(160, 120); ctx.stroke(); ctx.beginPath(); ctx.arc(160, 105, 30, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // 어제(오늘보다 앞선 가장 최근) 그림일기 그림: 30분마다 다시 확인. 방문용 창구엔 /api 가 없으니 그땐 밑그림
+  easelPicture() {
+    const now = Date.now();
+    if (!this.easelReq || now - this.easelReq > 30 * 60 * 1000) {
+      this.easelReq = now;
+      const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      fetch('/api/diary').then((r) => (r.ok ? r.json() : null)).then((j) => {
+        const day = (j?.pics || []).filter((p) => p < today).at(-1);
+        if (!day || day === this.easelDay) return;
+        const img = new Image();
+        img.onload = () => { this.easelPic = img; this.easelDay = day; };
+        img.src = `/api/diary/pic?day=${encodeURIComponent(day)}`;
+      }).catch(() => {});
+    }
+    return this.easelPic || null;
+  }
+  // 🫧 비눗방울: 기계마다 몇 초에 한 번 고리에서 한 무더기가 차례로 불려 나와 앞으로 둥실 떠오르며 흔들리다 저절로 톡 터짐
+  stepBubbles(dt, bubblers, draw) {
+    const list = (this.bubbles ||= []), next = (this.bubbleNext ||= {});
+    const busy = this.edit || (typeof document !== 'undefined' && document.hidden);
+    if (!busy) for (const b of bubblers) {
+      const k = `b${b.uid}`;
+      if (next[k] == null) next[k] = this.t + 1 + Math.random() * 2;
+      if (this.t < next[k]) continue;
+      const n = 3 + Math.floor(Math.random() * 5);
+      for (let q = 0; q < n && list.length < 40; q++) {
+        list.push({ x: b.x, y: b.y, t0: this.t + q * (0.12 + Math.random() * 0.12), vx: b.m * (4 + Math.random() * 8), vy: -(3 + Math.random() * 6),
+          r: 1.6 + Math.random() * 2.2, ph: Math.random() * 6, hue: Math.random() * 360, life: 4.5 + Math.random() * 4 });
+      }
+      next[k] = this.t + 3 + Math.random() * 4;
+    }
+    const keep = [];
+    for (const p of list) {
+      const u = this.t - p.t0;
+      if (u < 0) { keep.push(p); continue; }
+      if (u > p.life) { this.popBubble(p, false); continue; }
+      p.cx = p.x + p.vx * u * (1 - u / (p.life * 2.4)) + Math.sin(this.t * 1.7 + p.ph) * 1.6;
+      p.cy = p.y + p.vy * u - u * u * 0.25 + Math.sin(this.t * 2.3 + p.ph * 1.3) * 0.9;
+      p.cr = p.r * Math.min(1, 0.35 + u * 2.2); // 고리에서 부풀며 떨어져 나옴
+      keep.push(p);
+      draw.push({ base: 1e9, f: () => this.drawBubble(p) });
+    }
+    this.bubbles = keep;
+    this.bubblePops = (this.bubblePops || []).filter((p) => this.t - p.t0 < 0.4);
+    for (const p of this.bubblePops) draw.push({ base: 1e9, f: () => this.drawBubblePop(p) });
+  }
+  bubbleAt(e) {
+    if (this.edit || !this.bubbles?.length) return null;
+    const p = this.toLocal(e), pad = Math.max(2, 6 / this.cam.z);
+    let best = null, bd = Infinity;
+    for (const b of this.bubbles) {
+      if (b.cx == null || this.t < b.t0) continue;
+      const dd = Math.hypot(p.x - b.cx, p.y - b.cy);
+      if (dd < b.cr + pad && dd < bd) { best = b; bd = dd; }
+    }
+    return best;
+  }
+  popBubble(b, byHand) {
+    this.bubbles = (this.bubbles || []).filter((x) => x !== b);
+    (this.bubblePops ||= []).push({ x: b.cx ?? b.x, y: b.cy ?? b.y, r: b.cr || b.r, hue: b.hue, t0: this.t, big: byHand });
+    if (byHand) this.onBubblePop?.();
+  }
+  // 진짜 비눗방울처럼: 속은 투명, 가장자리만 하얗게 비치고(얇은 막) 그 막에 무지갯빛이 흘러 돎 + 창문 반사광. 말랑하게 살짝 일렁임
+  drawBubble(p) {
+    const ctx = this.ctx, { cx: x, cy: y, cr: r } = p, sp = this.t * 0.6 + p.ph;
+    const wx = 1 + Math.sin(this.t * 3.1 + p.ph) * 0.045, wy = 2 - wx;
+    ctx.save(); ctx.translate(x, y); ctx.scale(wx, wy);
+    const rim = ctx.createRadialGradient(0, 0, r * 0.55, 0, 0, r);
+    rim.addColorStop(0, 'rgba(255,255,255,0)'); rim.addColorStop(0.75, 'rgba(255,255,255,0.06)'); rim.addColorStop(1, 'rgba(255,255,255,0.42)');
+    ctx.fillStyle = rim; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    if (ctx.createConicGradient) { // 얇은 막의 무지갯빛 (분홍·금빛·청록·보라가 띠처럼 돌아감)
+      const cg = ctx.createConicGradient(sp, 0, 0);
+      [[0, '255,120,200,0.55'], [0.2, '255,215,120,0.35'], [0.4, '120,230,255,0.5'], [0.6, '170,140,255,0.3'], [0.8, '120,255,200,0.4'], [1, '255,120,200,0.55']].forEach(([o, c]) => cg.addColorStop(o, `rgba(${c})`));
+      const band = (r0, r1, al) => { ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r1, 0, Math.PI * 2); ctx.arc(0, 0, r0, 0, Math.PI * 2, true); ctx.clip('evenodd'); ctx.globalAlpha = al; ctx.fillStyle = cg; ctx.fillRect(-r, -r, r * 2, r * 2); ctx.restore(); };
+      band(0, r, 0.1); band(r * 0.8, r, 0.35); band(r * 0.9, r, 0.6); // 가장자리로 갈수록 진하게 (막이 비스듬히 보이는 곳)
+    }
+    ctx.lineWidth = Math.max(0.18, r * 0.05); ctx.strokeStyle = 'rgba(70,100,140,0.28)'; // 흰 눈밭에서도 윤곽이 보이게 아주 옅은 테
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(0.22, r * 0.08); // 창문 반사광 (왼쪽 위, 휘어진 띠)
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.68, Math.PI * 1.08, Math.PI * 1.42); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.beginPath(); ctx.arc(-r * 0.2, -r * 0.6, r * 0.075, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = Math.max(0.18, r * 0.06); // 오른쪽 아래 작은 반사
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.74, Math.PI * 0.18, Math.PI * 0.36); ctx.stroke();
+    ctx.restore();
+  }
+  // 톡: 테두리가 퍼지며 사라지고 작은 물방울이 튐 (눌러 터뜨리면 조금 더 크게)
+  drawBubblePop(p) {
+    const ctx = this.ctx, u = (this.t - p.t0) / 0.4, a = 1 - u, R = p.r * (1 + u * (p.big ? 0.9 : 0.5));
+    ctx.save();
+    ctx.lineWidth = Math.max(0.25, p.r * 0.12); ctx.strokeStyle = `hsla(${p.hue},95%,82%,${0.7 * a})`;
+    ctx.setLineDash([R * 0.5, R * 0.45]); ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = `rgba(235,248,255,${0.9 * a})`;
+    for (let k = 0; k < (p.big ? 8 : 5); k++) {
+      const an = k * 2.4 + p.hue, d = R + u * p.r * (p.big ? 2.2 : 1.3);
+      ctx.beginPath(); ctx.arc(p.x + Math.cos(an) * d, p.y + Math.sin(an) * d + u * u * 2, Math.max(0.2, p.r * 0.12), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
   // 🏮 풍등: 밤에 정자마다 몇 초에 하나씩 처마 위에서 생겨 살랑살랑 흔들리며 떠오르다 하늘에서 사라짐 (어둠 위에 그림)
   drawSkyLanterns(dt, pavilions, nightK) {
@@ -6815,7 +6973,7 @@ export class Scene {
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
     const fires = [], lamps = [], chimneys = [], shrooms = [], greens = [];
-    const snowTrees = [], pavilions = [], fronts = [];
+    const snowTrees = [], pavilions = [], fronts = [], bubblers = [];
     const starLamps = [], queenHouses = [], crystals = [], beacons = [], treeLights = [], ferrisLights = [], warmLamps = [], fwHills = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
@@ -6850,6 +7008,17 @@ export class Scene {
       if (d.id === 'crystal-garden') crystals.push({ x: x - (d.flip ? -1 : 1) * 0.8, y: y - 12, seed: (d.uid || 1) * 1.9 }); // 수정 한가운데
       if (d.id === 'fairy-house-queen') queenHouses.push({ x, y, flip: d.flip, seed: (d.uid || 1) * 1.3 });
       if (d.id === 'rainbow-mushrooms') { shrooms.push({ x, y: y - 4, seed: (d.uid || 1) * 1.7, rainbow: true }); }
+      if (d.id === 'sun-prism') { // 🔆 낮엔 프리즘 밑 땅에 무지개 빛줄기 + 반짝임, 물을 바꿀 때 번쩍
+        const m = d.flip ? -1 : 1, K = 31 / 300, gx = x + m * (150 - 147) * K, gy = y + (107 - 290) * K;
+        this.prismSpot = { x: gx, y: gy };
+        if (!night) {
+          draw.push({ base: base - 0.5, f: () => this.drawPrismRainbow(x, y, gx, gy, m) });
+          draw.push({ base: base + 0.01, f: () => { const tw = Math.max(0, Math.sin(this.t * 1.3 + (d.uid || 1))); if (tw > 0.6) this.drawTwinkle(gx + m * 3, gy - 2, 2.2 * (tw - 0.6) / 0.4, 0.9); } });
+        }
+        const fl = this.t - (this.prismFlashT ?? -9);
+        if (fl < 0.7) draw.push({ base: base + 0.02, f: () => this.drawPrismFlash(gx, gy, fl) });
+      }
+      if (d.id === 'bubble-machine') { const m = d.flip ? -1 : 1, K = 34 / 300; bubblers.push({ x: x + m * (258 - 120) * K, y: y + (110 - 300) * K, m, uid: d.uid || 1 }); }
       if (d.id === 'lantern-pavilion') { // 🏮 처마 등불 넷(그림 400px 기준)은 밤에 어둠 위에서 빛나고, 지붕 꼭대기 위로 풍등이 떠오름
         const m = d.flip ? -1 : 1, K = 86 / 400;
         for (const [px, py] of [[45, 243], [130, 278], [270, 278], [354, 243]]) warmLamps.push({ x: x + m * (px - 200) * K, y: y + (py - 384) * K, base });
@@ -6954,6 +7123,8 @@ export class Scene {
     }
     this.starPops = (this.starPops || []).filter((p) => this.t - p.t0 < (p.big ? 1.2 : 1));
     this.giftPops = (this.giftPops || []).filter((p) => this.t - p.t0 < 1.8);
+    this.stepBubbles(dt, bubblers, draw);
+    this.notePrism();
     if (!light.night) for (const p of this.giftPops) draw.push({ base: 1e9 + 2, f: () => this.drawGiftPop(p) });
     if (!light.night) for (const p of this.starPops) draw.push({ base: 1e9 + 2, f: () => this.drawStarPop(p, Math.max(1, 2 / this.cam.z)) });
     if (!light.night) for (const ps of this.skyStars) draw.push({ base: 1e9 + 1, f: () => this.drawShootingStar(ps, Math.max(1, 2.2 / this.cam.z), true) });

@@ -1748,6 +1748,12 @@ export const EN = {
   '이미 가진 테마예요': 'You already have this theme',
   '아직 없는 테마예요': 'You don\'t have this theme yet',
   "등불 정자": "Lantern pavilion",
+  "비눗방울 기계": "Bubble machine",
+  "화가의 이젤": "Painter's easel",
+  "햇빛 프리즘": "Sun prism",
+  "☀️ 낮에 남는 물을 햇빛으로 바꿔요 (💧{r} → ☀️1, 물이 작물에 쓸 만큼보다 남을 때만)": "☀️ Turns spare water into sunlight during the day (💧{r} → ☀️1, only water beyond what your crops need)",
+  "🔆 햇빛 프리즘이 물 {w}을 햇빛 {s}으로 바꿨어요": "🔆 The sun prism turned {w} water into {s} sunlight",
+  "🖼️ 캔버스에 어제의 그림일기 그림이 걸려요": "🖼️ Yesterday's picture diary drawing hangs on the canvas",
   // 🎄 눈꽃 트리
   "눈꽃 트리": "Snowflake tree",
   "🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}": "🎁 A gift box under the tree once a day — open it for coins · 🧪{f}",

@@ -1947,3 +1947,29 @@ test('🎄 눈꽃 트리: 상인이 겨울에만 가져오고, 하루 한 번 �
   assert.equal(g.treeGiftReady(day + 3600_000), false);
   assert.equal(g.openTreeGift(new Date(2026, 11, 14, 9).getTime()).ok, true, '다음 날엔 다시');
 });
+
+test('🔆 햇빛 프리즘: 낮에만, 물이 작물 비율보다 남는 만큼 조금씩 💧3 → ☀️1 (비율이 되면 멈춤)', async () => {
+  const { PRISM_RATIO, PRISM_BAL, PRISM_RATE, PRISM_EVERY_S } = await import('../src/game.js');
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-prism-')), 'save.json'));
+  const noon = new Date(2026, 11, 13, 12).getTime(), night = new Date(2026, 11, 13, 23).getTime();
+  g.state.res.water = 58_000; g.state.res.sun = 300;
+  assert.equal(g.runPrism(noon, PRISM_EVERY_S), null, '프리즘이 없으면 그대로');
+  g.state.decor.push({ id: 'sun-prism', uid: 9200, i: 3, j: 3 });
+  assert.equal(g.runPrism(night, PRISM_EVERY_S), null, '밤엔 쉼');
+  assert.equal(g.runPrism(noon, PRISM_EVERY_S / 2), null, '1분이 차야 한 번');
+  const gap = (58_000 - PRISM_BAL * 300) / (1 + PRISM_BAL / PRISM_RATIO);
+  const r = g.runPrism(noon, PRISM_EVERY_S / 2);
+  assert.equal(r.sun, Math.floor(gap * PRISM_RATE / PRISM_RATIO));
+  assert.equal(r.water, r.sun * PRISM_RATIO);
+  assert.equal(g.state.res.water, 58_000 - r.water);
+  assert.equal(g.state.res.sun, 300 + r.sun);
+  assert.equal(g.view().prism.sun, r.sun);
+  for (let k = 0; k < 500; k++) g.runPrism(noon + k * 60_000, PRISM_EVERY_S);
+  const { water, sun } = g.state.res;
+  assert.ok(water >= PRISM_BAL * sun - PRISM_RATIO * 2, '물이 작물 비율 밑으로 내려가지 않음');
+  assert.ok(water - PRISM_BAL * sun < 60, '거의 작물 비율까지 맞춰짐');
+  assert.equal(g.runPrism(noon + 600 * 60_000, PRISM_EVERY_S), null, '비율이 되면 멈춤');
+  g.state.res.water = 0; g.state.res.sun = 1000;
+  assert.equal(g.runPrism(noon + 700 * 60_000, PRISM_EVERY_S), null, '햇빛이 남을 땐 바꾸지 않음');
+  assert.ok(g.state.log.some((l) => /햇빛 프리즘/.test(JSON.stringify(l))), '한 시간이 지나면 일지에 한 줄');
+});

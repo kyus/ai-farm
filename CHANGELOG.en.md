@@ -10,6 +10,9 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.9.1 — 2026-12-13
 
+- 🔆 The wandering merchant brings a **sun prism** — during the day it slowly turns water your crops won't need into sunlight
+- 🎨 The wandering merchant brings a **painter's easel** — yesterday's picture diary drawing hangs on its canvas
+- 🫧 The wandering merchant brings a **bubble machine** — bubbles float up now and then, and you can tap them to pop
 - 🏮 The wandering merchant brings a **lantern pavilion** — at night its lanterns light up and sky lanterns drift up one by one
 - 🎄 In winter only, the wandering merchant brings a **snowflake tree** — its lights twinkle at night, and a gift box appears under it once a day
 - 🛒 The wandering merchant no longer offers a wishing well you already have, or a crystal garden once you've hit its limit
