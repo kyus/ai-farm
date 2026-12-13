@@ -598,6 +598,12 @@ const IMG_TREES = {
   'dew-spring': { src: '/assets/props/dew-spring.webp', ax: 170, ay: 203, crown: 0 }, // 1칸 — 바닥 마름모 가운데 (흙 받침은 지우고 풀만 흐리게 남김)
   'world-sapling': { src: '/assets/props/world-sapling.webp', ax: 149, ay: 368, crown: 0.28 }, // 1칸 세계수 묘목 (흙 받침 지움)
   'fairy-house': { src: '/assets/props/fairy-house.webp', ax: 165, ay: 335, crown: 0 },
+  'snow-tree': { src: '/assets/props/snow-tree.webp', ax: 160, ay: 540, crown: 0 }, // 🎄 눈꽃 트리 (1칸 — 나무통 밑 가운데)
+  'snow-tree-lit': { src: '/assets/props/snow-tree-lit.webp', ax: 160, ay: 540, crown: 0 }, // 밤: 전구가 켜진 같은 트리
+  'tree-gift': { src: '/assets/props/tree-gift.webp', ax: 80, ay: 160, crown: 0 }, // 트리 밑 선물 상자
+  'lantern-pavilion': { src: '/assets/props/lantern-pavilion.webp', ax: 200, ay: 384, crown: 0 }, // 🏮 2×2 칸 — 바닥 단 가운데
+  'lantern-pavilion-lit': { src: '/assets/props/lantern-pavilion-lit.webp', ax: 200, ay: 384, crown: 0 }, // 밤: 등불이 켜진 같은 정자
+  'sky-lantern': { src: '/assets/props/sky-lantern.webp', ax: 50, ay: 120, crown: 0 }, // 떠오르는 풍등 (밑 가운데)
   fairy: { src: '/assets/props/fairy.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 요정 동작 시트 (FAIRY)
   'fairy-queen': { src: '/assets/props/fairy-queen.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 여왕 요정 (FAIRY_QUEEN)
   // 겨울 눈사람 (SNOWMEN: 생김새 번호 → 그림). 녹은 모습은 하나를 좌우만 바꿔 씀
@@ -716,6 +722,12 @@ const TREE_VARIANTS = {
   'dew-spring': { img: 'dew-spring', w: 31 },
   'world-sapling': { img: 'world-sapling', w: 33 },
   'fairy-house': { img: 'fairy-house', w: 38 },
+  'snow-tree': { img: 'snow-tree', w: 40 },
+  'snow-tree-lit': { img: 'snow-tree-lit', w: 40 },
+  'tree-gift': { img: 'tree-gift', w: 14 },
+  'lantern-pavilion': { img: 'lantern-pavilion', w: 86 },
+  'lantern-pavilion-lit': { img: 'lantern-pavilion-lit', w: 86 },
+  'sky-lantern': { img: 'sky-lantern', w: 9 },
   'fairy-house-queen': { img: 'fairy-house', w: 38 }, // 여왕 요정의 집: 같은 그림 + 반짝이
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
@@ -742,6 +754,10 @@ const HOUSE_WINDOW_ORDER = [7, 0, 4, 2, 5, 1, 6, 3];
 const SNOWMEN = SNOWMAN_KINDS.map((k) => k.art);
 
 // 꾸미기 장식 → 그릴 스프라이트 (서버 DECOR 의 id 와 같다)
+// 🎄 눈꽃 트리 전구 자리 (snow-tree-lit 그림 320px 기준 x, y, 빛깔)
+const SNOW_TREE_BULBS = [[96, 192, 'Y'], [226, 192, 'G'], [212, 222, 'B'], [169, 228, 'R'], [232, 268, 'Y'], [178, 280, 'Y'], [202, 294, 'R'], [61, 308, 'B'], [160, 316, 'B'],
+  [262, 318, 'Y'], [118, 324, 'Y'], [77, 319, 'R'], [237, 362, 'Y'], [87, 371, 'Y'], [202, 392, 'G'], [68, 410, 'Y'], [159, 411, 'B'], [114, 417, 'R']]
+  .map(([x, y, c]) => [x, y, { Y: '255,214,110', R: '255,110,90', B: '120,190,255', G: '130,235,120' }[c]]);
 const DECOR_ART = {
   bush: 'bush', barrel: 'barrel', crate: 'crate', 'order-board': 'order-board', 'goddess-statue': 'goddess-statue', 'name-sign': 'name-sign',
   lighthouse: 'lighthouse', observatory: 'observatory', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
@@ -751,7 +767,7 @@ const DECOR_ART = {
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'sprinkler': 'sprinkler', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
-  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen',
+  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
@@ -1213,7 +1229,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onBuildingClick, onSnowman, onLoad }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBuildingClick, onSnowman, onLoad }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -1236,6 +1252,7 @@ export class Scene {
     this.onWorkerClick = onWorkerClick;
     this.onWorkshopClick = onWorkshopClick;
     this.onStarClick = onStarClick;
+    this.onGiftClick = onGiftClick;
     this.onObsSound = onObsSound; // 🔭 관측소가 열리고 닫힐 때 소리 (true 열림 · false 닫힘)
     this.onBuildingClick = onBuildingClick;
     this.onHarvestSound = onHarvestSound;
@@ -1388,6 +1405,8 @@ export class Scene {
       if (sk) return this.onStarClick?.(sk); // 🔭 별똥별: 지나가는 별 잡기 · 떨어진 별 줍기 (무엇보다 먼저)
       const egg = this.eggAt(e);
       if (egg) return this.onWorkshopClick?.(egg.id, e.clientX, e.clientY, egg.uid, egg.at); // 🥚 황금알: 건물 뒤에 숨어 있어도
+      const gift = this.giftAt(e);
+      if (gift) return this.onGiftClick?.(gift); // 🎁 눈꽃 트리 밑 선물 상자
       if (this.boardAt(e)) { this.boardPoke = this.t; return this.onBoardClick?.(); } // 누르면 게시판이 톡 눌렸다 튀어 오름
       if (this.trainHit(e)) return this.onTrainClick?.(e.clientX, e.clientY); // 🚝 열차: 타고 구경하기
       const bp = this.balloonPortAt(e);
@@ -5902,7 +5921,7 @@ export class Scene {
     const g = board ? null : this.petAt(e);
     const ws = !g && !board ? this.workshopAt(e) : null;
     this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
-    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.eggAt(e)) {
+    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.eggAt(e) || this.giftAt(e)) {
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -5973,6 +5992,97 @@ export class Scene {
   }
   // 🥚 누른 곳의 황금알 (농장 어딘가 바닥): 알을 누름 → 줍기 (닭장을 누르면 설명 카드).
   // 공방·건물 뒤에 숨어 반짝임만 보여도 주울 수 있게, 클릭에서 별똥별 다음으로 먼저 봄 (앞의 그림이 가려도). 멀리서 봐도 누르기 쉽게 확대에 따라 넓게
+  // 🎄 선물 상자 자리: 처음 놓은 눈꽃 트리의 앞 오른쪽 (뒤집으면 앞 왼쪽)
+  treeGiftSpot(d) { const c = centerOf(d), m = d.flip ? -1 : 1; return { x: iso.x(c.i, c.j) + m * 11, y: iso.y(c.i, c.j) + 5 }; }
+  giftTree() { return this.state?.treeGift ? (this.state.decor || []).filter((d) => d.id === 'snow-tree').sort((a, b) => (a.uid || 0) - (b.uid || 0))[0] : null; }
+  giftAt(e) {
+    const d = !this.edit && this.giftTree();
+    if (!d) return null;
+    const p = this.toLocal(e), g = this.treeGiftSpot(d);
+    return Math.hypot(p.x - g.x, p.y - (g.y - 7)) < Math.max(8, 16 / this.cam.z) ? { uid: d.uid, x: g.x, y: g.y - 8 } : null;
+  }
+  // 불빛 (x, y) 가 그보다 앞(깊이 base 보다 큼)에 그린 장식 그림의 불투명한 곳에 덮였나 — 그림 알파를 한 번 읽어 둠
+  coveredAt(fronts, x, y, base) {
+    for (const f of fronts) {
+      if (f.base <= base) continue;
+      const s = this.sp[f.art];
+      if (!s) continue;
+      let lx = x - f.x; if (f.flip) lx = -lx; lx += s.ax;
+      const ly = y - f.y + s.ay;
+      if (lx < 0 || ly < 0 || lx >= s.w || ly >= s.h) continue;
+      const M = (this.alphaMasks ||= new Map());
+      let a = M.get(f.art);
+      if (!a) {
+        try {
+          const c = document.createElement('canvas'); c.width = s.c.width; c.height = s.c.height;
+          const g = c.getContext('2d'); g.drawImage(s.c, 0, 0);
+          a = { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
+        } catch { a = { d: null }; }
+        M.set(f.art, a);
+      }
+      if (a.d && a.d[(Math.floor(ly * a.h / s.h) * a.w + Math.floor(lx * a.w / s.w)) * 4 + 3] > 140) return true;
+    }
+    return false;
+  }
+  // 🏮 풍등: 밤에 정자마다 몇 초에 하나씩 처마 위에서 생겨 살랑살랑 흔들리며 떠오르다 하늘에서 사라짐 (어둠 위에 그림)
+  drawSkyLanterns(dt, pavilions, nightK) {
+    const list = (this.skyLanterns ||= []);
+    for (const p of pavilions) {
+      const k = `pav${p.uid}`, next = (this.lanternNext ||= {});
+      if (next[k] == null) next[k] = this.t + Math.random() * 3;
+      if (this.t >= next[k] && list.length < 12) { list.push({ x0: p.x + (Math.random() - 0.5) * 14, y0: p.y, t0: this.t, sway: 1.5 + Math.random() * 2, ph: Math.random() * 6, drift: (Math.random() - 0.3) * 6, life: 9 + Math.random() * 4 }); next[k] = this.t + 4 + Math.random() * 5; }
+    }
+    this.skyLanterns = list.filter((l) => this.t - l.t0 < l.life);
+    if (!this.skyLanterns.length || nightK <= 0) return;
+    const ctx = this.ctx;
+    for (const l of this.skyLanterns) {
+      const u = (this.t - l.t0) / l.life, a = Math.min(1, u * 6) * Math.min(1, (1 - u) * 3) * nightK, s = 1 - u * 0.45; // 멀어질수록 작게
+      const x = l.x0 + Math.sin(this.t * 0.9 + l.ph) * l.sway + l.drift * u * 6, y = l.y0 - u * 120;
+      const fl = 0.85 + Math.sin(this.t * 7 + l.ph) * 0.1, g = ctx.createRadialGradient(x, y - 5 * s, 0, x, y - 5 * s, 12 * s * fl);
+      g.addColorStop(0, `rgba(255,190,90,${0.5 * a})`); g.addColorStop(1, 'rgba(255,160,60,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - 14, y - 19, 28, 28); ctx.restore();
+      ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.scale(s, s); ctx.rotate(Math.sin(this.t * 0.9 + l.ph) * 0.06); this.drawSprite('sky-lantern', 0, 0); ctx.restore();
+    }
+  }
+  // 선물 상자를 연 순간: 상자가 움찔 → 통 튀어 오르며 펑! (섬광 · 사방으로 튀는 색종이 · 금빛 반짝이) + 큰 글씨
+  giftFx(x, y, label) {
+    (this.giftPops ||= []).push({ x, y, t0: this.t, seed: Math.random() * 100 });
+    setTimeout(() => this.float(label, x, y - 16, '#ffe9a8', true), 260);
+  }
+  drawGiftPop(p) {
+    const ctx = this.ctx, t = this.t - p.t0, POP = 0.26;
+    if (t < POP) { // 움찔 (납작 → 길쭉) 하며 들썩
+      const u = t / POP, sx = 1 + Math.sin(u * Math.PI * 2) * 0.18, sy = 1 - Math.sin(u * Math.PI * 2) * 0.2, hop = Math.sin(u * Math.PI) * 3;
+      ctx.save(); ctx.translate(p.x, p.y - hop); ctx.scale(sx, sy); this.drawSprite('tree-gift', 0, 0); ctx.restore();
+      return;
+    }
+    const u = (t - POP) / (1.8 - POP), e = 1 - (1 - Math.min(1, u * 2.2)) ** 3;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const fl = Math.max(0, 1 - u / 0.14), fg = ctx.createRadialGradient(p.x, p.y - 8, 0, p.x, p.y - 8, 26);
+    fg.addColorStop(0, `rgba(255,255,235,${0.95 * fl})`); fg.addColorStop(0.35, `rgba(255,220,140,${0.5 * fl})`); fg.addColorStop(1, 'rgba(255,200,120,0)');
+    ctx.fillStyle = fg; ctx.fillRect(p.x - 30, p.y - 38, 60, 60);
+    ctx.strokeStyle = `rgba(255,230,160,${0.8 * (1 - Math.min(1, u * 2))})`; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y - 7, 4 + 18 * e, 2.4 + 10 * e, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    // 색종이: 위로 부채꼴로 솟았다가 중력으로 떨어지며 팔랑팔랑 (마지막에 흐려짐)
+    const cols = ['232,72,72', '255,200,70', '90,190,110', '90,160,240', '255,255,255', '240,120,200'], a = Math.min(1, (1 - u) * 2.5);
+    for (let n = 0; n < 26; n++) {
+      const h1 = hash(n, 5, p.seed | 0), h2 = hash(n, 9, p.seed | 0), ang = -Math.PI / 2 + (h1 - 0.5) * 2.2, sp = 26 + h2 * 22, tt = t - POP;
+      const x = p.x + Math.cos(ang) * sp * tt * 1.4, y = p.y - 10 + Math.sin(ang) * sp * tt * 1.4 + 34 * tt * tt;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(tt * (6 + h2 * 8) + n); ctx.scale(1, Math.abs(Math.sin(tt * 9 + n)) + 0.2);
+      ctx.fillStyle = `rgba(${cols[n % cols.length]},${a})`; ctx.fillRect(-1.1, -0.6, 2.2, 1.2); ctx.restore();
+    }
+    for (let n = 0; n < 8; n++) { const ang = (n / 8) * Math.PI * 2 + p.seed, d = 6 + 14 * e; this.drawTwinkle(p.x + Math.cos(ang) * d, p.y - 8 + Math.sin(ang) * d * 0.7, 1.3 * (1 - u), 1 - u, '255,240,190'); }
+  }
+  // 선물 상자: 가끔 통 튀어 오르며 반짝 (열어 달라는 듯) — 바닥 그림자 + 은은한 금빛
+  drawTreeGift(x, y, seed) {
+    const ctx = this.ctx, ph = (this.t * 0.5 + seed * 0.37) % 3, hop = ph < 0.5 ? Math.sin((ph / 0.5) * Math.PI) * 2.2 : 0;
+    ctx.save();
+    ctx.fillStyle = 'rgba(40,25,5,.25)'; ctx.beginPath(); ctx.ellipse(x, y, 6.2, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    this.drawSprite('tree-gift', x, y - hop);
+    if (ph < 0.6) this.drawTwinkle(x + 4.5, y - 13 - hop, 1.1, Math.sin((ph / 0.6) * Math.PI), '255,240,180');
+  }
   eggAt(e) {
     if (this.edit) return null;
     const p = this.toLocal(e), r = Math.max(5, 14 / this.cam.z);
@@ -6705,6 +6815,7 @@ export class Scene {
     const at = (name, i, j) => put(name, iso.x(i, j), iso.y(i, j));
     // 장식 (옮기는 중인 것은 원래 자리에서 숨김)
     const fires = [], lamps = [], chimneys = [], shrooms = [], greens = [];
+    const snowTrees = [], pavilions = [], fronts = [];
     const starLamps = [], queenHouses = [], crystals = [], beacons = [], treeLights = [], ferrisLights = [], warmLamps = [], fwHills = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     decor.forEach((d) => {
@@ -6714,7 +6825,7 @@ export class Scene {
       // 아주 큰 나무는 밑동이 화면 밖이어도 가지가 화면에 걸칠 수 있음 → 그림 크기만큼 넓게 봄
       const big = this.sp[artOf(d)];
       if (big && big.w > 80 ? !(x > v.x - big.w && x < v.x + v.w + big.w && y > v.y - 10 && y < v.y + v.h + big.h) : !inView(x, y)) return;
-      const art = d.id === 'scarecrow' ? (blink ? 'scarecrow-on' : 'scarecrow-off') : artOf(d);
+      const art = d.id === 'scarecrow' ? (blink ? 'scarecrow-on' : 'scarecrow-off') : d.id === 'snow-tree' && night ? 'snow-tree-lit' : d.id === 'lantern-pavilion' && night ? 'lantern-pavilion-lit' : artOf(d);
       // 납작한 장식은 깊이 정렬에서 맨 앞(=가장 먼저 그림) → 일꾼이 위를 걸어도 가려지지 않음
       // 여러 칸 장식은 건물처럼 앞 모서리 기준 (뒤쪽 칸 옆을 지나는 일꾼이 그림에 가려지게)
       const n = footOf(d.id);
@@ -6734,10 +6845,21 @@ export class Scene {
         }
       } else draw.push({ base, f: () => this.poked(d, x, y, () => (PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : SHEAR[art] ? this.drawShear(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip))) });
       this.decorFx(d, x, y, draw, night);
+      fronts.push({ art, x, y, flip: d.flip, base }); // 어둠 위 불빛이 앞에 놓인 장식에 가려지는지 볼 때 씀 (coveredAt)
       if (d.id === 'mushrooms') shrooms.push({ x, y, seed: (d.uid || 1) * 1.7 });
       if (d.id === 'crystal-garden') crystals.push({ x: x - (d.flip ? -1 : 1) * 0.8, y: y - 12, seed: (d.uid || 1) * 1.9 }); // 수정 한가운데
       if (d.id === 'fairy-house-queen') queenHouses.push({ x, y, flip: d.flip, seed: (d.uid || 1) * 1.3 });
       if (d.id === 'rainbow-mushrooms') { shrooms.push({ x, y: y - 4, seed: (d.uid || 1) * 1.7, rainbow: true }); }
+      if (d.id === 'lantern-pavilion') { // 🏮 처마 등불 넷(그림 400px 기준)은 밤에 어둠 위에서 빛나고, 지붕 꼭대기 위로 풍등이 떠오름
+        const m = d.flip ? -1 : 1, K = 86 / 400;
+        for (const [px, py] of [[45, 243], [130, 278], [270, 278], [354, 243]]) warmLamps.push({ x: x + m * (px - 200) * K, y: y + (py - 384) * K, base });
+        if (night) pavilions.push({ x: x + m * (200 - 200) * K, y: y + (150 - 384) * K, uid: d.uid || 1 });
+      }
+      if (d.id === 'snow-tree') { // 🎄 전구 자리(그림 기준)를 화면 좌표로 — 밤엔 어둠 위에서 반짝임. 선물 상자는 트리 앞 오른쪽에
+        const m = d.flip ? -1 : 1, K = 40 / 320;
+        snowTrees.push({ base, seed: (d.uid || 1) * 1.7, star: { x: x + m * (166 - 160) * K, y: y + (54 - 540) * K }, pts: SNOW_TREE_BULBS.map(([px, py, c]) => ({ x: x + m * (px - 160) * K, y: y + (py - 540) * K, c })) });
+        if (!this.edit && this.giftTree()?.uid === d.uid) { const g = this.treeGiftSpot(d); draw.push({ base: g.y, f: () => this.drawTreeGift(g.x, g.y, d.uid || 1) }); }
+      }
       if (d.id === 'star-lamp') starLamps.push({ x: x - (d.flip ? -1 : 1) * 6.1, y: y - 22.3, seed: (d.uid || 1) * 2.3 }); // 별빛 가로등 등불
       if (d.id === 'solar') greens.push({ x, y: y - 9, seed: (d.uid || 1) * 1.7 }); // 햇빛 온실: 밤엔 유리 안이 은은하게
       if (d.id === 'ferris-wheel') { const m = d.flip ? -1 : 1; ferrisLights.push({ x: x + m * FERRIS['ferris-wheel'].hub[0], y: y + FERRIS['ferris-wheel'].hub[1], m }); }
@@ -6831,6 +6953,8 @@ export class Scene {
       this.obsStep(dt, light.night, !this.edit && inView(ox, oy - 30) && !(typeof document !== 'undefined' && document.hidden));
     }
     this.starPops = (this.starPops || []).filter((p) => this.t - p.t0 < (p.big ? 1.2 : 1));
+    this.giftPops = (this.giftPops || []).filter((p) => this.t - p.t0 < 1.8);
+    if (!light.night) for (const p of this.giftPops) draw.push({ base: 1e9 + 2, f: () => this.drawGiftPop(p) });
     if (!light.night) for (const p of this.starPops) draw.push({ base: 1e9 + 2, f: () => this.drawStarPop(p, Math.max(1, 2 / this.cam.z)) });
     if (!light.night) for (const ps of this.skyStars) draw.push({ base: 1e9 + 1, f: () => this.drawShootingStar(ps, Math.max(1, 2.2 / this.cam.z), true) });
     // 강아지·고양이: 개집·캣타워마다 한 마리가 근처를 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠 (밤엔 집 앞에서 잠)
@@ -7103,6 +7227,8 @@ export class Scene {
         for (const ps of this.skyStars) this.drawShootingStar(ps, Math.max(1, 2.2 / this.cam.z));
         ctx.restore();
       }
+      if (this.giftPops?.length) { ctx.save(); for (const p of this.giftPops) this.drawGiftPop(p); ctx.restore(); }
+      this.drawSkyLanterns(dt, pavilions, light.night);
       if (this.starPops?.length) {
         ctx.save(); ctx.globalAlpha = Math.min(1, 0.4 + light.night);
         for (const p of this.starPops) this.drawStarPop(p, Math.max(1, 2 / this.cam.z));
@@ -7127,6 +7253,18 @@ export class Scene {
           ctx.fillStyle = `rgba(255,225,200,${0.9 * Math.sin(c * Math.PI) * light.night})`;
           ctx.beginPath(); ctx.arc(m.x + Math.sin(c * 6 + k * 2) * 4 + (k - 2) * 2.2, m.y - 6 - c * 16, 0.5, 0, Math.PI * 2); ctx.fill();
         }
+      }
+      // 🎄 눈꽃 트리: 전구마다 제 빛깔로 천천히 깜빡이고(서로 다른 박자), 꼭대기 별은 금빛으로 은은하게
+      for (const tr of snowTrees) {
+        tr.pts.forEach((p, k) => {
+          if (this.coveredAt(fronts, p.x, p.y, tr.base)) return; // 앞에 놓인 장식(정자 지붕 등)에 가려진 전구는 빛도 안 보이게
+          const on = 0.55 + 0.45 * Math.sin(this.t * (1.6 + (k % 5) * 0.35) + tr.seed + k * 2.1);
+          const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 3.2);
+          g.addColorStop(0, `rgba(${p.c},${0.85 * on * light.night})`); g.addColorStop(1, `rgba(${p.c},0)`);
+          ctx.fillStyle = g; ctx.fillRect(p.x - 3.2, p.y - 3.2, 6.4, 6.4);
+        });
+        const tw = 0.85 + Math.sin(this.t * 3.1 + tr.seed) * 0.15;
+        if (!this.coveredAt(fronts, tr.star.x, tr.star.y, tr.base)) { glow(tr.star.x, tr.star.y, 12 * tw, 0.5 * tw); this.drawTwinkle(tr.star.x, tr.star.y, 1.6 * tw, 0.9 * light.night); }
       }
       // 별빛 가로등: 보통 가로등보다 밝고 크게 일렁이는 빛 + 둘레에서 반짝이는 작은 별
       for (const l of starLamps) {
@@ -7163,7 +7301,7 @@ export class Scene {
         glow(l.x, l.y, 8 * fl, 0.22 * light.night); glow(l.x, l.y - 1, 3, 0.18 * light.night);
       }
       // ♨️ 석등 · 🎆 등롱: 은은하게 일렁이는 등불
-      for (const l of warmLamps) { const fl = 1 + Math.sin(this.t * 5 + l.x) * 0.06; glow(l.x, l.y, 9 * fl, 0.4); glow(l.x, l.y, 2.5, 0.5); }
+      for (const l of warmLamps) { if (l.base != null && this.coveredAt(fronts, l.x, l.y, l.base)) continue; const fl = 1 + Math.sin(this.t * 5 + l.x) * 0.06; glow(l.x, l.y, 9 * fl, 0.4); glow(l.x, l.y, 2.5, 0.5); }
       // 🗼 등대: 등실 불빛과, 빙글빙글 돌며 땅을 훑는 빛줄기 (뒤쪽을 향할 땐 탑에 가려 옅게)
       for (const b of beacons) {
         glow(b.x, b.y, 16, 0.7);

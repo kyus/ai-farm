@@ -430,6 +430,8 @@ export const STORM_CATCH_GAP_S = 12;  // 별폭풍 중 서버가 받는 잡기 �
 export const STORM_DUST_K = 0.3;      // 별폭풍 유성은 자주 오니 별가루 하나의 0.3배 (20개 다 잡아도 별가루 6개 몫)
 export const STAR_CATCH_GAP_S = 60; // 지나가는 별은 화면이 띄우니 서버는 너무 잦은 잡기(1분 안에 또)만 막음 — 화면도 잡은 뒤 그동안은 새 별을 띄우지 않음
 export const STAR_SHARE = 0.008;
+// 🎄 눈꽃 트리 선물 상자 (하루 한 번): 레벨 구간의 0.2% 코인 + 비료 — 황금알(2시간마다 0.5%)보다 훨씬 작은 덤
+export const TREE_GIFT_SHARE = 0.002, TREE_GIFT_FERT = 20;
 export const STAR_DUST = 0.25;     // 별가루 하나 = 별 하나 몫의 0.25배 코인
 export const STAR_DUST_SUN = 0.1;  // + 별 하나 몫의 0.1배 값어치 ☀️ (REWARD_PER.sun 으로 환산 — 하룻밤 별가루 햇빛이 하루 햇빛 수입을 넘지 않게)
 export const STAR_SEASON_FERT = 300;
@@ -614,6 +616,10 @@ export const DECOR = [
   { id: 'star-lamp', name: '별빛 가로등', cat: 'village', cost: null, merchant: true },
   { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true, once: true }, // once: 하나면 충분 (소원은 우물 수와 상관없음) — 가지고 있으면 상인이 다시 내놓지 않음
   { id: 'fairy-house', name: '요정의 집', cat: 'village', cost: null, merchant: true },
+  // 🏮 등불 정자 (2×2): 밤이면 처마 등불이 켜지고 풍등이 하나씩 하늘로 떠오름 (보는 재미)
+  { id: 'lantern-pavilion', name: '등불 정자', cat: 'village', cost: null, merchant: true, foot: 2 },
+  // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리 밑에 선물 상자 (openTreeGift)
+  { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }) },
   // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
   { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true },
   { id: 'fountain', name: '분수', cat: 'village', cost: 1200, foot: 2 },
@@ -1759,8 +1765,8 @@ export class Game {
     // 다 가졌으면 가진 것도 다시 내놓되, 더 있어도 소용없는 것(once · 효과 한도를 채운 것)은 빼고
     const useless = (d) => (d.once ? owned(d.id) : FX_CAP_BASE[d.id] != null && have(d.id) >= fxCap(d.id, lv));
     const fresh = (list) => [...shuffle(list.filter((d) => !owned(d.id))), ...shuffle(list.filter((d) => owned(d.id) && !useless(d)))];
-    const rare = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet && ok(d)));
     const season = this.seasonAt();
+    const rare = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet && (!d.season || d.season === season) && ok(d)));
     const pets = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.soon && d.pet && (!d.season || d.season === season) && ok(d)));
     const newPets = pets.filter((d) => !owned(d.id)), oldPets = pets.filter((d) => owned(d.id));
     const pet = (oldPet && oldPets.length ? oldPets : newPets).slice(0, MERCHANT_TRADES - MERCHANT_RARES);
@@ -2160,6 +2166,17 @@ export class Game {
     this.noteLevel(before);
     return { ok: true, n: 1, ...out };
   }
+  // 🎄 눈꽃 트리 선물: 트리가 있으면 하루(로컬 날짜) 한 번 — 레벨 구간(rewardGap)의 TREE_GIFT_SHARE 코인 + 🧪 TREE_GIFT_FERT
+  treeGiftReady(now = Date.now()) { return this.state.decor.some((d) => d.id === 'snow-tree') && this.state.treeGiftDay !== localDay(now); }
+  openTreeGift(now = Date.now()) {
+    if (!this.treeGiftReady(now)) return fail(this.state.decor.some((d) => d.id === 'snow-tree') ? '오늘 선물은 벌써 열었어요' : '눈꽃 트리가 없어요');
+    const s = this.state, before = this.level, coins = Math.max(100, Math.round(rewardGap(this.level) * TREE_GIFT_SHARE));
+    s.treeGiftDay = localDay(now);
+    s.coins += coins; s.lifetime.coins += coins; s.res.fert += TREE_GIFT_FERT; s.lifetime.fert += TREE_GIFT_FERT;
+    this.addLog('🎁 눈꽃 트리 밑 선물 상자 → +{c}🪙 · 🧪 +{f}', { c: coins.toLocaleString('en-US'), f: TREE_GIFT_FERT });
+    this.noteLevel(before);
+    return { ok: true, coins, fert: TREE_GIFT_FERT };
+  }
   // 화면용: 떨어진 별 · 별자리 진행 (관측소가 없어도 도감 진행은 보냄)
   starsView(now = Date.now()) {
     const st = this.state.stars || freshStars();
@@ -2455,6 +2472,7 @@ export class Game {
       case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
       case 'collectStar': return this.collectStar(action.id);
       case 'catchStar': return this.catchStar();
+      case 'openTreeGift': return this.openTreeGift();
       case 'namePet': return this.namePet(action.uid, action.name);
       case 'reset':
         this.state = freshState();
@@ -3037,6 +3055,7 @@ export class Game {
       wish: this.wishView(),
       goldenEggs: this.goldenEggView(),
       stars: this.starsView(),
+      treeGift: this.treeGiftReady(),
       rainWater: this.rainWater,
       plots: s.plots,
       // 일꾼이 맡은 일: 화면에서 그 일꾼을 그 칸으로 걸어가게 함

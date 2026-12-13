@@ -1911,14 +1911,39 @@ test('🛒 상인: 희귀품을 다 가졌어도 더 있어도 소용없는 것(
   let uid = 9000;
   for (const d of DECOR.filter((x) => x.merchant && !x.pet)) g.state.decor.push({ id: d.id, uid: uid++, i: 1, j: 1 });
   g.state.decor.push({ id: 'crystal-garden', uid: uid++, i: 1, j: 1 }, { id: 'crystal-garden', uid: uid++, i: 1, j: 1 }); // 수정 정원 3개 = Lv.19 한도
-  let r = 0.001;
+  let r = 7; // 파크-밀러 난수 (같은 결과가 나오게)
   for (let n = 0; n < 200; n++) {
-    const ids = g.makeTrades(() => (r = (r * 9301 + 49297) % 233280 / 233280)).map((t) => t.item);
+    const ids = g.makeTrades(() => (r = (r * 16807) % 2147483647) / 2147483647).map((t) => t.item);
     assert.ok(!ids.includes('wishing-well'), '소원 우물은 하나면 충분');
     assert.ok(!ids.includes('crystal-garden'), '수정 정원은 한도를 채웠음');
   }
   g.state.decor = g.state.decor.filter((d) => d.id !== 'wishing-well');
   const seen = new Set();
-  for (let n = 0; n < 200; n++) for (const t of g.makeTrades(() => (r = (r * 9301 + 49297) % 233280 / 233280))) seen.add(t.item);
+  for (let n = 0; n < 200; n++) for (const t of g.makeTrades(() => (r = (r * 16807) % 2147483647) / 2147483647)) seen.add(t.item);
   assert.ok(seen.has('wishing-well'), '없으면 다시 내놓음');
+});
+
+test('🎄 눈꽃 트리: 상인이 겨울에만 가져오고, 하루 한 번 선물 상자 (레벨 구간의 TREE_GIFT_SHARE 코인 + 비료)', async () => {
+  const { TREE_GIFT_SHARE, TREE_GIFT_FERT, rewardGap } = await import('../src/game.js');
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-snowtree-')), 'save.json'));
+  g.state.lifetime.coins = LEVELS[18]; // Lv.19
+  const offered = (season) => {
+    g.state.seasonWish = { season, until: Date.now() + 3600_000 };
+    const seen = new Set(); let r = 11;
+    for (let n = 0; n < 300; n++) for (const t of g.makeTrades(() => (r = (r * 16807) % 2147483647) / 2147483647)) seen.add(t.item);
+    return seen.has('snow-tree');
+  };
+  assert.equal(offered('summer'), false, '여름엔 안 가져옴');
+  assert.equal(offered('winter'), true, '겨울엔 가져옴');
+  assert.equal(g.openTreeGift().ok, false, '트리가 없으면 선물도 없음');
+  g.state.decor.push({ id: 'snow-tree', uid: 9100, i: 3, j: 3 });
+  assert.equal(g.view().treeGift, true);
+  const c0 = g.state.coins, f0 = g.state.res.fert, day = new Date(2026, 11, 13, 10).getTime();
+  const r = g.openTreeGift(day);
+  assert.equal(r.ok, true);
+  assert.equal(g.state.coins - c0, Math.max(100, Math.round(rewardGap(g.level) * TREE_GIFT_SHARE)));
+  assert.equal(g.state.res.fert - f0, TREE_GIFT_FERT);
+  assert.equal(g.openTreeGift(day + 3600_000).ok, false, '같은 날 또는 안 됨');
+  assert.equal(g.treeGiftReady(day + 3600_000), false);
+  assert.equal(g.openTreeGift(new Date(2026, 11, 14, 9).getTime()).ok, true, '다음 날엔 다시');
 });

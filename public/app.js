@@ -78,6 +78,17 @@ async function actResult(action) {
   return r;
 }
 
+// 🎄 눈꽃 트리 밑 선물 상자: 열면 그 자리에서 반짝 + 받은 것이 떠오름
+let giftBusy = false;
+async function openTreeGift(g) {
+  if (giftBusy) return;
+  giftBusy = true;
+  const r = await actResult({ type: 'openTreeGift' }).finally(() => { giftBusy = false; });
+  if (!r.ok) return;
+  scene.giftFx(g.x, g.y + 8, `🎁 +${fmtCost(r.coins)}🪙 🧪+${r.fert}`);
+  sfx.giftOpen?.();
+}
+
 // ---------- 반려동물: 클릭하면 쓰다듬기(선물이 있으면 먼저 받기) + 작은 카드(하트·간식) ----------
 // 집 uid → { name, pet(시트 이름), love, hearts, gift, treatIn }
 function petInfo(uid) {
@@ -1092,6 +1103,7 @@ const scene = new Scene($('farm'), {
   onTreeClick: (d, x, y) => openTreeCard(d, x, y),
   onStarClick,
   onObsSound: (open) => sfx.observatory?.(open),
+  onGiftClick: openTreeGift,
   onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openVillage('book'); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');

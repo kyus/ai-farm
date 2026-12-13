@@ -1747,6 +1747,13 @@ export const EN = {
   '열차를 먼저 들여요': 'Get the train first',
   '이미 가진 테마예요': 'You already have this theme',
   '아직 없는 테마예요': 'You don\'t have this theme yet',
+  "등불 정자": "Lantern pavilion",
+  // 🎄 눈꽃 트리
+  "눈꽃 트리": "Snowflake tree",
+  "🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}": "🎁 A gift box under the tree once a day — open it for coins · 🧪{f}",
+  "🎁 눈꽃 트리 밑 선물 상자 → +{c}🪙 · 🧪 +{f}": "🎁 Gift box under the snowflake tree → +{c}🪙 · 🧪 +{f}",
+  "오늘 선물은 벌써 열었어요": "You've already opened today's gift",
+  "눈꽃 트리가 없어요": "There's no snowflake tree",
   // 🔭 별 관측소 · 별자리 도감
   "잡았다!": "Caught it!",
   "지나가던 별이 별가루를 뿌리고 갔어요": "A passing star left a sprinkle of stardust",

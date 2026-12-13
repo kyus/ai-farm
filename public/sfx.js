@@ -167,6 +167,15 @@ export class Sfx {
     [1568, 2093, 2637, 3136, 4186].forEach((f, k) => { this.tone(t + k * 0.045, { type: 'triangle', from: f, dur: 0.5 - k * 0.05, gain: 0.09 }); this.tone(t + k * 0.045, { from: f * 2, dur: 0.22, gain: 0.025 }); });
     this.hiss(t, { dur: 0.35, gain: 0.06, type: 'highpass', freq: 6000 });
   }
+  // 🎁 선물 상자 열기: 종이가 펑 터지는 소리 + 반짝이며 올라가는 네 음
+  giftOpen() {
+    const t = this.slot(0.01);
+    if (t == null) return;
+    this.hiss(t, { dur: 0.12, gain: 0.12, type: 'bandpass', freq: 1800 });
+    this.tone(t, { type: 'sine', from: 220, to: 90, dur: 0.12, gain: 0.12 });
+    [1047, 1319, 1568, 2093].forEach((f, k) => this.tone(t + 0.16 + k * 0.07, { type: 'triangle', from: f, dur: 0.35, gain: 0.09 }));
+    this.hiss(t + 0.16, { dur: 0.4, gain: 0.04, type: 'highpass', freq: 6000 });
+  }
   // ⭐ 떨어진 별을 주움: 맑은 두 음 띵-똥
   starPick() {
     const t = this.slot(0.01);

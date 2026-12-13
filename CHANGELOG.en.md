@@ -10,6 +10,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.9.1 — 2026-12-13
 
+- 🏮 The wandering merchant brings a **lantern pavilion** — at night its lanterns light up and sky lanterns drift up one by one
+- 🎄 In winter only, the wandering merchant brings a **snowflake tree** — its lights twinkle at night, and a gift box appears under it once a day
 - 🛒 The wandering merchant no longer offers a wishing well you already have, or a crystal garden once you've hit its limit
 
 ## 0.9.0 — 2026-12-11
