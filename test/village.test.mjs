@@ -269,3 +269,33 @@ test('업적: 방명록 글 · 이웃 농장 구경 (같은 농장은 한 번)',
   quiet(() => g.tick());
   assert.ok(g.state.achievements['guest-1'] && g.state.achievements['visit-3']);
 });
+
+test('지금 구경 중인 손님: 실시간 연결을 주소별로 한 명씩, 이름은 손님 농장 이름 · 나가면 빠짐 · 주인 자신은 뺌', async () => {
+  let who = { id: 'abcdefabcdef', name: '이웃 농장' };
+  const srv = createVisitServer({ publicDir: path.join(ROOT, 'public'), guestbook: new Guestbook(path.join(tmp(), 'gg.json')), getState: () => ({}), hello: () => ({}), identify: async () => who });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const open = () => new Promise((done) => { const q = http.get(`http://127.0.0.1:${srv.address().port}/visit/events?from=4327`, (res) => { res.once('data', () => done(q)); }); });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    assert.deepEqual(srv.guests(), []);
+    const a = await open(), b = await open(); // 같은 손님이 탭 두 개
+    await wait(30);
+    const g = srv.guests();
+    assert.equal(g.length, 1, '같은 주소는 한 명');
+    assert.equal(g[0].name, '이웃 농장');
+    assert.match(g[0].key, /^[a-f0-9]{8}$/);
+    assert.ok(!JSON.stringify(g).includes('127.0.0.1'), '주소는 주인 화면에도 안 보냄');
+    a.destroy(); await wait(30);
+    assert.equal(srv.guests().length, 1, '탭 하나가 남아 있으면 그대로');
+    b.destroy(); await wait(30);
+    assert.deepEqual(srv.guests(), [], '다 닫으면 나감');
+    who = { self: true };
+    const c = await open(); await wait(30);
+    assert.deepEqual(srv.guests(), [], '주인이 자기 구경 화면을 연 건 손님이 아님');
+    c.destroy();
+  } finally {
+    srv.endClients();
+    srv.close();
+    srv.closeAllConnections?.();
+  }
+});

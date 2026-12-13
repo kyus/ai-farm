@@ -111,8 +111,10 @@ function update(s) {
 
 // ---------- 연결: 주인이 열어 두기를 끄거나 농장을 끄면 '문이 닫혔어요', 다시 열리면 저절로 이어짐 ----------
 let closedTimer = null;
+// from: 손님 농장의 방문용 창구 포트 (AI Farm 의 🧭 이웃 농장에서 오면 붙어 옴) — 주인 농장이 손님 이름(농장 이름)을 알아내는 데 씀
+const FROM = new URLSearchParams(location.search).get('from') || '';
 function connect() {
-  const es = new EventSource('/visit/events');
+  const es = new EventSource(`/visit/events${FROM ? `?from=${encodeURIComponent(FROM)}` : ''}`);
   es.addEventListener('state', (e) => update(JSON.parse(e.data)));
   es.addEventListener('open', () => { clearTimeout(closedTimer); closedTimer = null; $('closed').hidden = true; });
   es.addEventListener('error', () => { if (!closedTimer && $('closed').hidden) closedTimer = setTimeout(() => { $('closed').hidden = false; }, 4000); });
@@ -120,8 +122,7 @@ function connect() {
 connect();
 
 // ---------- 📮 방명록: 자기 농장을 열어 둔 이웃만, 그 농장 이름으로 (이름은 이 농장 서버가 손님 농장에 물어서 정함) ----------
-// from: 손님 농장의 방문용 창구 포트 (AI Farm 의 🧭 이웃 농장에서 오면 붙어 옴. 없으면 서버가 이웃 목록·기본 포트로 찾음)
-const FROM = new URLSearchParams(location.search).get('from') || '';
+// FROM(위): 없으면 서버가 이웃 목록·기본 포트로 찾음
 let book = { entries: [], stamps: ['🌻'] }, stamp = null, sending = false;
 let me = null; // null: 확인 중 · { ok, name } · { ok: false, self? }
 const ago = (at) => {

@@ -201,6 +201,7 @@ async function loadSession() {
   renderSession();
 }
 // ---- 왼쪽 일꾼 뱃지: 누르면 화면이 그 일꾼을 따라감, 📜 는 하는 일 서랍 ----
+const GUEST_ST = { nap: '💤 낮잠 중', sit: '🪑 쉬는 중', walk: '🚶 구경 중', idle: '👀 구경 중', leave: '👋 돌아가는 중' }; // 🚶 손님 뱃지
 const CREW_ST = { harvest: '🌾 수확 중', plant: '🌱 심는 중', walk: '🚶 걷는 중', sit: '🪑 쉬는 중', nap: '💤 낮잠 중', idle: '☕ 쉬는 중', home: '🏠 퇴근 중', snack: '🍙 새참 중', rest: '🌙 일 마치고 쉬는 중' };
 const HAT_DEFAULT = ['#e9c46a', '#f8e0a0', '#c4973f', '#9c7330', '#d9473a', '#a83228'];
 // 일꾼 얼굴 뱃지: 그 일꾼의 모자 색 밀짚모자 + 몸 (Claude 주황 몸에 두 눈, Codex 남색 몸에 화면 얼굴 >_)
@@ -246,7 +247,8 @@ function renderCrew() {
   const box = $('crew-badges'), list = scene.crewList();
   syncHud();
   const names = list.map((w) => w.project || '?');
-  const keep = new Set(list.map((w) => w.key));
+  const guests = scene.guestList?.() || [];
+  const keep = new Set([...list, ...guests].map((w) => w.key));
   for (const el of [...box.children]) if (el.dataset.key && !keep.has(el.dataset.key)) el.remove();
   list.forEach((w, k) => {
     let el = box.querySelector(`[data-key="${CSS.escape(w.key)}"]`);
@@ -272,6 +274,23 @@ function renderCrew() {
     el.classList.toggle('home', w.st === 'home');
     el.title = t(w.following ? '따라가는 중 — 다시 누르거나 Esc 로 멈춤' : '눌러서 이 일꾼에게 화면 이동');
   });
+  // 🚶 구경 온 손님: 일꾼 뱃지 아래 초록 뱃지 (누르면 그 손님에게 화면 이동·따라가기). 이름 숨기기 중엔 '손님 1'
+  guests.forEach((g, k) => {
+    let el = box.querySelector(`[data-key="${CSS.escape(g.key)}"]`);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'crew-badge guest'; el.dataset.key = g.key;
+      el.innerHTML = `<span class="hat">${aiSvg('claude', g.hat)}</span><span class="txt"><b></b><small></small></span>`;
+      box.append(el);
+    }
+    const top = hideNames || !g.name ? `${t('손님')}${guests.length > 1 ? ` ${k + 1}` : ''}` : `🏡 ${g.name}`, st = t(GUEST_ST[g.st]);
+    const b = el.querySelector('b'), sm = el.querySelector('small');
+    if (b.textContent !== top) { b.textContent = top; b.title = top; }
+    if (sm.textContent !== st) sm.textContent = st;
+    el.classList.toggle('following', g.following);
+    el.classList.toggle('home', g.st === 'leave');
+    el.title = t(g.following ? '따라가는 중 — 다시 누르거나 Esc 로 멈춤' : '눌러서 이 손님에게 화면 이동');
+  });
   // 맨 아래 작은 스위치: 세션 이름이 있는 일꾼이 있을 때만 (숨긴 상태면 늘)
   let sw = box.querySelector('.names-toggle');
   const want = list.length > 0 || hideNames; // 숨긴 상태면 일꾼이 없어도 (다시 켤 수 있게)
@@ -294,7 +313,7 @@ $('crew-badges').addEventListener('click', (e) => {
   const log = e.target.closest('[data-log]');
   const b = e.target.closest('.crew-badge');
   if (!b) return;
-  const w = scene.crewList().find((x) => x.key === b.dataset.key);
+  const w = scene.crewList().find((x) => x.key === b.dataset.key) || scene.guestList?.().find((x) => x.key === b.dataset.key);
   if (!w) return;
   if (log) return openSession(w.key, w.project);
   if (w.following) scene.follow = null; // 따라가는 중인 뱃지를 다시 누르면 멈춤
@@ -3665,11 +3684,11 @@ const SHOWCASES = [
   { ver: '0.8.4', ids: ['onsen', 'fireworks-hill', 'ferris-wheel'] },
   { ver: '0.9.0', ids: ['observatory'], stars: true }, // 🔭 별 관측소 · 별자리 수집 안내
   // 🎁 랜드마크가 아니라 작은 새것 여럿: 제목·아래 안내가 다르고 칸이 작음 (mini)
-  { ver: '0.9.1', ids: ['sun-prism', 'cloud-machine', 'bubble-machine', 'lantern-pavilion', 'turtle-house'], mini: true, title: '🎁 이번에 새로 들어온 것들', foot: "🛒 떠돌이 상인이 가끔 가져와요 · 🐢 거북이 돌집은 꾸미기 → '반려동물' 탭에서" },
+  { ver: '0.9.1', ids: ['sun-prism', 'cloud-machine', 'bubble-machine', 'lantern-pavilion', 'turtle-house', 'snow-tree', 'chestnut-brazier', 'ice-fishing'], mini: true, title: '🎁 이번에 새로 들어온 것들', foot: "🛒 떠돌이 상인이 가끔 가져와요 (❄️ 겨울 특선은 겨울에만 가져와요) · 🐢 거북이 돌집은 꾸미기 → '반려동물' 탭에서" },
 ];
 const SHOWCASE_SEEN = 'ai-farm-showcase-seen';
 const showcaseSeen = (e) => { const v = localStorage.getItem(SHOWCASE_SEEN); return !!v && /^\d+\.\d+\.\d+$/.test(v) && cmpVer(v, e.ver) >= 0; };
-const SHOWCASE_ICON = { onsen: '♨️', 'fireworks-hill': '🎆', 'ferris-wheel': '🎡', observatory: '🔭', 'sun-prism': '🔆', 'cloud-machine': '☁️', 'bubble-machine': '🫧', 'lantern-pavilion': '🏮', 'turtle-house': '🐢' };
+const SHOWCASE_ICON = { onsen: '♨️', 'fireworks-hill': '🎆', 'ferris-wheel': '🎡', observatory: '🔭', 'sun-prism': '🔆', 'cloud-machine': '☁️', 'bubble-machine': '🫧', 'lantern-pavilion': '🏮', 'turtle-house': '🐢', 'snow-tree': '🎄', 'chestnut-brazier': '🌰', 'ice-fishing': '🎣' };
 const SHOWCASE_LINES = {
   onsen: ['근처 동물들이 가끔 찾아와 폴짝 뛰어들어 1~2분 몸을 담가요', '대나무 관에서 물이 졸졸 흐르고 김이 모락모락 (겨울엔 더 짙게)', '밤엔 석등이 따뜻하게 켜져요'],
   'fireworks-hill': ['밤 7시부터 자정까지 2분 반마다 불꽃놀이가 열려요', "언덕을 누르면 '쏘기' 버튼으로 언제든 쏘아 올려요", '밤엔 언덕의 등롱 두 개가 켜져요'],
@@ -3679,7 +3698,12 @@ const SHOWCASE_LINES = {
   'bubble-machine': ['몇 초마다 고리에서 비눗방울이 둥실 떠올라요', '비눗방울을 눌러 톡 터뜨려 보세요', '근처 고양이·강아지가 쫓아가 뛰어올라 잡아요'],
   'lantern-pavilion': ['쉬는 일꾼이 정자 벤치에 앉아 쉬어요', '밤엔 처마 등불이 켜지고 풍등이 하늘로 떠올라요'],
   'turtle-house': ['느릿느릿 걷고 상추를 오물오물 먹어요', '등껍질에 쏙 숨거나 볕을 쬐며 일광욕해요', '하트 5개면 ☀️ 햇빛 수집 +10%'],
+  'snow-tree': ['밤엔 전구가 반짝반짝, 꼭대기 별이 빛나요', '하루 한 번 트리 밑에 선물 상자가 생겨요'],
+  'chestnut-brazier': ['철망 통이 빙글빙글 돌며 김이 모락모락', '누르면 군밤이 톡 튀어요', '쉬는 일꾼이 옆 의자에서 손을 쬐어요'],
+  'ice-fishing': ['쉬는 일꾼이 앉아 얼음 구멍에 낚싯대를 드리워요', '입질이 오면 휙 낚아 올려 양동이에 쏙 (누르면 바로)', ['근처 고양이들이 우르르 구경 와요', '조심하세요! 고양이는 생선을 아주 좋아하거든요 🐟']],
 };
+// 한 줄: 글자 하나 또는 [본문, 아랫줄에 작은 글씨로 덧붙임]
+const scLine = (l) => (Array.isArray(l) ? `${t(l[0])} <small class="sc-aside">${t(l[1])}</small>` : t(l));
 // 이 공고(v, 보던 버전 old)에 구경 버튼을 둘지: 이번 랜드마크가 들어온 버전을 처음 보는 공고, 또는 그 버전 소식 (old 없음 = 지금 버전 소식).
 // 그 뒤 버전에선 '📜 지난 소식 보기'의 그 버전 칸에 버튼이 붙음
 const showcaseFor = (v, old) => SHOWCASES.findLast((e) => old ? cmpVer(v, e.ver) >= 0 && cmpVer(old, e.ver) < 0 : cmpVer(v, e.ver) === 0) || null;
@@ -3721,17 +3745,17 @@ function renderShowcase() {
   const cat = state?.decorCatalog || [];
   const col = (id) => {
     const d = cat.find((x) => x.id === id) || {}, lock = !d.merchant && d.level && state && state.level < d.level, n = d.foot || 1;
-    const meta = d.merchant ? `🛒 ${t('떠돌이 상인')} · ${n}×${n}` : `${d.level ? `Lv.${d.level} · ` : ''}${fmt(d.cost || 0)}🪙 · ${n}×${n}`;
+    const meta = d.merchant ? `🛒 ${t('떠돌이 상인')}${d.season === 'winter' ? ` · <span class="sc-season">❄️ ${t('겨울 특선')}</span>` : ''} · ${n}×${n}` : `${d.level ? `Lv.${d.level} · ` : ''}${fmt(d.cost || 0)}🪙 · ${n}×${n}`;
     return `<div class="sc-col">
       <canvas data-sc="${id}"></canvas>
       <div class="sc-name"><b>${SHOWCASE_ICON[id]} ${tr(d.name || id)}</b><span class="sc-meta">${meta}</span></div>
       ${lock ? `<span class="sc-lock">🔒 ${t('농장 Lv.{n}부터 살 수 있어요', { n: d.level })}</span>` : ''}
-      <ul>${SHOWCASE_LINES[id].map((l) => `<li>${t(l)}</li>`).join('')}</ul>
+      <ul>${SHOWCASE_LINES[id].map((l) => `<li>${scLine(l)}</li>`).join('')}</ul>
     </div>`;
   };
   $('showcase').innerHTML = iconize(`<div class="sc-card" role="dialog" aria-modal="true">
     <div class="sc-head"><b>${showcase.e.title ? t(showcase.e.title) : `🏛️ ${t('새 랜드마크 구경하기')}`}</b><button class="close" data-sc-close title="${t('닫기 (Esc)')}">×</button></div>
-    <div class="sc-grid${showcase.e.mini ? ' mini' : ''}">${showcase.e.ids.map(col).join('')}</div>
+    <div class="sc-grid${showcase.e.mini ? ' mini' : ''}${showcase.e.ids.length > 5 ? ' many' : ''}">${showcase.e.ids.map(col).join('')}</div>
     <div class="sc-foot"><small>${t(showcase.e.foot || "꾸미기 → '랜드마크' 탭에서 살 수 있어요")}</small><button class="pbtn go" data-sc-close>${t('좋아요')}</button></div>
   </div>`);
 }
@@ -3782,7 +3806,7 @@ function mailTips() {
   for (const e of [...SHOWCASES].reverse()) {
     const group = `v${e.ver} · ${e.title ? t(e.title) : e.stars ? `🔭 ${name('observatory')}` : `🏛️ ${t('새 랜드마크')}`}`; // 묶음: 버전마다 (목록에서 골라 바로 감)
     if (e.stars) out.push({ e, group, img: '/assets/props/observatory.webp', title: `🔭 ${name('observatory')}`, lines: STAR_SHOW_LINES.slice(0, 3).map(([ic, l]) => `${ic} ${t(l)}`) });
-    else for (const id of e.ids) out.push({ e, group, img: `/assets/props/${{ 'ferris-wheel': 'ferris-still' }[id] || id}.webp`, title: `${SHOWCASE_ICON[id]} ${name(id)}`, lines: SHOWCASE_LINES[id].map((l) => t(l)) });
+    else for (const id of e.ids) out.push({ e, group, img: `/assets/props/${{ 'ferris-wheel': 'ferris-still' }[id] || id}.webp`, title: `${SHOWCASE_ICON[id]} ${name(id)}`, lines: SHOWCASE_LINES[id].map(scLine) });
   }
   GUIDE.forEach((g, k) => out.push({ group: `📜 ${t('촌장 할아버지의 첫 안내')}`, img: '/assets/portraits/chief.webp', chief: true, title: `📜 ${t('촌장 할아버지의 첫 안내 {n}/{m}', { n: k + 1, m: GUIDE.length })}`, lines: [g.text(state)] }));
   return out;

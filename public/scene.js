@@ -371,6 +371,10 @@ const SAYINGS = {
   fert: ['비료 듬뿍!', '빨리 크자!'],
   usage: ['Claude가 일한다!', '토큰 비가 온다~', '오늘도 열일 중!', '햇빛 충전!'],
   idle: ['날씨 좋다~', '흠흠~♪', '다음엔 뭘 심지?', '…'],
+  // 🚶 구경 온 손님 (농장 열어 두기로 들어온 이웃): 들어올 때 · 누르거나 쉬다가 · 나갈 때
+  guestHello: ['구경 왔어요~', '실례합니다~', '와, 예쁜 농장이다!', '놀러 왔어요!'],
+  guestTalk: ['좋은 농장이네요~', '쉬었다 갈게요!', '여기 편하다~', '다음엔 우리 농장에도 놀러 와요!', '동물들이 귀여워요!'],
+  guestBye: ['잘 놀다 가요~', '또 올게요!', '안녕히 계세요~'],
   // 🎣 얼음 낚시터에 앉은 일꾼: 입질 · 낚아 올림 · 고양이가 물고기를 훔쳐 감
   fishBite: ['왔다 왔다!', '입질이다!', '쉿… 물었다!'],
   fishCatch: ['월척이다!', '손맛 봤다~!', '오늘 저녁은 생선구이!', '이 맛에 낚시하지!'],
@@ -1200,7 +1204,9 @@ const fishEnv = (s) => (s < 0 ? 0 : s < 0.3 ? 1 - (1 - s / 0.3) ** 2 : s < FISH_
 const FISH_BITE = 2.4; // 입질 길이(초): 앞 55% 는 톡톡 건드림, 뒤는 쭉 당김 — 끝나면 낚임
 const brazierPt = (x, y, m, p) => ({ x: x + m * (p[0] - BRAZIER.ax) * BRAZIER.K, y: y + (p[1] - BRAZIER.ay) * BRAZIER.K });
 const MINI_SHOW = { 'sun-prism': { k: 7, fy: 0.8, sky: ['#bfe3ff', '#f1f9ff'] }, 'cloud-machine': { k: 6.4, fy: 0.84, sky: ['#cfe6ff', '#f4f9ff'] }, 'bubble-machine': { k: 6.2, fy: 0.8, sky: ['#c9ecff', '#f4fbff'] },
-  'lantern-pavilion': { k: 4.3, fy: 0.84, sky: ['#ffcf9a', '#fff1dc'] }, 'turtle-house': { k: 7.2, fy: 0.66, sky: ['#d4f0d0', '#f6fff2'] } };
+  'lantern-pavilion': { k: 4.3, fy: 0.84, sky: ['#ffcf9a', '#fff1dc'] }, 'turtle-house': { k: 6.4, fy: 0.56, sky: ['#d4f0d0', '#f6fff2'] },
+  // ❄️ 겨울 특선 (떠돌이 상인이 겨울에만)
+  'snow-tree': { k: 4.2, fy: 0.93, sky: ['#cfdcec', '#f3f7fb'] }, 'chestnut-brazier': { k: 5.6, fy: 0.8, sky: ['#d6e0ec', '#f5f8fb'] }, 'ice-fishing': { k: 5.6, fy: 0.66, sky: ['#cfe0f0', '#f4f8fc'] } };
 const PRISM_FLOAT_Y = -12, PRISM_REST_Y = 10; // 🔆 프리즘 가운데 높이 (받침 그림 300px 기준): 일할 땐 요람 위에 떠 있고, 쉴 땐 요람에 내려앉음
 const centerOf = (d) => { const n = footOf(d.id); return { i: d.i + n / 2, j: d.j + n / 2 }; };
 const footTiles = (d) => { const n = footOf(d.id), out = []; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) out.push([d.i + a, d.j + c]); return out; };
@@ -1250,7 +1256,15 @@ const HATS = [
   ['#f4f0e6', '#ffffff', '#cfc6b4', '#a89e8a', '#3f7fd0', '#2c5c9c'], // 흰색
   ['#4a4250', '#6e6478', '#2f2a35', '#1e1a22', '#e0412f', '#a83228'], // 검정
   ['#e0574a', '#f29a8e', '#b53b32', '#8a2a24', '#2f2a35', '#1e1a22'], // 빨강
+  // 🚶 손님 모자 (WORKER_HATS 뒤 — 일꾼은 안 씀)
+  ['#8a5a3c', '#b07e5a', '#6a4229', '#4d2f1d', '#e8c25a', '#b8952e'], // 갈색 펠트
+  ['#3fa79a', '#7fd0c4', '#2c7f75', '#1f5e57', '#ffffff', '#cfd8d6'], // 청록
+  ['#f09a3e', '#f7c27f', '#c9762a', '#9c5a1f', '#3a6fb0', '#2a5080'], // 주황
+  ['#3c4f8a', '#6a7fbf', '#2a3a6a', '#1c284c', '#f2d14b', '#c9a92a'], // 남색
 ];
+const WORKER_HATS = 8; // 일꾼 모자는 앞 8색, 그 뒤는 손님 모자
+const GUEST_MAX = 4; // 화면에 한 번에 보이는 손님 수
+const guestGate = () => frontOf(STALL, 0.5, 1.6); // 🚶 손님이 나타나고 사라지는 곳 (판매대 앞 길)
 // SVG 글자에서 모자 색만 바꿔 새 그림으로 (한 번에 치환해서 바꾼 색이 다시 바뀌지 않게)
 function recolor(svg, to) {
   const map = new Map(HAT_SRC.map((c, n) => [c, to[n]]));
@@ -1496,6 +1510,7 @@ export class Scene {
       // Claude 세션 일꾼: 지금 무슨 일을 하는지 보기
       const wk = this.workerAt(e) || this.downWorker;
       this.downWorker = null;
+      if (wk?.guest) return this.say(pick(SAYINGS.guestTalk), wk); // 🚶 손님: 누르면 한마디
       if (wk) return this.onWorkerClick?.(wk.key, wk.project);
       // 동물이 밭보다 먼저 (밭 위를 지나가는 고양이도 쓰다듬을 수 있게)
       const g = this.petAt(e);
@@ -1780,7 +1795,7 @@ export class Scene {
   }
   // 이름을 숨길 때 일꾼 이름: 'Claude 1' · 'Codex 2' (번호는 왼쪽 일꾼 카드 순서)
   maskName(f) {
-    const n = [...this.crew.values()].filter((x) => x.key !== 'me').indexOf(f) + 1;
+    const n = [...this.crew.values()].filter((x) => x.key !== 'me' && !x.guest).indexOf(f) + 1;
     return `${f.ai === 'codex' ? 'Codex' : 'Claude'} ${n}`;
   }
   // 일꾼끼리 붙어 서면 이름표가 겹침: 위에 있는 것부터 놓고, 겹치는 이름표는 겹친 만큼 아래로 내림
@@ -1808,12 +1823,19 @@ export class Scene {
   // 왼쪽 뱃지 목록용: 밖에 나와 있는 Claude 일꾼과 지금 하는 일
   crewList() {
     const jobs = this.state?.jobs || [];
-    return [...this.crew.values()].filter((f) => f.key !== 'me').map((f) => {
+    return [...this.crew.values()].filter((f) => f.key !== 'me' && !f.guest).map((f) => {
       const job = jobs.find((j) => j.worker === f.key);
       const st = f.goingHome ? 'home' : job ? job.kind : f.seat && this.state?.decor?.find((d) => d.uid === f.seat.uid)?.id === 'hammock' ? 'nap'
         : f.rest === 'snack' ? 'snack' : f.rest ? 'rest' : f.seat ? 'sit' : f.tgt ? 'walk' : 'idle';
       return { key: f.key, project: f.project, label: f.label || '', ai: f.ai || 'claude', hat: HATS[f.hat] || HATS[0], st, following: this.follow?.key === f.key };
     });
+  }
+  // 🚶 왼쪽 뱃지 목록용: 구경 온 손님 (들어온 순)
+  guestList() {
+    return [...this.crew.values()].filter((f) => f.guest).map((f) => ({
+      key: f.key, name: f.guestName || '', hat: HATS[f.hat] || HATS[0],
+      st: f.goingHome ? 'leave' : f.seat && this.state?.decor?.find((d) => d.uid === f.seat.uid)?.id === 'hammock' ? 'nap' : f.seat ? 'sit' : f.tgt ? 'walk' : 'idle', following: this.follow?.key === f.key,
+    }));
   }
   camHome() {
     Object.assign(this.cam, { z: 1, x: HOME.x - W / 2, y: HOME.y - H / 2 });
@@ -3697,7 +3719,7 @@ export class Scene {
     w.wait = 0;
   }
   workersOut() {
-    return [...this.crew.values()].filter((w) => !w.goingHome);
+    return [...this.crew.values()].filter((w) => !w.goingHome && !w.guest);
   }
   // 서버가 알려 준 일하는 세션 수에 맞춰 일꾼을 내보내고 들여보냄
   syncCrew() {
@@ -3714,8 +3736,8 @@ export class Scene {
       if (!w) {
         const d = door();
         // 모자: 지금 밖에 있는 일꾼이 안 쓰는 색 중 첫 번째
-        const used = new Set([...this.crew.values()].map((x) => x.hat));
-        const hat = HATS.findIndex((_, n) => !used.has(n));
+        const used = new Set([...this.crew.values()].filter((x) => !x.guest).map((x) => x.hat));
+        const hat = HATS.findIndex((_, n) => n < WORKER_HATS && !used.has(n));
         w = { key, hat: hat < 0 ? 0 : hat, i: d.i, j: d.j + 0.2, tgt: null, queue: [], dir: 'down', frame: 0, wait: 0.8 + k * 0.6, anim: Math.random(), goingHome: false, bubble: null, tag: null };
         this.crew.set(key, w);
       }
@@ -3732,12 +3754,39 @@ export class Scene {
       k++;
     }
     for (const w of this.crew.values()) {
-      if (want.has(w.key) || w.goingHome) continue;
+      if (w.guest || want.has(w.key) || w.goingHome) continue;
       // 세션 일꾼은 한마디 하고 잠깐 섰다가 집으로
       if (w.key !== 'me') this.say(pick(this.daylight().night > 0.5 ? SAYINGS.homeNight : SAYINGS.home), w);
       w.goingHome = true; w.queue = []; w.tgt = null; w.path = []; w.frame = 0; w.wait = w.key !== 'me' ? 1.2 : 0; // 잠깐 뒤 goingHome 이 집으로 데려감
     }
+    this.syncGuests();
   }
+  // 🚶 구경 온 손님: 서버가 알려 준 지금 구경 중인 손님(state.village.guests)마다 한 명씩 판매대 앞 길에서 뿅 나타나
+  // 쉬는 일꾼처럼 쉼터(벤치·해먹·모닥불·군밤 기계·낚시터…)를 돌아다니며 앉아 쉬고, 구경 화면을 닫으면 길로 걸어 나가 뿅 사라짐.
+  // 일꾼(crew)과 같은 움직임을 쓰되 guest 표시 — 일꾼 수·목록·일·퇴근엔 안 섞임
+  syncGuests() {
+    const gs = this.edit ? [] : (this.state?.village?.guests || []).slice(0, GUEST_MAX);
+    const want = new Map(gs.map((g) => [`guest:${g.key}`, g]));
+    for (const [key, g] of want) {
+      let w = this.crew.get(key);
+      if (!w) {
+        const e = guestGate(), used = new Set([...this.crew.values()].filter((x) => x.guest).map((x) => x.hat));
+        const hat = [...HATS.keys()].find((n) => n >= WORKER_HATS && !used.has(n)) ?? WORKER_HATS;
+        w = { key, guest: true, hat, i: e.i, j: e.j, tgt: null, queue: [], dir: 'down', frame: 0, wait: 1, anim: Math.random(), goingHome: false, bubble: null, tag: null, rest: 'rest', project: '' };
+        this.crew.set(key, w);
+        this.guestPuff(w);
+        setTimeout(() => { if (this.crew.get(key) === w && !w.goingHome) this.say(pick(SAYINGS.guestHello), w); }, 900);
+      }
+      w.guestName = g.name || '';
+      if (w.goingHome) { w.goingHome = false; w.queue = []; w.tgt = null; w.wait = 0.5; }
+    }
+    for (const w of this.crew.values()) {
+      if (!w.guest || want.has(w.key) || w.goingHome) continue;
+      this.say(pick(SAYINGS.guestBye), w);
+      w.goingHome = true; w.queue = []; w.tgt = null; w.path = []; w.seat = null; w.seatGoal = null; w.frame = 0; w.wait = 1.2;
+    }
+  }
+  guestPuff(w) { const x = iso.x(w.i, w.j), y = iso.y(w.i, w.j) - 6; for (let k = 0; k < 12; k++) this.particles.push({ k: 'dust', x, y, vx: (Math.random() - 0.5) * 36, vy: -Math.random() * 26, life: 0.55 }); }
 
   harvestFx(n, crop, send = true, stored = false) {
     const c = this.plotCenter(n);
@@ -4769,7 +4818,7 @@ export class Scene {
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, dpr = W / (cv.clientWidth || W);
     const S = (this.showcase ||= { fw: { shells: [], sparks: [], flash: [] }, fwShow: { [-9]: Infinity }, bathers: new Map(), riders: new Map() });
     const keep = { ctx: this.ctx, edit: this.edit, fw: this.fw, fwShow: this.fwShow, bathers: this.bathers, ferrisRiders: this.ferrisRiders, ferrisLit: this.ferrisLit, ferrisLitT: this.ferrisLitT, obs: this.obs, obsTgt: this.obsTgt, obsCv: this.obsCv,
-      prismLift: this.prismLift, prismFlashT: this.prismFlashT, bubbles: this.bubbles, bubbleNext: this.bubbleNext, bubblePops: this.bubblePops, rainClouds: this.rainClouds, skyLanterns: this.skyLanterns, lanternNext: this.lanternNext }; // 구경 칸이 쓰는 동안 화면 농장 것을 맡아 둠
+      prismLift: this.prismLift, prismFlashT: this.prismFlashT, bubbles: this.bubbles, bubbleNext: this.bubbleNext, bubblePops: this.bubblePops, rainClouds: this.rainClouds, skyLanterns: this.skyLanterns, lanternNext: this.lanternNext, nutPops: this.nutPops, fishPops: this.fishPops }; // 구경 칸이 쓰는 동안 화면 농장 것을 맡아 둠
     const d = { id, i: 0, j: 0, uid: -9, flip: false }, n = footOf(id), c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), t = this.t;
     Object.assign(this, { ctx, edit: false, fw: S.fw, fwShow: S.fwShow, bathers: S.bathers, ferrisRiders: S.riders });
     try {
@@ -4890,6 +4939,53 @@ export class Scene {
       this.skyLanterns = M.sl; this.lanternNext = M.ln;
       this.drawSkyLanterns(dt, nightK > 0.5 ? [{ x, y: y + (150 - 384) * K, uid: -9 }] : [], nightK);
       M.sl = this.skyLanterns; M.ln = this.lanternNext;
+    } else if (id === 'snow-tree') { // 🎄 낮엔 트리 밑에 선물 상자 · 12초마다 해가 지면 전구가 제 빛깔로 깜빡이고 꼭대기 별이 반짝
+      const u = t % 12, nightK = u < 5 ? 0 : u < 6 ? u - 5 : u < 11 ? 1 : 12 - u, K = 40 / 320;
+      this.drawSprite(nightK > 0.4 ? 'snow-tree-lit' : 'snow-tree', x, y);
+      this.drawTreeGift(x + 11, y + 5, 1);
+      if (nightK > 0) {
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(14,18,52,${0.5 * nightK})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        SNOW_TREE_BULBS.forEach(([px, py, c], k) => {
+          const bx = x + (px - 160) * K, by = y + (py - 540) * K, on = 0.55 + 0.45 * Math.sin(t * (1.6 + (k % 5) * 0.35) + k * 2.1), g = ctx.createRadialGradient(bx, by, 0, bx, by, 3.2);
+          g.addColorStop(0, `rgba(${c},${0.85 * on * nightK})`); g.addColorStop(1, `rgba(${c},0)`);
+          ctx.fillStyle = g; ctx.fillRect(bx - 3.2, by - 3.2, 6.4, 6.4);
+        });
+        const sx = x + (166 - 160) * K, sy = y + (54 - 540) * K, tw = 0.85 + Math.sin(t * 3.1) * 0.15, g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 12 * tw);
+        g.addColorStop(0, `rgba(255,220,140,${0.5 * tw * nightK})`); g.addColorStop(1, 'rgba(255,200,110,0)');
+        ctx.fillStyle = g; ctx.fillRect(sx - 12, sy - 12, 24, 24);
+        ctx.restore();
+        this.drawTwinkle(sx, sy, 1.6 * tw, 0.9 * nightK);
+      }
+    } else if (id === 'chestnut-brazier') { // 🌰 바퀴가 빙글빙글 · 김이 모락모락 · 일꾼이 의자에서 손을 쬠 · 3초마다 군밤이 톡
+      const s = this.sp['chestnut-brazier'], img = this.spriteImgs['img-tree-chestnut-brazier'], SE = SEATS['chestnut-brazier'][0];
+      if (!s || !img) return;
+      const r = s.w / img.width, f = (M.f ||= { ai: 'claude' }), P = (p) => brazierPt(x, y, 1, p), hub = P(BRAZIER.hub), st = P(BRAZIER.steam), po = P(BRAZIER.pop), cyc = Math.floor(t / 3);
+      this.nutPops = M.nuts || [];
+      if (M.cyc !== cyc) { M.cyc = cyc; this.popNut(po.x, po.y, 1); }
+      this.drawSprite('chestnut-brazier', x, y);
+      this.drawSitting(f, { x: x + (SE.p[0] * r - s.ax), y: y + (SE.p[1] * r - s.ay), dir: SE.dir, a: 0 });
+      this.drawSteam(st.x, st.y, 1, 0.8);
+      this.drawBrazierWheel(hub.x, hub.y, 1, t * BRAZIER.spin);
+      this.stepNuts(later);
+      M.nuts = this.nutPops;
+    } else if (id === 'ice-fishing') { // 🎣 일꾼이 낚싯대를 들고 기다리다 → 입질(톡톡 → 쭉) → 휙 낚아 올려 매달린 물고기를 양동이로 · 고양이가 옆에서 구경 (9초)
+      const s = this.sp['ice-fishing'], img = this.spriteImgs['img-tree-ice-fishing'], SE = SEATS['ice-fishing'][0];
+      if (!s || !img) return;
+      const r = s.w / img.width, f = (M.f ||= { ai: 'claude' }), cyc = Math.floor(t / 9), u = t % 9;
+      const st = (M.st ||= { bite: null, caught: null, ph: 0.7, held: true, hooked: false });
+      this.fishPops = M.pops || [];
+      if (M.cyc !== cyc) { M.cyc = cyc; Object.assign(st, { bite: null, caught: null, hooked: false, tossed: false, fishAt: null }); }
+      if (u >= 3 && st.bite == null && st.caught == null) st.bite = t - (u - 3);
+      if (st.bite != null && t - st.bite >= FISH_BITE) Object.assign(st, { bite: null, caught: t, hooked: true, tossed: false, fishAt: null });
+      if (st.caught != null && !st.tossed && t - st.caught >= FISH_HANG && st.fishAt) { this.fishPops.push({ a: st.fishAt, b: fishPt(x, y, 1, FISHING.bucket), t0: t, m: 1, air: true }); st.tossed = true; }
+      const lean = st.hooked ? FISH_LEAN * fishEnv(t - st.caught) : 0;
+      this.drawSprite('ice-fishing', x, y);
+      this.drawPet(x + 22, y + 12, (M.cat ||= { kind: 'cat-orange', dir: -1, ph: 0.4, pose: 'sit' }));
+      this.drawSitting(f, { x: x + (SE.p[0] * r - s.ax), y: y + (SE.p[1] * r - s.ay), dir: SE.dir, a: lean });
+      this.drawFishing(x, y, 1, st);
+      this.stepFish(later);
+      M.pops = this.fishPops;
     } else if (id === 'turtle-house') { // 🐢 느릿느릿 걸어 나와 → 상추 오물오물 → 등껍질에 쏙, 눈만 껌뻑 → 일광욕 → 느릿느릿 돌아감 (24초)
       const P = PETS.turtle, g = (M.g ||= { kind: 'turtle', dir: 1, ph: 0, pose: 'sit' }), A = [x - 26, y + 15], B = [x + 2, y + 17], u = t % 24;
       const seq = (list, v) => { for (const [f, d] of list) { if (v < d) return f; v -= d; } return 8; };
@@ -6094,7 +6190,7 @@ export class Scene {
     const board = this.boardAt(e);
     const wk = board ? null : this.workerAt(e);
     // 이름표는 18자에서 잘리므로 일꾼 위에 올리면 전체 이름·프로젝트 (이름 숨기기 중엔 번호만)
-    const tip = !wk || wk.key === 'me' ? '' : this.hideNames ? this.maskName(wk) : [wk.label && tr(wk.label), wk.project].filter(Boolean).join('\n');
+    const tip = !wk || wk.key === 'me' ? '' : wk.guest ? (this.hideNames || !wk.guestName ? tr('손님') : wk.guestName) : this.hideNames ? this.maskName(wk) : [wk.label && tr(wk.label), wk.project].filter(Boolean).join('\n');
     if (this.cv.title !== tip) this.cv.title = tip;
     if (wk) {
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
@@ -7108,7 +7204,7 @@ export class Scene {
   }
   updateFarmer(f, dt) {
     if (f.key === this.hoverWorker && !f.seat && !f.goingHome) { f.frame = 0; return; }
-    const home = this.passDest(door());
+    const home = this.passDest(f.guest ? guestGate() : door());
     if (!f.tgt) {
       if (f.queue.length) this.walkTo(f, f.queue.shift());
       else if (f.wait > 0) {
@@ -7128,7 +7224,7 @@ export class Scene {
       }
       else if (f.goingHome) {
         // 집에 들어가면 사라짐
-        if (Math.hypot(f.i - home.i, f.j - home.j) < 0.1) { f.bubble?.remove(); f.tag?.remove(); f.screen?.remove(); this.crew.delete(f.key); return; }
+        if (Math.hypot(f.i - home.i, f.j - home.j) < 0.1) { if (f.guest) this.guestPuff(f); f.bubble?.remove(); f.tag?.remove(); f.screen?.remove(); this.crew.delete(f.key); return; }
         this.walkTo(f, home);
       } else {
         // 쉬는 중(일을 마침·새참)이면 쉴 곳으로만 가서 오래 쉼
@@ -7136,7 +7232,7 @@ export class Scene {
         const spot = this.randomSpot(f.rest || '');
         f.seatGoal = spot.seat ? { ...spot.seat, i: spot.i, j: spot.j } : null;
         this.walkTo(f, spot);
-        if (Math.random() < 0.15 && this.t - this.lastSay > 10) this.say(pick(SAYINGS.idle), f);
+        if (Math.random() < 0.15 && this.t - this.lastSay > 10) this.say(pick(f.guest ? SAYINGS.guestTalk : SAYINGS.idle), f);
       }
     }
     if (!f.tgt) return; // 갈 길이 없음(울타리에 막힘 등): 잠깐 쉬었다 다시 고름
@@ -7781,10 +7877,11 @@ export class Scene {
       // hideNames: '이름 숨기기'(화면 공유할 때) — 세션·프로젝트 이름 대신 'Claude 1' 처럼 (왼쪽 카드와 같은 번호)
       const nm = f.label && !this.hideNames ? tr(f.label) : '';
       const masked = this.hideNames && f.key !== 'me' ? this.maskName(f) : null;
-      const top = f.key === 'me' ? null : masked || (nm ? (nm.length > 18 ? `${nm.slice(0, 17)}…` : nm) : f.project || null);
-      const sub = top && !masked && nm && f.project ? f.project : '';
+      const gname = f.guest ? (this.hideNames || !f.guestName ? tr('손님') : `🏡 ${f.guestName.length > 14 ? `${f.guestName.slice(0, 13)}…` : f.guestName}`) : null;
+      const top = f.key === 'me' ? null : gname || masked || (nm ? (nm.length > 18 ? `${nm.slice(0, 17)}…` : nm) : f.project || null);
+      const sub = top && !f.guest && !masked && nm && f.project ? f.project : '';
       if (top && !f.tag) {
-        f.tag = document.createElement('div'); f.tag.className = f.ai === 'codex' ? 'wtag codex' : 'wtag';
+        f.tag = document.createElement('div'); f.tag.className = f.guest ? 'wtag guest' : f.ai === 'codex' ? 'wtag codex' : 'wtag';
         f.tag.append(document.createElement('b'), document.createElement('small'));
         this.floatLayer.append(f.tag);
       }

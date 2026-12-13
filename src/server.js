@@ -72,7 +72,7 @@ const guestbook = new Guestbook(path.join(SAVE_DIR, DEMO ? 'guestbook-demo.json'
 const neighbors = new Neighbors({ selfId: share.id, info: () => ({ open: !!visitServer, name: share.name, level: game.level, port: VISIT_PORT }) });
 let visitServer = null, visitError = null, visitTick = 0;
 const visitState = () => visitView(game.view(), { name: share.name, id: share.id, version: PKG.version });
-const villageBrief = () => ({ open: !!visitServer, unread: guestbook.unread });
+const villageBrief = () => ({ open: !!visitServer, unread: guestbook.unread, guests: visitServer?.guests?.() || [] }); // guests: 지금 구경 중인 손님 (주인 화면에서 쉼터를 돌아다님)
 // 방명록 손님: 글이 온 주소에 열어 둔 농장이 있는지 물어 그 이름으로 (손님 화면이 알려 준 포트 → 기본 4327 → 이웃 목록에서 본 그 주소의 다른 포트)
 const identifyGuest = guestIdentifier({ selfId: () => share.id, portsFor: (ip) => neighbors.portsFor(ip) });
 function openVisit() {
