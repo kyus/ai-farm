@@ -555,7 +555,7 @@ const IMG_TREES = {
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
   // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
-  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda', 'alpaca', 'penguin', 'hamster', 'polarbear', 'tit', 'parrot', 'otter', 'capybara', 'stag', 'owl']
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda', 'alpaca', 'penguin', 'hamster', 'polarbear', 'tit', 'parrot', 'otter', 'capybara', 'stag', 'owl', 'turtle']
     .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   // 해바라기 화단: 앵커 = 바닥 마름모 가운데 (왼쪽 끝 y≈206·오른쪽 끝 y≈193·앞 모서리 y≈291)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 200, crown: 0 },
@@ -584,6 +584,7 @@ const IMG_TREES = {
   'alpaca-barn': { src: '/assets/props/alpaca-barn.webp', ax: 176, ay: 214, crown: 0 },
   'penguin-igloo': { src: '/assets/props/penguin-igloo.webp', ax: 172, ay: 156, crown: 0 },
   'hamster-house': { src: '/assets/props/hamster-house.webp', ax: 160, ay: 238, crown: 0 },
+  'turtle-house': { src: '/assets/props/turtle-house.webp', ax: 160, ay: 200, crown: 0 }, // 🐢 거북이 돌집: 앵커 = 돌집 앞 흙바닥 가운데
   'polar-bear-den': { src: '/assets/props/polar-bear-den.webp', ax: 170, ay: 152, crown: 0 }, // 2×2 칸 — 눈 바닥 판 가운데 (왼쪽·오른쪽 끝 높이 평균)
   // 물가 수달 굴 · 유자 온천: 2×2 칸 — 바닥 마름모 가운데 (왼쪽·오른쪽 끝 높이와 앞 모서리에서)
   'otter-holt': { src: '/assets/props/otter-holt.webp', ax: 170, ay: 139, crown: 0 },
@@ -715,6 +716,7 @@ const TREE_VARIANTS = {
   'alpaca-barn': { img: 'alpaca-barn', w: 48 },
   'penguin-igloo': { img: 'penguin-igloo', w: 48 },
   'hamster-house': { img: 'hamster-house', w: 28 },
+  'turtle-house': { img: 'turtle-house', w: 30 },
   'polar-bear-den': { img: 'polar-bear-den', w: 56 },
   'tit-perch': { img: 'tit-perch', w: 30 },
   'parrot-stand': { img: 'parrot-stand', w: 30 },
@@ -779,7 +781,7 @@ const DECOR_ART = {
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'sprinkler': 'sprinkler', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
-  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'bubble-machine': 'bubble-machine', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
+  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'turtle-house': 'turtle-house', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'bubble-machine': 'bubble-machine', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
@@ -892,6 +894,16 @@ const PETS = {
       [[20, 0.3], [21, 0.18], [20, 0.14], [21, 0.18], [20, 0.14], [22, 0.35], [23, 0.45], [10, 0.3], [8, 0.2]]] },
   // 햄스터 (떠돌이 상인 · 봄 한정): 1줄 종종걸음 0~3 · 2줄 뛰기 4~7 · 3줄 앉기 8 · 세수 9 · 씨앗 오물 10 · 동그랗게 잠 11 ·
   // 4줄 볼 빵빵 12~15 (씨앗 들기 → 넣기 → 빵빵 → 볼 토닥) · 5줄 졸기 16 · 엎드림 17 · 동그랗게 잠 18·19 · 6줄 폴짝 빙글 20~23
+  // 🐢 거북이 (상점 일반 펫): 1줄 느릿 걷기 0~3 · 2줄 종종 뛰기 4~7 · 3줄 서기 8 · 고개 들기 9 · 상추 오물 10 · 반쯤 들어가 잠 11 ·
+  // 4줄 등껍질 숨기 12~15 (쏙 → 껍질만 → 빼꼼 → 짠) · 5줄 졸기 16 · 턱 괴기 17 · 잠 18·19 · 6줄 일광욕 20~23 (목 쭉 · 납작 · 갸웃 · 흡족)
+  // walkV·runV: 느릿느릿 (다른 동물 걷기 1.3 · 뛰기 3.2 칸/초) · walkFps·runFps: 다리도 천천히 (다른 동물 8·12). lazy: 한 동작 끝나도 대개 그 자리에서 다음 동작
+  turtle: { cw: 186, ch: 126, ax: 87.5, ay: 123, s: 6.5 / 110, act: true, actRest: 0.5, fitShadow: true, bookSeqs: [0, 1], walkV: 0.25, runV: 0.55, walkFps: 3, runFps: 5, lazy: 0.35, munchF: 10,
+    actSeqs: [[[12, 0.35], [13, 1.4], [14, 0.8], [13, 0.35], [14, 0.7], [15, 0.6], [8, 0.3]],
+      [[20, 0.9], [21, 1.8], [22, 0.7], [23, 1], [8, 0.3]],
+      [[9, 0.5], [10, 3.2], [8, 0.4]],
+      // 4: 건드리면(patSeq) 쏙 숨었다가 껍질 속에서 눈만 껌뻑껌뻑 (빼꼼 14 ↔ 껍질만 13) → 짠
+      [[12, 0.15], [13, 0.6], [14, 0.9], [13, 0.12], [14, 0.8], [13, 0.12], [14, 0.6], [13, 0.12], [14, 0.12], [13, 0.12], [14, 0.7], [15, 0.6], [8, 0.3]]],
+    actW: [1, 1, 1, 0], patSeq: 3, noJoy: true }, // 3: 고개 들어 보다가 상추 오물오물 (munchF 칸에선 살짝 들썩) · 4번째(patSeq)는 건드릴 때만
   hamster: { cw: 135, ch: 119, ax: 59.5, ay: 116, s: 5.5 / 110, act: true, actRest: 0.45, fitShadow: true, bookSeqs: [0, 1],
     actSeqs: [[[12, 0.45], [13, 0.5], [14, 0.8], [15, 0.4], [14, 0.3], [15, 0.4], [10, 0.6], [8, 0.3]],
       [[20, 0.3], [21, 0.32], [22, 0.18], [21, 0.2], [23, 0.6], [8, 0.25]]] },
@@ -981,7 +993,7 @@ const PETS = {
       [[36, 0.6], [37, 0.7], [38, 1.3], [39, 0.7], [40, 0.6], [41, 0.8], [40, 0.6], [39, 0.7], [40, 0.6], [41, 1.2], [38, 1.2], [37, 0.7], [36, 0.6]]] },
 };
 // 간식: 고양이·너구리 생선, 토끼·고슴도치·사슴 당근, 그 밖(강아지·여우) 뼈다귀
-export const treatOf = (kind) => kind.startsWith('cat') || kind === 'raccoon' ? 'fish' : kind.startsWith('rabbit') || kind === 'hedgehog' || kind === 'deer' || kind === 'redpanda' || kind === 'panda' || kind === 'alpaca' || kind === 'hamster' || kind === 'capybara' ? 'carrot' : kind === 'penguin' || kind === 'polarbear' || kind === 'otter' ? 'fish' : kind === 'tit' || kind === 'owl' || kind === 'parrot' ? 'seed' : kind === 'stag' ? 'carrot' : 'bone';
+export const treatOf = (kind) => kind.startsWith('cat') || kind === 'raccoon' ? 'fish' : kind.startsWith('rabbit') || kind === 'hedgehog' || kind === 'deer' || kind === 'redpanda' || kind === 'panda' || kind === 'alpaca' || kind === 'hamster' || kind === 'capybara' || kind === 'turtle' ? 'carrot' : kind === 'penguin' || kind === 'polarbear' || kind === 'otter' ? 'fish' : kind === 'tit' || kind === 'owl' || kind === 'parrot' ? 'seed' : kind === 'stag' ? 'carrot' : 'bone';
 // 닭 시트: 1줄 걷기 0~3, 2줄 서 있기 4 · 날개 퍼덕이며 뛰기 5~7, 3줄 모이 쪼기 8·9 · 앉기 10 · 졸기 11
 const CHICKEN = { cw: 126, ch: 130, ax: 62.4, ay: 127.0, s: 6.4 / 121.1 };
 // 병아리 시트 (노랑·줄무늬 같은 틀): 1줄 걷기 0~3, 2줄 뛰기 4 · 퍼덕이며 뛰기 5·7 · 서기 6, 3줄 만세 8 · 쪼기 9 · 앉기 10 · 잠 11
@@ -4456,7 +4468,7 @@ export class Scene {
       // 아침이 되었거나 물어 올 일이 생기면: 문턱에서 나와 문 앞까지 걸어 나감 (얼굴은 사라지고 몸이 나타남)
       if (g.inside && (!owl || g.fetch)) { g.inside = false; g.outAt = this.t; Object.assign(g, sill, { tgt: g.fetch ? null : door, sill: true, run: false, wait: 0, pose: 'wag' }); }
       const walkTo = (p, speed) => {
-        const di = p.i - g.i, dj = p.j - g.j, dist = Math.hypot(di, dj), step = speed * dt;
+        const di = p.i - g.i, dj = p.j - g.j, dist = Math.hypot(di, dj), step = speed * dt * (PETS[g.kind].walkV || 1.3) / 1.3; // 느린 동물(거북이)은 어디로 가든 느릿느릿
         face(g, p.i, p.j);
         if (dist <= step) { g.i = p.i; g.j = p.j; return true; }
         g.fi = di / dist; g.fj = dj / dist; g.i += g.fi * step; g.j += g.fj * step;
@@ -4558,7 +4570,7 @@ export class Scene {
       else if (!g.tgt && !owl && (PETS[g.kind].hunt || g.kind.startsWith('dog')) && this.bubbles?.length && Math.random() < 0.5 && this.chaseBubble(g, d, clear, pass, free)) {} // 🫧 근처 비눗방울 쫓기
       else if (!g.tgt) { g.run = !PETS[g.kind].noRun && Math.random() < 0.3; g.tgt = spot(d, g.run, g); if (!g.tgt) rest(g); }
       else {
-        const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = (g.run ? PETS[g.kind].runV || 3.2 : 1.3) * dt;
+        const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = (g.run ? PETS[g.kind].runV || 3.2 : PETS[g.kind].walkV || 1.3) * dt;
         face(g, g.tgt.i, g.tgt.j);
         if (dist > 1e-6) { g.fi = di / dist; g.fj = dj / dist; }
         if (dist <= step && g.tgt.rest?.length) { g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = Scene.nextLeg(g.tgt); } // 돌아가는 길의 꺾이는 곳
@@ -5302,11 +5314,11 @@ export class Scene {
     if (g.pose !== 'nap' || g.tgt || H) g.napAt = null;
     if (g.pose !== 'wag' || g.tgt || H || g.frame != null) g.wagAt = null; // 두 팔 번쩍은 멈춰 선 때부터 셈
     const f = g.frame != null ? g.frame : H ? HUNT[H.ph][0]
-      : g.tgt ? (g.run ? 4 + (Math.floor(t * (D.runFps || 12)) % 4) : Math.floor(t * 8) % 4)
+      : g.tgt ? (g.run ? 4 + (Math.floor(t * (D.runFps || 12)) % 4) : Math.floor(t * (D.walkFps || 8)) % 4)
       : g.pose === 'wag' ? (D.hop ? this.rabbitIdle(t) : D.act ? this.actIdle(D.actSeqs ? this.t - (g.wagAt ??= this.t) : t, D, g) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? (D.act ? this.napFrame(g, D) : 11) : 8;
     // 토끼: 한 동작 주기(4칸)마다 한 번 통통 뛰어오름. 오물거릴 땐 살짝 들썩
     const hop = (D.hop || D.bounce) && g.tgt && !(D.flyRun && g.run) ? Math.sin(((t * (g.run ? 12 : 8)) % 4) / 4 * Math.PI) * (g.run ? 2 : 1.1)
-      : D.hop && f >= 16 ? Math.abs(Math.sin(t * 9)) * 0.12 : 0;
+      : D.hop && f >= 16 ? Math.abs(Math.sin(t * 9)) * 0.12 : D.munchF === f ? Math.abs(Math.sin(t * 6)) * 0.1 : 0;
     // 노릴 때 엉덩이를 씰룩씰룩: 앞어깨(STALK_PIVOT)를 축으로 몸을 살짝 기울여 머리는 그대로, 엉덩이·꼬리만 흔듦.
     // 0.35초 뒤부터 점점 크고 빠르게 (초당 3번 → 뛰어오르기 직전 8번), 마지막 0.12초는 멈칫 (뛰기 전 숨 고르기)
     let wiggle = 0;
@@ -5319,7 +5331,7 @@ export class Scene {
     ctx.fillStyle = 'rgba(0,0,0,.18)';
     // 하트 2개 이상: 쓰다듬거나 간식을 주면 폴짝폴짝 두 번 뛰며 기뻐함
     const R0 = g.react, jt = R0 && g.hearts >= 2 ? this.t - R0.t : 9;
-    const joy = jt < 1 ? Math.abs(Math.sin(jt * Math.PI * 2)) * 2 : 0;
+    const joy = jt < 1 && !D.noJoy ? Math.abs(Math.sin(jt * Math.PI * 2)) * 2 : 0;
     // flyRun: 뛸 때(날기) 땅에서 떠서 위아래로 살랑
     const fly = D.flyRun && g.tgt && g.run ? 3 + Math.sin(t * 7) * 0.5 : 0;
     const lift = (g.lift || 0) + hop + joy + fly, sh = D.hop ? 0.72 : 1;
@@ -6604,6 +6616,8 @@ export class Scene {
     for (const g of this.pets?.values() || []) {
       if (g.uid !== uid) continue;
       Object.assign(g, { tgt: null, hunt: null, lift: 0, pose: 'wag', wait: kind === 'treat' ? 3.5 : 2.5, react: { kind, t: this.t } });
+      const D = PETS[g.kind]; // 🐢 거북이: 건드리면 껍질 속에 쏙 (기다림 없이 바로)
+      if (kind === 'pat' && D.patSeq != null) Object.assign(g, { seq: D.patSeq, nextSeq: null, wagAt: this.t - D.actRest, wait: D.actSeqs[D.patSeq].reduce((a, [, s]) => a + s, 0) + 0.3 });
     }
   }
 

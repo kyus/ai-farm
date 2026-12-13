@@ -607,6 +607,7 @@ export const DECOR = [
   { id: 'cat-tower-gray', name: '회색 고양이 집', cat: 'pets', cost: 400, pet: 'cat-gray', petName: '회색 고양이', perk: '회색 줄무늬 고양이 한 마리 입양', short: '🐱 입양' },
   { id: 'cat-tower-black', name: '검은 고양이 집', cat: 'pets', cost: 450, pet: 'cat-black', petName: '검은 고양이', perk: '검은 고양이 한 마리 입양', short: '🐱 입양' },
   { id: 'rabbit-hutch', name: '흰 토끼 집', cat: 'pets', cost: 400, pet: 'rabbit-white', petName: '흰 토끼', perk: '흰 토끼 한 마리 입양', short: '🐰 입양' },
+  { id: 'turtle-house', name: '거북이 돌집', cat: 'pets', cost: 200000, pet: 'turtle', petName: '거북이', perk: '거북이 한 마리 입양', short: '🐢 입양' },
   { id: 'rabbit-hutch-lop', name: '롭이어 토끼 집', cat: 'pets', cost: 450, pet: 'rabbit-lop', petName: '롭이어 토끼', perk: '귀가 처진 롭이어 토끼 한 마리 입양', short: '🐰 입양' },
   { id: 'parrot-stand', name: '앵무새 놀이터', cat: 'pets', cost: 200_000, level: 10, pet: 'parrot', petName: '초록 앵무새', perk: '수다쟁이 초록 앵무새 한 마리 입양', short: '🦜 입양' },
   // 떠돌이 상인 전용 희귀품 (merchant: true, 코인으로는 못 삼 — 상인에게 작물로 바꿔야 생김)
@@ -771,6 +772,8 @@ export const RACCOON_COIN_MULT = 3, RACCOON_RARE_CHANCE = 0.05; // 너구리: �
 export const BEAR_SNOWMAN_S = 20 * 60, BEAR_SNOWMAN_MAX = 2, BEAR_GROW = 0.15;
 // 흰머리오목눈이(하트 5개): 겨울 아침 TIT_HOURS 시 동안 ☀️ 햇빛 수집 +TIT_SUN
 export const TIT_SUN = 0.2, TIT_HOURS = [6, 10];
+// 🐢 거북이(하트 5개): 느긋하게 일광욕 — ☀️ 햇빛 수집 +TURTLE_SUN
+export const TURTLE_SUN = 0.1;
 // 아기 수달(하트 5개): 여름엔 💧 물 수집 +OTTER_WATER, 선물은 반짝이는 조개로 OTTER_SHELL_MULT 배
 export const OTTER_WATER = 0.15, OTTER_SHELL_MULT = 1.5;
 // 아기 카피바라(하트 5개): 온천 둘레 PET_SKILL_RANGE 칸 안의 다른 반려동물이 선물을 CAPY_GIFT_RATE 배 자주
@@ -797,6 +800,7 @@ export const PET_SKILLS = {
   polarbear: '🐻‍❄️ 눈을 굴려 눈사람을 만들어요 — 겨울엔 그 눈사람 둘레 밭이 15% 빨리 자라요',
   tit: '🐦 겨울 아침(6~10시)엔 다 같이 노래해요 — ☀️ 햇빛 수집 +20%',
   otter: '🦦 여름엔 물놀이에 신이 나요 — 💧 물 수집 +15%, 선물은 반짝이는 조개로 1.5배',
+  turtle: '🐢 느긋하게 일광욕을 즐겨요 — ☀️ 햇빛 수집 +10%',
   capybara: '♨️ 누구와도 금세 친구가 돼요 — 온천 둘레 반려동물이 선물을 30% 더 자주 가져와요',
   stag: '🦌 세계수의 기운을 모아 줘요 — 세계수 카드가 3시간 → 2시간마다',
   owl: '🦉 밤새 농장을 지켜봐요 — 밤(19~6시)엔 수집 +20%',
@@ -1091,7 +1095,7 @@ export class Game {
     const lv = this.level, count = (id) => this.state.decor.filter((d) => d.id === id).length, n = (id) => Math.min(fxCap(id, lv), count(id));
     return {
       water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS + (this.otterSplashing() ? OTTER_WATER : 0),
-      sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN : 0),
+      sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN : 0) + (this.hasSkilledPet('turtle') ? TURTLE_SUN : 0),
     };
   }
 

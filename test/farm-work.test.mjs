@@ -1365,6 +1365,15 @@ test('하트 5개 앵무새: 주문 보상 +10%, 레서판다와 함께면 +20% 
   assert.equal(g.act({ type: 'buyDecor', id: 'parrot-stand' }).ok, false, 'Lv.10 전엔 못 삼');
 });
 
+test('하트 5개 거북이: ☀️ 햇빛 수집 +10% · 가게에서 20만 코인 (하트 4개면 그대로)', () => {
+  const { g, uid } = skillGame('turtle-house');
+  assert.equal(DECOR.find((d) => d.id === 'turtle-house').cost, 200000);
+  g.state.pets[uid].love = 80; // 하트 4개
+  const base = g.decorBonus.sun;
+  g.state.pets[uid].love = 100;
+  assert.ok(Math.abs(g.decorBonus.sun - base - 0.1) < 1e-9);
+});
+
 test('하트 5개 판다: 새 주문이 1.25배 빨리 들어옴', () => {
   const got = [];
   for (const love of [100, 0]) {
