@@ -12,7 +12,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 - 🌰 In winter the wandering merchant brings a chestnut roaster — its mesh drum turns and steams, it pops a chestnut when clicked, and resting workers warm their hands on the stool beside it
 - 🎣 In winter the wandering merchant also brings an ice fishing spot — a resting worker sits on the log stool and drops a line, when a fish bites they yank it up and toss it into the bucket. Nearby cats come running to watch, and sometimes one snatches the fish mid-air and runs off with it (click it to reel one in)
-- ❄️ In winter streams and the pond freeze over, so workers and animals can walk on the ice · 🎣 The ice fishing spot can go right in the middle of the pond (it goes back to your decoration storage when winter ends)
+- ❄️ In winter streams and the pond freeze over, so workers and animals can walk on the ice (they glide along and sometimes take a tumble) · 🎣 The ice fishing spot can go right in the middle of the pond (it goes back to your decoration storage when winter ends)
 - 🌉 Fixed workers and animals crossing a bridge getting hidden under the deck, and getting mixed up with the railings right in front of or behind it
 - 🏃 Fixed workers and animals suddenly moving at double speed while you were using the screen
 - 🪑 In the daytime, workers who finish up stay out for 10 minutes, wandering between rest spots like benches, hammocks, the campfire and the fishing spot before heading home (5 minutes in the evening and at night, as before)

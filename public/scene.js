@@ -379,6 +379,7 @@ const SAYINGS = {
   fishBite: ['왔다 왔다!', '입질이다!', '쉿… 물었다!'],
   fishCatch: ['월척이다!', '손맛 봤다~!', '오늘 저녁은 생선구이!', '이 맛에 낚시하지!'],
   fishStolen: ['야 이눔시키!', '내 월척~!!', '거기 안 서?!', '도둑고양이다!', '그건 내 저녁이야!'],
+  slip: ['꽈당!', '앗, 미끄러워!', '아야야…', '엉덩이 차가워!'], // ❄️ 얼음 위에서 미끄러져 넘어짐
   rest: ['일 끝! 좀 쉬었다 갈까', '휴~ 한숨 돌리자', '오늘도 잘했다!'], // 일을 마치고 밖에서 쉬러 갈 때
   snack: ['새참 먹고 하자!', '잠깐 쉬었다 하자~', '목 좀 축이고!'], // 일하다가 새참
   // Claude 작업
@@ -1264,6 +1265,8 @@ export const decorRest = (id) => (SEATS[id] ? (SEATS[id].some((q) => q.lie) ? 'l
 //   idle: 농장 창을 띄워 놓고 보기만 할 때 — 느린 움직임뿐이라 30장이면 충분. 한 장 그리는 일이 많아(그림 400여 장) 60장이면 팬이 돎
 //   blur: 다른 창을 쓰는 동안
 const FPS = { focus: 60, idle: 30, blur: 30, idleMs: 2500 };
+// ❄️ 얼음 위: 미끄러지는 빠르기(칸/초, 걷기 1.6) · 미끄러지는 동안 1초에 넘어질 확률 · 넘어졌다 일어나는 시간(초) · 동물 빠르기 배율
+const ICE_GLIDE = 2.4, SLIP_RATE = 0.06, SLIP_FALL_S = 1.35, ICE_PET = 1.4;
 // 시험: 주소에 ?fps=30 처럼 붙이면 포커스와 상관없이 그 장수로 (두 창을 나란히 띄워 움직임 비교)
 const FPS_TEST = ((n) => (n > 0 ? Math.min(240, n) : 0))(Number(new URLSearchParams(globalThis.location?.search || '').get('fps')) || 0);
 const BALLOON = { seat: [214, 140], period: 240, trip: 200, h: 75, r: 21, rise: 11.4, stops: 10 }; // rise: 떠오르기·내려앉기(초), stops: 비행길에 들르는 곳 수
@@ -2487,6 +2490,18 @@ export class Scene {
     const n = footOf(d.id);
     for (let a = d.i; a < d.i + n; a++) for (let c = d.j; c < d.j + n; c++) if (!isPond(a, c)) return 0;
     return 7;
+  }
+  // ❄️ 지금 얼음 위인가 (겨울 · 다리 위가 아님 · 둑 가까이 내려가는 길목은 빼고 얼음 한가운데 쪽)
+  onIce(i, j) { return this.season === 'winter' && this.bridgeLift(i, j) < -3; }
+  // 미끄러지는 일꾼의 기울기(라디안, 화면 시계 방향 +): 가는 쪽으로 몸을 숙이고 살랑 · 넘어지면 옆으로 픽 쓰러졌다가 일어남
+  skateAngle(f) {
+    const sx = { right: 1, up: 1, left: -1, down: -1 }[f.dir] || 1; // 화면에서 가는 쪽 (+i 오른쪽 아래 · -j 오른쪽 위)
+    if (f.fall) {
+      const u = f.fall.t, ease = (q) => 1 - (1 - q) * (1 - q);
+      const k = u < 0.2 ? ease(u / 0.2) : u < 0.95 ? 1 - Math.abs(Math.sin((u - 0.2) * 9)) * 0.06 * (1 - (u - 0.2) / 0.75) : Math.max(0, 1 - (u - 0.95) / (SLIP_FALL_S - 0.95));
+      return sx * 1.45 * k;
+    }
+    return f.glide && f.tgt ? sx * (0.14 + Math.sin(this.t * 4 + f.key.length) * 0.04) : 0;
   }
   // ❄️ 겨울에 언 물길·연못 위를 걷는 일꾼·동물은 한 단 낮은 얼음 위에 (둑 가까이서 부드럽게 내려감).
   // 얼음이 녹은 뒤 물에 남은 일꾼도 물 높이로 (물 위에 떠 보이지 않게, 걸어 나올 때까지)
@@ -4620,7 +4635,7 @@ export class Scene {
       // 아침이 되었거나 물어 올 일이 생기면: 문턱에서 나와 문 앞까지 걸어 나감 (얼굴은 사라지고 몸이 나타남)
       if (g.inside && (!owl || g.fetch)) { g.inside = false; g.outAt = this.t; Object.assign(g, sill, { tgt: g.fetch ? null : door, sill: true, run: false, wait: 0, pose: 'wag' }); }
       const walkTo = (p, speed) => {
-        const di = p.i - g.i, dj = p.j - g.j, dist = Math.hypot(di, dj), step = speed * dt * (PETS[g.kind].walkV || 1.3) / 1.3; // 느린 동물(거북이)은 어디로 가든 느릿느릿
+        const di = p.i - g.i, dj = p.j - g.j, dist = Math.hypot(di, dj), step = speed * dt * (PETS[g.kind].walkV || 1.3) / 1.3 * (this.onIce(g.i, g.j) ? ICE_PET : 1); // 느린 동물(거북이)은 어디로 가든 느릿느릿 · ❄️ 얼음 위는 쭉 미끄러져 조금 빠르게
         face(g, p.i, p.j);
         if (dist <= step) { g.i = p.i; g.j = p.j; return true; }
         g.fi = di / dist; g.fj = dj / dist; g.i += g.fi * step; g.j += g.fj * step;
@@ -5603,11 +5618,13 @@ export class Scene {
     const ctx = this.ctx, t = this.t + g.ph * 10, D = PETS[g.kind], H = g.hunt;
     if (g.pose !== 'nap' || g.tgt || H) g.napAt = null;
     if (g.pose !== 'wag' || g.tgt || H || g.frame != null) g.wagAt = null; // 두 팔 번쩍은 멈춰 선 때부터 셈
+    const iceSlide = g.tgt && g.frame == null && !H && !g.ride && this.onIce(g.i, g.j); // ❄️ 얼음 위: 다리를 모으고 미끄러짐 (걷기 첫 칸에 멈춤)
     const f = g.frame != null ? g.frame : H ? HUNT[H.ph][0]
+      : iceSlide ? (g.run ? 4 : 0)
       : g.tgt ? (g.run ? 4 + (Math.floor(t * (D.runFps || 12)) % 4) : Math.floor(t * (D.walkFps || 8)) % 4)
       : g.pose === 'wag' ? (D.hop ? this.rabbitIdle(t) : D.act ? this.actIdle(D.actSeqs ? this.t - (g.wagAt ??= this.t) : t, D, g) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? (D.act ? this.napFrame(g, D) : 11) : 8;
     // 토끼: 한 동작 주기(4칸)마다 한 번 통통 뛰어오름. 오물거릴 땐 살짝 들썩
-    const hop = (D.hop || D.bounce) && g.tgt && !(D.flyRun && g.run) ? Math.sin(((t * (g.run ? 12 : 8)) % 4) / 4 * Math.PI) * (g.run ? 2 : 1.1)
+    const hop = (D.hop || D.bounce) && g.tgt && !iceSlide && !(D.flyRun && g.run) ? Math.sin(((t * (g.run ? 12 : 8)) % 4) / 4 * Math.PI) * (g.run ? 2 : 1.1)
       : D.hop && f >= 16 ? Math.abs(Math.sin(t * 9)) * 0.12 : D.munchF === f ? Math.abs(Math.sin(t * 6)) * 0.1 : 0;
     // 노릴 때 엉덩이를 씰룩씰룩: 앞어깨(STALK_PIVOT)를 축으로 몸을 살짝 기울여 머리는 그대로, 엉덩이·꼬리만 흔듦.
     // 0.35초 뒤부터 점점 크고 빠르게 (초당 3번 → 뛰어오르기 직전 8번), 마지막 0.12초는 멈칫 (뛰기 전 숨 고르기)
@@ -7338,12 +7355,21 @@ export class Scene {
     }
     if (!f.tgt) return; // 갈 길이 없음(울타리에 막힘 등): 잠깐 쉬었다 다시 고름
     f.seat = null; // 걷기 시작하면 일어남
+    // ❄️ 언 물길·저수지 위: 발을 멈추고 몸을 기울인 채 쭉 미끄러짐(조금 빠르게). 가끔 꽈당 넘어졌다가 일어나서 마저 감
+    if (f.fall) { f.fall.t += dt; f.frame = 0; if (f.fall.t < SLIP_FALL_S) return; f.fall = null; }
+    f.glide = this.onIce(f.i, f.j);
+    if (f.glide && Math.random() < dt * SLIP_RATE) {
+      f.fall = { t: 0 }; f.frame = 0;
+      if (!f.goingHome && !f.bubble) this.say(pick(SAYINGS.slip), f); // 집에 가는 중엔 say 가 다른 일꾼을 고르므로 말 없이
+      return;
+    }
     // 격자를 따라 i 먼저, 그다음 j. 화면 기준: +i 오른쪽 아래, -i 왼쪽 위, +j 왼쪽 아래(정면), -j 오른쪽 위(뒷모습)
-    const sp = 1.6 * dt;
+    const sp = (f.glide ? ICE_GLIDE : 1.6) * dt;
     const di = f.tgt.i - f.i, dj = f.tgt.j - f.j;
     if (Math.abs(di) > 0.01) { f.i += Math.sign(di) * Math.min(Math.abs(di), sp); f.dir = di > 0 ? 'right' : 'left'; }
     else if (Math.abs(dj) > 0.01) { f.j += Math.sign(dj) * Math.min(Math.abs(dj), sp); f.dir = dj > 0 ? 'down' : 'up'; }
-    else { f.i = f.tgt.i; f.j = f.tgt.j; f.tgt = f.path?.shift() || null; if (!f.tgt) f.frame = 0; return; }
+    else { f.i = f.tgt.i; f.j = f.tgt.j; f.tgt = f.path?.shift() || null; if (!f.tgt) { f.frame = 0; f.glide = false; } return; }
+    if (f.glide) { f.frame = 0; return; } // 미끄러질 땐 발을 안 놀림
     f.anim += dt;
     f.frame = Math.floor(f.anim / 0.18) % 2;
   }
@@ -7948,8 +7974,10 @@ export class Scene {
       } else {
         // 마우스를 올린 일꾼: 발밑에 반짝이는 고리
         if (f.key === this.hoverWorker || (this.flash?.key === f.key && this.t - this.flash.t < 2.5)) draw.push({ base: -1e6 + fy, f: () => this.drawPickRing(fx, fy) });
-        put(`${f.ai === 'codex' ? 'codex' : 'farmer'}-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, fx, fy - this.bridgeLift(f.i, f.j), this.actorBase(f.i, f.j, fy));
-        if (lanternA > 0 && inView(fx, fy)) {
+        const name = `${f.ai === 'codex' ? 'codex' : 'farmer'}-${f.dir}-${f.frame}${f.hat ? `~${f.hat}` : ''}`, ang = this.skateAngle(f), lift = this.bridgeLift(f.i, f.j);
+        if (!ang) put(name, fx, fy - lift, this.actorBase(f.i, f.j, fy));
+        else if (inView(fx, fy)) draw.push({ base: this.actorBase(f.i, f.j, fy), f: () => { const c = this.ctx; c.save(); c.translate(fx, fy - lift); c.rotate(ang); this.drawSprite(name, 0, 0); c.restore(); } }); // ❄️ 미끄러지기·꽈당: 발을 축으로 기울임
+        if (lanternA > 0 && !f.fall && inView(fx, fy)) {
           const [hx, hy] = LANTERN_HAND[f.dir]?.[f.frame & 1] || LANTERN_HAND.down[0];
           const lx = fx + hx, ly = fy + hy, ph = (f.key.length * 1.7) % 6.28;
           const ang = Math.sin(this.t * 5.5 + ph) * (f.tgt ? 0.32 : 0.07);

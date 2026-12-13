@@ -1843,6 +1843,11 @@ export const EN = {
   '농가를 눌러 {cost}🪙에 증축하면 모습이 바뀌어요': 'Click the farmhouse to expand it for {cost}🪙 and it gets a new look',
   '새로 지을 수 있어요: {names}': 'Now buildable: {names}',
   '레벨업 선물': 'Level-up gift',
+  // ❄️ 얼음 위 꽈당
+  '꽈당!': 'Whoops!',
+  '앗, 미끄러워!': 'Eek, slippery!',
+  '아야야…': 'Ouch…',
+  '엉덩이 차가워!': 'Cold bottom!',
   // 🪑 쉼터 수다
   '오늘 수확 많이 했어?': 'Big harvest today?',
   '손이 모자랄 지경이야!': 'I could use a few more hands!',
