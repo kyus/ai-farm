@@ -595,11 +595,11 @@ const IMG_TREES = {
   'tree-cherry': { src: '/assets/props/tree-cherry.webp', ax: 400, ay: 840, crown: 0.36 },
   'mushrooms': { src: '/assets/props/mushrooms.webp', ax: 128, ay: 222, crown: 0 },
   'reeds': { src: '/assets/props/reeds.webp', ax: 141, ay: 296, crown: 0 },
-  'doghouse': { src: '/assets/props/doghouse.webp', ax: 150, ay: 296, crown: 0 },
+  'doghouse': { src: '/assets/props/doghouse.webp', ax: 150, ay: 249, crown: 0 }, // 기준점 = 바닥 마름모 가운데 (예전 296 은 앞 모서리라 집이 칸 뒤쪽으로 밀려 보였음)
   // 주문 게시판. 앵커 = 두 기둥 밑동의 가운데. 판자 면은 오른쪽 아래를 봄 (뒤집기 R 로 왼쪽 아래)
   'order-board': { src: '/assets/props/order-board.webp', ax: 198, ay: 424, crown: 0 },
   // 반려동물 집: 강아지 집은 개집, 캣타워는 처음 캣타워와 같은 구도라 기준점이 같음
-  ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 296, crown: 0 }])),
+  ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 249, crown: 0 }])),
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
   // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
