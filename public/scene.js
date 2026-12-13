@@ -9007,7 +9007,7 @@ export class Scene {
   }
 
   start() {
-    let last = performance.now();
+    let last = performance.now(), drawn = last; // last: 다음 그릴 차례를 맞추는 예정 시각 · drawn: 실제로 마지막에 그린 시각 (dt 는 이걸로)
     this.activeAt = last;
     const poke = () => { this.activeAt = performance.now(); };
     for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart']) addEventListener(ev, poke, { passive: true, capture: true });
@@ -9021,7 +9021,9 @@ export class Scene {
       const busy = this.follow || this.edit || now - this.activeAt < FPS.idleMs;
       const step = 1000 / (FPS_TEST || (!document.hasFocus() ? FPS.blur : busy ? FPS.focus : FPS.idle));
       if (now - last < step - 1) return;
-      const dt = Math.min(0.1, (now - last) / 1000);
+      // dt 는 실제로 그린 간격으로 — 예정 시각(last)으로 재면 last 가 한 칸 뒤처진 채 굳을 때 매번 두 배가 돼 모든 움직임이 2배속이 됨
+      const dt = Math.min(0.1, (now - drawn) / 1000);
+      drawn = now;
       last = Math.max(last + step, now - step);
       try {
         this.frame(dt);

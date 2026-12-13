@@ -14,6 +14,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🎣 In winter the wandering merchant also brings an ice fishing spot — a resting worker sits on the log stool and drops a line, when a fish bites they yank it up and toss it into the bucket. Nearby cats come running to watch, and sometimes one snatches the fish mid-air and runs off with it (click it to reel one in)
 - ❄️ In winter streams and the pond freeze over, so workers and animals can walk on the ice · 🎣 The ice fishing spot can go right in the middle of the pond (it goes back to your decoration storage when winter ends)
 - 🌉 Fixed workers and animals crossing a bridge getting hidden under the deck, and getting mixed up with the railings right in front of or behind it
+- 🏃 Fixed workers and animals suddenly moving at double speed while you were using the screen
 - 🪑 In the daytime, workers who finish up stay out for 10 minutes, wandering between rest spots like benches, hammocks, the campfire and the fishing spot before heading home (5 minutes in the evening and at night, as before)
 - 🚶 With your farm open, neighbors who are visiting right now show up on your farm as guests — with a green name tag they wander between rest spots and sit for a while, say something when clicked, and head out when they close the page
 - 📮 Click the mailbox to flip through every new-item and landmark tip so far plus the village chief's first tips (each click shows the next · the guestbook is a button inside) · plus a 🎁 tour of this version's new things
