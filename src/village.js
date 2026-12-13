@@ -63,11 +63,11 @@ export function demoJobs(plots, crops, now = Date.now()) {
 
 export function visitView(v, { name, id, version } = {}, now = Date.now()) {
   const out = Object.fromEntries(VISIT_KEYS.filter((k) => v[k] !== undefined).map((k) => [k, v[k]]));
-  // 그림이 읽지만 값은 숨기는 것들: 코인·자원(모자람 표시가 안 뜨게 넉넉히)·주문 내용·공방 멈춤만·밤샘 시간
+  // 그림이 읽지만 값은 숨기는 것들: 코인·자원(모자람 표시가 안 뜨게 넉넉히)·주문 내용·공방(멈춤 ⏸ 도 주인만 보는 표시라 빼고 이름만)·밤샘 시간
   out.coins = 0;
   out.res = { sun: 1e12, water: 1e12, fert: 1e12 };
   out.orders = (v.orders || []).map((o) => ({ id: o.id, crop: o.crop, n: o.n, ready: !!o.ready }));
-  out.workshops = Object.fromEntries(Object.entries(v.workshops || {}).map(([k, w]) => [k, { paused: !!w?.paused }]));
+  out.workshops = Object.fromEntries(Object.keys(v.workshops || {}).map((k) => [k, {}]));
   out.upgrades = (v.upgrades || []).map((u) => ({ id: u.id, level: u.level }));
   out.crafted = Object.fromEntries(Object.entries(v.crafted || {}).map(([k, c]) => [k, { made: c?.made || 0 }])); // last(마지막 판매 코인)는 빼고
   out.pets = Object.fromEntries(Object.entries(v.pets || {}).map(([uid, p]) => [uid, { hearts: p.hearts, name: p.name || null }]));

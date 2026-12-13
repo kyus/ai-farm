@@ -101,6 +101,9 @@ function endsTurn(rec) {
   return false;
 }
 
+// 일꾼 id: 세션 id 8자. Claude(UUID v4)는 앞 8자, Codex(UUID v7)는 앞부분이 만든 시각이라 한꺼번에 생긴 기록끼리 겹치므로 끝 8자
+export const shortSid = (sid) => (/^[0-9a-f]{8}-[0-9a-f]{4}-7/i.test(sid) ? sid.replace(/-/g, '').slice(-8) : sid.slice(0, 8));
+
 export class UsageCollector extends EventEmitter {
   // codexRoot: OpenAI Codex 기록 폴더 (없으면 그냥 건너뜀, null 이면 Codex 를 읽지 않음)
   // codexIndex: Codex 대화 이름 목록 (기본: sessions 폴더 옆 session_index.jsonl)
@@ -123,7 +126,7 @@ export class UsageCollector extends EventEmitter {
   // 일꾼 id(세션 id 앞 8자) → 대화 기록 파일. 일을 마치고 들어간 세션도 찾을 수 있게 따로 기억
   sessionFile(shortId) {
     if (!/^[0-9a-f-]{8}$/i.test(shortId || '')) return null;
-    for (const [sid, file] of this.mainFile) if (sid.startsWith(shortId)) return file;
+    for (const [sid, file] of this.mainFile) if (shortSid(sid) === shortId) return file;
     return null;
   }
 
@@ -134,7 +137,7 @@ export class UsageCollector extends EventEmitter {
       if (now - s.last > ACTIVE_MS || (s.restAt && now - s.restAt > restMs(now))) { this.sessions.delete(id); continue; }
       const b = this.browserAt.get(id);
       const label = this.labelOf(id, s.ai);
-      out.push({ id: id.slice(0, 8), project: s.project, since: s.since, ...(label ? { label } : {}), ...(s.ai !== 'claude' ? { ai: s.ai } : {}), ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}), ...(s.restAt ? { rest: true } : {}) });
+      out.push({ id: shortSid(id), project: s.project, since: s.since, ...(label ? { label } : {}), ...(s.ai !== 'claude' ? { ai: s.ai } : {}), ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}), ...(s.restAt ? { rest: true } : {}) });
     }
     // 일하는 일꾼이 먼저 (자리가 모자라면 쉬는 일꾼이 빠짐), 그 안에서는 먼저 시작한 순
     return out.sort((a, b) => !!a.rest - !!b.rest || a.since - b.since).slice(0, MAX_WORKERS);
@@ -323,30 +326,31 @@ UsageCollector.prototype.watchWork = function (rec, sid) {
 
 // ---------- OpenAI Codex 기록 (src/codex.js) ----------
 // 일꾼: task_started 에 나오고 task_complete 에 들어감 (그 사이 줄들이 '일하는 중'). 토큰: token_count 의 last_token_usage
-// (같은 합계가 다시 오면 건너뜀). 프로젝트는 session_meta·turn_context 의 cwd
+// (같은 합계가 다시 오면 건너뜀). 프로젝트는 session_meta·turn_context 의 cwd.
+// Codex 데스크톱이 Claude Code 대화를 가져와 복사해 둔 기록([external_agent_…])은 차례마다 남는 turn_context·도구 호출이 없음 → 그게 나온 기록만 일꾼·토큰으로 셈
 UsageCollector.prototype.readCodex = function (file, entry, lines) {
   if (!entry.cx) {
     const meta = codexMeta(file), sid = meta?.id || codexSessionId(file);
-    entry.cx = { sid, project: meta?.cwd ? path.basename(meta.cwd) : '?', model: null, lastTotal: null, working: false, tools: 0 };
+    entry.cx = { sid, project: meta?.cwd ? path.basename(meta.cwd) : '?', model: null, lastTotal: null, working: false, tools: 0, real: false };
     this.mainFile.set(sid, file);
     if (this.mainFile.size > 200) this.mainFile.delete(this.mainFile.keys().next().value);
   }
-  const cx = entry.cx, session = cx.sid.slice(0, 8);
+  const cx = entry.cx, session = shortSid(cx.sid);
   for (const line of lines) {
     let r;
     try { r = JSON.parse(line); } catch { continue; }
     const p = r.payload && typeof r.payload === 'object' ? r.payload : {};
     if ((r.type === 'session_meta' || r.type === 'turn_context') && p.cwd) cx.project = path.basename(p.cwd);
-    if (r.type === 'turn_context' && p.model) cx.model = p.model;
+    if (r.type === 'turn_context') { cx.real = true; if (p.model) cx.model = p.model; }
     if (r.type === 'event_msg' && p.type === 'task_started') cx.working = true;
     if (r.type === 'response_item' && isCodexToolCall(p)) {
-      cx.working = true; // 서버를 켜기 전에 시작한 일이면 task_started 를 못 봤을 수 있음
+      cx.working = cx.real = true; // 서버를 켜기 전에 시작한 일이면 task_started 를 못 봤을 수 있음
       cx.tools++;
       if (isCodexBrowserTool(p)) this.noteBrowser(cx.sid, cx.project, session);
       this.notePending(p.call_id || p.id, codexCommand(p), cx.project, session);
     }
     if (r.type === 'response_item' && isCodexToolOutput(p)) this.resolvePending(p.call_id || p.id, codexResult(p));
-    if (r.type === 'event_msg' && p.type === 'token_count' && p.info?.last_token_usage) {
+    if (cx.real && r.type === 'event_msg' && p.type === 'token_count' && p.info?.last_token_usage) {
       const u = p.info.last_token_usage, total = p.info.total_token_usage?.total_tokens ?? null;
       if (total === null || total !== cx.lastTotal) {
         cx.lastTotal = total;
@@ -361,7 +365,7 @@ UsageCollector.prototype.readCodex = function (file, entry, lines) {
       }
     }
     if (r.type === 'event_msg' && (p.type === 'task_complete' || p.type === 'turn_aborted')) { cx.working = false; this.rest(cx.sid); continue; }
-    if (cx.working && (r.type === 'event_msg' || r.type === 'response_item')) this.touch(cx.sid, cx.project, 'codex');
+    if (cx.working && cx.real && (r.type === 'event_msg' || r.type === 'response_item' || r.type === 'turn_context')) this.touch(cx.sid, cx.project, 'codex');
   }
 };
 

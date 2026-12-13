@@ -34,6 +34,9 @@ test('구경용 상태: 농장 모습은 담고 코인·자원·일지·세션·
   assert.equal(out.lateNight, 0);
   const vc = visitView({ ...v, crafted: { 'jam-workshop': { made: 7, last: 12345 } } });
   assert.deepEqual(vc.crafted, { 'jam-workshop': { made: 7 } }, '공방 마지막 판매 코인은 빼고');
+  const vp = visitView({ ...v, workshops: { 'cheese-workshop': { paused: true, every: 60 } }, conv: { prism: { paused: true } } });
+  assert.deepEqual(vp.workshops, { 'cheese-workshop': {} }, '공방 멈춤(⏸)은 주인만 보는 표시');
+  assert.equal(vp.conv, undefined, '프리즘·구름 기계 상태(멈춤 포함)도 안 보냄');
   assert.deepEqual(out.workers.map((w) => w.project), DEMO_FARMERS);
   assert.deepEqual(out.decor, v.decor);
   assert.deepEqual(out.plots, v.plots);

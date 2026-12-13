@@ -17,6 +17,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🌉 Fixed workers and animals crossing a bridge getting hidden under the deck, and getting mixed up with the railings right in front of or behind it
 - 🏃 Fixed workers and animals suddenly moving at double speed while you were using the screen
 - 🐶 Dog houses now sit in the middle of their tile instead of leaning toward the back, and no longer hide behind a big neighbor like the cow pen
+- 🤖 Claude Code chats copied over by the Codex desktop app no longer show up a second time as Codex workers
 - 🪑 In the daytime, workers who finish up stay out for 10 minutes, wandering between rest spots like benches, hammocks, the campfire and the fishing spot before heading home (5 minutes in the evening and at night, as before)
 - 💬 Workers sitting near each other at rest spots now chat back and forth, with talk that fits winter, rain or night, and they greet visiting neighbors first
 - 🚶 With your farm open, neighbors who are visiting right now show up on your farm as guests — with a green name tag they wander between rest spots and sit for a while, say something when clicked, and head out when they close the page
