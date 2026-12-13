@@ -10,6 +10,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.9.1 — 2026-12-13
 
+- 🔆☁️ Click the sun prism or little cloud machine to see whether it's working, and use **Balance now** to even out your storage right away — placing more makes them faster and less wasteful
+- ☁️ The wandering merchant brings a **little cloud machine** — during the day it turns spare sunlight into water, and each time a little cloud drifts over to rain on nearby fields
 - 🔆 The wandering merchant brings a **sun prism** — during the day it slowly turns water your crops won't need into sunlight
 - 🎨 The wandering merchant brings a **painter's easel** — yesterday's picture diary drawing hangs on its canvas
 - 🫧 The wandering merchant brings a **bubble machine** — bubbles float up now and then, and you can tap them to pop

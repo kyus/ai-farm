@@ -1011,6 +1011,48 @@ function renderBuffChip() {
 setInterval(() => { if (state) renderBuffChip(); }, 1000);
 $('buff-chip').addEventListener('click', () => toast(((state?.tree?.buffs || []).map((b) => cardOf(b.card)).filter(Boolean).map((c) => `${c.emoji} <b>${t(c.name)}</b> ${t(c.desc)}`).join('<br>')), 5000));
 
+// ---------- 🔆 햇빛 프리즘 · ☁️ 꼬마 구름 기계: 지금 일하는지(쉬면 왜), 창고 비율, 지금 맞추기 ----------
+let convCard = null;
+const CONV_INFO = {
+  prism: { img: '/assets/props/sun-prism.webp', name: '햇빛 프리즘', from: '💧', to: '☀️', other: '꼬마 구름 기계', balanced: '물이 작물에 쓸 만큼보다 남지 않아요', trend: '요즘은 물이 많이 들어오지 않아서, 남은 물은 곧 작물에 쓰일 거예요' },
+  cloud: { img: '/assets/props/cloud-machine.webp', name: '꼬마 구름 기계', from: '☀️', to: '💧', other: '햇빛 프리즘', balanced: '햇빛이 작물에 쓸 만큼보다 남지 않아요', trend: '요즘은 햇빛이 많이 들어오지 않아서, 남은 햇빛은 곧 작물에 쓰일 거예요' },
+};
+function renderConvCard(x, y) {
+  const card = $('conv-card'), v = convCard && state?.conv?.[convCard], I = CONV_INFO[convCard];
+  if (!v || !I) { card.hidden = true; convCard = null; return; }
+  const n = (a) => fmtCost(a);
+  const status = v.on ? `🟢 ${t('일하는 중 — 1분마다 {a} → {b}', { a: `${I.from}${n(v.step.from)}`, b: `${I.to}${n(v.step.to)}` })}`
+    : `💤 ${t('쉬는 중')} — ${v.why === 'night' ? t('밤엔 해가 없어서 쉬어요') : v.why === 'balanced' ? t(I.balanced) : v.why === 'cooldown' ? t('{name|이} 방금 일해서 {m}분 더 쉬어요', { name: t(I.other), m: v.coolMin }) : v.why === 'trend' ? t(I.trend) : t('조금 쏠린 건 그냥 둬요 (창고의 5% 넘게 쏠리면 바꿔요)')}`;
+  const stock = t('창고 💧{w} · ☀️{s} (작물은 💧1.6 : ☀️1 로 써요)', { w: n(state.res.water), s: n(state.res.sun) });
+  const pct = (x) => Math.round(x * 100), rt = (r) => ({ a: `${I.from}${+r.from.toFixed(2)}`, b: `${I.to}${+r.to.toFixed(2)}` });
+  const rateLine = v.rate ? (v.loss > 0.005 ? t('지금 비율 {a} → {b} · 바꿀 때 {p}% 사라져요', { ...rt(v.rate), p: pct(v.loss) }) : t('지금 비율 {a} → {b} · 사라지는 것 없이 바꿔요', rt(v.rate))) : '';
+  const nextLine = !v.next ? '' : v.next.loss > 0.005 ? t('하나 더 놓으면 {a} → {b} ({p}% 사라짐)', { ...rt(v.next.rate), p: pct(v.next.loss) }) : t('하나 더 놓으면 {a} → {b} (사라지는 것 없음)', rt(v.next.rate));
+  const btn = v.all ? t('지금 맞추기 {a} → {b}', { a: `${I.from}${n(v.all.from)}`, b: `${I.to}${n(v.all.to)}` }) : t('지금 맞추기');
+  card.innerHTML = iconize(`<img class="face well" src="${I.img}" alt="">
+    <div class="info"><b>${t(I.name)}${v.n > 1 ? ` ×${v.n}` : ''}</b><span>${status}</span><span class="muted">${stock}</span>${rateLine ? `<span class="conv-rate">${rateLine}</span>` : ''}${nextLine ? `<span class="muted">${nextLine}</span>` : ''}
+      <div class="wish-btns"><button class="pbtn" data-conv ${v.all ? '' : 'disabled'}>${btn}</button></div>
+      <span class="muted">${t('창고를 작물 비율까지 한 번에 바꿔요')}</span></div>
+    <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
+  card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeConvCard(); };
+  card.querySelector('[data-conv]').onclick = async (e) => {
+    e.stopPropagation();
+    const kind = convCard;
+    if (v.soon && v.loss > 0.005) { // 수입 흐름상 곧 쓰일 자원: 한 번 물어봄 (사라지는 게 없으면 안 물음)
+      const pick = await confirmBox({ title: `${I.from}→${I.to} ${t('지금 맞추기')}`, body: `<p>${t(I.trend)}</p><p class="muted">${t('그래도 바꿀까요? 바꿀 때 {p}% 사라져요', { p: Math.round(v.loss * 100) })}</p>`,
+        buttons: [['go', t('그래도 바꾸기'), 'go'], ['cancel', t('그냥 두기'), 'alt']] });
+      if (pick !== 'go') return;
+    }
+    await act({ type: 'convertNow', kind });
+    convCard = kind; renderConvCard();
+  };
+  if (x == null) return;
+  card.hidden = false;
+  card.style.left = `${Math.min(x + 14, innerWidth - 320)}px`;
+  card.style.top = `${Math.max(8, y - 110)}px`;
+}
+function closeConvCard() { convCard = null; $('conv-card').hidden = true; }
+addEventListener('pointerdown', (e) => { if (convCard && !$('conv-card').contains(e.target)) closeConvCard(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && convCard) closeConvCard(); });
 function closeWishCard() { wishCardOpen = false; $('wish-card').hidden = true; }
 addEventListener('pointerdown', (e) => { if (wishCardOpen && !$('wish-card').contains(e.target)) closeWishCard(); }, true);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && wishCardOpen) closeWishCard(); });
@@ -1104,6 +1146,7 @@ const scene = new Scene($('farm'), {
   onStarClick,
   onObsSound: (open) => sfx.observatory?.(open),
   onGiftClick: openTreeGift,
+  onConvClick: (kind, x, y) => { convCard = kind; renderConvCard(x, y); },
   onBubblePop: () => sfx.bubblePop?.(),
   onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openVillage('book'); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
@@ -1378,6 +1421,7 @@ function update(s) {
   renderTooltip();
   if (petCardUid != null) renderPetCard();
   if (wishCardOpen) renderWishCard();
+  if (convCard) renderConvCard();
   if (workCardId) renderWorkCard();
   renderBarnPop();
   maybeRecap();

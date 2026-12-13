@@ -1955,6 +1955,7 @@ test('🔆 햇빛 프리즘: 낮에만, 물이 작물 비율보다 남는 만큼
   g.state.res.water = 58_000; g.state.res.sun = 300;
   assert.equal(g.runPrism(noon, PRISM_EVERY_S), null, '프리즘이 없으면 그대로');
   g.state.decor.push({ id: 'sun-prism', uid: 9200, i: 3, j: 3 });
+  g.state.incomeAvg = { sun: 100, water: 300, at: noon }; // 물이 많이 들어오는 흐름
   assert.equal(g.runPrism(night, PRISM_EVERY_S), null, '밤엔 쉼');
   assert.equal(g.runPrism(noon, PRISM_EVERY_S / 2), null, '1분이 차야 한 번');
   const gap = (58_000 - PRISM_BAL * 300) / (1 + PRISM_BAL / PRISM_RATIO);
@@ -1964,6 +1965,7 @@ test('🔆 햇빛 프리즘: 낮에만, 물이 작물 비율보다 남는 만큼
   assert.equal(g.state.res.water, 58_000 - r.water);
   assert.equal(g.state.res.sun, 300 + r.sun);
   assert.equal(g.view().prism.sun, r.sun);
+  assert.equal(g.view().prism.water, r.water);
   for (let k = 0; k < 500; k++) g.runPrism(noon + k * 60_000, PRISM_EVERY_S);
   const { water, sun } = g.state.res;
   assert.ok(water >= PRISM_BAL * sun - PRISM_RATIO * 2, '물이 작물 비율 밑으로 내려가지 않음');
@@ -1972,4 +1974,161 @@ test('🔆 햇빛 프리즘: 낮에만, 물이 작물 비율보다 남는 만큼
   g.state.res.water = 0; g.state.res.sun = 1000;
   assert.equal(g.runPrism(noon + 700 * 60_000, PRISM_EVERY_S), null, '햇빛이 남을 땐 바꾸지 않음');
   assert.ok(g.state.log.some((l) => /햇빛 프리즘/.test(JSON.stringify(l))), '한 시간이 지나면 일지에 한 줄');
+});
+
+test('☁️ 꼬마 구름 기계: 낮에만, 햇빛이 작물 비율보다 남는 만큼 조금씩 ☀️3 → 💧4 (프리즘과 함께 둬도 서로 주고받지 않음)', async () => {
+  const { PRISM_BAL, PRISM_RATE, PRISM_EVERY_S, CLOUD_SUN, CLOUD_WATER, CLOUD_RAIN_DELAY_MS } = await import('../src/game.js');
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-cloud-')), 'save.json'));
+  const noon = new Date(2026, 11, 13, 12).getTime(), night = new Date(2026, 11, 13, 23).getTime();
+  g.state.res.water = 1000; g.state.res.sun = 20_000;
+  g.state.decor.push({ id: 'cloud-machine', uid: 9300, i: 3, j: 3 }, { id: 'sun-prism', uid: 9301, i: 5, j: 3 });
+  g.state.incomeAvg = { sun: 300, water: 100, at: noon }; // 햇빛이 많이 들어오는 흐름
+  assert.equal(g.runCloud(night, PRISM_EVERY_S), null, '밤엔 쉼');
+  const gap = (PRISM_BAL * 20_000 - 1000) / (PRISM_BAL + CLOUD_WATER / CLOUD_SUN);
+  const r = g.runCloud(noon, PRISM_EVERY_S), n = Math.floor(gap * PRISM_RATE / CLOUD_SUN);
+  assert.deepEqual(r, { sun: n * CLOUD_SUN, water: n * CLOUD_WATER });
+  assert.equal(g.state.res.sun, 20_000 - n * CLOUD_SUN, '햇빛은 바로 빠짐');
+  assert.equal(g.state.res.water, 1000, '물은 아직 (구름이 밭으로 가는 중)');
+  assert.equal(g.applyCloudRain(noon + CLOUD_RAIN_DELAY_MS - 1), 0);
+  assert.equal(g.applyCloudRain(noon + CLOUD_RAIN_DELAY_MS), n * CLOUD_WATER, '비가 시작되면 물이 들어옴');
+  assert.equal(g.state.res.water, 1000 + n * CLOUD_WATER);
+  assert.equal(g.view().cloud.rainAt, noon + CLOUD_RAIN_DELAY_MS);
+  assert.equal(g.view().cloud.sun, n * CLOUD_SUN);
+  assert.equal(g.view().cloud.water, n * CLOUD_WATER);
+  assert.equal(g.runPrism(noon, PRISM_EVERY_S), null, '햇빛이 남는 동안 프리즘은 쉼');
+  for (let k = 0; k < 500; k++) { g.runCloud(noon + k * 60_000, PRISM_EVERY_S); g.applyCloudRain(noon + k * 60_000 + CLOUD_RAIN_DELAY_MS); g.runPrism(noon + k * 60_000, PRISM_EVERY_S); }
+  const { water, sun } = g.state.res;
+  assert.ok(Math.abs(water - PRISM_BAL * sun) < 100, `작물 비율 가까이 맞춰짐 (💧${water} ☀️${sun})`);
+  assert.ok(water < PRISM_BAL * sun + 100 && water > PRISM_BAL * sun - 100);
+  assert.equal(g.runCloud(noon + 600 * 60_000, PRISM_EVERY_S), null);
+  assert.equal(g.runPrism(noon + 600 * 60_000, PRISM_EVERY_S), null);
+});
+
+test('🔆☁️ 여러 개 놓으면 바꾸는 속도가 개수배 (PRISM_STACK 개까지), 맞춰지는 곳은 같음', async () => {
+  const { PRISM_RATIO, PRISM_BAL, PRISM_RATE, PRISM_EVERY_S, PRISM_STACK } = await import('../src/game.js');
+  const noon = new Date(2026, 11, 13, 12).getTime();
+  const run = (count) => {
+    const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-stack-')), 'save.json'));
+    g.state.res.water = 58_000; g.state.res.sun = 300;
+    for (let k = 0; k < count; k++) g.state.decor.push({ id: 'sun-prism', uid: 9400 + k, i: 3 + k, j: 3 });
+    g.state.incomeAvg = { sun: 100, water: 300, at: noon };
+    const first = g.runPrism(noon, PRISM_EVERY_S).sun;
+    for (let k = 1; k < 800; k++) g.runPrism(noon + k * 60_000, PRISM_EVERY_S);
+    return { first, end: g.state.res.water - PRISM_BAL * g.state.res.sun };
+  };
+  const { prismRatio } = await import('../src/game.js');
+  const gap = (k) => (58_000 - PRISM_BAL * 300) / (1 + PRISM_BAL / prismRatio(k));
+  const one = run(1), three = run(3), many = run(PRISM_STACK + 3);
+  assert.equal(three.first, Math.floor(gap(3) * PRISM_RATE * 3 / prismRatio(3)), '세 개면 세 배 빨리 (비율도 좋아짐)');
+  assert.equal(many.first, Math.floor(gap(PRISM_STACK) * PRISM_RATE * PRISM_STACK / prismRatio(PRISM_STACK)), `${PRISM_STACK}개까지만`);
+  for (const r of [one, three, many]) assert.ok(r.end >= -PRISM_RATIO * 2 && r.end < 100, '어느 경우든 작물 비율에서 멈춤 (넘치지 않음)');
+});
+
+test('🔆☁️ 균형 근처에선 켜지지 않고, 확실히 쏠리면 켜져서 거의 맞춰질 때까지 일함', async () => {
+  const { PRISM_EVERY_S, PRISM_BAL, PRISM_MIN_GAP } = await import('../src/game.js');
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-skew-')), 'save.json'));
+  const noon = new Date(2026, 11, 13, 12).getTime();
+  g.state.decor.push({ id: 'sun-prism', uid: 9500, i: 3, j: 3 }, { id: 'cloud-machine', uid: 9501, i: 5, j: 3 });
+  g.state.incomeAvg = { sun: 100, water: 300, at: noon };
+  g.state.res.sun = 10_000; g.state.res.water = 16_000 + 600; // 물이 조금(3% 남짓) 남음
+  assert.equal(g.prismPlan(noon), 0, '조금 쏠린 건 그냥 둠');
+  assert.equal(g.view().prismOn, false);
+  assert.equal(g.runPrism(noon, PRISM_EVERY_S), null);
+  g.state.res.water = 16_000 + 4000; // 확실히 쏠림
+  assert.ok(g.prismPlan(noon) > 0);
+  for (let k = 0; k < 300; k++) g.runPrism(noon + k * 60_000, PRISM_EVERY_S);
+  assert.ok(g.state.res.water - PRISM_BAL * g.state.res.sun < 100, '켜진 뒤엔 거의 맞춰질 때까지');
+  assert.equal(g.prismBusy, false, '맞춰지면 꺼짐');
+  assert.equal(g.cloudPlan(noon), 0, '구름 기계는 내내 쉼');
+  assert.ok(PRISM_MIN_GAP > 0);
+});
+
+test('🔆☁️ 창고가 쏠려도 수입 흐름이 같은 쪽으로 쏠리지 않으면 바꾸지 않음 (잠깐 쏠린 건 저절로 쓰임) · 자연 수입만 평균에 섞음', async () => {
+  const { PRISM_EVERY_S, TREND_HALF_MIN } = await import('../src/game.js');
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-trend-')), 'save.json'));
+  const noon = new Date(2026, 11, 13, 12).getTime();
+  g.state.decor.push({ id: 'sun-prism', uid: 9600, i: 3, j: 3 }, { id: 'cloud-machine', uid: 9601, i: 5, j: 3 });
+  g.state.res.water = 58_000; g.state.res.sun = 300;
+  g.state.incomeAvg = { sun: 100, water: 140, at: noon }; // 수입은 햇빛 쪽 (작물 비율 1.6 보다 물이 적게 들어옴)
+  assert.equal(g.prismPlan(noon), 0, '창고는 물이 남아도 곧 쓰일 물');
+  assert.equal(g.runPrism(noon, PRISM_EVERY_S), null);
+  g.state.incomeAvg = { sun: 100, water: 300, at: noon };
+  assert.ok(g.prismPlan(noon) > 0, '수입도 물 쪽이면 바꿈');
+  // 평균: 1분마다 그동안 들어온 자연 수입을 섞음 (변환은 안 섞음)
+  g.state.incomeAvg = { sun: 0, water: 0, at: noon };
+  g.noteIncome('sun', 600);
+  g.trendStep(noon + 60_000);
+  assert.ok(Math.abs(g.state.incomeAvg.sun - 600 * (1 - 0.5 ** (1 / TREND_HALF_MIN))) < 1e-6);
+  assert.equal(g.state.incomeAvg.water, 0);
+  const w0 = g.state.incomeAvg.water;
+  g.state.incomeAvg = { sun: 100, water: 300, at: noon + 60_000 };
+  g.runPrism(noon + 120_000, PRISM_EVERY_S);
+  g.trendStep(noon + 180_000);
+  assert.ok(g.state.incomeAvg.sun < 100, '프리즘이 만든 햇빛은 수입 평균에 안 들어감');
+  assert.equal(w0, 0);
+});
+
+test('🔆☁️ 장치 카드: 쉬는 까닭 · 지금 맞추기는 창고를 작물 비율까지 한 번에 (수입 흐름·쉬는 시간과 상관없이, 밤엔 안 됨)', async () => {
+  const { PRISM_RATIO, PRISM_BAL, CLOUD_SUN, CLOUD_WATER, CLOUD_RAIN_DELAY_MS } = await import('../src/game.js');
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-convnow-')), 'save.json'));
+  const noon = new Date(2026, 11, 13, 12).getTime(), night = new Date(2026, 11, 13, 23).getTime();
+  assert.equal(g.converterView('prism', noon), null, '없으면 카드도 없음');
+  assert.equal(g.convertNow('prism', noon).ok, false);
+  g.state.decor.push({ id: 'sun-prism', uid: 9700, i: 3, j: 3 }, { id: 'cloud-machine', uid: 9701, i: 5, j: 3 });
+  g.state.res.water = 58_000; g.state.res.sun = 300;
+  g.state.incomeAvg = { sun: 100, water: 140, at: noon }; // 수입은 햇빛 쪽 → 자동으론 안 바꿈
+  const v = g.converterView('prism', noon);
+  assert.equal(v.on, false); assert.equal(v.why, 'trend'); assert.ok(v.all.to > 0);
+  assert.equal(g.converterView('prism', night).why, 'night');
+  assert.equal(g.convertNow('prism', night).ok, false, '밤엔 안 됨');
+  const r = g.convertNow('prism', noon);
+  assert.equal(r.ok, true); assert.equal(r.from, r.to * PRISM_RATIO);
+  assert.ok(Math.abs(g.state.res.water - PRISM_BAL * g.state.res.sun) < PRISM_RATIO * 3, '한 번에 작물 비율까지');
+  assert.equal(g.converterView('prism', noon).why, 'balanced');
+  assert.equal(g.convertNow('prism', noon).ok, false, '맞춰졌으면 더 바꿀 게 없음');
+  assert.equal(g.converterView('cloud', noon + 60_000).why, 'balanced');
+  g.state.res.sun = 40_000;
+  assert.equal(g.converterView('cloud', noon + 60_000).why, 'cooldown', '프리즘이 방금 바꿔서 자동으론 쉼');
+  const c = g.convertNow('cloud', noon + 60_000);
+  assert.equal(c.ok, true, '지금 맞추기는 쉬는 시간과 상관없음'); assert.equal(c.to / CLOUD_WATER, c.from / CLOUD_SUN);
+  const w0 = g.state.res.water;
+  g.applyCloudRain(noon + 60_000 + CLOUD_RAIN_DELAY_MS);
+  assert.equal(g.state.res.water, w0 + c.to, '물은 비가 시작될 때');
+});
+
+test('🔆☁️ 지금 맞추기: 조금 쏠린 건(창고 5%·최소 200 미만) 안 바꾸고, 수입 흐름상 곧 쓰일 자원이면 soon 으로 알려 줌', async () => {
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-convsmall-')), 'save.json'));
+  const noon = new Date(2026, 11, 13, 12).getTime();
+  g.state.decor.push({ id: 'sun-prism', uid: 9800, i: 3, j: 3 });
+  g.state.res.sun = 10_000; g.state.res.water = 16_000 + 600; // 물이 조금(맞출 양 ~390 < 5%) 남음
+  g.state.incomeAvg = { sun: 100, water: 300, at: noon };
+  const v = g.converterView('prism', noon);
+  assert.equal(v.all, null); assert.equal(v.why, 'small');
+  const r = g.convertNow('prism', noon);
+  assert.equal(r.ok, false); assert.match(r.reason || r.error || JSON.stringify(r), /5%/);
+  assert.equal(v.soon, false, '수입도 물 쪽이면 곧 쓰일 물이 아님');
+  g.state.res.water = 40_000; g.state.incomeAvg = { sun: 100, water: 120, at: noon };
+  const v2 = g.converterView('prism', noon);
+  assert.ok(v2.all); assert.equal(v2.soon, true, '수입이 햇빛 쪽이면 남은 물은 곧 쓰임');
+});
+
+test('🔆☁️ 여러 개면 비율이 좋아짐: 프리즘 💧3→2 : ☀️1, 구름 ☀️3 : 💧4→6, 5개면 사라지는 것 없음 · 지금 맞추기도 같은 비율', async () => {
+  const { prismRatio, cloudWater, convLoss, PRISM_STACK } = await import('../src/game.js');
+  assert.deepEqual([1, 2, 3, 4, 5, 8].map(prismRatio), [3, 2.75, 2.5, 2.25, 2, 2]);
+  assert.deepEqual([1, 2, 3, 4, 5, 8].map(cloudWater), [4, 4.5, 5, 5.5, 6, 6]);
+  assert.ok(Math.abs(convLoss('prism', 1) - 1 / 3) < 1e-9); assert.equal(convLoss('prism', PRISM_STACK), 0); assert.equal(convLoss('cloud', PRISM_STACK), 0);
+  const noon = new Date(2026, 11, 13, 12).getTime();
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-ratio-')), 'save.json'));
+  for (let k = 0; k < 3; k++) g.state.decor.push({ id: 'sun-prism', uid: 9900 + k, i: 3 + k, j: 3 });
+  g.state.res.water = 200_000; g.state.res.sun = 50_000;
+  const v = g.converterView('prism', noon);
+  assert.equal(v.rate.from, 2.5); assert.equal(v.next.rate.from, 2.25);
+  const r = g.convertNow('prism', noon);
+  assert.equal(r.from, Math.ceil(r.to * 2.5));
+  assert.ok(Math.abs(g.state.res.water - 1.6 * g.state.res.sun) < 10, '좋아진 비율로도 작물 비율에 맞춰짐');
+  for (let k = 0; k < 5; k++) g.state.decor.push({ id: 'cloud-machine', uid: 9950 + k, i: 3 + k, j: 5 });
+  g.state.res.sun = 100_000;
+  const c = g.convertNow('cloud', noon);
+  assert.equal(c.to, (c.from / 3) * 6, '구름 5개: ☀️3 → 💧6');
+  assert.equal(g.converterView('cloud', noon).next, null);
 });

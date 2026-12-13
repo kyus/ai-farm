@@ -459,6 +459,11 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .work-card .ins li > span:last-child { white-space: nowrap; }
 .work-card .ins li.off { opacity: .45; }
 .work-card .ins li.now b { color: #3c8a2a; }
+.conv-card { width: 300px; align-items: flex-start; } /* 🔆☁️ 장치 카드: 긴 까닭 문장은 줄바꿈 */
+.conv-card .info { min-width: 0; }
+.conv-card .info span { white-space: normal; }
+.conv-card .conv-rate { margin-top: 3px; font-weight: 600; color: #6a4a1c; }
+.conv-card .wish-btns + .muted { margin-top: 6px; } /* 버튼 아래 설명은 조금 띄움 */
 .wish-card .wish-sep { margin-top: 8px; padding-top: 6px; border-top: 1px dashed rgba(0, 0, 0, .15); }
 .pet-card .face { width: 44px; height: 44px; border-radius: 50%; background: #fff8e8; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(60, 35, 15, .35); }
 .pet-card .info { display: flex; flex-direction: column; }

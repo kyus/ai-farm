@@ -604,7 +604,10 @@ const IMG_TREES = {
   'lantern-pavilion': { src: '/assets/props/lantern-pavilion.webp', ax: 200, ay: 384, crown: 0 }, // 🏮 2×2 칸 — 바닥 단 가운데
   'lantern-pavilion-lit': { src: '/assets/props/lantern-pavilion-lit.webp', ax: 200, ay: 384, crown: 0 }, // 밤: 등불이 켜진 같은 정자
   'sky-lantern': { src: '/assets/props/sky-lantern.webp', ax: 50, ay: 120, crown: 0 }, // 떠오르는 풍등 (밑 가운데)
-  'sun-prism': { src: '/assets/props/sun-prism.webp', ax: 147, ay: 290, crown: 0 }, // 🔆 대야 가운데. 프리즘 가운데 빛은 (150, 107)
+  'cloud-machine': { src: '/assets/props/cloud-machine.webp', ax: 125, ay: 280, crown: 0 }, // ☁️ 화덕 바닥 가운데. 굴뚝 입 (125, 40) · 거울 (220, 75)
+  'rain-cloud': { src: '/assets/props/rain-cloud.webp', ax: 80, ay: 49, crown: 0 }, // 떠다니는 꼬마 구름 (가운데)
+  'sun-prism': { src: '/assets/props/prism-base.webp', icon: '/assets/props/sun-prism.webp', ax: 149, ay: 224, crown: 0 }, // 🔆 받침(대야 가운데). 유리 프리즘은 따로 그 위에 둥실 (drawPrismGlass)
+  'prism-glass': { src: '/assets/props/prism-glass.webp', ax: 147, ay: 108, crown: 0 }, // 떠 있는 유리 프리즘 (가운데)
   'easel': { src: '/assets/props/easel.webp', ax: 150, ay: 280, crown: 0 }, // 🎨 캔버스 자리는 뚫려 있고 그 뒤에 그림일기를 비틀어 그림 (EASEL_QUAD)
   'bubble-machine': { src: '/assets/props/bubble-machine.webp', ax: 120, ay: 300, crown: 0 }, // 🫧 네 발 가운데. 고리 가운데는 (258, 110)
   fairy: { src: '/assets/props/fairy.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 요정 동작 시트 (FAIRY)
@@ -734,6 +737,9 @@ const TREE_VARIANTS = {
   'bubble-machine': { img: 'bubble-machine', w: 34 },
   'easel': { img: 'easel', w: 36 },
   'sun-prism': { img: 'sun-prism', w: 31 },
+  'prism-glass': { img: 'prism-glass', w: 30.4 },
+  'cloud-machine': { img: 'cloud-machine', w: 33 },
+  'rain-cloud': { img: 'rain-cloud', w: 18 },
   'fairy-house-queen': { img: 'fairy-house', w: 38 }, // 여왕 요정의 집: 같은 그림 + 반짝이
   'tree-orange': { img: 'round', w: 38, filter: 'hue-rotate(-62deg) saturate(1.35) brightness(1.05)' },
   'tree-yellow': { img: 'round', w: 34, flip: true, filter: 'hue-rotate(-38deg) saturate(1.3) brightness(1.1)' },
@@ -773,7 +779,7 @@ const DECOR_ART = {
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'sprinkler': 'sprinkler', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
-  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'bubble-machine': 'bubble-machine', 'easel': 'easel', 'sun-prism': 'sun-prism',
+  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'bubble-machine': 'bubble-machine', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
@@ -1146,6 +1152,7 @@ function hslRgb(h) {
   const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (0.75 - 0.25 * 0.7 * 4 * Math.max(-1, Math.min(k - 3, 9 - k, 1)) / 4)); };
   return `${f(0)},${f(8)},${f(4)}`;
 }
+const PRISM_FLOAT_Y = -12, PRISM_REST_Y = 10; // 🔆 프리즘 가운데 높이 (받침 그림 300px 기준): 일할 땐 요람 위에 떠 있고, 쉴 땐 요람에 내려앉음
 const centerOf = (d) => { const n = footOf(d.id); return { i: d.i + n / 2, j: d.j + n / 2 }; };
 const footTiles = (d) => { const n = footOf(d.id), out = []; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) out.push([d.i + a, d.j + c]); return out; };
 const inFoot = (d, i, j) => { const n = footOf(d.id); return i >= d.i && i < d.i + n && j >= d.j && j < d.j + n; };
@@ -1235,7 +1242,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onBuildingClick, onSnowman, onLoad }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onBuildingClick, onSnowman, onLoad }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -1260,6 +1267,7 @@ export class Scene {
     this.onStarClick = onStarClick;
     this.onGiftClick = onGiftClick;
     this.onBubblePop = onBubblePop;
+    this.onConvClick = onConvClick;
     this.onObsSound = onObsSound; // 🔭 관측소가 열리고 닫힐 때 소리 (true 열림 · false 닫힘)
     this.onBuildingClick = onBuildingClick;
     this.onHarvestSound = onHarvestSound;
@@ -1415,7 +1423,9 @@ export class Scene {
       const bub = this.bubbleAt(e);
       if (bub) return this.popBubble(bub, true); // 🫧 비눗방울: 눌러 톡
       const gift = this.giftAt(e);
-      if (gift) return this.onGiftClick?.(gift); // 🎁 눈꽃 트리 밑 선물 상자
+      if (gift) return this.onGiftClick?.(gift);
+      const conv = this.convAt(e);
+      if (conv) return this.onConvClick?.(conv, e.clientX, e.clientY); // 🔆☁️ 장치 카드: 지금 상태 · 지금 맞추기 // 🎁 눈꽃 트리 밑 선물 상자
       if (this.boardAt(e)) { this.boardPoke = this.t; return this.onBoardClick?.(); } // 누르면 게시판이 톡 눌렸다 튀어 오름
       if (this.trainHit(e)) return this.onTrainClick?.(e.clientX, e.clientY); // 🚝 열차: 타고 구경하기
       const bp = this.balloonPortAt(e);
@@ -2111,6 +2121,8 @@ export class Scene {
       ctx.restore();
     }
     if (SAILS[name]) this.drawSails(SAILS[name], x, y, flip, this.sp[name]);
+    if (name === 'sun-prism' && !this.edit) this.drawPrismGlass(x, y, flip); // 받침 위에 떠 있는 유리 프리즘
+    else if (name === 'sun-prism') this.drawPrismGlass(x, y, flip, true);
   }
   // 관람차: 바퀴(뒤) → 받침(다리가 바퀴살 앞) → 곤돌라(늘 아래로 매달림)
   drawFerris(F, name, x, y, flip) {
@@ -5931,7 +5943,7 @@ export class Scene {
     const g = board ? null : this.petAt(e);
     const ws = !g && !board ? this.workshopAt(e) : null;
     this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
-    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e)) {
+    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e)) {
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -6034,6 +6046,90 @@ export class Scene {
     }
     return false;
   }
+  // 김: 굴뚝 입에서 옅은 흰 김 몇 덩이가 올라가며 퍼지다 사라짐 (k: 진하기)
+  drawSteam(x, y, seed, k) {
+    const ctx = this.ctx;
+    ctx.save();
+    for (let q = 0; q < 5; q++) { // 뭉게뭉게 김 다섯 덩이가 차례로 올라가며 커지고 옅어짐 (흰 눈밭에서도 보이게 옅은 회청색 테)
+      const u = (this.t * 0.45 + q / 5 + seed * 0.13) % 1, r = 1.6 + u * 4.2, a = (u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85) * k;
+      const px = x + Math.sin(u * 4 + q * 1.7 + seed) * (1 + u * 2.5), py = y - 1 - u * 20;
+      ctx.fillStyle = `rgba(250,252,255,${0.9 * a})`; ctx.strokeStyle = `rgba(120,135,160,${0.45 * a})`; ctx.lineWidth = 0.4;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // ☁️ 떠다니는 꼬마 구름: 굴뚝에서 피어나 → 근처 밭으로 흘러가 → 비를 뿌리고 → 옅어지며 사라짐 (보기만)
+  // ago: 서버가 바꾼 지 몇 초 지났나(음수), rain: 바꾼 뒤 비가 시작될 때까지 초 — 서버가 그때 물을 넣으니 화면도 그때 비 + 💧
+  spawnCloud(water, ago = 0, rain = 9) {
+    const sp = this.cloudSpot;
+    if (!sp) return;
+    const near = (this.state?.plots || []).map((_, n) => plotIJ(n)).filter((p) => Math.hypot(p.i + 0.5 - sp.i, p.j + 0.5 - sp.j) < 7);
+    let ti, tj;
+    if (near.length) { const p = near[Math.floor(Math.random() * near.length)]; ti = p.i + 0.5; tj = p.j + 0.5; }
+    else { const a = Math.random() * Math.PI * 2; ti = sp.i + Math.cos(a) * 2.5; tj = sp.j + Math.sin(a) * 2.5; } // 근처에 밭이 없으면 기계 둘레
+    (this.clouds ||= []).push({ x0: sp.x, y0: sp.y, tx: iso.x(ti, tj), ty: iso.y(ti, tj), t0: this.t + ago, move: Math.max(1, rain - 2), water, ph: Math.random() * 6, said: false });
+  }
+  stepClouds(draw) {
+    if (!this.clouds?.length) return;
+    const H = 26, GROW = 2, RAIN = 12, FADE = 3;
+    this.clouds = this.clouds.filter((c) => this.t - c.t0 < GROW + c.move + RAIN + FADE);
+    for (const c of this.clouds) {
+      const MOVE = c.move;
+      const u = this.t - c.t0, ease = (v) => v * v * (3 - 2 * v);
+      let x, y, s = 1, a = 1, raining = false;
+      if (u < GROW) { const v = u / GROW; s = 0.25 + 0.75 * ease(v); x = c.x0; y = c.y0 - 4 - v * 6; a = Math.min(1, v * 2); }
+      else if (u < GROW + MOVE) { const v = ease((u - GROW) / MOVE); x = c.x0 + (c.tx - c.x0) * v; y = (c.y0 - 10) + (c.ty - H - (c.y0 - 10)) * v; }
+      else { x = c.tx; y = c.ty - H; raining = u < GROW + MOVE + RAIN; if (!raining) { const v = (u - GROW - MOVE - RAIN) / FADE; a = 1 - v; s = 1 + v * 0.25; } }
+      x += Math.sin(this.t * 0.7 + c.ph) * 1.5; y += Math.sin(this.t * 1.1 + c.ph) * 0.8;
+      if (raining && !c.said) { c.said = true; this.float(`💧+${c.water.toLocaleString()}`, c.tx, c.ty - 6, '#9fd8ff', false); }
+      const gx = c.tx + (x - c.tx) * 0, gy = c.ty; // 그림자·빗방울은 구름 바로 밑 땅
+      draw.push({ base: 1e9 - 1, f: () => this.drawRainCloud(x, y, s, a, raining, x, raining || u >= GROW + MOVE ? gy : y + H, c) });
+    }
+  }
+  drawRainCloud(x, y, s, a, raining, gx, gy, c) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = a * 0.14; ctx.fillStyle = '#20304a'; ctx.beginPath(); ctx.ellipse(gx, gy, 8 * s, 3.2 * s, 0, 0, Math.PI * 2); ctx.fill(); // 땅 위 그림자
+    if (raining) { // 빗줄기: 구름 밑에서 땅까지 짧은 줄이 떨어지고, 땅에 작은 물방울 고리
+      ctx.globalAlpha = a; ctx.strokeStyle = 'rgba(150,200,255,0.75)'; ctx.lineWidth = 0.45; ctx.lineCap = 'round';
+      for (let k = 0; k < 14; k++) {
+        const v = (this.t * 1.6 + k * 0.137 + c.ph) % 1, rx = x - 6.5 + ((k * 37) % 13), ry = y + 3 + v * (gy - y - 3);
+        ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 0.4, ry + 2.4); ctx.stroke();
+        if (v > 0.85) { const w = (v - 0.85) / 0.15; ctx.strokeStyle = `rgba(190,225,255,${0.7 * (1 - w)})`; ctx.beginPath(); ctx.ellipse(rx, gy - (k % 3) * 0.8, 0.6 + w * 1.6, (0.6 + w * 1.6) * 0.45, 0, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = 'rgba(150,200,255,0.75)'; }
+      }
+    }
+    ctx.globalAlpha = a; ctx.translate(x, y); ctx.scale(s, s); this.drawSprite('rain-cloud', 0, 0);
+    ctx.restore();
+  }
+  // 🔆☁️ 누른 곳이 프리즘·구름 기계 그림이면 'prism' · 'cloud' (프리즘은 떠 있는 유리까지)
+  convAt(e) {
+    if (this.edit) return null;
+    const p = this.toLocal(e);
+    for (const d of this.state?.decor || []) {
+      const kind = d.id === 'sun-prism' ? 'prism' : d.id === 'cloud-machine' ? 'cloud' : null, s = kind && this.sp[d.id];
+      if (!s) continue;
+      const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), x0 = d.flip ? x - (s.w - s.ax) : x - s.ax, top = y - s.ay - (kind === 'prism' ? 16 : 0);
+      if (p.x > x0 && p.x < x0 + s.w && p.y > top && p.y < y - s.ay + s.h) return kind;
+    }
+    return null;
+  }
+  // 🔆 떠 있는 유리 프리즘: 빈 요람 위에서 천천히 오르내리며 살짝 기울고, 가까이 내려올수록 밑의 해 판이 밝게 빛남.
+  // 물을 바꾼 순간(prismFlashT)엔 톡 떠올랐다 내려앉음. still: 꾸미기 중엔 가만히
+  drawPrismGlass(x, y, flip, still = false) {
+    const ctx = this.ctx, m = flip ? -1 : 1, K = 31 / 300;
+    const L = still ? 0 : this.prismLift || 0; // 0: 요람에 내려앉아 쉼, 1: 떠올라 일함 (스르륵 바뀜)
+    const bob = Math.sin(this.t * 1.3) * 7 * L, fl = this.t - (this.prismFlashT ?? -9), hop = !still && fl < 0.8 ? -Math.sin(Math.PI * fl / 0.8) * 12 : 0;
+    const px = x + m * (150 - 149) * K, plateY = y + (97 - 224) * K, near = ((1 - (bob / (7 * L || 1) + 1) / 2) * 0.5 + 0.5) * L; // 해 판 (150, 97)
+    if (L > 0.02) {
+      const g = ctx.createRadialGradient(px, plateY, 0, px, plateY, 6);
+      g.addColorStop(0, `rgba(255,220,120,${0.55 * near})`); g.addColorStop(1, 'rgba(255,200,90,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(px - 6, plateY - 6, 12, 12); ctx.restore();
+    }
+    const rest = PRISM_REST_Y + (PRISM_FLOAT_Y - PRISM_REST_Y) * L;
+    ctx.save(); ctx.translate(px, y + (rest + bob + hop - 224) * K); ctx.rotate(Math.sin(this.t * 0.8) * 0.03 * m * L);
+    this.drawSprite('prism-glass', 0, 0, flip);
+    ctx.restore();
+  }
   // 🔆 프리즘 빛줄기: 프리즘 가운데에서 앞(뒤집으면 반대쪽) 땅으로 퍼지는 일곱 빛깔 띠 (살짝 일렁임)
   drawPrismRainbow(x, y, gx, gy, m) {
     const ctx = this.ctx, cols = ['255,80,80', '255,160,60', '255,230,80', '110,220,110', '90,190,255', '120,120,255', '190,110,255'];
@@ -6054,15 +6150,29 @@ export class Scene {
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(gx - R, gy - R, R * 2, R * 2); ctx.restore();
     this.drawTwinkle(gx, gy, 3.5 * (1 - u), 1 - u);
   }
-  // 서버가 프리즘으로 물을 바꿨으면(state.prism.at 이 바뀜) 번쩍 + ☀️ 띄움. 처음 받은 값은 지난 일이라 건너뜀
-  notePrism() {
-    const p = this.state?.prism;
+  // 서버가 프리즘으로 물을 바꿨으면(state.prism.at 이 바뀜) 번쩍 + ☀️ 띄움. 처음 받은 값은 지난 일이라 건너뜀. 구름 기계도 같은 식으로 구름을 띄움
+  notePrism(dt = 0) {
+    if (!this.state) return;
+    const goal = this.state.prismOn ? 1 : 0;
+    this.prismLift = this.prismLift == null ? goal : this.prismLift + (goal - this.prismLift) * Math.min(1, dt * 1.5); // 떠오름·내려앉음 ~1.5초 (처음 연 화면은 바로 그 상태)
+    const cl = this.state.cloud;
+    if (this.cloudSeen === undefined) this.cloudSeen = cl?.at ?? null; // 화면을 연 때 이미 있던 기록은 지난 일
+    if (this.prismSeen === undefined) this.prismSeen = this.state.prism?.at ?? null;
+    if (cl && cl.at !== this.cloudSeen) {
+      this.cloudSeen = cl.at;
+      if (Date.now() - cl.at < 30_000) {
+        this.spawnCloud(cl.water, (cl.at - Date.now()) / 1000, ((cl.rainAt || cl.at + 9000) - cl.at) / 1000);
+        if (cl.sun && this.cloudSpot) this.float(`☀️-${cl.sun.toLocaleString()}`, this.cloudSpot.x, this.cloudSpot.y - 6, '#ffb38a', false); // 햇빛은 바꾸는 순간 빠지고, 💧+ 는 비가 시작될 때
+      }
+    }
+    const p = this.state.prism;
     if (!p || p.at === this.prismSeen) return;
-    const first = this.prismSeen === undefined;
     this.prismSeen = p.at;
-    if (first || !this.prismSpot || Date.now() - p.at > 30_000) return;
+    if (!this.prismSpot || Date.now() - p.at > 30_000) return;
     this.prismFlashT = this.t;
-    this.float(`☀️+${p.sun.toLocaleString()}`, this.prismSpot.x, this.prismSpot.y - 10, '#ffe08a', false);
+    const { x, y } = this.prismSpot;
+    if (p.water) this.float(`💧-${p.water.toLocaleString()}`, x, y + 4, '#8fb8d8', false); // 빠진 물 먼저, 곧이어 생긴 햇빛
+    setTimeout(() => this.float(`☀️+${p.sun.toLocaleString()}`, x, y - 10, '#ffe08a', false), p.water ? 350 : 0);
   }
   // 🎨 이젤 캔버스: 그림(300px 기준)의 뚫린 평행사변형 — 왼쪽 위·오른쪽 위·왼쪽 아래 (틈이 안 보이게 1px 넉넉히)
   drawEaselCanvas(x, y, flip) {
@@ -7008,10 +7118,21 @@ export class Scene {
       if (d.id === 'crystal-garden') crystals.push({ x: x - (d.flip ? -1 : 1) * 0.8, y: y - 12, seed: (d.uid || 1) * 1.9 }); // 수정 한가운데
       if (d.id === 'fairy-house-queen') queenHouses.push({ x, y, flip: d.flip, seed: (d.uid || 1) * 1.3 });
       if (d.id === 'rainbow-mushrooms') { shrooms.push({ x, y: y - 4, seed: (d.uid || 1) * 1.7, rainbow: true }); }
+      if (d.id === 'cloud-machine') { // ☁️ 낮엔 굴뚝에서 김이 조금 + 거울이 가끔 반짝. 물을 바꾸면 구름이 생겨 근처 밭으로 (notePrism)
+        const m = d.flip ? -1 : 1, K = 33 / 300, c = centerOf(d);
+        this.cloudSpot = { x: x + m * (125 - 125) * K, y: y + (40 - 280) * K, i: c.i, j: c.j };
+        if (!night && this.state?.cloudOn) {
+          const sx = this.cloudSpot.x, sy = this.cloudSpot.y, mx = x + m * (220 - 125) * K, my = y + (75 - 280) * K, seed = d.uid || 1;
+          draw.push({ base: base + 0.01, f: () => {
+            this.drawSteam(sx, sy, seed, 1);
+            const tw = Math.max(0, Math.sin(this.t * 0.9 + seed)); if (tw > 0.75) this.drawTwinkle(mx - m * 1.5, my - 1.5, 2 * (tw - 0.75) / 0.25, 0.9);
+          } });
+        }
+      }
       if (d.id === 'sun-prism') { // 🔆 낮엔 프리즘 밑 땅에 무지개 빛줄기 + 반짝임, 물을 바꿀 때 번쩍
-        const m = d.flip ? -1 : 1, K = 31 / 300, gx = x + m * (150 - 147) * K, gy = y + (107 - 290) * K;
+        const m = d.flip ? -1 : 1, K = 31 / 300, gx = x + m * (150 - 149) * K, gy = y + (PRISM_FLOAT_Y - 224) * K;
         this.prismSpot = { x: gx, y: gy };
-        if (!night) {
+        if (!night && this.state?.prismOn) {
           draw.push({ base: base - 0.5, f: () => this.drawPrismRainbow(x, y, gx, gy, m) });
           draw.push({ base: base + 0.01, f: () => { const tw = Math.max(0, Math.sin(this.t * 1.3 + (d.uid || 1))); if (tw > 0.6) this.drawTwinkle(gx + m * 3, gy - 2, 2.2 * (tw - 0.6) / 0.4, 0.9); } });
         }
@@ -7124,7 +7245,8 @@ export class Scene {
     this.starPops = (this.starPops || []).filter((p) => this.t - p.t0 < (p.big ? 1.2 : 1));
     this.giftPops = (this.giftPops || []).filter((p) => this.t - p.t0 < 1.8);
     this.stepBubbles(dt, bubblers, draw);
-    this.notePrism();
+    this.notePrism(dt);
+    this.stepClouds(draw);
     if (!light.night) for (const p of this.giftPops) draw.push({ base: 1e9 + 2, f: () => this.drawGiftPop(p) });
     if (!light.night) for (const p of this.starPops) draw.push({ base: 1e9 + 2, f: () => this.drawStarPop(p, Math.max(1, 2 / this.cam.z)) });
     if (!light.night) for (const ps of this.skyStars) draw.push({ base: 1e9 + 1, f: () => this.drawShootingStar(ps, Math.max(1, 2.2 / this.cam.z), true) });
