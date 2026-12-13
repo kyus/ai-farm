@@ -3771,7 +3771,8 @@ function setLatest(l) {
   const b = $('ver-up');
   b.hidden = !latest;
   if (!latest) return;
-  b.textContent = latest.updating ? t('⬇️ 받는 중…') : `${latest.failed ? '⚠️' : '⬆️'} v${latest.version}`;
+  // 받을 버전 숫자를 띄우면 지금 버전으로 오해해서, 숫자 대신 '새로 받을 게 있다'는 말로 (버전은 title·공고에)
+  b.textContent = latest.updating ? t('⬇️ 받는 중…') : latest.failed ? t('⚠️ 업데이트 안 됨') : t('⬆️ 새 버전 받기');
   b.title = latest.failed ? t('새 버전 v{v}을 받았지만 켜지지 않아 지금 버전으로 돌아왔어요 · 누르면 바뀐 점', { v: latest.version })
     : latest.via === 'npx' ? t('새 버전 v{v}이 나왔어요 · 누르면 바뀐 점과 업데이트', { v: latest.version }) : t('새 버전 v{v}이 나왔어요 · 누르면 바뀐 점', { v: latest.version });
   b.onclick = () => { if (!latest.updating) showLatestNotice(); };

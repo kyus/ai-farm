@@ -644,9 +644,9 @@ export const DECOR = [
   { id: 'bubble-machine', name: '비눗방울 기계', cat: 'village', cost: null, merchant: true },
   // 🎨 화가의 이젤: 캔버스에 어제의 그림일기 그림이 걸림 (그림이 없으면 연필 밑그림)
   // 🔆 햇빛 프리즘: 낮에 남는 물을 햇빛으로 (여러 개면 더 빨리, PRISM_STACK 개까지)
-  { id: 'sun-prism', name: '햇빛 프리즘', cat: 'village', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('☀️ 낮에 남는 물을 햇빛으로 바꿔요 (💧{r} → ☀️1, 물이 작물에 쓸 만큼보다 남을 때만) · 여러 개면 더 빨리, 덜 사라지게: {n}개면 💧{r2} → ☀️1', { r: PRISM_RATIO, r2: prismRatio(PRISM_STACK), n: PRISM_STACK }), short: '💧→☀️' },
+  { id: 'sun-prism', name: '햇빛 프리즘', cat: 'village', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('☀️ 낮에 작물에 쓰고도 남는 물을 햇빛으로 바꿔요 (💧{r} → ☀️1) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 💧{r2} → ☀️1)', { r: PRISM_RATIO, r2: prismRatio(PRISM_STACK), n: PRISM_STACK }), short: '💧→☀️' },
   // ☁️ 꼬마 구름 기계: 낮에 남는 햇빛을 물로 (여러 개면 더 빨리, PRISM_STACK 개까지). 바꿀 때마다 꼬마 구름이 근처 밭에 비를 뿌림 (보기만)
-  { id: 'cloud-machine', name: '꼬마 구름 기계', cat: 'village', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('💧 낮에 남는 햇빛을 물로 바꿔요 (☀️{s} → 💧{w}, 햇빛이 작물에 쓸 만큼보다 남을 때만) · 여러 개면 더 빨리, 덜 사라지게: {n}개면 ☀️{s} → 💧{w2}', { s: CLOUD_SUN, w: CLOUD_WATER, w2: cloudWater(PRISM_STACK), n: PRISM_STACK }), short: '☀️→💧' },
+  { id: 'cloud-machine', name: '꼬마 구름 기계', cat: 'village', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('💧 낮에 작물에 쓰고도 남는 햇빛을 물로 바꿔요 (☀️{s} → 💧{w}) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 ☀️{s} → 💧{w2})', { s: CLOUD_SUN, w: CLOUD_WATER, w2: cloudWater(PRISM_STACK), n: PRISM_STACK }), short: '☀️→💧' },
   { id: 'easel', name: '화가의 이젤', cat: 'village', cost: null, merchant: true, perk: msg('🖼️ 캔버스에 어제의 그림일기 그림이 걸려요') },
   // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리 밑에 선물 상자 (openTreeGift)
   { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }) },
