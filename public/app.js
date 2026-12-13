@@ -38,10 +38,11 @@ let hoverPet = null;
 let hoverBoard = false;
 let hoverPos = [0, 0];
 
+// 큰 수 줄여 쓰기: 반올림하면 5,992,783 이 6.0M 으로 보여 6M 짜리를 살 수 있는 것처럼 보임 → 소수 첫째 자리에서 버림 (5.9M)
 const fmt = (n) => {
   n = Math.floor(n);
-  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
-  if (n >= 1e4) return (n / 1e3).toFixed(1) + 'k';
+  if (n >= 1e6) return (Math.floor(n / 1e5) / 10).toFixed(1) + 'M';
+  if (n >= 1e4) return (Math.floor(n / 1e2) / 10).toFixed(1) + 'k';
   return n.toLocaleString();
 };
 // 사기 버튼 값: 값은 딱 떨어지는 수라 '.0' 을 뺌 (200.0k → 200k — 좁은 버튼 밖으로 넘치지 않게)
@@ -1841,6 +1842,7 @@ function renderHud() {
   maybeLevelUp();
   maybeHouseParty();
   $('coins').textContent = fmt(s.coins);
+  $('coins').title = `${Math.floor(s.coins).toLocaleString()}🪙`; // 줄여 쓴 값 대신 정확한 수
   $('sun').textContent = fmt(s.res.sun);
   $('water').textContent = fmt(s.res.water);
   $('fert').textContent = fmt(s.res.fert);
