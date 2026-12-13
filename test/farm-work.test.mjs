@@ -2054,6 +2054,32 @@ test('🔆☁️ 균형 근처에선 켜지지 않고, 확실히 쏠리면 켜�
   assert.ok(PRISM_MIN_GAP > 0);
 });
 
+test('🔆☁️ 프리즘·구름 기계 멈추기: 종류별로 (같은 종류는 전부 함께) 멈춤 (지금 맞추기는 됨), 다시 켜면 다시 바꿈', async () => {
+  const { PRISM_EVERY_S } = await import('../src/game.js');
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-convpause-')), 'save.json'));
+  const noon = new Date(2026, 11, 13, 12).getTime();
+  assert.equal(g.pauseConverter('prism', true).ok, false, '없는 장치는 멈출 수 없음');
+  g.state.decor.push({ id: 'sun-prism', uid: 9700, i: 3, j: 3 }, { id: 'sun-prism', uid: 9702, i: 3, j: 5 }, { id: 'cloud-machine', uid: 9701, i: 5, j: 3 });
+  g.state.incomeAvg = { sun: 100, water: 300, at: noon };
+  g.state.res.water = 58_000; g.state.res.sun = 300;
+  assert.ok(g.prismPlan(noon) > 0);
+  assert.equal(g.act({ type: 'pauseConverter', kind: 'prism', on: true }).ok, true);
+  assert.equal(g.prismPlan(noon), 0, '멈추면 두 개 모두 안 바꿈');
+  assert.equal(g.runPrism(noon, PRISM_EVERY_S), null);
+  const v = g.converterView('prism', noon);
+  assert.equal(v.paused, true); assert.equal(v.on, false); assert.equal(v.why, 'paused');
+  assert.equal(g.converterView('cloud', noon).paused, false, '구름 기계는 따로');
+  assert.equal(g.convertNow('prism', noon).ok, true, '지금 맞추기는 직접 누르면 됨');
+  g.state.res.water = 58_000; g.state.res.sun = 300;
+  assert.equal(g.act({ type: 'pauseConverter', kind: 'prism', on: false }).ok, true);
+  assert.ok(g.prismPlan(noon) > 0, '다시 켜면 다시 바꿈');
+  g.state.incomeAvg = { sun: 300, water: 100, at: noon }; g.state.res.water = 300; g.state.res.sun = 58_000; g.state.convLast = {}; // 방금 프리즘을 돌려서 생긴 반대쪽 쉬는 시간은 지움
+  assert.ok(g.cloudPlan(noon) > 0);
+  g.pauseConverter('cloud', true);
+  assert.equal(g.cloudPlan(noon), 0, '구름 기계만 멈춤');
+  assert.equal(g.state.paused['sun-prism'], undefined, '프리즘은 켜진 그대로');
+});
+
 test('🔆☁️ 창고가 쏠려도 수입 흐름이 같은 쪽으로 쏠리지 않으면 바꾸지 않음 (잠깐 쏠린 건 저절로 쓰임) · 자연 수입만 평균에 섞음', async () => {
   const { PRISM_EVERY_S, TREND_HALF_MIN } = await import('../src/game.js');
   const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-trend-')), 'save.json'));

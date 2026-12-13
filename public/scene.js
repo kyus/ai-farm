@@ -7901,6 +7901,7 @@ export class Scene {
       const ch = CHIMNEYS[d.id];
       // 멈춘 공방: 굴뚝 연기를 끄고 지붕 위에 ⏸ 말풍선 (맵에서 바로 알아보게)
       if (this.state?.workshops?.[d.id]?.paused) draw.push({ base: 1e9, f: () => this.drawPauseBadge(x, y - 58, d.uid || 1) });
+      if ((d.id === 'sun-prism' || d.id === 'cloud-machine') && this.state?.conv?.[d.id === 'sun-prism' ? 'prism' : 'cloud']?.paused) draw.push({ base: 1e9, f: () => this.drawPauseBadge(x, y - (this.sp[d.id]?.ay || 40) - 4, d.uid || 1) }); // 🔆☁️ 멈춘 장치도 ⏸
       // 📮 방명록에 안 읽은 글: 우체통 위에 편지 말풍선 (누르면 방명록)
       if (d.id === 'mailbox' && this.state?.village?.unread && !this.edit) draw.push({ base: 1e9, f: () => this.drawLetterBadge(x, y - 30, d.uid || 1) });
       // 목장·닭장에 마우스를 올렸을 때만 지붕 위에 레벨 표 (늘 떠 있으면 그림을 가림). 증축할 코인이 되면 앞에 통통 튀는 ⬆

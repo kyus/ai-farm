@@ -24,7 +24,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🐢 The pet shop now sells a **Tortoise stone house** (200,000🪙) · it ambles slowly and munches lettuce
 - 🫧 Nearby cats and dogs chase bubbles and leap up to pop them · resting workers sit on the 🏮 lantern pavilion bench
 - ⬆️ When a new version is out, the title now shows **Update available** instead of the version number (so it isn't mistaken for your current version)
-- 🔆☁️ Click the sun prism or little cloud machine to see whether it's working, and use **Balance now** to even out your storage right away — placing more makes them faster and less wasteful
+- 🔆☁️ Click the sun prism or little cloud machine to see whether it's working, and use **Balance now** to even out your storage right away — placing more makes them faster and less wasteful. **Pause** stops all prisms or all cloud machines until you turn them back on (handy for saving up one resource)
 - ☁️ The wandering merchant brings a **little cloud machine** — during the day it turns spare sunlight into water, and each time a little cloud drifts over to rain on nearby fields
 - 🔆 The wandering merchant brings a **sun prism** — during the day it slowly turns water your crops won't need into sunlight
 - 🎨 The wandering merchant brings a **painter's easel** — yesterday's picture diary drawing hangs on its canvas
