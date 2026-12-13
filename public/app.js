@@ -7,7 +7,7 @@ import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx } from './sfx.js';
 const sfx = new Sfx();
-import { Scene, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, nextCropOf, treatOf } from './scene.js';
+import { Scene, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html 에 적힌 글자(한국어 원문)를 고른 언어로: 글자 조각·title 등은 그대로 사전에서 찾고,
@@ -1654,6 +1654,7 @@ function renderBonusPop() {
   const el = $('bonus-pop');
   if (!bonusPop || !state) return void (el.hidden = true);
   const { kind, pinned } = bonusPop;
+  el.classList.toggle('lv-pop', kind === 'level');
   if (kind === 'level') return placeBonusPop(el, kind, levelPopHtml());
   if (kind === 'fert') return placeBonusPop(el, kind, `${fertPopHtml()}${pinned ? '' : `<div class="muted">${t('누르면 고정돼요')}</div>`}`);
   const B = bonusBreakdown(kind);
@@ -1685,11 +1686,47 @@ function flowHtml(kind) {
     <li><span class="bl">${t('심느라 씀')}</span><span class="bp out">−${fmt(F.out)}</span></li></ul>${verdict}`;
 }
 // 🎁 다음 레벨: 열리는 것 목록과 남은 코인 (눌러서 열고, 바깥을 누르거나 Esc 로 닫기)
+// 열리는 것마다 그림(없으면 큰 이모지) · 이름 · 갈래 · 설명 한 줄 (예전 서버라 nextPreview 가 없으면 글 목록)
+function levelCard(u) {
+  const s = state;
+  const card = (pic, name, tag, desc) => `<li class="lv-card"><span class="lv-pic">${pic}</span>
+    <span class="lv-body"><span class="lv-name">${name}<em>${tag}</em></span><span class="lv-desc">${desc}</span></span></li>`;
+  const img = (src, filter = '') => `<img src="${src}" alt=""${filter ? ` style="filter:${filter}"` : ''}>`;
+  const emo = (e) => `<span class="lv-emo">${e}</span>`;
+  // 자라는 시간: 15분 · 1시간 30분 · 1분 30초 (상점 툴팁의 15m 0s 보다 읽기 쉽게)
+  const grow = (sec) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = Math.round(sec % 60);
+    return [h && t('{h}시간', { h }), m && t('{m}분', { m }), x && !h && t('{s}초', { s: x })].filter(Boolean).join(' '); };
+  if (u.kind === 'crop') {
+    const c = cropOf(u.id);
+    return c && card(img(`/assets/sprites/crop-${c.id}-4.svg`), `${c.emoji} ${tr(c.name)}`, t('새 작물'), t('{time} 만에 다 자라요 · 판매 {n}🪙', { time: grow(c.grow), n: fmt(c.sell) }));
+  }
+  if (u.kind === 'decor') {
+    const d = s.decorCatalog.find((x) => x.id === u.id);
+    if (!d) return '';
+    // 효과가 없는 장식은 일꾼이 그걸로 하는 일 (앉기·낮잠·지나다니기)
+    const rest = decorRest(d.id), perk = d.perk ? tr(d.perk) : rest === 'lie' ? t('😴 쉬는 일꾼이 와서 낮잠을 자요') : rest ? t('🪑 쉬는 일꾼이 와서 앉아 쉬어요')
+      : PASS_UNDER.has(d.id) ? t('🚶 일꾼이 아치 밑으로 지나다녀요') : t('🔨 꾸미기에서 골라 놓아요');
+    const th = decorThumb(d.id);
+    return card(img(th.src, th.filter), tr(d.name), t('새 꾸미기'), `${perk} <b class="lv-cost">${fmt(d.cost)}🪙</b>`);
+  }
+  if (u.kind === 'field') return card(emo('🌾'), t('밭 구획 +1'), t('밭'), t('🔨 꾸미기에서 새 밭 구획(16칸)을 사서 놓을 수 있어요'));
+  if (u.kind === 'auto') return card(emo('🤖'), t('알아서 심기'), t('밭'), t('밭을 우클릭해 켜 두면, 그때그때 가장 벌이가 좋은 작물을 알아서 골라 심어요'));
+  if (u.kind === 'merchant') return card(img('/assets/props/merchant-wagon.webp'), t('떠돌이 상인'), t('손님'), t('몇 시간마다 마차를 끌고 와서, 창고 작물을 받고 희귀한 꾸미기·반려동물을 내줘요'));
+  if (u.kind === 'monorail') return card(img('/assets/props/rail-spring-car-a.webp'), t('모노레일'), t('새 꾸미기'), t('🔨 꾸미기에서 기둥 위 선로를 깔면 열차가 그 위를 달리며 농장을 구경시켜 줘요'));
+  if (u.kind === 'house') {
+    const more = (u.unlocks || []).map((id) => tr(s.decorCatalog.find((x) => x.id === id)?.name || '')).filter(Boolean).join(', ');
+    return card(img(`/assets/buildings/house-farm-${u.tier}.webp`), t('농가 증축 {t}단계', { t: u.tier }), t('농가'),
+      t('농가를 눌러 {cost}🪙에 증축하면 모습이 바뀌어요', { cost: fmt(u.cost) }) + (more ? ` · ${t('새로 지을 수 있어요: {names}', { names: more })}` : ''));
+  }
+  if (u.kind === 'gift') return card(emo('🎁'), t('레벨업 선물'), t('선물'), t('{c}🪙 · 🧪{f} — 레벨이 오르면 바로 받아요', { c: fmt(u.coins), f: u.fert }));
+  return '';
+}
 function levelPopHtml() {
-  const s = state, list = (s.nextUnlocks || []).map((m) => `<li><span class="bl">${tr(m)}</span></li>`).join('');
+  const s = state;
+  const list = s.nextPreview ? s.nextPreview.map(levelCard).filter(Boolean).join('') : (s.nextUnlocks || []).map((m) => `<li><span class="bl">${tr(m)}</span></li>`).join('');
   const left = Math.max(0, (s.nextLevel || 0) - s.lifetime.coins);
   return `<div class="bh">${t('🎁 Lv.{n}에 열려요', { n: s.level + 1 })}</div>
-    <ul>${list}</ul>
+    <ul class="${s.nextPreview ? 'lv-list' : ''}">${list}</ul>
     <div class="flow-v">${t('누적 수익 {n}🪙 더 모으면 돼요', { n: fmt(left) })}</div>`;
 }
 // 🧪 비료: 배율은 없고, 어디서 얼마나 들어오는지와 한 번 주면 얼마나 앞당기는지

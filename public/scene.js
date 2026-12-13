@@ -1220,6 +1220,8 @@ const SPR_TANK = [9.5, 3];
 const WALKABLE_DECOR = new Set(['stepping-stones', 'picnic', 'sprinkler']);
 // 밑으로 지나다니는 장식: 길 위에도 세울 수 있고, 일꾼·동물이 통과함 (그림은 보통 깊이 정렬)
 export const PASS_UNDER = new Set(['rose-arch']);
+// 쉬는 일꾼이 와서 쉬는 장식인가: 'lie' 누워 낮잠(해먹) · 'sit' 앉음 · null (🎁 다음 레벨 창 설명에 씀)
+export const decorRest = (id) => (SEATS[id] ? (SEATS[id].some((q) => q.lie) ? 'lie' : 'sit') : null);
 // 눌러서 상태 카드를 여는 생산 건물
 // 🎈 열기구: seat 발판 가운데(정류장 그림 px) · period 한 주기(초) 중 마지막 trip 초 동안 비행 · h 높이 · r 도는 반지름(칸)
 // 정류장 앞 기둥·깃발 줄은 balloon-port-front 그림으로 열기구 다음에 한 번 더 그려 기둥 사이에 들어간 듯이

@@ -743,6 +743,19 @@ export function levelUnlocks(n) {
   if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
   return out;
 }
+// n 레벨에 열리는 것 — 화면 🎁 다음 레벨 창의 그림·설명 카드용 (글은 화면이 state 의 작물·꾸미기 목록으로 씀)
+export function levelPreview(n) {
+  const out = [];
+  for (const c of CROPS) if (c.level === n) out.push({ kind: 'crop', id: c.id });
+  for (const d of DECOR) if (d.level === n) out.push({ kind: 'decor', id: d.id });
+  if (FIELD_UNLOCK.includes(n)) out.push({ kind: 'field' });
+  if (n === AUTO_PICK_LEVEL) out.push({ kind: 'auto' });
+  if (n === MERCHANT_LEVEL) out.push({ kind: 'merchant' });
+  if (n === MONORAIL.level) out.push({ kind: 'monorail' });
+  for (const h of HOUSE_TIERS) if (h.level === n) out.push({ kind: 'house', tier: h.tier, cost: h.cost, unlocks: h.unlocks });
+  if (n > 1) out.push({ kind: 'gift', ...levelGift(n) });
+  return out;
+}
 const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
 
 // ---- 반려동물: 쓰다듬기·간식으로 애정이 쌓이고, 하트가 있으면 가끔 선물을 물어 옴 ----
@@ -3261,6 +3274,7 @@ export class Game {
       autoPickLevel: AUTO_PICK_LEVEL,
       smartPick: this.level >= AUTO_PICK_LEVEL && s.plots.some((p) => p.auto) ? this.smartCrop() : null, // 알아서 칸이 지금 비면 심을 작물
       nextUnlocks: levelUnlocks(this.level + 1),
+      nextPreview: levelPreview(this.level + 1), // 🎁 다음 레벨 창: 그림·설명 카드
       levelFrom: levelNeed(this.level),
       boosted: this.boosted,
       lastAi: this.lastAi || 'claude', // 마지막으로 응답한 AI (상단 '… 작업 중' 표시)
