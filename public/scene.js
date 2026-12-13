@@ -1166,6 +1166,9 @@ function hslRgb(h) {
   const f = (n) => { const k = (n + h / 30) % 12; return Math.round(255 * (0.75 - 0.25 * 0.7 * 4 * Math.max(-1, Math.min(k - 3, 9 - k, 1)) / 4)); };
   return `${f(0)},${f(8)},${f(4)}`;
 }
+// 🎁 0.9.1 새것 구경 칸 (drawShowcase): 작은 꾸미기라 크게 · 정자는 해 질 녘 하늘
+const MINI_SHOW = { 'sun-prism': { k: 7, fy: 0.8, sky: ['#bfe3ff', '#f1f9ff'] }, 'cloud-machine': { k: 6.4, fy: 0.84, sky: ['#cfe6ff', '#f4f9ff'] }, 'bubble-machine': { k: 6.2, fy: 0.8, sky: ['#c9ecff', '#f4fbff'] },
+  'lantern-pavilion': { k: 4.3, fy: 0.84, sky: ['#ffcf9a', '#fff1dc'] }, 'turtle-house': { k: 7.2, fy: 0.66, sky: ['#d4f0d0', '#f6fff2'] } };
 const PRISM_FLOAT_Y = -12, PRISM_REST_Y = 10; // 🔆 프리즘 가운데 높이 (받침 그림 300px 기준): 일할 땐 요람 위에 떠 있고, 쉴 땐 요람에 내려앉음
 const centerOf = (d) => { const n = footOf(d.id); return { i: d.i + n / 2, j: d.j + n / 2 }; };
 const footTiles = (d) => { const n = footOf(d.id), out = []; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) out.push([d.i + a, d.j + c]); return out; };
@@ -4713,11 +4716,12 @@ export class Scene {
   // 🏛️ 새 랜드마크 구경(마을 소식 → 모달): 실제 그리기 코드(drawOnsen·drawFireworks·drawFerris)를 작은 캔버스에 그대로 돌림.
   // 농장에 없어도 되게 가짜 장식(uid -9)·가짜 펫을 쓰고, 그리는 동안만 ctx·불꽃·목욕·관람차 탑승 상태를 구경용으로 바꿔 끼움
   drawShowcase(cv, id, dt) {
-    const SHOW = { onsen: { k: 3.3, fy: 0.62, zoom: 1.25, sky: ['#bfe3ff', '#eef8ff'] }, 'fireworks-hill': { k: 2.85, fy: 0.93, sky: ['#0b1030', '#2b2f60'], night: true }, 'ferris-wheel': { k: 2.55, fy: 0.9, zoom: 1.2, sky: ['#ffd7a3', '#fff3df'] }, observatory: { k: 2.6, fy: 0.86, sky: ['#070b26', '#252c62'], night: true } }[id];
+    const SHOW = { onsen: { k: 3.3, fy: 0.62, zoom: 1.25, sky: ['#bfe3ff', '#eef8ff'] }, 'fireworks-hill': { k: 2.85, fy: 0.93, sky: ['#0b1030', '#2b2f60'], night: true }, 'ferris-wheel': { k: 2.55, fy: 0.9, zoom: 1.2, sky: ['#ffd7a3', '#fff3df'] }, observatory: { k: 2.6, fy: 0.86, sky: ['#070b26', '#252c62'], night: true }, ...MINI_SHOW }[id];
     if (!SHOW || !this.sp?.[id]) return; // 그림을 아직 못 불러왔으면 (화면이 막 열릴 때) 다음 프레임에
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, dpr = W / (cv.clientWidth || W);
     const S = (this.showcase ||= { fw: { shells: [], sparks: [], flash: [] }, fwShow: { [-9]: Infinity }, bathers: new Map(), riders: new Map() });
-    const keep = { ctx: this.ctx, edit: this.edit, fw: this.fw, fwShow: this.fwShow, bathers: this.bathers, ferrisRiders: this.ferrisRiders, ferrisLit: this.ferrisLit, ferrisLitT: this.ferrisLitT, obs: this.obs, obsTgt: this.obsTgt, obsCv: this.obsCv };
+    const keep = { ctx: this.ctx, edit: this.edit, fw: this.fw, fwShow: this.fwShow, bathers: this.bathers, ferrisRiders: this.ferrisRiders, ferrisLit: this.ferrisLit, ferrisLitT: this.ferrisLitT, obs: this.obs, obsTgt: this.obsTgt, obsCv: this.obsCv,
+      prismLift: this.prismLift, prismFlashT: this.prismFlashT, bubbles: this.bubbles, bubbleNext: this.bubbleNext, bubblePops: this.bubblePops, rainClouds: this.rainClouds, skyLanterns: this.skyLanterns, lanternNext: this.lanternNext }; // 구경 칸이 쓰는 동안 화면 농장 것을 맡아 둠
     const d = { id, i: 0, j: 0, uid: -9, flip: false }, n = footOf(id), c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), t = this.t;
     Object.assign(this, { ctx, edit: false, fw: S.fw, fwShow: S.fwShow, bathers: S.bathers, ferrisRiders: S.riders });
     try {
@@ -4764,6 +4768,7 @@ export class Scene {
         ctx.restore();
         this.drawFireworks(dt, [{ d, x, y }], 1);
       } else if (id === 'observatory') this.drawObservatoryShow(S, d, x, y, dt, W, H);
+      else if (MINI_SHOW[id]) this.drawMiniShow(id, (S.mini ||= {}), x, y, dt, W, H);
       else {
         // 세 마리가 곤돌라에 타고 빙글 (탄 지 30초째로 고정 → 내리지 않음)
         S.riders.clear();
@@ -4774,6 +4779,83 @@ export class Scene {
       Object.assign(this, keep);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
+  }
+  // 🎁 0.9.1 새것 구경: 꾸미기 하나씩 핵심 동작을 되풀이 — 화면 농장과 같은 그리기 함수를 구경용 상태(M)로 돌림
+  drawMiniShow(id, S, x, y, dt, W, H) {
+    const ctx = this.ctx, t = this.t, M = (S[id] ||= {}), later = [];
+    if (id === 'sun-prism') { // 🔆 떠올라 일하며 땅에 무지개 빛줄기, 3초마다 번쩍 (물 → 햇빛)
+      const K = 31 / 300, gx = x + (150 - 149) * K, gy = y + (PRISM_FLOAT_Y - 224) * K;
+      this.prismLift = 1; this.prismFlashT = Math.floor(t / 3) * 3;
+      this.drawPrismRainbow(x, y, gx, gy, 1);
+      this.drawSprite('sun-prism', x, y);
+      const tw = Math.max(0, Math.sin(t * 1.3)); if (tw > 0.6) this.drawTwinkle(gx + 3, gy - 2, 2.2 * (tw - 0.6) / 0.4, 0.9);
+      const fl = t - this.prismFlashT; if (fl < 0.7) this.drawPrismFlash(gx, gy, fl);
+    } else if (id === 'cloud-machine') { // ☁️ 굴뚝 김 + 9초마다 꼬마 구름이 피어나 오른쪽 앞 땅으로 흘러가 비
+      const K = 33 / 300, sx = x, sy = y + (40 - 280) * K, mx = x + (220 - 125) * K, my = y + (75 - 280) * K, cyc = Math.floor(t / 9);
+      if (M.cyc !== cyc) { M.cyc = cyc; (M.clouds ||= []).push({ x0: sx, y0: sy, tx: x + 26, ty: y + 9, t0: t, move: 2.5, water: 0, ph: 0, said: true }); }
+      this.drawSprite('cloud-machine', x, y);
+      this.drawSteam(sx, sy, 1, 1);
+      const tw = Math.max(0, Math.sin(t * 0.9 + 1)); if (tw > 0.75) this.drawTwinkle(mx - 1.5, my - 1.5, 2 * (tw - 0.75) / 0.25, 0.9);
+      this.rainClouds = M.clouds; this.stepClouds(later); M.clouds = this.rainClouds;
+    } else if (id === 'bubble-machine') { // 🫧 비눗방울이 둥실 + 강아지가 5초마다 낮은 방울 밑으로 달려가 폴짝 톡 (고양이는 앉아 구경)
+      const K = 34 / 300;
+      this.bubbles = M.b || []; this.bubbleNext = M.n || {}; this.bubblePops = M.p || [];
+      this.drawSprite('bubble-machine', x, y);
+      this.drawPet(x - 20, y + 9, (M.cat ||= { kind: 'cat-orange', dir: 1, ph: 0.3, pose: 'sit' }));
+      const dog = (M.dog ||= { kind: 'dog-corgi', dir: -1, ph: 0.7, pose: 'sit', px: x + 24 }), u = t % 5, gy = y + 8;
+      dog.frame = null; dog.lift = 0;
+      if (u < 3.4) M.aim = null;
+      else if (u < 4.2) { // 가장 낮게 뜬 방울 밑으로 종종
+        M.aim ||= this.bubbles.filter((b) => b.cx != null && b.cx > x + 4 && b.cx < x + 46).sort((a, b) => b.cy - a.cy)[0] || { cx: x + 26 };
+        const tx = Math.max(x + 10, Math.min(x + 44, M.aim.cx + 2)), v = 40 * dt;
+        if (Math.abs(tx - dog.px) > 0.5) { dog.dir = tx > dog.px ? 1 : -1; dog.px += Math.sign(tx - dog.px) * Math.min(v, Math.abs(tx - dog.px)); dog.frame = 4 + (Math.floor(t * 12) % 4); }
+        M.popped = false;
+      } else if (u < 4.8) { // 폴짝: 꼭대기에서 앞발·코에 닿으면 톡
+        const q = (u - 4.2) / 0.6; dog.frame = 5; dog.lift = Math.sin(Math.PI * q) * 9;
+        if (q > 0.45 && !M.popped) {
+          M.popped = true;
+          const hx = dog.px + dog.dir * 3, hy = gy - dog.lift - 8, b = this.bubbles.find((b) => b.cx != null && Math.abs(b.cx - hx) < 9 + b.cr && Math.abs(b.cy - hy) < 9 + b.cr);
+          if (b) this.popBubble(b, false);
+        }
+      }
+      this.drawPet(dog.px, gy, dog);
+      this.stepBubbles(dt, [{ x: x + (258 - 120) * K, y: y + (110 - 300) * K, gy: y, m: 1, uid: -9 }], later);
+      M.b = this.bubbles; M.n = this.bubbleNext; M.p = this.bubblePops;
+    } else if (id === 'lantern-pavilion') { // 🏮 일꾼이 벤치에 앉아 쉼 · 12초마다 해가 지면 등불이 켜지고 풍등이 떠오름
+      const u = t % 12, nightK = u < 5 ? 0 : u < 6 ? u - 5 : u < 11 ? 1 : 12 - u, lit = nightK > 0.4, art = lit ? 'lantern-pavilion-lit' : 'lantern-pavilion';
+      const s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`], SE = SEATS['lantern-pavilion'][0], K = 86 / 400;
+      if (!s || !img) return;
+      const r = s.w / img.width, f = (M.f ||= { ai: 'claude' });
+      this.drawSprite(art, x, y);
+      this.drawSitting(f, { x: x + (SE.p[0] * r - s.ax), y: y + (SE.p[1] * r - s.ay), dir: SE.dir, a: 0 });
+      this.drawSeatOver(art, SE.over, x, y, false, null);
+      if (nightK > 0) {
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(14,18,52,${0.5 * nightK})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (const [px, py] of [[45, 243], [130, 278], [270, 278], [354, 243]]) {
+          const lx = x + (px - 200) * K, ly = y + (py - 384) * K, fl = 1 + Math.sin(t * 5 + lx) * 0.06, g = ctx.createRadialGradient(lx, ly, 0.5, lx, ly, 9 * fl);
+          g.addColorStop(0, `rgba(255,200,110,${0.75 * nightK})`); g.addColorStop(1, 'rgba(255,160,60,0)');
+          ctx.fillStyle = g; ctx.fillRect(lx - 10, ly - 10, 20, 20);
+        }
+        ctx.restore();
+      }
+      this.skyLanterns = M.sl; this.lanternNext = M.ln;
+      this.drawSkyLanterns(dt, nightK > 0.5 ? [{ x, y: y + (150 - 384) * K, uid: -9 }] : [], nightK);
+      M.sl = this.skyLanterns; M.ln = this.lanternNext;
+    } else if (id === 'turtle-house') { // 🐢 느릿느릿 걸어 나와 → 상추 오물오물 → 등껍질에 쏙, 눈만 껌뻑 → 일광욕 → 느릿느릿 돌아감 (24초)
+      const P = PETS.turtle, g = (M.g ||= { kind: 'turtle', dir: 1, ph: 0, pose: 'sit' }), A = [x - 26, y + 15], B = [x + 2, y + 17], u = t % 24;
+      const seq = (list, v) => { for (const [f, d] of list) { if (v < d) return f; v -= d; } return 8; };
+      let px = B[0], py = B[1];
+      g.dir = 1;
+      if (u < 5) { const q = u / 5; px = A[0] + (B[0] - A[0]) * q; py = A[1] + (B[1] - A[1]) * q; g.frame = Math.floor(t * P.walkFps) % 4; }
+      else if (u < 9) g.frame = seq(P.actSeqs[2], u - 5);
+      else if (u < 14.5) g.frame = seq(P.actSeqs[P.patSeq], u - 9);
+      else if (u < 19) g.frame = seq(P.actSeqs[1], u - 14.5);
+      else { const q = (u - 19) / 5; px = B[0] + (A[0] - B[0]) * q; py = B[1] + (A[1] - B[1]) * q; g.dir = -1; g.frame = Math.floor(t * P.walkFps) % 4; }
+      this.drawSprite('turtle-house', x, y);
+      this.drawPet(px, py, g);
+    }
+    for (const o of later) o.f();
   }
   // 🔭 관측소 구경 (14초 한 바퀴): 밤 → 돔이 열리고 망원경이 솟음 → 둘러보다 스쳐 가는 별을 따라봄 → 별 하나가 둘레에 톡 떨어짐
   // → 새벽이 되면 망원경이 내려가고 돔이 닫힘. 화면 농장과 같은 obsStep·drawObservatory 를 구경용 상태(S.obs)로 돌림

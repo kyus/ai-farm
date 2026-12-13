@@ -10,6 +10,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.9.1 — 2026-12-13
 
+- 📮 Click the mailbox to flip through every new-item and landmark tip so far plus the village chief's first tips (each click shows the next · the guestbook is a button inside) · plus a 🎁 tour of this version's new things
 - 🐢 The pet shop now sells a **Tortoise stone house** (200,000🪙) · it ambles slowly and munches lettuce
 - 🫧 Nearby cats and dogs chase bubbles and leap up to pop them · resting workers sit on the 🏮 lantern pavilion bench
 - ⬆️ When a new version is out, the title now shows **Update available** instead of the version number (so it isn't mistaken for your current version)

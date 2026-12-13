@@ -1150,7 +1150,7 @@ const scene = new Scene($('farm'), {
   // 🫧 동물이 비눗방울을 잡으면 일지에 (서버가 하루 한 줄만 적음 — 이 화면도 하루 한 번만 알림)
   onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
   onBubblePop: () => sfx.bubblePop?.(),
-  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openVillage('book'); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
+  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
     workCardId = `bld:${id}`; workCardUid = null; renderWorkCard(x, y);
@@ -3664,14 +3664,21 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('comm
 const SHOWCASES = [
   { ver: '0.8.4', ids: ['onsen', 'fireworks-hill', 'ferris-wheel'] },
   { ver: '0.9.0', ids: ['observatory'], stars: true }, // 🔭 별 관측소 · 별자리 수집 안내
+  // 🎁 랜드마크가 아니라 작은 새것 여럿: 제목·아래 안내가 다르고 칸이 작음 (mini)
+  { ver: '0.9.1', ids: ['sun-prism', 'cloud-machine', 'bubble-machine', 'lantern-pavilion', 'turtle-house'], mini: true, title: '🎁 이번에 새로 들어온 것들', foot: "🛒 떠돌이 상인이 가끔 가져와요 · 🐢 거북이 돌집은 꾸미기 → '반려동물' 탭에서" },
 ];
 const SHOWCASE_SEEN = 'ai-farm-showcase-seen';
 const showcaseSeen = (e) => { const v = localStorage.getItem(SHOWCASE_SEEN); return !!v && /^\d+\.\d+\.\d+$/.test(v) && cmpVer(v, e.ver) >= 0; };
-const SHOWCASE_ICON = { onsen: '♨️', 'fireworks-hill': '🎆', 'ferris-wheel': '🎡', observatory: '🔭' };
+const SHOWCASE_ICON = { onsen: '♨️', 'fireworks-hill': '🎆', 'ferris-wheel': '🎡', observatory: '🔭', 'sun-prism': '🔆', 'cloud-machine': '☁️', 'bubble-machine': '🫧', 'lantern-pavilion': '🏮', 'turtle-house': '🐢' };
 const SHOWCASE_LINES = {
   onsen: ['근처 동물들이 가끔 찾아와 폴짝 뛰어들어 1~2분 몸을 담가요', '대나무 관에서 물이 졸졸 흐르고 김이 모락모락 (겨울엔 더 짙게)', '밤엔 석등이 따뜻하게 켜져요'],
   'fireworks-hill': ['밤 7시부터 자정까지 2분 반마다 불꽃놀이가 열려요', "언덕을 누르면 '쏘기' 버튼으로 언제든 쏘아 올려요", '밤엔 언덕의 등롱 두 개가 켜져요'],
   'ferris-wheel': ['근처 동물들이 가끔 줄을 서서 곤돌라에 타요', '1분에 한 바퀴 빙글 · 밤엔 바퀴 전구가 반짝여요', '탄 동물은 곤돌라 창 너머로 보여요'],
+  'sun-prism': ['낮에 작물에 쓰고도 남는 💧 물을 ☀️ 햇빛으로 바꿔요', '일할 땐 유리 프리즘이 떠올라 땅에 무지개 빛을 비춰요', '누르면 지금 상태를 보고 바로 맞출 수 있어요 · 여러 개 놓으면 더 알뜰하게'],
+  'cloud-machine': ['낮에 작물에 쓰고도 남는 ☀️ 햇빛을 💧 물로 바꿔요', '굴뚝에서 꼬마 구름이 피어나 근처 밭에 비를 뿌려요', '누르면 지금 상태를 보고 바로 맞출 수 있어요 · 여러 개 놓으면 더 알뜰하게'],
+  'bubble-machine': ['몇 초마다 고리에서 비눗방울이 둥실 떠올라요', '비눗방울을 눌러 톡 터뜨려 보세요', '근처 고양이·강아지가 쫓아가 뛰어올라 잡아요'],
+  'lantern-pavilion': ['쉬는 일꾼이 정자 벤치에 앉아 쉬어요', '밤엔 처마 등불이 켜지고 풍등이 하늘로 떠올라요'],
+  'turtle-house': ['느릿느릿 걷고 상추를 오물오물 먹어요', '등껍질에 쏙 숨거나 볕을 쬐며 일광욕해요', '하트 5개면 ☀️ 햇빛 수집 +10%'],
 };
 // 이 공고(v, 보던 버전 old)에 구경 버튼을 둘지: 이번 랜드마크가 들어온 버전을 처음 보는 공고, 또는 그 버전 소식 (old 없음 = 지금 버전 소식).
 // 그 뒤 버전에선 '📜 지난 소식 보기'의 그 버전 칸에 버튼이 붙음
@@ -3713,18 +3720,19 @@ function renderShowcase() {
   if (showcase?.e?.stars) return renderStarShowcase();
   const cat = state?.decorCatalog || [];
   const col = (id) => {
-    const d = cat.find((x) => x.id === id) || {}, lock = d.level && state && state.level < d.level;
+    const d = cat.find((x) => x.id === id) || {}, lock = !d.merchant && d.level && state && state.level < d.level, n = d.foot || 1;
+    const meta = d.merchant ? `🛒 ${t('떠돌이 상인')} · ${n}×${n}` : `${d.level ? `Lv.${d.level} · ` : ''}${fmt(d.cost || 0)}🪙 · ${n}×${n}`;
     return `<div class="sc-col">
       <canvas data-sc="${id}"></canvas>
-      <div class="sc-name"><b>${SHOWCASE_ICON[id]} ${tr(d.name || id)}</b><span class="sc-meta">Lv.${d.level} · ${fmt(d.cost || 0)}🪙 · ${d.foot}×${d.foot}</span></div>
+      <div class="sc-name"><b>${SHOWCASE_ICON[id]} ${tr(d.name || id)}</b><span class="sc-meta">${meta}</span></div>
       ${lock ? `<span class="sc-lock">🔒 ${t('농장 Lv.{n}부터 살 수 있어요', { n: d.level })}</span>` : ''}
       <ul>${SHOWCASE_LINES[id].map((l) => `<li>${t(l)}</li>`).join('')}</ul>
     </div>`;
   };
   $('showcase').innerHTML = iconize(`<div class="sc-card" role="dialog" aria-modal="true">
-    <div class="sc-head"><b>🏛️ ${t('새 랜드마크 구경하기')}</b><button class="close" data-sc-close title="${t('닫기 (Esc)')}">×</button></div>
-    <div class="sc-grid">${showcase.e.ids.map(col).join('')}</div>
-    <div class="sc-foot"><small>${t("꾸미기 → '랜드마크' 탭에서 살 수 있어요")}</small><button class="pbtn go" data-sc-close>${t('좋아요')}</button></div>
+    <div class="sc-head"><b>${showcase.e.title ? t(showcase.e.title) : `🏛️ ${t('새 랜드마크 구경하기')}`}</b><button class="close" data-sc-close title="${t('닫기 (Esc)')}">×</button></div>
+    <div class="sc-grid${showcase.e.mini ? ' mini' : ''}">${showcase.e.ids.map(col).join('')}</div>
+    <div class="sc-foot"><small>${t(showcase.e.foot || "꾸미기 → '랜드마크' 탭에서 살 수 있어요")}</small><button class="pbtn go" data-sc-close>${t('좋아요')}</button></div>
   </div>`);
 }
 // 🔭 0.9.0 별 관측소 안내: 왼쪽 밤 장면(돔이 열리고 별을 따라보고 별이 떨어짐), 오른쪽 하는 법, 아래 이번 계절 별자리 8개
@@ -3763,6 +3771,54 @@ $('showcase').addEventListener('click', (e) => {
 addEventListener('keydown', (e) => {
   if (showcase && e.key === 'Escape') { e.stopPropagation(); closeShowcase(); }
 }, true);
+
+// ---------- 📮 우체통: 한 번 보고 지나간 안내를 언제든 다시 ----------
+// 누를 때마다 다음 소식 (새 것부터: 구경 창의 새것·랜드마크 → 촌장 할아버지 첫 안내). 구경 창은 버튼으로 다시 열고, 방명록도 버튼으로
+const MAIL_IDX = 'ai-farm-mail-tip';
+let mailTipOpen = false, mailTipAt = null;
+// 그림: 꾸미기 그림 그대로 (관람차는 부품 그림이라 멈춘 모습 ferris-still)
+function mailTips() {
+  const cat = state?.decorCatalog || [], name = (id) => tr(cat.find((d) => d.id === id)?.name || id), out = [];
+  for (const e of [...SHOWCASES].reverse()) {
+    const group = `v${e.ver} · ${e.title ? t(e.title) : e.stars ? `🔭 ${name('observatory')}` : `🏛️ ${t('새 랜드마크')}`}`; // 묶음: 버전마다 (목록에서 골라 바로 감)
+    if (e.stars) out.push({ e, group, img: '/assets/props/observatory.webp', title: `🔭 ${name('observatory')}`, lines: STAR_SHOW_LINES.slice(0, 3).map(([ic, l]) => `${ic} ${t(l)}`) });
+    else for (const id of e.ids) out.push({ e, group, img: `/assets/props/${{ 'ferris-wheel': 'ferris-still' }[id] || id}.webp`, title: `${SHOWCASE_ICON[id]} ${name(id)}`, lines: SHOWCASE_LINES[id].map((l) => t(l)) });
+  }
+  GUIDE.forEach((g, k) => out.push({ group: `📜 ${t('촌장 할아버지의 첫 안내')}`, img: '/assets/portraits/chief.webp', chief: true, title: `📜 ${t('촌장 할아버지의 첫 안내 {n}/{m}', { n: k + 1, m: GUIDE.length })}`, lines: [g.text(state)] }));
+  return out;
+}
+function openMailTip(x, y, step = 0) {
+  const tips = mailTips(), n = tips.length;
+  let k = Number(localStorage.getItem(MAIL_IDX)) || 0;
+  k = (((k + step) % n) + n) % n;
+  localStorage.setItem(MAIL_IDX, String((k + 1) % n)); // 우체통을 다시 누르면 지금 보던 것의 다음
+  const T = tips[k], card = $('mail-tip'), unread = state?.village?.unread || 0;
+  const groups = []; tips.forEach((x, i) => { if (!groups.some(([g]) => g === x.group)) groups.push([x.group, i]); }); // [묶음, 첫 소식 자리]
+  card.innerHTML = iconize(`<img class="face${T.chief ? '' : ' well'}" src="${T.img}" alt="">
+    <div class="info"><b>${esc(T.title)}</b><ul>${T.lines.map((l) => `<li>${l}</li>`).join('')}</ul>
+      <div class="wish-btns">${T.e ? `<button class="pbtn" data-mail="show">🎬 ${t('구경하기')}</button>` : ''}<button class="pbtn alt" data-mail="book">📮 ${t('방명록')}${unread ? ` <span class="mail-new">${unread}</span>` : ''}</button></div>
+      <div class="mail-nav" title="${t('우체통을 다시 누르면 다음 소식')}"><button data-mail="prev" title="${t('이전 소식')}">‹</button><span>${k + 1} / ${n}</span><button data-mail="next" title="${t('다음 소식')}">›</button>
+        <select data-mail-jump title="${t('묶음 처음으로 바로 가기')}">${groups.map(([g, at]) => `<option value="${at}"${g === T.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></div></div>
+    <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
+  card.onclick = (e) => {
+    const b = e.target.closest('[data-mail], .close');
+    if (!b) return;
+    e.stopPropagation();
+    if (b.classList.contains('close')) return closeMailTip();
+    const a = b.dataset.mail;
+    if (a === 'book') { closeMailTip(); return openVillage('book'); }
+    if (a === 'show') { closeMailTip(); return openShowcase(T.e); }
+    localStorage.setItem(MAIL_IDX, String(k)); openMailTip(mailTipAt.x, mailTipAt.y, a === 'next' ? 1 : -1);
+  };
+  card.querySelector('[data-mail-jump]').onchange = (e) => { localStorage.setItem(MAIL_IDX, e.target.value); openMailTip(mailTipAt.x, mailTipAt.y); };
+  mailTipOpen = true; mailTipAt = { x, y };
+  card.hidden = false;
+  card.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - 350))}px`;
+  card.style.top = `${Math.max(8, Math.min(y - 120, innerHeight - card.offsetHeight - 8))}px`;
+}
+function closeMailTip() { mailTipOpen = false; $('mail-tip').hidden = true; }
+addEventListener('pointerdown', (e) => { if (mailTipOpen && !$('mail-tip').contains(e.target)) closeMailTip(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && mailTipOpen) closeMailTip(); });
 
 // ---------- 새 버전 받기 ----------
 // 서버가 30분마다 GitHub main 을 확인 → 새것이 있으면 제목 옆 ⬆️ v새버전, 그 버전은 한 번만 촌장 할아버지가 공고.
