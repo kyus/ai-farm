@@ -147,6 +147,20 @@ h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3
 .bonus-pop .muted { margin-top: 6px; font-size: 11px; }
 .bonus-pop .bp.out { color: #b0452a; }
 .bonus-pop .flow-v { margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.bonus-pop.lv-pop { width: 340px; }
+/* 🎁 다음 레벨: 열리는 것마다 그림 · 이름 · 갈래 · 설명 (많으면 창 안에서 스크롤) */
+.lv-list { list-style: none; margin: 0; padding: 0 6px 0 0; margin-right: -6px; max-height: min(72vh, 640px); overflow-y: auto; }
+.bonus-pop li.lv-card, .lv-list li.lv-card { display: grid; grid-template-columns: 52px 1fr; gap: 0 10px; align-items: center; padding: 6px 0; border-top: 1px solid rgba(201, 164, 108, .45); }
+.lv-list li.lv-card:first-child { border-top: 0; }
+.confirm-pop .lv-list { max-height: min(56vh, 520px); margin-bottom: 12px; }
+.lv-pic { width: 52px; height: 52px; border-radius: 10px; background: rgba(255, 248, 230, .9); box-shadow: inset 0 0 0 1px rgba(201, 164, 108, .5); display: grid; place-items: center; overflow: hidden; }
+.lv-pic img { max-width: 44px; max-height: 44px; object-fit: contain; }
+.lv-emo { font-size: 28px; line-height: 1; }
+.lv-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lv-name { font-weight: 700; font-size: 13px; }
+.lv-name em { font-style: normal; font-weight: 600; font-size: 10.5px; color: #8a5a12; background: rgba(232, 196, 120, .35); border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+.lv-desc { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.lv-cost { color: #8a5a12; font-weight: 700; white-space: nowrap; }
 .bonus-pop .flow-v.ok { color: #2f7a1a; }
 .bonus-pop .flow-v.short { color: #c0392b; }
 .bonus-pop .sub { font-size: 11.5px; font-weight: 700; color: #8a6420; margin: 6px 0 1px; }
@@ -459,6 +473,21 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .work-card .ins li > span:last-child { white-space: nowrap; }
 .work-card .ins li.off { opacity: .45; }
 .work-card .ins li.now b { color: #3c8a2a; }
+.conv-card { width: 300px; align-items: flex-start; } /* 🔆☁️ 장치 카드: 긴 까닭 문장은 줄바꿈 */
+.conv-card .info { min-width: 0; }
+.conv-card .info span { white-space: normal; }
+.conv-card .conv-rate { margin-top: 3px; font-weight: 600; color: #6a4a1c; }
+.conv-card .wish-btns + .muted { margin-top: 6px; } /* 버튼 아래 설명은 조금 띄움 */
+.mail-tip { width: 330px; height: 280px; box-sizing: border-box; align-items: flex-start; } /* 📮 우체통 소식: 누를 때마다 다음 안내 · 넘겨도 크기가 그대로 (가장 긴 소식에 맞춘 고정 크기) */
+.mail-tip .info { min-width: 0; align-self: stretch; display: flex; flex-direction: column; }
+.mail-tip ul { margin: 4px 0 2px; padding-left: 16px; font-size: 12.5px; line-height: 1.4; white-space: normal; flex: 1; min-height: 0; overflow-y: auto; }
+.mail-tip .face { flex: none; width: 52px; height: 52px; } /* 그림 칸은 늘 같은 크기 (글이 길어도 눌리지 않게) */
+.mail-tip .mail-nav { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; white-space: nowrap; }
+.mail-tip .mail-nav span { flex: none; min-width: 42px; text-align: center; }
+.mail-tip .mail-nav button { border: 1px solid #c9a46a; background: #fff6e2; border-radius: 6px; width: 22px; height: 20px; line-height: 16px; cursor: pointer; padding: 0; }
+.mail-tip .mail-nav button { flex: none; }
+.mail-tip .mail-nav select { margin-left: auto; min-width: 0; max-width: 170px; font-size: 11.5px; border: 1px solid #c9a46a; border-radius: 6px; background: #fff6e2; color: #5a3a1a; padding: 1px 2px; } /* 묶음(버전) 고르기: 소식이 많아져도 바로 감 */
+.mail-tip .mail-new { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 8px; background: #e2553f; color: #fff; font-size: 11px; line-height: 16px; }
 .wish-card .wish-sep { margin-top: 8px; padding-top: 6px; border-top: 1px dashed rgba(0, 0, 0, .15); }
 .pet-card .face { width: 44px; height: 44px; border-radius: 50%; background: #fff8e8; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(60, 35, 15, .35); }
 .pet-card .info { display: flex; flex-direction: column; }
@@ -760,6 +789,8 @@ kbd {
 }
 /* 누른 눈사람 머리 위 이름표 */
 .wtag.codex { background: rgba(26, 33, 48, .88); color: #7ef0c8; }
+/* 🚶 구경 온 손님 이름표: 초록 (일꾼과 구분) */
+.wtag.guest { background: rgba(34, 74, 44, .86); color: #dff7c8; }
 /* 일꾼 이름표 두 줄: 세션 이름 / 작은 프로젝트 이름 */
 .wtag:has(> b) { display: flex; flex-direction: column; align-items: center; border-radius: 9px; padding: 1px 8px 2px; }
 .wtag > b { font-weight: 700; }
@@ -775,6 +806,16 @@ kbd {
 .snow-card img { height: 96px; width: 100%; object-fit: contain; }
 .snow-card:not(.got) img { filter: brightness(0) opacity(.18); }
 .snow-card b { font: 400 14px/1.2 var(--game); color: var(--ink); }
+.fish-card { position: relative; }
+.fish-card img { height: 64px; margin: 14px 0 6px; }
+.fish-card.got { background: linear-gradient(#e6f3fb, #f7efdc); }
+.fish-rare { position: absolute; top: 6px; left: 8px; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 8px; background: #efe3c8; color: #8a6a3a; }
+.fish-when { font-size: 10.5px; font-weight: 700; color: #5a6a9a; }
+.fish-card.r-uncommon .fish-rare { background: #dcefd8; color: #3c7a33; }
+.fish-card.r-rare .fish-rare { background: #dbe8f8; color: #2f63a8; }
+.fish-card.r-legend .fish-rare { background: linear-gradient(90deg, #ffe08a, #ffc24a); color: #7a4a00; }
+.fish-card.r-legend.got { border-color: #f0c14b; box-shadow: 0 0 0 2px rgba(240, 193, 75, .35); }
+.fish-card.r-junk .fish-rare { background: #e8e2d8; color: #7a6e5c; }
 .snow-head { margin-bottom: 10px; }
 /* 펫 도감: 아직 안 데려온 동물은 얼굴을 흑백으로 흐리게 (모습은 보이게) */
 .pet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
@@ -812,6 +853,9 @@ kbd {
 .crew-badge.open { border-color: #b9821f; }
 .crew-badge .hat { flex-shrink: 0; display: flex; }
 .crew-badge.home { opacity: .55; }
+/* 🚶 구경 온 손님 뱃지: 초록 (머리 위 이름표와 같은 색) */
+.crew-badge.guest { background: linear-gradient(#f3fbe9, #d6eec0); border-color: #4d8a4a; }
+.crew-badge.guest.following { background: linear-gradient(#fff3c4, #f2d07a); border-color: #b9821f; }
 .crew-badge svg { width: 30px; height: 22px; }
 .crew-badge svg.ai-face { width: 28px; height: 28px; }
 .crew-badge.ai-codex small::after { content: ' · Codex'; color: #2f9c7a; font-weight: 700; }
@@ -1227,6 +1271,13 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .sc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .sc-col { display: flex; flex-direction: column; gap: 6px; background: #fdf0d4; border: 2px solid #e2c48e; border-radius: 12px; padding: 8px; }
 .sc-col canvas { width: 100%; height: min(250px, 34vh); border-radius: 9px; display: block; }
+.sc-grid.mini { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); } /* 🎁 작은 새것 여럿: 칸을 작게 */
+.sc-grid.mini canvas { height: min(170px, 24vh); }
+.sc-grid.mini ul { font-size: 12px; }
+.sc-aside { display: block; font-size: .86em; opacity: .75; } /* 아랫줄 덧붙임 (작은 글씨) */
+.sc-season { color: #3a78b8; font-weight: 700; } /* ❄️ 겨울 특선 표시 */
+.sc-grid.mini.many { grid-template-columns: repeat(4, 1fr); } /* 6개 넘으면 4개씩 두 줄 */
+.sc-grid.mini.many canvas { height: min(146px, 18vh); } /* 두 줄이라 그림을 조금 낮춰 '좋아요'까지 한 화면에 */
 .sc-name { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 15.5px; }
 .sc-meta { font-size: 12.5px; color: #8a6a43; }
 .sc-lock { align-self: flex-start; font-size: 12px; color: #a0522d; background: #fbe3cf; border-radius: 8px; padding: 1px 7px; }
@@ -1424,3 +1475,33 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .eo-title { font: 400 21px/1.15 var(--game); color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, .6); word-break: keep-all; }
 .eo-line { font: 500 14px/1.4 var(--sans); color: #ffe9b8; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); word-break: keep-all; max-width: 280px; }
 .egg-open .cd-hint { min-height: 20px; }
+
+/* 🐟 물고기 도감 새 카드: 화면 위쪽에 내려와 실루엣 → 그림 (일기장 도감 카드 .fish-card 를 그대로 키워 씀) */
+.fish-pop { position: fixed; top: 134px; left: 50%; z-index: 60; width: 208px; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer;
+  transform: translateX(-50%); animation: fish-pop-in .55s cubic-bezier(.2, 1.4, .4, 1) both; }
+.fish-pop.out { animation: fish-pop-out .32s ease forwards; }
+.fish-pop-head { font: 400 15px/1 var(--game); color: #fff; padding: 6px 14px; border-radius: 999px; background: rgba(40, 70, 110, .88); box-shadow: 0 3px 10px rgba(0, 0, 0, .2); }
+.fish-pop .fish-card { width: 100%; padding: 12px 12px 14px; font-size: 13px; border-width: 3px; box-shadow: 0 10px 28px rgba(30, 50, 80, .35); overflow: hidden; }
+.fish-pop .fish-card img { height: 92px; margin: 18px 0 8px; animation: fish-pop-reveal 1.1s ease both; }
+.fish-pop .fish-card b { font-size: 19px; }
+.fish-pop .fish-rare { font-size: 12px; }
+.fish-pop-coins { font-weight: 700; color: #9a6a10; }
+.fish-pop .fish-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, .75) 50%, transparent 65%); transform: translateX(-120%); animation: fish-pop-shine 1.2s .55s ease-out both; }
+.fish-pop.r-legend .fish-card { border-color: #f0c14b; background: linear-gradient(#fff6d6, #f7e3b0); box-shadow: 0 0 0 3px rgba(255, 214, 110, .5), 0 0 26px rgba(255, 200, 80, .7), 0 10px 28px rgba(120, 80, 10, .35); }
+.fish-pop.r-legend .fish-pop-head { background: linear-gradient(90deg, #c98a14, #f0b83a); }
+.fish-pop.r-legend .fish-card img { filter: drop-shadow(0 0 8px rgba(255, 210, 90, .95)); }
+.fish-pop.r-rare .fish-card { border-color: #8fb4e6; }
+.fish-pop.r-uncommon .fish-card { border-color: #9fcf97; }
+.fish-pop-ribbon { font: 400 16px/1 var(--game); color: #6b3a00; padding: 8px 18px; border-radius: 10px; background: linear-gradient(90deg, #ffd56a, #ffb340); box-shadow: 0 4px 14px rgba(160, 100, 10, .35); animation: fish-pop-ribbon 1.4s ease-in-out .6s 2; }
+@keyframes fish-pop-in { 0% { opacity: 0; transform: translate(-50%, -40px) scale(.7) rotate(-6deg); } 100% { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(0); } }
+@keyframes fish-pop-out { to { opacity: 0; transform: translate(-50%, -24px) scale(.92); } }
+@keyframes fish-pop-reveal { 0%, 35% { filter: brightness(0) opacity(.22); transform: scale(.9); } 55% { filter: brightness(1.8) drop-shadow(0 0 10px #fff); transform: scale(1.12); } 100% { transform: scale(1); } }
+.fish-pop.r-legend .fish-card img { animation-name: fish-pop-reveal-gold; }
+@keyframes fish-pop-reveal-gold { 0%, 35% { filter: brightness(0) opacity(.22); transform: scale(.9); } 55% { filter: brightness(1.8) drop-shadow(0 0 14px #ffd76a); transform: scale(1.14); } 100% { filter: drop-shadow(0 0 8px rgba(255, 210, 90, .95)); transform: scale(1); } }
+@keyframes fish-pop-shine { to { transform: translateX(120%); } }
+@keyframes fish-pop-ribbon { 50% { transform: scale(1.08); } }
+.fish-spot-cv { display: block; width: 100%; height: 190px; margin: 0 0 8px; border-radius: 10px; }
+.top-note { position: fixed; top: 134px; left: 50%; z-index: 59; transform: translateX(-50%); background: rgba(58, 36, 16, .94); color: #fff4dc; padding: 10px 20px; border: 2px solid var(--gold); border-radius: 999px;
+  box-shadow: var(--soft); font: 400 15px/1.3 var(--game); pointer-events: none; white-space: nowrap; animation: top-note-in .3s ease-out both; transition: opacity .35s, translate .35s; }
+.top-note.out { opacity: 0; translate: 0 -10px; }
+@keyframes top-note-in { from { opacity: 0; translate: 0 -12px; } }

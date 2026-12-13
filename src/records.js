@@ -2,6 +2,7 @@
 // - 하루 기록: 날이 바뀔 때 누적값(lifetime)을 찍어 두고, 오늘 = 지금 누적 − 아침 누적. 지난 날은 days 에 30일까지
 // - 업적: 누적값·농장 상태로 진행도를 재고, 목표에 닿으면 해금 + 보상
 import { CONSTELLATIONS } from '../public/stars.js';
+import { FISH_KINDS } from '../public/fish.js';
 
 // 하루 기록에 쓰는 누적값 (lifetime 의 키)
 export const DAY_KEYS = ['messages', 'tokens', 'commits', 'pushes', 'testsPassed', 'testsFailed', 'browserChecks', 'codexMessages', 'codexTokens', 'workSec', 'harvests', 'coins', 'orders', 'pats'];
@@ -61,7 +62,7 @@ export const ACHIEVEMENTS = [
   { id: 'pet-best', icon: '💕', name: '단짝', desc: '반려동물 하트 5개 채우기', value: (g) => g.bestHearts, goal: 5, reward: { coins: 5000 } },
   // 펫 도감: 한 번이라도 데려온 동물 종류 수 (petsSeen). 다 모으기는 가게 9종 + 떠돌이 상인 전용 11종 = 20종 (test 에서 DECOR 와 맞춤)
   { id: 'pets-5', icon: '🐾', name: '동물 친구들', desc: '반려동물 5종 데려오기 (펫 도감)', value: (g) => Object.keys(g.state.petsSeen || {}).length, goal: 5, reward: { coins: 8000 } },
-  { id: 'pets-all', icon: '📖', name: '펫 도감 완성', desc: '반려동물 25종 모두 데려오기 (펫 도감)', value: (g) => Object.keys(g.state.petsSeen || {}).length, goal: 25, reward: { coins: 100000, fert: 50 } },
+  { id: 'pets-all', icon: '📖', name: '펫 도감 완성', desc: '반려동물 26종 모두 데려오기 (펫 도감)', value: (g) => Object.keys(g.state.petsSeen || {}).length, goal: 26, reward: { coins: 100000, fert: 50 } },
   { id: 'tree-guardians', icon: '🌳', name: '세계수의 수호자', desc: '세계수 카드로 전설 4종 모두 모으기 (은빛 수사슴·세계수 부엉이·이슬 샘·세계수 묘목)', value: (g) => (g.state.treeCard?.pets || []).length + (g.state.treeCard?.items || []).length, goal: 4, reward: { coins: 10_000_000, fert: 300 } },
   { id: 'landmarks-all', icon: '🏛️', name: '명소 수집가', desc: '랜드마크 3곳 모두 놓기 (등대·열기구 정류장·세계수)', value: (g) => new Set(g.state.decor.filter((d) => ['lighthouse', 'balloon-port', 'world-tree'].includes(d.id)).map((d) => d.id)).size, goal: 3, reward: { coins: 5_000_000, fert: 200 } },
   { id: 'decor-30', icon: '🏡', name: '꾸미기 장인', desc: '장식 30개 놓기', value: (g) => g.state.decor.length, goal: 30, reward: { coins: 5000 } },
@@ -75,6 +76,9 @@ export const ACHIEVEMENTS = [
   { id: 'star-all', icon: '🌌', name: '별자리 박사', desc: '사계절 별자리 32개 모두 완성하기', value: (g) => starDone(g), goal: 32, reward: { coins: 100_000_000, fert: 500 } },
   // 겨울
   { id: 'snowman-1', icon: '⛄', name: '첫 눈사람', desc: '겨울에 눈사람 만들기', value: (g) => Object.keys(g.state.snowmenSeen || {}).length, goal: 1, reward: { coins: 500 } },
+  { id: 'fish-all', icon: '🎣', name: '얼음 낚시 명인', desc: '물고기 도감 8칸 채우기 (낡은 장화 같은 잡동사니도 한 칸)', value: (g) => Object.keys(g.state.fishSeen || {}).length, goal: 8, reward: { coins: 20000, fert: 20 } },
+  { id: 'fish-dex', icon: '🐟', name: '전설의 강태공', desc: '물고기 도감 16칸 채우기 (밤·아침·저녁·함박눈에만 나오는 것도)', value: (g) => Object.keys(g.state.fishSeen || {}).length, goal: 16, reward: { coins: 60000, fert: 40 } },
+  { id: 'fish-master', icon: '👑', name: '얼음 낚시의 전설', desc: '물고기 도감 모두 채우기 (전설·잡동사니까지 한 칸도 빠짐없이)', value: (g) => FISH_KINDS.filter((k) => g.state.fishSeen?.[k.id]).length, goal: FISH_KINDS.length, reward: { coins: 150000, fert: 80 } },
   { id: 'snowman-all', icon: '☃️', name: '눈사람 수집가', desc: '눈사람 8종 모두 만들기 (눈사람 도감)', value: (g) => Object.keys(g.state.snowmenSeen || {}).length, goal: 8, reward: { coins: 20000, fert: 20 } },
 ];
 

@@ -8,6 +8,32 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.10.0 — 2026-12-13
+
+- 🌰 In winter the wandering merchant brings a chestnut roaster — its mesh drum turns and steams, it pops a chestnut when clicked, and resting workers warm their hands on the stool beside it
+- 🎣 In winter the wandering merchant also brings an ice fishing spot — a resting worker sits on the log stool and drops a line, when a fish bites they yank it up and toss it into the bucket. Nearby cats come and watch to the very end, and sometimes one snatches the fish mid-air and runs off with it. Click the spot and choose 🎣 Go fishing, and the nearest worker drops what they are doing to fish for a minute
+- 🐟 Ice fishing fish dex — catch all 40, from smelt and crucian carp to crayfish and a sleepy frog, an old boot and a message in a bottle, and the legendary golden carp, crystal smelt and treasure chest. Some only bite at night, in the morning, in the evening or in heavy snow (a collection card pops up for each new kind · diary 🐟 tab · achievements at 8, 16 and all · tin cans and treasure chests hold coins)
+- ❄️ In winter streams and the pond freeze over, so workers and animals can walk on the ice (they glide along and sometimes take a tumble) · 🎣 The ice fishing spot goes on the frozen pond (it goes back to your decoration storage when winter ends)
+- 🌉 Fixed workers and animals crossing a bridge getting hidden under the deck, and getting mixed up with the railings right in front of or behind it
+- 🏃 Fixed workers and animals suddenly moving at double speed while you were using the screen
+- 🐶 Dog houses now sit in the middle of their tile instead of leaning toward the back, and no longer hide behind a big neighbor like the cow pen
+- 🤖 Claude Code chats copied over by the Codex desktop app no longer show up a second time as Codex workers
+- 🪑 In the daytime, workers who finish up stay out for 10 minutes, wandering between rest spots like benches, hammocks, the campfire and the fishing spot before heading home (5 minutes in the evening and at night, as before)
+- 💬 Workers sitting near each other at rest spots now chat back and forth, with talk that fits winter, rain or night, and they greet visiting neighbors first
+- 🚶 With your farm open, neighbors who are visiting right now show up on your farm as guests — with a green name tag they wander between rest spots and sit for a while, say something when clicked, and head out when they close the page
+- 📮 Click the mailbox to flip through every new-item and landmark tip so far plus the village chief's first tips (each click shows the next · the guestbook is a button inside) · plus a 🎁 tour of this version's new things
+- 🐢 The pet shop now sells a **Tortoise stone house** (200,000🪙) · it ambles slowly and munches lettuce
+- 🫧 Nearby cats and dogs chase bubbles and leap up to pop them · resting workers sit on the 🏮 lantern pavilion bench
+- ⬆️ When a new version is out, the title now shows **Update available** instead of the version number (so it isn't mistaken for your current version)
+- 🔆☁️ Click the sun prism or little cloud machine to see whether it's working, and use **Balance now** to even out your storage right away — placing more makes them faster and less wasteful. **Pause** stops all prisms or all cloud machines until you turn them back on (handy for saving up one resource)
+- ☁️ The wandering merchant brings a **little cloud machine** — during the day it turns spare sunlight into water, and each time a little cloud drifts over to rain on nearby fields
+- 🔆 The wandering merchant brings a **sun prism** — during the day it slowly turns water your crops won't need into sunlight
+- 🎨 The wandering merchant brings a **painter's easel** — yesterday's picture diary drawing hangs on its canvas
+- 🫧 The wandering merchant brings a **bubble machine** — bubbles float up now and then, and you can tap them to pop
+- 🏮 The wandering merchant brings a **lantern pavilion** — at night its lanterns light up and sky lanterns drift up one by one
+- 🎄 In winter only, the wandering merchant brings a **snowflake tree** — its lights twinkle at night, and a gift box appears under it once a day
+- 🛒 The wandering merchant no longer offers a wishing well you already have, or a crystal garden once you've hit its limit
+
 ## 0.9.0 — 2026-12-11
 
 - 🔭 **Star observatory** (Lv.26 landmark): at night the dome opens and a telescope rises to scan the sky. Shooting stars fall around it every night — pick them up, and click a star streaking across the sky fast enough for ✨ stardust (coins · ☀️ sunlight). Each star lights up one of this season's constellations (8 per season · The Carrot, The Snowman…). Complete a constellation for coins, fill a whole season for 🧪 fertilizer. Click the observatory to open the 🔭 **Star book**

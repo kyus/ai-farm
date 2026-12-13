@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardText } from './records.js';
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
+import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
 import { isPond, pondDist, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 
@@ -15,7 +16,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 33;
+export const SAVE_VERSION = 34;
 export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
@@ -250,6 +251,11 @@ export const MIGRATIONS = {
     // 0.9.0 에서 Lv.22 다음 레벨 요구치가 늘어남: 예전 곡선으로 이미 오른 레벨은 그대로 둠
     if (s.lifetime && levelAt(s.lifetime.coins || 0, levelNeedBase) > LEVEL_KNEE) s.levelFloor ??= levelAt(s.lifetime.coins || 0, levelNeedBase);
   },
+  // v33 → v34 (0.10.0): 🐟 물고기 도감 — 처음 낚은 시각(종류 id → 시각) · 낚은 수(종류 id → 마리)
+  33(s) {
+    s.fishSeen ??= {};
+    s.fishCount ??= {};
+  },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
 const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
@@ -430,6 +436,30 @@ export const STORM_CATCH_GAP_S = 12;  // 별폭풍 중 서버가 받는 잡기 �
 export const STORM_DUST_K = 0.3;      // 별폭풍 유성은 자주 오니 별가루 하나의 0.3배 (20개 다 잡아도 별가루 6개 몫)
 export const STAR_CATCH_GAP_S = 60; // 지나가는 별은 화면이 띄우니 서버는 너무 잦은 잡기(1분 안에 또)만 막음 — 화면도 잡은 뒤 그동안은 새 별을 띄우지 않음
 export const STAR_SHARE = 0.008;
+// 🎄 눈꽃 트리 선물 상자 (하루 한 번): 레벨 구간의 0.2% 코인 + 비료 — 황금알(2시간마다 0.5%)보다 훨씬 작은 덤
+export const TREE_GIFT_SHARE = 0.002, TREE_GIFT_FERT = 20;
+// 🔆 햇빛 프리즘: 낮에 1분마다, 창고가 작물 비율(💧PRISM_BAL : ☀️1)보다 물 쪽으로 쏠린 만큼의 PRISM_RATE 를 💧PRISM_RATIO → ☀️1 로 바꿈 (그 비율이 되면 멈춤)
+export const PRISM_RATIO = 3, PRISM_BAL = 1.6, PRISM_RATE = 0.1, PRISM_EVERY_S = 60;
+// 여러 개 놓으면 (PRISM_STACK 개까지) 바꾸는 속도가 개수배 + 비율이 좋아짐(덜 사라짐): 프리즘 💧3 → 2.75 → 2.5 → 2.25 → 2 : ☀️1,
+// 구름 ☀️3 : 💧4 → 4.5 → 5 → 5.5 → 6. 5개면 코인 가치(☀️1 = 💧2)로 손해 없음
+export const PRISM_STACK = 5, PRISM_RATIO_STEP = 0.25, CLOUD_WATER_STEP = 0.5;
+const stackK = (k) => Math.min(PRISM_STACK, Math.max(1, k));
+export const prismRatio = (k) => PRISM_RATIO - PRISM_RATIO_STEP * (stackK(k) - 1);
+export const cloudWater = (k) => CLOUD_WATER + CLOUD_WATER_STEP * (stackK(k) - 1);
+// 바꿀 때 사라지는 몫 (코인 가치 ☀️1 = 💧2 로 셈): 프리즘 1개 33% … 5개 0%
+export const convLoss = (kind, k) => Math.max(0, kind === 'prism' ? 1 - 2 / prismRatio(k) : 1 - cloudWater(k) / (2 * CLOUD_SUN));
+// 창고가 확실히 쏠렸을 때 켜짐: 맞출 양이 창고 전체(💧 + ☀️×PRISM_BAL)의 PRISM_MIN_SHARE 이상, 최소 PRISM_MIN_GAP.
+// 한번 켜지면 거의 맞춰질 때까지(한 번에 바꿀 몫이 1 밑) 계속 — 균형 근처에서 켰다 껐다 하지 않게
+export const PRISM_MIN_SHARE = 0.05, PRISM_MIN_GAP = 200;
+// 한쪽이 바꾼 뒤 이 시간 동안은 반대쪽이 쉼: 수입이 물 쪽 ↔ 햇빛 쪽으로 번갈아 쏠릴 때 둘이 번갈아 바꾸며 손해를 두 번 보지 않게
+export const CONV_OPPOSITE_COOLDOWN_MS = 6 * 3600_000;
+// 오래 쏠렸을 때만: 자연 수입(Claude 사용량·작업 보상·비)의 몇 시간 평균(반감기 TREND_HALF_MIN 분)도 같은 쪽으로 TREND_MARGIN 넘게 쏠려야 바꿈.
+// 잠깐 쏠린 창고는 곧 반대쪽 수입으로 저절로 쓰이니 바꾸면 손해만 남음
+export const TREND_HALF_MIN = 1440, TREND_MARGIN = 0.25; // 하루 반감기 · 25% (시뮬레이션: 6시간 간격으로 번갈아 쏠리는 수입엔 안 바꾸고, 늘 쏠린 수입엔 작물 +18%)
+const prismSkew = (r, gap) => gap >= Math.max(PRISM_MIN_GAP, PRISM_MIN_SHARE * (r.water + PRISM_BAL * r.sun));
+// ☁️ 꼬마 구름 기계: 프리즘의 반대 — 창고가 햇빛 쪽으로 쏠린 만큼의 PRISM_RATE 를 ☀️CLOUD_SUN → 💧CLOUD_WATER 로 (같은 손해 비율)
+export const CLOUD_SUN = 3, CLOUD_WATER = 4; // 1개일 때 (개수별은 cloudWater)
+export const CLOUD_RAIN_DELAY_MS = 9000; // 햇빛은 바꾸는 순간 빠지고, 물은 구름이 밭에 닿아 비가 시작될 때 들어옴 (화면 구름: 피어남 2초 + 흘러감 7초)
 export const STAR_DUST = 0.25;     // 별가루 하나 = 별 하나 몫의 0.25배 코인
 export const STAR_DUST_SUN = 0.1;  // + 별 하나 몫의 0.1배 값어치 ☀️ (REWARD_PER.sun 으로 환산 — 하룻밤 별가루 햇빛이 하루 햇빛 수입을 넘지 않게)
 export const STAR_SEASON_FERT = 300;
@@ -583,6 +613,7 @@ export const DECOR = [
   { id: 'cat-tower-gray', name: '회색 고양이 집', cat: 'pets', cost: 400, pet: 'cat-gray', petName: '회색 고양이', perk: '회색 줄무늬 고양이 한 마리 입양', short: '🐱 입양' },
   { id: 'cat-tower-black', name: '검은 고양이 집', cat: 'pets', cost: 450, pet: 'cat-black', petName: '검은 고양이', perk: '검은 고양이 한 마리 입양', short: '🐱 입양' },
   { id: 'rabbit-hutch', name: '흰 토끼 집', cat: 'pets', cost: 400, pet: 'rabbit-white', petName: '흰 토끼', perk: '흰 토끼 한 마리 입양', short: '🐰 입양' },
+  { id: 'turtle-house', name: '거북이 돌집', cat: 'pets', cost: 200000, pet: 'turtle', petName: '거북이', perk: '거북이 한 마리 입양', short: '🐢 입양' },
   { id: 'rabbit-hutch-lop', name: '롭이어 토끼 집', cat: 'pets', cost: 450, pet: 'rabbit-lop', petName: '롭이어 토끼', perk: '귀가 처진 롭이어 토끼 한 마리 입양', short: '🐰 입양' },
   { id: 'parrot-stand', name: '앵무새 놀이터', cat: 'pets', cost: 200_000, level: 10, pet: 'parrot', petName: '초록 앵무새', perk: '수다쟁이 초록 앵무새 한 마리 입양', short: '🦜 입양' },
   // 떠돌이 상인 전용 희귀품 (merchant: true, 코인으로는 못 삼 — 상인에게 작물로 바꿔야 생김)
@@ -612,8 +643,22 @@ export const DECOR = [
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
   { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% (처음 {n}개까지, 농장 Lv.{e}마다 1개 더)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX, e: FX_CAP_EVERY['crystal-garden'] }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
   { id: 'star-lamp', name: '별빛 가로등', cat: 'village', cost: null, merchant: true },
-  { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true },
+  { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true, once: true }, // once: 하나면 충분 (소원은 우물 수와 상관없음) — 가지고 있으면 상인이 다시 내놓지 않음
   { id: 'fairy-house', name: '요정의 집', cat: 'village', cost: null, merchant: true },
+  // 🏮 등불 정자 (2×2): 밤이면 처마 등불이 켜지고 풍등이 하나씩 하늘로 떠오름 (보는 재미)
+  { id: 'lantern-pavilion', name: '등불 정자', cat: 'village', cost: null, merchant: true, foot: 2 },
+  // 🫧 비눗방울 기계: 가끔 고리에서 비눗방울이 둥실둥실 — 눌러 톡 터뜨리는 손맛 (보상 없음)
+  { id: 'bubble-machine', name: '비눗방울 기계', cat: 'village', cost: null, merchant: true, perk: msg('🫧 비눗방울을 눌러 톡 터뜨려 보세요 — 근처 고양이·강아지도 쫓아가 잡아요') },
+  // 🎨 화가의 이젤: 캔버스에 어제의 그림일기 그림이 걸림 (그림이 없으면 연필 밑그림)
+  // 🔆 햇빛 프리즘: 낮에 남는 물을 햇빛으로 (여러 개면 더 빨리, PRISM_STACK 개까지)
+  { id: 'sun-prism', name: '햇빛 프리즘', cat: 'village', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('☀️ 낮에 작물에 쓰고도 남는 물을 햇빛으로 바꿔요 (💧{r} → ☀️1) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 💧{r2} → ☀️1)', { r: PRISM_RATIO, r2: prismRatio(PRISM_STACK), n: PRISM_STACK }), short: '💧→☀️' },
+  // ☁️ 꼬마 구름 기계: 낮에 남는 햇빛을 물로 (여러 개면 더 빨리, PRISM_STACK 개까지). 바꿀 때마다 꼬마 구름이 근처 밭에 비를 뿌림 (보기만)
+  { id: 'cloud-machine', name: '꼬마 구름 기계', cat: 'village', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('💧 낮에 작물에 쓰고도 남는 햇빛을 물로 바꿔요 (☀️{s} → 💧{w}) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 ☀️{s} → 💧{w2})', { s: CLOUD_SUN, w: CLOUD_WATER, w2: cloudWater(PRISM_STACK), n: PRISM_STACK }), short: '☀️→💧' },
+  { id: 'easel', name: '화가의 이젤', cat: 'village', cost: null, merchant: true, perk: msg('🖼️ 캔버스에 어제의 그림일기 그림이 걸려요') },
+  // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리 밑에 선물 상자 (openTreeGift)
+  { id: 'chestnut-brazier', name: '군밤 기계', cat: 'village', cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🌰 기계를 누르면 군밤이 톡 튀어요') },
+  { id: 'ice-fishing', name: '얼음 낚시터', cat: 'village', cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🎣 겨울 전용 — 꽁꽁 언 저수지 위에 놓아요. 의자에 앉아 쉬는 일꾼만 낚시하고 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 낚아요), 낚은 물고기는 일기장 물고기 도감에 모여요') },
+  { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }) },
   // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
   { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true },
   { id: 'fountain', name: '분수', cat: 'village', cost: 1200, foot: 2 },
@@ -704,6 +749,19 @@ export function levelUnlocks(n) {
   if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
   return out;
 }
+// n 레벨에 열리는 것 — 화면 🎁 다음 레벨 창의 그림·설명 카드용 (글은 화면이 state 의 작물·꾸미기 목록으로 씀)
+export function levelPreview(n) {
+  const out = [];
+  for (const c of CROPS) if (c.level === n) out.push({ kind: 'crop', id: c.id });
+  for (const d of DECOR) if (d.level === n) out.push({ kind: 'decor', id: d.id });
+  if (FIELD_UNLOCK.includes(n)) out.push({ kind: 'field' });
+  if (n === AUTO_PICK_LEVEL) out.push({ kind: 'auto' });
+  if (n === MERCHANT_LEVEL) out.push({ kind: 'merchant' });
+  if (n === MONORAIL.level) out.push({ kind: 'monorail' });
+  for (const h of HOUSE_TIERS) if (h.level === n) out.push({ kind: 'house', tier: h.tier, cost: h.cost, unlocks: h.unlocks });
+  if (n > 1) out.push({ kind: 'gift', ...levelGift(n) });
+  return out;
+}
 const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
 
 // ---- 반려동물: 쓰다듬기·간식으로 애정이 쌓이고, 하트가 있으면 가끔 선물을 물어 옴 ----
@@ -735,6 +793,8 @@ export const RACCOON_COIN_MULT = 3, RACCOON_RARE_CHANCE = 0.05; // 너구리: �
 export const BEAR_SNOWMAN_S = 20 * 60, BEAR_SNOWMAN_MAX = 2, BEAR_GROW = 0.15;
 // 흰머리오목눈이(하트 5개): 겨울 아침 TIT_HOURS 시 동안 ☀️ 햇빛 수집 +TIT_SUN
 export const TIT_SUN = 0.2, TIT_HOURS = [6, 10];
+// 🐢 거북이(하트 5개): 느긋하게 일광욕 — ☀️ 햇빛 수집 +TURTLE_SUN
+export const TURTLE_SUN = 0.1;
 // 아기 수달(하트 5개): 여름엔 💧 물 수집 +OTTER_WATER, 선물은 반짝이는 조개로 OTTER_SHELL_MULT 배
 export const OTTER_WATER = 0.15, OTTER_SHELL_MULT = 1.5;
 // 아기 카피바라(하트 5개): 온천 둘레 PET_SKILL_RANGE 칸 안의 다른 반려동물이 선물을 CAPY_GIFT_RATE 배 자주
@@ -761,6 +821,7 @@ export const PET_SKILLS = {
   polarbear: '🐻‍❄️ 눈을 굴려 눈사람을 만들어요 — 겨울엔 그 눈사람 둘레 밭이 15% 빨리 자라요',
   tit: '🐦 겨울 아침(6~10시)엔 다 같이 노래해요 — ☀️ 햇빛 수집 +20%',
   otter: '🦦 여름엔 물놀이에 신이 나요 — 💧 물 수집 +15%, 선물은 반짝이는 조개로 1.5배',
+  turtle: '🐢 느긋하게 일광욕을 즐겨요 — ☀️ 햇빛 수집 +10%',
   capybara: '♨️ 누구와도 금세 친구가 돼요 — 온천 둘레 반려동물이 선물을 30% 더 자주 가져와요',
   stag: '🦌 세계수의 기운을 모아 줘요 — 세계수 카드가 3시간 → 2시간마다',
   owl: '🦉 밤새 농장을 지켜봐요 — 밤(19~6시)엔 수집 +20%',
@@ -914,8 +975,10 @@ function freshState() {
     wish: null, // 소원 우물: { weather: 'rain'|'clear', until: 끝나는 시각, next: 다시 빌 수 있는 시각 }
     seasonWish: null, // 소원 우물로 정한 계절: { season, until } (끝나면 날짜대로)
     lateNight: { night: '', sec: 0 }, // 밤샘: 그날 밤(nightOf) 일한 초
-    paused: {}, // 멈춘 공방 (공방 id → true): 재료를 쓰지 않아 창고에 쌓임
+    paused: {}, // 멈춘 공방 (공방 id → true): 재료를 쓰지 않아 창고에 쌓임 · 🔆☁️ 'sun-prism'·'cloud-machine' 이면 그 종류 장치가 모두 자동으로 바꾸지 않음
     snowmenSeen: {}, // 눈사람 도감: { 종류 id: 처음 만든 시각 }
+    fishSeen: {}, // 🐟 물고기 도감: { 종류 id: 처음 낚은 시각 }
+    fishCount: {}, // 종류 id → 낚은 마리 수
     petsSeen: {}, // 펫 도감: { 동물 시트 이름: { at: 처음 데려온 시각, hearts: 가장 많이 모은 하트 } } — 집을 치워도 남음
     snowmen: [], // 겨울 눈사람: { i, j, at: 만든 시각, look: 생김새 번호, melted: 녹기 시작한 시각 (겨울이 아니면) }
   };
@@ -1055,7 +1118,7 @@ export class Game {
     const lv = this.level, count = (id) => this.state.decor.filter((d) => d.id === id).length, n = (id) => Math.min(fxCap(id, lv), count(id));
     return {
       water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS + (this.otterSplashing() ? OTTER_WATER : 0),
-      sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN : 0),
+      sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN : 0) + (this.hasSkilledPet('turtle') ? TURTLE_SUN : 0),
     };
   }
 
@@ -1223,6 +1286,7 @@ export class Game {
       streak: this.streak,
       achievements: ACHIEVEMENTS.map((a) => ({ id: a.id, icon: a.icon, name: a.name, desc: a.desc, goal: a.goal, unit: a.unit || '', value: Math.min(a.goal, a.value(this)), at: s.achievements[a.id] || 0, reward: rewardText(a.reward), pending: s.achRewards?.[a.id] != null })),
       snowmen: SNOWMAN_KINDS.map((k) => ({ ...k, at: s.snowmenSeen?.[k.id] || 0 })), // 눈사람 도감
+      fish: FISH_KINDS.map((k) => ({ id: k.id, name: k.name, rarity: k.rarity, art: k.art, when: k.when || null, at: s.fishSeen?.[k.id] || 0, n: s.fishCount?.[k.id] || 0 })), // 🐟 물고기 도감
       // 펫 도감: 집 장식 차례대로 (가게 → 떠돌이 상인 전용). 데려온 적 없으면 at 0 (화면은 흑백으로)
       pets: DECOR.filter((c) => c.pet).map((c) => {
         const e = s.petsSeen?.[c.pet];
@@ -1247,7 +1311,7 @@ export class Game {
     for (const k of Object.keys(gain)) {
       s.res[k] += gain[k];
       s.lifetime[k] += gain[k];
-      this.flowAdd(k, 'In', gain[k]);
+      this.flowAdd(k, 'In', gain[k]); this.noteIncome(k, gain[k]);
     }
     const tokens = u.input + u.output + u.cacheRead + u.cacheWrite;
     s.lifetime.messages += 1;
@@ -1267,7 +1331,7 @@ export class Game {
     if (!R) return { icon: '', text: '' };
     this.day;
     if (R.coins) { s.coins += R.coins; s.lifetime.coins += R.coins; }
-    for (const k of ['sun', 'water']) if (R[k]) { s.res[k] += R[k]; s.lifetime[k] += R[k]; this.flowAdd(k, 'In', R[k]); }
+    for (const k of ['sun', 'water']) if (R[k]) { s.res[k] += R[k]; s.lifetime[k] += R[k]; this.flowAdd(k, 'In', R[k]); this.noteIncome(k, R[k]); }
     s.lifetime[R.count] = (s.lifetime[R.count] || 0) + 1;
     const gain = R.coins ? `+🪙${R.coins}` : R.sun ? `+☀️${R.sun}` : `+💧${R.water}`;
     this.addLog('{icon} {project} {text} {gain}', { icon: R.icon, project: w.project, text: R.text, gain });
@@ -1296,6 +1360,7 @@ export class Game {
     const dt = Math.min(offlineCapOf(this.state), Math.max(0, (now - this.state.lastTick) / 1000));
     this.state.lastTick = now;
     this.meltSnowmen(now);
+    this.thawIce(now);
     this.crewOut = workers.length > 0;
     const L = this.state.lifetime;
     if (workers.length) {
@@ -1315,8 +1380,150 @@ export class Game {
       const w = dt * this.rainWater;
       this.state.res.water += w;
       this.state.lifetime.water += w;
-      this.flowAdd('water', 'In', w);
+      this.flowAdd('water', 'In', w); this.noteIncome('water', w);
     }
+    this.trendStep(now);
+    this.runPrism(now, dt);
+    this.runCloud(now, dt);
+    this.applyCloudRain(now);
+  }
+
+  // ☁️ 구름이 밭에 닿아 비가 시작된 몫의 물을 창고에 넣음 (밤이 되거나 기계를 치워도 이미 생긴 구름의 비는 내림)
+  applyCloudRain(now = Date.now()) {
+    const s = this.state;
+    if (!s.cloudRain?.length) return 0;
+    let got = 0;
+    s.cloudRain = s.cloudRain.filter((c) => { if (c.at > now) return true; got += c.water; return false; });
+    if (got) { s.res.water += got; s.lifetime.water += got; this.flowAdd('water', 'In', got); }
+    if (!s.cloudRain.length) delete s.cloudRain;
+    return got;
+  }
+  // ☁️ 꼬마 구름 기계 한 걸음 (낮에만). 반환: 이번에 바꾼 { sun, water } 또는 null
+  // 지금 구름 기계가 한 번에 바꿀 몫 (☀️CLOUD_SUN 묶음 수, 0 이면 쉬는 중)
+  cloudPlan(now = Date.now()) {
+    const s = this.state, k = Math.min(PRISM_STACK, s.decor.filter((d) => d.id === 'cloud-machine').length);
+    if (nightHour(now) || !k || s.paused?.['cloud-machine'] || now - (s.convLast?.prism || 0) < CONV_OPPOSITE_COOLDOWN_MS || !this.trendSkew('sun')) return 0;
+    const pending = (s.cloudRain || []).reduce((a, c) => a + c.water, 0); // 아직 비로 안 내린 물도 들어올 몫으로 침
+    const r = s.res, gap = (PRISM_BAL * r.sun - r.water - pending) / (PRISM_BAL + cloudWater(k) / CLOUD_SUN); // 이만큼(☀️) 바꾸면 창고가 작물 비율이 됨
+    return this.cloudBusy || prismSkew({ water: r.water + pending, sun: r.sun }, gap * PRISM_BAL) ? Math.max(0, Math.floor(gap * PRISM_RATE * k / CLOUD_SUN)) : 0; // 쏠림은 물 단위로 비교
+  }
+  runCloud(now = Date.now(), dt = PRISM_EVERY_S) {
+    const s = this.state;
+    if (nightHour(now) || !s.decor.some((d) => d.id === 'cloud-machine')) { this.cloudBusy = false; return null; }
+    this.cloudT = (this.cloudT || 0) + dt;
+    if (this.cloudT < PRISM_EVERY_S) return null;
+    this.cloudT = 0;
+    const r = s.res, n = this.cloudPlan(now);
+    this.cloudBusy = n >= 1;
+    if (n < 1) return null;
+    const sun = n * CLOUD_SUN, water = Math.floor(n * cloudWater(this.convK('cloud')));
+    r.sun -= sun;
+    this.flowAdd('sun', 'Out', sun);
+    (s.cloudRain ||= []).push({ water, at: now + CLOUD_RAIN_DELAY_MS }); // 물은 비가 시작될 때 (applyCloudRain)
+    this.cloudLast = { at: now, water, sun, rainAt: now + CLOUD_RAIN_DELAY_MS };
+    (s.convLast ||= {}).cloud = now;
+    const acc = (s.cloudAcc ||= { water: 0, sun: 0, at: now }); // 일지는 한 시간에 한 줄
+    acc.water += water; acc.sun += sun;
+    if (now - acc.at >= 3600_000) { this.addLog('☁️ 꼬마 구름 기계가 햇빛 {s}을 물 {w}로 바꿨어요', { w: acc.water.toLocaleString(), s: acc.sun.toLocaleString() }); s.cloudAcc = { water: 0, sun: 0, at: now }; }
+    return { sun, water };
+  }
+
+  // 🔆 햇빛 프리즘 한 걸음 (낮에만). 반환: 이번에 바꾼 { water, sun } 또는 null
+  // 자연 수입 모으기 (변환으로 생긴 건 넣지 않음) → trendStep 이 1분마다 몇 시간 평균(분당)에 섞음
+  noteIncome(k, v) {
+    if (!(v > 0) || (k !== 'sun' && k !== 'water')) return;
+    const b = (this.incomeBucket ||= { sun: 0, water: 0 });
+    b[k] += v;
+  }
+  trendStep(now = Date.now()) {
+    const s = this.state;
+    if (!s.incomeAvg) { // 처음: 크기는 최근 1시간 수입, 비율은 지금까지 모은 햇빛·물 비율로 시작 (예전 저장도 바로 판단할 수 있게)
+      const f = this.flowView(now), per = (f.sun.in + f.water.in) / Math.max(1, f.mins), L = s.lifetime, r = L.sun + L.water > 0 ? L.sun / (L.sun + L.water) : 1 / (1 + PRISM_BAL);
+      s.incomeAvg = { sun: per * r, water: per * (1 - r), at: now };
+    }
+    const a = s.incomeAvg, min = (now - a.at) / 60_000;
+    if (min < 1) return;
+    const d = 0.5 ** (min / TREND_HALF_MIN), b = this.incomeBucket || { sun: 0, water: 0 };
+    a.sun = a.sun * d + (b.sun / min) * (1 - d); a.water = a.water * d + (b.water / min) * (1 - d); a.at = now;
+    this.incomeBucket = { sun: 0, water: 0 };
+  }
+  // 수입 흐름도 그쪽으로 쏠렸나: 'water' 면 물이 작물 비율보다 많이 들어오는 중
+  trendSkew(side) {
+    const a = this.state.incomeAvg;
+    if (!a) return false;
+    return side === 'water' ? a.water > PRISM_BAL * a.sun * (1 + TREND_MARGIN) : PRISM_BAL * a.sun > a.water * (1 + TREND_MARGIN);
+  }
+  // 🔆☁️ 장치 카드: 지금 일하는지, 쉬면 왜 쉬는지, 한 번에 얼마씩, '지금 맞추기'를 누르면 얼마를 바꾸는지
+  converterView(kind, now = Date.now()) {
+    const s = this.state, id = kind === 'prism' ? 'sun-prism' : 'cloud-machine', n = s.decor.filter((d) => d.id === id).length;
+    if (!n) return null;
+    const step = kind === 'prism' ? this.prismPlan(now) : this.cloudPlan(now), all = this.convertAll(kind);
+    const other = kind === 'prism' ? s.convLast?.cloud : s.convLast?.prism, coolMs = Math.max(0, (other || 0) + CONV_OPPOSITE_COOLDOWN_MS - now);
+    const soon = !this.trendSkew(kind === 'prism' ? 'water' : 'sun'); // 수입 흐름상 남는 자원이 곧 작물에 쓰일 상황 (지금 맞추기 전에 물어봄)
+    const paused = !!s.paused?.[id];
+    const why = step > 0 ? null : paused ? 'paused' : nightHour(now) ? 'night' : !this.convertAll(kind, true) ? 'balanced' : !all ? 'small' : coolMs > 0 ? 'cooldown' : soon ? 'trend' : 'small';
+    const k = this.convK(kind), amt = (u) => (kind === 'prism' ? { from: Math.ceil(u * prismRatio(k)), to: u } : { from: u * CLOUD_SUN, to: Math.floor(u * cloudWater(k)) });
+    const rate = (kk) => (kind === 'prism' ? { from: prismRatio(kk), to: 1 } : { from: CLOUD_SUN, to: cloudWater(kk) });
+    return { n, k, paused, rate: rate(k), loss: convLoss(kind, k), next: k < PRISM_STACK ? { rate: rate(k + 1), loss: convLoss(kind, k + 1) } : null, on: step > 0, why, coolMin: Math.ceil(coolMs / 60_000), soon, step: step > 0 ? amt(step) : null, all: all && !nightHour(now) ? amt(all) : null };
+  }
+  // 지금 맞추기: 창고를 작물 비율까지 한 번에 바꿀 몫 (프리즘: 만들 ☀️, 구름: ☀️CLOUD_SUN 묶음 수). 수입 흐름·켜지는 기준·반대쪽 쉬는 시간은 안 따짐 (사용자가 고름)
+  // raw: 기준 없이 (1개만 어긋나도). 아니면 자동 작동과 같은 켜지는 기준(창고의 5%·최소 200)을 넘어야 함
+  convertAll(kind, raw = false) {
+    const s = this.state, r = s.res, k = this.convK(kind);
+    if (kind === 'prism') {
+      const q = prismRatio(k), gap = (r.water - PRISM_BAL * r.sun) / (1 + PRISM_BAL / q);
+      return raw || prismSkew(r, gap) ? Math.max(0, Math.floor(gap / q)) : 0;
+    }
+    const pending = (s.cloudRain || []).reduce((a, c) => a + c.water, 0), gap = (PRISM_BAL * r.sun - r.water - pending) / (PRISM_BAL + cloudWater(k) / CLOUD_SUN);
+    return raw || prismSkew({ water: r.water + pending, sun: r.sun }, gap * PRISM_BAL) ? Math.max(0, Math.floor(gap / CLOUD_SUN)) : 0;
+  }
+  convK(kind) { return Math.min(PRISM_STACK, this.state.decor.filter((d) => d.id === (kind === 'prism' ? 'sun-prism' : 'cloud-machine')).length); }
+  convertNow(kind, now = Date.now()) {
+    const s = this.state, r = s.res, id = kind === 'prism' ? 'sun-prism' : kind === 'cloud' ? 'cloud-machine' : null;
+    if (!id || !s.decor.some((d) => d.id === id)) return fail(kind === 'prism' ? '햇빛 프리즘이 없어요' : '꼬마 구름 기계가 없어요');
+    if (nightHour(now)) return fail('밤엔 해가 없어서 쉬어요 — 아침 6시부터 바꿀 수 있어요');
+    const u = this.convertAll(kind);
+    if (u < 1) return fail(this.convertAll(kind, true) ? '조금 쏠린 건 바꾸지 않아요 — 창고의 5% 넘게 쏠리면 바꿀 수 있어요' : kind === 'prism' ? '바꿀 만큼 남는 물이 없어요' : '바꿀 만큼 남는 햇빛이 없어요');
+    if (kind === 'prism') {
+      const sun = u, water = Math.ceil(u * prismRatio(this.convK('prism')));
+      r.water -= water; r.sun += sun; s.lifetime.sun += sun;
+      this.flowAdd('water', 'Out', water); this.flowAdd('sun', 'In', sun);
+      this.prismLast = { at: now, sun, water }; (s.convLast ||= {}).prism = now;
+      this.addLog('🔆 햇빛 프리즘으로 물 {w}을 햇빛 {s}으로 바꿨어요', { w: water.toLocaleString(), s: sun.toLocaleString() });
+      return { ok: true, from: water, to: sun };
+    }
+    const sun = u * CLOUD_SUN, water = Math.floor(u * cloudWater(this.convK('cloud')));
+    r.sun -= sun; this.flowAdd('sun', 'Out', sun);
+    (s.cloudRain ||= []).push({ water, at: now + CLOUD_RAIN_DELAY_MS });
+    this.cloudLast = { at: now, water, sun, rainAt: now + CLOUD_RAIN_DELAY_MS }; (s.convLast ||= {}).cloud = now;
+    this.addLog('☁️ 꼬마 구름 기계로 햇빛 {s}을 물 {w}로 바꿨어요', { w: water.toLocaleString(), s: sun.toLocaleString() });
+    return { ok: true, from: sun, to: water };
+  }
+  // 지금 프리즘이 한 번에 만들 햇빛 (0 이면 쉬는 중: 밤 · 프리즘 없음 · 물이 남지 않음)
+  prismPlan(now = Date.now()) {
+    const s = this.state, k = Math.min(PRISM_STACK, s.decor.filter((d) => d.id === 'sun-prism').length);
+    if (nightHour(now) || !k || s.paused?.['sun-prism'] || now - (s.convLast?.cloud || 0) < CONV_OPPOSITE_COOLDOWN_MS || !this.trendSkew('water')) return 0;
+    const q = prismRatio(k), r = s.res, gap = (r.water - PRISM_BAL * r.sun) / (1 + PRISM_BAL / q); // 이만큼 바꾸면 창고가 작물 비율이 됨
+    return this.prismBusy || prismSkew(r, gap) ? Math.max(0, Math.floor(gap * PRISM_RATE * k / q)) : 0;
+  }
+  runPrism(now = Date.now(), dt = PRISM_EVERY_S) {
+    const s = this.state;
+    if (nightHour(now) || !s.decor.some((d) => d.id === 'sun-prism')) { this.prismBusy = false; return null; }
+    this.prismT = (this.prismT || 0) + dt;
+    if (this.prismT < PRISM_EVERY_S) return null;
+    this.prismT = 0;
+    const r = s.res, sun = this.prismPlan(now);
+    this.prismBusy = sun >= 1;
+    if (sun < 1) return null;
+    const water = Math.ceil(sun * prismRatio(this.convK('prism')));
+    r.water -= water; r.sun += sun; s.lifetime.sun += sun;
+    this.flowAdd('water', 'Out', water); this.flowAdd('sun', 'In', sun);
+    this.prismLast = { at: now, sun, water };
+    (s.convLast ||= {}).prism = now;
+    const acc = (s.prismAcc ||= { water: 0, sun: 0, at: now }); // 일지는 한 시간에 한 줄
+    acc.water += water; acc.sun += sun;
+    if (now - acc.at >= 3600_000) { this.addLog('🔆 햇빛 프리즘이 물 {w}을 햇빛 {s}으로 바꿨어요', { w: acc.water.toLocaleString(), s: acc.sun.toLocaleString() }); s.prismAcc = { water: 0, sun: 0, at: now }; }
+    return { water, sun };
   }
 
   // crewOut: 일꾼이 나와 있으면 자동 장비는 쉬고 일꾼이 직접 한다
@@ -1448,6 +1655,17 @@ export class Game {
     if (!s.decor.some((d) => d.id === id)) return fail('잘못된 요청');
     s.paused ||= {};
     if (on) s.paused[id] = true; else delete s.paused[id];
+    return { ok: true };
+  }
+
+  // 🔆☁️ 햇빛 프리즘·꼬마 구름 기계 자동 바꾸기 멈추기·다시 켜기 (공방처럼, 종류별 — 여러 개 놓아도 그 종류 전부 함께).
+  // 반대로 바꾸는 장치라 한쪽 자원을 모을 땐 그걸 써 버리는 쪽만 멈춤. 멈춘 동안에도 '지금 맞추기'는 직접 누르면 됨
+  pauseConverter(kind, on) {
+    const s = this.state, id = kind === 'prism' ? 'sun-prism' : kind === 'cloud' ? 'cloud-machine' : null;
+    if (!id || !s.decor.some((d) => d.id === id)) return fail('잘못된 요청');
+    s.paused ||= {};
+    if (on) s.paused[id] = true; else delete s.paused[id];
+    if (on) { if (kind === 'prism') this.prismBusy = false; else this.cloudBusy = false; }
     return { ok: true };
   }
 
@@ -1638,6 +1856,25 @@ export class Game {
     return { ok: true };
   }
   // 눈사람 만들기 (화면이 밭·건물·길·물을 이미 걸러서 보냄 — 서버는 범위·장식·다른 눈사람과 겹침만 확인)
+  // 🐟 얼음 낚시터에서 낚아 양동이에 넣은 물고기 (화면이 뽑아 알려 줌 — 고양이가 가로챈 건 안 옴).
+  // 겨울 · 얼음 낚시터가 있을 때만, 낚시터 하나는 아무리 빨라도 14초에 한 번 낚으니 낚시터 수만큼만 받음 (1분 창)
+  fishCatch(kind, now = Date.now()) {
+    const s = this.state, k = FISH_BY_ID[kind];
+    if (!k) return fail('없는 물고기예요');
+    if (this.seasonAt(now) !== 'winter') return fail('얼음 낚시는 겨울에만 해요');
+    const spots = s.decor.filter((d) => d.id === 'ice-fishing').length;
+    if (!spots) return fail('얼음 낚시터가 없어요');
+    this.fishTimes = (this.fishTimes || []).filter((t) => now - t < 60_000);
+    if (this.fishTimes.length >= spots * 5) return fail('물고기가 너무 빨리 낚였어요');
+    this.fishTimes.push(now);
+    const first = !s.fishSeen[k.id];
+    if (first) s.fishSeen[k.id] = now;
+    s.fishCount[k.id] = (s.fishCount[k.id] || 0) + 1;
+    const seen = Object.keys(s.fishSeen).length;
+    if (first) this.addLog('🐟 새 물고기: {name} (도감 {n}/{all})', { name: k.name, n: seen, all: FISH_KINDS.length });
+    if (k.coins) { s.coins += k.coins; s.lifetime.coins += k.coins; } // 🥫 깡통 속 동전
+    return { ok: true, kind: k.id, first, seen, n: s.fishCount[k.id], coins: k.coins || 0 };
+  }
   buildSnowman(i, j, now = Date.now(), rand = Math.random) {
     const s = this.state;
     if (this.seasonAt(now) !== 'winter') return fail('눈사람은 겨울에만 만들 수 있어요');
@@ -1654,6 +1891,28 @@ export class Game {
     const s = this.state, n = s.snowmen.length;
     s.snowmen = s.snowmen.filter((m) => m.i !== i || m.j !== j);
     return n === s.snowmen.length ? fail('눈사람이 없어요') : { ok: true };
+  }
+  // 🎣 얼음 낚시터는 겨울엔 언 저수지 한가운데(네 칸 모두 연못)에도 놓을 수 있음. 겨울이 끝나면 저수지 위 낚시터는 꾸미기 창고로 (땅 위 낚시터는 그대로)
+  pondTiles(i, j, n) {
+    let k = 0;
+    for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (isPond(a, c)) k++;
+    return k;
+  }
+  // 🎣 얼음 낚시터는 겨울에 꽁꽁 언 저수지 위(네 칸 모두 연못)에만 · 다른 장식은 화면이 걸러 보냄 (예전 그대로)
+  iceProblem(id, i, j, n, now = Date.now()) {
+    if (id !== 'ice-fishing') return '';
+    if (this.seasonAt(now) !== 'winter') return '얼음 낚시터는 저수지가 꽁꽁 언 겨울에만 놓을 수 있어요';
+    const k = this.pondTiles(i, j, n);
+    if (k === n * n) return '';
+    return k ? '저수지와 땅 경계엔 놓을 수 없어요 — 네 칸 모두 얼음 위로' : '얼음 낚시터는 꽁꽁 언 저수지 위에만 놓을 수 있어요';
+  }
+  thawIce(now = Date.now()) {
+    const s = this.state;
+    if (this.seasonAt(now) === 'winter') return;
+    const thawed = s.decor.filter((d) => d.id === 'ice-fishing' && this.pondTiles(d.i, d.j, footOf(d.id)));
+    if (!thawed.length) return;
+    for (const d of thawed) { s.decor.splice(s.decor.indexOf(d), 1); s.inventory[d.id] = (s.inventory[d.id] || 0) + 1; }
+    this.addLog('🎣 얼음이 녹아서 저수지 위 얼음 낚시터를 꾸미기 창고에 넣어 뒀어요');
   }
   // 겨울이 아니면 녹기 시작, 다 녹은 지 오래면 치움
   meltSnowmen(now = Date.now()) {
@@ -1747,7 +2006,7 @@ export class Game {
   }
   // 상인이 내놓는 교환 MERCHANT_TRADES 개: 상인 전용 희귀품 MERCHANT_RARES 개 + 상인 전용 반려동물 1마리.
   // 반려동물은 아직 없는 것부터. 다만 MERCHANT_OLD_PET 확률(oldPet)로 이미 가진 동물을 한 마리 더 데려옴 (집을 하나 더 놓으면 한 마리 더)
-  // 데려올 동물이 없으면 그 자리엔 희귀품을 하나 더 (그것도 다 가졌어도 다시 내놓음 — 여러 개 놓을 수 있음)
+  // (이번 계절에 데려올 수 있는 동물을 다 모았으면 늘 가진 동물 한 마리 더) · 데려올 동물이 아예 없으면 그 자리엔 희귀품을 하나 더 (그것도 다 가졌어도 다시 내놓음 — 여러 개 놓을 수 있음)
   // 값은 창고 작물 1~2가지 (지금 키울 수 있는 것), 개수는 창고 한도에 맞춤
   makeTrades(rand = Math.random, oldPet = rand() < MERCHANT_OLD_PET) {
     const s = this.state, lv = this.level, cap = this.stockCap || STOCK_PER_LV;
@@ -1755,12 +2014,15 @@ export class Game {
     const shuffle = (a) => { for (let k = a.length - 1; k > 0; k--) { const r = Math.floor(rand() * (k + 1)); [a[k], a[r]] = [a[r], a[k]]; } return a; };
     const ok = (d) => (!d.level || d.level <= lv) && !d.max && ['pets', 'nature', 'village', 'farm'].includes(d.cat);
     // 코인으로 살 수 있는 꾸미기·반려동물 집은 내놓지 않음 (상점에서 사는 게 훨씬 싸서)
-    const fresh = (list) => [...shuffle(list.filter((d) => !owned(d.id))), ...shuffle(list.filter((d) => owned(d.id)))];
-    const rare = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet && ok(d)));
+    const have = (id) => s.decor.filter((d) => d.id === id).length + (s.inventory[id] || 0);
+    // 다 가졌으면 가진 것도 다시 내놓되, 더 있어도 소용없는 것(once · 효과 한도를 채운 것)은 빼고
+    const useless = (d) => (d.once ? owned(d.id) : d.stack ? have(d.id) >= d.stack : FX_CAP_BASE[d.id] != null && have(d.id) >= fxCap(d.id, lv)); // stack: 그 개수까지만 효과
+    const fresh = (list) => [...shuffle(list.filter((d) => !owned(d.id))), ...shuffle(list.filter((d) => owned(d.id) && !useless(d)))];
     const season = this.seasonAt();
+    const rare = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet && (!d.season || d.season === season) && ok(d)));
     const pets = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.soon && d.pet && (!d.season || d.season === season) && ok(d)));
     const newPets = pets.filter((d) => !owned(d.id)), oldPets = pets.filter((d) => owned(d.id));
-    const pet = (oldPet && oldPets.length ? oldPets : newPets).slice(0, MERCHANT_TRADES - MERCHANT_RARES);
+    const pet = ((oldPet || !newPets.length) && oldPets.length ? oldPets : newPets).slice(0, MERCHANT_TRADES - MERCHANT_RARES);
     const items = [...rare.slice(0, MERCHANT_RARES), ...pet, ...rare.slice(MERCHANT_RARES), ...pets].filter((d, k, a) => a.indexOf(d) === k).slice(0, MERCHANT_TRADES);
     const crops = CROPS.filter((c) => c.level <= lv);
     return items.map((d, k) => {
@@ -1999,6 +2261,15 @@ export class Game {
     return c?.pet ? { d, pet: c.pet, name: c.petName } : null;
   }
   // 쓰다듬기: 애정 +4 (같은 동물은 15초에 한 번). 반응은 화면이 늘 보여 줌
+  // 🫧 동물이 비눗방울을 잡음 (화면이 알려 줌): 일지는 하루에 한 줄만
+  petBubble(uid, now = Date.now()) {
+    const home = this.petHome(uid), s = this.state;
+    if (!home) return fail('여기엔 동물이 없어요');
+    if (s.bubbleDay === localDay(now)) return { ok: true, logged: false };
+    s.bubbleDay = localDay(now);
+    this.addLog('🫧 {name|이} 비눗방울을 잡았어요!', { name: home.name });
+    return { ok: true, logged: true };
+  }
   petAnimal(uid) {
     const home = this.petHome(uid);
     if (!home) return fail('여기엔 동물이 없어요');
@@ -2156,6 +2427,17 @@ export class Game {
     this.state.coins += out.coins; this.state.lifetime.coins += out.coins; this.state.res.sun += out.sun;
     this.noteLevel(before);
     return { ok: true, n: 1, ...out };
+  }
+  // 🎄 눈꽃 트리 선물: 트리가 있으면 하루(로컬 날짜) 한 번 — 레벨 구간(rewardGap)의 TREE_GIFT_SHARE 코인 + 🧪 TREE_GIFT_FERT
+  treeGiftReady(now = Date.now()) { return this.state.decor.some((d) => d.id === 'snow-tree') && this.state.treeGiftDay !== localDay(now); }
+  openTreeGift(now = Date.now()) {
+    if (!this.treeGiftReady(now)) return fail(this.state.decor.some((d) => d.id === 'snow-tree') ? '오늘 선물은 벌써 열었어요' : '눈꽃 트리가 없어요');
+    const s = this.state, before = this.level, coins = Math.max(100, Math.round(rewardGap(this.level) * TREE_GIFT_SHARE));
+    s.treeGiftDay = localDay(now);
+    s.coins += coins; s.lifetime.coins += coins; s.res.fert += TREE_GIFT_FERT; s.lifetime.fert += TREE_GIFT_FERT;
+    this.addLog('🎁 눈꽃 트리 밑 선물 상자 → +{c}🪙 · 🧪 +{f}', { c: coins.toLocaleString('en-US'), f: TREE_GIFT_FERT });
+    this.noteLevel(before);
+    return { ok: true, coins, fert: TREE_GIFT_FERT };
   }
   // 화면용: 떨어진 별 · 별자리 진행 (관측소가 없어도 도감 진행은 보냄)
   starsView(now = Date.now()) {
@@ -2429,11 +2711,13 @@ export class Game {
       case 'clearTrees': return this.clearTrees(action.tiles);
       case 'moveField': return this.moveField(action);
       case 'petAnimal': return this.petAnimal(action.uid);
+      case 'petBubble': return this.petBubble(action.uid);
       case 'sellStock': return this.sellStock(action.crop ?? null, action.n ?? null, !!action.keep);
       case 'reservePlots': return this.reservePlots(action.plots, action.crop);
       case 'setPlotHold': return this.setPlotHold(action.plots, !!action.on);
       case 'setPlotAuto': return this.setPlotAuto(action.plots, action.on);
       case 'pauseWorkshop': return this.pauseWorkshop(action.id, action.on);
+      case 'pauseConverter': return this.pauseConverter(action.kind, action.on);
       case 'upgradeDecor': return this.upgradeDecor(action.uid);
       case 'replow': return this.replow(action.plot, action.crop);
       case 'deliverOrder': return this.deliverOrder(action.id, action.pick);
@@ -2445,6 +2729,7 @@ export class Game {
       case 'seasonWish': return this.makeSeasonWish(action.season);
       case 'claimAch': return this.claimAchievement(action.id, action.kind);
       case 'buildSnowman': return this.buildSnowman(action.i, action.j);
+      case 'fishCatch': return this.fishCatch(action.kind);
       case 'removeSnowman': return this.removeSnowman(action.i, action.j);
       case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);
@@ -2452,6 +2737,8 @@ export class Game {
       case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
       case 'collectStar': return this.collectStar(action.id);
       case 'catchStar': return this.catchStar();
+      case 'openTreeGift': return this.openTreeGift();
+      case 'convertNow': return this.convertNow(action.kind);
       case 'namePet': return this.namePet(action.uid, action.name);
       case 'reset':
         this.state = freshState();
@@ -2641,6 +2928,8 @@ export class Game {
     if (!own(DECOR_BY_ID, id)) return fail('잘못된 장식');
     if (!(s.inventory[id] > 0)) return fail('가지고 있지 않아요 — 먼저 구매하세요');
     if (!this.freeTile(i, j, 0, footOf(id))) return fail('여기엔 놓을 수 없어요');
+    const ice = this.iceProblem(id, i, j, footOf(id));
+    if (ice) return fail(ice);
     s.inventory[id] -= 1;
     const d = { id, i, j, flip: !!flip, uid: s.nextUid++ };
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size; // 나무 크기 단계 (그림 고르기는 화면 쪽)
@@ -2652,6 +2941,8 @@ export class Game {
   buyPlaceDecor(action) {
     if (!own(DECOR_BY_ID, action.id)) return fail('잘못된 장식');
     if (!this.freeTile(action.i, action.j, 0, footOf(action.id))) return fail('여기엔 놓을 수 없어요');
+    const ice = this.iceProblem(action.id, action.i, action.j, footOf(action.id));
+    if (ice) return fail(ice);
     const r = this.buyDecor(action.id);
     if (!r.ok) return r;
     return this.placeDecor(action);
@@ -2661,6 +2952,8 @@ export class Game {
     const d = this.decorByUid(uid);
     if (!d) return fail('없는 장식이에요');
     if (!this.freeTile(i, j, uid, footOf(d.id))) return fail('여기엔 놓을 수 없어요');
+    const ice = this.iceProblem(d.id, i, j, footOf(d.id));
+    if (ice) return fail(ice);
     Object.assign(d, { i, j, flip: !!flip });
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size;
     return { ok: true };
@@ -3024,6 +3317,8 @@ export class Game {
       autoPickLevel: AUTO_PICK_LEVEL,
       smartPick: this.level >= AUTO_PICK_LEVEL && s.plots.some((p) => p.auto) ? this.smartCrop() : null, // 알아서 칸이 지금 비면 심을 작물
       nextUnlocks: levelUnlocks(this.level + 1),
+      nextPreview: levelPreview(this.level + 1), // 🎁 다음 레벨 창: 그림·설명 카드
+      levelOpened: levelPreview(this.level), // 🎉 레벨이 오른 순간: 방금 열린 것 카드
       levelFrom: levelNeed(this.level),
       boosted: this.boosted,
       lastAi: this.lastAi || 'claude', // 마지막으로 응답한 AI (상단 '… 작업 중' 표시)
@@ -3034,6 +3329,10 @@ export class Game {
       wish: this.wishView(),
       goldenEggs: this.goldenEggView(),
       stars: this.starsView(),
+      treeGift: this.treeGiftReady(),
+      prismOn: this.prismPlan() > 0, cloudOn: this.cloudPlan() > 0, conv: { prism: this.converterView('prism'), cloud: this.converterView('cloud') }, // 지금 일하는 중인지 (화면: 프리즘이 떠오름 · 굴뚝 김)
+      cloud: this.cloudLast || null, // ☁️ 마지막으로 바꾼 때 · 물 (화면이 구름을 띄워 근처 밭에 비)
+      prism: this.prismLast || null, // 🔆 마지막으로 바꾼 때 · 햇빛 (화면이 번쩍 + ☀️ 띄움)
       rainWater: this.rainWater,
       plots: s.plots,
       // 일꾼이 맡은 일: 화면에서 그 일꾼을 그 칸으로 걸어가게 함

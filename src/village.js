@@ -63,11 +63,11 @@ export function demoJobs(plots, crops, now = Date.now()) {
 
 export function visitView(v, { name, id, version } = {}, now = Date.now()) {
   const out = Object.fromEntries(VISIT_KEYS.filter((k) => v[k] !== undefined).map((k) => [k, v[k]]));
-  // 그림이 읽지만 값은 숨기는 것들: 코인·자원(모자람 표시가 안 뜨게 넉넉히)·주문 내용·공방 멈춤만·밤샘 시간
+  // 그림이 읽지만 값은 숨기는 것들: 코인·자원(모자람 표시가 안 뜨게 넉넉히)·주문 내용·공방(멈춤 ⏸ 도 주인만 보는 표시라 빼고 이름만)·밤샘 시간
   out.coins = 0;
   out.res = { sun: 1e12, water: 1e12, fert: 1e12 };
   out.orders = (v.orders || []).map((o) => ({ id: o.id, crop: o.crop, n: o.n, ready: !!o.ready }));
-  out.workshops = Object.fromEntries(Object.entries(v.workshops || {}).map(([k, w]) => [k, { paused: !!w?.paused }]));
+  out.workshops = Object.fromEntries(Object.keys(v.workshops || {}).map((k) => [k, {}]));
   out.upgrades = (v.upgrades || []).map((u) => ({ id: u.id, level: u.level }));
   out.crafted = Object.fromEntries(Object.entries(v.crafted || {}).map(([k, c]) => [k, { made: c?.made || 0 }])); // last(마지막 판매 코인)는 빼고
   out.pets = Object.fromEntries(Object.entries(v.pets || {}).map(([uid, p]) => [uid, { hearts: p.hearts, name: p.name || null }]));
@@ -297,6 +297,9 @@ export function isVisitHost(host) {
 
 export function createVisitServer({ publicDir, getState, hello, guestbook, onGuest, identify = async () => null, allowPeer = isLocalPeer }) {
   const clients = new Set();
+  // 🚶 지금 구경 중인 손님: 구경 화면이 붙잡고 있는 실시간 연결(/visit/events)을 주소별로 묶어 셈 (한 사람이 탭을 여럿 열어도 한 명).
+  // 주인 화면엔 주소 대신 key(이번 실행에서만 쓰는 소금을 친 해시 앞 8자)·이름(손님도 농장을 열어 뒀으면 그 농장 이름)·들어온 시각만 (guests())
+  const guests = new Map(), salt = crypto.randomBytes(8).toString('hex');
   const server = http.createServer((req, res) => {
     // 이 창구는 같은 네트워크에 열려 있으므로, 이상한 요청 하나로 농장 서버 전체가 꺼지지 않게 감쌈
     try { handle(req, res); } catch { if (!res.headersSent) json(res, 400, { error: 'bad request' }); else res.destroy(); }
@@ -314,7 +317,15 @@ export function createVisitServer({ publicDir, getState, hello, guestbook, onGue
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
       res.write(`event: state\ndata: ${JSON.stringify(getState())}\n\n`);
       clients.add(res);
-      req.on('close', () => clients.delete(res));
+      const ip = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+      let g = guests.get(ip);
+      if (!g) {
+        g = { key: crypto.createHash('sha256').update(salt + ip).digest('hex').slice(0, 8), since: Date.now(), conns: 0, who: undefined };
+        guests.set(ip, g);
+        Promise.resolve(identify(req.socket.remoteAddress, url.searchParams.get('from'))).then((w) => { g.who = w || null; }, () => { g.who = null; });
+      }
+      g.conns++;
+      req.on('close', () => { clients.delete(res); if (--g.conns <= 0 && guests.get(ip) === g) guests.delete(ip); });
       return;
     }
     // 방명록을 쓸 수 있는지: 손님이 자기 농장을 열어 뒀으면 그 농장 이름 (from: 손님 농장의 방문용 창구 포트, 모르면 기본)
@@ -362,6 +373,9 @@ export function createVisitServer({ publicDir, getState, hello, guestbook, onGue
       c.write(msg);
     }
   };
-  server.endClients = () => { for (const c of clients) c.end(); clients.clear(); };
+  server.endClients = () => { for (const c of clients) c.end(); clients.clear(); guests.clear(); };
+  // 주인 화면용 손님 목록 (먼저 온 순, 8명까지). 주인이 자기 구경 화면을 연 것(self)은 뺌
+  server.guests = () => [...guests.values()].filter((g) => !g.who?.self).sort((a, b) => a.since - b.since).slice(0, 8)
+    .map((g) => ({ key: g.key, name: g.who?.name || '', since: g.since }));
   return server;
 }

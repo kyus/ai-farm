@@ -3,11 +3,12 @@ initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장�
 import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
 import { SEASONS, SEASON_INFO, SNOWMAN_KINDS, currentSeason } from './season.js';
+import { FISH_KINDS, FISH_BY_ID, FISH_RARITY, FISH_WHEN } from './fish.js';
 import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx } from './sfx.js';
 const sfx = new Sfx();
-import { Scene, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, nextCropOf, treatOf } from './scene.js';
+import { Scene, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html 에 적힌 글자(한국어 원문)를 고른 언어로: 글자 조각·title 등은 그대로 사전에서 찾고,
@@ -76,6 +77,17 @@ async function actResult(action) {
   if (!r.ok) toast(r.msg ? tr(r.msg) : r.error);
   update(r.state);
   return r;
+}
+
+// 🎄 눈꽃 트리 밑 선물 상자: 열면 그 자리에서 반짝 + 받은 것이 떠오름
+let giftBusy = false;
+async function openTreeGift(g) {
+  if (giftBusy) return;
+  giftBusy = true;
+  const r = await actResult({ type: 'openTreeGift' }).finally(() => { giftBusy = false; });
+  if (!r.ok) return;
+  scene.giftFx(g.x, g.y + 8, `🎁 +${fmtCost(r.coins)}🪙 🧪+${r.fert}`);
+  sfx.giftOpen?.();
 }
 
 // ---------- 반려동물: 클릭하면 쓰다듬기(선물이 있으면 먼저 받기) + 작은 카드(하트·간식) ----------
@@ -190,6 +202,7 @@ async function loadSession() {
   renderSession();
 }
 // ---- 왼쪽 일꾼 뱃지: 누르면 화면이 그 일꾼을 따라감, 📜 는 하는 일 서랍 ----
+const GUEST_ST = { nap: '💤 낮잠 중', sit: '🪑 쉬는 중', walk: '🚶 구경 중', idle: '👀 구경 중', leave: '👋 돌아가는 중' }; // 🚶 손님 뱃지
 const CREW_ST = { harvest: '🌾 수확 중', plant: '🌱 심는 중', walk: '🚶 걷는 중', sit: '🪑 쉬는 중', nap: '💤 낮잠 중', idle: '☕ 쉬는 중', home: '🏠 퇴근 중', snack: '🍙 새참 중', rest: '🌙 일 마치고 쉬는 중' };
 const HAT_DEFAULT = ['#e9c46a', '#f8e0a0', '#c4973f', '#9c7330', '#d9473a', '#a83228'];
 // 일꾼 얼굴 뱃지: 그 일꾼의 모자 색 밀짚모자 + 몸 (Claude 주황 몸에 두 눈, Codex 남색 몸에 화면 얼굴 >_)
@@ -235,7 +248,8 @@ function renderCrew() {
   const box = $('crew-badges'), list = scene.crewList();
   syncHud();
   const names = list.map((w) => w.project || '?');
-  const keep = new Set(list.map((w) => w.key));
+  const guests = scene.guestList?.() || [];
+  const keep = new Set([...list, ...guests].map((w) => w.key));
   for (const el of [...box.children]) if (el.dataset.key && !keep.has(el.dataset.key)) el.remove();
   list.forEach((w, k) => {
     let el = box.querySelector(`[data-key="${CSS.escape(w.key)}"]`);
@@ -261,6 +275,23 @@ function renderCrew() {
     el.classList.toggle('home', w.st === 'home');
     el.title = t(w.following ? '따라가는 중 — 다시 누르거나 Esc 로 멈춤' : '눌러서 이 일꾼에게 화면 이동');
   });
+  // 🚶 구경 온 손님: 일꾼 뱃지 아래 초록 뱃지 (누르면 그 손님에게 화면 이동·따라가기). 이름 숨기기 중엔 '손님 1'
+  guests.forEach((g, k) => {
+    let el = box.querySelector(`[data-key="${CSS.escape(g.key)}"]`);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'crew-badge guest'; el.dataset.key = g.key;
+      el.innerHTML = `<span class="hat">${aiSvg('claude', g.hat)}</span><span class="txt"><b></b><small></small></span>`;
+      box.append(el);
+    }
+    const top = hideNames || !g.name ? `${t('손님')}${guests.length > 1 ? ` ${k + 1}` : ''}` : `🏡 ${g.name}`, st = t(GUEST_ST[g.st]);
+    const b = el.querySelector('b'), sm = el.querySelector('small');
+    if (b.textContent !== top) { b.textContent = top; b.title = top; }
+    if (sm.textContent !== st) sm.textContent = st;
+    el.classList.toggle('following', g.following);
+    el.classList.toggle('home', g.st === 'leave');
+    el.title = t(g.following ? '따라가는 중 — 다시 누르거나 Esc 로 멈춤' : '눌러서 이 손님에게 화면 이동');
+  });
   // 맨 아래 작은 스위치: 세션 이름이 있는 일꾼이 있을 때만 (숨긴 상태면 늘)
   let sw = box.querySelector('.names-toggle');
   const want = list.length > 0 || hideNames; // 숨긴 상태면 일꾼이 없어도 (다시 켤 수 있게)
@@ -283,7 +314,7 @@ $('crew-badges').addEventListener('click', (e) => {
   const log = e.target.closest('[data-log]');
   const b = e.target.closest('.crew-badge');
   if (!b) return;
-  const w = scene.crewList().find((x) => x.key === b.dataset.key);
+  const w = scene.crewList().find((x) => x.key === b.dataset.key) || scene.guestList?.().find((x) => x.key === b.dataset.key);
   if (!w) return;
   if (log) return openSession(w.key, w.project);
   if (w.following) scene.follow = null; // 따라가는 중인 뱃지를 다시 누르면 멈춤
@@ -1000,6 +1031,57 @@ function renderBuffChip() {
 setInterval(() => { if (state) renderBuffChip(); }, 1000);
 $('buff-chip').addEventListener('click', () => toast(((state?.tree?.buffs || []).map((b) => cardOf(b.card)).filter(Boolean).map((c) => `${c.emoji} <b>${t(c.name)}</b> ${t(c.desc)}`).join('<br>')), 5000));
 
+// ---------- 🔆 햇빛 프리즘 · ☁️ 꼬마 구름 기계: 지금 일하는지(쉬면 왜), 창고 비율, 지금 맞추기 ----------
+let convCard = null, petBubbleDay = null;
+const CONV_INFO = {
+  prism: { img: '/assets/props/sun-prism.webp', name: '햇빛 프리즘', from: '💧', to: '☀️', other: '꼬마 구름 기계', balanced: '물이 작물에 쓸 만큼보다 남지 않아요', trend: '요즘은 물이 많이 들어오지 않아서, 남은 물은 곧 작물에 쓰일 거예요' },
+  cloud: { img: '/assets/props/cloud-machine.webp', name: '꼬마 구름 기계', from: '☀️', to: '💧', other: '햇빛 프리즘', balanced: '햇빛이 작물에 쓸 만큼보다 남지 않아요', trend: '요즘은 햇빛이 많이 들어오지 않아서, 남은 햇빛은 곧 작물에 쓰일 거예요' },
+};
+function renderConvCard(x, y) {
+  const card = $('conv-card'), v = convCard && state?.conv?.[convCard], I = CONV_INFO[convCard];
+  if (!v || !I) { card.hidden = true; convCard = null; return; }
+  const n = (a) => fmtCost(a);
+  const status = v.on ? `🟢 ${t('일하는 중 — 1분마다 {a} → {b}', { a: `${I.from}${n(v.step.from)}`, b: `${I.to}${n(v.step.to)}` })}`
+    : v.paused ? `⏸ ${t('멈춤 — 다시 켤 때까지 자동으로 바꾸지 않아요')}`
+    : `💤 ${t('쉬는 중')} — ${v.why === 'night' ? t('밤엔 해가 없어서 쉬어요') : v.why === 'balanced' ? t(I.balanced) : v.why === 'cooldown' ? t('{name|이} 방금 일해서 {m}분 더 쉬어요', { name: t(I.other), m: v.coolMin }) : v.why === 'trend' ? t(I.trend) : t('조금 쏠린 건 그냥 둬요 (창고의 5% 넘게 쏠리면 바꿔요)')}`;
+  const stock = t('창고 💧{w} · ☀️{s} (작물은 💧1.6 : ☀️1 로 써요)', { w: n(state.res.water), s: n(state.res.sun) });
+  const pct = (x) => Math.round(x * 100), rt = (r) => ({ a: `${I.from}${+r.from.toFixed(2)}`, b: `${I.to}${+r.to.toFixed(2)}` });
+  const rateLine = v.rate ? (v.loss > 0.005 ? t('지금 비율 {a} → {b} · 바꿀 때 {p}% 사라져요', { ...rt(v.rate), p: pct(v.loss) }) : t('지금 비율 {a} → {b} · 사라지는 것 없이 바꿔요', rt(v.rate))) : '';
+  const nextLine = !v.next ? '' : v.next.loss > 0.005 ? t('하나 더 놓으면 {a} → {b} ({p}% 사라짐)', { ...rt(v.next.rate), p: pct(v.next.loss) }) : t('하나 더 놓으면 {a} → {b} (사라지는 것 없음)', rt(v.next.rate));
+  const btn = v.all ? t('지금 맞추기 {a} → {b}', { a: `${I.from}${n(v.all.from)}`, b: `${I.to}${n(v.all.to)}` }) : t('지금 맞추기');
+  card.innerHTML = iconize(`<img class="face well" src="${I.img}" alt="">
+    <div class="info"><b>${t(I.name)}${v.n > 1 ? ` ×${v.n}` : ''}</b><span>${status}</span><span class="muted">${stock}</span>${rateLine ? `<span class="conv-rate">${rateLine}</span>` : ''}${nextLine ? `<span class="muted">${nextLine}</span>` : ''}
+      <div class="wish-btns"><button class="pbtn" data-conv ${v.all ? '' : 'disabled'}>${btn}</button><button class="pbtn ${v.paused ? '' : 'alt'}" data-conv-pause="${v.paused ? 0 : 1}" title="${t(v.paused ? '창고가 쏠리면 다시 알아서 바꿔요' : '멈춘 동안은 자동으로 바꾸지 않아요 (지금 맞추기는 직접 누르면 돼요)')}">${v.paused ? `▶ ${t('다시 켜기')}` : `⏸ ${t('잠깐 멈추기')}`}</button></div>
+      <span class="muted">${t('창고를 작물 비율까지 한 번에 바꿔요')}</span></div>
+    <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
+  card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeConvCard(); };
+  card.querySelector('[data-conv-pause]').onclick = async (e) => {
+    e.stopPropagation();
+    const kind = convCard, on = e.currentTarget.dataset.convPause === '1';
+    if (await act({ type: 'pauseConverter', kind, on })) {
+      toast(t(on ? '⏸ {name} 멈춤 — 자동으로 바꾸지 않아요' : '▶ {name} 다시 켜요 — 창고가 쏠리면 알아서 바꿔요', { name: t(I.name) }));
+      convCard = kind; renderConvCard();
+    }
+  };
+  card.querySelector('[data-conv]').onclick = async (e) => {
+    e.stopPropagation();
+    const kind = convCard;
+    if (v.soon && v.loss > 0.005) { // 수입 흐름상 곧 쓰일 자원: 한 번 물어봄 (사라지는 게 없으면 안 물음)
+      const pick = await confirmBox({ title: `${I.from}→${I.to} ${t('지금 맞추기')}`, body: `<p>${t(I.trend)}</p><p class="muted">${t('그래도 바꿀까요? 바꿀 때 {p}% 사라져요', { p: Math.round(v.loss * 100) })}</p>`,
+        buttons: [['go', t('그래도 바꾸기'), 'go'], ['cancel', t('그냥 두기'), 'alt']] });
+      if (pick !== 'go') return;
+    }
+    await act({ type: 'convertNow', kind });
+    convCard = kind; renderConvCard();
+  };
+  if (x == null) return;
+  card.hidden = false;
+  card.style.left = `${Math.min(x + 14, innerWidth - 320)}px`;
+  card.style.top = `${Math.max(8, y - 110)}px`;
+}
+function closeConvCard() { convCard = null; $('conv-card').hidden = true; }
+addEventListener('pointerdown', (e) => { if (convCard && !$('conv-card').contains(e.target)) closeConvCard(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && convCard) closeConvCard(); });
 function closeWishCard() { wishCardOpen = false; $('wish-card').hidden = true; }
 addEventListener('pointerdown', (e) => { if (wishCardOpen && !$('wish-card').contains(e.target)) closeWishCard(); }, true);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && wishCardOpen) closeWishCard(); });
@@ -1072,6 +1154,46 @@ const scene = new Scene($('farm'), {
     else if (r.first) toast(t('⛄ 새 눈사람: {name}! 눈사람 도감 {n}/{all}', { name, n: r.seen, all: SNOWMAN_KINDS.length }));
     else toast(t('⛄ {name} 완성!', { name }));
   },
+  // 🐟 얼음 낚시터에서 낚아 양동이에 넣은 물고기 → 물고기 도감. 실패는 조용히 (겨울이 막 끝났을 때 등). 새 종류면 알림
+  async onFishCatch(kind, at) {
+    const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'fishCatch', kind }) }).then((x) => x.json()).catch(() => null);
+    if (!r?.ok) return;
+    update(r.state);
+    if (r.first) { // 🎉 도감에 처음 들어간 종류: 화면 위로 도감 카드 한 장 (실루엣 → 그림) · 낚은 일꾼의 한마디 · 전설·8칸·16칸·전부 채운 순간엔 팡파르, 칸 채움은 폭죽도
+      const k = FISH_BY_ID[r.kind], milestone = [8, 16, FISH_KINDS.length].includes(r.seen);
+      scene.fishCelebrate(k, at, { fireworks: milestone });
+      if (k.rarity === 'legend' || milestone) sfx.tada(); else sfx.starCatch();
+      fishCard(k, { seen: r.seen, coins: r.coins, milestone });
+    } else if (r.coins) toast(t('💰 {name}에서 동전이 쏟아졌어요 +{n}🪙', { name: t(FISH_BY_ID[r.kind].name), n: fmtCost(r.coins) }));
+  },
+  // 🎣 낚시터를 누르면: 어떻게 낚는지 설명 + 낚시하기(가까운 일꾼을 불러 1분 낚시) · 도감 보기
+  async onFishingClick(d) {
+    const tok = (fishSpotTok = {}); // 그림: 새것 구경 창과 같은 장면(얼음판 위 낚시터 · 낚시하는 일꾼 · 구경하는 고양이)을 창이 열려 있는 동안 움직임
+    let last = performance.now();
+    const loop = (now) => {
+      const cv = $('confirm-pop').querySelector('canvas.fish-spot-cv');
+      if (fishSpotTok !== tok || !cv || $('confirm-pop').hidden) return;
+      const dpr = Math.min(2, devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+      if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; }
+      try { scene.drawShowcase(cv, 'ice-fishing', Math.min(0.1, (now - last) / 1000)); } catch (e) { console.error(e); }
+      last = now;
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+    const pick = await confirmBox({ title: `🎣 ${t('얼음 낚시터')}`, body: `<canvas class="fish-spot-cv"></canvas>
+      <p>${t('일꾼이 통나무 의자에 앉아 1분 동안 낚시해요 (보통 두세 마리)')}</p>
+      <p>${t('낚은 물고기는 일기장 🐟 물고기 도감에 모여요 — 밤·아침·저녁·함박눈에만 나오는 물고기도 있어요')}</p>
+      <p class="muted">${t('쉬는 일꾼이 스스로 와서 낚을 때도 있어요')}</p>`,
+      buttons: [['fish', `🎣 ${t('낚시하기')}`, 'go'], ['dex', `🐟 ${t('도감 보기')}`, 'alt']] });
+    if (pick === 'dex') return diary.show('fish');
+    if (pick !== 'fish') return;
+    const r = scene.callFisher(d);
+    const any = (a) => t(a[Math.floor(Math.random() * a.length)]);
+    topNote(r === 'called' ? any(['🎣 근처에 있는 일꾼을 불렀어요~ "월척 낚아 올게요!"', '🎣 근처에 있는 일꾼을 불렀어요! 호미 내던지고 달려가는 중 🏃', '🎣 근처에 있는 일꾼을 불렀어요 — "일은 잠깐만 미뤄 두고…"', '🎣 근처에 있는 일꾼을 불렀어요! 오늘 저녁은 생선구이다~'])
+      : r === 'fishing' ? t('🎣 쉿! 지금 낚시 중이에요… 물고기 놀라요 🤫')
+      : r === 'coming' ? t('🎣 일꾼이 낚시터로 헐레벌떡 가는 중이에요')
+      : t('🎣 낚시할 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
+  },
   onWorkerClick: (id, project) => openSession(id, project),
   onHarvestSound(crop, stored, flyTime) {
     sfx.harvest(crop);
@@ -1092,7 +1214,12 @@ const scene = new Scene($('farm'), {
   onTreeClick: (d, x, y) => openTreeCard(d, x, y),
   onStarClick,
   onObsSound: (open) => sfx.observatory?.(open),
-  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openVillage('book'); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
+  onGiftClick: openTreeGift,
+  onConvClick: (kind, x, y) => { convCard = kind; renderConvCard(x, y); },
+  // 🫧 동물이 비눗방울을 잡으면 일지에 (서버가 하루 한 줄만 적음 — 이 화면도 하루 한 번만 알림)
+  onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
+  onBubblePop: () => sfx.bubblePop?.(),
+  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
     workCardId = `bld:${id}`; workCardUid = null; renderWorkCard(x, y);
@@ -1365,6 +1492,7 @@ function update(s) {
   renderTooltip();
   if (petCardUid != null) renderPetCard();
   if (wishCardOpen) renderWishCard();
+  if (convCard) renderConvCard();
   if (workCardId) renderWorkCard();
   renderBarnPop();
   maybeRecap();
@@ -1576,6 +1704,7 @@ function renderBonusPop() {
   const el = $('bonus-pop');
   if (!bonusPop || !state) return void (el.hidden = true);
   const { kind, pinned } = bonusPop;
+  el.classList.toggle('lv-pop', kind === 'level');
   if (kind === 'level') return placeBonusPop(el, kind, levelPopHtml());
   if (kind === 'fert') return placeBonusPop(el, kind, `${fertPopHtml()}${pinned ? '' : `<div class="muted">${t('누르면 고정돼요')}</div>`}`);
   const B = bonusBreakdown(kind);
@@ -1607,11 +1736,48 @@ function flowHtml(kind) {
     <li><span class="bl">${t('심느라 씀')}</span><span class="bp out">−${fmt(F.out)}</span></li></ul>${verdict}`;
 }
 // 🎁 다음 레벨: 열리는 것 목록과 남은 코인 (눌러서 열고, 바깥을 누르거나 Esc 로 닫기)
+// 열리는 것마다 그림(없으면 큰 이모지) · 이름 · 갈래 · 설명 한 줄 (예전 서버라 nextPreview 가 없으면 글 목록)
+// got: 레벨이 막 올라 이미 받은 것 (선물은 '받았어요')
+function levelCard(u, got = false) {
+  const s = state;
+  const card = (pic, name, tag, desc) => `<li class="lv-card"><span class="lv-pic">${pic}</span>
+    <span class="lv-body"><span class="lv-name">${name}<em>${tag}</em></span><span class="lv-desc">${desc}</span></span></li>`;
+  const img = (src, filter = '') => `<img src="${src}" alt=""${filter ? ` style="filter:${filter}"` : ''}>`;
+  const emo = (e) => `<span class="lv-emo">${e}</span>`;
+  // 자라는 시간: 15분 · 1시간 30분 · 1분 30초 (상점 툴팁의 15m 0s 보다 읽기 쉽게)
+  const grow = (sec) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = Math.round(sec % 60);
+    return [h && t('{h}시간', { h }), m && t('{m}분', { m }), x && !h && t('{s}초', { s: x })].filter(Boolean).join(' '); };
+  if (u.kind === 'crop') {
+    const c = cropOf(u.id);
+    return c && card(img(`/assets/sprites/crop-${c.id}-4.svg`), `${c.emoji} ${tr(c.name)}`, t('새 작물'), t('{time} 만에 다 자라요 · 판매 {n}🪙', { time: grow(c.grow), n: fmt(c.sell) }));
+  }
+  if (u.kind === 'decor') {
+    const d = s.decorCatalog.find((x) => x.id === u.id);
+    if (!d) return '';
+    // 효과가 없는 장식은 일꾼이 그걸로 하는 일 (앉기·낮잠·지나다니기)
+    const rest = decorRest(d.id), perk = d.perk ? tr(d.perk) : rest === 'lie' ? t('😴 쉬는 일꾼이 와서 낮잠을 자요') : rest ? t('🪑 쉬는 일꾼이 와서 앉아 쉬어요')
+      : PASS_UNDER.has(d.id) ? t('🚶 일꾼이 아치 밑으로 지나다녀요') : t('🔨 꾸미기에서 골라 놓아요');
+    const th = decorThumb(d.id);
+    return card(img(th.src, th.filter), tr(d.name), t('새 꾸미기'), `${perk} <b class="lv-cost">${fmt(d.cost)}🪙</b>`);
+  }
+  if (u.kind === 'field') return card(emo('🌾'), t('밭 구획 +1'), t('밭'), t('🔨 꾸미기에서 새 밭 구획(16칸)을 사서 놓을 수 있어요'));
+  if (u.kind === 'auto') return card(emo('🤖'), t('알아서 심기'), t('밭'), t('밭을 우클릭해 켜 두면, 그때그때 가장 벌이가 좋은 작물을 알아서 골라 심어요'));
+  if (u.kind === 'merchant') return card(img('/assets/props/merchant-wagon.webp'), t('떠돌이 상인'), t('손님'), t('몇 시간마다 마차를 끌고 와서, 창고 작물을 받고 희귀한 꾸미기·반려동물을 내줘요'));
+  if (u.kind === 'monorail') return card(img('/assets/props/rail-spring-car-a.webp'), t('모노레일'), t('새 꾸미기'), t('🔨 꾸미기에서 기둥 위 선로를 깔면 열차가 그 위를 달리며 농장을 구경시켜 줘요'));
+  if (u.kind === 'house') {
+    const more = (u.unlocks || []).map((id) => tr(s.decorCatalog.find((x) => x.id === id)?.name || '')).filter(Boolean).join(', ');
+    return card(img(`/assets/buildings/house-farm-${u.tier}.webp`), t('농가 증축 {t}단계', { t: u.tier }), t('농가'),
+      t('농가를 눌러 {cost}🪙에 증축하면 모습이 바뀌어요', { cost: fmt(u.cost) }) + (more ? ` · ${t('새로 지을 수 있어요: {names}', { names: more })}` : ''));
+  }
+  if (u.kind === 'gift') return card(emo('🎁'), t('레벨업 선물'), t('선물'), t(got ? '{c}🪙 · 🧪{f} 받았어요' : '{c}🪙 · 🧪{f} — 레벨이 오르면 바로 받아요', { c: fmt(u.coins), f: u.fert }));
+  return '';
+}
 function levelPopHtml() {
-  const s = state, list = (s.nextUnlocks || []).map((m) => `<li><span class="bl">${tr(m)}</span></li>`).join('');
+  const s = state;
+  const list = s.nextPreview ? s.nextPreview.map(levelCard).filter(Boolean).join('') : (s.nextUnlocks || []).map((m) => `<li><span class="bl">${tr(m)}</span></li>`).join('');
   const left = Math.max(0, (s.nextLevel || 0) - s.lifetime.coins);
   return `<div class="bh">${t('🎁 Lv.{n}에 열려요', { n: s.level + 1 })}</div>
-    <ul>${list}</ul>
+    <ul class="${s.nextPreview ? 'lv-list' : ''}">${list}</ul>
     <div class="flow-v">${t('누적 수익 {n}🪙 더 모으면 돼요', { n: fmt(left) })}</div>`;
 }
 // 🧪 비료: 배율은 없고, 어디서 얼마나 들어오는지와 한 번 주면 얼마나 앞당기는지
@@ -1667,8 +1833,12 @@ function renderMult() {
 }
 function renderHud() {
   const s = state;
-  if (seenLevel && s.level > seenLevel) toast(t('🎉 농장 레벨 {n} 달성! 선물이 도착했어요 🎁', { n: s.level }));
+  if (seenLevel && s.level > seenLevel) {
+    if (s.levelOpened) levelUpShow = s.level; // 🎉 방금 열린 것 카드 창 (다른 창이 떠 있으면 닫힌 뒤에)
+    else toast(t('🎉 농장 레벨 {n} 달성! 선물이 도착했어요 🎁', { n: s.level })); // 예전 서버
+  }
   seenLevel = s.level;
+  maybeLevelUp();
   maybeHouseParty();
   $('coins').textContent = fmt(s.coins);
   $('sun').textContent = fmt(s.res.sun);
@@ -2132,9 +2302,27 @@ async function showHouseUnlocks(tier) {
   });
   if (pick === 'go') goTo({ to: 'decor', id: items[0].id }, {});
 }
+// 🎉 레벨이 오른 순간: 이번 레벨에 열린 것을 카드로 (🎁 다음 레벨 창과 같은 카드). 여러 레벨을 한꺼번에 올랐으면 지금 레벨 것만.
+// 다른 창(확인 창·알림·잔치)이 떠 있으면 닫힌 뒤에. 증축이 열리는 레벨은 이 창을 닫은 뒤 마을 잔치
+let levelUpShow = 0, levelUpOpen = false;
+async function maybeLevelUp() {
+  if (!levelUpShow || levelUpOpen || !$('confirm-pop').hidden || !$('thanks').hidden || !$('showcase').hidden) return;
+  const n = levelUpShow, cards = (state.level === n ? state.levelOpened || [] : []).map((u) => levelCard(u, true)).filter(Boolean).join('');
+  levelUpShow = 0;
+  if (!cards) return void toast(t('🎉 농장 레벨 {n} 달성! 선물이 도착했어요 🎁', { n }));
+  levelUpOpen = true;
+  await confirmBox({
+    title: t('🎉 농장 Lv.{n} 달성!', { n }),
+    body: `<p>${t('새로 열린 것들이에요')}</p><ul class="lv-list">${cards}</ul>`,
+    buttons: [['ok', t('좋아요'), 'go']],
+  });
+  levelUpOpen = false;
+  maybeHouseParty();
+}
 // 농장 레벨이 증축 문턱을 넘으면 (단계마다 한 번만) 잔치. 다른 알림이 떠 있으면 다음에
 function maybeHouseParty() {
   const h = state?.houseNext;
+  if (levelUpShow || levelUpOpen) return; // 🎉 레벨 카드 창을 먼저
   if (!h || state.level < h.level || !$('thanks').hidden || localStorage.getItem(`houseParty:${h.tier}`)) return;
   localStorage.setItem(`houseParty:${h.tier}`, '1');
   showVillageParty('open', h.tier);
@@ -2190,7 +2378,8 @@ function renderMerchant() {
   const m = state.merchant, visible = document.visibilityState === 'visible';
   if (m && visible && !m.seen && merchantSeenSent !== m.id) {
     merchantSeenSent = m.id;
-    actResult({ type: 'merchantSeen' }); // 응답 state 로 다시 그려짐 (남은 시간이 40분으로)
+    // 응답 state 로 다시 그려짐 (남은 시간이 40분으로). 서버가 재시작 중이라 못 보냈으면 다음 그리기 때 다시 보냄
+    actResult({ type: 'merchantSeen' }).then((r) => { if (!r.ok) merchantSeenSent = null; }, () => { merchantSeenSent = null; });
   }
   // 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 화면이 보일 때만, 꾸미기·다른 인사 중엔 미룸
   if (m && m.seen && visible && !merchantNotice && !updateNotice && !merchantAcked(m) && !editing && !bigOpen() && versionChecked && !pendingUpdate && !recapDue()) showMerchantNotice(m);
@@ -2706,7 +2895,7 @@ async function onDecorTile(tile) {
     return ok;
   }
   if (!scene.canPlace(tile.i, tile.j, g.uid || 0, footOf(g.id), g.id, g.flip)) {
-    const why = g.id === 'stepping-stones' ? scene.stoneProblem(tile.i, tile.j, g.flip) : ''; // 물 위 디딤돌은 왜 안 되는지
+    const why = g.id === 'stepping-stones' ? scene.stoneProblem(tile.i, tile.j, g.flip) : g.id === 'ice-fishing' ? scene.iceFishingProblem(tile.i, tile.j, footOf(g.id)) : ''; // 물 위 디딤돌·얼음 낚시터는 왜 안 되는지
     return toast(t(why || (PASS_UNDER.has(g.id) ? '여기엔 놓을 수 없어요 — 문 앞이면 R 로 방향을 돌려 보세요' : '여기엔 놓을 수 없어요')));
   }
   if (g.uid) {
@@ -3369,7 +3558,7 @@ document.addEventListener('click', async (e) => {
   try { list = (await fetch(`/api/changes?to=${to}&from=0.0.0&lang=${getLang()}`).then((r) => r.json())).changes || []; } catch {}
   list = list.filter((s) => (shown ? cmpVer(s.version, shown) <= 0 : cmpVer(s.version, to) < 0) && s.items.length);
   const box = b.nextElementSibling;
-  box.innerHTML = list.length ? list.map((s) => `<details><summary>v${esc(s.version)}${s.date ? ` <small>${esc(s.date)}</small>` : ''}</summary><ul>${s.items.map((x) => `<li>${changeItem(x)}</li>`).join('')}</ul>${SHOWCASES.some((e) => e.ver === s.version) ? `<button type="button" class="sc-link" data-showcase="${esc(s.version)}">🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}</details>`).join('')
+  box.innerHTML = list.length ? list.map((s) => `<details><summary>v${esc(s.version)}${s.date ? ` <small>${esc(s.date)}</small>` : ''}</summary><ul>${s.items.map((x) => `<li>${changeItem(x)}</li>`).join('')}</ul>${SHOWCASES.some((e) => e.ver === s.version) ? `<button type="button" class="sc-link" data-showcase="${esc(s.version)}">🎬 ${showcaseBtn(SHOWCASES.find((e) => e.ver === s.version))}</button>` : ''}</details>`).join('')
     : `<p class="muted">${t('지난 소식이 없어요')}</p>`;
   box.hidden = false;
   b.remove();
@@ -3410,7 +3599,7 @@ async function showUpdateNotice(v, old, mode) {
       <div class="say">${reload ? t('허허, 농부 양반! 밤사이 마을 목수들이 농장을 새로 손봤다네. 창문을 한 번 열었다 닫으면 새 모습이 보일 게야!')
         : old ? t('어서 오게, 농부 양반! 자네가 자리를 비운 사이 마을 목수들이 농장을 새로 손봤다네. 무엇이 바뀌었는지 보게나!')
         : t('허허, 이번 새단장 때 바뀐 것들이라네. 천천히 둘러보게나!')}</div>
-      <div class="notice"><b>📌 ${t('공고')}</b>${old ? t('농장 새단장 완료') : t('이번 새단장 소식')} <span class="vv">${old ? `v${esc(old)} → ` : ''}<b>v${esc(v)}</b></span>${changes}${updateShowcase ? `<button type="button" class="sc-link" data-showcase="${esc(updateShowcase.e.ver)}">🎬 ${t('새 랜드마크 움직이는 모습 보기')}</button>` : ''}
+      <div class="notice"><b>📌 ${t('공고')}</b>${old ? t('농장 새단장 완료') : t('이번 새단장 소식')} <span class="vv">${old ? `v${esc(old)} → ` : ''}<b>v${esc(v)}</b></span>${changes}${updateShowcase ? `<button type="button" class="sc-link" data-showcase="${esc(updateShowcase.e.ver)}">🎬 ${showcaseBtn(updateShowcase.e)}</button>` : ''}
         <button type="button" class="past-link" data-past-changes data-to="${esc(v)}" data-shown="${esc(old || '')}">📜 ${t('지난 소식 보기')}</button><div class="changes past" hidden></div></div>
       ${reload
         ? `<div class="btns"><button class="pbtn go" data-update="reload">🏡 ${t('새 농장 보러 가기')}</button><button class="pbtn alt later" data-update="later">${t('조금 있다가')}</button></div>
@@ -3604,15 +3793,67 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('comm
 const SHOWCASES = [
   { ver: '0.8.4', ids: ['onsen', 'fireworks-hill', 'ferris-wheel'] },
   { ver: '0.9.0', ids: ['observatory'], stars: true }, // 🔭 별 관측소 · 별자리 수집 안내
+  // 🎁 랜드마크가 아니라 작은 새것 여럿: 제목·아래 안내가 다르고 칸이 작음 (mini)
+  { ver: '0.10.0', ids: ['sun-prism', 'cloud-machine', 'bubble-machine', 'lantern-pavilion', 'easel', 'snow-tree', 'chestnut-brazier', 'ice-fishing'], mini: true, title: '🎁 이번에 새로 들어온 것들', foot: '🛒 떠돌이 상인이 가끔 가져와요 (❄️ 겨울 특선은 겨울에만 가져와요)' },
 ];
 const SHOWCASE_SEEN = 'ai-farm-showcase-seen';
 const showcaseSeen = (e) => { const v = localStorage.getItem(SHOWCASE_SEEN); return !!v && /^\d+\.\d+\.\d+$/.test(v) && cmpVer(v, e.ver) >= 0; };
-const SHOWCASE_ICON = { onsen: '♨️', 'fireworks-hill': '🎆', 'ferris-wheel': '🎡', observatory: '🔭' };
+const SHOWCASE_ICON = { onsen: '♨️', 'fireworks-hill': '🎆', 'ferris-wheel': '🎡', observatory: '🔭', 'sun-prism': '🔆', 'cloud-machine': '☁️', 'bubble-machine': '🫧', 'lantern-pavilion': '🏮', 'turtle-house': '🐢', easel: '🎨', 'snow-tree': '🎄', 'chestnut-brazier': '🌰', 'ice-fishing': '🎣' };
 const SHOWCASE_LINES = {
   onsen: ['근처 동물들이 가끔 찾아와 폴짝 뛰어들어 1~2분 몸을 담가요', '대나무 관에서 물이 졸졸 흐르고 김이 모락모락 (겨울엔 더 짙게)', '밤엔 석등이 따뜻하게 켜져요'],
   'fireworks-hill': ['밤 7시부터 자정까지 2분 반마다 불꽃놀이가 열려요', "언덕을 누르면 '쏘기' 버튼으로 언제든 쏘아 올려요", '밤엔 언덕의 등롱 두 개가 켜져요'],
   'ferris-wheel': ['근처 동물들이 가끔 줄을 서서 곤돌라에 타요', '1분에 한 바퀴 빙글 · 밤엔 바퀴 전구가 반짝여요', '탄 동물은 곤돌라 창 너머로 보여요'],
+  'sun-prism': ['낮에 작물에 쓰고도 남는 💧 물을 ☀️ 햇빛으로 바꿔요', '일할 땐 유리 프리즘이 떠올라 땅에 무지개 빛을 비춰요', '누르면 지금 상태를 보고 바로 맞출 수 있어요 · 여러 개 놓으면 더 알뜰하게'],
+  'cloud-machine': ['낮에 작물에 쓰고도 남는 ☀️ 햇빛을 💧 물로 바꿔요', '굴뚝에서 꼬마 구름이 피어나 근처 밭에 비를 뿌려요', '누르면 지금 상태를 보고 바로 맞출 수 있어요 · 여러 개 놓으면 더 알뜰하게'],
+  'bubble-machine': ['몇 초마다 고리에서 비눗방울이 둥실 떠올라요', '비눗방울을 눌러 톡 터뜨려 보세요', '근처 고양이·강아지가 쫓아가 뛰어올라 잡아요'],
+  'lantern-pavilion': ['쉬는 일꾼이 정자 벤치에 앉아 쉬어요', '밤엔 처마 등불이 켜지고 풍등이 하늘로 떠올라요'],
+  easel: ['캔버스에 어제의 그림일기 그림이 걸려요', '날마다 새 그림으로 바뀌어요 (그림일기가 없는 날엔 연필 밑그림)'],
+  'turtle-house': ['느릿느릿 걷고 상추를 오물오물 먹어요', '등껍질에 쏙 숨거나 볕을 쬐며 일광욕해요', '하트 5개면 ☀️ 햇빛 수집 +10%'],
+  'snow-tree': ['밤엔 전구가 반짝반짝, 꼭대기 별이 빛나요', '하루 한 번 트리 밑에 선물 상자가 생겨요'],
+  'chestnut-brazier': ['철망 통이 빙글빙글 돌며 김이 모락모락', '누르면 군밤이 톡 튀어요', '쉬는 일꾼이 옆 의자에서 손을 쬐어요'],
+  'ice-fishing': ['겨울 전용 — 꽁꽁 언 저수지 위에 놓아요', '쉬는 일꾼이 앉아 얼음 구멍에 낚싯대를 드리워요', '입질이 오면 휙 낚아 올려 양동이에 쏙 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 앉아요)', ['근처 고양이들이 우르르 구경 와요', '조심하세요! 고양이는 생선을 아주 좋아하거든요 🐟']],
 };
+let fishSpotTok = null; // 🎣 낚시터 설명 창의 움직이는 그림 (창을 다시 열면 앞의 반복은 멈춤)
+// 화면 위쪽(상단 바 아래)에 잠깐 뜨는 알림 — 낚시터에 일꾼을 불렀을 때 등
+function topNote(text, ms = 2600) {
+  document.querySelector('.top-note')?.remove();
+  const el = document.createElement('div');
+  el.className = 'top-note';
+  el.innerHTML = iconize(esc(text));
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('out'), ms);
+  setTimeout(() => el.remove(), ms + 400);
+}
+// 🐟 물고기 도감 새 카드: 화면 위쪽에 도감 카드가 내려와 실루엣 → 그림으로 드러남 (일기장 도감 카드와 같은 모습). 누르면 물고기 도감이 열림 · 여러 장이면 차례로
+const fishCardQ = [];
+function fishCard(k, o) { fishCardQ.push([k, o]); if (fishCardQ.length === 1) showFishCard(); }
+function showFishCard() {
+  if (!fishCardQ.length) return;
+  const [k, { seen, coins, milestone }] = fishCardQ[0];
+  const all = FISH_KINDS.length, long = milestone || k.rarity === 'legend';
+  const el = document.createElement('div');
+  el.className = `fish-pop r-${k.rarity}${milestone ? ' milestone' : ''}`;
+  el.innerHTML = `
+    ${milestone ? `<div class="fish-pop-ribbon">${seen === all ? t('👑 물고기 도감 완성!') : t('🎉 도감 {n}칸 달성!', { n: seen })}</div>` : ''}
+    <div class="fish-pop-head">${seen === 1 ? t('🐟 첫 물고기!') : t('🐟 새로 등록!')}</div>
+    <div class="snow-card fish-card got r-${k.rarity}">
+      <span class="fish-rare">${t(FISH_RARITY[k.rarity])}</span>
+      <img src="/assets/props/${k.art}.webp" alt="">
+      <b>${esc(t(k.name))}</b>
+      <span>${t('물고기 도감 {n}/{all}', { n: seen, all })}</span>
+      ${k.when ? `<span class="fish-when">${t(FISH_WHEN[k.when])}</span>` : ''}
+      ${coins ? `<span class="fish-pop-coins">${t('💰 동전 +{c}🪙', { c: fmtCost(coins) })}</span>` : ''}
+    </div>`;
+  let gone = false;
+  const close = () => { if (gone) return; gone = true; el.classList.add('out'); setTimeout(() => { el.remove(); fishCardQ.shift(); showFishCard(); }, 320); };
+  el.addEventListener('click', () => { close(); diary.show('fish'); }); // 누르면 일기장 물고기 도감
+  document.body.appendChild(el);
+  setTimeout(close, long ? 6500 : 4800);
+}
+// 공고·지난 소식의 구경 버튼 글자: 랜드마크가 아닌 작은 새것 여럿(mini)이면 '새로 들어온 것들'
+const showcaseBtn = (e) => t(e?.mini ? '새로 들어온 것들 움직이는 모습 보기' : '새 랜드마크 움직이는 모습 보기');
+// 한 줄: 글자 하나 또는 [본문, 아랫줄에 작은 글씨로 덧붙임]
+const scLine = (l) => (Array.isArray(l) ? `${t(l[0])} <small class="sc-aside">${t(l[1])}</small>` : t(l));
 // 이 공고(v, 보던 버전 old)에 구경 버튼을 둘지: 이번 랜드마크가 들어온 버전을 처음 보는 공고, 또는 그 버전 소식 (old 없음 = 지금 버전 소식).
 // 그 뒤 버전에선 '📜 지난 소식 보기'의 그 버전 칸에 버튼이 붙음
 const showcaseFor = (v, old) => SHOWCASES.findLast((e) => old ? cmpVer(v, e.ver) >= 0 && cmpVer(old, e.ver) < 0 : cmpVer(v, e.ver) === 0) || null;
@@ -3653,18 +3894,19 @@ function renderShowcase() {
   if (showcase?.e?.stars) return renderStarShowcase();
   const cat = state?.decorCatalog || [];
   const col = (id) => {
-    const d = cat.find((x) => x.id === id) || {}, lock = d.level && state && state.level < d.level;
+    const d = cat.find((x) => x.id === id) || {}, lock = !d.merchant && d.level && state && state.level < d.level, n = d.foot || 1;
+    const meta = d.merchant ? `🛒 ${t('떠돌이 상인')}${d.season === 'winter' ? ` · <span class="sc-season">❄️ ${t('겨울 특선')}</span>` : ''} · ${n}×${n}` : `${d.level ? `Lv.${d.level} · ` : ''}${fmt(d.cost || 0)}🪙 · ${n}×${n}`;
     return `<div class="sc-col">
       <canvas data-sc="${id}"></canvas>
-      <div class="sc-name"><b>${SHOWCASE_ICON[id]} ${tr(d.name || id)}</b><span class="sc-meta">Lv.${d.level} · ${fmt(d.cost || 0)}🪙 · ${d.foot}×${d.foot}</span></div>
+      <div class="sc-name"><b>${SHOWCASE_ICON[id]} ${tr(d.name || id)}</b><span class="sc-meta">${meta}</span></div>
       ${lock ? `<span class="sc-lock">🔒 ${t('농장 Lv.{n}부터 살 수 있어요', { n: d.level })}</span>` : ''}
-      <ul>${SHOWCASE_LINES[id].map((l) => `<li>${t(l)}</li>`).join('')}</ul>
+      <ul>${SHOWCASE_LINES[id].map((l) => `<li>${scLine(l)}</li>`).join('')}</ul>
     </div>`;
   };
   $('showcase').innerHTML = iconize(`<div class="sc-card" role="dialog" aria-modal="true">
-    <div class="sc-head"><b>🏛️ ${t('새 랜드마크 구경하기')}</b><button class="close" data-sc-close title="${t('닫기 (Esc)')}">×</button></div>
-    <div class="sc-grid">${showcase.e.ids.map(col).join('')}</div>
-    <div class="sc-foot"><small>${t("꾸미기 → '랜드마크' 탭에서 살 수 있어요")}</small><button class="pbtn go" data-sc-close>${t('좋아요')}</button></div>
+    <div class="sc-head"><b>${showcase.e.title ? t(showcase.e.title) : `🏛️ ${t('새 랜드마크 구경하기')}`}</b><button class="close" data-sc-close title="${t('닫기 (Esc)')}">×</button></div>
+    <div class="sc-grid${showcase.e.mini ? ' mini' : ''}${showcase.e.ids.length > 5 ? ' many' : ''}">${showcase.e.ids.map(col).join('')}</div>
+    <div class="sc-foot"><small>${t(showcase.e.foot || "꾸미기 → '랜드마크' 탭에서 살 수 있어요")}</small><button class="pbtn go" data-sc-close>${t('좋아요')}</button></div>
   </div>`);
 }
 // 🔭 0.9.0 별 관측소 안내: 왼쪽 밤 장면(돔이 열리고 별을 따라보고 별이 떨어짐), 오른쪽 하는 법, 아래 이번 계절 별자리 8개
@@ -3704,6 +3946,54 @@ addEventListener('keydown', (e) => {
   if (showcase && e.key === 'Escape') { e.stopPropagation(); closeShowcase(); }
 }, true);
 
+// ---------- 📮 우체통: 한 번 보고 지나간 안내를 언제든 다시 ----------
+// 누를 때마다 다음 소식 (새 것부터: 구경 창의 새것·랜드마크 → 촌장 할아버지 첫 안내). 구경 창은 버튼으로 다시 열고, 방명록도 버튼으로
+const MAIL_IDX = 'ai-farm-mail-tip';
+let mailTipOpen = false, mailTipAt = null;
+// 그림: 꾸미기 그림 그대로 (관람차는 부품 그림이라 멈춘 모습 ferris-still)
+function mailTips() {
+  const cat = state?.decorCatalog || [], name = (id) => tr(cat.find((d) => d.id === id)?.name || id), out = [];
+  for (const e of [...SHOWCASES].reverse()) {
+    const group = `v${e.ver} · ${e.title ? t(e.title) : e.stars ? `🔭 ${name('observatory')}` : `🏛️ ${t('새 랜드마크')}`}`; // 묶음: 버전마다 (목록에서 골라 바로 감)
+    if (e.stars) out.push({ e, group, img: '/assets/props/observatory.webp', title: `🔭 ${name('observatory')}`, lines: STAR_SHOW_LINES.slice(0, 3).map(([ic, l]) => `${ic} ${t(l)}`) });
+    else for (const id of e.ids) out.push({ e, group, img: `/assets/props/${{ 'ferris-wheel': 'ferris-still' }[id] || id}.webp`, title: `${SHOWCASE_ICON[id]} ${name(id)}`, lines: SHOWCASE_LINES[id].map(scLine) });
+  }
+  GUIDE.forEach((g, k) => out.push({ group: `📜 ${t('촌장 할아버지의 첫 안내')}`, img: '/assets/portraits/chief.webp', chief: true, title: `📜 ${t('촌장 할아버지의 첫 안내 {n}/{m}', { n: k + 1, m: GUIDE.length })}`, lines: [g.text(state)] }));
+  return out;
+}
+function openMailTip(x, y, step = 0) {
+  const tips = mailTips(), n = tips.length;
+  let k = Number(localStorage.getItem(MAIL_IDX)) || 0;
+  k = (((k + step) % n) + n) % n;
+  localStorage.setItem(MAIL_IDX, String((k + 1) % n)); // 우체통을 다시 누르면 지금 보던 것의 다음
+  const T = tips[k], card = $('mail-tip'), unread = state?.village?.unread || 0;
+  const groups = []; tips.forEach((x, i) => { if (!groups.some(([g]) => g === x.group)) groups.push([x.group, i]); }); // [묶음, 첫 소식 자리]
+  card.innerHTML = iconize(`<img class="face${T.chief ? '' : ' well'}" src="${T.img}" alt="">
+    <div class="info"><b>${esc(T.title)}</b><ul>${T.lines.map((l) => `<li>${l}</li>`).join('')}</ul>
+      <div class="wish-btns">${T.e ? `<button class="pbtn" data-mail="show">🎬 ${t('구경하기')}</button>` : ''}<button class="pbtn alt" data-mail="book">📮 ${t('방명록')}${unread ? ` <span class="mail-new">${unread}</span>` : ''}</button></div>
+      <div class="mail-nav" title="${t('우체통을 다시 누르면 다음 소식')}"><button data-mail="prev" title="${t('이전 소식')}">‹</button><span>${k + 1} / ${n}</span><button data-mail="next" title="${t('다음 소식')}">›</button>
+        <select data-mail-jump title="${t('묶음 처음으로 바로 가기')}">${groups.map(([g, at]) => `<option value="${at}"${g === T.group ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select></div></div>
+    <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
+  card.onclick = (e) => {
+    const b = e.target.closest('[data-mail], .close');
+    if (!b) return;
+    e.stopPropagation();
+    if (b.classList.contains('close')) return closeMailTip();
+    const a = b.dataset.mail;
+    if (a === 'book') { closeMailTip(); return openVillage('book'); }
+    if (a === 'show') { closeMailTip(); return openShowcase(T.e); }
+    localStorage.setItem(MAIL_IDX, String(k)); openMailTip(mailTipAt.x, mailTipAt.y, a === 'next' ? 1 : -1);
+  };
+  card.querySelector('[data-mail-jump]').onchange = (e) => { localStorage.setItem(MAIL_IDX, e.target.value); openMailTip(mailTipAt.x, mailTipAt.y); };
+  mailTipOpen = true; mailTipAt = { x, y };
+  card.hidden = false;
+  card.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - 350))}px`;
+  card.style.top = `${Math.max(8, Math.min(y - 120, innerHeight - card.offsetHeight - 8))}px`;
+}
+function closeMailTip() { mailTipOpen = false; $('mail-tip').hidden = true; }
+addEventListener('pointerdown', (e) => { if (mailTipOpen && !$('mail-tip').contains(e.target)) closeMailTip(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && mailTipOpen) closeMailTip(); });
+
 // ---------- 새 버전 받기 ----------
 // 서버가 30분마다 GitHub main 을 확인 → 새것이 있으면 제목 옆 ⬆️ v새버전, 그 버전은 한 번만 촌장 할아버지가 공고.
 // npx 로 켰으면 [지금 업데이트] (서버가 받아서 다시 켬 → 다시 붙으면 '마을 소식'), 클론이면 git pull 안내
@@ -3714,7 +4004,8 @@ function setLatest(l) {
   const b = $('ver-up');
   b.hidden = !latest;
   if (!latest) return;
-  b.textContent = latest.updating ? t('⬇️ 받는 중…') : `${latest.failed ? '⚠️' : '⬆️'} v${latest.version}`;
+  // 받을 버전 숫자를 띄우면 지금 버전으로 오해해서, 숫자 대신 '새로 받을 게 있다'는 말로 (버전은 title·공고에)
+  b.textContent = latest.updating ? t('⬇️ 받는 중…') : latest.failed ? t('⚠️ 업데이트 안 됨') : t('⬆️ 새 버전 받기');
   b.title = latest.failed ? t('새 버전 v{v}을 받았지만 켜지지 않아 지금 버전으로 돌아왔어요 · 누르면 바뀐 점', { v: latest.version })
     : latest.via === 'npx' ? t('새 버전 v{v}이 나왔어요 · 누르면 바뀐 점과 업데이트', { v: latest.version }) : t('새 버전 v{v}이 나왔어요 · 누르면 바뀐 점', { v: latest.version });
   b.onclick = () => { if (!latest.updating) showLatestNotice(); };

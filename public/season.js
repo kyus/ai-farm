@@ -190,11 +190,14 @@ const CHEESE_ROOF = [
   [[22, 232], [52, 190], [106, 140], [158, 110], [196, 100], [206, 128], [168, 140], [124, 164], [90, 198], [60, 218], [30, 234]],
   RIDGE_CAP,
 ];
+const PAVILION_ROOF = [[6, 176], [182, 66], [218, 66], [394, 176], [392, 192], [340, 210], [270, 236], [205, 256], [195, 256], [130, 236], [60, 210], [8, 194]];
 const CHIMNEY = [[336, 78], [418, 78], [414, 118], [402, 226], [354, 230], [342, 118]];
 const ROOF_POLYS = {
   'img-tree-jam-workshop': { polys: WORKSHOP_ROOF, minus: [[[200, 8], [306, 8], [306, 100], [290, 128], [222, 130], [200, 100]], CHIMNEY] },
   'img-tree-bakery': { polys: WORKSHOP_ROOF, minus: [[[175, 0], [332, 0], [332, 100], [300, 138], [215, 140], [185, 105]], CHIMNEY] },
   'img-tree-cheese-workshop': { polys: CHEESE_ROOF, minus: [[[192, 0], [332, 0], [332, 80], [300, 108], [230, 108], [195, 80]], CHIMNEY] },
+  // 🏮 등불 정자: 네모 기와 지붕 (꼭대기 장식·나무 마개는 빼고, 처마 아래 나무 띠·등불은 밖). 밤 그림도 같은 자리
+  ...Object.fromEntries(['', '-lit'].map((v) => [`img-tree-lantern-pavilion${v}`, { polys: [PAVILION_ROOF], minus: [] }])),
   // 햇빛 온실: 오른쪽 유리 지붕 면 (용마루 → 뒤 꼭대기 → 처마 → 앞 서까래). 3은 덩굴 때문에 그림이 9px 오른쪽으로
   ...Object.fromEntries([1, 2, 3].map((n) => {
     const dx = n === 3 ? 9 : 0;
