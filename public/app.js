@@ -3,6 +3,7 @@ initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장�
 import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
 import { SEASONS, SEASON_INFO, SNOWMAN_KINDS, currentSeason } from './season.js';
+import { FISH_KINDS, FISH_BY_ID } from './fish.js';
 import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx } from './sfx.js';
@@ -1143,6 +1144,20 @@ const scene = new Scene($('farm'), {
     if (r.first && r.seen === 1) toast(t('⛄ 첫 눈사람: {name}! 일기장 눈사람 도감에 모여요 (꾸미기 중에 누르면 치워요)', { name }));
     else if (r.first) toast(t('⛄ 새 눈사람: {name}! 눈사람 도감 {n}/{all}', { name, n: r.seen, all: SNOWMAN_KINDS.length }));
     else toast(t('⛄ {name} 완성!', { name }));
+  },
+  // 🐟 얼음 낚시터에서 낚아 양동이에 넣은 물고기 → 물고기 도감. 실패는 조용히 (겨울이 막 끝났을 때 등). 새 종류면 알림
+  async onFishCatch(kind) {
+    const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'fishCatch', kind }) }).then((x) => x.json()).catch(() => null);
+    if (!r?.ok) return;
+    update(r.state);
+    if (r.coins && !r.first) toast(t('💰 {name}에서 동전이 쏟아졌어요 +{n}🪙', { name: t(FISH_BY_ID[r.kind].name), n: num(r.coins) }));
+    if (!r.first) return;
+    const k = FISH_BY_ID[r.kind], name = t(k.name), v = { name, n: r.seen, all: FISH_KINDS.length };
+    toast(r.seen === 1 ? t('🐟 첫 물고기: {name}! 일기장 물고기 도감에 모여요', v)
+      : r.coins ? t('💰 {name}! 동전 +{c}🪙 · 물고기 도감 {n}/{all}', { ...v, c: num(r.coins) })
+      : k.rarity === 'legend' ? t('✨ 전설의 {name|을} 낚았어요! 물고기 도감 {n}/{all}', v)
+      : k.rarity === 'junk' ? t('👢 {name}… 이것도 도감에 들어가요! 물고기 도감 {n}/{all}', v)
+      : t('🐟 새 물고기: {name}! 물고기 도감 {n}/{all}', v), 3600);
   },
   onWorkerClick: (id, project) => openSession(id, project),
   onHarvestSound(crop, stored, flyTime) {
@@ -2845,7 +2860,7 @@ async function onDecorTile(tile) {
     return ok;
   }
   if (!scene.canPlace(tile.i, tile.j, g.uid || 0, footOf(g.id), g.id, g.flip)) {
-    const why = g.id === 'stepping-stones' ? scene.stoneProblem(tile.i, tile.j, g.flip) : ''; // 물 위 디딤돌은 왜 안 되는지
+    const why = g.id === 'stepping-stones' ? scene.stoneProblem(tile.i, tile.j, g.flip) : g.id === 'ice-fishing' ? scene.iceFishingProblem(tile.i, tile.j, footOf(g.id)) : ''; // 물 위 디딤돌·얼음 낚시터는 왜 안 되는지
     return toast(t(why || (PASS_UNDER.has(g.id) ? '여기엔 놓을 수 없어요 — 문 앞이면 R 로 방향을 돌려 보세요' : '여기엔 놓을 수 없어요')));
   }
   if (g.uid) {
@@ -3744,11 +3759,11 @@ const SHOWCASES = [
   { ver: '0.8.4', ids: ['onsen', 'fireworks-hill', 'ferris-wheel'] },
   { ver: '0.9.0', ids: ['observatory'], stars: true }, // 🔭 별 관측소 · 별자리 수집 안내
   // 🎁 랜드마크가 아니라 작은 새것 여럿: 제목·아래 안내가 다르고 칸이 작음 (mini)
-  { ver: '0.10.0', ids: ['sun-prism', 'cloud-machine', 'bubble-machine', 'lantern-pavilion', 'turtle-house', 'snow-tree', 'chestnut-brazier', 'ice-fishing'], mini: true, title: '🎁 이번에 새로 들어온 것들', foot: "🛒 떠돌이 상인이 가끔 가져와요 (❄️ 겨울 특선은 겨울에만 가져와요) · 🐢 거북이 돌집은 꾸미기 → '반려동물' 탭에서" },
+  { ver: '0.10.0', ids: ['sun-prism', 'cloud-machine', 'bubble-machine', 'lantern-pavilion', 'easel', 'snow-tree', 'chestnut-brazier', 'ice-fishing'], mini: true, title: '🎁 이번에 새로 들어온 것들', foot: '🛒 떠돌이 상인이 가끔 가져와요 (❄️ 겨울 특선은 겨울에만 가져와요)' },
 ];
 const SHOWCASE_SEEN = 'ai-farm-showcase-seen';
 const showcaseSeen = (e) => { const v = localStorage.getItem(SHOWCASE_SEEN); return !!v && /^\d+\.\d+\.\d+$/.test(v) && cmpVer(v, e.ver) >= 0; };
-const SHOWCASE_ICON = { onsen: '♨️', 'fireworks-hill': '🎆', 'ferris-wheel': '🎡', observatory: '🔭', 'sun-prism': '🔆', 'cloud-machine': '☁️', 'bubble-machine': '🫧', 'lantern-pavilion': '🏮', 'turtle-house': '🐢', 'snow-tree': '🎄', 'chestnut-brazier': '🌰', 'ice-fishing': '🎣' };
+const SHOWCASE_ICON = { onsen: '♨️', 'fireworks-hill': '🎆', 'ferris-wheel': '🎡', observatory: '🔭', 'sun-prism': '🔆', 'cloud-machine': '☁️', 'bubble-machine': '🫧', 'lantern-pavilion': '🏮', 'turtle-house': '🐢', easel: '🎨', 'snow-tree': '🎄', 'chestnut-brazier': '🌰', 'ice-fishing': '🎣' };
 const SHOWCASE_LINES = {
   onsen: ['근처 동물들이 가끔 찾아와 폴짝 뛰어들어 1~2분 몸을 담가요', '대나무 관에서 물이 졸졸 흐르고 김이 모락모락 (겨울엔 더 짙게)', '밤엔 석등이 따뜻하게 켜져요'],
   'fireworks-hill': ['밤 7시부터 자정까지 2분 반마다 불꽃놀이가 열려요', "언덕을 누르면 '쏘기' 버튼으로 언제든 쏘아 올려요", '밤엔 언덕의 등롱 두 개가 켜져요'],
@@ -3757,10 +3772,11 @@ const SHOWCASE_LINES = {
   'cloud-machine': ['낮에 작물에 쓰고도 남는 ☀️ 햇빛을 💧 물로 바꿔요', '굴뚝에서 꼬마 구름이 피어나 근처 밭에 비를 뿌려요', '누르면 지금 상태를 보고 바로 맞출 수 있어요 · 여러 개 놓으면 더 알뜰하게'],
   'bubble-machine': ['몇 초마다 고리에서 비눗방울이 둥실 떠올라요', '비눗방울을 눌러 톡 터뜨려 보세요', '근처 고양이·강아지가 쫓아가 뛰어올라 잡아요'],
   'lantern-pavilion': ['쉬는 일꾼이 정자 벤치에 앉아 쉬어요', '밤엔 처마 등불이 켜지고 풍등이 하늘로 떠올라요'],
+  easel: ['캔버스에 어제의 그림일기 그림이 걸려요', '날마다 새 그림으로 바뀌어요 (그림일기가 없는 날엔 연필 밑그림)'],
   'turtle-house': ['느릿느릿 걷고 상추를 오물오물 먹어요', '등껍질에 쏙 숨거나 볕을 쬐며 일광욕해요', '하트 5개면 ☀️ 햇빛 수집 +10%'],
   'snow-tree': ['밤엔 전구가 반짝반짝, 꼭대기 별이 빛나요', '하루 한 번 트리 밑에 선물 상자가 생겨요'],
   'chestnut-brazier': ['철망 통이 빙글빙글 돌며 김이 모락모락', '누르면 군밤이 톡 튀어요', '쉬는 일꾼이 옆 의자에서 손을 쬐어요'],
-  'ice-fishing': ['쉬는 일꾼이 앉아 얼음 구멍에 낚싯대를 드리워요', '입질이 오면 휙 낚아 올려 양동이에 쏙 (누르면 바로)', ['근처 고양이들이 우르르 구경 와요', '조심하세요! 고양이는 생선을 아주 좋아하거든요 🐟']],
+  'ice-fishing': ['겨울 전용 — 꽁꽁 언 저수지 위에 놓아요', '쉬는 일꾼이 앉아 얼음 구멍에 낚싯대를 드리워요', '입질이 오면 휙 낚아 올려 양동이에 쏙 (누르면 바로)', ['근처 고양이들이 우르르 구경 와요', '조심하세요! 고양이는 생선을 아주 좋아하거든요 🐟']],
 };
 // 공고·지난 소식의 구경 버튼 글자: 랜드마크가 아닌 작은 새것 여럿(mini)이면 '새로 들어온 것들'
 const showcaseBtn = (e) => t(e?.mini ? '새로 들어온 것들 움직이는 모습 보기' : '새 랜드마크 움직이는 모습 보기');

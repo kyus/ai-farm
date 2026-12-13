@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardText } from './records.js';
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
+import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
 import { isPond, pondDist, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 
@@ -15,7 +16,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 33;
+export const SAVE_VERSION = 34;
 export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
@@ -249,6 +250,11 @@ export const MIGRATIONS = {
     s.stars ??= freshStars(); // 🔭 별 관측소 (0.9.0 에 같이 들어가 저장 버전은 그대로)
     // 0.9.0 에서 Lv.22 다음 레벨 요구치가 늘어남: 예전 곡선으로 이미 오른 레벨은 그대로 둠
     if (s.lifetime && levelAt(s.lifetime.coins || 0, levelNeedBase) > LEVEL_KNEE) s.levelFloor ??= levelAt(s.lifetime.coins || 0, levelNeedBase);
+  },
+  // v33 → v34 (0.10.0): 🐟 물고기 도감 — 처음 낚은 시각(종류 id → 시각) · 낚은 수(종류 id → 마리)
+  33(s) {
+    s.fishSeen ??= {};
+    s.fishCount ??= {};
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -651,7 +657,7 @@ export const DECOR = [
   { id: 'easel', name: '화가의 이젤', cat: 'village', cost: null, merchant: true, perk: msg('🖼️ 캔버스에 어제의 그림일기 그림이 걸려요') },
   // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리 밑에 선물 상자 (openTreeGift)
   { id: 'chestnut-brazier', name: '군밤 기계', cat: 'village', cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🌰 기계를 누르면 군밤이 톡 튀어요') },
-  { id: 'ice-fishing', name: '얼음 낚시터', cat: 'village', cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🎣 쉬는 일꾼이 앉아 낚시해요 — 누르면 바로 낚이고, 근처 고양이가 구경 오다 가끔 물고기를 훔쳐 가요') },
+  { id: 'ice-fishing', name: '얼음 낚시터', cat: 'village', cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🎣 겨울 전용 — 꽁꽁 언 저수지 위에 놓아요. 쉬는 일꾼이 앉아 낚시하고 (누르면 바로), 낚은 물고기는 일기장 물고기 도감에 모여요') },
   { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }) },
   // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
   { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true },
@@ -971,6 +977,8 @@ function freshState() {
     lateNight: { night: '', sec: 0 }, // 밤샘: 그날 밤(nightOf) 일한 초
     paused: {}, // 멈춘 공방 (공방 id → true): 재료를 쓰지 않아 창고에 쌓임
     snowmenSeen: {}, // 눈사람 도감: { 종류 id: 처음 만든 시각 }
+    fishSeen: {}, // 🐟 물고기 도감: { 종류 id: 처음 낚은 시각 }
+    fishCount: {}, // 종류 id → 낚은 마리 수
     petsSeen: {}, // 펫 도감: { 동물 시트 이름: { at: 처음 데려온 시각, hearts: 가장 많이 모은 하트 } } — 집을 치워도 남음
     snowmen: [], // 겨울 눈사람: { i, j, at: 만든 시각, look: 생김새 번호, melted: 녹기 시작한 시각 (겨울이 아니면) }
   };
@@ -1278,6 +1286,7 @@ export class Game {
       streak: this.streak,
       achievements: ACHIEVEMENTS.map((a) => ({ id: a.id, icon: a.icon, name: a.name, desc: a.desc, goal: a.goal, unit: a.unit || '', value: Math.min(a.goal, a.value(this)), at: s.achievements[a.id] || 0, reward: rewardText(a.reward), pending: s.achRewards?.[a.id] != null })),
       snowmen: SNOWMAN_KINDS.map((k) => ({ ...k, at: s.snowmenSeen?.[k.id] || 0 })), // 눈사람 도감
+      fish: FISH_KINDS.map((k) => ({ id: k.id, name: k.name, rarity: k.rarity, art: k.art, when: k.when || null, at: s.fishSeen?.[k.id] || 0, n: s.fishCount?.[k.id] || 0 })), // 🐟 물고기 도감
       // 펫 도감: 집 장식 차례대로 (가게 → 떠돌이 상인 전용). 데려온 적 없으면 at 0 (화면은 흑백으로)
       pets: DECOR.filter((c) => c.pet).map((c) => {
         const e = s.petsSeen?.[c.pet];
@@ -1835,6 +1844,25 @@ export class Game {
     return { ok: true };
   }
   // 눈사람 만들기 (화면이 밭·건물·길·물을 이미 걸러서 보냄 — 서버는 범위·장식·다른 눈사람과 겹침만 확인)
+  // 🐟 얼음 낚시터에서 낚아 양동이에 넣은 물고기 (화면이 뽑아 알려 줌 — 고양이가 가로챈 건 안 옴).
+  // 겨울 · 얼음 낚시터가 있을 때만, 낚시터 하나는 아무리 빨라도 14초에 한 번 낚으니 낚시터 수만큼만 받음 (1분 창)
+  fishCatch(kind, now = Date.now()) {
+    const s = this.state, k = FISH_BY_ID[kind];
+    if (!k) return fail('없는 물고기예요');
+    if (this.seasonAt(now) !== 'winter') return fail('얼음 낚시는 겨울에만 해요');
+    const spots = s.decor.filter((d) => d.id === 'ice-fishing').length;
+    if (!spots) return fail('얼음 낚시터가 없어요');
+    this.fishTimes = (this.fishTimes || []).filter((t) => now - t < 60_000);
+    if (this.fishTimes.length >= spots * 5) return fail('물고기가 너무 빨리 낚였어요');
+    this.fishTimes.push(now);
+    const first = !s.fishSeen[k.id];
+    if (first) s.fishSeen[k.id] = now;
+    s.fishCount[k.id] = (s.fishCount[k.id] || 0) + 1;
+    const seen = Object.keys(s.fishSeen).length;
+    if (first) this.addLog('🐟 새 물고기: {name} (도감 {n}/{all})', { name: k.name, n: seen, all: FISH_KINDS.length });
+    if (k.coins) { s.coins += k.coins; s.lifetime.coins += k.coins; } // 🥫 깡통 속 동전
+    return { ok: true, kind: k.id, first, seen, n: s.fishCount[k.id], coins: k.coins || 0 };
+  }
   buildSnowman(i, j, now = Date.now(), rand = Math.random) {
     const s = this.state;
     if (this.seasonAt(now) !== 'winter') return fail('눈사람은 겨울에만 만들 수 있어요');
@@ -1858,12 +1886,13 @@ export class Game {
     for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (isPond(a, c)) k++;
     return k;
   }
+  // 🎣 얼음 낚시터는 겨울에 꽁꽁 언 저수지 위(네 칸 모두 연못)에만 · 다른 장식은 화면이 걸러 보냄 (예전 그대로)
   iceProblem(id, i, j, n, now = Date.now()) {
+    if (id !== 'ice-fishing') return '';
+    if (this.seasonAt(now) !== 'winter') return '얼음 낚시터는 저수지가 꽁꽁 언 겨울에만 놓을 수 있어요';
     const k = this.pondTiles(i, j, n);
-    if (!k) return '';
-    if (id !== 'ice-fishing') return ''; // 다른 장식은 화면이 걸러 보냄 (예전 그대로)
-    if (k < n * n) return '저수지와 땅 경계엔 놓을 수 없어요';
-    return this.seasonAt(now) !== 'winter' ? '저수지 위엔 물이 언 겨울에만 놓을 수 있어요' : '';
+    if (k === n * n) return '';
+    return k ? '저수지와 땅 경계엔 놓을 수 없어요 — 네 칸 모두 얼음 위로' : '얼음 낚시터는 꽁꽁 언 저수지 위에만 놓을 수 있어요';
   }
   thawIce(now = Date.now()) {
     const s = this.state;
@@ -2687,6 +2716,7 @@ export class Game {
       case 'seasonWish': return this.makeSeasonWish(action.season);
       case 'claimAch': return this.claimAchievement(action.id, action.kind);
       case 'buildSnowman': return this.buildSnowman(action.i, action.j);
+      case 'fishCatch': return this.fishCatch(action.kind);
       case 'removeSnowman': return this.removeSnowman(action.i, action.j);
       case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);

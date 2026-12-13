@@ -4,6 +4,7 @@ import { t, tr, getLang } from './i18n.js';
 import { petClip } from './scene.js';
 import { starBookBody, starBookTab } from './starbook.js';
 import { currentSeason } from './season.js';
+import { FISH_RARITY, FISH_WHEN } from './fish.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = (n) => Math.floor(n).toLocaleString();
 const ko = () => getLang() === 'ko';
@@ -163,6 +164,26 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     return `<div class="ach-head snow-head">⛄ ${t('{got} / {all} 종류 · 겨울에 빈 눈밭을 더블클릭하면 무작위로 하나가 만들어져요', { got, all: list.length })}</div><div class="snow-grid">${cards}</div>`;
   }
 
+  // 물고기 도감 탭: 한 마리라도 낚았거나 얼음 낚시터가 있을 때만 (상인이 겨울에 가져오는 물건이라 처음엔 숨김)
+  function fishTab() {
+    if (!data?.fish) return false;
+    const st = getState();
+    return data.fish.some((k) => k.at) || !!st?.decor?.some((d) => d.id === 'ice-fishing') || (st?.inventory?.['ice-fishing'] || 0) > 0;
+  }
+  // 🐟 물고기 도감: 얼음 낚시터에서 낚아 양동이에 넣은 종류. 못 낚은 건 실루엣과 ??? (희귀도는 보여 줌 — 무엇을 노릴지 알게)
+  function renderFish() {
+    const order = Object.keys(FISH_RARITY); // 흔함 → 보통 → 귀함 → 전설 → 잡동사니 (같은 등급 안에선 원래 순서)
+    const list = [...data.fish].sort((a, b) => order.indexOf(a.rarity) - order.indexOf(b.rarity)), got = list.filter((k) => k.at).length;
+    const cards = list.map((k) => `
+      <div class="snow-card fish-card ${k.at ? 'got' : ''} r-${k.rarity}">
+        <span class="fish-rare">${t(FISH_RARITY[k.rarity])}</span>
+        <img src="/assets/props/${k.art}.webp" alt="">
+        <b>${k.at ? esc(tr(k.name)) : '???'}</b>
+        <span>${k.at ? t('{date} 처음 낚음 · {n}마리', { date: new Date(k.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US'), n: num(k.n) }) : t('아직 못 낚았어요')}</span>
+        ${k.when ? `<span class="fish-when">${t(FISH_WHEN[k.when])}</span>` : ''}
+      </div>`).join('');
+    return `<div class="ach-head snow-head">🐟 ${t('{got} / {all} 종류 · 겨울에 얼음 낚시터에서 쉬는 일꾼이 낚아요 (낚시터를 누르면 바로 낚여요)', { got, all: list.length })}</div><div class="snow-grid">${cards}</div>`;
+  }
   // 펫 도감: 반려동물 15종. 데려온 적 있으면 색깔 얼굴·데려온 날·가장 많이 모은 하트·하트 5개 특기,
   // 아직이면 얼굴을 흑백으로 흐리게(모습은 보여 줌 — 갖고 싶어지게) + 얻는 법
   function renderPets() {
@@ -234,12 +255,13 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
             <button class="${tab === 'diary' ? 'on' : ''}" data-tab="diary">📔 ${t('그림일기')}</button>
             <button class="${tab === 'ach' ? 'on' : ''}" data-tab="ach">🏆 ${t('업적')} <b>${data ? `${done}/${data.achievements.length}` : ''}</b></button>
             ${data?.pets ? `<button class="${tab === 'pets' ? 'on' : ''}" data-tab="pets">📖 ${t('펫 도감')} <b>${data.pets.filter((p) => p.at).length}/${data.pets.length}</b></button>` : ''}
+            ${fishTab() ? `<button class="${tab === 'fish' ? 'on' : ''}" data-tab="fish">🐟 ${t('물고기 도감')} <b>${data.fish.filter((k) => k.at).length}/${data.fish.length}</b></button>` : ''}
             ${data?.snowmen ? `<button class="${tab === 'snow' ? 'on' : ''}" data-tab="snow">⛄ ${t('눈사람 도감')} <b>${data.snowmen.filter((k) => k.at).length}/${data.snowmen.length}</b></button>` : ''}
             ${sb ? `<button class="${tab === 'stars' ? 'on' : ''}" data-tab="stars">🔭 ${t('별자리 도감')} <b>${sb.done}/${sb.all}</b></button>` : ''}
           </div>
           <button class="close" title="${t('닫기 (Esc)')}" aria-label="${t('닫기')}">×</button>
         </header>
-        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : tab === 'stars' ? `<div class="diary-stars">${starBookBody(getState(), starSeason ||= currentSeason(getState()?.season), iconize, fmtCost)}</div>` : tab === 'snow' && data.snowmen ? renderSnow() : tab === 'pets' && data.pets ? iconize(renderPets()) : iconize(renderAch())}</div>
+        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : tab === 'stars' ? `<div class="diary-stars">${starBookBody(getState(), starSeason ||= currentSeason(getState()?.season), iconize, fmtCost)}</div>` : tab === 'snow' && data.snowmen ? renderSnow() : tab === 'fish' && fishTab() ? renderFish() : tab === 'pets' && data.pets ? iconize(renderPets()) : iconize(renderAch())}</div>
       </div>`;
     if (data && tab === 'diary' && page === 0) paintFarm();
     if (data && tab === 'pets') animatePets();

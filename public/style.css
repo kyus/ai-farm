@@ -806,6 +806,16 @@ kbd {
 .snow-card img { height: 96px; width: 100%; object-fit: contain; }
 .snow-card:not(.got) img { filter: brightness(0) opacity(.18); }
 .snow-card b { font: 400 14px/1.2 var(--game); color: var(--ink); }
+.fish-card { position: relative; }
+.fish-card img { height: 64px; margin: 14px 0 6px; }
+.fish-card.got { background: linear-gradient(#e6f3fb, #f7efdc); }
+.fish-rare { position: absolute; top: 6px; left: 8px; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 8px; background: #efe3c8; color: #8a6a3a; }
+.fish-when { font-size: 10.5px; font-weight: 700; color: #5a6a9a; }
+.fish-card.r-uncommon .fish-rare { background: #dcefd8; color: #3c7a33; }
+.fish-card.r-rare .fish-rare { background: #dbe8f8; color: #2f63a8; }
+.fish-card.r-legend .fish-rare { background: linear-gradient(90deg, #ffe08a, #ffc24a); color: #7a4a00; }
+.fish-card.r-legend.got { border-color: #f0c14b; box-shadow: 0 0 0 2px rgba(240, 193, 75, .35); }
+.fish-card.r-junk .fish-rare { background: #e8e2d8; color: #7a6e5c; }
 .snow-head { margin-bottom: 10px; }
 /* 펫 도감: 아직 안 데려온 동물은 얼굴을 흑백으로 흐리게 (모습은 보이게) */
 .pet-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }

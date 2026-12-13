@@ -2155,7 +2155,7 @@ test('🫧 동물이 비눗방울을 잡으면 일지에 하루 한 줄만', () 
   assert.equal(g.state.log.length, n0 + 2);
 });
 
-test('🎣 얼음 낚시터: 겨울엔 저수지 한가운데에도 놓고(둑에 걸치면 안 됨), 겨울이 끝나면 저수지 위 것만 창고로', () => {
+test('🎣 얼음 낚시터: 겨울에 꽁꽁 언 저수지 위에만 놓고(땅·둑에 걸치면 안 됨), 겨울이 끝나면 창고로', () => {
   const g = newGame();
   const s = g.state;
   s.inventory['ice-fishing'] = 3;
@@ -2163,15 +2163,59 @@ test('🎣 얼음 낚시터: 겨울엔 저수지 한가운데에도 놓고(둑�
   g.seasonAt = () => season;
   assert.ok([[21, 19], [21, 20], [22, 19], [22, 20]].every(([i, j]) => isPond(i, j)), '시험 자리는 연못 안');
   assert.equal(g.placeDecor({ id: 'ice-fishing', i: 20, j: 18 }).ok, false, '둑에 걸침');
+  assert.equal(g.placeDecor({ id: 'ice-fishing', i: 34, j: 34 }).ok, false, '땅 위엔 못 놓음');
   assert.equal(g.placeDecor({ id: 'ice-fishing', i: 21, j: 19 }).ok, true, '겨울: 저수지 한가운데');
-  assert.equal(g.placeDecor({ id: 'ice-fishing', i: 34, j: 34 }).ok, true, '땅 위');
+  const d = s.decor.find((x) => x.id === 'ice-fishing');
+  assert.equal(g.moveDecor({ uid: d.uid, i: 34, j: 34 }).ok, false, '땅으로 옮기기도 안 됨');
   g.thawIce();
-  assert.equal(s.decor.filter((d) => d.id === 'ice-fishing').length, 2, '겨울엔 그대로');
+  assert.equal(s.decor.filter((x) => x.id === 'ice-fishing').length, 1, '겨울엔 그대로');
   season = 'spring';
   g.thawIce();
-  const left = s.decor.filter((d) => d.id === 'ice-fishing');
-  assert.deepEqual(left.map((d) => [d.i, d.j]), [[34, 34]], '저수지 위 것만 창고로');
-  assert.equal(s.inventory['ice-fishing'], 2);
+  assert.equal(s.decor.filter((x) => x.id === 'ice-fishing').length, 0, '얼음이 녹으면 창고로');
+  assert.equal(s.inventory['ice-fishing'], 3);
   assert.equal(g.placeDecor({ id: 'ice-fishing', i: 21, j: 19 }).ok, false, '봄엔 저수지 위에 못 놓음');
-  assert.equal(g.moveDecor({ uid: left[0].uid, i: 21, j: 19 }).ok, false, '옮기기도');
+  assert.equal(g.placeDecor({ id: 'ice-fishing', i: 34, j: 34 }).ok, false, '봄엔 땅 위에도 못 놓음');
+});
+test('🐟 물고기 도감: 겨울 · 얼음 낚시터가 있을 때만 적고, 새 종류만 일지 · 낚시터 수만큼만 받음 · 8칸 다 모으면 업적', async () => {
+  const { FISH_KINDS, rollFish, fishWhen } = await import('../public/fish.js');
+  assert.equal(new Set(FISH_KINDS.map((k) => k.id)).size, FISH_KINDS.length, '종류 id 겹치지 않음');
+  assert.equal(rollFish(0).id, 'smelt');
+  assert.equal(rollFish(0.9999).id, FISH_KINDS.filter((k) => !k.when).at(-1).id, '조건 없을 땐 조건 없는 것만');
+  // 조건부: 낮·눈 안 올 땐 안 나오고, 그때가 되면 나옴
+  const roll = (now) => new Set(Array.from({ length: 2000 }, (_, k) => rollFish(k / 2000, now).id));
+  const day = roll(fishWhen(14, false)), night = roll(fishWhen(22, false)), morning = roll(fishWhen(6, false)), snow = roll(fishWhen(14, true));
+  for (const id of ['mandarin', 'eel', 'chub', 'ayu']) assert.ok(!day.has(id), `${id} 낮엔 안 나옴`);
+  assert.ok(night.has('mandarin') && night.has('eel') && !night.has('chub'));
+  assert.ok(morning.has('chub') && !morning.has('eel'));
+  assert.ok(snow.has('ayu') && !snow.has('mandarin'));
+  const evening = roll(fishWhen(18, false));
+  assert.ok(evening.has('aucha') && !day.has('aucha') && !evening.has('eel'));
+  assert.ok(FISH_KINDS.filter((k) => k.steal).every((k) => ['common', 'uncommon'].includes(k.rarity)), '고양이는 흔함·보통만');
+  const g = newGame(), s = g.state;
+  let season = 'spring';
+  g.seasonAt = () => season;
+  assert.equal(g.fishCatch('smelt').ok, false, '봄');
+  season = 'winter';
+  assert.equal(g.fishCatch('smelt').ok, false, '낚시터 없음');
+  s.inventory['ice-fishing'] = 1;
+  assert.equal(g.placeDecor({ id: 'ice-fishing', i: 21, j: 19 }).ok, true);
+  assert.equal(g.fishCatch('shark').ok, false, '없는 종류');
+  const logs = () => s.log.filter((l) => l.k === '🐟 새 물고기: {name} (도감 {n}/{all})').length;
+  const t0 = 1_800_000_000_000;
+  let r = g.fishCatch('smelt', t0);
+  assert.equal(r.ok && r.first, true);
+  r = g.fishCatch('smelt', t0 + 15_000);
+  assert.equal(r.first, false);
+  assert.equal(s.fishCount.smelt, 2);
+  assert.equal(logs(), 1, '같은 종류는 일지에 한 번');
+  for (let k = 0; k < 3; k++) g.fishCatch('crucian', t0 + 16_000 + k);
+  assert.equal(g.fishCatch('crucian', t0 + 20_000).ok, false, '낚시터 하나는 1분에 5마리까지');
+  let t = t0 + 120_000;
+  const coins0 = s.coins;
+  for (const k of FISH_KINDS) { assert.equal(g.fishCatch(k.id, t).ok, true, k.id); t += 15_000; }
+  assert.equal(s.coins - coins0, FISH_KINDS.reduce((a, k) => a + (k.coins || 0), 0), '🥫 깡통·보물 상자 속 동전');
+  assert.equal(Object.keys(s.fishSeen).length, FISH_KINDS.length);
+  for (const id of ['fish-all', 'fish-dex', 'fish-master']) { const ach = ACHIEVEMENTS.find((a) => a.id === id); assert.ok(ach.value(g) >= ach.goal, `업적 조건 ${id}`); }
+  assert.equal(ACHIEVEMENTS.find((a) => a.id === 'fish-master').goal, FISH_KINDS.length);
+  assert.equal(g.diaryView().fish.find((k) => k.id === 'smelt').n, 3);
 });
