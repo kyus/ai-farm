@@ -1012,7 +1012,7 @@ setInterval(() => { if (state) renderBuffChip(); }, 1000);
 $('buff-chip').addEventListener('click', () => toast(((state?.tree?.buffs || []).map((b) => cardOf(b.card)).filter(Boolean).map((c) => `${c.emoji} <b>${t(c.name)}</b> ${t(c.desc)}`).join('<br>')), 5000));
 
 // ---------- 🔆 햇빛 프리즘 · ☁️ 꼬마 구름 기계: 지금 일하는지(쉬면 왜), 창고 비율, 지금 맞추기 ----------
-let convCard = null;
+let convCard = null, petBubbleDay = null;
 const CONV_INFO = {
   prism: { img: '/assets/props/sun-prism.webp', name: '햇빛 프리즘', from: '💧', to: '☀️', other: '꼬마 구름 기계', balanced: '물이 작물에 쓸 만큼보다 남지 않아요', trend: '요즘은 물이 많이 들어오지 않아서, 남은 물은 곧 작물에 쓰일 거예요' },
   cloud: { img: '/assets/props/cloud-machine.webp', name: '꼬마 구름 기계', from: '☀️', to: '💧', other: '햇빛 프리즘', balanced: '햇빛이 작물에 쓸 만큼보다 남지 않아요', trend: '요즘은 햇빛이 많이 들어오지 않아서, 남은 햇빛은 곧 작물에 쓰일 거예요' },
@@ -1147,6 +1147,8 @@ const scene = new Scene($('farm'), {
   onObsSound: (open) => sfx.observatory?.(open),
   onGiftClick: openTreeGift,
   onConvClick: (kind, x, y) => { convCard = kind; renderConvCard(x, y); },
+  // 🫧 동물이 비눗방울을 잡으면 일지에 (서버가 하루 한 줄만 적음 — 이 화면도 하루 한 번만 알림)
+  onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
   onBubblePop: () => sfx.bubblePop?.(),
   onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openVillage('book'); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {

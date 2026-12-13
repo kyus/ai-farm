@@ -2132,3 +2132,14 @@ test('🔆☁️ 여러 개면 비율이 좋아짐: 프리즘 💧3→2 : ☀️
   assert.equal(c.to, (c.from / 3) * 6, '구름 5개: ☀️3 → 💧6');
   assert.equal(g.converterView('cloud', noon).next, null);
 });
+
+test('🫧 동물이 비눗방울을 잡으면 일지에 하루 한 줄만', () => {
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-bubble-')), 'save.json'));
+  g.state.decor.push({ id: 'cat-tower', uid: 9990, i: 3, j: 3 });
+  const noon = new Date(2026, 11, 13, 12).getTime(), n0 = g.state.log.length;
+  assert.equal(g.petBubble(12345, noon).ok, false, '동물이 없는 집');
+  assert.equal(g.petBubble(9990, noon).logged, true);
+  assert.equal(g.petBubble(9990, noon + 60_000).logged, false, '같은 날 두 번째는 안 적음');
+  assert.equal(g.petBubble(9990, noon + 86_400_000).logged, true, '다음 날엔 다시');
+  assert.equal(g.state.log.length, n0 + 2);
+});

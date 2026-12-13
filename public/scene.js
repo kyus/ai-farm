@@ -1058,6 +1058,8 @@ const SEATS = {
     { p: [236, 734], dir: 'right', front: [0.7, 3.4] },
     { p: [588, 762], dir: 'down', lie: true, head: [-0.88, -0.475], front: [3.4, 0.4] },
   ],
+  // 🏮 등불 정자: 안쪽 벤치 오른쪽 끝에 앉음 (계단 쪽 칸에서 들어감). over: 앞 기둥 · 그 옆 처마 등불(타원)만 앉은 일꾼 앞을 가림 — 넓게 잡으면 뒤 난간까지 덮여 깨져 보임
+  'lantern-pavilion': [{ p: [292, 350], dir: 'down', front: [2.5, 1.2], over: [[[233, 252], [256, 252], [256, 506], [233, 506]], [[289, 279], [288, 288], [283, 296], [277, 301], [270, 303], [263, 301], [257, 296], [252, 288], [251, 279], [252, 270], [257, 262], [263, 257], [270, 255], [277, 257], [283, 262], [288, 270]]] }],
   hammock: [{ p: [158, 150], dir: 'down', lie: true, head: [0.88, -0.475], over: [[52, 150], [118, 186], [180, 184], [232, 152], [262, 108], [282, 118], [262, 168], [206, 208], [120, 222], [40, 190]] }],
 };
 const seatFront = (d) => (d.flip ? { i: d.i + 1.5, j: d.j + 0.5 } : { i: d.i + 0.5, j: d.j + 1.5 });
@@ -1242,7 +1244,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onBuildingClick, onSnowman, onLoad }) {
+  constructor(canvas, { onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -1268,6 +1270,7 @@ export class Scene {
     this.onGiftClick = onGiftClick;
     this.onBubblePop = onBubblePop;
     this.onConvClick = onConvClick;
+    this.onPetBubble = onPetBubble;
     this.onObsSound = onObsSound; // 🔭 관측소가 열리고 닫힐 때 소리 (true 열림 · false 닫힘)
     this.onBuildingClick = onBuildingClick;
     this.onHarvestSound = onHarvestSound;
@@ -4422,7 +4425,8 @@ export class Scene {
       // 북극곰 눈사람: 눈사람 화면 왼쪽 1.2칸쯤으로 걸어가, 눈덩이를 오른쪽으로 밀며 굴리기 (actSeqs 0)
       if (fe?.kind === 'snowman') { Object.assign(g, { tgt: { i: fe.i - 0.35, j: fe.j + 1.35 }, run: false, wait: 0, nextSeq: 0 }); g.hunt = null; }
       else if (fe) { const q = plotIJ(fe.plot); g.fetch = { to: { i: q.i + 0.5, j: q.j + 0.5 }, back: door, emoji: fe.emoji, carry: false }; g.hunt = null; }
-      const B = !g.fetch && !g.hunt && !g.roof ? buddies.get(d.uid) : null;
+      if (g.chase && !g.hunt && !g.jump && (owl || !this.bubbleLive(g.chase))) { g.chase = null; g.chaseTries = 0; if (g.tgt) { g.tgt = null; rest(g); } } // 🫧 쫓던 비눗방울이 터졌으면 그만
+      const B = !g.fetch && !g.hunt && !g.roof && !g.chase && !g.jump ? buddies.get(d.uid) : null;
       // 막힌 곳에 있으면(집 주변에 뭘 새로 놓았을 때 등) 집 앞으로 (밭에 다녀오거나 일꾼 옆에 가 있을 땐 그대로)
       // 문턱 ↔ 문 앞을 오가는 중엔 집 그림 안쪽(막힌 칸)을 지나도 됨
       if (g.sill && !g.tgt && !g.inside && !owl) g.sill = false;
@@ -4466,6 +4470,7 @@ export class Scene {
           if (!F.carry) F.carry = true;
           else { g.fetch = null; g.tgt = null; g.pose = 'wag'; g.wait = 2.5; g.react = { kind: 'gift', t: this.t }; }
         }
+      } else if (B && !owl && (PETS[g.kind].hunt || g.kind.startsWith('dog')) && this.bubbles?.length && Math.random() < dt / 8 && this.chaseBubble(g, d, clear, pass, free)) { // 🫧 일꾼 옆에 있다가도 가끔(평균 5초에 한 번 살핌) 비눗방울 쫓기
       } else if (B) {
         // 하트 3개: 쉬는 일꾼 옆으로 걸어가 같이 앉거나(벤치) 낮잠(해먹)
         g.tgt = Math.hypot(B.i - g.i, B.j - g.j) > 0.05 ? B : null; g.run = false;
@@ -4515,13 +4520,21 @@ export class Scene {
         H.t += dt;
         if (H.ph === 'leap') {
           const u = Math.min(1, H.t / HUNT.leap[1]);
-          g.i = H.from.i + (H.to.i - H.from.i) * u; g.j = H.from.j + (H.to.j - H.from.j) * u; g.lift = Math.sin(u * Math.PI) * 3.2;
+          g.i = H.from.i + (H.to.i - H.from.i) * u; g.j = H.from.j + (H.to.j - H.from.j) * u; g.lift = Math.sin(u * Math.PI) * (H.peak || 3.2);
+          // 🫧 비눗방울: 가장 높이 뛴 순간 앞발로 톡
+          if (H.bubble && !H.popped && u >= 0.5) { H.popped = true; if (this.bubbleReach(H.bubble, g)) { this.popBubble(H.bubble, false); this.onPetBubble?.(g.uid); } } // 앞발이 안 닿으면 그대로 날아감
         }
-        if (H.t >= HUNT[H.ph][1]) {
+        if (H.t >= (H.quick && H.ph === 'stalk' ? 0.55 : HUNT[H.ph][1])) { // 비눗방울은 떠가니 오래 노리지 않음
           H.t = 0; g.lift = 0;
           const next = { stalk: 'launch', launch: 'leap', leap: 'catch', catch: null }[H.ph];
-          if (next) H.ph = next; else { g.hunt = null; g.pose = Math.random() < 0.5 ? 'wag' : 'sit'; g.wait = 1.5 + Math.random() * 2; }
+          if (next) H.ph = next; else { g.hunt = null; g.chase = null; g.pose = Math.random() < 0.5 ? 'wag' : 'sit'; g.wait = 1.5 + Math.random() * 2; }
         }
+      } else if (g.jump) {
+        // 🫧 강아지: 비눗방울 아래서 폴짝 뛰어 코로 톡
+        const J = g.jump, u = Math.min(1, (J.t += dt) / 0.6);
+        g.frame = 5; g.lift = Math.sin(u * Math.PI) * J.peak;
+        if (!J.popped && u >= 0.5) { J.popped = true; if (this.bubbleReach(J.b, g)) { this.popBubble(J.b, false); this.onPetBubble?.(g.uid); } }
+        if (u >= 1) { g.jump = null; g.frame = null; g.lift = 0; g.chase = null; g.pose = 'wag'; g.wait = 1.5 + Math.random() * 1.5; }
       } else if (g.wait > 0) {
         g.wait -= dt;
         // 레서판다 두 팔 든 채 걷기 · 판다 앞구르기: 그 칸들 동안 보는 쪽으로 나아감 (막히면 제자리)
@@ -4542,6 +4555,7 @@ export class Scene {
         const p = this.tilePath(g, side ? { i: W.i + u, j: W.j + v } : { i: W.i + v, j: W.j + u }, pass);
         g.run = false; g.tgt = p ? Scene.leg(p) : spot(d, false, g); if (!g.tgt) rest(g);
       }
+      else if (!g.tgt && !owl && (PETS[g.kind].hunt || g.kind.startsWith('dog')) && this.bubbles?.length && Math.random() < 0.5 && this.chaseBubble(g, d, clear, pass, free)) {} // 🫧 근처 비눗방울 쫓기
       else if (!g.tgt) { g.run = !PETS[g.kind].noRun && Math.random() < 0.3; g.tgt = spot(d, g.run, g); if (!g.tgt) rest(g); }
       else {
         const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = (g.run ? PETS[g.kind].runV || 3.2 : 1.3) * dt;
@@ -4552,7 +4566,8 @@ export class Scene {
           g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = null;
           // 도착하면: 고양이는 가끔 앞쪽 나비를 노림, 아니면 꼬리 흔들기 / 그냥 앉기 / 가끔 낮잠
           const to = { i: g.i + g.fi * 1.1, j: g.j + g.fj * 1.1 };
-          if (g.ride && this.boardFerris(g, decor)) {} // 🎡 승강장 앞에 닿으면 곤돌라를 기다림
+          if (g.chase && this.leapBubble(g, clear, pass, free)) {} // 🫧 비눗방울 밑에 닿으면 뛰어올라 톡
+          else if (g.ride && this.boardFerris(g, decor)) {} // 🎡 승강장 앞에 닿으면 곤돌라를 기다림
           else if (g.bathGo && this.enterBath(g, decor)) {} // ♨️ 온천 앞에 닿으면 풍덩
           else if (PETS[g.kind].hunt && Math.random() < (owl ? 0.65 : 0.4) && ok(d, to.i, to.j) && clear(g, to.i, to.j)) {
             g.hunt = { ph: 'stalk', t: 0, from: { i: g.i, j: g.j }, to, bug: Math.random() < 0.5 ? '#ffffff' : '#ffd84a', fly: owl, miss: owl && Math.random() < 0.3 };
@@ -5313,8 +5328,8 @@ export class Scene {
     if (D.bath && f >= 20 && f <= 23) {} // 온천욕: 물속이라 그림자 없음 (잔물결이 그 자리)
     else if (SF) {
       // 그림 아랫부분 폭에 맞춘 그림자 (누우면 몸 길이만큼 길게, 칸이 바뀌어도 몸 밑에)
-      ctx.beginPath(); ctx.ellipse(x + SF.cx * D.s * (g.dir < 0 ? -1 : 1), y - 0.3, SF.hw * D.s * (1 - lift * 0.08), Math.max(1.2, SF.hw * D.s * 0.3), 0, 0, Math.PI * 2); ctx.fill();
-    } else { ctx.beginPath(); ctx.ellipse(x, y, (f === 11 ? 4.6 : 3.8) * sh * (1 - lift * 0.08), 1.3 * sh, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.beginPath(); ctx.ellipse(x + SF.cx * D.s * (g.dir < 0 ? -1 : 1), y - 0.3, SF.hw * D.s * Math.max(0.35, 1 - lift * 0.08), Math.max(1.2, SF.hw * D.s * 0.3), 0, 0, Math.PI * 2); ctx.fill();
+    } else { ctx.beginPath(); ctx.ellipse(x, y, (f === 11 ? 4.6 : 3.8) * sh * Math.max(0.35, 1 - lift * 0.08), 1.3 * sh, 0, 0, Math.PI * 2); ctx.fill(); }
     // frameDy: 칸마다 그림을 아래로 내리는 만큼 (시트 px) — 판다 누워서 냠냠은 앞으로 뻗은 발이 바닥이라 몸이 떠 보여서
     ctx.translate(x, y - lift + (D.frameDy?.[f] || 0) * D.s);
     if (g.dir < 0) ctx.scale(-1, 1);
@@ -5324,7 +5339,7 @@ export class Scene {
     ctx.restore();
     // 하트 5개 강아지: 밭에서 물고 오는 작물
     if (g.fetch?.carry) { ctx.save(); ctx.font = '4px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(g.fetch.emoji, x + g.dir * 3.6, y - 3 - lift); ctx.restore(); }
-    if (H && (H.ph !== 'catch' || H.fly)) this.drawButterfly(g);
+    if (H && !H.bubble && (H.ph !== 'catch' || H.fly)) this.drawButterfly(g);
     // 간식: 입 앞에 뼈다귀(강아지)·생선(고양이)이 잠깐 보였다가 사라짐
     const R = g.react, rt = R ? this.t - R.t : 9;
     if (R?.kind === 'treat' && rt < 1.6) this.drawTreat(x + g.dir * 4.2, y - 3.5 - lift, treatOf(g.kind), 1 - Math.max(0, rt - 1.1) / 0.5);
@@ -6220,8 +6235,10 @@ export class Scene {
       if (this.t < next[k]) continue;
       const n = 3 + Math.floor(Math.random() * 5);
       for (let q = 0; q < n && list.length < 40; q++) {
-        list.push({ x: b.x, y: b.y, t0: this.t + q * (0.12 + Math.random() * 0.12), vx: b.m * (4 + Math.random() * 8), vy: -(3 + Math.random() * 6),
-          r: 1.6 + Math.random() * 2.2, ph: Math.random() * 6, hue: Math.random() * 360, life: 4.5 + Math.random() * 4 });
+        // 셋에 하나는 무거운 방울: 낮게 떠가다 천천히 내려앉음 (고양이·강아지가 뛰어 닿는 높이), 땅에 닿으면 톡
+        const low = Math.random() < 0.35;
+        list.push({ x: b.x, y: b.y, gy: b.gy, t0: this.t + q * (0.12 + Math.random() * 0.12), vx: b.m * (4 + Math.random() * 8), vy: low ? -(0.5 + Math.random() * 1.5) : -(3 + Math.random() * 6),
+          sink: low ? 0.9 + Math.random() * 0.6 : 0, r: 1.6 + Math.random() * 2.2, ph: Math.random() * 6, hue: Math.random() * 360, life: 4.5 + Math.random() * 4 });
       }
       next[k] = this.t + 3 + Math.random() * 4;
     }
@@ -6231,7 +6248,8 @@ export class Scene {
       if (u < 0) { keep.push(p); continue; }
       if (u > p.life) { this.popBubble(p, false); continue; }
       p.cx = p.x + p.vx * u * (1 - u / (p.life * 2.4)) + Math.sin(this.t * 1.7 + p.ph) * 1.6;
-      p.cy = p.y + p.vy * u - u * u * 0.25 + Math.sin(this.t * 2.3 + p.ph * 1.3) * 0.9;
+      p.cy = p.y + p.vy * u + (p.sink ? p.sink * u * u * 0.5 : -u * u * 0.25) + Math.sin(this.t * 2.3 + p.ph * 1.3) * 0.9;
+      if (p.sink && p.gy != null && p.cy > p.gy - 4) { this.popBubble(p, false); continue; } // 내려앉아 풀밭에 닿음
       p.cr = p.r * Math.min(1, 0.35 + u * 2.2); // 고리에서 부풀며 떨어져 나옴
       keep.push(p);
       draw.push({ base: 1e9, f: () => this.drawBubble(p) });
@@ -6239,6 +6257,56 @@ export class Scene {
     this.bubbles = keep;
     this.bubblePops = (this.bubblePops || []).filter((p) => this.t - p.t0 < 0.4);
     for (const p of this.bubblePops) draw.push({ base: 1e9, f: () => this.drawBubblePop(p) });
+  }
+  // 🫧 동물이 비눗방울 쫓기: 고양이·강아지가 쉬다가 근처(집에서 7칸 안, 6칸 거리) 낮게 뜬 비눗방울 밑으로 달려감
+  bubbleLive(b) { return !!b && (this.bubbles || []).includes(b); }
+  // 뛰어오른 앞발·코(땅에서 lift + 9 쯤)에 닿을 만큼 낮고 가까운가
+  bubbleReach(b, g) {
+    if (!this.bubbleLive(b)) return false;
+    const x = iso.x(g.i, g.j) + (g.dir || 1) * 3, y = iso.y(g.i, g.j) - (g.lift || 0) - 8;
+    return Math.abs(b.cy - y) < 5 + b.cr && Math.abs(b.cx - x) < 7 + b.cr;
+  }
+  bubbleGround(b) { return iso.inv(b.cx, b.gy); } // 비눗방울 바로 아래 땅 (화면 x 는 그대로, 기계 바닥 높이)
+  chaseBubble(g, d, clear, pass, free) {
+    if ((g.chaseAgain || 0) > this.t) return false; // 한 번 쫓고 나면 10~20초 쉼
+    const c = centerOf(d);
+    let best = null, bd = 6;
+    for (const b of this.bubbles) {
+      if (b.cx == null || b.gy == null || this.t < b.t0 || b.chaser || this.t - b.t0 > b.life - 2.5 || b.gy - b.cy > 24) continue;
+      const q = this.bubbleGround(b), dd = Math.hypot(q.i - g.i, q.j - g.j);
+      if (dd < bd && Math.hypot(q.i - c.i, q.j - c.j) < 7) { best = b; bd = dd; }
+    }
+    if (!best || !this.chaseTo(g, best, clear, pass, free)) return false;
+    best.chaser = g; g.chase = best; g.chaseTries = 0; g.wait = 0; g.chaseAgain = this.t + 10 + Math.random() * 10;
+    return true;
+  }
+  // 비눗방울 아래 둘레(0.9~1.7칸)의 빈 자리 — 쫓아오는 쪽부터 돌아가며. 곧장 못 가면 돌아서
+  chaseTo(g, b, clear, pass, free) {
+    const q = this.bubbleGround(b), a0 = Math.atan2(g.j - q.j, g.i - q.i);
+    let to = null;
+    for (const r of [0.9, 1.3, 1.7]) for (let k = 0; k < 12 && !to; k++) {
+      const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 6), p = { i: q.i + Math.cos(a) * r, j: q.j + Math.sin(a) * r };
+      if (free(p.i, p.j)) to = p;
+    }
+    if (!to) return false;
+    const p = clear(g, to.i, to.j) ? null : this.tilePath(g, to, pass);
+    const tgt = clear(g, to.i, to.j) ? to : p && Scene.leg(p);
+    if (!tgt) return false;
+    g.tgt = tgt; g.run = true;
+    return true;
+  }
+  // 닿았을 때: 떠가서 멀어졌으면 두 번까지 다시 쫓고, 가까우면 고양이는 짧게 노리다 뛰어오르고 강아지는 폴짝
+  leapBubble(g, clear, pass, free) {
+    const b = g.chase;
+    if (!this.bubbleLive(b)) { g.chase = null; return false; }
+    const q = this.bubbleGround(b), dd = Math.hypot(q.i - g.i, q.j - g.j);
+    if (dd > 2.2 && (g.chaseTries = (g.chaseTries || 0) + 1) < 3 && this.chaseTo(g, b, clear, pass, free)) return true;
+    if (dd > 2.6) { g.chase = null; return false; }
+    if (Math.abs(iso.x(q.i, q.j) - iso.x(g.i, g.j)) > 0.5) g.dir = iso.x(q.i, q.j) > iso.x(g.i, g.j) ? 1 : -1;
+    const h = b.gy - b.cy, mid = { i: (g.i + q.i) / 2, j: (g.j + q.j) / 2 }, to = clear(g, q.i, q.j) ? q : clear(g, mid.i, mid.j) ? mid : { i: g.i, j: g.j }; // 막힌 칸 위면 반만 뛰거나 제자리에서
+    if (PETS[g.kind].hunt) g.hunt = { ph: 'stalk', t: 0, from: { i: g.i, j: g.j }, to, bubble: b, quick: true, peak: Math.max(3.2, Math.min(14, h - 7)) };
+    else g.jump = { t: 0, b, peak: Math.max(2.5, Math.min(10, h - 9)) };
+    return true;
   }
   bubbleAt(e) {
     if (this.edit || !this.bubbles?.length) return null;
@@ -6763,7 +6831,7 @@ export class Scene {
   seatPose(f) {
     const d = this.state?.decor?.find((x) => x.uid === f.seat.uid), S = d && SEATS[d.id]?.[f.seat.k];
     if (!S) { f.seat = null; return null; }
-    const art = artOf(d), s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`];
+    const art = d.id === 'lantern-pavilion' && this.daylight().night > 0.4 ? 'lantern-pavilion-lit' : artOf(d), s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`]; // 밤엔 등불 켠 그림으로 덮음
     if (!s || !img) return null;
     const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), m = d.flip ? -1 : 1, r = s.w / img.width;
     let qx = S.p[0] * r, qy = S.p[1] * r, a = 0;
@@ -6796,7 +6864,9 @@ export class Scene {
     ctx.translate(x, y);
     if (flip) ctx.scale(-1, 1);
     ctx.translate(-s.ax, -s.ay);
-    ctx.beginPath(); poly.forEach(([px, py], k) => ctx[k ? 'lineTo' : 'moveTo'](px * r, py * r)); ctx.closePath(); ctx.clip();
+    ctx.beginPath(); // 다각형 하나 또는 여럿 (정자: 앞 기둥 + 처마 등불)
+    for (const P of Array.isArray(poly[0][0]) ? poly : [poly]) { P.forEach(([px, py], k) => ctx[k ? 'lineTo' : 'moveTo'](px * r, py * r)); ctx.closePath(); }
+    ctx.clip();
     if (L) { ctx.drawImage(L.base, 0, 0, s.w, s.h); ctx.drawImage(frame, 0, 0, s.w, s.h); } else ctx.drawImage(s.c, 0, 0, s.w, s.h);
     ctx.restore();
   }
@@ -7139,7 +7209,7 @@ export class Scene {
         const fl = this.t - (this.prismFlashT ?? -9);
         if (fl < 0.7) draw.push({ base: base + 0.02, f: () => this.drawPrismFlash(gx, gy, fl) });
       }
-      if (d.id === 'bubble-machine') { const m = d.flip ? -1 : 1, K = 34 / 300; bubblers.push({ x: x + m * (258 - 120) * K, y: y + (110 - 300) * K, m, uid: d.uid || 1 }); }
+      if (d.id === 'bubble-machine') { const m = d.flip ? -1 : 1, K = 34 / 300; bubblers.push({ x: x + m * (258 - 120) * K, y: y + (110 - 300) * K, gy: y, m, uid: d.uid || 1 }); }
       if (d.id === 'lantern-pavilion') { // 🏮 처마 등불 넷(그림 400px 기준)은 밤에 어둠 위에서 빛나고, 지붕 꼭대기 위로 풍등이 떠오름
         const m = d.flip ? -1 : 1, K = 86 / 400;
         for (const [px, py] of [[45, 243], [130, 278], [270, 278], [354, 243]]) warmLamps.push({ x: x + m * (px - 200) * K, y: y + (py - 384) * K, base });

@@ -641,7 +641,7 @@ export const DECOR = [
   // 🏮 등불 정자 (2×2): 밤이면 처마 등불이 켜지고 풍등이 하나씩 하늘로 떠오름 (보는 재미)
   { id: 'lantern-pavilion', name: '등불 정자', cat: 'village', cost: null, merchant: true, foot: 2 },
   // 🫧 비눗방울 기계: 가끔 고리에서 비눗방울이 둥실둥실 — 눌러 톡 터뜨리는 손맛 (보상 없음)
-  { id: 'bubble-machine', name: '비눗방울 기계', cat: 'village', cost: null, merchant: true },
+  { id: 'bubble-machine', name: '비눗방울 기계', cat: 'village', cost: null, merchant: true, perk: msg('🫧 비눗방울을 눌러 톡 터뜨려 보세요 — 근처 고양이·강아지도 쫓아가 잡아요') },
   // 🎨 화가의 이젤: 캔버스에 어제의 그림일기 그림이 걸림 (그림이 없으면 연필 밑그림)
   // 🔆 햇빛 프리즘: 낮에 남는 물을 햇빛으로 (여러 개면 더 빨리, PRISM_STACK 개까지)
   { id: 'sun-prism', name: '햇빛 프리즘', cat: 'village', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('☀️ 낮에 작물에 쓰고도 남는 물을 햇빛으로 바꿔요 (💧{r} → ☀️1) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 💧{r2} → ☀️1)', { r: PRISM_RATIO, r2: prismRatio(PRISM_STACK), n: PRISM_STACK }), short: '💧→☀️' },
@@ -2179,6 +2179,15 @@ export class Game {
     return c?.pet ? { d, pet: c.pet, name: c.petName } : null;
   }
   // 쓰다듬기: 애정 +4 (같은 동물은 15초에 한 번). 반응은 화면이 늘 보여 줌
+  // 🫧 동물이 비눗방울을 잡음 (화면이 알려 줌): 일지는 하루에 한 줄만
+  petBubble(uid, now = Date.now()) {
+    const home = this.petHome(uid), s = this.state;
+    if (!home) return fail('여기엔 동물이 없어요');
+    if (s.bubbleDay === localDay(now)) return { ok: true, logged: false };
+    s.bubbleDay = localDay(now);
+    this.addLog('🫧 {name|이} 비눗방울을 잡았어요!', { name: home.name });
+    return { ok: true, logged: true };
+  }
   petAnimal(uid) {
     const home = this.petHome(uid);
     if (!home) return fail('여기엔 동물이 없어요');
@@ -2620,6 +2629,7 @@ export class Game {
       case 'clearTrees': return this.clearTrees(action.tiles);
       case 'moveField': return this.moveField(action);
       case 'petAnimal': return this.petAnimal(action.uid);
+      case 'petBubble': return this.petBubble(action.uid);
       case 'sellStock': return this.sellStock(action.crop ?? null, action.n ?? null, !!action.keep);
       case 'reservePlots': return this.reservePlots(action.plots, action.crop);
       case 'setPlotHold': return this.setPlotHold(action.plots, !!action.on);

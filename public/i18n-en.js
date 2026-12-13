@@ -796,6 +796,8 @@ export const EN = {
   '도구 불러오기': 'Load tools',
   '🏷️ 이름 보이기': '🏷️ Show names',
   '⬇️ 받는 중…': '⬇️ Updating…',
+  '🫧 비눗방울을 눌러 톡 터뜨려 보세요 — 근처 고양이·강아지도 쫓아가 잡아요': '🫧 Tap the bubbles to pop them — nearby cats and dogs chase them too',
+  '🫧 {name|이} 비눗방울을 잡았어요!': '🫧 {name} caught a bubble!',
   '⚠️ 업데이트 안 됨': '⚠️ Update failed',
   '⬆️ 새 버전 받기': '⬆️ Update available',
   '빈 밭을 눌러 🥕 당근을 심어 보게. 씨앗값은 ☀️ 햇빛과 💧 물이라네': 'Click an empty plot to plant a 🥕 carrot. Seeds cost ☀️ sunlight and 💧 water',
