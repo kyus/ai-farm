@@ -1159,7 +1159,19 @@ const scene = new Scene($('farm'), {
   },
   // 🎣 낚시터를 누르면: 어떻게 낚는지 설명 + 낚시하기(가까운 일꾼을 불러 1분 낚시) · 도감 보기
   async onFishingClick(d) {
-    const pick = await confirmBox({ title: `🎣 ${t('얼음 낚시터')}`, body: `<img class="fish-spot-art" src="/assets/props/ice-fishing.webp" alt="">
+    const tok = (fishSpotTok = {}); // 그림: 새것 구경 창과 같은 장면(얼음판 위 낚시터 · 낚시하는 일꾼 · 구경하는 고양이)을 창이 열려 있는 동안 움직임
+    let last = performance.now();
+    const loop = (now) => {
+      const cv = $('confirm-pop').querySelector('canvas.fish-spot-cv');
+      if (fishSpotTok !== tok || !cv || $('confirm-pop').hidden) return;
+      const dpr = Math.min(2, devicePixelRatio || 1), w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+      if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; }
+      try { scene.drawShowcase(cv, 'ice-fishing', Math.min(0.1, (now - last) / 1000)); } catch (e) { console.error(e); }
+      last = now;
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+    const pick = await confirmBox({ title: `🎣 ${t('얼음 낚시터')}`, body: `<canvas class="fish-spot-cv"></canvas>
       <p>${t('일꾼이 통나무 의자에 앉아 1분 동안 낚시해요 (보통 두세 마리)')}</p>
       <p>${t('낚은 물고기는 일기장 🐟 물고기 도감에 모여요 — 밤·아침·저녁·함박눈에만 나오는 물고기도 있어요')}</p>
       <p class="muted">${t('쉬는 일꾼이 스스로 와서 낚을 때도 있어요')}</p>`,
@@ -3792,6 +3804,7 @@ const SHOWCASE_LINES = {
   'chestnut-brazier': ['철망 통이 빙글빙글 돌며 김이 모락모락', '누르면 군밤이 톡 튀어요', '쉬는 일꾼이 옆 의자에서 손을 쬐어요'],
   'ice-fishing': ['겨울 전용 — 꽁꽁 언 저수지 위에 놓아요', '쉬는 일꾼이 앉아 얼음 구멍에 낚싯대를 드리워요', '입질이 오면 휙 낚아 올려 양동이에 쏙 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 앉아요)', ['근처 고양이들이 우르르 구경 와요', '조심하세요! 고양이는 생선을 아주 좋아하거든요 🐟']],
 };
+let fishSpotTok = null; // 🎣 낚시터 설명 창의 움직이는 그림 (창을 다시 열면 앞의 반복은 멈춤)
 // 화면 위쪽(상단 바 아래)에 잠깐 뜨는 알림 — 낚시터에 일꾼을 불렀을 때 등
 function topNote(text, ms = 2600) {
   document.querySelector('.top-note')?.remove();
