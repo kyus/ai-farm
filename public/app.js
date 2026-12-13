@@ -3,7 +3,7 @@ initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장�
 import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
 import { SEASONS, SEASON_INFO, SNOWMAN_KINDS, currentSeason } from './season.js';
-import { FISH_KINDS, FISH_BY_ID } from './fish.js';
+import { FISH_KINDS, FISH_BY_ID, FISH_RARITY, FISH_WHEN } from './fish.js';
 import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx } from './sfx.js';
@@ -1146,18 +1146,32 @@ const scene = new Scene($('farm'), {
     else toast(t('⛄ {name} 완성!', { name }));
   },
   // 🐟 얼음 낚시터에서 낚아 양동이에 넣은 물고기 → 물고기 도감. 실패는 조용히 (겨울이 막 끝났을 때 등). 새 종류면 알림
-  async onFishCatch(kind) {
+  async onFishCatch(kind, at) {
     const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'fishCatch', kind }) }).then((x) => x.json()).catch(() => null);
     if (!r?.ok) return;
     update(r.state);
-    if (r.coins && !r.first) toast(t('💰 {name}에서 동전이 쏟아졌어요 +{n}🪙', { name: t(FISH_BY_ID[r.kind].name), n: num(r.coins) }));
-    if (!r.first) return;
-    const k = FISH_BY_ID[r.kind], name = t(k.name), v = { name, n: r.seen, all: FISH_KINDS.length };
-    toast(r.seen === 1 ? t('🐟 첫 물고기: {name}! 일기장 물고기 도감에 모여요', v)
-      : r.coins ? t('💰 {name}! 동전 +{c}🪙 · 물고기 도감 {n}/{all}', { ...v, c: num(r.coins) })
-      : k.rarity === 'legend' ? t('✨ 전설의 {name|을} 낚았어요! 물고기 도감 {n}/{all}', v)
-      : k.rarity === 'junk' ? t('👢 {name}… 이것도 도감에 들어가요! 물고기 도감 {n}/{all}', v)
-      : t('🐟 새 물고기: {name}! 물고기 도감 {n}/{all}', v), 3600);
+    if (r.first) { // 🎉 도감에 처음 들어간 종류: 화면 위로 도감 카드 한 장 (실루엣 → 그림) · 낚은 일꾼의 한마디 · 전설·8칸·16칸·전부 채운 순간엔 팡파르, 칸 채움은 폭죽도
+      const k = FISH_BY_ID[r.kind], milestone = [8, 16, FISH_KINDS.length].includes(r.seen);
+      scene.fishCelebrate(k, at, { fireworks: milestone });
+      if (k.rarity === 'legend' || milestone) sfx.tada(); else sfx.starCatch();
+      fishCard(k, { seen: r.seen, coins: r.coins, milestone });
+    } else if (r.coins) toast(t('💰 {name}에서 동전이 쏟아졌어요 +{n}🪙', { name: t(FISH_BY_ID[r.kind].name), n: fmtCost(r.coins) }));
+  },
+  // 🎣 낚시터를 누르면: 어떻게 낚는지 설명 + 낚시하기(가까운 일꾼을 불러 1분 낚시) · 도감 보기
+  async onFishingClick(d) {
+    const pick = await confirmBox({ title: `🎣 ${t('얼음 낚시터')}`, body: `<img class="fish-spot-art" src="/assets/props/ice-fishing.webp" alt="">
+      <p>${t('일꾼이 통나무 의자에 앉아 1분 동안 낚시해요 (보통 두세 마리)')}</p>
+      <p>${t('낚은 물고기는 일기장 🐟 물고기 도감에 모여요 — 밤·아침·저녁·함박눈에만 나오는 물고기도 있어요')}</p>
+      <p class="muted">${t('쉬는 일꾼이 스스로 와서 낚을 때도 있어요')}</p>`,
+      buttons: [['fish', `🎣 ${t('낚시하기')}`, 'go'], ['dex', `🐟 ${t('도감 보기')}`, 'alt']] });
+    if (pick === 'dex') return diary.show('fish');
+    if (pick !== 'fish') return;
+    const r = scene.callFisher(d);
+    const any = (a) => t(a[Math.floor(Math.random() * a.length)]);
+    topNote(r === 'called' ? any(['🎣 근처에 있는 일꾼을 불렀어요~ "월척 낚아 올게요!"', '🎣 근처에 있는 일꾼을 불렀어요! 호미 내던지고 달려가는 중 🏃', '🎣 근처에 있는 일꾼을 불렀어요 — "일은 잠깐만 미뤄 두고…"', '🎣 근처에 있는 일꾼을 불렀어요! 오늘 저녁은 생선구이다~'])
+      : r === 'fishing' ? t('🎣 쉿! 지금 낚시 중이에요… 물고기 놀라요 🤫')
+      : r === 'coming' ? t('🎣 일꾼이 낚시터로 헐레벌떡 가는 중이에요')
+      : t('🎣 낚시할 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
   },
   onWorkerClick: (id, project) => openSession(id, project),
   onHarvestSound(crop, stored, flyTime) {
@@ -3776,8 +3790,44 @@ const SHOWCASE_LINES = {
   'turtle-house': ['느릿느릿 걷고 상추를 오물오물 먹어요', '등껍질에 쏙 숨거나 볕을 쬐며 일광욕해요', '하트 5개면 ☀️ 햇빛 수집 +10%'],
   'snow-tree': ['밤엔 전구가 반짝반짝, 꼭대기 별이 빛나요', '하루 한 번 트리 밑에 선물 상자가 생겨요'],
   'chestnut-brazier': ['철망 통이 빙글빙글 돌며 김이 모락모락', '누르면 군밤이 톡 튀어요', '쉬는 일꾼이 옆 의자에서 손을 쬐어요'],
-  'ice-fishing': ['겨울 전용 — 꽁꽁 언 저수지 위에 놓아요', '쉬는 일꾼이 앉아 얼음 구멍에 낚싯대를 드리워요', '입질이 오면 휙 낚아 올려 양동이에 쏙 (누르면 바로)', ['근처 고양이들이 우르르 구경 와요', '조심하세요! 고양이는 생선을 아주 좋아하거든요 🐟']],
+  'ice-fishing': ['겨울 전용 — 꽁꽁 언 저수지 위에 놓아요', '쉬는 일꾼이 앉아 얼음 구멍에 낚싯대를 드리워요', '입질이 오면 휙 낚아 올려 양동이에 쏙 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 앉아요)', ['근처 고양이들이 우르르 구경 와요', '조심하세요! 고양이는 생선을 아주 좋아하거든요 🐟']],
 };
+// 화면 위쪽(상단 바 아래)에 잠깐 뜨는 알림 — 낚시터에 일꾼을 불렀을 때 등
+function topNote(text, ms = 2600) {
+  document.querySelector('.top-note')?.remove();
+  const el = document.createElement('div');
+  el.className = 'top-note';
+  el.innerHTML = iconize(esc(text));
+  document.body.appendChild(el);
+  setTimeout(() => el.classList.add('out'), ms);
+  setTimeout(() => el.remove(), ms + 400);
+}
+// 🐟 물고기 도감 새 카드: 화면 위쪽에 도감 카드가 내려와 실루엣 → 그림으로 드러남 (일기장 도감 카드와 같은 모습). 누르면 물고기 도감이 열림 · 여러 장이면 차례로
+const fishCardQ = [];
+function fishCard(k, o) { fishCardQ.push([k, o]); if (fishCardQ.length === 1) showFishCard(); }
+function showFishCard() {
+  if (!fishCardQ.length) return;
+  const [k, { seen, coins, milestone }] = fishCardQ[0];
+  const all = FISH_KINDS.length, long = milestone || k.rarity === 'legend';
+  const el = document.createElement('div');
+  el.className = `fish-pop r-${k.rarity}${milestone ? ' milestone' : ''}`;
+  el.innerHTML = `
+    ${milestone ? `<div class="fish-pop-ribbon">${seen === all ? t('👑 물고기 도감 완성!') : t('🎉 도감 {n}칸 달성!', { n: seen })}</div>` : ''}
+    <div class="fish-pop-head">${seen === 1 ? t('🐟 첫 물고기!') : t('🐟 새로 등록!')}</div>
+    <div class="snow-card fish-card got r-${k.rarity}">
+      <span class="fish-rare">${t(FISH_RARITY[k.rarity])}</span>
+      <img src="/assets/props/${k.art}.webp" alt="">
+      <b>${esc(t(k.name))}</b>
+      <span>${t('물고기 도감 {n}/{all}', { n: seen, all })}</span>
+      ${k.when ? `<span class="fish-when">${t(FISH_WHEN[k.when])}</span>` : ''}
+      ${coins ? `<span class="fish-pop-coins">${t('💰 동전 +{c}🪙', { c: fmtCost(coins) })}</span>` : ''}
+    </div>`;
+  let gone = false;
+  const close = () => { if (gone) return; gone = true; el.classList.add('out'); setTimeout(() => { el.remove(); fishCardQ.shift(); showFishCard(); }, 320); };
+  el.addEventListener('click', () => { close(); diary.show('fish'); }); // 누르면 일기장 물고기 도감
+  document.body.appendChild(el);
+  setTimeout(close, long ? 6500 : 4800);
+}
 // 공고·지난 소식의 구경 버튼 글자: 랜드마크가 아닌 작은 새것 여럿(mini)이면 '새로 들어온 것들'
 const showcaseBtn = (e) => t(e?.mini ? '새로 들어온 것들 움직이는 모습 보기' : '새 랜드마크 움직이는 모습 보기');
 // 한 줄: 글자 하나 또는 [본문, 아랫줄에 작은 글씨로 덧붙임]

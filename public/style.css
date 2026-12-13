@@ -1475,3 +1475,33 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .eo-title { font: 400 21px/1.15 var(--game); color: #fff; text-shadow: 0 2px 4px rgba(0, 0, 0, .6); word-break: keep-all; }
 .eo-line { font: 500 14px/1.4 var(--sans); color: #ffe9b8; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); word-break: keep-all; max-width: 280px; }
 .egg-open .cd-hint { min-height: 20px; }
+
+/* 🐟 물고기 도감 새 카드: 화면 위쪽에 내려와 실루엣 → 그림 (일기장 도감 카드 .fish-card 를 그대로 키워 씀) */
+.fish-pop { position: fixed; top: 134px; left: 50%; z-index: 60; width: 208px; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer;
+  transform: translateX(-50%); animation: fish-pop-in .55s cubic-bezier(.2, 1.4, .4, 1) both; }
+.fish-pop.out { animation: fish-pop-out .32s ease forwards; }
+.fish-pop-head { font: 400 15px/1 var(--game); color: #fff; padding: 6px 14px; border-radius: 999px; background: rgba(40, 70, 110, .88); box-shadow: 0 3px 10px rgba(0, 0, 0, .2); }
+.fish-pop .fish-card { width: 100%; padding: 12px 12px 14px; font-size: 13px; border-width: 3px; box-shadow: 0 10px 28px rgba(30, 50, 80, .35); overflow: hidden; }
+.fish-pop .fish-card img { height: 92px; margin: 18px 0 8px; animation: fish-pop-reveal 1.1s ease both; }
+.fish-pop .fish-card b { font-size: 19px; }
+.fish-pop .fish-rare { font-size: 12px; }
+.fish-pop-coins { font-weight: 700; color: #9a6a10; }
+.fish-pop .fish-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, .75) 50%, transparent 65%); transform: translateX(-120%); animation: fish-pop-shine 1.2s .55s ease-out both; }
+.fish-pop.r-legend .fish-card { border-color: #f0c14b; background: linear-gradient(#fff6d6, #f7e3b0); box-shadow: 0 0 0 3px rgba(255, 214, 110, .5), 0 0 26px rgba(255, 200, 80, .7), 0 10px 28px rgba(120, 80, 10, .35); }
+.fish-pop.r-legend .fish-pop-head { background: linear-gradient(90deg, #c98a14, #f0b83a); }
+.fish-pop.r-legend .fish-card img { filter: drop-shadow(0 0 8px rgba(255, 210, 90, .95)); }
+.fish-pop.r-rare .fish-card { border-color: #8fb4e6; }
+.fish-pop.r-uncommon .fish-card { border-color: #9fcf97; }
+.fish-pop-ribbon { font: 400 16px/1 var(--game); color: #6b3a00; padding: 8px 18px; border-radius: 10px; background: linear-gradient(90deg, #ffd56a, #ffb340); box-shadow: 0 4px 14px rgba(160, 100, 10, .35); animation: fish-pop-ribbon 1.4s ease-in-out .6s 2; }
+@keyframes fish-pop-in { 0% { opacity: 0; transform: translate(-50%, -40px) scale(.7) rotate(-6deg); } 100% { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(0); } }
+@keyframes fish-pop-out { to { opacity: 0; transform: translate(-50%, -24px) scale(.92); } }
+@keyframes fish-pop-reveal { 0%, 35% { filter: brightness(0) opacity(.22); transform: scale(.9); } 55% { filter: brightness(1.8) drop-shadow(0 0 10px #fff); transform: scale(1.12); } 100% { transform: scale(1); } }
+.fish-pop.r-legend .fish-card img { animation-name: fish-pop-reveal-gold; }
+@keyframes fish-pop-reveal-gold { 0%, 35% { filter: brightness(0) opacity(.22); transform: scale(.9); } 55% { filter: brightness(1.8) drop-shadow(0 0 14px #ffd76a); transform: scale(1.14); } 100% { filter: drop-shadow(0 0 8px rgba(255, 210, 90, .95)); transform: scale(1); } }
+@keyframes fish-pop-shine { to { transform: translateX(120%); } }
+@keyframes fish-pop-ribbon { 50% { transform: scale(1.08); } }
+.fish-spot-art { display: block; width: 150px; margin: 0 auto 6px; }
+.top-note { position: fixed; top: 134px; left: 50%; z-index: 59; transform: translateX(-50%); background: rgba(58, 36, 16, .94); color: #fff4dc; padding: 10px 20px; border: 2px solid var(--gold); border-radius: 999px;
+  box-shadow: var(--soft); font: 400 15px/1.3 var(--game); pointer-events: none; white-space: nowrap; animation: top-note-in .3s ease-out both; transition: opacity .35s, translate .35s; }
+.top-note.out { opacity: 0; translate: 0 -10px; }
+@keyframes top-note-in { from { opacity: 0; translate: 0 -12px; } }

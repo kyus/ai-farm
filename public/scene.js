@@ -377,8 +377,13 @@ const SAYINGS = {
   guestTalk: ['좋은 농장이네요~', '쉬었다 갈게요!', '여기 편하다~', '다음엔 우리 농장에도 놀러 와요!', '동물들이 귀여워요!'],
   guestBye: ['잘 놀다 가요~', '또 올게요!', '안녕히 계세요~'],
   // 🎣 얼음 낚시터에 앉은 일꾼: 입질 · 낚아 올림 · 고양이가 물고기를 훔쳐 감
+  fishCalled: ['낚시 한 판 해 볼까!', '오, 오늘 손맛 좀 볼까?', '얼음 낚시 좋지~'],
+  fishShh: ['쉿… 물고기 도망가요!', '조용~ 지금 기다리는 중!'],
   fishBite: ['왔다 왔다!', '입질이다!', '쉿… 물었다!'],
   fishCatch: ['월척이다!', '손맛 봤다~!', '오늘 저녁은 생선구이!', '이 맛에 낚시하지!'],
+  fishNew: ['처음 보는 녀석이다!', '이건 도감에 없던 거야!', '오, 새 친구다!'],
+  fishNewJunk: ['이건… 물고기가 아닌데?', '그래도 도감엔 넣어 둬야지!'],
+  fishLegend: ['저… 전설의 그 녀석?!', '이걸 내가 낚다니!!', '다들 이리 와 봐!!'],
   fishStolen: ['야 이눔시키!', '내 월척~!!', '거기 안 서?!', '도둑고양이다!', '그건 내 저녁이야!'],
   slip: ['꽈당!', '앗, 미끄러워!', '아야야…', '엉덩이 차가워!'], // ❄️ 얼음 위에서 미끄러져 넘어짐
   rest: ['일 끝! 좀 쉬었다 갈까', '휴~ 한숨 돌리자', '오늘도 잘했다!'], // 일을 마치고 밖에서 쉬러 갈 때
@@ -1239,6 +1244,7 @@ const fishPt = (x, y, m, p) => ({ x: x + m * (p[0] - FISHING.ax) * FISHING.K, y:
 // 일꾼이 들고 낚을 때: 휙 들어 올림(0~0.3초) → 줄 끝에 물고기가 대롱대롱(~FISH_HANG) → 양동이로 던져 넣고 대를 내림. env: 들어 올린 정도 0~1
 const FISH_HANG = 1.2, FISH_LIFT = -0.85, FISH_LEAN = -0.15; // 대를 드는 각도 · 몸을 뒤로 젖히는 각도 (그림 그대로일 때, 라디안)
 const fishEnv = (s) => (s < 0 ? 0 : s < 0.3 ? 1 - (1 - s / 0.3) ** 2 : s < FISH_HANG + 0.05 ? 1 : s < FISH_HANG + 0.5 ? 1 - (s - FISH_HANG - 0.05) / 0.45 : 0);
+const FISH_CALL_SIT = 60; // 🎣 얼음 낚시터 의자에 앉은 일꾼이 낚시하는 시간(초) — 불러온 일꾼도, 쉬다가 스스로 앉은 일꾼도
 const FISH_BITE = 2.4; // 입질 길이(초): 앞 55% 는 톡톡 건드림, 뒤는 쭉 당김 — 끝나면 낚임
 const brazierPt = (x, y, m, p) => ({ x: x + m * (p[0] - BRAZIER.ax) * BRAZIER.K, y: y + (p[1] - BRAZIER.ay) * BRAZIER.K });
 const MINI_SHOW = { 'sun-prism': { k: 7, fy: 0.8, sky: ['#bfe3ff', '#f1f9ff'] }, 'cloud-machine': { k: 6.4, fy: 0.84, sky: ['#cfe6ff', '#f4f9ff'] }, 'bubble-machine': { k: 6.2, fy: 0.8, sky: ['#c9ecff', '#f4fbff'] },
@@ -1347,7 +1353,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onFishCatch, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad }) {
+  constructor(canvas, { onFishCatch, onFishingClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -1373,6 +1379,7 @@ export class Scene {
     this.onGiftClick = onGiftClick;
     this.onBubblePop = onBubblePop;
     this.onFishCatch = onFishCatch; // 🐟 양동이에 들어간 물고기 → 도감
+    this.onFishingClick = onFishingClick; // 🎣 낚시터를 누름 → 설명 창
     this.onConvClick = onConvClick;
     this.onPetBubble = onPetBubble;
     this.onObsSound = onObsSound; // 🔭 관측소가 열리고 닫힐 때 소리 (true 열림 · false 닫힘)
@@ -1534,7 +1541,7 @@ export class Scene {
       const nut = this.brazierAt(e);
       if (nut) return this.popNut(nut.gx, nut.gy, nut.m, true); // 🌰 군밤 화로: 누르면 한 알 톡
       const fish = this.fishingAt(e);
-      if (fish) { const st = this.fishState(fish); if (st.bite == null || this.t - st.bite < FISH_BITE * 0.55) st.bite = this.t - FISH_BITE * 0.62; st.byHand = true; return; } // 🎣 누르면 바로 쭉 당겨 낚음
+      if (fish) return this.onFishingClick ? this.onFishingClick(fish) : this.callFisher(fish); // 🎣 누르면 설명 창 (낚시하기 → 가까운 일꾼 한 명이 와서 앉음 · 도감 보기)
       const conv = this.convAt(e);
       if (conv) return this.onConvClick?.(conv, e.clientX, e.clientY); // 🔆☁️ 장치 카드: 지금 상태 · 지금 맞추기 // 🎁 눈꽃 트리 밑 선물 상자
       if (this.boardAt(e)) { this.boardPoke = this.t; return this.onBoardClick?.(); } // 누르면 게시판이 톡 눌렸다 튀어 오름
@@ -3165,6 +3172,10 @@ export class Scene {
   }
   tileAt(e) {
     const p = this.toLocal(e);
+    if (this.edit && GRID_TILES) { // 꾸미기: 물·얼음 칸은 한 단 낮게 그려지므로(buildGround 의 sink) 눈에 보이는 그 칸을 고름
+      const w = iso.inv(p.x, p.y - 7 * (32 / (this.tileMeta?.tileWidth || 32))), a = Math.floor(w.i), c = Math.floor(w.j);
+      if (this.tileType(a, c) === 'water' && !BRIDGES[`${a},${c}`]) return { i: a, j: c, x: p.x, y: p.y };
+    }
     const { i, j } = iso.inv(p.x, p.y);
     return { i: Math.floor(i), j: Math.floor(j), x: p.x, y: p.y };
   }
@@ -3806,7 +3817,7 @@ export class Scene {
   sendFarmer(n) {
     const tgt = this.plotStand(n);
     if (!this.workersOut().length) { this.manualUntil = this.t + 15; this.syncCrew(); }
-    const w = this.workersOut().sort((a, b) => Math.hypot(a.i - tgt.i, a.j - tgt.j) - Math.hypot(b.i - tgt.i, b.j - tgt.j))[0];
+    const w = this.workersOut().filter((o) => !(o.angler && this.t < o.angler.until)).sort((a, b) => Math.hypot(a.i - tgt.i, a.j - tgt.j) - Math.hypot(b.i - tgt.i, b.j - tgt.j))[0]; // 🎣 낚시 중인 일꾼은 1분을 마저 채움
     if (!w) return;
     if (w.key === 'me') this.manualUntil = this.t + 15;
     w.queue = [tgt];
@@ -3842,8 +3853,9 @@ export class Scene {
       w.ai = aiOf.get(key) || 'claude'; // 'codex' 면 Codex 농부 그림 (codex-*)
       // 쉬기 시작하면 한마디 하고 쉴 곳(벤치·해먹·모닥불…)으로. 다시 일하면 쉬던 자리에서 일어나 밭으로 (서버가 일을 줌)
       const r = restOf.get(key) || '';
-      if (r && r !== w.rest && !w.goingHome) { w.wait = Math.min(w.wait, 0.3); if (this.t - this.lastSay > 4) this.say(pick(SAYINGS[r]), w); }
-      if (!r && w.rest) { w.seat = null; w.seatGoal = null; w.wait = Math.min(w.wait, 0.3); w.tgt = null; w.path = []; }
+      const fishing = w.angler && this.t < w.angler.until; // 🎣 낚시하러 불려 간 일꾼은 쉬기·일하기가 바뀌어도 하던 낚시를 마저 함
+      if (r && r !== w.rest && !w.goingHome && !fishing) { w.wait = Math.min(w.wait, 0.3); if (this.t - this.lastSay > 4) this.say(pick(SAYINGS[r]), w); }
+      if (!r && w.rest && !fishing) { w.seat = null; w.seatGoal = null; w.wait = Math.min(w.wait, 0.3); w.tgt = null; w.path = []; }
       w.rest = r;
       if (w.goingHome) { w.goingHome = false; w.queue = []; w.tgt = null; w.wait = 0.5; }
       k++;
@@ -4740,8 +4752,12 @@ export class Scene {
         g.frame = 5; g.lift = Math.sin(u * Math.PI) * J.peak;
         if (!J.popped && u >= 0.5) { J.popped = true; if (this.bubbleReach(J.b, g)) { this.popBubble(J.b, false); this.onPetBubble?.(g.uid); } }
         if (u >= 1) { g.jump = null; g.frame = null; g.lift = 0; g.chase = null; g.pose = 'wag'; g.wait = 1.5 + Math.random() * 1.5; }
-      } else if (this.fishCall && this.t - this.fishCall.t < 5 && PETS[g.kind].hunt && g.fishSeen !== this.fishCall.id && !g.chase && !g.ride && !g.bathGo && !g.drink && !g.fishGo && this.goFish(g, this.fishCall, clear, pass, free)) { // 🎣 물고기 낚이면 구경하러
+      } else if (this.fishCall && this.t - this.fishCall.t < 5 && PETS[g.kind].hunt && g.fishSeen !== this.fishCall.id && !g.chase && !g.ride && !g.bathGo && !g.drink && !g.fishGo && g.watch == null && this.goFish(g, this.fishCall, clear, pass, free)) { // 🎣 물고기 낚이면 구경하러
       } else if (g.wait > 0) {
+        if (g.watch != null) { // 🎣 구경 중인 고양이: 그 낚시터에 일꾼이 앉아 있거나 오는 중이면 계속 지켜봄 · 낚시가 끝나면 조금 있다 일어남
+          if (this.fishingAt$(g.watch)) g.wait = Math.max(g.wait, 1);
+          else { g.watch = null; g.wait = Math.min(g.wait, 1 + Math.random() * 2); }
+        }
         g.wait -= dt;
         // 레서판다 두 팔 든 채 걷기 · 판다 앞구르기: 그 칸들 동안 보는 쪽으로 나아감 (막히면 제자리)
         const M = PETS[g.kind].actMove;
@@ -4775,7 +4791,7 @@ export class Scene {
           if (g.chase && this.leapBubble(g, clear, pass, free)) {} // 🫧 비눗방울 밑에 닿으면 뛰어올라 톡
           else if (g.ride && this.boardFerris(g, decor)) {} // 🎡 승강장 앞에 닿으면 곤돌라를 기다림
           else if (g.bathGo && this.enterBath(g, decor)) {} // ♨️ 온천 앞에 닿으면 풍덩
-          else if (g.fishGo) { face(g, g.fishGo.i, g.fishGo.j); g.fishGo = null; g.pose = PETS[g.kind].actSeqs || Math.random() < 0.5 ? 'sit' : 'wag'; g.wait = 3 + Math.random() * 3; } // 🎣 낚시터 쪽을 보고 앉아 구경
+          else if (g.fishGo) { face(g, g.fishGo.i, g.fishGo.j); g.watch = g.fishGo.uid; g.fishGo = null; g.pose = PETS[g.kind].actSeqs || Math.random() < 0.5 ? 'sit' : 'wag'; g.wait = 3 + Math.random() * 3; } // 🎣 낚시터 쪽 — 일꾼이 낚시를 마칠 때까지 끝까지 눌러앉아 지켜봄 (watch · 그래야 가끔 가로챔)을 보고 앉아 구경
           else if (PETS[g.kind].hunt && Math.random() < (owl ? 0.65 : 0.4) && ok(d, to.i, to.j) && clear(g, to.i, to.j)) {
             g.hunt = { ph: 'stalk', t: 0, from: { i: g.i, j: g.j }, to, bug: Math.random() < 0.5 ? '#ffffff' : '#ffd84a', fly: owl, miss: owl && Math.random() < 0.3 };
             face(g, to.i, to.j);
@@ -6695,7 +6711,7 @@ export class Scene {
     Object.assign(st, { bite: null, caught: this.t, next: this.t + 14 + Math.random() * 16, tossed: !!st.held ? false : true, fishAt: null, hooked: !!st.held });
     const R = st.held ? FISHING.held : FISHING.rod;
     if (!st.held) (this.fishPops ||= []).push({ a: fishPt(x, y, m, [R[1][0], FISHING.waterY]), b: fishPt(x, y, m, FISHING.bucket), t0: this.t, m, kind: st.kind, thief: st.kind.steal ? this.fishThief(d) : null });
-    this.fishCall = { id: (this.fishCall?.id || 0) + 1, i: c.i, j: c.j, t: this.t };
+    this.fishCall = { id: (this.fishCall?.id || 0) + 1, i: c.i, j: c.j, t: this.t, uid: d.uid };
     if (byHand) this.onBubblePop?.();
   }
   // 🐈 구경하러 와 있던 고양이(낚시터 가운데서 3.2칸 안, 한가함) 중 하나가 가끔(40%) 날아가는 물고기를 가로챔
@@ -6703,7 +6719,7 @@ export class Scene {
     const c = centerOf(d), cand = [...(this.pets?.values() || [])].filter((g) => PETS[g.kind]?.hunt && Math.hypot(g.i - c.i, g.j - c.j) < 3.2 && !g.tgt && !g.hunt && !g.roof && !g.fetch && !g.riding && !g.bathing && !g.inside && !g.stolen && !g.chase && !g.jump);
     if (!cand.length || Math.random() > 0.4) return null;
     const g = cand[Math.floor(Math.random() * cand.length)];
-    Object.assign(g, { pose: 'sit', wait: 3, fishGo: null, react: null });
+    Object.assign(g, { pose: 'sit', wait: 3, fishGo: null, react: null, watch: null }); // 물고 도망가면 구경은 끝
     if (Math.abs(iso.x(c.i, c.j) - iso.x(g.i, g.j)) > 0.5) g.dir = iso.x(c.i, c.j) > iso.x(g.i, g.j) ? 1 : -1; // 낚시터 쪽을 보고 노림
     return g;
   }
@@ -6712,7 +6728,7 @@ export class Scene {
   stepFish(draw) {
     if (!this.fishPops?.length) return;
     const T = 1.15;
-    for (const p of this.fishPops) if (this.t - p.t0 >= T && !p.thief && p.kind) this.onFishCatch?.(p.kind.id); // 🐟 양동이에 쏙 → 도감 (구경 창 물고기는 kind 없음)
+    for (const p of this.fishPops) if (this.t - p.t0 >= T && !p.thief && p.kind) this.onFishCatch?.(p.kind.id, { x: p.b.x, y: p.b.y, who: p.who }); // 🐟 양동이에 쏙 → 도감 (구경 창 물고기는 kind 없음) · 새 종류면 그 자리에서 축하 (fishCelebrate)
     for (const p of this.fishPops) if (this.t - p.t0 >= T && p.thief) { p.thief.stolen = { t: this.t, art: this.fishArt(p.kind) }; if (p.who && !p.who.tgt) this.say(pick(SAYINGS.fishStolen), p.who); } // 🐈 덥석 — 물고 도망 · 일꾼: 야 이눔시키!
     this.fishPops = this.fishPops.filter((p) => this.t - p.t0 < T);
     for (const p of this.fishPops) {
@@ -6728,6 +6744,36 @@ export class Scene {
         ctx.save(); ctx.globalAlpha = al; ctx.translate(x, y); ctx.scale(-p.m * sc, sc); ctx.rotate(-a); this.drawSprite(this.fishArt(p.kind), 0, 0); ctx.restore();
       } });
     }
+  }
+  // 🎣 그 낚시터(uid)에 지금 일꾼이 앉아 있거나 앉으러 가는 중인지 — 구경하는 고양이가 끝까지 지켜볼지
+  fishingAt$(uid) { for (const f of this.crew?.values() || []) if (f.seat?.uid === uid || (f.seatGoal?.uid === uid && f.tgt)) return true; return false; }
+  // 🎣 낚시터를 누르면: 이미 누가 앉아 있으면 '쉿' · 아니면 밖에 있는 일꾼 중 가장 가까운 한 명이 하던 일을 멈추고 걸어와 의자에 앉음
+  callFisher(d) {
+    const crew = [...(this.crew?.values() || [])];
+    const sitter = crew.find((f) => f.seat?.uid === d.uid);
+    if (sitter) { this.say(pick(SAYINGS.fishShh), sitter); return 'fishing'; }
+    if (crew.some((f) => f.seatGoal?.uid === d.uid && f.tgt)) return 'coming'; // 벌써 오는 중
+    const S = SEATS['ice-fishing'][0], to = { i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip] };
+    const f = this.workersOut().filter((w) => !w.fall).sort((a, b) => Math.hypot(a.i - to.i, a.j - to.j) - Math.hypot(b.i - to.i, b.j - to.j))[0];
+    if (!f) return 'none';
+    // 하던 일(밭일·쉬러 가던 길)을 멈추고 옴. 오는 길과 앉아 있는 동안(angler)은 새 밭일을 받지 않음 — 밭일 자체는 서버가 그대로 함
+    f.seat = null; f.queue = []; f.path = []; f.tgt = null; f.wait = 8 + Math.random() * 6; f.seatGoal = { uid: d.uid, k: 0, i: to.i, j: to.j };
+    f.angler = { uid: d.uid, until: this.t + 25 };
+    this.walkTo(f, to);
+    this.say(pick(SAYINGS.fishCalled), f);
+    return 'called';
+  }
+  // 🐟 도감에 처음 들어간 종류: 낚은 일꾼이 한마디 (카드는 화면 위쪽 — app.js fishCard) · fireworks: 도감 8칸·16칸·전부 채운 순간이면 낚시터 위로 폭죽
+  fishCelebrate(kind, at, { fireworks = false } = {}) {
+    if (!kind || !at) return;
+    if (at.who) this.say(pick(kind.rarity === 'legend' ? SAYINGS.fishLegend : kind.rarity === 'junk' ? SAYINGS.fishNewJunk : SAYINGS.fishNew), at.who);
+    if (fireworks) for (let k = 0; k < 7; k++) (this.fishFw ||= []).push({ at: this.t + 0.3 + k * 0.38, x: at.x + (k % 3 - 1) * 9, y: at.y - 4 });
+  }
+  stepFishFx() {
+    if (!this.fishFw?.length) return;
+    const F = (this.fw ||= { shells: [], sparks: [], flash: [] }), t = this.t; // 🎆 축하 폭죽: 낚시터 위로 차례차례 (불꽃놀이 언덕 폭죽과 같은 모양 — drawFireworks 가 터뜨리고 그림)
+    for (const q of this.fishFw) if (q.at <= t) F.shells.push({ x: q.x, y: q.y, vx: (Math.random() - 0.5) * 8, vy: -110 - Math.random() * 14, top: q.y - 38 - Math.random() * 18, hue: FIREWORKS.hues[Math.floor(Math.random() * FIREWORKS.hues.length)] });
+    this.fishFw = this.fishFw.filter((q) => q.at > t);
   }
   // 누른 곳이 얼음 낚시터 그림이면 그 낚시터
   fishingAt(e) {
@@ -6754,7 +6800,7 @@ export class Scene {
     if (!to) return false;
     const path = clear(g, to.i, to.j) ? null : this.tilePath(g, to, pass), tgt = path ? Scene.leg(path) : clear(g, to.i, to.j) ? to : null;
     if (!tgt) return false;
-    Object.assign(g, { tgt, run: true, wait: 0, hunt: null, fishGo: { i: call.i, j: call.j } });
+    Object.assign(g, { tgt, run: true, wait: 0, hunt: null, fishGo: { i: call.i, j: call.j, uid: call.uid } });
     return true;
   }
   // 누른 곳이 군밤 기계 그림이면 그 기계의 원통 위 자리
@@ -7340,6 +7386,7 @@ export class Scene {
       const key = `${job.kind}:${job.plot}`;
       if (!w || w.goingHome || w.job === key) continue;
       w.job = key;
+      if (w.angler && this.t < w.angler.until) continue; // 🎣 낚시하러 불려 간 일꾼은 이번 밭일은 건너뜀 (서버는 그대로 수확·파종)
       w.queue = [this.plotStand(job.plot)];
       w.tgt = null;
       w.path = [];
@@ -7386,8 +7433,8 @@ export class Scene {
           if (!taken && Math.hypot(f.i - g.i, f.j - g.j) < 0.1) {
             f.seat = { uid: g.uid, k: g.k };
             const sd = this.state?.decor?.find((x) => x.uid === g.uid), sid = sd?.id;
-            f.wait += sid === 'hammock' ? 10 + Math.random() * 10 : sid === 'ice-fishing' ? 25 + Math.random() * 15 : 4 + Math.random() * 6; // 해먹에선 낮잠이라 더 오래 · 🎣 낚시는 한두 마리 낚을 만큼
-            if (sid === 'ice-fishing') { const st = this.fishState(sd); if (st.bite == null) st.next = Math.min(st.next, this.t + 3 + Math.random() * 5); } // 앉으면 곧 입질
+            f.wait = sid === 'ice-fishing' ? FISH_CALL_SIT : f.wait + (sid === 'hammock' ? 10 + Math.random() * 10 : 4 + Math.random() * 6); // 해먹에선 낮잠이라 더 오래 · 🎣 낚시는 딱 1분 (두세 마리)
+            if (sid === 'ice-fishing') { const st = this.fishState(sd), c = centerOf(sd); if (st.bite == null) st.next = this.t + 3 + Math.random() * 5; f.angler = { uid: g.uid, until: this.t + f.wait + 0.5 }; this.fishCall = { id: (this.fishCall?.id || 0) + 1, i: c.i, j: c.j, t: this.t, uid: sd.uid }; } // 앉으면 곧 입질 · 낚시터에 앉은 일꾼은 (불려 왔든 스스로 앉았든) 세션이 다시 일을 시작해도 1분을 다 채우고 일어남 — 밭일은 서버가 그대로 함
           }
         }
         f.wait -= dt; f.frame = 0; return;
@@ -7820,10 +7867,11 @@ export class Scene {
         if (nx[uid] == null) nx[uid] = this.t + 3 + Math.random() * 6;
         if (this.t >= nx[uid] && !this.edit) { this.popNut(po.x, po.y, m); nx[uid] = this.t + 7 + Math.random() * 9; }
       }
-      if (d.id === 'ice-fishing') { // 🎣 Y자 받침에 걸친 낚싯대 · 끝에서 구멍으로 드리운 줄 · 가끔 입질(톡톡 → 쭉 당김) 끝에 물고기가 펄떡 튀어 양동이로 (누르면 바로)
+      if (d.id === 'ice-fishing') { // 🎣 Y자 받침에 걸친 낚싯대 · 끝에서 구멍으로 드리운 줄 · 앉아 쉬는 일꾼이 있을 때만 가끔 입질(톡톡 → 쭉 당김) 끝에 물고기가 펄떡 튀어 양동이로 (누르면 가까운 일꾼을 불러옴)
         const m = d.flip ? -1 : 1, st = this.fishState(d);
         st.who = [...(this.crew?.values() || [])].find((f) => f.seat?.uid === d.uid && !f.tgt) || null; st.held = !!st.who; // 의자에 앉은 일꾼이 받침에서 낚싯대를 들고 낚시
-        if (st.bite == null && this.t >= st.next && !this.edit) { st.bite = this.t; if (st.who && Math.random() < 0.4) this.say(pick(SAYINGS.fishBite), st.who); }
+        if (!st.who && st.bite != null) st.bite = null; // 일꾼이 일어나면 입질도 끝 (빈 받침 낚싯대는 낚지 않음)
+        if (st.bite == null && st.who && this.t >= st.next && !this.edit) { st.bite = this.t; if (Math.random() < 0.4) this.say(pick(SAYINGS.fishBite), st.who); } // 🎣 의자에 앉아 쉬는 일꾼이 있을 때만 입질
         if (st.bite != null && this.t - st.bite >= FISH_BITE) { this.catchFish(d, x, y, m, st.byHand); st.byHand = false; }
         if (st.caught != null && !st.tossed && this.t - st.caught >= FISH_HANG && st.fishAt) { // 🎣 줄 끝에 매달린 물고기를 양동이로 휙
           (this.fishPops ||= []).push({ a: st.fishAt, b: fishPt(x, y, m, FISHING.bucket), t0: this.t, m, air: true, kind: st.kind, thief: st.kind?.steal ? this.fishThief(d) : null, who: st.who }); st.tossed = true; // 귀함·전설·장화는 고양이가 못 채 감
@@ -7938,6 +7986,7 @@ export class Scene {
     this.stepBubbles(dt, bubblers, draw);
     this.stepNuts(draw);
     this.stepFish(draw);
+    this.stepFishFx();
     this.notePrism(dt);
     this.stepClouds(draw);
     if (!light.night) for (const p of this.giftPops) draw.push({ base: 1e9 + 2, f: () => this.drawGiftPop(p) });
@@ -8583,9 +8632,9 @@ export class Scene {
       ctx.fill(); ctx.stroke();
     };
     // 그림이 칸을 가려도 알 수 있게 그림 자체에 초록/빨강 테두리 (막혔으면 그림도 붉게)
-    const ghostSprite = (name, sx, sy, ok, flip, id) => {
-      // 그림은 칸에 맞추지 않고 마우스를 그대로 따라감 (어디에 놓일지는 바닥 칸 표시가 칸에 맞춰 보여 줌)
-      sx += x - iso.x(i + 0.5, j + 0.5); sy += y - iso.y(i + 0.5, j + 0.5);
+    const ghostSprite = (name, sx, sy, ok, flip, id, dip = 0) => {
+      // 그림은 칸에 맞추지 않고 마우스를 그대로 따라감 (어디에 놓일지는 바닥 칸 표시가 칸에 맞춰 보여 줌) · dip: 한 단 낮은 얼음 칸 기준
+      sx += x - iso.x(i + 0.5, j + 0.5); sy += y - iso.y(i + 0.5, j + 0.5) - dip;
       ctx.globalAlpha = ok ? 0.85 : 0.55;
       const px = (1 / this.k) * 3;
       ctx.filter = ok ? `drop-shadow(0 0 ${px}px #3f3) drop-shadow(0 0 ${px}px #3f3)` : `grayscale(1) sepia(1) saturate(6) hue-rotate(-45deg) drop-shadow(0 0 ${px}px #f22)`;
@@ -8610,13 +8659,16 @@ export class Scene {
       else if (pk?.kind === 'building') { const o = BLD[pk.name]; poly([[o.i, o.j], [o.i + o.w, o.j], [o.i + o.w, o.j + o.d], [o.i, o.j + o.d]]); }
       else if (pk?.kind === 'decor') { const n = footOf(pk.d.id); poly([[pk.d.i, pk.d.j], [pk.d.i + n, pk.d.j], [pk.d.i + n, pk.d.j + n], [pk.d.i, pk.d.j + n]]); }
       else cell(i, j);
+      const dip = pk?.kind === 'decor' ? this.decorDip(pk.d) : 0; // 🎣 저수지 위 얼음 낚시터: 한 단 낮은 얼음 칸에 맞춰 강조
+      ctx.save(); ctx.translate(0, dip);
       ctx.fillStyle = pk ? 'rgba(255,230,90,.5)' : 'rgba(255,255,255,.15)';
       ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 1.1;
       ctx.fill(); ctx.stroke();
+      ctx.restore();
       if (pk?.kind === 'building') { const o = BLD[pk.name]; glowSprite(this.bldArt(pk.name), iso.x(o.i, o.j), iso.y(o.i, o.j), o.flip); }
       if (pk?.kind === 'decor') {
         const d = pk.d, art = d.id === 'scarecrow' ? 'scarecrow-off' : artOf(d), c = centerOf(d);
-        glowSprite(art, iso.x(c.i, c.j), iso.y(c.i, c.j), d.flip, d.id);
+        glowSprite(art, iso.x(c.i, c.j), iso.y(c.i, c.j) + this.decorDip(d), d.flip, d.id);
       }
     } else if (g.brush === 'axe') {
       const hit = new Set(this.choppable(i, j).map(([a, c]) => `${a},${c}`));
@@ -8761,10 +8813,13 @@ export class Scene {
         ctx.restore();
       }
       const n = footOf(g.id);
+      const dip = this.decorDip({ id: g.id, i, j }); // 🎣 저수지 위 얼음 낚시터는 한 단 낮은 얼음에 앉음 → 미리보기도 놓일 높이 그대로
+      ctx.save(); ctx.translate(0, dip);
       poly([[i, j], [i + n, j], [i + n, j + n], [i, j + n]]);
       const ok = this.canPlace(i, j, g.uid || 0, n, g.id, g.flip);
       paint(ok, 'rgba(40,255,90,.55)', 'rgba(255,40,30,.6)');
-      ghostSprite(artOf(g), iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2), ok, g.flip, g.id);
+      ctx.restore();
+      ghostSprite(artOf(g), iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2) + dip, ok, g.flip, g.id, dip);
       // 벌통: 이 자리에서 효과 받을 밭 칸 수 (없으면 붉게 '효과 없음')
       if (PI) this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 26, tr(this.petLabel(PI)), !PI.gain);
       if (g.id === 'beehive') { const H = this.hiveInfo(i, j, g.uid); this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 30, tr(this.hiveLabel(H)), !H.gain); }

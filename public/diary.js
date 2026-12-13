@@ -182,7 +182,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
         <span>${k.at ? t('{date} 처음 낚음 · {n}마리', { date: new Date(k.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US'), n: num(k.n) }) : t('아직 못 낚았어요')}</span>
         ${k.when ? `<span class="fish-when">${t(FISH_WHEN[k.when])}</span>` : ''}
       </div>`).join('');
-    return `<div class="ach-head snow-head">🐟 ${t('{got} / {all} 종류 · 겨울에 얼음 낚시터에서 쉬는 일꾼이 낚아요 (낚시터를 누르면 바로 낚여요)', { got, all: list.length })}</div><div class="snow-grid">${cards}</div>`;
+    return `<div class="ach-head snow-head">🐟 ${t('{got} / {all} 종류 · 겨울에 얼음 낚시터 의자에 앉아 쉬는 일꾼이 낚아요 (낚시터를 누르면 가까운 일꾼이 와서 낚아요)', { got, all: list.length })}</div><div class="snow-grid">${cards}</div>`;
   }
   // 펫 도감: 반려동물 15종. 데려온 적 있으면 색깔 얼굴·데려온 날·가장 많이 모은 하트·하트 5개 특기,
   // 아직이면 얼굴을 흑백으로 흐리게(모습은 보여 줌 — 갖고 싶어지게) + 얻는 법
