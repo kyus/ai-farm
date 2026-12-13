@@ -612,7 +612,7 @@ export const DECOR = [
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
   { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% (처음 {n}개까지, 농장 Lv.{e}마다 1개 더)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX, e: FX_CAP_EVERY['crystal-garden'] }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
   { id: 'star-lamp', name: '별빛 가로등', cat: 'village', cost: null, merchant: true },
-  { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true },
+  { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true, once: true }, // once: 하나면 충분 (소원은 우물 수와 상관없음) — 가지고 있으면 상인이 다시 내놓지 않음
   { id: 'fairy-house', name: '요정의 집', cat: 'village', cost: null, merchant: true },
   // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
   { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true },
@@ -1755,7 +1755,10 @@ export class Game {
     const shuffle = (a) => { for (let k = a.length - 1; k > 0; k--) { const r = Math.floor(rand() * (k + 1)); [a[k], a[r]] = [a[r], a[k]]; } return a; };
     const ok = (d) => (!d.level || d.level <= lv) && !d.max && ['pets', 'nature', 'village', 'farm'].includes(d.cat);
     // 코인으로 살 수 있는 꾸미기·반려동물 집은 내놓지 않음 (상점에서 사는 게 훨씬 싸서)
-    const fresh = (list) => [...shuffle(list.filter((d) => !owned(d.id))), ...shuffle(list.filter((d) => owned(d.id)))];
+    const have = (id) => s.decor.filter((d) => d.id === id).length + (s.inventory[id] || 0);
+    // 다 가졌으면 가진 것도 다시 내놓되, 더 있어도 소용없는 것(once · 효과 한도를 채운 것)은 빼고
+    const useless = (d) => (d.once ? owned(d.id) : FX_CAP_BASE[d.id] != null && have(d.id) >= fxCap(d.id, lv));
+    const fresh = (list) => [...shuffle(list.filter((d) => !owned(d.id))), ...shuffle(list.filter((d) => owned(d.id) && !useless(d)))];
     const rare = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet && ok(d)));
     const season = this.seasonAt();
     const pets = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.soon && d.pet && (!d.season || d.season === season) && ok(d)));

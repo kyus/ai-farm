@@ -1904,3 +1904,21 @@ test('🚝 모노레일 계절 테마: 열차와 함께 그때 계절 하나 · 
   assert.ok(g.act({ type: 'setRailTheme', id: 'auto' }).ok);
   assert.equal(g.view().railTheme, 'auto');
 });
+
+test('🛒 상인: 희귀품을 다 가졌어도 더 있어도 소용없는 것(소원 우물 · 한도 찬 수정 정원)은 다시 내놓지 않음', () => {
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-merchant-')), 'save.json'));
+  g.state.lifetime.coins = LEVELS[18]; // Lv.19
+  let uid = 9000;
+  for (const d of DECOR.filter((x) => x.merchant && !x.pet)) g.state.decor.push({ id: d.id, uid: uid++, i: 1, j: 1 });
+  g.state.decor.push({ id: 'crystal-garden', uid: uid++, i: 1, j: 1 }, { id: 'crystal-garden', uid: uid++, i: 1, j: 1 }); // 수정 정원 3개 = Lv.19 한도
+  let r = 0.001;
+  for (let n = 0; n < 200; n++) {
+    const ids = g.makeTrades(() => (r = (r * 9301 + 49297) % 233280 / 233280)).map((t) => t.item);
+    assert.ok(!ids.includes('wishing-well'), '소원 우물은 하나면 충분');
+    assert.ok(!ids.includes('crystal-garden'), '수정 정원은 한도를 채웠음');
+  }
+  g.state.decor = g.state.decor.filter((d) => d.id !== 'wishing-well');
+  const seen = new Set();
+  for (let n = 0; n < 200; n++) for (const t of g.makeTrades(() => (r = (r * 9301 + 49297) % 233280 / 233280))) seen.add(t.item);
+  assert.ok(seen.has('wishing-well'), '없으면 다시 내놓음');
+});

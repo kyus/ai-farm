@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.9.1 — 2026-12-13
+
+- 🛒 The wandering merchant no longer offers a wishing well you already have, or a crystal garden once you've hit its limit
+
 ## 0.9.0 — 2026-12-11
 
 - 🔭 **Star observatory** (Lv.26 landmark): at night the dome opens and a telescope rises to scan the sky. Shooting stars fall around it every night — pick them up, and click a star streaking across the sky fast enough for ✨ stardust (coins · ☀️ sunlight). Each star lights up one of this season's constellations (8 per season · The Carrot, The Snowman…). Complete a constellation for coins, fill a whole season for 🧪 fertilizer. Click the observatory to open the 🔭 **Star book**
