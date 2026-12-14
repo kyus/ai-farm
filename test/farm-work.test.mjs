@@ -239,7 +239,8 @@ test('v2 저장의 창고·마을회관은 그대로 남고 Lv.1 이 된다', ()
   assert.equal(g.state.upgrades.hall, 1);
 });
 
-test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 장식은 효과 탭, 동물을 입양하는 집은 반려동물 탭에 있다', () => {
+test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 장식은 건축물 탭, 동물을 입양하는 집은 반려동물 탭에 있다', () => {
+  const FX_ELSEWHERE = { 'sunflower-bed': 'nature', sprinkler: 'farm' };
   const cats = new Set(DECOR_CATS.map((c) => c.id));
   for (const d of DECOR) {
     assert.ok(cats.has(d.cat), `${d.id} 의 cat '${d.cat}' 이 DECOR_CATS 에 없음`);
@@ -248,8 +249,14 @@ test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 
     // 상인 전용 희귀품은 효과가 있어도 생김새대로의 탭에 (살 수 없고 가지고 있을 때만 보이므로)
     // 랜드마크는 perk 에 보이는 모습(움직임)만 적고 효과는 없음 → 랜드마크 탭. 종류마다 하나, 중간 레벨(Lv.14) 이상에 열림
     else if (d.cat === 'landmark') assert.ok(d.max === 1 && d.level >= 14 && d.cost >= 1e6, `${d.id} 랜드마크는 하나만 · Lv.14 이상 · 100만🪙 이상`);
-    else if ((d.perk || d.id === 'solar') && !d.merchant) assert.equal(d.cat, 'fx', `${d.id} 는 효과가 있으니 fx`);
+    // 예외: 꽃인 해바라기는 🌳 자연(같은 ☀️ 효과의 수정 정원과 함께), 밭 장비인 스프링클러는 🪵 농장 소품(물뿌리개·물 펌프 옆). 보는 재미(look)는 생김새대로의 탭
+    else if (FX_ELSEWHERE[d.id]) assert.equal(d.cat, FX_ELSEWHERE[d.id], `${d.id} 탭`);
+    else if ((d.perk || d.id === 'solar') && !d.merchant && !d.look) assert.equal(d.cat, 'fx', `${d.id} 는 효과가 있으니 fx`);
     if (d.cat === 'pets') assert.ok(d.pet, `${d.id} 는 입양할 동물(pet)이 없음`);
+    // 효과 있음(초록 칸 · 짧은 요약) ↔ 보는 재미(look) 중 하나로 정해 둠: 설명(perk)이 있으면 요약(short)이 있거나 look
+    if (d.perk) assert.ok(d.short || d.look, `${d.id}: 효과면 short, 보는 재미면 look: true`);
+    if (d.look) assert.ok(d.cat !== 'fx' && !d.pet, `${d.id}: 보는 재미 장식은 건축물·반려동물 탭에 두지 않음`);
+    if (d.cat === 'landmark' && !d.look) assert.ok(['world-tree', 'observatory'].includes(d.id), `${d.id}: 랜드마크는 보는 재미 (세계수 카드·관측소 별자리만 효과)`);
   }
   // 집마다 다른 동물
   const pets = DECOR.filter((d) => d.pet).map((d) => d.pet);
@@ -2204,6 +2211,42 @@ test('🎣 얼음 낚시터: 겨울에 꽁꽁 언 저수지 위에만 놓고(땅
   assert.equal(s.inventory['ice-fishing'], 3);
   assert.equal(g.placeDecor({ id: 'ice-fishing', i: 21, j: 19 }).ok, false, '봄엔 저수지 위에 못 놓음');
   assert.equal(g.placeDecor({ id: 'ice-fishing', i: 34, j: 34 }).ok, false, '봄엔 땅 위에도 못 놓음');
+});
+
+test('🪨 땅 위 디딤돌엔 다른 장식을 얹고 밑에 깔 수 있음 · 물 위 디딤돌과 디딤돌끼리는 안 됨', () => {
+  const g = newGame();
+  const s = g.state;
+  s.inventory = { 'stepping-stones': 4, bench: 2, fountain: 1 };
+  assert.equal(g.placeDecor({ id: 'stepping-stones', i: 34, j: 34 }).ok, true);
+  assert.equal(g.placeDecor({ id: 'stepping-stones', i: 34, j: 34 }).ok, false, '디딤돌끼리는 겹치지 않음');
+  assert.equal(g.placeDecor({ id: 'bench', i: 34, j: 34 }).ok, true, '땅 위 디딤돌에 벤치');
+  assert.equal(g.placeDecor({ id: 'bench', i: 34, j: 34 }).ok, false, '벤치끼리는 여전히 막힘');
+  assert.equal(g.placeDecor({ id: 'fountain', i: 30, j: 30 }).ok, true);
+  assert.equal(g.placeDecor({ id: 'stepping-stones', i: 31, j: 31 }).ok, true, '분수 밑에 디딤돌을 깔 수 있음');
+  s.ground ||= {};
+  s.ground['36,36'] = 'water';
+  assert.equal(g.placeDecor({ id: 'stepping-stones', i: 36, j: 36 }).ok, true, '물길 위 디딤돌(다리)');
+  assert.equal(g.placeDecor({ id: 'bench', i: 36, j: 36 }).ok, false, '물 위 디딤돌엔 못 얹음');
+  const b = s.decor.find((d) => d.id === 'bench');
+  assert.equal(g.moveDecor({ uid: b.uid, i: 36, j: 36 }).ok, false, '옮겨서도 못 얹음');
+});
+
+test('🎣 얼음 낚시터: 칠한 물길도 네 칸 모두 얼음이면 놓고(한 칸이라도 땅이면 안 됨), 녹으면 창고로', () => {
+  const g = newGame();
+  const s = g.state;
+  s.inventory['ice-fishing'] = 2;
+  let season = 'winter';
+  g.seasonAt = () => season;
+  s.ground ||= {};
+  for (const [i, j] of [[34, 34], [35, 34], [34, 35]]) s.ground[`${i},${j}`] = 'water';
+  assert.ok(![[34, 34], [35, 35]].some(([i, j]) => isPond(i, j)), '시험 자리는 저수지 밖');
+  assert.equal(g.placeDecor({ id: 'ice-fishing', i: 34, j: 34 }).ok, false, '세 칸만 물길이면 못 놓음 (땅에 걸침)');
+  s.ground['35,35'] = 'water';
+  assert.equal(g.placeDecor({ id: 'ice-fishing', i: 34, j: 34 }).ok, true, '겨울: 네 칸 모두 언 물길');
+  season = 'spring';
+  g.thawIce();
+  assert.equal(s.decor.filter((x) => x.id === 'ice-fishing').length, 0, '물길이 녹아도 창고로');
+  assert.equal(s.inventory['ice-fishing'], 2);
 });
 test('🐟 물고기 도감: 겨울 · 얼음 낚시터가 있을 때만 적고, 새 종류만 일지 · 낚시터 수만큼만 받음 · 8칸 다 모으면 업적', async () => {
   const { FISH_KINDS, rollFish, fishWhen } = await import('../public/fish.js');

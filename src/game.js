@@ -16,7 +16,10 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 34;
+export const SAVE_VERSION = 35;
+// 🪧 구획 팻말 자리: 앞 모서리 · 입구 옆 · 꼭대기 꼭지점 (같은 작물만 심긴 구획에 그 작물 팻말)
+export const FIELD_SIGN_SPOTS = ['front', 'gate', 'top'];
+export const FIELD_SIGN_DEFAULT = 'top';
 export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
@@ -255,6 +258,10 @@ export const MIGRATIONS = {
   33(s) {
     s.fishSeen ??= {};
     s.fishCount ??= {};
+  },
+  // v34 → v35 (0.11.0): 🪧 구획 팻말 자리 (마을회관에서 고름: 'front' 앞 모서리 · 'gate' 입구 옆 · 'top' 꼭대기 꼭지점)
+  34(s) {
+    s.fieldSign ??= FIELD_SIGN_DEFAULT;
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -537,7 +544,7 @@ export function plotTile(fields, n) {
 // 꾸미기 분류: 꾸미기 줄의 탭이 이 순서로 생긴다. 새 장식은 DECOR 에 cat 하나만 정하면 됨
 // (길·도구 탭은 화면 쪽 붓이라 여기엔 없음. 'fx' 탭엔 밭 구획·효과 건물(BUILDINGS)도 함께 나옴)
 export const DECOR_CATS = [
-  { id: 'fx',      name: '✨ 효과',      desc: '농사를 돕는 건물과 시설 — 사서 맵에 놓으면 효과가 생겨요' },
+  { id: 'fx',      name: '🏗️ 건축물',    desc: '농사를 돕는 건물과 시설 — 사서 맵에 놓으면 효과가 생겨요' },
   { id: 'pets',    name: '🐾 반려동물',  desc: '집을 놓으면 그 집에 맞는 강아지·고양이를 한 마리 입양해요 — 집 근처에서 놀고 밤엔 집 앞에서 자요' },
   { id: 'nature',  name: '🌳 자연',      desc: '나무·덤불·꽃' },
   { id: 'farm',    name: '🪵 농장 소품', desc: '나무통·상자·건초·손수레 같은 농장 살림' },
@@ -567,7 +574,6 @@ export const DECOR = [
   { id: 'lamp-post', name: '가로등', cat: 'village', cost: 150 },
   // 3차: 풍차·소 목장·해바라기는 효과, 나머지는 꾸미기. foot: 차지하는 칸(n×n)
   // 스프링클러: 밭 구획 가운데에 한 대 (fields[k].spr = 레벨). 꾸미기에서 들고 밭을 누르면 설치, 맵에서 누르면 증축. 레벨마다 그 구획 +15%
-  { id: 'sprinkler', name: '스프링클러', cat: 'fx', cost: 0, perk: msg('🚿 밭 구획 가운데에 한 대 · 레벨마다 그 구획 16칸 성장 +{p}%', { p: 15 }), short: '🌱 +15%' },
   { id: 'windmill', name: '풍차', cat: 'fx', cost: 3000, foot: 2, perk: msg('💧 물 수집 +{p}% (처음 {n}대까지, 농장 Lv.{e}마다 1대 더)', { p: MILL_WATER * 100, n: MILL_MAX, e: FX_CAP_EVERY.windmill }), short: `💧 +${MILL_WATER * 100}%` },
   { id: 'cow-pen', name: '소 목장', cat: 'fx', cost: 2500, foot: 2, perk: msg('🥛 우유 1병 / {m}분 — 📦 창고에 쌓여요 (창고가 없거나 가득 차면 {c}🪙에 바로 판매)', { c: COW_COINS, m: COW_EVERY_S / 60 }), short: msg('🥛 1/{m}분', { c: COW_COINS, m: COW_EVERY_S / 60 }) },
   { id: 'jam-workshop', name: '잼 공방', cat: 'fx', cost: 30000, foot: 2, level: 13, perk: msg('🍓 창고의 딸기·블루베리 → 잼 ({x}배 값) / {m}분', { x: JAM_MULT, m: JAM_EVERY_S / 60 }), short: msg('🫙 ×{x} / {m}분', { x: JAM_MULT, m: JAM_EVERY_S / 60 }) },
@@ -577,16 +583,17 @@ export const DECOR = [
   // 🏠 농가 2단계에 열리는 건물 (house: 필요한 농가 증축 단계)
   { id: 'goddess-statue', name: '여신 조각상', cat: 'fx', cost: 3_000_000, foot: 2, max: 1, house: 2, perk: '🛒 떠돌이 상인이 더 자주 찾아와요 · 📋 의뢰 보상을 원하는 자원으로 골라 받아요 (하나만)', short: '🛒⏩ 📋🎁' },
   // 🏛️ 랜드마크: 높은 레벨에 열리는 큰 장식 (종류마다 하나). 돈을 벌어 주는 효과는 없고 모습·움직임이 보상
+//   look: true → 효과(자원·코인·성장·선물) 없이 보는 재미만 — 꾸미기 칸이 초록(효과)이 아니고 perk 는 갈색 옅은 글씨로 (세계수·관측소는 카드·별자리가 있어 효과)
   //   guest: true → 🏘️ 구경 온 손님도 눌러서 해 볼 수 있음 (그 손님 화면에서만, 주인 농장은 그대로). 무엇을 할지는 public/visit.js 의 GUEST_PLAY[id]
-  { id: 'onsen', name: '온천', cat: 'landmark', cost: 4_000_000, foot: 3, max: 1, perk: '♨️ 김이 모락모락 나는 온천 — 근처 동물들이 들어가 몸을 담그고 쉬어요', short: '♨️ 목욕' },
-  { id: 'fireworks-hill', name: '불꽃놀이 언덕', cat: 'landmark', cost: 6_000_000, foot: 2, max: 1, guest: true, perk: '🎆 밤마다 불꽃이 펑펑 — 언덕을 눌러 언제든 쏘아 올려요', short: '🎆 불꽃' },
-  { id: 'ferris-wheel', name: '관람차', cat: 'landmark', cost: 8_000_000, foot: 2, max: 1, perk: '🎡 커다란 바퀴가 천천히 돌고, 알록달록 곤돌라가 흔들흔들 매달려 있어요', short: '🎡 빙글빙글' },
-  { id: 'lighthouse', name: '등대', cat: 'landmark', cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
-  { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', cost: 15_000_000, foot: 2, max: 1, guest: true, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
-  { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
+  { id: 'onsen', name: '온천', cat: 'landmark', look: true, cost: 4_000_000, foot: 3, max: 1, perk: '♨️ 김이 모락모락 나는 온천 — 근처 동물들이 들어가 몸을 담그고 쉬어요', short: '♨️ 목욕' },
+  { id: 'fireworks-hill', name: '불꽃놀이 언덕', cat: 'landmark', look: true, cost: 6_000_000, foot: 2, max: 1, guest: true, perk: '🎆 밤마다 불꽃이 펑펑 — 언덕을 눌러 언제든 쏘아 올려요', short: '🎆 불꽃' },
+  { id: 'ferris-wheel', name: '관람차', cat: 'landmark', look: true, cost: 8_000_000, foot: 2, max: 1, perk: '🎡 커다란 바퀴가 천천히 돌고, 알록달록 곤돌라가 흔들흔들 매달려 있어요', short: '🎡 빙글빙글' },
+  { id: 'lighthouse', name: '등대', cat: 'landmark', look: true, cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
+  { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', look: true, cost: 15_000_000, foot: 2, max: 1, guest: true, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
-  { id: 'name-sign', name: '이름팻말', cat: 'fx', cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
-  { id: 'sunflower-bed', name: '해바라기', cat: 'fx', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
+  { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
+  { id: 'name-sign', name: '이름팻말', cat: 'village', look: true, cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
+  { id: 'sunflower-bed', name: '해바라기', cat: 'nature', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
   { id: 'tree-cherry', name: '벚나무', cat: 'nature', cost: 220, desc: '꽃잎이 바람에 날려요' },
   { id: 'mushrooms', name: '버섯 군락', cat: 'nature', cost: 60, desc: '밤이면 은은하게 빛나요' },
@@ -598,12 +605,15 @@ export const DECOR = [
   { id: 'veg-baskets', name: '채소 바구니', cat: 'farm', cost: 60 },
   { id: 'weathervane', name: '닭 풍향계', cat: 'farm', cost: 80 },
   { id: 'water-pump', name: '물 펌프', cat: 'farm', cost: 90 },
+  { id: 'sprinkler', name: '스프링클러', cat: 'farm', cost: 0, perk: msg('🚿 밭 구획 가운데에 한 대 · 레벨마다 그 구획 16칸 성장 +{p}%', { p: 15 }), short: '🌱 +15%' },
   { id: 'tool-rack', name: '공구 걸이', cat: 'farm', cost: 70 },
   { id: 'swing', name: '나무 그네', cat: 'village', cost: 180 },
   { id: 'parasol-table', name: '파라솔 테이블', cat: 'village', cost: 160 },
   { id: 'rose-arch', name: '장미 아치', cat: 'village', cost: 140, desc: '길 위에도 세울 수 있어요 — 일꾼이 밑으로 지나다녀요' },
   { id: 'lemonade-stand', name: '레모네이드 노점', cat: 'village', cost: 220 },
   { id: 'hammock', name: '해먹', cat: 'village', cost: 150 },
+  { id: 'picnic', name: '피크닉 매트', cat: 'village', cost: 120, foot: 2 },
+  { id: 'fountain', name: '분수', cat: 'village', cost: 1200, foot: 2 },
   // 반려동물 집: 놓을 때마다 그 집의 동물(pet: 화면의 동물 시트 이름)이 한 마리씩 입양됨
   { id: 'doghouse', name: '갈색 강아지 집', cat: 'pets', cost: 350, pet: 'dog-brown', petName: '갈색 강아지', perk: '갈색 강아지 한 마리 입양', short: '🐶 입양' },
   { id: 'doghouse-corgi', name: '웰시코기 집', cat: 'pets', cost: 400, pet: 'dog-corgi', petName: '웰시코기', perk: '웰시코기 한 마리 입양', short: '🐶 입양' },
@@ -630,39 +640,37 @@ export const DECOR = [
   { id: 'polar-bear-den', name: '아기 북극곰 눈굴', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'polarbear', petName: '아기 북극곰', perk: '아기 북극곰 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐻‍❄️ 입양' },
   { id: 'tit-perch', name: '오목눈이 횃대', cat: 'pets', cost: null, merchant: true, season: 'winter', pet: 'tit', petName: '흰머리오목눈이', perk: '흰머리오목눈이 무리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐦 입양' },
   { id: 'otter-holt', name: '물가 수달 굴', cat: 'pets', cost: null, merchant: true, season: 'summer', foot: 2, pet: 'otter', petName: '아기 수달', perk: '아기 수달 한 마리 입양 (떠돌이 상인 · 여름 한정)', short: '🦦 입양' },
-  { id: 'capybara-onsen', name: '유자 온천', cat: 'pets', cost: null, merchant: true, season: 'autumn', foot: 2, pet: 'capybara', petName: '아기 카피바라', perk: '아기 카피바라 한 마리 입양 (떠돌이 상인 · 가을 한정)', short: '♨️ 입양' },
+  { id: 'capybara-onsen', name: '카피바라 유자 온천', cat: 'pets', cost: null, merchant: true, season: 'autumn', foot: 2, pet: 'capybara', petName: '아기 카피바라', perk: '아기 카피바라 한 마리 입양 (떠돌이 상인 · 가을 한정)', short: '♨️ 입양' },
   { id: 'hamster-house', name: '햄스터 씨앗 집', cat: 'pets', cost: null, merchant: true, season: 'spring', pet: 'hamster', petName: '햄스터', perk: '햄스터 한 마리 입양 (떠돌이 상인 · 봄 한정)', short: '🐹 입양' },
   // 세계수 전설 동물의 '집' (보이지 않음 — 세계수 자리를 집으로 씀. merchant+noTrade 라 꾸미기 탭엔 안 보이고 상인도 안 팖)
   { id: 'tree-stag', name: '은빛 수사슴', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 3, pet: 'stag', petName: '은빛 수사슴', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦌 전설' },
   { id: 'tree-owl', name: '세계수 부엉이', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 3, pet: 'owl', petName: '세계수 부엉이', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦉 전설' },
   // 💧 이슬 샘: 은빛 수사슴이 세계수로 올 때 함께 옴 (꾸미기 보관함). 놓으면 수사슴이 가끔 물을 마시러 감
   // 💧 이슬 샘 · 🌱 세계수 묘목: 세계수 카드 전설로만 얻는 꾸미기 (꾸미기 보관함). 샘을 세계수 10칸 안에 놓으면 은빛 수사슴이 가끔 물을 마시러 감
-  { id: 'dew-spring', name: '이슬 샘', cat: 'nature', cost: null, merchant: true, noTrade: true, legend: true, perk: '🦌 세계수 가까이(10칸 안) 놓으면 은빛 수사슴이 가끔 물을 마시러 와요', short: '🦌 물 마시기' },
-  { id: 'world-sapling', name: '세계수 묘목', cat: 'nature', cost: null, merchant: true, noTrade: true, legend: true, perk: '🌳 세계수가 틔운 작은 묘목 — 바람에 살랑이고 계절 따라 잎 색이 바뀌어요', short: '🌳 세계수 묘목' },
-  { id: 'golden-coop', name: '황금 닭장', cat: 'farm', cost: null, merchant: true, perk: '🥚 황금 닭이 가끔 농장 어딘가에 반짝이는 걸 숨겨 둬요', short: '🥚 황금알' },
+  { id: 'dew-spring', name: '이슬 샘', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, legend: true, perk: '🦌 세계수 가까이(10칸 안) 놓으면 은빛 수사슴이 가끔 물을 마시러 와요', short: '🦌 물 마시기' },
+  { id: 'world-sapling', name: '세계수 묘목', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, legend: true, perk: '🌳 세계수가 틔운 작은 묘목 — 바람에 살랑이고 계절 따라 잎 색이 바뀌어요', short: '🌳 세계수 묘목' },
+  { id: 'golden-coop', name: '황금 닭장', cat: 'fx', cost: null, merchant: true, perk: '🥚 황금 닭이 가끔 농장 어딘가에 반짝이는 걸 숨겨 둬요', short: '🥚 황금알' },
   { id: 'rainbow-mushrooms', name: '무지개 버섯', cat: 'nature', cost: null, merchant: true },
   { id: 'crystal-garden', name: '수정 정원', cat: 'nature', cost: null, merchant: true, perk: msg('☀️ 햇빛 수집 +{p}% (처음 {n}개까지, 농장 Lv.{e}마다 1개 더)', { p: CRYSTAL_SUN * 100, n: CRYSTAL_MAX, e: FX_CAP_EVERY['crystal-garden'] }), short: `☀️ +${CRYSTAL_SUN * 100}%` },
   { id: 'star-lamp', name: '별빛 가로등', cat: 'village', cost: null, merchant: true },
-  { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true, once: true }, // once: 하나면 충분 (소원은 우물 수와 상관없음) — 가지고 있으면 상인이 다시 내놓지 않음
+  { id: 'wishing-well', name: '소원 우물', cat: 'village', cost: null, merchant: true, once: true, perk: '🌦️ 우물을 눌러 코인을 내고 날씨(10분)나 계절(1시간)을 빌어요', short: '🌦️ 소원' }, // once: 하나면 충분 (소원은 우물 수와 상관없음) — 가지고 있으면 상인이 다시 내놓지 않음
   { id: 'fairy-house', name: '요정의 집', cat: 'village', cost: null, merchant: true },
   // 🏮 등불 정자 (2×2): 밤이면 처마 등불이 켜지고 풍등이 하나씩 하늘로 떠오름 (보는 재미)
   { id: 'lantern-pavilion', name: '등불 정자', cat: 'village', cost: null, merchant: true, foot: 2 },
   // 🫧 비눗방울 기계: 가끔 고리에서 비눗방울이 둥실둥실 — 눌러 톡 터뜨리는 손맛 (보상 없음)
-  { id: 'bubble-machine', name: '비눗방울 기계', cat: 'village', cost: null, merchant: true, perk: msg('🫧 비눗방울을 눌러 톡 터뜨려 보세요 — 근처 고양이·강아지도 쫓아가 잡아요') },
+  { id: 'bubble-machine', name: '비눗방울 기계', cat: 'village', look: true, cost: null, merchant: true, perk: msg('🫧 비눗방울을 눌러 톡 터뜨려 보세요 — 근처 고양이·강아지도 쫓아가 잡아요') },
   // 🎨 화가의 이젤: 캔버스에 어제의 그림일기 그림이 걸림 (그림이 없으면 연필 밑그림)
   // 🔆 햇빛 프리즘: 낮에 남는 물을 햇빛으로 (여러 개면 더 빨리, PRISM_STACK 개까지)
-  { id: 'sun-prism', name: '햇빛 프리즘', cat: 'village', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('☀️ 낮에 작물에 쓰고도 남는 물을 햇빛으로 바꿔요 (💧{r} → ☀️1) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 💧{r2} → ☀️1)', { r: PRISM_RATIO, r2: prismRatio(PRISM_STACK), n: PRISM_STACK }), short: '💧→☀️' },
+  { id: 'sun-prism', name: '햇빛 프리즘', cat: 'fx', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('☀️ 낮에 작물에 쓰고도 남는 물을 햇빛으로 바꿔요 (💧{r} → ☀️1) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 💧{r2} → ☀️1)', { r: PRISM_RATIO, r2: prismRatio(PRISM_STACK), n: PRISM_STACK }), short: '💧→☀️' },
   // ☁️ 꼬마 구름 기계: 낮에 남는 햇빛을 물로 (여러 개면 더 빨리, PRISM_STACK 개까지). 바꿀 때마다 꼬마 구름이 근처 밭에 비를 뿌림 (보기만)
-  { id: 'cloud-machine', name: '꼬마 구름 기계', cat: 'village', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('💧 낮에 작물에 쓰고도 남는 햇빛을 물로 바꿔요 (☀️{s} → 💧{w}) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 ☀️{s} → 💧{w2})', { s: CLOUD_SUN, w: CLOUD_WATER, w2: cloudWater(PRISM_STACK), n: PRISM_STACK }), short: '☀️→💧' },
-  { id: 'easel', name: '화가의 이젤', cat: 'village', cost: null, merchant: true, perk: msg('🖼️ 캔버스에 어제의 그림일기 그림이 걸려요') },
+  { id: 'cloud-machine', name: '꼬마 구름 기계', cat: 'fx', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('💧 낮에 작물에 쓰고도 남는 햇빛을 물로 바꿔요 (☀️{s} → 💧{w}) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 ☀️{s} → 💧{w2})', { s: CLOUD_SUN, w: CLOUD_WATER, w2: cloudWater(PRISM_STACK), n: PRISM_STACK }), short: '☀️→💧' },
+  { id: 'easel', name: '화가의 이젤', cat: 'village', look: true, cost: null, merchant: true, perk: msg('🖼️ 캔버스에 어제의 그림일기 그림이 걸려요') },
   // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리 밑에 선물 상자 (openTreeGift)
-  { id: 'chestnut-brazier', name: '군밤 기계', cat: 'village', cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🌰 기계를 누르면 군밤이 톡 튀어요') },
-  { id: 'ice-fishing', name: '얼음 낚시터', cat: 'village', cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🎣 겨울 전용 — 꽁꽁 언 저수지 위에 놓아요. 의자에 앉아 쉬는 일꾼만 낚시하고 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 낚아요), 낚은 물고기는 일기장 물고기 도감에 모여요') },
-  { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }) },
+  { id: 'chestnut-brazier', name: '군밤 기계', cat: 'village', look: true, cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🌰 기계를 누르면 군밤이 톡 튀어요') },
+  { id: 'ice-fishing', name: '얼음 낚시터', cat: 'village', look: true, cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🎣 겨울 전용 — 꽁꽁 언 저수지·물길 위(네 칸 모두 얼음)에 놓아요. 의자에 앉아 쉬는 일꾼만 낚시하고 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 낚아요), 낚은 물고기는 일기장 물고기 도감에 모여요') },
+  { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }), short: '🎁 선물' },
   // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
   { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true },
-  { id: 'fountain', name: '분수', cat: 'village', cost: 1200, foot: 2 },
-  { id: 'picnic', name: '피크닉 매트', cat: 'village', cost: 120, foot: 2 },
   // 살 수 없는 것: 허수아비(하나뿐), 햇빛 온실(상점 레벨을 올리면 하나씩 생김)
   { id: 'scarecrow',   name: '허수아비', cat: 'farm',   cost: null },
   { id: 'solar',       name: '햇빛 온실', cat: 'fx', cost: null },
@@ -968,6 +976,7 @@ function freshState() {
     nextOrder: 1,
     treeCard: { next: 0, draws: 0 }, // 🌳 세계수 카드: next(다시 뽑을 수 있는 시각) · draws(뽑은 횟수)
     feedKeep: FEED_KEEP, // 🚿🧪 물비료로 쓰지 않고 남겨 둘 비료 수
+    fieldSign: FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
     village: { guests: 0, visited: {} }, // 🏘️ 방명록 글을 받은 수 · 구경 간 이웃 농장
     buffs: {}, // 카드가 건 효과: { gain|seed|grow|sell: 끝나는 시각(ms) }
     merchant: null, // 떠돌이 상인: { id, arrived, seen(처음 본 시각, 못 봤으면 null), until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
@@ -1256,10 +1265,13 @@ export class Game {
     const top = CROPS.filter((c) => c.level <= this.level).at(-1) || CROPS[0];
     const need = { sun: top.cost.sun * n, water: top.cost.water * n, fert: n, coins: 1000 };
     const have = { sun: s.res.sun, water: s.res.water, fert: s.res.fert, coins: s.coins };
-    return REWARD_KINDS.map((k) => {
+    const opts = REWARD_KINDS.map((k) => {
       const ratio = have[k.id] / need[k.id], drain = f.mins >= 10 && f[k.id] && f[k.id].out > f[k.id].in;
       return { id: k.id, amount: Math.max(1, Math.floor(value / k.per)), lack: ratio < 1 || !!drain, ratio };
-    }).sort((a, b) => (b.lack - a.lack) || (a.lack ? a.ratio - b.ratio : 0)).map(({ ratio, ...o }) => o);
+    }).sort((a, b) => (b.lack - a.lack) || (a.lack ? a.ratio - b.ratio : 0));
+    // ⭐ 추천(best): 가장 모자란 것. 모자란 게 없으면 가진 양이 필요량에 비해 가장 적은 것 ('추천으로 받기' 버튼이 받는 것)
+    const best = opts[0].lack ? opts[0] : opts.reduce((m, o) => (o.ratio < m.ratio ? o : m));
+    return opts.map(({ ratio, ...o }) => (o.id === best.id ? { ...o, best: true } : o));
   }
   // 받을 업적 보상 (화면의 보상 고르기 창): 해금한 차례대로
   get achPending() {
@@ -1277,6 +1289,17 @@ export class Game {
     delete s.achRewards[id];
     this.addLog({ sun: '🏆 「{name}」 보상으로 아침햇볕을 받았어요 ☀️+{n}', water: '🏆 「{name}」 보상으로 진짜이슬을 받았어요 💧+{n}', fert: '🏆 「{name}」 보상으로 비타600을 받았어요 🧪+{n}', coins: '🏆 「{name}」 보상으로 코인을 받았어요 🪙+{n}' }[kind], { name: a.name, n: n.toLocaleString() });
     return { ok: true, kind, n };
+  }
+  // ⭐ 업적 보상을 추천(best)대로 받기: id 가 있으면 그 하나, 없으면 받을 보상 모두 (하나 받을 때마다 추천을 다시 셈)
+  claimAchievementsBest(id) {
+    const ids = id ? [id] : this.achPending.map((a) => a.id), got = [];
+    for (const k of ids) {
+      const v = this.state.achRewards?.[k];
+      if (v == null) continue;
+      const kind = this.rewardOptions(v).find((o) => o.best).id, r = this.claimAchievement(k, kind);
+      if (r.ok) got.push({ id: k, kind, n: r.n });
+    }
+    return got.length ? { ok: true, got } : fail('받을 보상이 없어요');
   }
   diaryView() {
     const s = this.state, t = this.day;
@@ -1892,27 +1915,28 @@ export class Game {
     s.snowmen = s.snowmen.filter((m) => m.i !== i || m.j !== j);
     return n === s.snowmen.length ? fail('눈사람이 없어요') : { ok: true };
   }
-  // 🎣 얼음 낚시터는 겨울엔 언 저수지 한가운데(네 칸 모두 연못)에도 놓을 수 있음. 겨울이 끝나면 저수지 위 낚시터는 꾸미기 창고로 (땅 위 낚시터는 그대로)
-  pondTiles(i, j, n) {
+  // 🎣 얼음 낚시터는 겨울엔 언 물(저수지 · 칠한 물길) 위에 놓을 수 있음. 겨울이 끝나면 물 위 낚시터는 꾸미기 창고로 (땅 위 낚시터는 그대로)
+  iceTiles(i, j, n) {
+    const g = this.state.ground || {};
     let k = 0;
-    for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (isPond(a, c)) k++;
+    for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (isPond(a, c) || g[`${a},${c}`] === 'water') k++;
     return k;
   }
-  // 🎣 얼음 낚시터는 겨울에 꽁꽁 언 저수지 위(네 칸 모두 연못)에만 · 다른 장식은 화면이 걸러 보냄 (예전 그대로)
+  // 🎣 얼음 낚시터는 겨울에 꽁꽁 언 물 위(네 칸 모두 저수지·물길)에만 · 다른 장식은 화면이 걸러 보냄 (예전 그대로)
   iceProblem(id, i, j, n, now = Date.now()) {
     if (id !== 'ice-fishing') return '';
-    if (this.seasonAt(now) !== 'winter') return '얼음 낚시터는 저수지가 꽁꽁 언 겨울에만 놓을 수 있어요';
-    const k = this.pondTiles(i, j, n);
+    if (this.seasonAt(now) !== 'winter') return '얼음 낚시터는 물이 꽁꽁 언 겨울에만 놓을 수 있어요';
+    const k = this.iceTiles(i, j, n);
     if (k === n * n) return '';
-    return k ? '저수지와 땅 경계엔 놓을 수 없어요 — 네 칸 모두 얼음 위로' : '얼음 낚시터는 꽁꽁 언 저수지 위에만 놓을 수 있어요';
+    return k ? '물과 땅 경계엔 놓을 수 없어요 — 네 칸 모두 얼음 위로' : '얼음 낚시터는 꽁꽁 언 저수지·물길 위에만 놓을 수 있어요';
   }
   thawIce(now = Date.now()) {
     const s = this.state;
     if (this.seasonAt(now) === 'winter') return;
-    const thawed = s.decor.filter((d) => d.id === 'ice-fishing' && this.pondTiles(d.i, d.j, footOf(d.id)));
+    const thawed = s.decor.filter((d) => d.id === 'ice-fishing' && this.iceTiles(d.i, d.j, footOf(d.id)));
     if (!thawed.length) return;
     for (const d of thawed) { s.decor.splice(s.decor.indexOf(d), 1); s.inventory[d.id] = (s.inventory[d.id] || 0) + 1; }
-    this.addLog('🎣 얼음이 녹아서 저수지 위 얼음 낚시터를 꾸미기 창고에 넣어 뒀어요');
+    this.addLog('🎣 얼음이 녹아서 물 위 얼음 낚시터를 꾸미기 창고에 넣어 뒀어요');
   }
   // 겨울이 아니면 녹기 시작, 다 녹은 지 오래면 치움
   meltSnowmen(now = Date.now()) {
@@ -2012,7 +2036,7 @@ export class Game {
     const s = this.state, lv = this.level, cap = this.stockCap || STOCK_PER_LV;
     const owned = (id) => s.decor.some((d) => d.id === id) || s.inventory[id] > 0;
     const shuffle = (a) => { for (let k = a.length - 1; k > 0; k--) { const r = Math.floor(rand() * (k + 1)); [a[k], a[r]] = [a[r], a[k]]; } return a; };
-    const ok = (d) => (!d.level || d.level <= lv) && !d.max && ['pets', 'nature', 'village', 'farm'].includes(d.cat);
+    const ok = (d) => (!d.level || d.level <= lv) && !d.max && d.cat !== 'landmark'; // 랜드마크(하나뿐인 명소)는 상인이 안 팖 · 🏗️ 건축물 탭의 상인 전용(황금 닭장·프리즘·구름 기계)은 팖
     // 코인으로 살 수 있는 꾸미기·반려동물 집은 내놓지 않음 (상점에서 사는 게 훨씬 싸서)
     const have = (id) => s.decor.filter((d) => d.id === id).length + (s.inventory[id] || 0);
     // 다 가졌으면 가진 것도 다시 내놓되, 더 있어도 소용없는 것(once · 효과 한도를 채운 것)은 빼고
@@ -2706,6 +2730,7 @@ export class Game {
       case 'upgradeSprinkler': return this.upgradeSprinkler(action.field);
       case 'setFieldFeed': return this.setFieldFeed(action.field, !!action.on);
       case 'setFeedKeep': return this.setFeedKeep(action.n);
+      case 'setFieldSign': return this.setFieldSign(action.spot);
       case 'upgradeSprinklerAll': return this.upgradeSprinklerAll();
       case 'placeField': return this.placeField(action);
       case 'clearTrees': return this.clearTrees(action.tiles);
@@ -2728,6 +2753,7 @@ export class Game {
       case 'makeWish': return this.makeWish(action.weather);
       case 'seasonWish': return this.makeSeasonWish(action.season);
       case 'claimAch': return this.claimAchievement(action.id, action.kind);
+      case 'claimAchBest': return this.claimAchievementsBest(typeof action.id === 'string' ? action.id : null);
       case 'buildSnowman': return this.buildSnowman(action.i, action.j);
       case 'fishCatch': return this.fishCatch(action.kind);
       case 'removeSnowman': return this.removeSnowman(action.i, action.j);
@@ -2864,6 +2890,12 @@ export class Game {
     for (const [k, n] of Object.entries(this.fedLog || {})) this.addLog('🚿🧪 {f}번째 밭 물비료 {n}칸', { f: Number(k) + 1, n });
     this.fedLog = {};
   }
+  // 🪧 구획 팻말 자리 (마을회관 카드)
+  setFieldSign(spot) {
+    if (!FIELD_SIGN_SPOTS.includes(spot)) return fail('잘못된 요청');
+    this.state.fieldSign = spot;
+    return { ok: true };
+  }
   // 물비료로 쓰지 않고 남겨 둘 비료 수
   setFeedKeep(n) {
     const v = Math.floor(Number(n));
@@ -2909,15 +2941,22 @@ export class Game {
   }
 
   // 화면 쪽에서 건물·길·밭을 이미 걸러서 보낸다. 서버는 범위와 겹침만 확인
-  // n: 놓을 장식의 발자국 (n×n 칸, 뒤쪽 모서리 i,j 부터)
-  freeTile(i, j, exceptUid = 0, n = 1) {
+  // n: 놓을 장식의 발자국 (n×n 칸, 뒤쪽 모서리 i,j 부터) · id: 놓을 장식 (땅 위 디딤돌과는 겹쳐 놓을 수 있음 — stackOnStones)
+  freeTile(i, j, exceptUid = 0, n = 1, id = null) {
     if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j) || !inMap(i + n - 1) || !inMap(j + n - 1)) return false;
     if ((this.state.snowmen || []).some((m) => !m.melted && i <= m.i && m.i < i + n && j <= m.j && m.j < j + n)) return false;
     return !this.state.decor.some((d) => {
       if (d.uid === exceptUid) return false;
       const m = footOf(d.id);
-      return i < d.i + m && d.i < i + n && j < d.j + m && d.j < j + n;
+      return i < d.i + m && d.i < i + n && j < d.j + m && d.j < j + n && !this.stackOnStones(id, i, j, d);
     });
+  }
+  // 🪨 땅 위 디딤돌은 바닥처럼: 그 칸에 다른 장식을 얹거나, 다른 장식 밑에 디딤돌을 깔 수 있음 (한쪽만 디딤돌일 때).
+  // 물 위 디딤돌(다리 구실)·저수지 칸은 그대로 막음
+  stackOnStones(id, i, j, d) {
+    if (!id || (id === 'stepping-stones') === (d.id === 'stepping-stones')) return false;
+    const [a, c] = id === 'stepping-stones' ? [i, j] : [d.i, d.j];
+    return this.state.ground?.[`${a},${c}`] !== 'water' && !isPond(a, c);
   }
   decorByUid(uid) {
     return Number.isInteger(uid) ? this.state.decor.find((d) => d.uid === uid) : undefined;
@@ -2927,7 +2966,7 @@ export class Game {
     const s = this.state;
     if (!own(DECOR_BY_ID, id)) return fail('잘못된 장식');
     if (!(s.inventory[id] > 0)) return fail('가지고 있지 않아요 — 먼저 구매하세요');
-    if (!this.freeTile(i, j, 0, footOf(id))) return fail('여기엔 놓을 수 없어요');
+    if (!this.freeTile(i, j, 0, footOf(id), id)) return fail('여기엔 놓을 수 없어요');
     const ice = this.iceProblem(id, i, j, footOf(id));
     if (ice) return fail(ice);
     s.inventory[id] -= 1;
@@ -2940,7 +2979,7 @@ export class Game {
   // 연속 놓기: 칸이 비었는지 먼저 보고, 하나 사서 바로 그 자리에 놓음 (못 놓을 자리면 코인을 쓰지 않음)
   buyPlaceDecor(action) {
     if (!own(DECOR_BY_ID, action.id)) return fail('잘못된 장식');
-    if (!this.freeTile(action.i, action.j, 0, footOf(action.id))) return fail('여기엔 놓을 수 없어요');
+    if (!this.freeTile(action.i, action.j, 0, footOf(action.id), action.id)) return fail('여기엔 놓을 수 없어요');
     const ice = this.iceProblem(action.id, action.i, action.j, footOf(action.id));
     if (ice) return fail(ice);
     const r = this.buyDecor(action.id);
@@ -2951,7 +2990,7 @@ export class Game {
   moveDecor({ uid, i, j, flip, size }) {
     const d = this.decorByUid(uid);
     if (!d) return fail('없는 장식이에요');
-    if (!this.freeTile(i, j, uid, footOf(d.id))) return fail('여기엔 놓을 수 없어요');
+    if (!this.freeTile(i, j, uid, footOf(d.id), d.id)) return fail('여기엔 놓을 수 없어요');
     const ice = this.iceProblem(d.id, i, j, footOf(d.id));
     if (ice) return fail(ice);
     Object.assign(d, { i, j, flip: !!flip });
@@ -3376,6 +3415,7 @@ export class Game {
       fieldGrow: this.fieldGrow(), // 밭 구획마다 성장 배율 (스프링클러) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,
+      fieldSign: FIELD_SIGN_SPOTS.includes(s.fieldSign) ? s.fieldSign : FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
       sprinklers: s.fields.map((f) => ({ lv: f.spr || 0, feed: !!f.feed, grow: 1 + SPRINKLER_GROW * (f.spr || 0), next: 1 + SPRINKLER_GROW * ((f.spr || 0) + 1), cost: this.sprinklerCost(f.spr || 0) })),
       paintUndo: this.paintUndo?.length || 0, // ↩ 되돌릴 수 있는 칠하기 수
       convertNote: s.convertNote || null, // 저수지·스프링클러가 바뀐 안내 (한 번)

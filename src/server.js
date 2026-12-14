@@ -12,7 +12,7 @@ import { rewardText } from './records.js';
 import { changesBetween } from './changelog.js';
 import { savePic, listPics, prunePics, picPath, PIC_MAX_BYTES } from './diary-pics.js';
 import { fetchLatest, prefetch, relaunch, installVia, pinSpec, isUpgrade, NPX_SPEC } from './updater.js';
-import { ShareConfig, Guestbook, Neighbors, createVisitServer, guestIdentifier, visitView, lanAddresses, cleanText, FARM_NAME_MAX } from './village.js';
+import { ShareConfig, Guestbook, Neighbors, createVisitServer, guestIdentifier, visitView, lanAddresses, cleanText, FARM_NAME_MAX, LanCheck } from './village.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // --version: 버전만 찍고 끝 (업데이트 전에 새 버전을 받아 실행되는지 확인할 때 씀 · 저장은 건드리지 않음)
@@ -72,9 +72,36 @@ const guestbook = new Guestbook(path.join(SAVE_DIR, DEMO ? 'guestbook-demo.json'
 const neighbors = new Neighbors({ selfId: share.id, info: () => ({ open: !!visitServer, name: share.name, level: game.level, port: VISIT_PORT }) });
 let visitServer = null, visitError = null, visitTick = 0;
 const visitState = () => visitView(game.view(), { name: share.name, id: share.id, version: PKG.version });
-const villageBrief = () => ({ open: !!visitServer, unread: guestbook.unread, guests: visitServer?.guests?.() || [] }); // guests: 지금 구경 중인 손님 (주인 화면에서 쉼터를 돌아다님)
+const villageBrief = () => ({ open: !!visitServer, lanBlocked: !!visitServer && !!lanCheck.blocked, unread: guestbook.unread, guests: visitServer?.guests?.() || [] }); // guests: 지금 구경 중인 손님 (주인 화면에서 쉼터를 돌아다님)
+// 이 컴퓨터에서 이웃에게 나가는 연결이 막혔는지 (macOS '로컬 네트워크' 권한 · 방화벽). 막히면 손님을 못 알아봐서 주인 화면에 알림
+const lanCheck = new LanCheck();
+function lanChanged(was) {
+  if (was === !!lanCheck.blocked) return;
+  console.log(lanCheck.blocked ? `⚠️ 이 컴퓨터가 같은 네트워크의 이웃에게 연결하지 못해요 (${lanCheck.blocked.code}) — ${process.platform === 'darwin' ? "시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 농장을 띄운 앱을 켜 주세요" : '방화벽 설정을 확인해 주세요'}` : '🏘️ 이웃에게 다시 연결할 수 있어요');
+  broadcast('state', view());
+}
+// 공유기 확인 (동시에 하나만 · 손님 되묻기가 막혀 의심될 땐 30초에 한 번까지). 답: 'blocked' | 'ok' | 'unknown'
+let lanRun = null, lanSuspectAt = 0;
+function runLanCheck() {
+  return (lanRun ||= (async () => { const was = !!lanCheck.blocked; const r = await lanCheck.check().catch(() => 'unknown'); lanChanged(was); return r; })().finally(() => { lanRun = null; }));
+}
+setInterval(() => { if (visitServer) runLanCheck(); }, 10 * 60_000).unref();
+// 막힌 걸 고칠 시스템 창: macOS 로컬 네트워크 권한 · Windows 방화벽. 그 밖은 없음
+function openLanSettings() {
+  const [cmd, args] = process.platform === 'darwin' ? ['open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork']]
+    : process.platform === 'win32' ? ['control', ['firewall.cpl']] : [null];
+  if (!cmd) return Promise.resolve({ ok: false, error: '이 컴퓨터에선 설정 창을 열 수 없어요' });
+  return new Promise((done) => execFile(cmd, args, { windowsHide: true, timeout: 10_000 }, (err) => done(err ? { ok: false, error: '설정 창을 열지 못했어요' } : { ok: true })));
+}
 // 방명록 손님: 글이 온 주소에 열어 둔 농장이 있는지 물어 그 이름으로 (손님 화면이 알려 준 포트 → 기본 4327 → 이웃 목록에서 본 그 주소의 다른 포트)
-const identifyGuest = guestIdentifier({ selfId: () => share.id, portsFor: (ip) => neighbors.portsFor(ip) });
+const identifyGuest = guestIdentifier({
+  selfId: () => share.id, portsFor: (ip) => neighbors.portsFor(ip),
+  note: (ip, code, ms) => {
+    const was = !!lanCheck.blocked;
+    if (lanCheck.note(ip, code, ms) === 'suspect' && Date.now() - lanSuspectAt > 30_000) { lanSuspectAt = Date.now(); runLanCheck(); }
+    lanChanged(was);
+  },
+});
 function openVisit() {
   return new Promise((done) => {
     if (visitServer) return done(true);
@@ -97,6 +124,7 @@ function openVisit() {
       visitServer = srv;
       visitError = null;
       neighbors.refresh();
+      runLanCheck();
       const urls = lanAddresses().map((ip) => `http://${ip}:${VISIT_PORT}`);
       console.log(`🏡 농장 열어 두기: 같은 네트워크에서 ${urls.join(' · ') || `포트 ${VISIT_PORT}`} 로 구경 올 수 있어요`);
       done(true);
@@ -115,6 +143,7 @@ const villageView = () => ({
   open: !!visitServer, name: share.name, id: share.id, port: VISIT_PORT, error: visitError,
   urls: visitServer ? lanAddresses().map((ip) => `http://${ip}:${VISIT_PORT}/`) : [],
   guestbook: guestbook.entries, unread: guestbook.unread, seenAt: guestbook.seenAt,
+  lanBlocked: !!visitServer && !!lanCheck.blocked, os: process.platform,
 });
 if (share.open) openVisit();
 
@@ -260,12 +289,14 @@ const server = http.createServer((req, res) => {
         if (a.op === 'open') {
           const name = cleanText(a.name, FARM_NAME_MAX);
           if (!name) r = { ok: false, error: '농장 이름을 적어 주세요' };
-          else { share.set({ name, open: true }); r = { ok: await openVisit(), error: visitError }; if (!r.ok) share.set({ open: false }); }
+          else { share.set({ name, open: true }); r = { ok: await openVisit(), error: visitError }; if (!r.ok) share.set({ open: false }); else await runLanCheck(); } // 확인이 끝난 뒤 답해야 화면에 막힘이 바로 보임
         } else if (a.op === 'close') { share.set({ open: false }); closeVisit(); }
         else if (a.op === 'rename') { const name = cleanText(a.name, FARM_NAME_MAX); if (name) share.set({ name }); neighbors.refresh(); }
         else if (a.op === 'seen') guestbook.markSeen();
         else if (a.op === 'remove') r = { ok: guestbook.remove(String(a.id || '')) };
         else if (a.op === 'visit') r = { ok: true, first: game.onVisit(String(a.id || '')) };
+        else if (a.op === 'lan-check') { const s = await runLanCheck(); r = { ok: s !== 'blocked', state: s }; }
+        else if (a.op === 'lan-settings') r = await openLanSettings();
         else r = { ok: false, error: 'unknown op' };
       } catch (e) { r = { ok: false, error: String(e.message || e) }; }
       res.writeHead(200, { 'Content-Type': 'application/json' });

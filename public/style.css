@@ -329,7 +329,7 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 /* 아직 안 산 칸은 흐리고 잿빛, 가진 칸(놓을 것)은 또렷하게 + 초록 테 → 사면 확 티가 남 */
 .decorbar .slot.none { background: #efe6d4; border-color: #d8c8a8; box-shadow: none; }
 .decorbar .slot.none img { opacity: .38; filter: grayscale(.75) !important; }
-.decorbar .slot.none > span:not(.count) { opacity: .6; }
+.decorbar .slot.none > span:not(.count):not(.new-tag) { opacity: .6; }
 .decorbar .slot.none .perk { opacity: .55; }
 .decorbar .slot.capped .perk { color: #8a7f70; } /* 효과 한도를 다 채움: 더 놓아도 장식으로만 */
 .decorbar .slot:not(.none):not(.brush) { border-color: #6fb04a; box-shadow: 0 0 0 2px rgba(111, 176, 74, .35), 0 3px 8px rgba(60, 35, 15, .18); }
@@ -668,6 +668,12 @@ body.panel-off #decorbar { left: 50%; width: min(1180px, calc(100vw - 320px)); }
 .dtab.fx.on { background: linear-gradient(#f4fbe8, #d9efbe); border-color: #8cc46e; color: #2f5a22; }
 .dtab .n { position: absolute; right: -7px; top: -8px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px;
   background: #e0392b; color: #fff; font: 700 11px/19px var(--sans); text-align: center; box-shadow: 0 1px 0 #8a1f15; }
+/* 🆕 새로 열린 장식: 탭엔 왼쪽 위 점, 칸엔 NEW 꼬리표 */
+.dtab.has-new::before, .tab-arrow.has-new::before { content: ''; position: absolute; left: -4px; top: -4px; width: 11px; height: 11px; border-radius: 50%;
+  background: #ff9f1a; box-shadow: 0 0 0 2px #fff6e0, 0 0 8px rgba(255, 159, 26, .8); animation: newdot 1.6s ease-in-out infinite; }
+@keyframes newdot { 50% { transform: scale(1.25); } }
+.decorbar .slot .new-tag { position: absolute; left: 4px; top: 3px; padding: 1px 5px; border-radius: 6px; background: #ff9f1a; color: #fff;
+  font: 700 10px/14px var(--sans); letter-spacing: .3px; box-shadow: 0 1px 0 #a8600a; }
 .decor-spacer { flex: 1; }
 /* '보유한 것만' 스위치 */
 .owned-toggle { display: flex; align-items: center; gap: 7px; flex-shrink: 0; cursor: pointer; padding: 5px 10px; border-radius: 999px; border: 0;
@@ -731,6 +737,9 @@ body.panel-off aside:not(.session-drawer) { transform: translateX(330px); opacit
 /* 꾸미기 줄: 효과 있는 것 / 그냥 꾸미기 묶음 표시 */
 .decorbar .slot.effect { background: linear-gradient(#f4fbe8, #d9efbe); border-color: #8cc46e; box-shadow: inset 0 1px 0 #fff, 0 2px 0 #6fa14f, 0 3px 6px rgba(0, 0, 0, .18); }
 .decorbar .slot.effect.selected { background: linear-gradient(#fffbe0, #ffe9a0); border-color: #e0b43a; box-shadow: 0 0 0 3px var(--gold), 0 4px 10px rgba(0, 0, 0, .25); }
+.decorbar .slot .perk.look { color: #8a6a48; font-weight: 600; } /* 보는 재미만 (효과 아님) */
+.fx-legend { display: flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 12px; color: #fff3dc; opacity: .9; cursor: help; }
+.fx-legend::before { content: ''; width: 13px; height: 13px; border-radius: 4px; background: linear-gradient(#f4fbe8, #d9efbe); border: 1.5px solid #8cc46e; }
 .decorbar .slot .perk { display: block; font-size: 11.5px; line-height: 1.2; color: #24561f; font-weight: 700; white-space: nowrap; letter-spacing: -.3px; }
 .cam-ctl { position: fixed; right: 14px; bottom: 14px; z-index: 20; }
 #panel-toggle { font-size: 12px; padding: 4px 10px; }
@@ -1131,6 +1140,7 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 /* 업적 보상 고르기 (하루 결산 카드 모양을 빌려 씀). 마을 소식·하루 결산이 함께 뜨면 그쪽이 위 */
 .reward { z-index: 26; }
 .reward .rw-card { width: min(560px, 94vw); }
+.reward .r-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; }
 .convert .cv-card { max-width: 560px; max-height: min(86vh, 760px); overflow: auto; }
 .convert .cv-sec { text-align: left; background: #fffaf0; border: 1px solid #ecd9b0; border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
 .convert .cv-head { display: flex; align-items: center; gap: 8px; font-size: 15px; margin-bottom: 4px; }
@@ -1393,6 +1403,9 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .vl-switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
 .vl-warn { font: 500 12px/1.5 var(--sans); color: #8a4a1a; background: #fff0d0; border-radius: 8px; padding: 6px 9px; }
 .vl-err { color: #b0402a; font: 600 12.5px/1.4 var(--sans); }
+.vl-block { border: 2px solid #e0a070; border-radius: 12px; background: #fff1e4; padding: 10px 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
+.vl-block b { color: #a8401e; font: 700 14px/1.3 var(--sans); }
+.vl-block small { font: 500 12px/1.5 var(--sans); color: #7b4a2a; }
 .vl-nb { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 12px; border: 2px solid #d9b77e; border-radius: 12px; background: #fffdf5; cursor: pointer; color: inherit; font: inherit; }
 .vl-nb:hover { background: #fff1c9; border-color: #c99a3e; }
 .vl-nb b { flex: 1; }
@@ -1505,3 +1518,12 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
   box-shadow: var(--soft); font: 400 15px/1.3 var(--game); pointer-events: none; white-space: nowrap; animation: top-note-in .3s ease-out both; transition: opacity .35s, translate .35s; }
 .top-note.out { opacity: 0; translate: 0 -10px; }
 @keyframes top-note-in { from { opacity: 0; translate: 0 -12px; } }
+
+/* 🪧 구획 팻말 자리 (마을회관 카드) */
+.up.fsign { flex-wrap: wrap; }
+.fsign-opts { display: flex; gap: 6px; width: 100%; margin-top: 6px; }
+.fsign-opt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px 5px; border: 2px solid #d9b77e; border-radius: 10px; background: #fffdf5; cursor: pointer; color: #6b4a22; font: inherit; }
+.fsign-opt:hover { background: #fff1c9; }
+.fsign-opt.on { border-color: #4f9a2c; background: #eef8de; }
+.fsign-opt small { font: 600 11.5px/1.2 var(--sans); }
+.fsign-opt svg { max-width: 100%; height: auto; }

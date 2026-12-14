@@ -62,6 +62,26 @@ test('업적 보상 고르기: 같은 값을 아침햇볕·진짜이슬·비타6
   assert.equal(g.achPending.length, 1);
 });
 
+test('⭐ 추천으로 받기: 하나는 그 보상만, 모두는 받을 때마다 추천을 다시 세어 받음', () => {
+  const g = newGame();
+  g.state.achRewards = { 'first-push': 500, 'test-50': 800, 'first-chat': 100 };
+  g.state.achievements = { 'first-push': 1, 'test-50': 2, 'first-chat': 3 };
+  g.state.res = { sun: 0, water: 1e9, fert: 1e9 }; g.state.coins = 1e9; // 햇빛만 모자람
+  assert.equal(g.achPending[0].opts.filter((o) => o.best).length, 1, '추천은 하나');
+  assert.equal(g.achPending[0].opts.find((o) => o.best).id, 'sun');
+  const one = g.act({ type: 'claimAchBest', id: 'first-push' });
+  assert.deepEqual(one.got.map((x) => [x.id, x.kind]), [['first-push', 'sun']]);
+  assert.equal(g.achPending.length, 2);
+  // 모자란 게 없어도 추천 하나 (필요량에 비해 가장 적은 것)
+  g.state.res = { sun: 1e12, water: 1e12, fert: 1e12 }; g.state.coins = 2000;
+  assert.ok(!g.achPending[0].opts.some((o) => o.lack), '모자란 것 없음');
+  assert.equal(g.achPending[0].opts.find((o) => o.best).id, 'coins');
+  const all = g.act({ type: 'claimAchBest' });
+  assert.equal(all.got.length, 2);
+  assert.equal(g.achPending.length, 0);
+  assert.equal(g.act({ type: 'claimAchBest' }).ok, false, '받을 게 없으면 실패');
+});
+
 test('업적: 예전 저장에서 올라오면 이미 이룬 것은 보상 없이 해금', () => {
   const g = newGame();
   g.state.lifetime.harvests = 150; g.state.achSilent = true;
