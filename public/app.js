@@ -1253,6 +1253,7 @@ const scene = new Scene($('farm'), {
   onObsSound: (open) => sfx.observatory?.(open),
   onGiftClick: openTreeGift,
   onConvClick: (kind, x, y) => { convCard = kind; renderConvCard(x, y); },
+  onFrontierClick: (id) => openFrontier(id),
   // 🫧 동물이 비눗방울을 잡으면 일지에 (서버가 하루 한 줄만 적음 — 이 화면도 하루 한 번만 알림)
   onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
   onBubblePop: () => sfx.bubblePop?.(),
@@ -1530,8 +1531,17 @@ function update(s) {
   const ids = new Set((s.workers || []).filter((w) => !w.rest).map((w) => w.id)); // 일 마치고 밖에서 쉬는 일꾼은 끝난 것으로
   if (workerIds && [...workerIds].some((id) => !ids.has(id))) sfx.tada();
   workerIds = ids;
+  // 🗺️ 개척 공사가 끝나 새로 열린 구역: 알림 + 그쪽으로 화면을 옮겨 보여 줌
+  const opened = state?.frontierOpen ? (s.frontierOpen || []).filter((id) => !state.frontierOpen.includes(id)) : [];
   state = s;
   scene.setState(s);
+  for (const id of opened) {
+    const z = s.frontier?.find((x) => x.id === id);
+    if (!z) continue;
+    toast(t('🗺️ {emoji} {name} 개척 완료 — 맵이 넓어졌어요!', { emoji: z.emoji, name: tr(z.name) }));
+    sfx.tada?.();
+    scene.focusFrontier?.(id);
+  }
   renderHud();
   renderSeeds();
   renderBarn();
@@ -1625,6 +1635,9 @@ function nextGoal(s) {
   const seed = s.crops.filter((c) => c.level <= s.level && s.res.water >= c.cost.water && s.res.sun >= c.cost.sun);
   const empty = s.plots.filter((p) => !p.crop && !p.auto && !p.hold).length;
   if (empty && seed.length && (goalGo = { to: 'seeds' })) return t('🌱 빈 밭 {n}칸 · 씨앗을 골라 심어요', { n: empty });
+  // 🗺️ 열 수 있는 개척지 (레벨·코인 됨 · 다른 공사 없음) → 누르면 그쪽 🚧 팻말로 화면을 옮김
+  const fz = (s.frontier || []).find((z) => z.st === 'ready' && s.coins >= z.cost);
+  if (fz && (goalGo = { to: 'frontier', id: fz.id })) return t('🗺️ 개척지 {emoji} {name|을} 열 수 있어요 · 맵 끝 🚧 팻말을 눌러요', { emoji: fz.emoji, name: tr(fz.name) });
   // 🪑 쉼터가 다 차서 서서 쉰 일꾼이 있었으면 (10분 안 · 그 뒤로 장식을 더 놓지 않았으면) 쉼터를 더 놓으라고
   const cr = scene.crowded;
   if (cr && Date.now() - cr.at < 10 * 60e3 && s.decor.length <= cr.decor && (goalGo = { to: 'decor', id: 'bench' })) return t('🪑 쉴 자리가 모자라 일꾼이 서서 쉬어요 · 🔨 꾸미기 › 🪑 마을·쉼터에서 벤치·피크닉 매트를 놓아 보세요');
@@ -1681,7 +1694,32 @@ function pulse(el) {
   el.classList.remove('hint-pulse'); void el.offsetWidth; el.classList.add('hint-pulse');
   el.addEventListener('animationend', () => el.classList.remove('hint-pulse'), { once: true });
 }
+// 🗺️ 개척 팻말: 구역 설명 · 비용 · 공사 시간 → 공사 시작 (공사 중이면 남은 시간)
+async function openFrontier(id) {
+  const z = state?.frontier?.find((x) => x.id === id);
+  if (!z) return;
+  const left = z.st === 'building' ? Math.max(0, z.done - Date.now()) : 0;
+  const status = {
+    locked: t('🔒 농장 레벨 {n}부터 개척할 수 있어요', { n: z.level }),
+    wait: t('🚧 다른 개척 공사가 끝난 뒤에 시작할 수 있어요'),
+    ready: state.coins < z.cost ? t('🪙 코인이 부족해요') : '',
+    building: t('🔨 공사 중 — {left} 뒤에 열려요 (서버가 꺼져 있어도 시간이 지나면 끝나요)', { left: fmtTime(left / 1000) }),
+  }[z.st] || '';
+  const body = `<p>${tr(z.perk)}</p>
+    <p class="muted">${t('🗺️ 공사가 끝나면 맵이 그쪽으로 넓어져요 · 한 번에 한 곳만 공사해요')}</p>
+    <p><b>${fmtCost(z.cost)}🪙</b> · ⏳ ${t('{h}시간 공사', { h: z.hours })} · Lv.${z.level}</p>${status ? `<p class="cf-warn">${status}</p>` : ''}`;
+  const can = z.st === 'ready' && state.coins >= z.cost;
+  const pick = await confirmBox({
+    title: `${z.emoji} ${t('{name} 개척', { name: tr(z.name) })}`,
+    body,
+    buttons: can ? [['go', `🚧 ${t('공사 시작')}`, 'go'], ['cancel', t('닫기'), 'alt']] : [['cancel', t('닫기'), 'alt']],
+  });
+  if (pick !== 'go') return;
+  const r = await actResult({ type: 'startFrontier', id });
+  if (r.ok) toast(t('🚧 {name} 개척 공사를 시작했어요 — {h}시간 뒤에 열려요', { name: tr(z.name), h: z.hours }));
+}
 function goTo(go, at) {
+  if (go.to === 'frontier') { scene.focusFrontier?.(go.id, true); return; }
   if (go.to === 'orders') boardClick(at.left + at.width / 2, at.top);
   else if (go.to === 'harvest') pulse($('harvest-all'));
   else if (go.to === 'seeds') pulse($('seeds'));
@@ -2972,7 +3010,7 @@ async function onDecorTile(tile) {
     return ok;
   }
   if (!scene.canPlace(tile.i, tile.j, g.uid || 0, footOf(g.id), g.id, g.flip)) {
-    const why = g.id === 'stepping-stones' ? scene.stoneProblem(tile.i, tile.j, g.flip) : g.id === 'ice-fishing' ? scene.iceFishingProblem(tile.i, tile.j, footOf(g.id)) : ''; // 물 위 디딤돌·얼음 낚시터는 왜 안 되는지
+    const why = scene.plateauProblem(tile.i, tile.j, footOf(g.id), g.id) || (g.id === 'stepping-stones' ? scene.stoneProblem(tile.i, tile.j, g.flip) : g.id === 'ice-fishing' ? scene.iceFishingProblem(tile.i, tile.j, footOf(g.id)) : ''); // 물 위 디딤돌·얼음 낚시터는 왜 안 되는지
     return toast(t(why || (PASS_UNDER.has(g.id) ? '여기엔 놓을 수 없어요 — 문 앞이면 R 로 방향을 돌려 보세요' : '여기엔 놓을 수 없어요')));
   }
   if (g.uid) {

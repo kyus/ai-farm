@@ -37,7 +37,7 @@ export function cleanText(v, max) {
 
 // ---------- 구경용 상태: 그림에 필요한 농장 모습만 골라 담음 (새 필드가 생겨도 저절로 새지 않게 '고른 것만') ----------
 const VISIT_KEYS = [
-  'level', 'season', 'weather', 'boosted', 'plots', 'fields', 'fieldSign', 'crops', 'decor', 'decorCatalog', 'buildings', 'buildingCatalog',
+  'level', 'season', 'weather', 'boosted', 'plots', 'fields', 'fieldSign', 'frontierOpen', 'crops', 'decor', 'decorCatalog', 'buildings', 'buildingCatalog',
   'ground', 'groundVer', 'fences', 'bridges', 'rails', 'train', 'monorail', 'railTheme', 'cleared', 'snowmen', 'houseTier', 'tree', 'treePets', 'stream', 'sprinklers',
   'paintCost', 'hiveRange', 'hiveStep', 'hiveMax', 'petSkillRange', 'petHeartsAt', 'autoPickLevel', 'smartPick',
   'stock', 'stockCap', 'orderSlots', 'cowMilk', 'cowStored', 'cowCoins', 'coopEggs', 'petFx', 'fairy', 'decorUp',

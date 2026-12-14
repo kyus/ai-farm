@@ -5,7 +5,8 @@ import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardTe
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
-import { isPond, pondDist, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
+import { isPond, pondDist, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
+import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow } from '../public/frontier.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
@@ -16,7 +17,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 35;
+export const SAVE_VERSION = 36;
 // 🪧 구획 팻말 자리: 앞 모서리 · 입구 옆 · 꼭대기 꼭지점 (같은 작물만 심긴 구획에 그 작물 팻말)
 export const FIELD_SIGN_SPOTS = ['front', 'gate', 'top'];
 export const FIELD_SIGN_DEFAULT = 'top';
@@ -262,6 +263,10 @@ export const MIGRATIONS = {
   // v34 → v35 (0.11.0): 🪧 구획 팻말 자리 (마을회관에서 고름: 'front' 앞 모서리 · 'gate' 입구 옆 · 'top' 꼭대기 꼭지점)
   34(s) {
     s.fieldSign ??= FIELD_SIGN_DEFAULT;
+  },
+  // v35 → v36 (0.12.0): 🗺️ 개척지 — 구역 id → { start, done: 공사가 끝나는 시각, open: 끝나서 열림 }
+  35(s) {
+    s.frontier ??= {};
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -869,7 +874,7 @@ function startGround() {
   }
   return g;
 }
-const MAP_MIN = -40, MAP_MAX = 80; // 월드 범위 (scene.js WORLD 보다 넉넉히)
+const MAP_MIN = -70, MAP_MAX = 110; // 월드 범위 (scene.js WORLD 보다 넉넉히 · 🗺️ 개척지로 넓어진 곳까지)
 const inMap = (n) => typeof n === 'number' && Number.isFinite(n) && n >= MAP_MIN && n <= MAP_MAX;
 
 const BASE_PLOTS = 4;
@@ -977,6 +982,7 @@ function freshState() {
     treeCard: { next: 0, draws: 0 }, // 🌳 세계수 카드: next(다시 뽑을 수 있는 시각) · draws(뽑은 횟수)
     feedKeep: FEED_KEEP, // 🚿🧪 물비료로 쓰지 않고 남겨 둘 비료 수
     fieldSign: FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
+    frontier: {}, // 🗺️ 개척지 구역 id → { start, done, open }
     village: { guests: 0, visited: {} }, // 🏘️ 방명록 글을 받은 수 · 구경 간 이웃 농장
     buffs: {}, // 카드가 건 효과: { gain|seed|grow|sell: 끝나는 시각(ms) }
     merchant: null, // 떠돌이 상인: { id, arrived, seen(처음 본 시각, 못 봤으면 null), until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
@@ -1057,6 +1063,7 @@ export class Game {
     // 서버가 꺼져 있던 동안의 성장 (부스트 없이, 최대 12시간)
     const offline = Math.min((Date.now() - s.lastTick) / 1000, offlineCapOf(s));
     this.state = s;
+    this.syncFrontier(); // 🏞️ 열린 호수를 물로 (오프라인 성장 전에 — 이어진 물길 보너스)
     // 시계가 거꾸로 가서 음수가 된 성장값 복구
     for (const p of s.plots) if (p.crop && !(p.progress >= 0)) p.progress = 0;
     if (offline > 0) this.advance(offline, false);
@@ -1125,10 +1132,57 @@ export class Game {
   // 놓인 장식이 주는 수집 보너스
   get decorBonus() {
     const lv = this.level, count = (id) => this.state.decor.filter((d) => d.id === id).length, n = (id) => Math.min(fxCap(id, lv), count(id));
+    const zone = (k) => FRONTIER.reduce((a, z) => a + (this.frontierOpen(z.id) ? FRONTIER_BONUS[z.id]?.[k] || 0 : 0), 0); // 🗺️ 열린 개척지
     return {
-      water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS + (this.otterSplashing() ? OTTER_WATER : 0),
-      sun: sunflowerSun(count('sunflower-bed')) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN : 0) + (this.hasSkilledPet('turtle') ? TURTLE_SUN : 0),
+      water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS + (this.otterSplashing() ? OTTER_WATER : 0) + zone('water'),
+      sun: sunflowerSun(this.sunflowerCount) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN : 0) + (this.hasSkilledPet('turtle') ? TURTLE_SUN : 0) + zone('sun'),
     };
+  }
+
+  // 🌻 효과로 치는 해바라기 수: 🌻 햇살 들판(열렸을 때) 안에 놓은 것은 두 개로 셈
+  get sunflowerCount() {
+    const meadow = this.frontierOpen('meadow');
+    return this.state.decor.reduce((a, d) => a + (d.id !== 'sunflower-bed' ? 0 : meadow && inMeadow(d.i + 0.5, d.j + 0.5) ? 2 : 1), 0);
+  }
+
+  // ---------- 🗺️ 개척지 ----------
+  frontierOpen(id) { return !!this.state.frontier?.[id]?.open; }
+  // 공유 모듈(water.js)의 호수 스위치를 이 저장에 맞춤 — 불러올 때·구역이 열릴 때
+  syncFrontier() { setLakeOpen(this.frontierOpen('lake')); }
+  // 공사 시작: 레벨·코인이 되고, 다른 공사가 없을 때 (한 번에 한 구역)
+  startFrontier(id, now = Date.now()) {
+    const s = this.state, z = FRONTIER_BY_ID[typeof id === 'string' ? id : ''];
+    if (!z) return fail('잘못된 요청');
+    s.frontier ||= {};
+    if (s.frontier[z.id]) return fail(s.frontier[z.id].open ? '이미 열린 개척지예요' : '이미 공사 중이에요');
+    if (this.level < z.level) return fail('농장 레벨 {n}부터 개척할 수 있어요', { n: z.level });
+    const busy = FRONTIER.find((x) => s.frontier[x.id] && !s.frontier[x.id].open);
+    if (busy) return fail('{name} 공사가 끝난 뒤에 시작할 수 있어요', { name: busy.name });
+    if (s.coins < z.cost) return fail('🪙 코인이 부족해요');
+    s.coins -= z.cost;
+    s.frontier[z.id] = { start: now, done: now + z.hours * 3600_000 };
+    this.addLog('🚧 {emoji} {name} 개척 공사를 시작했어요 — {h}시간 뒤에 열려요', { emoji: z.emoji, name: z.name, h: z.hours });
+    return { ok: true, done: s.frontier[z.id].done };
+  }
+  // 공사가 끝난 구역을 엶 (tick 마다 · 서버가 꺼져 있던 동안 끝났어도 다음 tick 에)
+  finishFrontier(now = Date.now()) {
+    const s = this.state;
+    let n = 0;
+    for (const z of FRONTIER) {
+      const f = s.frontier?.[z.id];
+      if (!f || f.open || now < f.done) continue;
+      f.open = true; n++;
+      this.addLog('🗺️ {emoji} {name} 개척 공사가 끝났어요 — 맵이 넓어졌어요!', { emoji: z.emoji, name: z.name });
+    }
+    if (n) { s.groundVer = (s.groundVer || 0) + 1; this.syncFrontier(); }
+  }
+  frontierView(now = Date.now()) {
+    const s = this.state, lv = this.level, busy = FRONTIER.some((x) => s.frontier?.[x.id] && !s.frontier[x.id].open);
+    return FRONTIER.map((z) => {
+      const f = s.frontier?.[z.id];
+      const st = f?.open ? 'open' : f ? 'building' : lv < z.level ? 'locked' : busy ? 'wait' : 'ready';
+      return { id: z.id, name: z.name, emoji: z.emoji, dir: z.dir, level: z.level, cost: z.cost, hours: z.hours, perk: z.perk, sign: z.sign, st, ...(f && !f.open ? { start: f.start, done: f.done, left: Math.max(0, f.done - now) } : {}) };
+    });
   }
 
   // 🐦 흰머리오목눈이(하트 5개)가 노래하는 때: 겨울 아침 TIT_HOURS
@@ -1384,6 +1438,7 @@ export class Game {
     this.state.lastTick = now;
     this.meltSnowmen(now);
     this.thawIce(now);
+    this.finishFrontier(now);
     this.crewOut = workers.length > 0;
     const L = this.state.lifetime;
     if (workers.length) {
@@ -2753,6 +2808,7 @@ export class Game {
       case 'makeWish': return this.makeWish(action.weather);
       case 'seasonWish': return this.makeSeasonWish(action.season);
       case 'claimAch': return this.claimAchievement(action.id, action.kind);
+      case 'startFrontier': return this.startFrontier(action.id);
       case 'claimAchBest': return this.claimAchievementsBest(typeof action.id === 'string' ? action.id : null);
       case 'buildSnowman': return this.buildSnowman(action.i, action.j);
       case 'fishCatch': return this.fishCatch(action.kind);
@@ -3047,6 +3103,7 @@ export class Game {
       if (FIELD_UNLOCK.includes(n)) this.addLog('🌾 밭 구획을 하나 더 살 수 있어요 (🔨 꾸미기)');
       const ds = DECOR.filter((d) => d.level === n);
       if (ds.length) this.addLog('🔨 꾸미기에 새로 열렸어요: {names}', { names: ds.map((d) => d.name).join(', ') });
+      for (const z of FRONTIER) if (z.level === n) this.addLog('🗺️ 개척지 {emoji} {name|을} 열 수 있어요 — 맵 가장자리의 🚧 개척 팻말을 눌러 보세요', { emoji: z.emoji, name: z.name });
       if (n === AUTO_PICK_LEVEL) this.addLog('🤖 알아서 심기가 열렸어요 — 밭을 우클릭해서 한 칸이나 밭 전체(4×4)에 켤 수 있어요');
       if (n === MERCHANT_LEVEL) this.addLog('🛒 이제 떠돌이 상인이 가끔 찾아와요 — 창고 작물로 귀한 꾸미기·반려동물을 바꿔 줘요');
       for (const h of HOUSE_TIERS) if (h.level === n) this.addLog('🏠 농가를 {t}단계로 증축할 수 있어요 — 농가를 눌러 보세요', { t: h.tier });
@@ -3416,6 +3473,8 @@ export class Game {
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,
       fieldSign: FIELD_SIGN_SPOTS.includes(s.fieldSign) ? s.fieldSign : FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
+      frontier: this.frontierView(), // 🗺️ 개척지 (주인 화면: 공사 상태·비용)
+      frontierOpen: FRONTIER.filter((z) => this.frontierOpen(z.id)).map((z) => z.id), // 열린 구역 (구경 화면도 맵을 넓혀 그림)
       sprinklers: s.fields.map((f) => ({ lv: f.spr || 0, feed: !!f.feed, grow: 1 + SPRINKLER_GROW * (f.spr || 0), next: 1 + SPRINKLER_GROW * ((f.spr || 0) + 1), cost: this.sprinklerCost(f.spr || 0) })),
       paintUndo: this.paintUndo?.length || 0, // ↩ 되돌릴 수 있는 칠하기 수
       convertNote: s.convertNote || null, // 저수지·스프링클러가 바뀐 안내 (한 번)

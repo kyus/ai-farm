@@ -1140,6 +1140,7 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 /* 업적 보상 고르기 (하루 결산 카드 모양을 빌려 씀). 마을 소식·하루 결산이 함께 뜨면 그쪽이 위 */
 .reward { z-index: 26; }
 .reward .rw-card { width: min(560px, 94vw); }
+.cf-body .cf-warn { color: #a3401f; font-weight: 700; }
 .reward .r-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; }
 .convert .cv-card { max-width: 560px; max-height: min(86vh, 760px); overflow: auto; }
 .convert .cv-sec { text-align: left; background: #fffaf0; border: 1px solid #ecd9b0; border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
