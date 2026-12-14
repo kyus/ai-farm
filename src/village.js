@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import dgram from 'node:dgram';
+import net from 'node:net';
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 
 export const FARM_NAME_MAX = 20;
@@ -35,7 +37,7 @@ export function cleanText(v, max) {
 
 // ---------- 구경용 상태: 그림에 필요한 농장 모습만 골라 담음 (새 필드가 생겨도 저절로 새지 않게 '고른 것만') ----------
 const VISIT_KEYS = [
-  'level', 'season', 'weather', 'boosted', 'plots', 'fields', 'crops', 'decor', 'decorCatalog', 'buildings', 'buildingCatalog',
+  'level', 'season', 'weather', 'boosted', 'plots', 'fields', 'fieldSign', 'crops', 'decor', 'decorCatalog', 'buildings', 'buildingCatalog',
   'ground', 'groundVer', 'fences', 'bridges', 'rails', 'train', 'monorail', 'railTheme', 'cleared', 'snowmen', 'houseTier', 'tree', 'treePets', 'stream', 'sprinklers',
   'paintCost', 'hiveRange', 'hiveStep', 'hiveMax', 'petSkillRange', 'petHeartsAt', 'autoPickLevel', 'smartPick',
   'stock', 'stockCap', 'orderSlots', 'cowMilk', 'cowStored', 'cowCoins', 'coopEggs', 'petFx', 'fairy', 'decorUp',
@@ -151,6 +153,16 @@ export function lanAddresses() {
   }
   return out;
 }
+// 같은 네트워크 주소와 넷마스크 ({ address, netmask }) — 공유기가 와이파이 쪽인지 볼 때
+export function lanInterfaces() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) if ((a.family === 'IPv4' || a.family === 4) && !a.internal && isPrivateIPv4(a.address)) out.push({ address: a.address, netmask: a.netmask });
+  }
+  return out;
+}
+const ipNum = (ip) => ip.split('.').reduce((n, x) => n * 256 + Number(x), 0);
+export const sameSubnet = (ip, { address, netmask }) => /^\d+\.\d+\.\d+\.\d+$/.test(netmask || '') && ((ipNum(ip) ^ ipNum(address)) & ipNum(netmask)) >>> 0 === 0 && ip !== address;
 export function isPrivateIPv4(ip) {
   const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip || '');
   if (!m) return false;
@@ -231,13 +243,74 @@ export class Neighbors {
   }
 }
 
+// ---------- 이 컴퓨터에서 같은 네트워크로 나가는 연결이 막혔는지 ----------
+// macOS 15+ '로컬 네트워크' 권한이 꺼진 앱(iTerm·VS Code 등)에서 띄운 농장은 들어오는 구경은 받지만,
+// 손님 농장에 '누구세요?' 를 되묻는 연결이 바로 EHOSTUNREACH 로 막혀 → 손님이 이름 없는 손님이 되고 방명록을 못 남김.
+// 알아채는 곳: (1) 열어 둘 때·주기적으로 공유기(게이트웨이)에 잠깐 연결 (2) 방금 우리에게 들어온 손님에게 되물을 때
+// 둘 다 '있는 게 분명한 곳'에 바로(0.5초 안) 막힘 오류가 나는 경우만 막힘으로 봄 (없는 주소·꺼진 포트는 막힘이 아님)
+export const LAN_BLOCK_CODES = new Set(['EHOSTUNREACH', 'EPERM', 'EACCES']);
+export function tcpTry(ip, port, timeout = 2000) {
+  return new Promise((done) => {
+    const t0 = Date.now(), s = net.connect({ host: ip, port });
+    const end = (code) => { s.destroy(); done({ code, ms: Date.now() - t0 }); };
+    s.setTimeout(timeout, () => end('timeout'));
+    s.on('connect', () => end('ok'));
+    s.on('error', (e) => end(e.code === 'ECONNREFUSED' ? 'refused' : e.code || 'error'));
+  });
+}
+// 기본 게이트웨이 (공유기) 주소: macOS route · Linux /proc/net/route · Windows route print. 못 찾으면 null
+export function defaultGateway() {
+  return new Promise((done) => {
+    const pick = (out, re) => { const m = re.exec(out || ''); done(m && isPrivateIPv4(m[1]) ? m[1] : null); };
+    if (process.platform === 'linux') {
+      try {
+        const row = fs.readFileSync('/proc/net/route', 'utf8').split('\n').map((l) => l.trim().split(/\s+/)).filter((c) => c[1] === '00000000' && c[2] && c[2] !== '00000000').sort((a, b) => Number(a[6]) - Number(b[6]))[0];
+        return done(row ? row[2].match(/../g).reverse().map((h) => parseInt(h, 16)).join('.') : null);
+      } catch { return done(null); }
+    }
+    const [cmd, args, re] = process.platform === 'win32'
+      ? ['route', ['print', '-4', '0.0.0.0'], /^\s*0\.0\.0\.0\s+0\.0\.0\.0\s+(\d+\.\d+\.\d+\.\d+)/m]
+      : ['route', ['-n', 'get', 'default'], /gateway:\s*(\d+\.\d+\.\d+\.\d+)/];
+    execFile(cmd, args, { timeout: 3000, windowsHide: true }, (err, out) => (err ? done(null) : pick(out, re)));
+  });
+}
+export const LAN_PROBE_PORTS = [443, 80, 53];
+export class LanCheck {
+  constructor({ gateway = defaultGateway, tryConnect = tcpTry, lan = lanInterfaces, now = Date.now } = {}) {
+    Object.assign(this, { gateway, tryConnect, lan, now });
+    this.blocked = null; // { at, code } — 막힘은 공유기 확인(check)으로만 정함
+  }
+  // 손님에게 되물은 결과. 손님 쪽 방화벽이 거부해도 같은 오류가 나므로 이것만으로 막힘을 정하지 않고,
+  // 'suspect' 를 돌려줘서 공유기 확인을 하게 함 · 손님에게 닿았으면(연결·거절) 나갈 수 있는 게 분명하니 풀림
+  note(ip, code, ms) {
+    if (!isPrivateIPv4(ip)) return null;
+    if (LAN_BLOCK_CODES.has(code) && ms < 500) return 'suspect';
+    if (code === 'ok' || code === 'ECONNREFUSED') this.blocked = null;
+    return null;
+  }
+  // 와이파이 쪽 공유기에 잠깐 연결해 보기 (포트 여럿 동시에). 답: 'blocked' | 'ok' | 'unknown'
+  // 권한·방화벽에 막히면 모든 연결이 바로 막힘 오류로 끝남. 하나라도 연결·거절·시간 초과면 이 컴퓨터는 나갈 수 있는 것
+  // (시간 초과 = 공유기가 그 포트를 조용히 버림 — 막힌 소켓은 기다리지 않고 바로 실패함)
+  async check() {
+    const nets = this.lan();
+    const gw = nets.length ? await this.gateway() : null;
+    if (!gw || !nets.some((n) => sameSubnet(gw, n))) { this.blocked = null; return 'unknown'; } // VPN 등 와이파이 밖 공유기는 쓰지 않음
+    const rs = await Promise.all(LAN_PROBE_PORTS.map((p) => this.tryConnect(gw, p)));
+    const hit = rs.every((r) => LAN_BLOCK_CODES.has(r.code) && r.ms < 500);
+    this.blocked = hit ? { at: this.now(), code: rs[0].code } : null;
+    return hit ? 'blocked' : 'ok';
+  }
+}
+
 // ---------- 방명록 손님 확인: 글이 온 주소의 방문용 창구에 '누구세요?' ----------
 // 손님 농장의 /visit/hello 를 직접 물어봄. 묻는 곳은 요청이 실제로 온 IP 뿐이라 다른 컴퓨터로 새지 않고, 답은 2KB·1.5초까지만
-export function fetchHello(ip, port, timeout = 1500) {
+export function fetchHello(ip, port, timeout = 1500, note = null) {
+  const t0 = Date.now(), tell = (code) => { try { note?.(code, Date.now() - t0); } catch {} note = null; }; // note: 연결 결과 (막힘 알아채기용)
   return new Promise((resolve) => {
     if (!Number.isInteger(port) || port < 1 || port > 65535) return resolve(null);
     const host = ip.includes(':') ? `[${ip}]` : ip;
     const req = http.get({ host: ip, port, path: '/visit/hello', timeout, headers: { Host: `${host}:${port}` } }, (res) => {
+      tell('ok');
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (c) => { body += c; if (body.length > 2048) req.destroy(); });
@@ -246,13 +319,13 @@ export function fetchHello(ip, port, timeout = 1500) {
     // timeout 은 '조용한 시간'이라 조금씩 흘려 보내면 끝나지 않음 → 전체 시간도 끊음
     const kill = setTimeout(() => req.destroy(), timeout);
     req.on('timeout', () => req.destroy());
-    req.on('error', () => resolve(null));
+    req.on('error', (e) => { tell(e.code || 'error'); resolve(null); });
     req.on('close', () => { clearTimeout(kill); resolve(null); });
   });
 }
 // (ip, 손님 화면이 알려 준 자기 포트) → { id, name } · 내 농장이면 { self: true } · 열어 둔 농장이 없으면 null.
 // 같은 손님이 방명록을 열고 쓰는 동안 여러 번 묻지 않게 잠깐 기억 (찾으면 1분, 못 찾으면 3초)
-export function guestIdentifier({ selfId, portsFor = () => [], defaultPort = DEFAULT_VISIT_PORT }) {
+export function guestIdentifier({ selfId, portsFor = () => [], defaultPort = DEFAULT_VISIT_PORT, note = null }) {
   const memo = new Map(), pending = new Map(); // pending: 지금 묻는 중인 IP (한 IP 는 한 번에 하나, 모두 합쳐 16개까지)
   const ask = async (ip, hint) => {
     const h = Number(hint);
@@ -261,7 +334,7 @@ export function guestIdentifier({ selfId, portsFor = () => [], defaultPort = DEF
     if (m && now - m.at < (m.who ? 60_000 : 3_000)) return m.who;
     let who = null;
     for (const port of ports) {
-      const r = await fetchHello(ip, port);
+      const r = await fetchHello(ip, port, undefined, note && ((code, ms) => note(ip, code, ms)));
       if (r?.app !== 'ai-farm' || !/^[a-f0-9]{12}$/.test(r.id || '')) continue;
       who = r.id === selfId() ? { self: true } : { id: r.id, name: cleanText(r.name, FARM_NAME_MAX) || 'AI Farm' };
       break;

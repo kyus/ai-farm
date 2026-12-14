@@ -18,7 +18,6 @@ export const REST_MS = 5 * 60_000;
 export const REST_DAY_MS = 10 * 60_000;
 export const restMs = (now = Date.now()) => { const d = new Date(now), h = d.getHours() + d.getMinutes() / 60; return h >= 7 && h < 17.5 ? REST_DAY_MS : REST_MS; };
 const WORK_TYPES = new Set(['user', 'assistant', 'attachment', 'progress', 'api-request']);
-const MAX_WORKERS = 8;
 
 // Claude 가 실행한 셸 명령 중 농장에 보여 줄 '작업': 커밋·푸시·테스트. 한 명령에 여럿이면(commit && push) 모두
 // 결과(tool_result)가 오면 성공·실패를 보고 'work' 이벤트를 냄
@@ -139,8 +138,8 @@ export class UsageCollector extends EventEmitter {
       const label = this.labelOf(id, s.ai);
       out.push({ id: shortSid(id), project: s.project, since: s.since, ...(label ? { label } : {}), ...(s.ai !== 'claude' ? { ai: s.ai } : {}), ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}), ...(s.restAt ? { rest: true } : {}) });
     }
-    // 일하는 일꾼이 먼저 (자리가 모자라면 쉬는 일꾼이 빠짐), 그 안에서는 먼저 시작한 순
-    return out.sort((a, b) => !!a.rest - !!b.rest || a.since - b.since).slice(0, MAX_WORKERS);
+    // 일하는 일꾼이 먼저, 그 안에서는 먼저 시작한 순 (인원 한도 없음 — 세션마다 한 명)
+    return out.sort((a, b) => !!a.rest - !!b.rest || a.since - b.since);
   }
   // 턴이 끝남: 일꾼은 restMs(낮 10분 · 밤 5분) 동안 밖에서 쉬다가 들어감 (activeSessions 의 rest)
   rest(sid) {

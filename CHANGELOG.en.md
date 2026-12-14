@@ -8,6 +8,19 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.11.0 — 2026-12-14
+
+- 🪧 Each field section gets a sign — it shows the crop when all 16 plots are set to the same one (🔖 reservations count), and stays blank when they're mixed — pick where it stands (top corner, by the gate, front corner) with a preview in the 🏛️ Town Hall
+- 🏘️ You'll be told if this computer can't connect to neighbor farms — that's why visiting neighbors show up as unnamed guests and can't sign the guestbook. Open the right settings (Mac: Local Network · Windows: firewall) straight from the Village window
+- 🔨 The Decorate tab '✨ Effects' is now '🏗️ Buildings' — the 🥚 golden coop, 🔆 sun prism and ☁️ cloud machine moved there, the 🌻 sunflower to 🌳 Nature and the 🪧 name sign to 🪑 Village and the 🚿 sprinkler to 🪵 Farm props · ♨️ the yuzu hot spring is now called 'Capybara yuzu hot spring' · the 🏛️ Landmarks tab lists items in unlock order (🌳 World Tree → 🔭 Observatory)
+- 🟩 In Decorate, green slots are only for things that give you something (resources, coins, growth, gifts) — look-only pieces like landmarks and the name sign get a plain slot with a brown note on what they do · the 🎄 snow tree and 🌦️ wishing well now show their effect too
+- 🔍 The Decorate 'Owned only' switch is now 'Not owned' — it shows only what you don't have yet, so new things to collect are easy to spot (bought-but-unplaced items live in the 📦 To place tab) · decorations you've just unlocked get a 🆕 NEW mark on their tab and slot
+- 🔥 Workers now rest at four spots around the campfire, facing the fire · they no longer pile onto the same resting spot — when every spot is taken they stand nearby and grumble "Why is everyone on break?!" — and the next-step hint suggests placing more seats
+- 🎣 The ice fishing spot can now go on painted streams too, not just the pond (all four tiles on ice · it returns to storage in spring)
+- 👨‍🌾 The 8-worker limit is gone — every working session gets its own worker, however many you run at once
+- ⭐ The achievement reward window has a 'Take the pick' button — claim it as whatever you are shortest on, or use 'Take picks for all' when several are waiting
+- 🪨 Stepping stones on land now work like flooring — place benches, pots and other decorations on top (or lay stones under them · stones on water still act as bridges)
+
 ## 0.10.2 — 2026-12-14
 
 - 🔆☁️ **Balance now** on the sun prism and little cloud machine works at night too — automatic converting still only runs in the daytime (6 AM–7 PM)

@@ -10,7 +10,7 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { Game, DECOR, MONORAIL } from '../src/game.js';
 import { ACHIEVEMENTS } from '../src/records.js';
-import { visitView, demoJobs, Guestbook, ShareConfig, createVisitServer, guestIdentifier, fetchHello, cleanText, isPrivateIPv4, isLocalPeer, isVisitHost, Neighbors, DEMO_FARMERS, GUEST_EVERY_MS, GUEST_KEEP, STAMPS } from '../src/village.js';
+import { visitView, demoJobs, Guestbook, ShareConfig, createVisitServer, guestIdentifier, fetchHello, cleanText, isPrivateIPv4, isLocalPeer, isVisitHost, Neighbors, DEMO_FARMERS, GUEST_EVERY_MS, GUEST_KEEP, STAMPS, LanCheck, tcpTry, sameSubnet } from '../src/village.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-village-'));
@@ -122,6 +122,58 @@ test('이웃 소식: 보낸 곳 주소로만 · 엉뚱한 메시지는 버림 ·
   nb.onMessage(Buffer.from('not json'), { address: '192.168.0.24' });
   const list = nb.look();
   assert.deepEqual(list, [{ id: 'bbbbbbbbbbbb', name: '이웃 농장', level: 12, url: 'http://192.168.0.20:4327/' }]);
+});
+
+test('이웃 연결 막힘 알아채기: 와이파이 공유기에 모든 연결이 바로 막힐 때만 · 그 밖엔 풀림', async () => {
+  let rs = {}, gw = '10.0.0.1';
+  const fast = { code: 'EHOSTUNREACH', ms: 3 };
+  const lc = new LanCheck({ gateway: async () => gw, tryConnect: async (ip, port) => rs[port] || fast, lan: () => [{ address: '10.0.0.9', netmask: '255.255.255.0' }] });
+  assert.equal(await lc.check(), 'blocked', '공유기 모든 포트에 바로 EHOSTUNREACH = 막힘 (macOS 로컬 네트워크 권한)');
+  assert.equal(lc.blocked.code, 'EHOSTUNREACH');
+  rs = { 443: { code: 'timeout', ms: 2000 } };
+  assert.equal(await lc.check(), 'ok', '공유기가 한 포트라도 조용히 버리면(시간 초과) 이 컴퓨터는 나갈 수 있는 것 → 다시 확인으로 풀림');
+  assert.equal(lc.blocked, null);
+  rs = {}; await lc.check();
+  rs = { 53: { code: 'refused', ms: 900 } };
+  assert.equal(await lc.check(), 'ok');
+  rs = { 443: { code: 'EHOSTUNREACH', ms: 3000 }, 80: { code: 'EHOSTUNREACH', ms: 3000 }, 53: { code: 'EHOSTUNREACH', ms: 3000 } };
+  assert.equal(await lc.check(), 'ok', '느린 EHOSTUNREACH 는 막힘이 아님');
+  rs = {}; await lc.check();
+  gw = '10.8.0.1';
+  assert.equal(await lc.check(), 'unknown', 'VPN 처럼 와이파이 밖 공유기로는 판단하지 않음');
+  assert.equal(lc.blocked, null, '판단할 수 없으면 경고를 남기지 않음');
+  gw = null;
+  assert.equal(await lc.check(), 'unknown');
+  assert.equal(await new LanCheck({ lan: () => [], gateway: async () => { throw new Error('묻지 않아야 함'); } }).check(), 'unknown', '네트워크가 없으면 묻지 않음');
+});
+
+test('이웃 연결 막힘 알아채기: 손님 되묻기는 의심만 (손님 방화벽일 수 있음) · 손님에게 닿으면 풀림', async () => {
+  const lc = new LanCheck({ gateway: async () => '10.0.0.1', tryConnect: async () => ({ code: 'EHOSTUNREACH', ms: 2 }), lan: () => [{ address: '10.0.0.9', netmask: '255.255.255.0' }] });
+  assert.equal(lc.note('10.0.0.5', 'EHOSTUNREACH', 2), 'suspect');
+  assert.equal(lc.blocked, null, '되묻기만으로는 막힘으로 정하지 않음');
+  assert.equal(lc.note('8.8.8.8', 'EHOSTUNREACH', 2), null, '바깥 주소는 무시');
+  await lc.check();
+  assert.ok(lc.blocked);
+  lc.note('10.0.0.5', 'ETIMEDOUT', 1500);
+  assert.ok(lc.blocked, '시간 초과는 판단하지 않음');
+  lc.note('10.0.0.5', 'ECONNREFUSED', 5);
+  assert.equal(lc.blocked, null, '손님 컴퓨터에 닿았으면 (농장이 안 열렸어도) 풀림');
+  assert.ok(sameSubnet('10.0.0.1', { address: '10.0.0.9', netmask: '255.255.255.0' }));
+  assert.ok(!sameSubnet('10.0.1.1', { address: '10.0.0.9', netmask: '255.255.255.0' }));
+  assert.ok(!sameSubnet('10.0.0.9', { address: '10.0.0.9', netmask: '255.255.255.0' }), '나 자신은 공유기가 아님');
+});
+
+test('이웃 연결 막힘 알아채기: 실제 연결 결과 (연결됨 · 거절됨)', async () => {
+  const srv = http.createServer().listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const port = srv.address().port;
+  assert.equal((await tcpTry('127.0.0.1', port)).code, 'ok');
+  srv.close();
+  await new Promise((r) => srv.once('close', r));
+  assert.equal((await tcpTry('127.0.0.1', port)).code, 'refused');
+  const seen = [];
+  await fetchHello('127.0.0.1', port, 500, (code, ms) => seen.push(code));
+  assert.deepEqual(seen, ['ECONNREFUSED'], '되묻기 결과를 한 번 알려 줌');
 });
 
 test('방문용 창구: 구경·방명록만, 농장을 바꾸는 주소는 없음', async () => {
