@@ -2029,7 +2029,8 @@ export class Scene {
       const job = jobs.find((j) => j.worker === f.key);
       const st = f.goingHome ? 'home' : job ? (job.kind === 'tend' ? (job.pen === 'cow-pen' ? 'tendCow' : 'tendCoop') : job.kind) : f.seat && this.state?.decor?.find((d) => d.uid === f.seat.uid)?.id === 'hammock' ? 'nap'
         : f.rest === 'snack' ? 'snack' : f.rest ? 'rest' : f.seat ? 'sit' : f.tgt ? 'walk' : 'idle';
-      return { key: f.key, project: f.project, label: f.label || '', ai: f.ai || 'claude', hat: HATS[f.hat] || HATS[0], st, following: this.follow?.key === f.key };
+      // done: Claude 쪽 일(턴)이 끝나 퇴근을 기다리는 일꾼 — 그 밖엔 Claude 가 일하는 중 (농장에 밭일이 없어 쉬어도)
+      return { key: f.key, project: f.project, label: f.label || '', ai: f.ai || 'claude', hat: HATS[f.hat] || HATS[0], st, following: this.follow?.key === f.key, done: !!f.rest && f.rest !== 'snack', leaveAt: f.leaveAt || 0 };
     });
   }
   // 🚶 왼쪽 뱃지 목록용: 구경 온 손님 (들어온 순)
@@ -4317,6 +4318,7 @@ export class Scene {
     const aiOf = new Map(ws.map((w) => [w.id, w.ai || 'claude']));
     const labelOf = new Map(ws.map((w) => [w.id, w.label || ''])); // 세션 이름 (같은 폴더 세션끼리 구분)
     const restOf = new Map(ws.map((w) => [w.id, w.rest ? 'rest' : w.snack ? 'snack' : ''])); // 일 마치고 쉼 · 새참
+    const leaveOf = new Map(ws.map((w) => [w.id, w.rest && w.leaveIn != null ? Date.now() + w.leaveIn : 0])); // 퇴근할 시각 (이 컴퓨터 시계)
     if (!want.size && this.t < this.manualUntil) want.set('me', null);
     let k = 0;
     for (const [key, project] of want) {
@@ -4340,6 +4342,7 @@ export class Scene {
       if (r && r !== w.rest && !w.goingHome && !fishing) { w.wait = Math.min(w.wait, 0.3); if (this.t - this.lastSay > 4) this.say(pick(SAYINGS[r]), w); }
       if (!r && w.rest && !fishing) { w.seat = null; w.seatGoal = null; w.spotKey = null; w.face = null; w.wait = Math.min(w.wait, 0.3); w.tgt = null; w.path = []; }
       w.rest = r;
+      w.leaveAt = leaveOf.get(key) || 0;
       if (w.goingHome) { w.goingHome = false; w.queue = []; w.tgt = null; w.wait = 0.5; }
       k++;
     }

@@ -259,7 +259,8 @@ async function loadSession() {
 }
 // ---- 왼쪽 일꾼 뱃지: 누르면 화면이 그 일꾼을 따라감, 📜 는 하는 일 서랍 ----
 const GUEST_ST = { nap: '💤 낮잠 중', sit: '🪑 쉬는 중', walk: '🚶 구경 중', idle: '👀 구경 중', leave: '👋 돌아가는 중' }; // 🚶 손님 뱃지
-const CREW_ST = { harvest: '🌾 수확 중', plant: '🌱 심는 중', walk: '🚶 걷는 중', sit: '🪑 쉬는 중', nap: '💤 낮잠 중', idle: '☕ 쉬는 중', home: '🏠 퇴근 중', snack: '🍙 새참 중', rest: '🌙 일 마치고 쉬는 중', tendCow: '🐄 소 돌보는 중', tendCoop: '🐔 모이 주는 중' };
+// Claude 는 일하는데 농장에 밭일이 없어 노는 때(walk·sit·nap·idle)는 '밭일 기다리는 중' — Claude 일이 끝나 쉬는 🌙 와 헷갈리지 않게
+const CREW_ST = { harvest: '🌾 수확 중', plant: '🌱 심는 중', walk: '🚶 밭일 기다리는 중', sit: '🪑 밭일 기다리는 중', nap: '💤 밭일 기다리며 낮잠', idle: '☕ 밭일 기다리는 중', home: '🏠 퇴근 중', snack: '🍙 새참 중', rest: '🌙 일 마침', tendCow: '🐄 소 돌보는 중', tendCoop: '🐔 모이 주는 중' };
 const HAT_DEFAULT = ['#e9c46a', '#f8e0a0', '#c4973f', '#9c7330', '#d9473a', '#a83228'];
 // 일꾼 얼굴 뱃지: 그 일꾼의 모자 색 밀짚모자 + 몸 (Claude 주황 몸에 두 눈, Codex 남색 몸에 화면 얼굴 >_)
 const aiSvg = (ai, h) => `<svg class="ai-face" viewBox="0 0 30 30">${ai === 'codex'
@@ -299,6 +300,20 @@ fitHud();
 // 일꾼은 'Claude 1' 처럼 번호로, 서랍·실시간 수집·농장 일지·하루 결산·그림일기에서도 이름을 뺌
 let hideNames = localStorage.getItem('hideSessionNames') === '1';
 const maskWorker = (w, k) => `${w.ai === 'codex' ? 'Codex' : 'Claude'} ${k + 1}`;
+// 🌙 Claude 일이 끝난 일꾼: 쉼터에서 놀다 퇴근하기까지 남은 시간
+const leaveText = (at) => { const m = Math.ceil((at - Date.now()) / 60_000); return at && m >= 1 ? t('{n}분 뒤 퇴근', { n: m }) : t('곧 퇴근'); };
+const crewSt = (w) => w.st === 'home' ? t(CREW_ST.home) : w.done ? `${t(CREW_ST.rest)} · ${leaveText(w.leaveAt)}` : t(CREW_ST[w.st]);
+// 맨 위 요약 줄: 일꾼이 둘 이상일 때 — Claude 가 일하는 세션 · 일을 마치고 퇴근을 기다리는 세션 · 퇴근 중. 마우스를 올리면 자세히
+function crewSummary(list) {
+  const home = list.filter((w) => w.st === 'home'), done = list.filter((w) => w.done && w.st !== 'home'), on = list.filter((w) => !w.done && w.st !== 'home');
+  const wait = on.filter((w) => ['walk', 'sit', 'nap', 'idle'].includes(w.st)).length;
+  const nameOf = (w) => hideNames ? maskWorker(w, list.indexOf(w)) : tr(w.label) || w.project || '?';
+  const html = `<span class="on"><i class="cs"></i>${t('일하는 중 {n}', { n: on.length })}</span>${done.length ? `<span>${t('🌙 일 마침 {n}', { n: done.length })}</span>` : ''}${home.length ? `<span>${t('🏠 퇴근 중 {n}', { n: home.length })}</span>` : ''}`;
+  const tip = [t('● Claude 가 일하는 세션 {n}개', { n: on.length }) + (on.length ? ` — ${t('밭일 하는 중 {a} · 밭일 기다리는 중 {b}', { a: on.length - wait, b: wait })}` : ''),
+    ...(done.length ? [t('🌙 Claude 일을 마친 세션 {n}개 — 쉼터에서 놀다 퇴근해요', { n: done.length }), ...[...done].sort((a, b) => a.leaveAt - b.leaveAt).map((w) => `  · ${nameOf(w)} — ${leaveText(w.leaveAt)}`)] : []),
+    ...(home.length ? [t('🏠 퇴근하는 중 {n}명', { n: home.length })] : [])].join('\n');
+  return { html, tip };
+}
 function renderCrew() {
   scene.hideNames = hideNames; // 머리 위 이름표도 같이 (scene 은 이 함수가 처음 불릴 때 이미 있음)
   const box = $('crew-badges'), list = scene.crewList();
@@ -318,19 +333,33 @@ function renderCrew() {
     }
     // 같은 폴더 세션이 여럿이면: 세션 이름이 있으면 그걸로 구분, 없을 때만 #2 · #3
     const dup = (!w.label || hideNames) && names.filter((n) => n === names[k]).length > 1 ? ` #${names.slice(0, k + 1).filter((n) => n === names[k]).length}` : '';
-    const name = names[k] + dup, st = t(CREW_ST[w.st]);
+    const name = names[k] + dup, st = crewSt(w);
     const b = el.querySelector('b'), sm = el.querySelector('small'), nm = el.querySelector('.nm');
     // 굵은 줄: 세션 이름(없으면 폴더 이름), 그 아래 작은 줄: 프로젝트 폴더 (머리 위 이름표와 같은 순서)
     const label = hideNames ? '' : tr(w.label); // 실제 세션 이름은 그대로, 데모 이름만 번역됨
     const top = hideNames ? maskWorker(w, k) : label || name, sub = label ? names[k] : '';
     if (nm.textContent !== sub) { nm.textContent = sub; nm.hidden = !sub; }
     if (b.textContent !== top) { b.textContent = top; b.title = top; }
-    if (sm.textContent !== st) sm.textContent = st;
+    if (sm.textContent !== st) {
+      // ● 초록 점 = Claude 가 일하는 중 (밭일을 기다리며 놀아도) · 🌙 = Claude 일을 마침
+      const on = !w.done && w.st !== 'home';
+      sm.innerHTML = `${on ? '<i class="cs"></i>' : ''}${esc(st)}`;
+      sm.title = on ? (['walk', 'sit', 'nap', 'idle'].includes(w.st) ? t('Claude 는 일하는 중이에요 — 농장에 할 밭일이 없어 기다려요') : t('Claude 가 일하는 중이에요')) : w.done ? t('Claude 가 일을 마쳤어요 — 쉼터에서 놀다 퇴근해요 (다시 일하면 바로 밭으로)') : '';
+    }
     el.classList.toggle('following', w.following);
     el.classList.toggle('open', session?.id === w.key);
     el.classList.toggle('home', w.st === 'home');
     el.title = t(w.following ? '따라가는 중 — 다시 누르거나 Esc 로 멈춤' : '눌러서 이 일꾼에게 화면 이동');
   });
+  // 맨 위 요약 줄 (일꾼이 둘 이상일 때)
+  let sum = box.querySelector('.crew-sum');
+  if (list.length >= 2) {
+    if (!sum) { sum = document.createElement('div'); sum.className = 'crew-sum'; }
+    const { html, tip } = crewSummary(list);
+    if (sum.dataset.h !== html) { sum.innerHTML = html; sum.dataset.h = html; }
+    if (sum.title !== tip) sum.title = tip;
+    if (box.firstElementChild !== sum) box.prepend(sum);
+  } else sum?.remove();
   // 🚶 구경 온 손님: 일꾼 뱃지 아래 초록 뱃지 (누르면 그 손님에게 화면 이동·따라가기). 이름 숨기기 중엔 '손님 1'
   guests.forEach((g, k) => {
     let el = box.querySelector(`[data-key="${CSS.escape(g.key)}"]`);
@@ -414,7 +443,7 @@ function renderSession(first) {
   const stick = first || !list || list.scrollHeight - list.scrollTop - list.clientHeight < 30;
   const keep = list?.scrollTop || 0;
   const working = d && d.active && !d.ended;
-  const status = !d ? '' : working ? `<span class="st on">● ${t('일하는 중')}</span>` : d.active ? `<span class="st">${t('잠깐 쉬는 중')}</span>` : `<span class="st off">${t('일을 마쳤어요')}</span>`;
+  const status = !d ? '' : working ? `<span class="st on">● ${t('일하는 중')}</span>` : d.active ? `<span class="st">${t(CREW_ST.rest)} · ${leaveText(scene.crewList().find((w) => w.key === session.id)?.leaveAt || 0)}</span>` : `<span class="st off">${t('🏠 퇴근했어요')}</span>`;
   // 이름 숨기기: 제목·요청·브랜치·한 일 내용(파일 이름·명령)을 가리고 개수만
   if (hideNames) {
     const k = scene.crewList().findIndex((w) => w.key === session.id), w = scene.crewList()[k];

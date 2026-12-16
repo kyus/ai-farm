@@ -44,6 +44,11 @@ test('Codex 기록: 일꾼·토큰·커밋·브라우저', () => {
   fs.appendFileSync(file, line('event_msg', { type: 'task_complete' }) + usage(10, 0, 5, 1065));
   c.poll();
   assert.deepEqual(c.activeSessions().map((x) => x.rest), [true], '일이 끝나면 밖에서 잠깐 쉼');
+  { // 🌙 퇴근까지 남은 시간 (왼쪽 일꾼 뱃지·요약 줄): 지금은 쉬는 시간 전부, 1분 뒤엔 1분 줄어듦
+    const t0 = Date.now(), ms = restMs(t0), w0 = c.activeSessions(t0)[0], w1 = c.activeSessions(t0 + 60_000)[0];
+    assert.ok(w0.leaveIn > ms - 5000 && w0.leaveIn <= ms, String(w0.leaveIn));
+    if (restMs(t0 + 60_000) === ms) assert.ok(Math.abs(w0.leaveIn - w1.leaveIn - 60_000) < 5, '1분 뒤엔 1분 덜 남음');
+  }
   assert.equal(c.activeSessions(Date.now() + 10 * 60_000 + 1000).length, 0, '쉬는 시간(낮 10분 · 밤 5분)이 지나면 들어감');
   assert.equal(usages.length, 2);
 
