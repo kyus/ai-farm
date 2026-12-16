@@ -880,7 +880,9 @@ export const EN = {
   '내 컴퓨터의 Codex 기록을 읽어 보여 줘요 · 밖으로 보내지 않아요': 'Read from the Codex records on this computer · nothing is sent anywhere',
 
   // ── 반려동물
-  '다음 하트까지 애정 {n} 필요 (간식 {a}번 · 쓰다듬기 {b}번)': 'Next heart needs {n} more love ({a} treats · {b} pats)',
+  '💗 다음 하트까지': '💗 Next heart',
+  '애정 {n} / 20': 'Love {n} / 20',
+  '{treat} 간식 {a}번이나 ✋ 쓰다듬기 {b}번이면 하트가 하나 늘어요': '{treat} {a} treats or ✋ {b} pats earns the next heart',
   '최고로 친해요!': 'Best friends!',
   ' ({m}분 뒤)': ' (in {m} min)',
   '간식': 'Treat',

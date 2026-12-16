@@ -125,17 +125,23 @@ function renderPetCard(x, y) {
   const card = $('pet-card'), p = petCardUid != null && petInfo(petCardUid);
   if (!p) { card.hidden = true; petCardUid = null; return; }
   if (x == null && card.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // 이름을 쓰는 중엔 다시 그리지 않음
-  // 다음 하트까지 남은 애정과, 그만큼이면 간식·쓰다듬기 몇 번인지 (하트 하나 = 애정 20)
-  const need = 20 - (p.love % 20), tl = state.petTreatLove || 12, pl = state.petPatLove || 4;
-  const next = p.hearts < 5 ? t('다음 하트까지 애정 {n} 필요 (간식 {a}번 · 쓰다듬기 {b}번)', { n: need, a: Math.ceil(need / tl), b: Math.ceil(need / pl) }) : t('최고로 친해요!');
+  // 💗 다음 하트까지: 애정 막대(하트 하나 = 애정 20)와, 남은 만큼이면 간식·쓰다듬기 몇 번인지 ('애정'이 뭔지 막대로 보이게)
+  const love = p.love % 20, need = 20 - love, tl = state.petTreatLove || 12, pl = state.petPatLove || 4;
+  const treatIc = { fish: '🐟', carrot: '🥕', bone: '🦴', seed: '🌻' }[treatOf(p.pet)];
+  const bond = p.hearts < 5
+    ? `<div class="bond"><div class="bond-h"><span>${t('💗 다음 하트까지')}</span><span>${t('애정 {n} / 20', { n: love })}</span></div>
+      <div class="bond-bar"><i style="width:${love * 5}%"></i></div>
+      <div class="bond-tip">${t('{treat} 간식 {a}번이나 ✋ 쓰다듬기 {b}번이면 하트가 하나 늘어요', { treat: treatIc, a: `<b>${Math.ceil(need / tl)}</b>`, b: `<b>${Math.ceil(need / pl)}</b>` })}</div></div>`
+    : `<div class="bond max"><div class="bond-h"><span>💗 ${t('최고로 친해요!')}</span></div><div class="bond-bar"><i style="width:100%"></i></div></div>`;
   const wait = p.treatIn > 0 ? t(' ({m}분 뒤)', { m: Math.ceil(p.treatIn / 60_000) }) : '';
   const canName = p.hearts >= state.petHeartsAt.name;
   card.innerHTML = iconize(`<img class="face" src="/assets/props/pet-${p.pet}-face.webp" alt="">
-    <div class="info"><b>${esc(p.name)}${p.name !== p.kind ? ` <span class="muted">(${tr(p.kind)})</span>` : ''}</b>${heartsHtml(p.hearts)}<span class="muted">${next}</span></div>
-    <button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${{ fish: '🐟', carrot: '🥕', bone: '🦴', seed: '🌻' }[treatOf(p.pet)]} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
+    <div class="info"><b>${esc(p.name)}${p.name !== p.kind ? ` <span class="muted">(${tr(p.kind)})</span>` : ''}</b>${heartsHtml(p.hearts)}</div>
+    <div class="acts"><button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${treatIc} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
+    ${petCardHome ? `<button class="pbtn alt see" title="${t('지금 이 펫이 있는 곳으로 가서 따라가요 (화면을 끌면 그만)')}">🐾 ${t('펫 보기')}</button>` : ''}</div>
+    ${bond}
     <div class="pet-more">${petPerksHtml(p)}
       ${canName ? `<form class="pet-name"><input maxlength="10" placeholder="${t('이름 짓기')}" value="${p.name !== p.kind ? esc(p.name) : ''}" /><button class="pbtn alt">${t('저장')}</button></form>` : ''}</div>
-    ${petCardHome ? `<button class="pbtn alt see" title="${t('지금 이 펫이 있는 곳으로 가서 따라가요 (화면을 끌면 그만)')}">🐾 ${t('펫 보기')}</button>` : ''}
     <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
   card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closePetCard(); };
   const see = card.querySelector('.see');
