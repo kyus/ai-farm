@@ -2306,6 +2306,25 @@ export class Scene {
     return { base, frames };
   }
   // 소품 더미를 한자리에 통째로 그림 (꾸미기 미리보기·강조용. 실제 농장에선 조각마다 깊이를 따로 줌)
+  // 🔲 여러 그림에 같은 필터: 그림마다 ctx.filter 를 켜고 그리면 그릴 때마다 화면만 한 임시 판을 만들어서
+  // 닭장 쪽처럼 46개를 고르면 한 프레임이 200ms 넘게 걸렸음 → 필터 없이 따로 한 장(같은 변환)에 모아 그리고, 그 한 장에만 필터를 한 번 걸어 얹음.
+  // (필터의 번짐 길이는 변환과 상관없이 장치 픽셀이라 따로 그려 얹어도 모양이 같음)
+  drawFiltered(filter, alpha, draw) {
+    const main = this.ctx, cv = main.canvas, L = (this.fxLayer ||= document.createElement('canvas'));
+    if (L.width !== cv.width || L.height !== cv.height) Object.assign(L, { width: cv.width, height: cv.height });
+    const g = (this.fxCtx ||= L.getContext('2d'));
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, L.width, L.height);
+    g.setTransform(main.getTransform());
+    this.ctx = g;
+    try { draw(); } finally { this.ctx = main; }
+    main.save();
+    main.setTransform(1, 0, 0, 1, 0, 0);
+    main.globalAlpha = alpha;
+    main.filter = filter;
+    main.drawImage(L, 0, 0);
+    main.restore();
+  }
   drawPile(id, art, x, y, flip) {
     for (const [oi, oj, up] of PILES[id]) {
       const [a, b] = flip ? [oj, oi] : [oi, oj];
@@ -10028,17 +10047,17 @@ export class Scene {
       ctx.fill(); ctx.stroke();
     };
     // 그림이 칸을 가려도 알 수 있게 그림 자체에 초록/빨강 테두리 (막혔으면 그림도 붉게)
-    const ghostSprite = (name, sx, sy, ok, flip, id, dip = 0) => {
+    const ghostDraw = (name, sx, sy, flip, id, dip = 0) => {
       // 그림은 칸에 맞추지 않고 마우스를 그대로 따라감 (어디에 놓일지는 바닥 칸 표시가 칸에 맞춰 보여 줌) · dip: 한 단 낮은 얼음 칸 기준
       sx += x - iso.x(i + 0.5, j + 0.5); sy += y - iso.y(i + 0.5, j + 0.5) - dip;
-      ctx.globalAlpha = ok ? 0.85 : 0.55;
-      const px = (1 / this.k) * 3;
-      ctx.filter = ok ? `drop-shadow(0 0 ${px}px #3f3) drop-shadow(0 0 ${px}px #3f3)` : `grayscale(1) sepia(1) saturate(6) hue-rotate(-45deg) drop-shadow(0 0 ${px}px #f22)`;
       if (PILES[id]) this.drawPile(id, name, sx, sy, flip);
       else this.drawSprite(name, sx, sy, flip);
-      ctx.filter = 'none';
-      ctx.globalAlpha = 1;
     };
+    const ghostPx = (1 / this.k) * 3;
+    const ghostLook = (ok) => ok ? [`drop-shadow(0 0 ${ghostPx}px #3f3) drop-shadow(0 0 ${ghostPx}px #3f3)`, 0.85] : [`grayscale(1) sepia(1) saturate(6) hue-rotate(-45deg) drop-shadow(0 0 ${ghostPx}px #f22)`, 0.55];
+    // draws: 같은 색(놓을 수 있음/없음)끼리 모아 필터를 한 번만 (drawFiltered)
+    const ghostBatch = (ok, draws) => { if (draws.length) this.drawFiltered(...ghostLook(ok), () => draws.forEach((f) => f())); };
+    const ghostSprite = (name, sx, sy, ok, flip, id, dip = 0) => ghostBatch(ok, [() => ghostDraw(name, sx, sy, flip, id, dip)]);
     // 🔲 고른 것: 하늘색 바닥·울타리 줄 · 끄는 중인 상자 안 후보는 더 밝게 (묶음을 든 동안은 든 자리만 보임)
     const fenceLine = (k, di, dj, col, w) => {
       const [a0, c0, side] = k.split(','), a = +a0 + di, c = +c0 + dj, [p, q] = side === 'L' ? [[a, c + 1], [a + 1, c + 1]] : [[a + 1, c], [a + 1, c + 1]];
@@ -10048,19 +10067,19 @@ export class Scene {
     if (!g?.group) {
       const S = this.sel, B = this.selBox, cand = B ? this.selHits(B) : null;
       // 고른 것은 그림 자체를 노랗게 (마우스를 올렸을 때의 강조와 같은 빛) — 상자 안 후보는 조금 더 밝게
-      const glow = (name, sx, sy, flip, id, hot) => {
-        const px = (1 / this.k) * 3;
-        ctx.globalAlpha = hot ? 0.6 : 0.5;
-        ctx.filter = `brightness(1.6) sepia(1) saturate(3) drop-shadow(0 0 ${px}px #ffe14a) drop-shadow(0 0 ${px}px #ffe14a)`;
-        if (PILES[id]) this.drawPile(id, name, sx, sy, flip);
-        else this.drawSprite(name, sx, sy, flip);
-        ctx.filter = 'none'; ctx.globalAlpha = 1;
-      };
-      const mark = (uid, hot) => {
-        const d = (this.state?.decor || []).find((x) => x.uid === uid);
-        if (!d) return;
-        const c = centerOf(d);
-        glow(d.id === 'scarecrow' ? 'scarecrow-off' : artOf(d), iso.x(c.i, c.j), iso.y(c.i, c.j) + this.decorDip(d), d.flip, d.id, hot);
+      // 고른 것들을 한 장에 모아 그린 뒤 노란 빛 필터는 한 번만 (drawFiltered)
+      const px = (1 / this.k) * 3, glowF = `brightness(1.6) sepia(1) saturate(3) drop-shadow(0 0 ${px}px #ffe14a) drop-shadow(0 0 ${px}px #ffe14a)`;
+      const byUid = (S?.decor.size || cand?.decor.length) ? new Map((this.state?.decor || []).map((d) => [d.uid, d])) : null;
+      const markAll = (uids, hot) => {
+        const ds = [...uids].map((u) => byUid.get(u)).filter(Boolean);
+        if (!ds.length) return;
+        this.drawFiltered(glowF, hot ? 0.6 : 0.5, () => {
+          for (const d of ds) {
+            const c = centerOf(d), name = d.id === 'scarecrow' ? 'scarecrow-off' : artOf(d), sx = iso.x(c.i, c.j), sy = iso.y(c.i, c.j) + this.decorDip(d);
+            if (PILES[d.id]) this.drawPile(d.id, name, sx, sy, d.flip);
+            else this.drawSprite(name, sx, sy, d.flip);
+          }
+        });
       };
       const markField = (k, hot) => { // 밭은 그림이 없어 테두리만 노랗게
         const f = FIELDS[k];
@@ -10070,8 +10089,8 @@ export class Scene {
         ctx.stroke(); ctx.restore();
       };
       const YF = 'rgba(255,225,74,.95)', YH = 'rgba(255,240,150,1)';
-      if (S) { for (const k of S.fields) markField(k, false); for (const k of S.fences) fenceLine(k, 0, 0, YF, 2.6); for (const u of S.decor) mark(u, false); }
-      if (cand) { for (const k of cand.fields) markField(k, true); for (const k of cand.fences) fenceLine(k, 0, 0, YH, 3); for (const u of cand.decor) mark(u, true); }
+      if (S) { for (const k of S.fields) markField(k, false); for (const k of S.fences) fenceLine(k, 0, 0, YF, 2.6); markAll(S.decor, false); }
+      if (cand) { for (const k of cand.fields) markField(k, true); for (const k of cand.fences) fenceLine(k, 0, 0, YH, 3); markAll(cand.decor, true); }
       if (B) {
         ctx.save(); ctx.setLineDash([4, 3]); ctx.lineWidth = 1.2; ctx.strokeStyle = '#ffffff'; ctx.fillStyle = 'rgba(120,200,255,.14)';
         ctx.beginPath(); ctx.rect(Math.min(B.x0, B.x1), Math.min(B.y0, B.y1), Math.abs(B.x1 - B.x0), Math.abs(B.y1 - B.y0)); ctx.fill(); ctx.stroke();
@@ -10092,7 +10111,9 @@ export class Scene {
       const items = G.items.map((d, n) => ({ d, n: footOf(d.id), ok: E.items[n] })).sort((a, b) => a.d.i + a.d.j - (b.d.i + b.d.j));
       for (const { d, n, ok } of items) { const a = d.i + di, c = d.j + dj; poly([[a, c], [a + n, c], [a + n, c + n], [a, c + n]]); paint(ok, 'rgba(40,255,90,.45)', 'rgba(255,40,30,.6)'); }
       G.fences.forEach((f, n) => fenceLine(f.key, di, dj, E.reach && !E.fences[n] ? 'rgba(80,255,110,.95)' : 'rgba(255,60,40,.95)', 2.8));
-      for (const { d, n, ok } of items) ghostSprite(artOf(d), iso.x(d.i + di + n / 2, d.j + dj + n / 2), iso.y(d.i + di + n / 2, d.j + dj + n / 2), ok, d.flip, d.id);
+      const at = ({ d, n }) => () => ghostDraw(artOf(d), iso.x(d.i + di + n / 2, d.j + dj + n / 2), iso.y(d.i + di + n / 2, d.j + dj + n / 2), d.flip, d.id);
+      ghostBatch(true, items.filter((t) => t.ok).map(at));
+      ghostBatch(false, items.filter((t) => !t.ok).map(at));
       return;
     }
     if (!g) {
