@@ -51,10 +51,13 @@ export const FISH_BY_ID = Object.fromEntries(FISH_KINDS.map((k) => [k.id, k]));
 export const FISH_WHEN = { night: '🌙 밤에만', morning: '🌅 아침에만', evening: '🌆 저녁에만', snow: '❄️ 함박눈 올 때만' };
 export const fishWhen = (hour, snowing) => ({ night: hour >= 19 || hour < 5, morning: hour >= 5 && hour < 9, evening: hour >= 17 && hour < 19, snow: !!snowing });
 // r: 0 이상 1 미만 (시험에서 고정) · now: fishWhen 결과 (지금 낚일 수 있는 조건부 물고기)
+// now.lake: 🏞️ 개척지 호수 위 낚시터 — 귀함·전설이 두 배로 잘 낚임
+export const LAKE_RARE = 2;
 export function rollFish(r = Math.random(), now = {}) {
   const pool = FISH_KINDS.filter((k) => !k.when || now[k.when]);
-  let x = r * pool.reduce((a, k) => a + k.w, 0);
-  for (const k of pool) if ((x -= k.w) < 0) return k;
+  const w = (k) => k.w * (now.lake && (k.rarity === 'rare' || k.rarity === 'legend') ? LAKE_RARE : 1);
+  let x = r * pool.reduce((a, k) => a + w(k), 0);
+  for (const k of pool) if ((x -= w(k)) < 0) return k;
   return pool[0];
 }
 // 희귀도 이름표 (도감·알림)

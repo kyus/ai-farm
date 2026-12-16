@@ -136,7 +136,7 @@ export class UsageCollector extends EventEmitter {
       if (now - s.last > ACTIVE_MS || (s.restAt && now - s.restAt > restMs(now))) { this.sessions.delete(id); continue; }
       const b = this.browserAt.get(id);
       const label = this.labelOf(id, s.ai);
-      out.push({ id: shortSid(id), project: s.project, since: s.since, ...(label ? { label } : {}), ...(s.ai !== 'claude' ? { ai: s.ai } : {}), ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}), ...(s.restAt ? { rest: true } : {}) });
+      out.push({ id: shortSid(id), project: s.project, since: s.since, ...(label ? { label } : {}), ...(s.ai !== 'claude' ? { ai: s.ai } : {}), ...(b && now - b.last < BROWSER_SHOW_MS ? { browser: true } : {}), ...(s.restAt ? { rest: true, leaveIn: Math.max(0, s.restAt + restMs(now) - now) } : {}) }); // leaveIn: 쉼터에서 놀다 퇴근하기까지 남은 ms
     }
     // 일하는 일꾼이 먼저, 그 안에서는 먼저 시작한 순 (인원 한도 없음 — 세션마다 한 명)
     return out.sort((a, b) => !!a.rest - !!b.rest || a.since - b.since);
