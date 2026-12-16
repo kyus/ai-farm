@@ -210,18 +210,79 @@ function renderPetList() {
   const all = el.querySelector('.pl-all');
   if (all) all.onclick = async () => {
     all.disabled = true;
+    // 날아갈 출발점은 누르기 전의 🎁 자리 (받고 나면 이 버튼이 사라져 줄이 위로 올라감)
+    const from = new Map([...el.querySelectorAll('.pl-row')].filter((row) => row.querySelector('.pl-gift'))
+      .map((row) => [row.dataset.uid, row.querySelector('.pl-gift').getBoundingClientRect()]));
+    hudShow = { coins: state.coins, fert: state.res.fert };
     const r = await actResult({ type: 'collectAllGifts' });
-    if (!r.ok) return void (all.disabled = false);
-    sfx.coin?.(0);
-    const items = r.items.map((id) => `✨ ${tr(state.decorCatalog.find((d) => d.id === id)?.name || id)}`);
-    const parts = [r.coins && `+${fmt(r.coins)}🪙`, r.fert && `+${fmt(r.fert)}🧪`, r.water && `+${fmt(r.water)}💧`, ...items].filter(Boolean);
-    toast(t('🎁 선물 {n}개를 받았어요: {list}', { n: r.n, list: parts.join(' · ') }) + (items.length ? t(' (✨ 장식은 🔨 꾸미기 보관함에)') : ''), 4000);
+    if (!r.ok) { hudShow = null; renderHud(); all.disabled = false; return; }
+    giftRain(r, from);
   };
   for (const r of el.querySelectorAll('.pl-row')) r.onclick = () => {
     const u = r.dataset.uid, uid = isNaN(u) ? u : Number(u);
     closePetList();
     scene.focusPetHome(uid);
   };
+}
+// 🎁 선물 모두 받기 효과: 펫마다 차례로 — 목록의 🎁 자리에서 🪙·🧪 가 톡 튀어 상단 칸으로 날아가 꽂히고(찰랑, 점점 높게),
+// 그 칸이 통 튀며 숫자가 꽂힌 만큼 올라감. 화면에 있는 그 펫은 기뻐하고 머리 위로 받은 것이 떠오름. 끝나면 합계 알림
+const GIFT_GAP_MS = 130, GIFT_FLY_MS = 650;
+function giftRain(r, from) {
+  r.each ||= []; // 예전 서버(펫별 내역 없음)여도 합계 알림까지는 그대로
+  const dest = { coins: $('coins').closest('.res'), fert: $('fert').closest('.res') };
+  r.each.forEach((e, i) => setTimeout(() => {
+    const label = [e.coins && `+${fmt(e.coins)}🪙`, e.fert && `+${fmt(e.fert)}🧪`, e.water && `+${fmt(e.water)}💧`, e.item && '✨'].filter(Boolean).join(' ');
+    scene.petGiftFx(e.uid, label);
+    const kind = e.coins ? 'coins' : e.fert ? 'fert' : null, src = from.get(String(e.uid));
+    const land = () => {
+      if (hudShow) { hudShow.coins += e.coins; hudShow.fert += e.fert; }
+      renderHud();
+      sfx.coin?.(0, Math.min(1.5, 1 + i * 0.04));
+      if (!kind) return;
+      dest[kind].animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
+      hudPop(dest[kind], `+${fmt(e[kind])}`); // 코인이 커서 줄여 쓴 숫자(465.7M)는 160 이 더해져도 안 바뀌어 보임 → 칸 아래로 받은 수가 떠오름
+    };
+    if (src && kind) flyIcon(src, dest[kind], kind === 'coins' ? 'coin' : 'fert', land);
+    else setTimeout(land, GIFT_FLY_MS);
+  }, i * GIFT_GAP_MS));
+  setTimeout(() => {
+    hudShow = null;
+    renderHud();
+    const items = r.items.map((id) => `✨ ${tr(state.decorCatalog.find((d) => d.id === id)?.name || id)}`);
+    const parts = [r.coins && `+${fmt(r.coins)}🪙`, r.fert && `+${fmt(r.fert)}🧪`, r.water && `+${fmt(r.water)}💧`, ...items].filter(Boolean);
+    toast(t('🎁 선물 {n}개를 받았어요: {list}', { n: r.n, list: parts.join(' · ') }) + (items.length ? t(' (✨ 장식은 🔨 꾸미기 보관함에)') : ''), 4000);
+  }, Math.max(0, r.each.length - 1) * GIFT_GAP_MS + GIFT_FLY_MS + 150);
+}
+// 상단 자원 칸 바로 아래에 '+160' 이 톡 떠올랐다 사라짐
+function hudPop(slot, text) {
+  const r = slot.getBoundingClientRect(), el = document.createElement('div');
+  el.className = 'hud-pop';
+  el.textContent = text;
+  Object.assign(el.style, { left: `${r.left + r.width / 2}px`, top: `${r.bottom - 4}px` });
+  document.body.append(el);
+  el.animate([
+    { transform: 'translate(-50%, 6px) scale(.7)', opacity: 0 },
+    { transform: 'translate(-50%, 0) scale(1.1)', opacity: 1, offset: 0.2 },
+    { transform: 'translate(-50%, -6px) scale(1)', opacity: 1, offset: 0.7 },
+    { transform: 'translate(-50%, -12px) scale(1)', opacity: 0 },
+  ], { duration: 900, easing: 'ease-out' }).onfinish = () => el.remove();
+}
+// 아이콘 하나가 from(사각형)에서 톡 튀어 올랐다가 to(요소) 가운데로 휘어 날아가 꽂힘
+function flyIcon(from, to, icon, done) {
+  const t = to.getBoundingClientRect(), x0 = from.left + from.width / 2, y0 = from.top + from.height / 2;
+  const dx = t.left + t.width / 2 - x0, dy = t.top + t.height / 2 - y0;
+  const el = document.createElement('img');
+  el.src = `/assets/sprites/icon-${icon}.svg`;
+  el.className = 'fly-icon';
+  Object.assign(el.style, { left: `${x0 - 11}px`, top: `${y0 - 11}px` });
+  document.body.append(el);
+  const a = el.animate([
+    { transform: 'translate(0, 0) scale(.4)', opacity: 0 },
+    { transform: 'translate(0, -22px) scale(1.5)', opacity: 1, offset: 0.22 },
+    { transform: `translate(${dx * 0.55}px, ${dy * 0.55 - 40}px) scale(1.1)`, opacity: 1, offset: 0.65 },
+    { transform: `translate(${dx}px, ${dy}px) scale(.7)`, opacity: 0.9 },
+  ], { duration: GIFT_FLY_MS, easing: 'cubic-bezier(.4, 0, .7, 1)' });
+  a.onfinish = () => { el.remove(); done(); };
 }
 function closePetList() { $('pet-list').hidden = true; $('pets-btn').classList.remove('on'); }
 $('pets-btn').addEventListener('click', () => {
@@ -2199,6 +2260,8 @@ function renderMult() {
   lastMult = now;
   if (bonusPop) renderBonusPop();
 }
+// 🎁 선물이 날아와 꽂히는 동안엔 상단 코인·비료를 꽂힌 만큼씩만 올려 보여 줌 (null 이면 상태 그대로)
+let hudShow = null;
 function renderHud() {
   const s = state;
   if (seenLevel && s.level > seenLevel) {
@@ -2211,11 +2274,11 @@ function renderHud() {
   maybeGoddessIntro();
   maybePenStress();
   syncSpreadUndo();
-  $('coins').textContent = fmt(s.coins);
+  $('coins').textContent = fmt(hudShow?.coins ?? s.coins);
   $('coins').title = `${Math.floor(s.coins).toLocaleString()}🪙`; // 줄여 쓴 값 대신 정확한 수
   $('sun').textContent = fmt(s.res.sun);
   $('water').textContent = fmt(s.res.water);
-  $('fert').textContent = fmt(s.res.fert);
+  $('fert').textContent = fmt(hudShow?.fert ?? s.res.fert);
   renderMult();
   $('level').textContent = `Lv.${s.level}`;
   if (s.nextLevel) {

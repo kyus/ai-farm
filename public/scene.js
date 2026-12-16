@@ -8439,6 +8439,18 @@ export class Scene {
     return best?.g || null;
   }
   // 쓰다듬기·간식·선물 받기 반응: 하던 일을 멈추고 꼬리를 흔들며 하트가 퐁퐁
+  // 🎁 선물 모두 받기: 화면에 있는 그 펫이 기뻐하고, 머리 위로 반짝이와 받은 것이 떠오름 (없으면 false)
+  petGiftFx(uid, label) {
+    for (const g of this.pets?.values() || []) {
+      if (g.uid !== uid) continue;
+      this.petReact(uid, 'gift');
+      const x = iso.x(g.i, g.j), y = this.gy(g.i, g.j);
+      for (let k = 0; k < 10; k++) this.particles.push({ k: 'spark', x: x + (Math.random() - 0.5) * 14, y: y - 12 - Math.random() * 10, life: 0.9, d: k * 0.03 });
+      this.float(label, x, y - 26, '#ffe58a');
+      return true;
+    }
+    return false;
+  }
   petReact(uid, kind) {
     for (const g of this.pets?.values() || []) {
       if (g.uid !== uid) continue;

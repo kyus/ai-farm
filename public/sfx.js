@@ -113,13 +113,14 @@ export class Sfx {
     }
   }
   // 수확물이 판매대에 닿음: 찰랑 (코인 두 개)
-  coin(delay) {
+  // k: 음 높이 배수 (🎁 선물 모두 받기는 하나 받을 때마다 조금씩 높여 찰랑찰랑 올라감)
+  coin(delay, k = 1) {
     const t = this.slot(delay);
     if (t == null) return;
-    this.tone(t, { from: 1568, dur: 0.22, gain: 0.12 });
-    this.tone(t, { from: 2637, dur: 0.16, gain: 0.06 });
-    this.tone(t + 0.06, { from: 2093, dur: 0.28, gain: 0.11 });
-    this.tone(t + 0.06, { from: 3136, dur: 0.18, gain: 0.05 });
+    this.tone(t, { from: 1568 * k, dur: 0.22, gain: 0.12 });
+    this.tone(t, { from: 2637 * k, dur: 0.16, gain: 0.06 });
+    this.tone(t + 0.06, { from: 2093 * k, dur: 0.28, gain: 0.11 });
+    this.tone(t + 0.06, { from: 3136 * k, dur: 0.18, gain: 0.05 });
   }
   // Claude 가 일을 끝냄: 8비트 승리 소리 — 네모파로 도미솔도미솔 빠르게 올라가 높은 화음에서 띠링~ 떨림 + 아래 낮은 도
   tada() {

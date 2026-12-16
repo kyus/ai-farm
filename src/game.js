@@ -2735,7 +2735,7 @@ export class Game {
   }
   // 🎁 펫 목록의 '선물 모두 받기': 선물을 든 펫 모두에게서 한 번에 (받은 개수·합계를 돌려줌)
   collectAllGifts() {
-    const got = { n: 0, coins: 0, fert: 0, water: 0, items: [] };
+    const got = { n: 0, coins: 0, fert: 0, water: 0, items: [], each: [] }; // each: 펫마다 받은 것 (화면이 그 줄·그 펫에서 날려 보냄)
     for (const { d } of this.petHomes()) {
       if (!this.state.pets[d.uid]?.gift) continue;
       const r = this.collectGift(d.uid);
@@ -2745,6 +2745,7 @@ export class Game {
       got.fert += r.gift.fert || 0;
       got.water += r.gift.water || 0;
       if (r.gift.item) got.items.push(r.gift.item);
+      got.each.push({ uid: d.uid, coins: r.gift.coins || 0, fert: r.gift.fert || 0, water: r.gift.water || 0, item: r.gift.item || null });
     }
     if (!got.n) return fail('받을 선물이 없어요');
     return { ok: true, ...got };
