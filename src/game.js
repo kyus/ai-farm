@@ -2733,6 +2733,22 @@ export class Game {
     else this.addLog(isCat(home.pet) ? '🎁 {name|이} 사냥해서 {gift}을 가져왔어요' : '🎁 {name|이} {gift}을 가져왔어요', { name, gift: g.coins ? `🪙${g.coins}` : `🧪${g.fert}` });
     return { ok: true, gift: g };
   }
+  // 🎁 펫 목록의 '선물 모두 받기': 선물을 든 펫 모두에게서 한 번에 (받은 개수·합계를 돌려줌)
+  collectAllGifts() {
+    const got = { n: 0, coins: 0, fert: 0, water: 0, items: [] };
+    for (const { d } of this.petHomes()) {
+      if (!this.state.pets[d.uid]?.gift) continue;
+      const r = this.collectGift(d.uid);
+      if (!r.ok) continue;
+      got.n++;
+      got.coins += r.gift.coins || 0;
+      got.fert += r.gift.fert || 0;
+      got.water += r.gift.water || 0;
+      if (r.gift.item) got.items.push(r.gift.item);
+    }
+    if (!got.n) return fail('받을 선물이 없어요');
+    return { ok: true, ...got };
+  }
 
   // 칸마다 벌통 성장 보너스 (0 ~ HIVE_MAX). 벌통 칸 중심과 밭 칸 중심 거리로 잼
   hiveBonus() {
@@ -3026,6 +3042,7 @@ export class Game {
       case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);
       case 'collectGift': return this.collectGift(action.uid);
+      case 'collectAllGifts': return this.collectAllGifts();
       case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
       case 'collectStar': return this.collectStar(action.id);
       case 'catchStar': return this.catchStar();

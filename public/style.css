@@ -634,7 +634,8 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 /* 🐾 내 펫 목록 */
 #pets-btn { font-size: 12px; padding: 4px 10px; position: relative; }
 #pets-btn b { font-weight: 600; }
-#pets-btn.new::after { content: ''; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #ff5d4a; border: 2px solid #fff4dc; }
+#pets-btn .gift { margin-left: 5px; padding: 0 6px; border-radius: 99px; background: #ff5d4a; color: #fff; font-size: 11px; font-weight: 700; border: 1.5px solid #fff4dc; }
+#pets-btn .gift[hidden] { display: none; }
 .pet-list {
   position: fixed; z-index: 22; width: 290px; max-height: min(460px, 70vh); display: flex; flex-direction: column;
   background: linear-gradient(#fffaf0, #f6e8c8); border: 2px solid var(--edge); border-radius: 12px; box-shadow: var(--soft); font-size: 13px;
@@ -643,6 +644,7 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .pet-list .pl-head { display: flex; align-items: baseline; gap: 8px; padding: 9px 10px 7px; border-bottom: 1px dashed rgba(110, 68, 34, .3); }
 .pet-list .pl-head .muted { font-size: 11px; flex: 1; }
 .pet-list .pl-head .close { border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: #8a6a48; padding: 0 2px; }
+.pet-list .pl-all { display: block; width: calc(100% - 20px); margin: 8px 10px 2px; font-size: 13px; padding: 6px 10px; }
 .pet-list .pl-rows { overflow-y: auto; padding: 4px; }
 .pet-list .pl-row { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 5px 6px; border-radius: 8px; cursor: pointer; font: inherit; color: inherit; text-align: left; }
 .pet-list .pl-row:hover { background: #ffe9c8; }

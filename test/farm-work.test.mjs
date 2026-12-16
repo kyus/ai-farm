@@ -472,6 +472,22 @@ test('💗 하트마다 필요한 애정이 늘고(20·45·75·110·150), 애정
   assert.equal(g.addLove(r, 4, day2), 2, '최대를 넘지 않음');
 });
 
+test('🎁 선물 모두 받기: 선물을 든 펫 모두에게서 한 번에 받고 합계를 돌려줌 (없으면 실패)', () => {
+  const g = newGame();
+  g.state.decor.push({ id: 'doghouse', i: 40, j: 40, flip: false, uid: 9011 }, { id: 'cat-tower', i: 43, j: 40, flip: false, uid: 9012 }, { id: 'doghouse', i: 46, j: 40, flip: false, uid: 9013 });
+  g.petRecord(9011).gift = { coins: 160 };
+  g.petRecord(9012).gift = { fert: 20, why: 'night' };
+  g.petRecord(9013);
+  const coins = g.state.coins, fert = g.state.res.fert;
+  const r = g.act({ type: 'collectAllGifts' });
+  assert.equal(r.ok, true);
+  assert.deepEqual([r.n, r.coins, r.fert], [2, 160, 20]);
+  assert.equal(g.state.coins, coins + 160);
+  assert.equal(g.state.res.fert, fert + 20);
+  assert.ok([9011, 9012].every((u) => g.state.pets[u].gift === null));
+  assert.equal(g.act({ type: 'collectAllGifts' }).ok, false);
+});
+
 test('💗 오늘 애정을 다 채운 펫에겐 간식을 사지 않는다 (코인 그대로)', () => {
   const g = newGame();
   g.state.decor.push({ id: 'doghouse', i: 40, j: 40, flip: false, uid: 9002 });

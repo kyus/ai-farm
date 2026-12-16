@@ -190,17 +190,33 @@ function renderPetsBtn() {
   const n = myPets().length, b = $('pets-btn');
   b.hidden = !n;
   b.querySelector('b').textContent = n;
-  b.classList.toggle('new', myPets().some((p) => p.gift));
+  // 🎁 선물을 들고 기다리는 펫 수 (점만으론 뜻을 몰라 개수로 · 목록에서 한 번에 받음)
+  const gifts = myPets().filter((p) => p.gift).length;
+  let g = b.querySelector('.gift');
+  if (gifts && !g) { g = document.createElement('span'); g.className = 'gift'; b.append(g); }
+  if (g) { g.hidden = !gifts; g.textContent = `🎁${gifts}`; }
+  b.title = gifts ? t('선물을 들고 기다리는 펫 {n}마리 — 목록에서 한 번에 받을 수 있어요', { n: gifts }) : t('내 펫 목록 — 누르면 그 펫집으로 가요');
   if (!$('pet-list').hidden) renderPetList();
 }
 // 상태가 올 때마다(약 1초) 불리므로 setHtmlKeepScroll: 내용이 그대로면 다시 그리지 않고, 바뀌어도 보던 스크롤 자리는 그대로
 function renderPetList() {
-  const el = $('pet-list'), list = myPets();
+  const el = $('pet-list'), list = myPets(), gifts = list.filter((p) => p.gift).length;
   const html = iconize(`<div class="pl-head"><b>🐾 ${t('내 펫 {n}마리', { n: list.length })}</b><span class="muted">${t('누르면 그 펫집으로 가요')}</span><button class="close" title="${t('닫기 (Esc)')}">×</button></div>
+    ${gifts ? `<button class="pbtn pl-all">${t('🎁 선물 {n}개 모두 받기', { n: gifts })}</button>` : ''}
     <div class="pl-rows">${list.map((p) => `<button class="pl-row" data-uid="${esc(String(p.uid))}"><img src="/assets/props/pet-${p.pet}-face.webp" alt="">
       <span class="pl-name"><b>${esc(p.name)}</b>${p.name !== p.kind ? ` <span class="muted">(${tr(p.kind)})</span>` : ''}</span>${heartsHtml(p.hearts)}${p.gift ? `<span class="pl-gift" title="${t('선물을 들고 기다려요')}">🎁</span>` : ''}</button>`).join('')}</div>`);
   if (!setHtmlKeepScroll(el, html)) return;
   el.querySelector('.close').onclick = closePetList;
+  const all = el.querySelector('.pl-all');
+  if (all) all.onclick = async () => {
+    all.disabled = true;
+    const r = await actResult({ type: 'collectAllGifts' });
+    if (!r.ok) return void (all.disabled = false);
+    sfx.coin?.(0);
+    const items = r.items.map((id) => `✨ ${tr(state.decorCatalog.find((d) => d.id === id)?.name || id)}`);
+    const parts = [r.coins && `+${fmt(r.coins)}🪙`, r.fert && `+${fmt(r.fert)}🧪`, r.water && `+${fmt(r.water)}💧`, ...items].filter(Boolean);
+    toast(t('🎁 선물 {n}개를 받았어요: {list}', { n: r.n, list: parts.join(' · ') }) + (items.length ? t(' (✨ 장식은 🔨 꾸미기 보관함에)') : ''), 4000);
+  };
   for (const r of el.querySelectorAll('.pl-row')) r.onclick = () => {
     const u = r.dataset.uid, uid = isNaN(u) ? u : Number(u);
     closePetList();
