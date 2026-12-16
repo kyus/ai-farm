@@ -62,6 +62,9 @@ Claude 사용량 없이 화면만 보고 싶다면 `npm run demo` (포트 4318, 
 
 - 구조와 게임 규칙은 `README.md` 의 '구조' 절을 본다. 서버가 상태의 주인이고(`src/game.js`), 화면은 `public/`
 - 서버 코드(`src/`)를 바꾸면 서버를 다시 띄워야 한다. `public/` 은 새로고침만 하면 된다
+- **다시 그려도 스크롤이 튀지 않게**: 상태는 약 1초마다 오고 열린 창들이 그때마다 다시 그려진다. 스크롤 칸(`overflow: auto|scroll`)이 든 HTML 을 `innerHTML` 로 통째로 새로 쓰면 보던 자리가 맨 위로 돌아간다.
+  `public/keep-scroll.js` 의 `setHtmlKeepScroll(el, html, { reset })` 을 쓴다 (내용이 같으면 안 그리고, 다르면 스크롤 자리를 옮김 · 탭을 바꿀 때만 `reset: true`).
+  정말 한 번만 그리는 창이면 바로 윗줄에 `// keep-scroll-ok: 이유`. `test/keep-scroll.test.mjs` 가 검사한다
 - **버전**: 사용자에게 보이는 변경을 main 에 올릴 때 `package.json` 의 `version` 을 올린다 (고침 0.1.x, 기능 0.x.0).
   화면 제목 옆에 이 버전이 보이고, 서버가 새 버전으로 다시 켜지면 열린 화면에 촌장 할아버지가 '마을 소식'으로 새로고침을 권한다.
   **버전을 올리면 `CHANGELOG.md`(한국어)와 `CHANGELOG.en.md`(영어)에 그 버전 절을 쓴다** (`## 0.5.0 — 날짜` 아래 `- ` 한 줄씩, 사용자 눈높이로 짧게).

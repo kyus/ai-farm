@@ -7,6 +7,7 @@ import { FISH_KINDS, FISH_BY_ID, FISH_RARITY, FISH_WHEN } from './fish.js';
 import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx } from './sfx.js';
+import { setHtmlKeepScroll } from './keep-scroll.js';
 import { PEN_KINDS } from './pens.js';
 const sfx = new Sfx();
 import { Scene, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf } from './scene.js';
@@ -180,11 +181,13 @@ function renderPetsBtn() {
   b.classList.toggle('new', myPets().some((p) => p.gift));
   if (!$('pet-list').hidden) renderPetList();
 }
+// 상태가 올 때마다(약 1초) 불리므로 setHtmlKeepScroll: 내용이 그대로면 다시 그리지 않고, 바뀌어도 보던 스크롤 자리는 그대로
 function renderPetList() {
   const el = $('pet-list'), list = myPets();
-  el.innerHTML = iconize(`<div class="pl-head"><b>🐾 ${t('내 펫 {n}마리', { n: list.length })}</b><span class="muted">${t('누르면 그 펫집으로 가요')}</span><button class="close" title="${t('닫기 (Esc)')}">×</button></div>
+  const html = iconize(`<div class="pl-head"><b>🐾 ${t('내 펫 {n}마리', { n: list.length })}</b><span class="muted">${t('누르면 그 펫집으로 가요')}</span><button class="close" title="${t('닫기 (Esc)')}">×</button></div>
     <div class="pl-rows">${list.map((p) => `<button class="pl-row" data-uid="${esc(String(p.uid))}"><img src="/assets/props/pet-${p.pet}-face.webp" alt="">
       <span class="pl-name"><b>${esc(p.name)}</b>${p.name !== p.kind ? ` <span class="muted">(${tr(p.kind)})</span>` : ''}</span>${heartsHtml(p.hearts)}${p.gift ? `<span class="pl-gift" title="${t('선물을 들고 기다려요')}">🎁</span>` : ''}</button>`).join('')}</div>`);
+  if (!setHtmlKeepScroll(el, html)) return;
   el.querySelector('.close').onclick = closePetList;
   for (const r of el.querySelectorAll('.pl-row')) r.onclick = () => {
     const u = r.dataset.uid, uid = isNaN(u) ? u : Number(u);
@@ -196,6 +199,7 @@ function closePetList() { $('pet-list').hidden = true; $('pets-btn').classList.r
 $('pets-btn').addEventListener('click', () => {
   const el = $('pet-list');
   if (!el.hidden) return closePetList();
+  delete el.dataset.h; el.innerHTML = ''; // 새로 열면 맨 위부터
   renderPetList();
   const r = $('pets-btn').getBoundingClientRect();
   el.style.top = `${r.bottom + 6}px`;
@@ -458,6 +462,7 @@ function renderSession(first) {
   }
   const steps = (d?.steps || []).map((x) => `<li class="${x.kind}${x.running && working ? ' running' : ''}${x.failed ? ' failed' : ''}">
       <span class="ic">${x.icon}</span><span class="tx">${esc(stepText(x.text))}</span><time>${ago(x.at)}</time></li>`).join('');
+  // keep-scroll-ok: 아래에서 steps 스크롤을 직접 맞춤 (맨 아래 붙이기 · 보던 자리)
   $('session-drawer').innerHTML = `
     <header>
       <div class="who"><b>${aiSvg(d?.ai || 'claude', session.hat || HAT_DEFAULT)} ${esc(d?.cwd || session.project || 'Claude')}</b>${status}</div>
@@ -549,10 +554,12 @@ function openStarBook(season = null) {
 function closeStarBook() { starBook = null; $('starbook').hidden = true; $('starbook').innerHTML = ''; }
 function renderStarBook() {
   if (!starBook) return;
-  $('starbook').innerHTML = `<div class="sb-card" role="dialog" aria-modal="true">
+  const el = $('starbook'), reset = el.dataset.season !== starBook.season; // 별을 주워 다시 그릴 땐 보던 자리 그대로, 계절을 바꾸면 맨 위
+  el.dataset.season = starBook.season;
+  setHtmlKeepScroll(el, `<div class="sb-card" role="dialog" aria-modal="true">
     <div class="sb-head"><b>🔭 ${t('별자리 도감')}</b><button class="close" data-sb-close title="${t('닫기 (Esc)')}">×</button></div>
     ${starBookBody(state, starBook.season, iconize, fmtCost)}
-  </div>`;
+  </div>`, { reset });
 }
 $('starbook').addEventListener('click', (e) => {
   const b = e.target.closest('[data-sb-season]');
@@ -1612,6 +1619,7 @@ function renderReward() {
   if (el.dataset.key === key) return;
   el.dataset.key = key;
   const best = a.opts.find((o) => o.best)?.id, bo = a.opts.find((o) => o.best), more = state.achPending.length;
+  // keep-scroll-ok: 받을 업적이 바뀔 때만 다시 그림 (dataset.key)
   el.innerHTML = iconize(`<div class="r-card rw-card">
     <button class="r-x" data-rw="later" title="${t('나중에 받기')}" aria-label="${t('닫기')}">×</button>
     <div class="r-head"><span class="r-tag">${t('🏆 업적 달성')}</span></div>
@@ -2130,7 +2138,7 @@ function fertPopHtml() {
       ${hedgehog ? li(`🦔 ${t('고슴도치 집 둘레 밭')}`, `+${Math.round((s.hedgehogFert || 0.1) * 100)}%`, t('고슴도치 하트 5개부터')) : ''}</ul>`;
 }
 function placeBonusPop(el, kind, html) {
-  el.innerHTML = iconize(html);
+  setHtmlKeepScroll(el, iconize(html), { reset: el.hidden }); // 고정해 둔 🎁 다음 레벨 목록이 상태가 올 때마다 맨 위로 튀지 않게 (새로 열 때만 맨 위)
   el.hidden = false;
   const r = document.querySelector(`[data-bonus="${kind}"]`).getBoundingClientRect();
   el.style.left = `${Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, r.left))}px`;
@@ -2977,14 +2985,14 @@ function renderMerchantShop() {
         ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('교환')}</button>`}
       </div>`;
     }).join('');
-    el.innerHTML = `<div class="ms-card">
+    setHtmlKeepScroll(el, `<div class="ms-card">
       <button class="close" title="${t('닫기')}">✕</button>
       <div class="ms-head"><img src="/assets/portraits/traveling-merchant.webp" alt=""><div>
         <b>🛒 ${t('떠돌이 상인')}</b>
         <div class="say">${t('코인은 됐네, 자네 창고의 작물이면 충분하지. 마음에 드는 게 있나?')}</div>
         <small class="muted"><span class="ms-left"></span> · ${t('받은 물건은 🔨 꾸미기 보관함으로')}</small>
       </div></div>
-      <div class="ms-list">${rows}</div></div>`;
+      <div class="ms-list">${rows}</div></div>`, { reset: el.hidden }); // 교환해서 다시 그릴 땐 보던 자리 그대로
     el.hidden = false;
   }
   // 바뀌는 부분만
@@ -3824,6 +3832,7 @@ function maybeConvertNote() {
         <li><b>${t('🏠 농가')}</b>: ${t('농가 건물을 누르면 {list}를 들일 수 있어요', { list: auto })}</li>
         <li>${t('창고·마을회관 레벨은 전처럼 그 건물을 눌러 올려요 · 단축키 B 는 없어졌어요')}</li>
       </ul></section>` : '';
+  // keep-scroll-ok: 바뀐 점 안내 창은 한 번 띄움
   el.innerHTML = iconize(`<div class="r-card rw-card cv-card">
     <div class="r-head"><span class="r-tag">${t('🔔 바뀐 점')}</span></div>
     <div class="r-title">${t('상점이 없어지고 맵·꾸미기로 옮겨 왔어요')}</div>
@@ -4403,6 +4412,7 @@ async function showUpdateNotice(v, old, mode) {
   clearTimeout(thanksTimer);
   el.classList.remove('out');
   // 컨셉: '마을 소식' — 촌장 할아버지가 공고문을 들고 와서 농장 새단장을 알림
+  // keep-scroll-ok: 마을 소식은 한 번 띄움
   el.innerHTML = `<div class="card update">
     <div class="person"><img src="/assets/portraits/chief.webp" alt=""></div>
     <div class="body">
@@ -4498,15 +4508,16 @@ function villageBody() {
   return list.length ? `<div class="gb-list">${list.map((e) => `<div class="gb-entry${e.at > bookSeenAt ? ' new' : ''}"><span class="gb-st">${esc(e.stamp)}</span><div><b>${esc(e.name)}</b> <small>${esc(agoText(e.at))}</small><p>${esc(e.text)}</p></div><button class="gb-del" data-vl-del="${esc(e.id)}" title="${t('지우기')}">✕</button></div>`).join('')}</div>`
     : `<div class="vl-empty">📮 ${t('아직 다녀간 손님이 없어요')}<br>${t('농장을 열어 두면 구경 온 이웃이 방명록을 남겨요')}</div>`;
 }
-function renderVillage() {
+// 이웃 농장 탭은 3초마다·방명록은 새 글마다 다시 그림 → 보던 스크롤 자리는 그대로 (탭을 바꿀 때만 맨 위: reset)
+function renderVillage(reset = false) {
   const el = $('community');
   if (el.hidden) return;
   const unread = village?.unread || 0;
-  el.innerHTML = `<div class="cm-card vl-card" role="dialog" aria-label="${t('마을')}">
+  setHtmlKeepScroll(el, `<div class="cm-card vl-card" role="dialog" aria-label="${t('마을')}">
     <div class="sc-head"><b>🏘️ ${t('마을')}</b><button class="close" data-cm-close title="${t('닫기')}">✕</button></div>
     <div class="vl-tabs">${VILLAGE_TABS.map(([k, ic, name]) => `<button class="vl-tab${k === villageTab ? ' on' : ''}" data-vl-tab="${k}">${ic} ${t(name)}${k === 'book' && unread && villageTab !== 'book' ? `<span class="dot">${unread}</span>` : ''}</button>`).join('')}</div>
     <div class="vl-body">${villageBody()}</div>
-  </div>`;
+  </div>`, { reset });
 }
 async function setVillageTab(k) {
   villageTab = k;
@@ -4520,7 +4531,7 @@ async function setVillageTab(k) {
     bookSeenAt = village?.seenAt || 0; // 이번에 열 때 새 글로 보일 것 (읽음 표시는 바로 서버에)
     if (village?.unread) await villageOp('seen');
   }
-  renderVillage();
+  renderVillage(true);
 }
 async function openVillage(tab = villageTab) {
   $('community').hidden = false;
@@ -4774,6 +4785,7 @@ function renderShowcase() {
       <ul>${SHOWCASE_LINES[id].map((l) => `<li>${scLine(l)}</li>`).join('')}</ul>
     </div>`;
   };
+  // keep-scroll-ok: 구경 창은 쪽을 넘길 때만 다시 그림
   $('showcase').innerHTML = iconize(`<div class="sc-card" role="dialog" aria-modal="true">
     <div class="sc-head"><b>${showcase.e.title ? t(showcase.e.title) : `🏛️ ${t('새 랜드마크 구경하기')}`}</b><button class="close" data-sc-close title="${t('닫기 (Esc)')}">×</button></div>
     <div class="sc-grid${showcase.e.mini ? ' mini' : ''}${showcase.e.feat ? ' feat' : ''}${showcase.e.ids.length > 5 ? ' many' : ''}">${showcase.e.ids.map(col).join('')}</div>
@@ -4793,6 +4805,7 @@ function renderStarShowcase() {
   const d = (state?.decorCatalog || []).find((x) => x.id === 'observatory') || {}, lock = d.level && state && state.level < d.level;
   const sea = currentSeason(state?.season), list = CONSTELLATIONS[sea];
   const sky = list.map((c, n) => `<div class="ss-con" style="--d:${n * 0.35}s">${constellationSvg(c, c.pts.length)}<span>${c.emoji} ${t(c.name)}</span></div>`).join('');
+  // keep-scroll-ok: 별 관측소 구경 창은 한 번 띄움
   $('showcase').innerHTML = `<div class="sc-card ss-card" role="dialog" aria-modal="true">
     <div class="sc-head"><b>🔭 ${t('새 랜드마크 · 별 관측소')}</b><button class="close" data-sc-close title="${t('닫기 (Esc)')}">×</button></div>
     <div class="ss-top">

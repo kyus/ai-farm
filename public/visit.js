@@ -153,6 +153,7 @@ function renderGuestbook() {
   const el = $('guestbook');
   stamp ??= book.stamps?.[0] || '🌻';
   const farm = state?.visit?.name || t('이웃 농장');
+  // keep-scroll-ok: 방명록은 열 때·글을 남길 때만 다시 그림
   el.innerHTML = `<div class="cm-card gb-card" role="dialog" aria-label="${esc(t('방명록'))}">
     <div class="sc-head"><b>📮 ${esc(t('{name}의 방명록', { name: farm }))}</b><button class="close" data-gb-close title="${esc(t('닫기'))}">✕</button></div>
     ${formHtml()}

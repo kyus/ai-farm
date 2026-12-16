@@ -8,6 +8,11 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.12.1 — 2026-12-17
+
+- 🤖 The auto harvester and auto planter no longer stop while Claude is working — any plot no worker has picked up for over 30 seconds gets harvested or planted right away (ripe plots used to pile up when workers couldn't keep up)
+- 📜 Fixed lists jumping back to the top every few seconds while you scrolled them (pet list, Village window, 🎁 next-level window, diary, merchant)
+
 ## 0.12.0 — 2026-12-15
 
 - 🎁 After the village news, a showcase plays the six big changes of this update as little animated scenes (🗺️ frontier · 😣🌿 pen placement · 🧑‍🌾💚 workers tending · 🐾 My Pets · 🔲 moving many at once · 🔍 decor search) — replay it from the 📮 mailbox

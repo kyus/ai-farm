@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pondDist } from '../public/water.js';
-import { SPRINKLER_YIELD, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE } from '../src/game.js';
+import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE } from '../src/game.js';
 import { isPond, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
 import { Game, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
@@ -180,6 +180,30 @@ test('장비가 있어도 일꾼이 나와 있으면 일꾼이 수확·파종한
   g.farmWork(W, Date.now() + 6000);
   assert.ok(g.state.log.some((l) => l.text.startsWith('🧑‍🌾') && l.text.includes('수확')), '일꾼이 거둠');
   assert.ok(!g.state.log.some((l) => l.text.startsWith('🤖')), '장비는 쉼');
+});
+
+test('🤖 일꾼이 나와 있어도 아무도 안 맡은 채 30초 넘게 기다린 칸은 장비가 거들고, 일꾼이 맡은 칸은 그대로', () => {
+  const g = newGame();
+  g.state.upgrades.autoHarvest = 1;
+  g.state.upgrades.autoPlant = 1;
+  g.state.plots.forEach((_, i) => ripe(g, i));
+  const t = Date.now();
+  g.crewOut = true; // tick 이 정하는 '일꾼이 나와 있음'
+  g.farmWork(W, t); // 일꾼이 한 칸을 맡음
+  const mine = g.view().jobs[0].plot, n = g.state.plots.length;
+  const ripeN = () => g.state.plots.filter((p) => p.crop && p.progress >= carrot.grow).length;
+  g.advance(0, true, true, t);
+  g.advance(0, true, true, t + MACHINE_HELP_MS - 1000);
+  assert.equal(ripeN(), n, '30초 전엔 일꾼에게 맡겨 둠');
+  g.advance(0, true, true, t + MACHINE_HELP_MS);
+  assert.equal(ripeN(), 1, '안 맡은 칸은 장비가 거둠');
+  assert.ok(g.state.plots[mine].crop && g.state.plots[mine].progress >= carrot.grow, '일꾼이 가는 칸은 남김');
+  assert.equal(g.state.plots.filter((p) => !p.crop).length, n - 1, '거둔 칸 파종도 일꾼에게 먼저 맡김');
+  g.advance(0, true, true, t + 2 * MACHINE_HELP_MS);
+  assert.equal(g.state.plots.filter((p) => !p.crop).length, 0, '30초 더 비어 있으면 장비가 심음');
+  g.farmWork(W, t + 2 * MACHINE_HELP_MS);
+  assert.equal(g.state.plots[mine].crop, carrot.id);
+  assert.ok(g.state.log.some((l) => l.text.startsWith('🧑‍🌾') && l.text.includes('수확')), '일꾼도 자기 칸을 거둠');
 });
 
 test('일꾼이 없으면 장비가 바로 거두고 심는다', () => {

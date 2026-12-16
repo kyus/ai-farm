@@ -5,6 +5,7 @@ import { petClip } from './scene.js';
 import { starBookBody, starBookTab } from './starbook.js';
 import { currentSeason } from './season.js';
 import { FISH_RARITY, FISH_WHEN } from './fish.js';
+import { setHtmlKeepScroll } from './keep-scroll.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = (n) => Math.floor(n).toLocaleString();
 const ko = () => getLang() === 'ko';
@@ -244,12 +245,14 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     if (c) paintCrayon(snapshot(), c);
   }
 
+  let shown = ''; // 지금 보이는 탭·쪽 — 같은 걸 다시 그릴 땐(업적 달성·불러오기 끝) 보던 스크롤 자리 그대로, 탭·쪽을 바꾸면 맨 위
   function render() {
     if (!open) return;
-    const box = $('diary');
+    const box = $('diary'), view = `${tab}:${page}:${starSeason}`, reset = view !== shown;
+    shown = view;
     const done = data ? data.achievements.filter((a) => a.at).length : 0, sb = starBookTab(getState());
     if (tab === 'stars' && !sb) tab = 'ach';
-    box.innerHTML = `
+    setHtmlKeepScroll(box, `
       <div class="diary-card">
         <header>
           <div class="tabs">
@@ -263,7 +266,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
           <button class="close" title="${t('닫기 (Esc)')}" aria-label="${t('닫기')}">×</button>
         </header>
         <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : tab === 'stars' ? `<div class="diary-stars">${starBookBody(getState(), starSeason ||= currentSeason(getState()?.season), iconize, fmtCost)}</div>` : tab === 'snow' && data.snowmen ? renderSnow() : tab === 'fish' && fishTab() ? renderFish() : tab === 'pets' && data.pets ? iconize(renderPets()) : iconize(renderAch())}</div>
-      </div>`;
+      </div>`, { reset });
     if (data && tab === 'diary' && page === 0) paintFarm();
     if (data && tab === 'pets') animatePets();
   }
@@ -277,7 +280,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     render();
   }
   function hide() {
-    open = false;
+    open = false; shown = '';
     $('diary').hidden = true;
   }
   $('diary').addEventListener('click', (e) => {
@@ -333,6 +336,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
       d.pats && tile('🐾', t('쓰다듬기'), d.pats),
     ].filter(Boolean).join('');
     const pic = data.pics?.includes(d.day) ? `<img class="farm-pic" src="/api/diary/pic?day=${encodeURIComponent(d.day)}" alt="">` : stampPicture(d);
+    // keep-scroll-ok: 하루 결산 카드는 한 번 띄움
     $('recap').innerHTML = `<div class="r-card">
       <button class="r-x" title="${t('닫기')}">✕</button>
       <div class="r-head"><span class="r-tag">📔 ${yesterday ? t('어제의 농장') : t('지난번 농장')}</span><span class="r-date">${dayLabel(d.day)}</span></div>

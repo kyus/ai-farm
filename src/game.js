@@ -1040,6 +1040,9 @@ const JOB_WALK_MS = 5000;
 export const TEND_BOOST = 1.2, TEND_MIN = 10, TEND_GAP_MS = 120_000;
 // 돌보기는 밭보다 멀리 있는 일이 많아 걸어갈 시간을 넉넉히 (5초면 큰 농장에선 가는 도중에 다음 일로 바뀌어 도착하는 모습·하트가 안 보였음)
 export const TEND_WALK_MS = 18_000;
+// 🤖 일꾼이 나와 있어도 자동 수확기·파종기는 쉬지 않고 거듦: 아무 일꾼도 맡지 않은 채 이만큼 기다린 칸은 기계가 바로
+// (일꾼은 한 칸에 5초씩 걸어가서 1분에 몇 칸밖에 못 해, 성장이 빠른 큰 농장에선 익은 밭이 쌓이기만 했음)
+export const MACHINE_HELP_MS = 30_000;
 // 🍙 새참: 일하는 일꾼은 SNACK_EVERY 마다 SNACK_MS 동안 밭일을 쉬고 앉아서 쉼 (일꾼마다 때가 다름 — id 로 엇갈림)
 const SNACK_EVERY = 6 * 60_000, SNACK_MS = 45_000;
 export const onSnack = (id, now = Date.now()) => {
@@ -1639,10 +1642,20 @@ export class Game {
     return { water, sun };
   }
 
-  // crewOut: 일꾼이 나와 있으면 자동 장비는 쉬고 일꾼이 직접 한다
-  advance(dt, live, crewOut = false) {
+  // crewOut: 일꾼이 나와 있으면 밭일은 일꾼이 먼저 한다. 자동 장비는 일꾼이 맡지 않고 MACHINE_HELP_MS 넘게 기다린 칸만 거듦
+  advance(dt, live, crewOut = false, now = Date.now()) {
     const s = this.state;
     const machines = !crewOut;
+    // 칸마다 '할 일이 생긴 뒤 아무도 안 맡은 채 기다린 시각' (저장하지 않음 · 매번 새로 만들어 끝난 칸은 저절로 빠짐)
+    const waitWas = this.machineWait || new Map(), wait = new Map();
+    const taken = crewOut ? new Set([...this.jobs.values()].filter((j) => j.plot != null).map((j) => j.plot)) : null;
+    const machineMay = (k, i) => {
+      if (machines) return true;
+      if (taken.has(i)) return false;
+      const at = waitWas.get(k + i) ?? now;
+      wait.set(k + i, at);
+      return now - at >= MACHINE_HELP_MS;
+    };
     const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1), fg = this.fieldGrow(); // 🌿 쑥쑥 자라라
     const hive = this.hiveBonus();
     const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => (this.petSkillNear('rabbit', i) ? RABBIT_GROW : 0)) : null;
@@ -1650,7 +1663,7 @@ export class Game {
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
       p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
-      if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machines) {
+      if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machineMay('h', i)) {
         this.harvest(i, true);
       }
     });
@@ -1702,7 +1715,8 @@ export class Game {
     this.advancePets(dt, live);
     this.advanceOrders(dt, live);
     // 자동 파종기: 빈 밭을 매번 다시 시도 (수확 순간 자원이 모자라 비었던 칸도 나중에 채워짐)
-    if (s.upgrades.autoPlant && machines) s.plots.forEach((p, i) => { const c = !p.crop && this.pickCrop(i); if (c) this.plant(i, c, true, p.last); });
+    if (s.upgrades.autoPlant) s.plots.forEach((p, i) => { const c = !p.crop && this.pickCrop(i); if (c && machineMay('p', i)) this.plant(i, c, true, p.last); });
+    this.machineWait = wait;
   }
 
   // 공방 (잼·치즈·빵): 창고에 재료가 있을 때만 일함 (재료가 없을 땐 시간을 쌓아 두지 않음).
@@ -3055,7 +3069,7 @@ export class Game {
     s.plots[i] = emptyPlot(p.last || c.id, p.pin, p.auto, p.hold); // 대신 심었던 작물이어도 그 칸의 원래 작물·예약·알아서·파종 멈춤을 기억
     this.addLog(extra ? (stored ? '{who}{emoji} {name} 수확 → 📦 창고 · 🚿 덤 +{n}' : '{who}{emoji} {name} 수확 +{coins}🪙 · 🚿 덤 +{n}') : stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: price, n: extra });
     this.noteLevel(before);
-    if (s.upgrades.autoPlant && !this.crewOut) { // 일꾼이 나와 있으면 파종도 일꾼이
+    if (s.upgrades.autoPlant && !this.crewOut) { // 일꾼이 나와 있으면 파종도 일꾼에게 먼저 (아무도 안 맡고 30초가 지나면 advance 의 장비가)
       const next = this.pickCrop(i);
       if (next) this.plant(i, next, true, s.plots[i].last);
     }
