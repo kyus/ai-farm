@@ -463,7 +463,7 @@ test('💗 하트마다 필요한 애정이 늘고(20·45·75·110·150), 애정
   assert.deepEqual([0, 19, 20, 44, 45, 109, 110, 149, 150].map(petHearts), [0, 0, 1, 1, 2, 3, 4, 4, 5]);
   const g = newGame(), r = g.petRecord(1), day1 = new Date(2026, 11, 17, 10).getTime(), day2 = new Date(2026, 11, 18, 10).getTime();
   let got = 0;
-  for (let k = 0; k < 10; k++) got += g.addLove(r, 4, day1 + k * 20_000);
+  for (let k = 0; k < PET_LOVE_PER_DAY / 4 + 3; k++) got += g.addLove(r, 4, day1 + k * 20_000); // 한도보다 3번 더
   assert.equal(got, PET_LOVE_PER_DAY, '하루 한도');
   assert.equal(g.loveRoom(r, day1), 0);
   assert.equal(g.addLove(r, 12, day1), 0);

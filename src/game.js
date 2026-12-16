@@ -817,10 +817,10 @@ export const PET_GIFT_FERT = 2;              // 고양이(사냥): 🧪 2 × 하
 const PET_DECAY_AFTER_MS = 24 * 3600_000;    // 하루 넘게 안 돌보면
 const PET_DECAY_PER_DAY = 5;                 // 하루에 애정 5씩 줄어듦
 // 하트 n개가 되는 누적 애정 — 뒤 하트일수록 더 필요 (하트 5개 = 150). 애정은 펫마다 하루에 PET_LOVE_PER_DAY 까지만 오름
-// (몰아서 누르면 몇 분 만에 하트 5개 능력이 열렸음 → 매일 들러 돌보면 약 8일)
+// (몰아서 누르면 몇 분 만에 하트 5개 능력이 열렸음 → 매일 한도까지 돌보면 4일, 하루 몇 번만 쓰다듬으면 더 천천히)
 export const PET_HEART_LOVE = [0, 20, 45, 75, 110, 150];
 export const PET_LOVE_MAX = PET_HEART_LOVE[5];
-export const PET_LOVE_PER_DAY = 20;
+export const PET_LOVE_PER_DAY = 40;
 export const petHearts = (love) => { let h = 0; while (h < 5 && (love || 0) >= PET_HEART_LOVE[h + 1]) h++; return h; };
 // 하트 단계마다 열리는 것: 2 기쁨 동작, 3 쉬는 일꾼 옆에 와서 앉기·낮잠, 4 이름 짓기, 5 종마다 다른 능력
 export const PET_JOY_HEARTS = 2, PET_BUDDY_HEARTS = 3, PET_NAME_HEARTS = 4, PET_SKILL_HEARTS = 5;

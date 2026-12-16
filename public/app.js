@@ -127,7 +127,7 @@ function renderPetCard(x, y) {
   if (x == null && card.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // 이름을 쓰는 중엔 다시 그리지 않음
   // 💗 다음 하트까지: 애정 막대(뒤 하트일수록 더 필요)와, 남은 만큼이면 간식·쓰다듬기 몇 번인지 ('애정'이 뭔지 막대로 보이게).
   // 애정은 하루에 petLovePerDay 까지만 오르므로, 오늘 남은 양으로 모자라면 며칠 걸리는지
-  const tl = state.petTreatLove || 12, pl = state.petPatLove || 4, cap = state.petLovePerDay || 20;
+  const tl = state.petTreatLove || 12, pl = state.petPatLove || 4, cap = state.petLovePerDay || 40;
   const span = p.heartTo - p.heartFrom, got = Math.min(span, Math.max(0, p.love - p.heartFrom)), need = span - got, room = p.loveRoom ?? cap;
   const treatIc = { fish: '🐟', carrot: '🥕', bone: '🦴', seed: '🌻' }[treatOf(p.pet)];
   const how = !room ? t('🌙 오늘 오를 애정은 다 채웠어요 — 내일 또 돌봐 주세요')
