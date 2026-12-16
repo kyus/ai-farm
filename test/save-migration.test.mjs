@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Game, SAVE_VERSION, SaveTooNewError, LEVELS } from '../src/game.js';
+import { Game, SAVE_VERSION, SaveTooNewError, LEVELS, petHearts } from '../src/game.js';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-'));
@@ -147,4 +147,15 @@ test('v22 → v23: 상점에서 올린 목장·닭장 레벨은 놓인 건물마
   assert.ok(lv('chicken-coop').length && lv('chicken-coop').every((n) => n === 2), '닭장 Lv.2');
   assert.equal(saved.upgrades.cowPen, undefined);
   assert.equal(saved.upgrades.coop, undefined);
+});
+
+test('v37 → v38: 펫 애정을 새 단위로 옮겨도 모은 하트 수와 다음 하트까지 채운 비율은 그대로', () => {
+  const dir = tmp(), file = path.join(dir, 'save.json');
+  const s = JSON.parse(fs.readFileSync(path.join(FIX, 'save-v37.json'), 'utf8'));
+  s.pets = { 33: { love: 100 }, 34: { love: 50 } }; // 샘플에 있는 두 펫집 (없는 집의 기록은 불러올 때 지워짐)
+  fs.writeFileSync(file, JSON.stringify(s));
+  const g = quiet(() => new Game(file));
+  assert.equal(g.state.pets[33].love, 150); // 하트 5개 → 그대로 5개 (최대)
+  assert.equal(g.state.pets[34].love, 60); // 하트 2개 + 반 → 하트 2개 + 반 (45 + 30 × ½)
+  assert.deepEqual([33, 34].map((k) => petHearts(g.state.pets[k].love)), [5, 2]);
 });

@@ -881,7 +881,11 @@ export const EN = {
 
   // ── 반려동물
   '💗 다음 하트까지': '💗 Next heart',
-  '애정 {n} / 20': 'Love {n} / 20',
+  '애정 {a} / {b}': 'Love {a} / {b}',
+  '🌙 오늘 오를 애정은 다 채웠어요 — 내일 또 돌봐 주세요': "🌙 That's all the love for today — come back tomorrow",
+  '애정은 하루에 {cap}까지 올라요 — 이 하트까지 {d}일쯤 더 돌봐 주세요': 'Love grows up to {cap} a day — about {d} more days of care for this heart',
+  '{treat} 간식 +{a} · ✋ 쓰다듬기 +{b} · 오늘 더 오를 수 있는 애정 {n}': '{treat} Treat +{a} · ✋ Pat +{b} · {n} more love today',
+  '{name|은} 오늘 받을 애정을 다 채웠어요 — 내일 또 돌봐 주세요': '{name} has had all the love for today — come back tomorrow',
   '{treat} 간식 {a}번이나 ✋ 쓰다듬기 {b}번이면 하트가 하나 늘어요': '{treat} {a} treats or ✋ {b} pats earns the next heart',
   '최고로 친해요!': 'Best friends!',
   ' ({m}분 뒤)': ' (in {m} min)',

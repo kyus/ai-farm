@@ -18,7 +18,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 37;
+export const SAVE_VERSION = 38;
 // 🪧 구획 팻말 자리: 앞 모서리 · 입구 옆 · 꼭대기 꼭지점 (같은 작물만 심긴 구획에 그 작물 팻말)
 export const FIELD_SIGN_SPOTS = ['front', 'gate', 'top'];
 export const FIELD_SIGN_DEFAULT = 'top';
@@ -272,6 +272,15 @@ export const MIGRATIONS = {
   // v36 → v37: 보관함에 넣은 증축 건물의 레벨 (종류 → 레벨 목록). 예전엔 증축한 건 보관할 수 없었으므로 빈 채로
   36(s) {
     s.storedLv ??= {};
+  },
+  // v37 → v38: 펫 애정 단위가 바뀜 — 하트마다 애정 20(최대 100)에서, 뒤 하트일수록 더 필요하게(누적 20·45·75·110·150).
+  // 모은 하트 수는 그대로, 다음 하트까지 채운 비율도 그대로 옮김 (이 표는 이때의 값 그대로 둠)
+  37(s) {
+    const at = [0, 20, 45, 75, 110, 150];
+    for (const r of Object.values(s.pets || {})) {
+      const old = Math.max(0, Math.min(100, r.love || 0)), h = Math.min(5, Math.floor(old / 20));
+      r.love = h >= 5 ? 150 : at[h] + ((old - h * 20) / 20) * (at[h + 1] - at[h]);
+    }
   },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
@@ -807,7 +816,12 @@ export const PET_GIFT_COINS = 80;            // 강아지: 🪙 80 × 하트
 export const PET_GIFT_FERT = 2;              // 고양이(사냥): 🧪 2 × 하트
 const PET_DECAY_AFTER_MS = 24 * 3600_000;    // 하루 넘게 안 돌보면
 const PET_DECAY_PER_DAY = 5;                 // 하루에 애정 5씩 줄어듦
-export const petHearts = (love) => Math.min(5, Math.floor((love || 0) / 20));
+// 하트 n개가 되는 누적 애정 — 뒤 하트일수록 더 필요 (하트 5개 = 150). 애정은 펫마다 하루에 PET_LOVE_PER_DAY 까지만 오름
+// (몰아서 누르면 몇 분 만에 하트 5개 능력이 열렸음 → 매일 들러 돌보면 약 8일)
+export const PET_HEART_LOVE = [0, 20, 45, 75, 110, 150];
+export const PET_LOVE_MAX = PET_HEART_LOVE[5];
+export const PET_LOVE_PER_DAY = 20;
+export const petHearts = (love) => { let h = 0; while (h < 5 && (love || 0) >= PET_HEART_LOVE[h + 1]) h++; return h; };
 // 하트 단계마다 열리는 것: 2 기쁨 동작, 3 쉬는 일꾼 옆에 와서 앉기·낮잠, 4 이름 짓기, 5 종마다 다른 능력
 export const PET_JOY_HEARTS = 2, PET_BUDDY_HEARTS = 3, PET_NAME_HEARTS = 4, PET_SKILL_HEARTS = 5;
 export const PET_NAME_MAX = 10;
@@ -2375,6 +2389,18 @@ export class Game {
   petRecord(uid) {
     return (this.state.pets[uid] ||= { love: 0, careAt: 0, patAt: 0, treatAt: 0, giftAcc: 0, gift: null, name: null, skillAcc: 0 });
   }
+  // 오늘 이 펫에게 더 오를 수 있는 애정 (loveDay·loveToday: 그날 오른 애정 — 날이 바뀌면 0부터)
+  loveRoom(r, now = Date.now()) {
+    const day = localDay(now);
+    if (r.loveDay !== day) { r.loveDay = day; r.loveToday = 0; }
+    return Math.max(0, PET_LOVE_PER_DAY - r.loveToday);
+  }
+  addLove(r, amount, now = Date.now()) {
+    const g = Math.max(0, Math.min(amount, this.loveRoom(r, now), PET_LOVE_MAX - r.love));
+    r.love += g;
+    r.loveToday += g;
+    return g;
+  }
   // 선물 쌓기·애정 줄이기. 치운 집의 기록은 지움 (다시 놓으면 새 동물)
   advancePets(dt, live, now = Date.now(), rand = Math.random) {
     const s = this.state;
@@ -2505,8 +2531,7 @@ export class Game {
     const r = this.petRecord(uid), now = Date.now(), before = petHearts(r.love);
     let gained = 0;
     if (now - r.patAt >= PET_PAT_COOLDOWN_MS) {
-      gained = Math.min(100, r.love + PET_PAT_LOVE) - r.love;
-      r.love += gained;
+      gained = this.addLove(r, PET_PAT_LOVE, now); // 오늘 한도를 채웠어도 쓰다듬기는 돌봄으로 셈 (애정이 줄지 않게)
       this.state.lifetime.pats = (this.state.lifetime.pats || 0) + 1;
       r.patAt = r.careAt = now;
     }
@@ -2520,10 +2545,10 @@ export class Game {
     const s = this.state, r = this.petRecord(uid), now = Date.now(), before = petHearts(r.love);
     const wait = PET_TREAT_COOLDOWN_MS - (now - r.treatAt);
     if (wait > 0) return fail('{name|은} 아직 배불러요 — {m}분 뒤에 다시', { name: home.name, m: Math.ceil(wait / 60_000) });
+    if (r.love < PET_LOVE_MAX && !this.loveRoom(r, now)) return fail('{name|은} 오늘 받을 애정을 다 채웠어요 — 내일 또 돌봐 주세요', { name: r.name || home.name });
     if (s.coins < PET_TREAT_COST) return fail('🪙 코인이 부족해요');
     s.coins -= PET_TREAT_COST;
-    const gained = Math.min(100, r.love + PET_TREAT_LOVE) - r.love;
-    r.love += gained;
+    const gained = this.addLove(r, PET_TREAT_LOVE, now);
     r.treatAt = r.careAt = now;
     this.heartLog(home, before, r);
     return { ok: true, gained, hearts: petHearts(r.love) };
@@ -3767,9 +3792,12 @@ export class Game {
       // 반려동물: 집 uid → 애정·하트·물어 온 선물·간식까지 남은 시간
       pets: Object.fromEntries(this.petHomes().map(({ d }) => {
         const r = this.petRecord(d.uid);
-        return [d.uid, { love: Math.round(r.love), hearts: petHearts(r.love), gift: r.gift, name: r.name || null, treatIn: Math.max(0, PET_TREAT_COOLDOWN_MS - (Date.now() - r.treatAt)) }];
+        const h = petHearts(r.love);
+        // heartFrom·heartTo: 지금 하트와 다음 하트의 누적 애정 (카드의 막대) · loveRoom: 오늘 더 오를 수 있는 애정
+        return [d.uid, { love: Math.round(r.love), hearts: h, heartFrom: PET_HEART_LOVE[h], heartTo: PET_HEART_LOVE[Math.min(5, h + 1)], loveRoom: this.loveRoom(r),
+          gift: r.gift, name: r.name || null, treatIn: Math.max(0, PET_TREAT_COOLDOWN_MS - (Date.now() - r.treatAt)) }];
       })),
-      petTreatCost: PET_TREAT_COST, petTreatLove: PET_TREAT_LOVE, petPatLove: PET_PAT_LOVE, // 카드의 '다음 하트까지 애정 n (간식 a번 · 쓰다듬기 b번)'
+      petTreatCost: PET_TREAT_COST, petTreatLove: PET_TREAT_LOVE, petPatLove: PET_PAT_LOVE, petLovePerDay: PET_LOVE_PER_DAY, // 카드의 '다음 하트까지' 막대·풀이
       petSkills: PET_SKILLS,
       petHeartsAt: { joy: PET_JOY_HEARTS, buddy: PET_BUDDY_HEARTS, name: PET_NAME_HEARTS, skill: PET_SKILL_HEARTS },
       // 창고·주문 게시판

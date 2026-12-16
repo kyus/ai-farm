@@ -125,13 +125,19 @@ function renderPetCard(x, y) {
   const card = $('pet-card'), p = petCardUid != null && petInfo(petCardUid);
   if (!p) { card.hidden = true; petCardUid = null; return; }
   if (x == null && card.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; // 이름을 쓰는 중엔 다시 그리지 않음
-  // 💗 다음 하트까지: 애정 막대(하트 하나 = 애정 20)와, 남은 만큼이면 간식·쓰다듬기 몇 번인지 ('애정'이 뭔지 막대로 보이게)
-  const love = p.love % 20, need = 20 - love, tl = state.petTreatLove || 12, pl = state.petPatLove || 4;
+  // 💗 다음 하트까지: 애정 막대(뒤 하트일수록 더 필요)와, 남은 만큼이면 간식·쓰다듬기 몇 번인지 ('애정'이 뭔지 막대로 보이게).
+  // 애정은 하루에 petLovePerDay 까지만 오르므로, 오늘 남은 양으로 모자라면 며칠 걸리는지
+  const tl = state.petTreatLove || 12, pl = state.petPatLove || 4, cap = state.petLovePerDay || 20;
+  const span = p.heartTo - p.heartFrom, got = Math.min(span, Math.max(0, p.love - p.heartFrom)), need = span - got, room = p.loveRoom ?? cap;
   const treatIc = { fish: '🐟', carrot: '🥕', bone: '🦴', seed: '🌻' }[treatOf(p.pet)];
+  const how = !room ? t('🌙 오늘 오를 애정은 다 채웠어요 — 내일 또 돌봐 주세요')
+    : need > room ? t('애정은 하루에 {cap}까지 올라요 — 이 하트까지 {d}일쯤 더 돌봐 주세요', { cap, d: `<b>${1 + Math.ceil((need - room) / cap)}</b>` })
+    : t('{treat} 간식 {a}번이나 ✋ 쓰다듬기 {b}번이면 하트가 하나 늘어요', { treat: treatIc, a: `<b>${Math.ceil(need / tl)}</b>`, b: `<b>${Math.ceil(need / pl)}</b>` });
   const bond = p.hearts < 5
-    ? `<div class="bond"><div class="bond-h"><span>${t('💗 다음 하트까지')}</span><span>${t('애정 {n} / 20', { n: love })}</span></div>
-      <div class="bond-bar"><i style="width:${love * 5}%"></i></div>
-      <div class="bond-tip">${t('{treat} 간식 {a}번이나 ✋ 쓰다듬기 {b}번이면 하트가 하나 늘어요', { treat: treatIc, a: `<b>${Math.ceil(need / tl)}</b>`, b: `<b>${Math.ceil(need / pl)}</b>` })}</div></div>`
+    ? `<div class="bond"><div class="bond-h"><span>${t('💗 다음 하트까지')}</span><span>${t('애정 {a} / {b}', { a: got, b: span })}</span></div>
+      <div class="bond-bar"><i style="width:${(got / span) * 100}%"></i></div>
+      <div class="bond-tip">${how}</div>
+      <div class="bond-day">${t('{treat} 간식 +{a} · ✋ 쓰다듬기 +{b} · 오늘 더 오를 수 있는 애정 {n}', { treat: treatIc, a: tl, b: pl, n: room })}</div></div>`
     : `<div class="bond max"><div class="bond-h"><span>💗 ${t('최고로 친해요!')}</span></div><div class="bond-bar"><i style="width:100%"></i></div></div>`;
   const wait = p.treatIn > 0 ? t(' ({m}분 뒤)', { m: Math.ceil(p.treatIn / 60_000) }) : '';
   const canName = p.hearts >= state.petHeartsAt.name;

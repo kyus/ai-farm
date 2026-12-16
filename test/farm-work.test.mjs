@@ -8,7 +8,7 @@ import path from 'node:path';
 import { pondDist } from '../public/water.js';
 import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE } from '../src/game.js';
 import { isPond, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
-import { Game, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
+import { Game, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -457,6 +457,30 @@ test('간식은 코인을 내고 애정이 많이 오르며, 5분에 한 번', (
   g.state.pets[9001].treatAt -= PET_TREAT_COOLDOWN_MS;
   g.state.coins = 0;
   assert.equal(g.act({ type: 'treatAnimal', uid: 9001 }).ok, false, '코인 부족');
+});
+
+test('💗 하트마다 필요한 애정이 늘고(20·45·75·110·150), 애정은 펫마다 하루에 PET_LOVE_PER_DAY 까지만 오른다', () => {
+  assert.deepEqual([0, 19, 20, 44, 45, 109, 110, 149, 150].map(petHearts), [0, 0, 1, 1, 2, 3, 4, 4, 5]);
+  const g = newGame(), r = g.petRecord(1), day1 = new Date(2026, 11, 17, 10).getTime(), day2 = new Date(2026, 11, 18, 10).getTime();
+  let got = 0;
+  for (let k = 0; k < 10; k++) got += g.addLove(r, 4, day1 + k * 20_000);
+  assert.equal(got, PET_LOVE_PER_DAY, '하루 한도');
+  assert.equal(g.loveRoom(r, day1), 0);
+  assert.equal(g.addLove(r, 12, day1), 0);
+  assert.equal(g.addLove(r, 12, day2), 12, '다음 날 다시 오름');
+  r.love = PET_LOVE_MAX - 2;
+  assert.equal(g.addLove(r, 4, day2), 2, '최대를 넘지 않음');
+});
+
+test('💗 오늘 애정을 다 채운 펫에겐 간식을 사지 않는다 (코인 그대로)', () => {
+  const g = newGame();
+  g.state.decor.push({ id: 'doghouse', i: 40, j: 40, flip: false, uid: 9002 });
+  g.state.coins = 1000;
+  const r = g.petRecord(9002);
+  g.addLove(r, PET_LOVE_PER_DAY);
+  const res = g.treatAnimal(9002);
+  assert.equal(res.ok, false);
+  assert.equal(g.state.coins, 1000);
 });
 
 test('하트가 있으면 시간이 지나 선물: 강아지는 코인, 고양이는 비료. 받으면 비워짐', () => {
@@ -1300,7 +1324,7 @@ test('길 칠하기: 낙엽도 칠하고 지울 수 있고, 모르는 종류는 
 });
 
 // ---- 반려동물 하트 단계 ----
-function skillGame(id, love = 100) {
+function skillGame(id, love = PET_LOVE_MAX) {
   const g = barnGame(5, true);
   const t = plotTile(g.state.fields, 0);
   const uid = 7700 + Math.floor(Math.random() * 99);
@@ -1316,7 +1340,7 @@ test('펫 도감: 데려오면 오르고 집을 치워도 남음, 모은 하트�
   g.state.decor.push({ id: 'panda-house', i: 30, j: 30, flip: false, uid: 9101 });
   g.advancePets(1, true);
   assert.ok(g.state.petsSeen.panda?.at);
-  g.state.pets[9101].love = 100; // 하트 5개
+  g.state.pets[9101].love = PET_LOVE_MAX; // 하트 5개
   g.advancePets(1, true);
   assert.equal(g.state.petsSeen.panda.hearts, 5);
   g.state.decor = g.state.decor.filter((d) => d.uid !== 9101); // 집을 치움
@@ -1330,9 +1354,9 @@ test('펫 도감: 데려오면 오르고 집을 치워도 남음, 모은 하트�
 });
 
 test('하트 5개 알파카: 선물에 진짜이슬(물)도 함께 (하트 4개면 코인만)', () => {
-  for (const [love, water] of [[100, true], [99, false]]) {
+  for (const [love, water] of [[PET_LOVE_MAX, true], [PET_LOVE_MAX - 1, false]]) {
     const { g, uid } = skillGame('alpaca-barn', love);
-    const h = Math.floor(love / 20);
+    const h = petHearts(love);
     g.state.pets[uid].giftAcc = 0.999;
     g.advancePets(PET_GIFT_EVERY_S, true);
     const gift = g.state.pets[uid].gift;
@@ -1364,7 +1388,7 @@ test('아기 펭귄: 떠돌이 상인이 겨울에만 데려옴, 하트 5개면 
 });
 
 test('하트 5개 햄스터: 집 둘레 밭은 심을 때 ☀️·💧 20% 덜 듦 (먼 밭·하트 4개는 그대로)', () => {
-  for (const [love, save] of [[100, true], [99, false]]) {
+  for (const [love, save] of [[PET_LOVE_MAX, true], [PET_LOVE_MAX - 1, false]]) {
     const { g } = skillGame('hamster-house', love);
     g.state.lifetime.coins = LEVELS[6];
     g.state.res.sun = g.state.res.water = 1e6;
@@ -1393,7 +1417,7 @@ test('아기 수달(여름): 하트 5개면 여름엔 💧 물 수집 +15%, 선�
   for (const [season, on] of [['summer', true], ['autumn', false]]) {
     const { g, uid } = skillGame('otter-holt');
     g.seasonAt = () => season;
-    const weak = skillGame('otter-holt', 80).g; weak.seasonAt = () => season;
+    const weak = skillGame('otter-holt', PET_HEART_LOVE[4]).g; weak.seasonAt = () => season;
     assert.ok(Math.abs(g.decorBonus.water - weak.decorBonus.water - (on ? OTTER_WATER : 0)) < 1e-9, season);
     g.state.pets[uid].giftAcc = 0.999;
     g.advancePets(PET_GIFT_EVERY_S, true);
@@ -1413,9 +1437,9 @@ test('아기 카피바라(가을): 하트 5개면 온천 둘레 다른 반려동
     g.advancePets(PET_GIFT_EVERY_S / 2, true);
     return g.state.pets[uid].giftAcc;
   };
-  assert.ok(Math.abs(run(100, 0) - 0.5 * CAPY_GIFT_RATE) < 1e-9, '둘레');
-  assert.ok(Math.abs(run(100, 9) - 0.5) < 1e-9, '먼 집');
-  assert.ok(Math.abs(run(80, 0) - 0.5) < 1e-9, '하트 4개');
+  assert.ok(Math.abs(run(PET_LOVE_MAX, 0) - 0.5 * CAPY_GIFT_RATE) < 1e-9, '둘레');
+  assert.ok(Math.abs(run(PET_LOVE_MAX, 9) - 0.5) < 1e-9, '먼 집');
+  assert.ok(Math.abs(run(PET_HEART_LOVE[4], 0) - 0.5) < 1e-9, '하트 4개');
 });
 
 test('하트 5개 능력: 모든 종에 설명이 있음', () => {
@@ -1433,7 +1457,7 @@ test('하트 5개 강아지: 10분마다 밭의 작물 하나를 더 물어 옴 
   assert.equal(g.state.stock.tomato, 1);
   assert.equal(g.view().petFx.at(-1).uid, uid);
   assert.match(JSON.stringify(g.state.log[0]), /물어 왔어요/, '켜 둔 동안에도 일지에 남음');
-  g.petRecord(uid).love = 99;
+  g.petRecord(uid).love = PET_LOVE_MAX - 1;
   g.advancePets(DOG_FETCH_S * 2, true);
   assert.equal(g.state.stock.tomato, 1);
 });
@@ -1451,17 +1475,17 @@ test('하트 5개 고양이: 밤에 생긴 선물은 2배', () => {
 });
 
 test('하트 5개 토끼: 집 둘레 밭이 빨리 자람, 고슴도치: 비료 효과 +10%', () => {
-  const a = skillGame('rabbit-hutch'), b = skillGame('rabbit-hutch', 99);
+  const a = skillGame('rabbit-hutch'), b = skillGame('rabbit-hutch', PET_LOVE_MAX - 1);
   for (const g of [a.g, b.g]) { g.state.plots[0] = { crop: 'tomato', progress: 0 }; g.advance(10, true); }
   assert.ok(Math.abs(a.g.state.plots[0].progress / b.g.state.plots[0].progress - (1 + RABBIT_GROW)) < 0.01);
-  const h = skillGame('hedgehog-burrow'), n = skillGame('hedgehog-burrow', 99);
+  const h = skillGame('hedgehog-burrow'), n = skillGame('hedgehog-burrow', PET_LOVE_MAX - 1);
   for (const g of [h.g, n.g]) { g.state.plots[0] = { crop: 'pumpkin', progress: 0 }; g.state.res.fert = 100; assert.ok(g.act({ type: 'fertilize', plot: 0 }).ok); }
   assert.ok(Math.abs(h.g.state.plots[0].progress / n.g.state.plots[0].progress - (1 + HEDGEHOG_FERT)) < 1e-9);
 });
 
 test('하트 5개 레서판다: 주문 보상 코인 +10%', () => {
   const got = [];
-  for (const love of [100, 0]) {
+  for (const love of [PET_LOVE_MAX, 0]) {
     const { g } = skillGame('red-panda-stump', love);
     g.state.stock = { carrot: 10 };
     g.state.orders = [{ id: 1, from: '빵집 할머니', items: { carrot: 10 }, coins: 1000, fert: 0, expires: Date.now() + 3600_000 }];
@@ -1475,8 +1499,8 @@ test('하트 5개 레서판다: 주문 보상 코인 +10%', () => {
 
 test('하트 5개 앵무새: 주문 보상 +10%, 레서판다와 함께면 +20% · 가게에서 Lv.10부터 20만 코인', () => {
   const pay = (homes) => {
-    const { g } = skillGame(homes[0], 100);
-    for (const [k, id] of homes.slice(1).entries()) { const uid = 9500 + k; g.state.decor.push({ id, i: 40 + k * 3, j: 40, flip: false, uid }); g.state.pets[uid] = { love: 100 }; }
+    const { g } = skillGame(homes[0], PET_LOVE_MAX);
+    for (const [k, id] of homes.slice(1).entries()) { const uid = 9500 + k; g.state.decor.push({ id, i: 40 + k * 3, j: 40, flip: false, uid }); g.state.pets[uid] = { love: PET_LOVE_MAX }; }
     g.state.stock = { carrot: 10 };
     g.state.orders = [{ id: 1, from: '빵집 할머니', items: { carrot: 10 }, coins: 1000, fert: 0, expires: Date.now() + 3600_000 }];
     const before = g.state.coins; assert.ok(g.deliverOrder(1).ok);
@@ -1495,15 +1519,15 @@ test('하트 5개 앵무새: 주문 보상 +10%, 레서판다와 함께면 +20% 
 test('하트 5개 거북이: ☀️ 햇빛 수집 +10% · 가게에서 20만 코인 (하트 4개면 그대로)', () => {
   const { g, uid } = skillGame('turtle-house');
   assert.equal(DECOR.find((d) => d.id === 'turtle-house').cost, 200000);
-  g.state.pets[uid].love = 80; // 하트 4개
+  g.state.pets[uid].love = PET_HEART_LOVE[4]; // 하트 4개
   const base = g.decorBonus.sun;
-  g.state.pets[uid].love = 100;
+  g.state.pets[uid].love = PET_LOVE_MAX;
   assert.ok(Math.abs(g.decorBonus.sun - base - 0.1) < 1e-9);
 });
 
 test('하트 5개 판다: 새 주문이 1.25배 빨리 들어옴', () => {
   const got = [];
-  for (const love of [100, 0]) {
+  for (const love of [PET_LOVE_MAX, 0]) {
     const { g } = skillGame('panda-house', love);
     g.state.orders = []; g.state.orderAcc = 0;
     assert.ok(g.orderSlots > 0, "게시판"); g.advanceOrders(ORDER_EVERY_S * 0.5);
@@ -1514,7 +1538,7 @@ test('하트 5개 판다: 새 주문이 1.25배 빨리 들어옴', () => {
 
 test('하트 5개 여우: 떠돌이 상인이 더 빨리 다시 옴', () => {
   const gaps = [];
-  for (const love of [100, 0]) {
+  for (const love of [PET_LOVE_MAX, 0]) {
     const { g } = skillGame('fox-den', love);
     g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
     const now = Date.now();
@@ -1540,9 +1564,9 @@ test('하트 5개 너구리: 선물 3배, 가끔 상인 전용 희귀품을 보�
 });
 
 test('이름 짓기: 하트 4개부터, 길이 제한·꺾쇠 제거, 빈 이름이면 원래대로', () => {
-  const { g, uid } = skillGame('doghouse', 79);
+  const { g, uid } = skillGame('doghouse', PET_HEART_LOVE[4] - 1);
   assert.equal(g.act({ type: 'namePet', uid, name: '바둑이' }).ok, false);
-  g.petRecord(uid).love = 80;
+  g.petRecord(uid).love = PET_HEART_LOVE[4];
   assert.equal(g.act({ type: 'namePet', uid, name: '  <b>바둑이</b>  ' }).name, 'b바둑이/b');
   assert.equal(g.act({ type: 'namePet', uid, name: '가'.repeat(30) }).name.length, PET_NAME_MAX);
   assert.equal(g.view().pets[uid].name.length, PET_NAME_MAX);
@@ -2009,7 +2033,7 @@ test('🌳 세계수 카드: 세계수가 있어야 · 3시간마다 한 장 · 
   assert.ok(g.petHome('tree-stag'));
   // 🦌 하트 5개 수사슴: 카드가 2시간마다 · 🦉 하트 5개 부엉이: 밤 수집 +20%
   g.advancePets(1, true);
-  g.state.pets['tree-stag'].love = 100; g.state.pets['tree-owl'].love = 100;
+  g.state.pets['tree-stag'].love = PET_LOVE_MAX; g.state.pets['tree-owl'].love = PET_LOVE_MAX;
   assert.equal(g.view().tree.gapMs, 2 * 3600 * 1000);
   // 세계수를 치워도 애정은 남고, 다시 놓으면 그대로
   const tree = g.state.decor.find((d) => d.id === 'world-tree');
@@ -2017,7 +2041,7 @@ test('🌳 세계수 카드: 세계수가 있어야 · 3시간마다 한 장 · 
   g.advancePets(1, true);
   assert.equal(g.petHomes().filter((h) => h.d.id.startsWith('tree-')).length, 0);
   g.state.decor.push(tree);
-  assert.equal(g.state.pets['tree-stag'].love, 100);
+  assert.equal(g.state.pets['tree-stag'].love, PET_LOVE_MAX);
   // 🛒 상인 소환 (상인 레벨이 되면): 바로 옴 · 이미 와 있으면 상인 카드는 안 나옴
   g.state.treeCard.next = 0;
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL + 1] ?? 1e9;

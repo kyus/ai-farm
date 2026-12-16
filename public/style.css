@@ -630,6 +630,7 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 #pet-card .bond-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #ff8fa6, #ff5d7a); transition: width .4s; }
 #pet-card .bond-tip { font-size: 12px; color: #8a6a48; }
 #pet-card .bond-tip b { color: #4a2f17; }
+#pet-card .bond-day { font-size: 11px; color: #a8957a; }
 /* 🐾 내 펫 목록 */
 #pets-btn { font-size: 12px; padding: 4px 10px; position: relative; }
 #pets-btn b { font-weight: 600; }
