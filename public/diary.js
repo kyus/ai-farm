@@ -141,7 +141,8 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
   function renderAch() {
     const list = data.achievements, done = list.filter((a) => a.at).length;
     const fmtVal = (a) => (a.unit === 'h' ? t('{n}/{all}시간', { n: Math.floor(a.value / 3600), all: a.goal / 3600 }) : a.unit === 'once' ? t(a.at ? '달성' : '아직') : `${num(a.value)}/${num(a.goal)}`);
-    const cards = [...list].sort((a, b) => (!!b.at - !!a.at) || (b.value / b.goal - a.value / a.goal)).map((a) => `
+    const rank = (a) => (a.pending ? 0 : a.at ? 2 : 1); // 받을 보상 → 아직 못 딴 것 → 다 받은 것
+    const cards = [...list].sort((a, b) => rank(a) - rank(b) || (a.at && b.at ? new Date(b.at) - new Date(a.at) : b.value / b.goal - a.value / a.goal)).map((a) => `
       <div class="ach ${a.at ? 'done' : ''}" title="${esc(tr(a.desc))}">
         <div class="a-ic">${a.at ? a.icon : '🔒'}</div>
         <div class="a-tx"><b>${esc(tr(a.name))}</b><span>${esc(tr(a.desc))}</span>

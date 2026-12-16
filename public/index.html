@@ -42,6 +42,7 @@
     <button id="season-btn" class="season-btn" hidden></button>
     <button id="merchant-chip" class="season-btn merchant-chip" hidden></button>
     <button id="buff-chip" class="season-btn buff-chip" hidden></button>
+    <button id="build-chip" class="season-btn build-chip" hidden></button>
     <button id="reward-chip" class="season-btn reward-chip" hidden></button>
     <div id="clock" class="clock"></div>
     <div class="music" id="music">
@@ -50,6 +51,7 @@
       <input id="music-vol" type="range" min="0" max="1" step="0.05" title="배경음악 크기" aria-label="배경음악 크기" />
     </div>
     <button id="diary-btn" class="pbtn alt" title="그림일기·업적 (단축키 D)">📔<span class="bt"> 일기 · 🏆</span></button>
+    <button id="pets-btn" class="pbtn alt" title="내 펫 목록 — 누르면 그 펫집으로 가요" hidden>🐾<span class="bt"> 펫</span> <b></b></button>
     <button id="panel-toggle" class="pbtn alt" title="창고·주문·일지 패널 열기/닫기 (단축키 P)">📋<span class="bt"> 패널</span></button>
     <button id="community-btn" class="pbtn alt" title="마을 — 농장 열어 두기 · 이웃 농장 구경 · 방명록 · 게시판">🏘️<span class="bt"> 마을</span></button>
     <button id="lang-btn" class="pbtn alt" title="Language / 언어">EN</button>
@@ -79,13 +81,15 @@
       </div>
       <div class="hotbar wood decorbar" id="decorbar" hidden>
         <div class="decor-head">
+          <button class="search-btn" id="decor-search-btn" title="이름으로 꾸미기 찾기">🔍</button>
+          <div class="decor-search" id="decor-search-box" hidden><span class="ds-ic">🔍</span><input id="decor-search" type="text" placeholder="이름으로 찾기" autocomplete="off" spellcheck="false" /><button id="decor-search-x" title="찾기 닫기">✕</button></div>
           <div class="decor-tabs-wrap">
             <div class="decor-tabs" id="decor-tabs"></div>
             <button class="tab-arrow l" id="tabs-prev" hidden title="왼쪽으로 넘기기">◀</button>
             <button class="tab-arrow r" id="tabs-next" hidden title="오른쪽으로 넘기기">▶</button>
           </div>
           <button class="owned-toggle" id="decor-owned" title="아직 하나도 갖지 않은 것만 보기 (맵에 놓은 것·보관함에 있는 것은 숨김) — 새로 모을 것 찾기"><i></i>안 가진 것만</button>
-          <span class="fx-legend" title="초록 칸은 놓으면 자원·코인·성장·선물 같은 이득이 있어요 — 나머지는 보는 재미예요">효과 있음</span>
+          <span class="fx-legend" id="fx-legend">효과 있음</span>
           <div class="decor-spacer"></div>
           <div class="decor-actions">
             <button id="decor-done" class="pbtn" title="꾸미기 끝내기 (Esc 또는 E)">완료 <kbd>Esc</kbd></button>
@@ -104,10 +108,11 @@
       </div>
       <div class="hotbar wood" id="seedbar">
         <div id="goal" class="goal" hidden></div>
+        <div id="plant-bar" class="plant-bar" hidden></div>
         <div class="slots" id="seeds"></div>
         <button id="harvest-all" class="pbtn" title="다 자란 작물 모두 수확 (단축키 H)">수확<br />전부<span id="harvest-n" class="hv-n" hidden></span></button>
       </div>
-      <div class="hint" id="hint">빈 밭: 심기 · 자라는 밭: 비료 · 다 자란 밭: 수확 · 우클릭: 예약 <button id="keys-btn" class="keys-btn" title="단축키·조작 모두 보기 (?)"><kbd>?</kbd> 단축키</button></div>
+      <div class="hint" id="hint">씨앗을 누르고 밭을 누르면 작물이 바뀌어요 · 다 자란 밭: 수확 · 자라는 밭: 비료 · 우클릭: 밭 메뉴 <button id="keys-btn" class="keys-btn" title="단축키·조작 모두 보기 (?)"><kbd>?</kbd> 단축키</button></div>
     </section>
 
     <aside>
@@ -131,6 +136,7 @@
   <div id="edit-help" class="edit-help" hidden></div>
   <div id="tooltip" class="tooltip"></div>
   <div id="pet-card" class="pet-card" hidden></div>
+  <div id="pet-list" class="pet-list" hidden></div>
   <div id="wish-card" class="pet-card wish-card" hidden></div>
   <div id="conv-card" class="pet-card wish-card conv-card" hidden></div>
   <div id="mail-tip" class="pet-card wish-card mail-tip" hidden></div>
@@ -173,7 +179,7 @@
         <div>
           <h3>키보드</h3>
           <dl>
-            <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>씨앗 고르기</dd>
+            <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>그 씨앗으로 심기 모드 (다시 누르면 끝)</dd>
             <dt><kbd>E</kbd></dt><dd>꾸미기 열기·닫기</dd>
             <dt><kbd>D</kbd></dt><dd>그림일기·업적</dd>
             <dt><kbd>H</kbd></dt><dd>수확 전부</dd>
@@ -194,11 +200,12 @@
         <div>
           <h3>마우스</h3>
           <dl>
-            <dt>빈 밭 클릭</dt><dd>고른 씨앗 심기</dd>
+            <dt>씨앗 칸 → 밭 클릭</dt><dd>그 밭(4×4)에서 키울 작물 바꾸기 · Esc 로 끝</dd>
+            <dt>빈 밭 클릭</dt><dd>팻말의 다음 작물 심기</dd>
             <dt>자라는 밭 클릭</dt><dd>비료 주기</dd>
             <dt>다 자란 밭 클릭</dt><dd>수확</dd>
-            <dt>밭 우클릭</dt><dd>다음 작물 예약 · 갈아엎기</dd>
-            <dt>Shift+끌기</dt><dd>여러 칸 한 번에 예약</dd>
+            <dt>밭 우클릭</dt><dd>한 칸만 바꾸기 · 갈아엎기 · 설비</dd>
+            <dt>Shift+끌기</dt><dd>고른 씨앗을 지나간 칸에만</dd>
             <dt>잠긴 밭 클릭</dt><dd>밭 넓히기</dd>
             <dt>건물·공방 클릭</dt><dd>레벨·만들기 카드</dd>
             <dt>끌기 · 휠</dt><dd>화면 이동 · 확대/축소</dd>
@@ -211,9 +218,11 @@
   <!-- 패널을 접어 둔 채 창고·게시판을 누르면: 패널의 창고·주문 칸만 이 창으로 옮겨 띄움 (닫으면 제자리로) -->
   <div id="confirm-pop" class="keys-help confirm-pop" hidden><section class="paper" role="dialog" aria-modal="true"></section></div>
   <div id="bonus-pop" class="bonus-pop paper" hidden></div>
+  <div id="fx-pop" class="bonus-pop paper fx-pop" hidden></div>
   <section id="barn-pop" class="barn-pop" hidden><button class="close" title="닫기 (Esc)">×</button><div class="bp-up work-card"></div></section>
   <div id="diary" class="diary" hidden></div>
   <div id="sfx-tip" class="sfx-tip" hidden>🔇 <span>화면을 한 번 누르면 효과음이 켜져요</span></div>
+  <div id="frontier-hints" class="frontier-hints"></div>
   <aside id="session-drawer" class="session-drawer" hidden aria-label="일꾼이 하는 일"></aside>
   <div id="plot-menu" class="plot-menu" hidden></div>
   <div id="sell-menu" class="plot-menu sell-menu" hidden></div>
@@ -223,6 +232,7 @@
   <div id="convert-note" class="recap reward convert" hidden></div>
   <div id="merchant-shop" class="merchant-shop" hidden></div>
   <div id="toast"></div>
+  <div id="spread-undo" hidden></div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

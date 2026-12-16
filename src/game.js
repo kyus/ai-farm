@@ -6,8 +6,9 @@ import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
 import { isPond, pondDist, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
-import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow } from '../public/frontier.js';
+import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
+import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
 const ko = (k, v) => t(k, v, 'ko');
@@ -17,7 +18,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 36;
+export const SAVE_VERSION = 37;
 // 🪧 구획 팻말 자리: 앞 모서리 · 입구 옆 · 꼭대기 꼭지점 (같은 작물만 심긴 구획에 그 작물 팻말)
 export const FIELD_SIGN_SPOTS = ['front', 'gate', 'top'];
 export const FIELD_SIGN_DEFAULT = 'top';
@@ -268,6 +269,10 @@ export const MIGRATIONS = {
   35(s) {
     s.frontier ??= {};
   },
+  // v36 → v37: 보관함에 넣은 증축 건물의 레벨 (종류 → 레벨 목록). 예전엔 증축한 건 보관할 수 없었으므로 빈 채로
+  36(s) {
+    s.storedLv ??= {};
+  },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
 const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
@@ -339,6 +344,9 @@ export const ORDER_MULT = 1.5, ORDER_MULT_PER_HALL = 0.1;
 export const ORDER_SLOT_AT = [1, 3, 5, 8, 12];
 export const orderSlotsAt = (hall) => 1 + ORDER_SLOT_AT.filter((n) => hall >= n).length;
 export const fertPowerAt = (barn) => Math.min(FERT_MAX, FERT_BASE + barn * BARN_FERT_PER_LV);
+// 🏚️🧺 창고: 비료가 100% 가 된 레벨(Lv.9) 다음부터 레벨마다 모든 밭 수확 덤 +5% (창고만 키워도 생산이 조금씩 늘게)
+export const BARN_FERT_MAX_LV = Math.ceil((FERT_MAX - FERT_BASE) / BARN_FERT_PER_LV - 1e-9), BARN_YIELD_PER_LV = 0.05;
+export const barnYieldAt = (barn) => BARN_YIELD_PER_LV * Math.max(0, barn - BARN_FERT_MAX_LV);
 export const offlineHoursAt = (hall) => Math.min(OFFLINE_MAX_H, 12 + hall * HALL_HOURS_PER_LV);
 const fmtN = (n) => n.toLocaleString('en-US');
 // 새 밭 구획: 처음에 3개(처음 밭 포함 4구획), 이 농장 레벨들에서 하나씩 더 → 처음 밭 포함 최대 10구획.
@@ -400,7 +408,7 @@ export const UPGRADES = [
       const f = (n) => Math.round(fertPowerAt(n) * 100);
       return f(lv) < f(lv + 1)
         ? msg('📦 보관 {a}→{b}개 · 🧪 비료 성장 {f}→{g}%', { a: fmtN(stockCapAt(lv)), b: fmtN(stockCapAt(lv + 1)), f: f(lv), g: f(lv + 1) })
-        : msg('📦 보관 {a}→{b}개 · 🧪 비료 한 번에 다 자람', { a: fmtN(stockCapAt(lv)), b: fmtN(stockCapAt(lv + 1)) });
+        : msg('📦 보관 {a}→{b}개 · 🧺 모든 밭 수확 덤 +{y}→{z}%', { a: fmtN(stockCapAt(lv)), b: fmtN(stockCapAt(lv + 1)), y: Math.round(barnYieldAt(lv) * 100), z: Math.round(barnYieldAt(lv + 1) * 100) });
     }, max: Infinity, cost: costCurve(1200, 2.2, 7, 1.6) },
   { id: 'hall',        name: '마을회관',     emoji: '🏛️',
     desc: (lv) => {
@@ -412,7 +420,7 @@ export const UPGRADES = [
 ];
 // 효과 건물 (꾸미기에서 사서 짓기). 지으면 같은 id 의 업그레이드가 Lv.1 이 된다
 export const BUILDINGS = [
-  { id: 'barn', name: '창고', cost: 2500, perk: msg('📦 수확물 보관 {n}개부터 (창고를 눌러 Lv↑) + 주문 게시판 · 🧪 비료 효과 +{p}%p/Lv', { n: STOCK_PER_LV, p: BARN_FERT_PER_LV * 100 }), short: '📦 보관' },
+  { id: 'barn', name: '창고', cost: 2500, perk: msg('📦 수확물 보관 {n}개부터 (창고를 눌러 Lv↑) + 주문 게시판 · 🧪 비료 효과 +{p}%p/Lv · Lv.{f} 다음부터는 🧺 모든 밭 수확 덤 +{y}%/Lv', { n: STOCK_PER_LV, p: BARN_FERT_PER_LV * 100, f: BARN_FERT_MAX_LV, y: BARN_YIELD_PER_LV * 100 }), short: '📦 보관' },
   { id: 'hall', name: '마을회관', cost: 4000, perk: msg('🌙 오프라인 성장 +{h}시간/Lv', { h: HALL_HOURS_PER_LV }), short: `🌙 +${HALL_HOURS_PER_LV}h` },
 ];
 const BUILDING_BY_ID = Object.fromEntries(BUILDINGS.map((b) => [b.id, b]));
@@ -523,6 +531,14 @@ export const COW_SPEED_PER_LV = 0.25;
 export const cowSpeedAt = (lv) => 1 + COW_SPEED_PER_LV * lv;
 export const COOP_SPEED_PER_LV = 0.25;
 export const coopSpeedAt = (lv) => 1 + COOP_SPEED_PER_LV * lv;
+// 🐄🐔 같은 생산 건물이 너무 많으면: 기준 개수(6 + 농장 레벨/4)까지는 다 일하고, 넘는 곳은 하나마다 ×0.93 씩 덜 일함.
+// 증축을 많이 한(빠른) 것부터 기준 안에 셈 — 늘리기보다 키우게. 많이 지어도 일하는 몫은 기준 + 약 13곳에서 멈춤
+// (목장만 수십 곳 깔면 Claude 를 안 써도 레벨이 하루 만에 오르던 것을 막음)
+export const CROWD_BASE = 6, CROWD_EVERY_LV = 4, CROWD_DECAY = 0.93;
+export const crowdFree = (level) => CROWD_BASE + Math.floor(Math.max(0, level) / CROWD_EVERY_LV);
+export const crowdEff = (rank, level) => (rank < crowdFree(level) ? 1 : CROWD_DECAY ** (rank - crowdFree(level) + 1));
+// 🐄🐔 자리 (😣 답답 · 🌿 넉넉) 판정은 public/pens.js — 화면의 옮기기 미리보기와 같은 규칙
+export { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult };
 // 증축할 수 있는 장식: 레벨 → 속도 배율, 다음 레벨 값 (건물마다 따로)
 export const DECOR_UPGRADES = {
   'cow-pen': { speed: cowSpeedAt, cost: costCurve(3000, 2, 10, 1.5) },
@@ -610,7 +626,7 @@ export const DECOR = [
   { id: 'veg-baskets', name: '채소 바구니', cat: 'farm', cost: 60 },
   { id: 'weathervane', name: '닭 풍향계', cat: 'farm', cost: 80 },
   { id: 'water-pump', name: '물 펌프', cat: 'farm', cost: 90 },
-  { id: 'sprinkler', name: '스프링클러', cat: 'farm', cost: 0, perk: msg('🚿 밭 구획 가운데에 한 대 · 레벨마다 그 구획 16칸 성장 +{p}%', { p: 15 }), short: '🌱 +15%' },
+  { id: 'sprinkler', name: '스프링클러', cat: 'farm', cost: 0, perk: msg('🚿 밭 구획 가운데에 한 대 · 레벨마다 그 구획 16칸 성장 +{p}% · 비료가 한 번에 다 자라게 되면 수확 덤 +{y}%도', { p: 15, y: 2 }), short: '🌱 +15%' },
   { id: 'tool-rack', name: '공구 걸이', cat: 'farm', cost: 70 },
   { id: 'swing', name: '나무 그네', cat: 'village', cost: 180 },
   { id: 'parasol-table', name: '파라솔 테이블', cat: 'village', cost: 160 },
@@ -744,6 +760,7 @@ export const GODDESS_MERCHANT_GAP = 0.7; // ⛲ 여신 조각상이 있으면 �
 export const SIGN_TEXT_MAX = 40; // 🪧 이름팻말 글자 수
 export const MERCHANT_FIRST_S = 60; // 처음 열렸을 땐 곧 찾아옴
 export const MERCHANT_TRADES = 3;
+export const DEMAND_GROW_MIN = 20; // 🛒📋 상인·주문 요구량 상한: 그 작물을 밭에 나눠 심어 이 분 동안 키우면 모이는 양 (상인이 머무는 40분 안에 넉넉히)
 export const MERCHANT_RARES = 2; // 그중 희귀품 자리, 남은 자리는 상인 전용 반려동물
 export const MERCHANT_OLD_PET = 0.2; // 반려동물 자리에 이미 데려온 적 있는 동물(한 마리 더)을 데려올 확률
 // 레벨이 오를 때마다 선물: 그 레벨 문턱(1.5배 곡선 × rewardDecay)의 3% 코인 + 비료 (방치해도 레벨업이 반가운 일이 되게)
@@ -759,6 +776,7 @@ export function levelUnlocks(n) {
   if (n === MERCHANT_LEVEL) out.push(msg('🛒 떠돌이 상인 (가끔 찾아와요)'));
   if (n === MONORAIL.level) out.push(msg('🚝 모노레일 (꾸미기에서 선로를 깔아요)'));
   for (const h of HOUSE_TIERS) if (h.level === n) out.push(msg('🏠 농가 증축 {t}단계', { t: h.tier }));
+  for (const z of FRONTIER) if (z.level === n) out.push(msg('🗺️ 개척지: {emoji} {name}', { emoji: z.emoji, name: z.name }));
   if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
   return out;
 }
@@ -772,6 +790,7 @@ export function levelPreview(n) {
   if (n === MERCHANT_LEVEL) out.push({ kind: 'merchant' });
   if (n === MONORAIL.level) out.push({ kind: 'monorail' });
   for (const h of HOUSE_TIERS) if (h.level === n) out.push({ kind: 'house', tier: h.tier, cost: h.cost, unlocks: h.unlocks });
+  for (const z of FRONTIER) if (z.level === n) out.push({ kind: 'frontier', id: z.id, emoji: z.emoji, name: z.name, cost: z.cost, hours: z.hours });
   if (n > 1) out.push({ kind: 'gift', ...levelGift(n) });
   return out;
 }
@@ -880,6 +899,9 @@ const inMap = (n) => typeof n === 'number' && Number.isFinite(n) && n >= MAP_MIN
 const BASE_PLOTS = 4;
 const FIELD_PLOTS = 16; // 구획 하나 = 4×4
 export const SPRINKLER_GROW = 0.15; // 스프링클러 레벨마다 그 밭 구획 성장 +15%
+// 🚿🧺 비료가 한 번에 다 자라게 되면(fertPower 100%) 성장 보너스는 물비료와 겹쳐 쓸모가 없어지므로, 스프링클러 레벨마다 그 구획 수확 덤 +2%
+// (구획마다 쌓다가 1이 넘으면 한 개 더 · 덤은 창고·코인엔 들어가지만 농장 레벨(거둔 값)엔 안 셈 — 후반 레벨 곡선 그대로)
+export const SPRINKLER_YIELD = 0.02;
 // 🚿🧪 물비료: 스프링클러 FEED_SPR_LV 부터 그 밭 구획에 켤 수 있음. 켠 밭에 새로 심은 씨앗마다 한 번 비료를 줌 (손으로 줄 때와 같은 세기).
 // 비료가 feedKeep(남겨 둘 수, 메뉴에서 바꿈) 아래로 내려가게 되면 주지 않음
 export const FEED_SPR_LV = 10, FEED_KEEP = 100, FEED_KEEP_MAX = 1_000_000;
@@ -957,6 +979,7 @@ function freshState() {
     decor: START_DECOR.map((d, n) => ({ ...d, uid: n + 1, flip: false })),
     nextUid: START_DECOR.length + 1,
     inventory: {},
+    storedLv: {}, // 보관함의 증축 건물 레벨 (종류 → 레벨 목록)
     buildings: structuredClone(START_BUILDINGS),
     fields: structuredClone(START_FIELDS),
     ground: startGround(),
@@ -1012,6 +1035,11 @@ function emptyPlot(last = null, pin = null, auto = false, hold = false) {
 
 // 일꾼 농사: 일감을 받은 일꾼이 밭까지 걸어가는 시간. 그 뒤에 실제로 수확·파종된다
 const JOB_WALK_MS = 5000;
+// 🐄🐔 일꾼이 목장·닭장 돌보기: 밭일이 없거나 TEND_GAP_MS 마다 가장 오래 안 돌본 곳에 가서 여물·모이를 줌 →
+// 그 건물은 TEND_MIN 분 동안 생산 ×TEND_BOOST (메모리에만 — 다시 켜면 사라짐)
+export const TEND_BOOST = 1.2, TEND_MIN = 10, TEND_GAP_MS = 120_000;
+// 돌보기는 밭보다 멀리 있는 일이 많아 걸어갈 시간을 넉넉히 (5초면 큰 농장에선 가는 도중에 다음 일로 바뀌어 도착하는 모습·하트가 안 보였음)
+export const TEND_WALK_MS = 18_000;
 // 🍙 새참: 일하는 일꾼은 SNACK_EVERY 마다 SNACK_MS 동안 밭일을 쉬고 앉아서 쉼 (일꾼마다 때가 다름 — id 로 엇갈림)
 const SNACK_EVERY = 6 * 60_000, SNACK_MS = 45_000;
 export const onSnack = (id, now = Date.now()) => {
@@ -1024,7 +1052,9 @@ export class Game {
   constructor(file) {
     this.file = file;
     // 불러오기(load)가 꺼져 있던 동안의 수확·파종을 몰아서 처리하며 알아서 심기(smartCrop)가 일감을 보므로 먼저 만들어 둠
-    this.jobs = new Map(); // 일꾼(세션 id) → { plot, kind: 'harvest'|'plant', crop, doneAt }  (저장하지 않음)
+    this.jobs = new Map(); // 일꾼(세션 id) → { plot, kind: 'harvest'|'plant', crop, doneAt } | { uid, kind: 'tend', pen, doneAt }  (저장하지 않음)
+    this.tended = new Map(); // 🐄🐔 돌본 목장·닭장 uid → 효과가 끝나는 시각 (저장하지 않음)
+    this.lastTend = new Map(); // 일꾼 → 마지막으로 돌보러 간 시각
     this.state = this.load();
     // 최근 1시간 ☀️·💧 흐름 (들어옴·씀, 1분 칸 60개). 저장하지 않음 — 켠 뒤부터 셈.
     // 불러오며 몰아서 처리한 오프라인 파종은 '지금 쓰는 양' 이 아니므로 load 뒤에 만듦
@@ -1229,6 +1259,11 @@ export class Game {
   // 밭 구획마다 성장 배율: 1 + 15% × 그 구획 가운데 스프링클러 레벨
   fieldGrow() {
     return this.state.fields.map((f) => 1 + SPRINKLER_GROW * (f.spr || 0));
+  }
+  // 밭 구획마다 수확 덤 비율: 비료가 100% 가 된 뒤에만 (그 전엔 성장이 의미 있음). 스프링클러 레벨 덤 + 창고 레벨 덤(모든 구획 같음)
+  fieldYield() {
+    const on = this.fertPower >= FERT_MAX, barn = this.state.buildings.barn ? barnYieldAt(this.state.upgrades.barn || 0) : 0;
+    return this.state.fields.map((f) => (on ? SPRINKLER_YIELD * (f.spr || 0) + barn : 0));
   }
   // 스프링클러 다음 레벨 값: 예전 증축(모든 구획 한 단계) 값을 구획 수로 나눈 것 — 구획마다 같은 레벨로 올리면 예전과 같은 돈
   sprinklerCost(lv) {
@@ -1748,9 +1783,85 @@ export class Game {
   }
 
   // 놓인 목장·닭장 모두의 속도 합 (건물마다 증축 레벨이 다름)
-  decorSpeed(id) {
-    const u = DECOR_UPGRADES[id];
-    return this.state.decor.reduce((a, d) => a + (d.id === id ? u.speed(d.lv || 0) : 0), 0);
+  // 같은 종류 모두 합친 속도 — 많으면 넘는 곳은 덜 일함 (crowdEff) · 자리에 따라 😣 답답 / 🌿 넉넉 (penMoods)
+  decorSpeed(id, decor = this.state.decor) {
+    const u = DECOR_UPGRADES[id], eff = this.crowdEffs(id, decor), mood = this.penMoods(decor);
+    return decor.reduce((a, d) => a + (d.id === id ? u.speed(d.lv || 0) * eff.get(d.uid) * penMoodMult(mood.get(d.uid)) * this.careMult(d.uid) : 0), 0);
+  }
+  // 목장·닭장 uid → 'stress' | 'calm' | null (자리: 막힌 변 수 · 둘레 꾸민 칸). decor: 빼 보고 셀 때 다른 목록
+  penMoods(decor = this.state.decor) {
+    return penMoods(decor, { foot: footOf, ground: this.state.ground, fences: this.state.fences });
+  }
+  // uid → 일하는 몫 (0~1). 빠른 것(증축 레벨 높은 것)부터, 같으면 먼저 놓은 것부터 기준 안에
+  // 🐄🐔 일꾼이 돌본 지 TEND_MIN 분 안이면 ×TEND_BOOST
+  careMult(uid, now = Date.now()) { return (this.tended.get(uid) || 0) > now ? TEND_BOOST : 1; }
+  crowdEffs(id, decor = this.state.decor) {
+    const lv = this.level;
+    const list = decor.filter((d) => d.id === id).sort((a, b) => (b.lv || 0) - (a.lv || 0) || a.uid - b.uid);
+    return new Map(list.map((d, k) => [d.uid, crowdEff(k, lv)]));
+  }
+  // 🪄 답답함 한 번에 풀기 (간격 띄우기): 화면이 꾸미기 규칙으로 세운 계획(penSpreadPlan)을 받아 한꺼번에 — 옮길 것 moves [{ uid, i, j }], 보관함에 넣을 것 store [uid].
+  // 서버는 모두 있는 목장·닭장인지, 다 옮긴 뒤 서로·다른 장식과 겹치지 않는지 다시 보고, 하나라도 안 되면 아무것도 바꾸지 않음.
+  // dry: 바꾸지 않고 전후 시간당 🥛 우유·🧪 비료와 답답한 수만. 바꾸면 ↩ 한 번 되돌리기(penUndo, 메모리에만 — 다시 켜면 사라짐)
+  penSpread({ moves, store, dry } = {}) {
+    const s = this.state, mv = new Map(), st = new Set();
+    if (!Array.isArray(moves) || !Array.isArray(store) || moves.length + store.length > 500) return fail('잘못된 요청');
+    for (const m of moves) {
+      const d = this.decorByUid(m?.uid);
+      if (!d || !PEN_KINDS.includes(d.id) || mv.has(d.uid) || !Number.isInteger(m.i) || !Number.isInteger(m.j)) return fail('잘못된 요청');
+      mv.set(d.uid, m);
+    }
+    for (const uid of store) {
+      const d = this.decorByUid(uid);
+      if (!d || !PEN_KINDS.includes(d.id) || mv.has(uid) || st.has(uid)) return fail('잘못된 요청');
+      st.add(uid);
+    }
+    if (!mv.size && !st.size) return fail('답답한 목장·닭장이 없어요');
+    const keep = s.decor, after = keep.filter((d) => !st.has(d.uid)).map((d) => (mv.has(d.uid) ? { ...d, i: mv.get(d.uid).i, j: mv.get(d.uid).j } : d));
+    s.decor = after; // 다 옮긴 배치에서 하나씩 겹침 확인
+    const bad = [...mv.values()].some((m) => { const d = after.find((x) => x.uid === m.uid), n = footOf(d.id); return !this.freeTile(m.i, m.j, d.uid, n, d.id) || this.iceProblem(d.id, m.i, m.j, n); });
+    s.decor = keep;
+    if (bad) return fail('그사이 배치가 바뀌었어요 — 다시 눌러 주세요');
+    const rate = (decor) => ({ milk: Math.round((this.decorSpeed('cow-pen', decor) * 3600) / COW_EVERY_S), fert: Math.round((this.decorSpeed('chicken-coop', decor) * 3600) / COOP_FERT_EVERY_S) });
+    const stressN = (decor) => [...this.penMoods(decor).values()].filter((v) => v === 'stress').length;
+    const kinds = (set, id) => keep.filter((d) => set.has(d.uid) && d.id === id).length;
+    const info = { moved: mv.size, stored: st.size, storedPens: kinds(st, 'cow-pen'), storedCoops: kinds(st, 'chicken-coop'),
+      before: rate(keep), after: rate(after), stressBefore: stressN(keep), stressAfter: stressN(after) };
+    if (dry) return { ok: true, dry: true, ...info };
+    this.penUndo = { moves: [...mv.values()].map((m) => { const d = this.decorByUid(m.uid); return { uid: d.uid, i: d.i, j: d.j, ni: m.i, nj: m.j }; }),
+      stored: keep.filter((d) => st.has(d.uid)).map((d) => ({ ...d })) };
+    for (const m of mv.values()) Object.assign(this.decorByUid(m.uid), { i: m.i, j: m.j });
+    for (const uid of st) this.storeDecor(uid);
+    this.penUndo.layout = new Set(s.decor.map((d) => `${d.uid},${d.i},${d.j}`)); // 되돌릴 때: 이 뒤에 새로 놓거나 옮긴 것만 막는 것으로 침 (예전부터 겹쳐 있던 건 그대로)
+    return { ok: true, ...info };
+  }
+  // ↩ 한 번에 풀기 되돌리기: 옮긴 건 원래 자리로, 보관함에 넣은 건 원래 자리에 (증축 레벨도 그대로). 그사이 그 자리가 바뀌었으면 못 함
+  undoPenSpread() {
+    const s = this.state, u = this.penUndo;
+    if (!u) return fail('되돌릴 게 없어요');
+    const moved = u.moves.map((m) => [this.decorByUid(m.uid), m]);
+    const inv = {};
+    for (const d of u.stored) inv[d.id] = (inv[d.id] || 0) + 1;
+    if (moved.some(([d, m]) => !d || d.i !== m.ni || d.j !== m.nj) || Object.entries(inv).some(([id, n]) => (s.inventory[id] || 0) < n) || u.stored.some((d) => this.decorByUid(d.uid))) {
+      this.penUndo = null;
+      return fail('그사이 배치가 바뀌어 되돌릴 수 없어요');
+    }
+    // 원래 자리에 그 뒤로 새로 놓거나 옮겨 온 장식이 있으면 못 함 (한 번에 풀기 전부터 겹쳐 있던 건 그대로 둠 — 예전 저장)
+    const fresh = s.decor.filter((d) => !u.layout.has(`${d.uid},${d.i},${d.j}`));
+    const over = (a, b) => { const na = footOf(a.id), nb = footOf(b.id); return a.i < b.i + nb && b.i < a.i + na && a.j < b.j + nb && b.j < a.j + na; };
+    if ([...u.moves.map((m) => ({ ...this.decorByUid(m.uid), i: m.i, j: m.j })), ...u.stored].some((r) => fresh.some((f) => f.uid !== r.uid && over(r, f)))) {
+      this.penUndo = null;
+      return fail('그사이 배치가 바뀌어 되돌릴 수 없어요');
+    }
+    for (const [d, m] of moved) Object.assign(d, { i: m.i, j: m.j });
+    for (const d of u.stored) {
+      s.decor.push({ ...d });
+      s.inventory[d.id] -= 1;
+      const lvs = s.storedLv?.[d.id];
+      if (d.lv && lvs) { const k = lvs.indexOf(d.lv); if (k >= 0) lvs.splice(k, 1); if (!lvs.length) delete s.storedLv[d.id]; }
+    }
+    this.penUndo = null;
+    return { ok: true, n: u.moves.length + u.stored.length };
   }
   // 증축: 누른 목장·닭장 하나만 한 레벨 올림
   upgradeDecor(uid) {
@@ -1762,6 +1873,24 @@ export class Game {
     d.lv = lv + 1;
     this.addLog('🔨 {name} 증축 Lv.{lv}', { name: DECOR_BY_ID[d.id].name, lv: lv + 1 });
     return { ok: true };
+  }
+
+  // 🔨 같은 종류(소 목장·닭장)를 맵에 놓인 것 모두 한 단계씩: 레벨이 낮은 것부터, 코인이 되는 데까지 (보관함 것은 그대로)
+  upgradeDecorAll(id) {
+    const s = this.state, u = DECOR_UPGRADES[id];
+    if (!u) return fail('잘못된 요청');
+    const list = s.decor.filter((d) => d.id === id).sort((a, b) => (a.lv || 0) - (b.lv || 0));
+    if (!list.length) return fail('잘못된 요청');
+    let n = 0, spent = 0;
+    for (const d of list) {
+      const lv = d.lv || 0, cost = u.cost(lv);
+      if (s.coins < cost) break; // 낮은 레벨부터라 뒤로 갈수록 비쌈 → 여기서 멈춤
+      s.coins -= cost; spent += cost;
+      d.lv = lv + 1; n++;
+    }
+    if (!n) return fail('🪙 코인이 부족해요');
+    this.addLog('🔨 {name} {n}곳을 한 단계씩 증축했어요', { name: DECOR_BY_ID[id].name, n });
+    return { ok: true, n, all: n === list.length, spent };
   }
 
   // ---- 창고 재고 ----
@@ -1847,7 +1976,7 @@ export class Game {
     const items = {};
     let value = 0;
     picked.forEach((c) => {
-      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.3), madeCap(c), Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell)))));
+      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.3), madeCap(c), this.growDemand(c, DEMAND_GROW_MIN, kinds), Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell)))));
       items[c.id] = n;
       value += n * c.sell;
     });
@@ -2087,6 +2216,13 @@ export class Game {
   // 반려동물은 아직 없는 것부터. 다만 MERCHANT_OLD_PET 확률(oldPet)로 이미 가진 동물을 한 마리 더 데려옴 (집을 하나 더 놓으면 한 마리 더)
   // (이번 계절에 데려올 수 있는 동물을 다 모았으면 늘 가진 동물 한 마리 더) · 데려올 동물이 아예 없으면 그 자리엔 희귀품을 하나 더 (그것도 다 가졌어도 다시 내놓음 — 여러 개 놓을 수 있음)
   // 값은 창고 작물 1~2가지 (지금 키울 수 있는 것), 개수는 창고 한도에 맞춤
+  // 🛒📋 요구량 상한: 작물 c 를 밭의 1/kinds 에 심어 min 분 키우면 모이는 양 (칸마다 스프링클러 성장 배율의 합으로) —
+  // 일하는 중 ×2·수확 덤은 빼서 그만큼은 남는 몫. 목장 물건처럼 밭에서 안 자라는 건 상한 없음
+  growDemand(c, min, kinds = 1) {
+    if (!c.grow) return Infinity;
+    const fg = this.fieldGrow(), grown = this.state.plots.reduce((a, _, i) => a + (fg[Math.floor(i / FIELD_PLOTS)] ?? 1), 0);
+    return Math.round((grown * min * 60) / c.grow / kinds);
+  }
   makeTrades(rand = Math.random, oldPet = rand() < MERCHANT_OLD_PET) {
     const s = this.state, lv = this.level, cap = this.stockCap || STOCK_PER_LV;
     const owned = (id) => s.decor.some((d) => d.id === id) || s.inventory[id] > 0;
@@ -2107,11 +2243,11 @@ export class Game {
     return items.map((d, k) => {
       const kinds = Math.min(crops.length, 1 + Math.floor(rand() * 2));
       const pool = [...crops], want = {};
-      // 희귀품은 창고의 15%, 그 밖은 6% 어치 (토마토 기준 개수 → 작물값에 맞춰)
-      const units = Math.max(10, Math.round(cap * (d.merchant ? 0.15 : 0.06)));
+      // 희귀품은 창고의 15%, 그 밖은 6% 어치 (토마토 기준 개수 → 작물값에 맞춰) — 단, 밭이 그 시간 안에 길러 낼 수 있는 양을 넘지 않게
+      const units = Math.max(10, Math.round(cap * (d.merchant ? 0.15 : 0.06))), min = d.merchant ? DEMAND_GROW_MIN : DEMAND_GROW_MIN * 0.4;
       for (let n = 0; n < kinds; n++) {
         const c = pool.splice(Math.floor(rand() * pool.length), 1)[0];
-        want[c.id] = Math.max(5, Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell))));
+        want[c.id] = Math.max(5, Math.min(Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell))), this.growDemand(c, min, kinds)));
       }
       return { k, item: d.id, want, done: false };
     });
@@ -2727,6 +2863,7 @@ export class Game {
     for (const [id, job] of this.jobs) {
       if (now < job.doneAt) continue;
       this.jobs.delete(id);
+      if (job.kind === 'tend') { if (this.decorByUid(job.uid)) this.tended.set(job.uid, now + TEND_MIN * 60_000); continue; } // 🐄🐔 여물·모이를 줌
       const p = s.plots[job.plot];
       if (!p) continue;
       if (job.kind === 'harvest' && p.crop && p.progress >= CROP[p.crop].grow) {
@@ -2734,24 +2871,52 @@ export class Game {
         if (!s.plots[job.plot].crop) crewPlant(job.plot, this.pickCrop(job.plot)); // 거둔 자리에 바로 다시
       } else if (job.kind === 'plant' && !p.crop) crewPlant(job.plot, job.crop);
     }
-    // 쉬는 일꾼에게 새 일
-    const taken = new Set([...this.jobs.values()].map((j) => j.plot));
+    // 쉬는 일꾼에게 새 일. 밭 칸은 일꾼이 가장 적은 구획부터, 같으면 가장 오래전에 일한 구획부터 (번호 순이면 모두 첫 구획에 몰림)
+    this.fieldAt ||= new Map(); // 구획 → 마지막으로 일감을 준 시각
+    const taken = new Set([...this.jobs.values()].map((j) => j.plot).filter((p) => p != null));
+    const tending = new Set([...this.jobs.values()].map((j) => j.uid).filter((u) => u != null));
+    const pickPlot = (ok) => {
+      const load = new Map();
+      for (const j of this.jobs.values()) if (j.plot != null) { const f = Math.floor(j.plot / FIELD_PLOTS); load.set(f, (load.get(f) || 0) + 1); }
+      let best = -1, bl = Infinity, ba = Infinity;
+      s.plots.forEach((p, i) => {
+        if (taken.has(i) || !ok(p, i)) return;
+        const f = Math.floor(i / FIELD_PLOTS), l = load.get(f) || 0, at = this.fieldAt.get(f) || 0;
+        if (l < bl || (l === bl && at < ba)) { bl = l; ba = at; best = i; }
+      });
+      return best;
+    };
+    // 🐄🐔 돌볼 곳: 효과가 끝났거나 곧 끝나는 목장·닭장 중 가장 오래 안 돌본 곳 (다른 일꾼이 가는 곳은 빼고)
+    // 가장 오래 안 돌본 곳 — 똑같이 오래된 곳(아직 한 번도 안 돌본 곳 등)끼리는 아무 데나 (지은 순서로 고르면 한꺼번에 지은 옆 건물만 돌봐 한 구역에 몰림)
+    const pickPen = () => {
+      const can = s.decor.filter((d) => PEN_KINDS.includes(d.id) && !tending.has(d.uid) && (this.tended.get(d.uid) || 0) < now + 60_000);
+      if (!can.length) return null;
+      const old = Math.min(...can.map((d) => this.tended.get(d.uid) || 0)), pool = can.filter((d) => (this.tended.get(d.uid) || 0) === old);
+      return pool[Math.floor(Math.random() * pool.length)];
+    };
     for (const w of workers) {
       if (this.jobs.has(w.id) || this.onSnack(w.id, now)) continue; // 새참 중이면 새 일을 받지 않음 (하던 일은 마침)
-      const ripe = s.plots.findIndex((p, i) => !taken.has(i) && p.crop && p.progress >= CROP[p.crop].grow);
+      const ripe = pickPlot((p) => p.crop && p.progress >= CROP[p.crop].grow);
       // 파종: 이미 다른 일꾼이 맡은 씨앗값까지 빼고 살 수 있을 때만
       const reserved = { sun: 0, water: 0 };
       for (const j of this.jobs.values()) if (j.kind === 'plant') for (const [k, v] of Object.entries(CROP[j.crop].cost)) reserved[k] += v;
-      const empty = s.plots.findIndex((p, i) => !taken.has(i) && !p.crop && this.pickCrop(i, reserved));
+      const empty = pickPlot((p, i) => !p.crop && this.pickCrop(i, reserved));
       const plantJob = empty >= 0 ? { plot: empty, kind: 'plant', crop: this.pickCrop(empty, reserved) } : null;
       const harvestJob = ripe >= 0 ? { plot: ripe, kind: 'harvest' } : null;
       // 방금 수확했으면 이번엔 파종 먼저 (번갈아)
-      const job = this.lastKind.get(w.id) === 'harvest' ? plantJob || harvestJob : harvestJob || plantJob;
+      let job = this.lastKind.get(w.id) === 'harvest' ? plantJob || harvestJob : harvestJob || plantJob;
+      // 밭일이 없거나, 돌본 지 TEND_GAP_MS 가 지났으면 목장·닭장 돌보기
+      if (!this.lastTend.has(w.id)) this.lastTend.set(w.id, now); // 처음 나온 일꾼은 밭일부터 (돌보기는 TEND_GAP_MS 뒤 — 밭일이 없으면 바로)
+      if (!job || now - this.lastTend.get(w.id) >= TEND_GAP_MS) {
+        const pen = pickPen();
+        if (pen) { job = { uid: pen.uid, kind: 'tend', pen: pen.id }; this.lastTend.set(w.id, now); }
+      }
       if (!job) continue; // 이 일꾼은 할 일이 없음
-      this.lastKind.set(w.id, job.kind);
-      job.doneAt = now + JOB_WALK_MS;
+      if (job.kind !== 'tend') this.lastKind.set(w.id, job.kind);
+      job.doneAt = now + (job.kind === 'tend' ? TEND_WALK_MS : JOB_WALK_MS);
       this.jobs.set(w.id, job);
-      taken.add(job.plot);
+      if (job.plot != null) { taken.add(job.plot); this.fieldAt.set(Math.floor(job.plot / FIELD_PLOTS), now); }
+      if (job.uid != null) tending.add(job.uid);
     }
   }
 
@@ -2768,6 +2933,11 @@ export class Game {
       case 'buyPlaceDecor': return this.buyPlaceDecor(action);
       case 'moveDecor': return this.moveDecor(action);
       case 'storeDecor': return this.storeDecor(action.uid);
+      case 'moveGroup': return this.moveGroup(action);
+      case 'undoMoveGroup': return this.undoMoveGroup();
+      case 'storeGroup': return this.storeGroup(action.uids);
+      case 'penSpread': return this.penSpread(action);
+      case 'undoPenSpread': return this.undoPenSpread();
       case 'moveBuilding': return this.moveBuilding(action);
       case 'buyBuilding': return this.buyBuilding(action.id);
       case 'placeBuilding': return this.placeBuilding(action);
@@ -2799,6 +2969,7 @@ export class Game {
       case 'pauseWorkshop': return this.pauseWorkshop(action.id, action.on);
       case 'pauseConverter': return this.pauseConverter(action.kind, action.on);
       case 'upgradeDecor': return this.upgradeDecor(action.uid);
+      case 'upgradeDecorAll': return this.upgradeDecorAll(action.id);
       case 'replow': return this.replow(action.plot, action.crop);
       case 'deliverOrder': return this.deliverOrder(action.id, action.pick);
       case 'signText': return this.signText(action.uid, action.text);
@@ -2876,8 +3047,13 @@ export class Game {
     t.crops[c.id] = (t.crops[c.id] || 0) + 1;
     const stored = this.storeCrop(c.id) > 0;
     if (!stored) s.coins += price;
+    // 🚿🧺 스프링클러 수확 덤 (비료 100% 뒤): 구획마다 쌓다가 1이 넘으면 한 개 더 — 창고·코인엔 넣고 농장 레벨(lifetime.coins)엔 안 셈
+    const fk = Math.floor(i / FIELD_PLOTS), yb = this.fieldYield()[fk] || 0, acc = (this.yieldAcc ||= {});
+    let extra = 0;
+    if (yb > 0) { acc[fk] = (acc[fk] || 0) + yb; while (acc[fk] >= 1) { acc[fk] -= 1; extra++; } }
+    for (let n = 0; n < extra; n++) { t.crops[c.id] += 1; if (!(this.storeCrop(c.id) > 0)) s.coins += price; }
     s.plots[i] = emptyPlot(p.last || c.id, p.pin, p.auto, p.hold); // 대신 심었던 작물이어도 그 칸의 원래 작물·예약·알아서·파종 멈춤을 기억
-    this.addLog(stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: price });
+    this.addLog(extra ? (stored ? '{who}{emoji} {name} 수확 → 📦 창고 · 🚿 덤 +{n}' : '{who}{emoji} {name} 수확 +{coins}🪙 · 🚿 덤 +{n}') : stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: price, n: extra });
     this.noteLevel(before);
     if (s.upgrades.autoPlant && !this.crewOut) { // 일꾼이 나와 있으면 파종도 일꾼이
       const next = this.pickCrop(i);
@@ -3027,6 +3203,8 @@ export class Game {
     if (ice) return fail(ice);
     s.inventory[id] -= 1;
     const d = { id, i, j, flip: !!flip, uid: s.nextUid++ };
+    const kept = s.storedLv?.[id];
+    if (kept?.length) { kept.sort((a, b) => a - b); d.lv = kept.pop(); if (!kept.length) delete s.storedLv[id]; } // 보관해 둔 증축 레벨 (높은 것부터)
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size; // 나무 크기 단계 (그림 고르기는 화면 쪽)
     s.decor.push(d);
     return { ok: true };
@@ -3054,6 +3232,55 @@ export class Game {
     return { ok: true };
   }
 
+  // 🔲 여러 개 한꺼번에 옮기기: 고른 장식(uids)과 울타리 변(fences "i,j,L|R")을 같은 칸 수(di, dj)만큼 — 서로 간격 그대로.
+  // 밭 구획(fields: 번호)도 함께 — 작물·스프링클러는 밭 번호에 붙어 있어 그대로 따라감.
+  // 다 놓을 수 있을 때만 옮김(하나라도 막히면 아무것도 안 옮김). 밭끼리·건물과의 겹침은 화면이 걸러서 보냄 (moveField 와 같음) · 울타리는 공짜로 옮겨짐
+  moveGroup({ di, dj, uids, fences, fields = [] } = {}, undo = false) {
+    const s = this.state, F = (s.fences ||= {});
+    if (!Number.isInteger(di) || !Number.isInteger(dj) || (!di && !dj) || !Array.isArray(uids) || !Array.isArray(fences) || !Array.isArray(fields) || uids.length > 500 || fences.length > 2000) return fail('잘못된 요청');
+    if (new Set(fields).size !== fields.length || fields.some((k) => !isIndex(k, s.fields))) return fail('잘못된 요청');
+    if (fields.some((k) => !inMap(s.fields[k].i + di) || !inMap(s.fields[k].j + dj) || !inMap(s.fields[k].i + di + FIELD_N - 1) || !inMap(s.fields[k].j + dj + FIELD_N - 1))) return fail('여기엔 놓을 수 없어요');
+    const fieldsAt = s.fields.map((f, k) => (fields.includes(k) ? { ...f, i: f.i + di, j: f.j + dj } : f)); // 옮긴 뒤의 밭 자리
+    const ds = [], seen = new Set();
+    for (const uid of uids) { const d = this.decorByUid(uid); if (!d || seen.has(uid)) return fail('잘못된 요청'); seen.add(uid); ds.push(d); }
+    const fs = [], fk = new Set(fences);
+    if (fk.size !== fences.length) return fail('잘못된 요청');
+    const inField = (i, j) => fieldsAt.some((f) => i >= f.i && i < f.i + FIELD_N && j >= f.j && j < f.j + FIELD_N);
+    for (const key of fences) {
+      const m = typeof key === 'string' && /^(-?\d+),(-?\d+),([LR])$/.exec(key), v = F[key];
+      if (!m || !v) return fail('잘못된 요청');
+      const i = +m[1] + di, j = +m[2] + dj, side = m[3], [a, c] = side === 'L' ? [i, j + 1] : [i + 1, j], nk = `${i},${j},${side}`;
+      if (!inMap(i) || !inMap(j) || !inMap(a) || !inMap(c) || inField(i, j) || inField(a, c) || (F[nk] && !fk.has(nk))) return fail('여기엔 놓을 수 없어요');
+      fs.push([key, nk, v]);
+    }
+    if (!ds.length && !fs.length && !fields.length) return fail('고른 게 없어요');
+    const keep = s.decor, moved = new Map(ds.map((d) => [d.uid, { ...d, i: d.i + di, j: d.j + dj }]));
+    s.decor = keep.map((d) => moved.get(d.uid) || d); // 다 옮긴 배치에서 하나씩 겹침 확인
+    const bad = [...moved.values()].find((d) => { const n = footOf(d.id); return !this.freeTile(d.i, d.j, d.uid, n, d.id) || this.iceProblem(d.id, d.i, d.j, n); });
+    s.decor = keep;
+    if (bad) return fail(undo ? '그사이 배치가 바뀌어 되돌릴 수 없어요' : '여기엔 놓을 수 없어요');
+    for (const d of ds) Object.assign(d, { i: d.i + di, j: d.j + dj });
+    for (const [k] of fs) delete F[k];
+    for (const [, nk, v] of fs) F[nk] = v;
+    for (const k of fields) Object.assign(s.fields[k], { i: s.fields[k].i + di, j: s.fields[k].j + dj });
+    this.groupUndo = undo ? null : { di, dj, uids: [...uids], fences: fs.map(([, nk]) => nk), fields: [...fields] };
+    return { ok: true, moved: ds.length, fences: fs.length, fields: fields.length };
+  }
+  // ↩ 방금 한꺼번에 옮긴 것을 원래 자리로 (그사이 옮긴 자리나 원래 자리가 바뀌었으면 못 함)
+  undoMoveGroup() {
+    const u = this.groupUndo;
+    if (!u) return fail('되돌릴 게 없어요');
+    this.groupUndo = null;
+    if (u.fences.some((k) => !this.state.fences?.[k])) return fail('그사이 배치가 바뀌어 되돌릴 수 없어요');
+    return this.moveGroup({ di: -u.di, dj: -u.dj, uids: u.uids, fences: u.fences, fields: u.fields }, true);
+  }
+  // 📦 고른 장식을 한꺼번에 보관함에 (증축 레벨도 기억 — storeDecor)
+  storeGroup(uids) {
+    if (!Array.isArray(uids) || !uids.length || uids.length > 500 || new Set(uids).size !== uids.length || uids.some((u) => !this.decorByUid(u))) return fail('잘못된 요청');
+    for (const uid of uids) this.storeDecor(uid);
+    this.groupUndo = null;
+    return { ok: true, n: uids.length };
+  }
   // 🪧 이름팻말 글씨 (빈 글씨면 지움)
   signText(uid, text) {
     const d = this.decorByUid(uid);
@@ -3068,9 +3295,9 @@ export class Game {
     const s = this.state;
     const d = this.decorByUid(uid);
     if (!d) return fail('없는 장식이에요');
-    if (d.lv) return fail('증축한 건물은 보관할 수 없어요 — 집어서 옮길 수는 있어요');
     s.decor.splice(s.decor.indexOf(d), 1);
     s.inventory[d.id] = (s.inventory[d.id] || 0) + 1;
+    if (d.lv) ((s.storedLv ||= {})[d.id] ||= []).push(d.lv); // 증축 레벨은 보관함에 기억 — 다시 놓으면 높은 것부터 돌아옴
     return { ok: true };
   }
 
@@ -3271,7 +3498,7 @@ export class Game {
       const [i, j, v] = t, key = `${i},${j}`;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
       if (v !== null && !(typeof v === 'string' && BRIDGE_KINDS.some((k) => v === `${k}:i` || v === `${k}:j`))) continue;
-      if (v && s.ground?.[key] !== 'water' && !isPond(i, j)) continue; // 물길·연못 위에만
+      if (v && s.ground?.[key] !== 'water' && !isPond(i, j) && !(this.frontierOpen('lake') && inCliffStream(i, j))) continue; // 물길·연못(🏞️ 능선 위 물길 포함) 위에만
       if (v && s.decor.some((d) => d.i === i && d.j === j)) continue; // 디딤돌 자리
       const prev = B[key] ?? null;
       if (prev === v) continue;
@@ -3432,7 +3659,7 @@ export class Game {
       rainWater: this.rainWater,
       plots: s.plots,
       // 일꾼이 맡은 일: 화면에서 그 일꾼을 그 칸으로 걸어가게 함
-      jobs: [...this.jobs].map(([worker, j]) => ({ worker, plot: j.plot, kind: j.kind })),
+      jobs: [...this.jobs].map(([worker, j]) => (j.kind === 'tend' ? { worker, uid: j.uid, kind: j.kind, pen: j.pen } : { worker, plot: j.plot, kind: j.kind })),
       upgrades: UPGRADES.map((u) => {
         const max = this.maxLevel(u.id), lv = s.upgrades[u.id];
         return {
@@ -3459,6 +3686,8 @@ export class Game {
       snowmen: s.snowmen,
       lateNight: this.lateNightSec(), // 오늘 밤 일한 초 (화면: 일꾼 랜턴·집 창문 불)
       inventory: s.inventory,
+      storedLv: s.storedLv || {}, // 보관함에 든 증축 건물 레벨 (꾸미기 칸에 표시)
+      penUndo: !!this.penUndo, // 🪄 한 번에 풀기를 ↩ 되돌릴 수 있나
       buildings: s.buildings,
       ground: s.ground,
       groundVer: s.groundVer,
@@ -3475,7 +3704,7 @@ export class Game {
       fieldSign: FIELD_SIGN_SPOTS.includes(s.fieldSign) ? s.fieldSign : FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
       frontier: this.frontierView(), // 🗺️ 개척지 (주인 화면: 공사 상태·비용)
       frontierOpen: FRONTIER.filter((z) => this.frontierOpen(z.id)).map((z) => z.id), // 열린 구역 (구경 화면도 맵을 넓혀 그림)
-      sprinklers: s.fields.map((f) => ({ lv: f.spr || 0, feed: !!f.feed, grow: 1 + SPRINKLER_GROW * (f.spr || 0), next: 1 + SPRINKLER_GROW * ((f.spr || 0) + 1), cost: this.sprinklerCost(f.spr || 0) })),
+      sprinklers: s.fields.map((f) => ({ lv: f.spr || 0, feed: !!f.feed, grow: 1 + SPRINKLER_GROW * (f.spr || 0), next: 1 + SPRINKLER_GROW * ((f.spr || 0) + 1), yieldOn: this.fertPower >= FERT_MAX, yield: SPRINKLER_YIELD * (f.spr || 0), yieldNext: SPRINKLER_YIELD * ((f.spr || 0) + 1), cost: this.sprinklerCost(f.spr || 0) })),
       paintUndo: this.paintUndo?.length || 0, // ↩ 되돌릴 수 있는 칠하기 수
       convertNote: s.convertNote || null, // 저수지·스프링클러가 바뀐 안내 (한 번)
       decorCats: DECOR_CATS,
@@ -3487,7 +3716,7 @@ export class Game {
       offlineCapH: offlineCapOf(s) / 3600,
       hive: this.hiveBonus(), // 칸마다 벌통 성장 보너스 (화면에서 벌이 날아갈 칸)
       hiveRange: HIVE_RANGE, hiveStep: HIVE_BONUS, hiveMax: HIVE_MAX, // 화면이 벌통 미리보기에서 '실제로 빨라질 칸' 을 셈
-      petSkillRange: PET_SKILL_RANGE, rabbitGrow: RABBIT_GROW, hedgehogFert: HEDGEHOG_FERT, hamsterSeedSave: HAMSTER_SEED_SAVE, // 토끼·고슴도치·햄스터 집 미리보기
+      petSkillRange: PET_SKILL_RANGE, capyGiftRate: CAPY_GIFT_RATE, rabbitGrow: RABBIT_GROW, hedgehogFert: HEDGEHOG_FERT, hamsterSeedSave: HAMSTER_SEED_SAVE, // 토끼·고슴도치·햄스터 집 미리보기
       // 효과가 이 개수까지만 (더 놓으면 장식으로만) · 농장 레벨에 따라 늘고, fxCapNext 레벨에 하나 더
       sunflowerCurve: { k: SUNFLOWER_K, s: SUNFLOWER_S },
       fxCaps: Object.fromEntries(Object.keys(FX_CAP_BASE).map((id) => [id, fxCap(id, lv)])),
@@ -3504,10 +3733,15 @@ export class Game {
       coopEvery: COOP_FERT_EVERY_S,
       waiting: this.waitingPlots(), // 심을 작물의 자원이 모자라 비어 있는 칸 (대신 심지 않으므로 화면에 알림)
       // 증축: 목장·닭장마다 레벨·속도 배율·다음 레벨 값 (uid → …)
-      decorUp: Object.fromEntries(s.decor.filter((d) => DECOR_UPGRADES[d.id]).map((d) => {
-        const u = DECOR_UPGRADES[d.id], lv = d.lv || 0;
-        return [d.uid, { lv, speed: u.speed(lv), next: u.speed(lv + 1), cost: u.cost(lv) }];
-      })),
+      decorUp: (() => {
+        const effs = Object.fromEntries(Object.keys(DECOR_UPGRADES).map((id) => [id, this.crowdEffs(id)])), moods = this.penMoods();
+        return Object.fromEntries(s.decor.filter((d) => DECOR_UPGRADES[d.id]).map((d) => {
+          const u = DECOR_UPGRADES[d.id], lv = d.lv || 0, mood = moods.get(d.uid) || null;
+          return [d.uid, { lv, speed: u.speed(lv), next: u.speed(lv + 1), cost: u.cost(lv), eff: effs[d.id].get(d.uid), mood, place: penMoodMult(mood), care: this.careMult(d.uid), careMin: Math.max(0, Math.ceil(((this.tended.get(d.uid) || 0) - Date.now()) / 60_000)) }];
+        }));
+      })(),
+      crowdFree: crowdFree(this.level), // 🐄🐔 다 일하는 개수 (넘으면 덜 일함)
+      penMood: { stress: PEN_STRESS, calm: PEN_CALM, care: TEND_BOOST, careMin: TEND_MIN }, // 😣·🌿 배율 (안내 창·카드)
       decorBonus: this.decorBonus,
       orderBonus: this.orderBonus, // 하트 5개 레서판다 +10% · 📜 주문 대목 카드 2배 (주문 카드에 표시)
       orderPet: this.orderPet,
@@ -3521,7 +3755,7 @@ export class Game {
         const r = this.petRecord(d.uid);
         return [d.uid, { love: Math.round(r.love), hearts: petHearts(r.love), gift: r.gift, name: r.name || null, treatIn: Math.max(0, PET_TREAT_COOLDOWN_MS - (Date.now() - r.treatAt)) }];
       })),
-      petTreatCost: PET_TREAT_COST,
+      petTreatCost: PET_TREAT_COST, petTreatLove: PET_TREAT_LOVE, petPatLove: PET_PAT_LOVE, // 카드의 '다음 하트까지 애정 n (간식 a번 · 쓰다듬기 b번)'
       petSkills: PET_SKILLS,
       petHeartsAt: { joy: PET_JOY_HEARTS, buddy: PET_BUDDY_HEARTS, name: PET_NAME_HEARTS, skill: PET_SKILL_HEARTS },
       // 창고·주문 게시판

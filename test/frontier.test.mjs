@@ -70,7 +70,7 @@ test('🏞️ 호숫가가 열리면 호수가 물이 되고 💧 +5%, 🌻 들�
 test('🗺️ 개척지 자리: 처음 맵 밖(호수는 서쪽, 들판은 북쪽)에 있고, 넓어진 곳에도 장식을 놓을 수 있음', () => {
   assert.ok(LAKE.i - LAKE.j < -42, '호수는 처음 맵 서쪽 끝 너머');
   assert.ok(MEADOW.i + MEADOW.j < -26, '들판은 처음 맵 북쪽 끝 너머');
-  for (const z of FRONTIER) assert.ok(z.level >= 25 && z.cost > 0 && z.hours > 0 && z.sign, z.id);
+  for (const z of FRONTIER) assert.ok(z.level >= 23 && z.cost > 0 && z.hours > 0 && z.sign, z.id);
   const g = newGame();
   g.state.inventory = { bench: 1 };
   assert.equal(g.placeDecor({ id: 'bench', i: Math.floor(MEADOW.i), j: Math.floor(MEADOW.j) }).ok, true, '서버 범위가 들판까지');

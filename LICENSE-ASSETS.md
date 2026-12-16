@@ -1,6 +1,6 @@
 # 그림·폰트 라이선스 (Assets License)
 
-> **English summary** — The source code is [MIT](LICENSE). The art (images in `public/assets/buildings`, `nature`, `portraits`,
+> **English summary** — The source code is [MIT](LICENSE). The art (images in `public/assets/buildings`, `guide`, `nature`, `portraits`,
 > `props`, `sprites`, `tiles`, and the screenshots in `docs/`) is © 2026 kyus under
 > [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): share and adapt it for non-commercial purposes with credit
 > (e.g. `Art: AI Farm (https://github.com/kyus/ai-farm), CC BY-NC 4.0`, noting any changes). For commercial use, open an issue to ask —
@@ -14,7 +14,7 @@ AI Farm 의 **소스 코드**는 [MIT](LICENSE) 입니다. 그림과 폰트는 �
 
 다음 폴더의 그림(건물·나무·소품·동물·초상화·타일·작물·아이콘 등)과 스크린샷:
 
-- `public/assets/buildings/`, `public/assets/nature/`, `public/assets/portraits/`,
+- `public/assets/buildings/`, `public/assets/guide/`, `public/assets/nature/`, `public/assets/portraits/`,
   `public/assets/props/`, `public/assets/sprites/`, `public/assets/tiles/`
 - `docs/` (홍보 포스터·계절 스크린샷)
 

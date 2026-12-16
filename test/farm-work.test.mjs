@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pondDist } from '../public/water.js';
-import { BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE } from '../src/game.js';
+import { SPRINKLER_YIELD, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE } from '../src/game.js';
 import { isPond, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
-import { Game, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
+import { Game, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -42,6 +42,72 @@ test('일꾼은 걸어갈 시간 뒤에 수확하고, 그다음 빈 칸에 심�
   assert.equal(g.view().jobs[0].kind, 'plant', '이어서 빈 칸 파종을 맡음');
   g.farmWork(W, t + 12_000);
   assert.ok(g.state.plots.filter((p) => p.crop).length >= 2);
+});
+
+test('일꾼 여럿은 밭 구획을 고르게 나눠 맡는다 (첫 구획에 몰리지 않음)', () => {
+  const g = newGame();
+  g.state.fields = [g.state.fields[0], { ...g.state.fields[0], i: 0, j: 0 }, { ...g.state.fields[0], i: 0, j: 8 }];
+  g.state.plots.length = 48;
+  for (let i = 0; i < 48; i++) ripe(g, i);
+  g.farmWork([{ id: 'a' }, { id: 'b' }, { id: 'c' }], Date.now());
+  const fields = g.view().jobs.map((j) => Math.floor(j.plot / 16)).sort();
+  assert.deepEqual(fields, [0, 1, 2]);
+});
+
+test('일꾼 하나도 구획을 돌아가며 일한다 (가장 오래전에 일한 구획부터)', () => {
+  const g = newGame();
+  g.state.fields = [g.state.fields[0], { ...g.state.fields[0], i: 0, j: 0 }, { ...g.state.fields[0], i: 0, j: 8 }];
+  g.state.plots.length = 48;
+  for (let i = 0; i < 48; i++) ripe(g, i);
+  g.state.res = { sun: 0, water: 0, fert: 0 }; // 다시 심지 않게
+  const seen = [];
+  let t = Date.now();
+  for (let k = 0; k < 3; k++) { g.farmWork(W, t); seen.push(Math.floor(g.view().jobs[0].plot / 16)); t += 6000; }
+  assert.deepEqual(seen.sort(), [0, 1, 2]);
+});
+
+test('🐄🐔 일꾼이 목장·닭장을 돌보면 그 건물만 TEND_MIN 분 동안 생산 ×TEND_BOOST', () => {
+  const g = newGame();
+  g.state.decor = g.state.decor.filter((d) => d.id !== 'cow-pen' && d.id !== 'chicken-coop');
+  g.state.decor.push({ uid: 7001, id: 'cow-pen', i: 40, j: 40 }, { uid: 7002, id: 'cow-pen', i: 44, j: 40 });
+  g.state.res = { sun: 0, water: 0, fert: 0 }; // 심을 씨앗값이 없어 밭일이 없음
+  const t = Date.now();
+  g.farmWork(W, t); // 밭일이 없으니 바로 돌보러 감 (둘 다 안 돌본 곳이라 아무 데나)
+  const a = g.view().jobs[0].uid, b = a === 7001 ? 7002 : 7001;
+  assert.deepEqual(g.view().jobs, [{ worker: 's1', uid: a, kind: 'tend', pen: 'cow-pen' }]);
+  assert.equal(g.decorSpeed('cow-pen'), 2, '도착 전엔 그대로');
+  g.farmWork(W, t + 6000);
+  assert.equal(g.view().jobs[0].uid, a, '돌보기는 밭일(5초)보다 오래 걸어감 — 아직 가는 중');
+  g.farmWork(W, t + TEND_WALK_MS + 1000);
+  assert.ok(Math.abs(g.decorSpeed('cow-pen') - (1 + TEND_BOOST)) < 1e-9, '돌본 곳만 빨라짐');
+  assert.equal(g.view().decorUp[a].care, TEND_BOOST);
+  assert.equal(g.view().decorUp[b].care, 1);
+  assert.equal(g.view().jobs[0].uid, b, '다음엔 안 돌본 곳');
+  assert.equal(g.careMult(a, t + TEND_WALK_MS + 1000 + TEND_MIN * 60_000 + 1), 1, 'TEND_MIN 분 뒤 끝남');
+});
+
+test('🐄🐔 한 번도 안 돌본 곳이 많으면 지은 순서가 아니라 고루 (한 구역에 몰리지 않게)', () => {
+  const g = newGame();
+  g.state.decor = g.state.decor.filter((d) => d.id !== 'cow-pen' && d.id !== 'chicken-coop');
+  for (let k = 0; k < 40; k++) g.state.decor.push({ uid: 8000 + k, id: 'chicken-coop', i: 40 + (k % 8) * 3, j: 40 + Math.floor(k / 8) * 3 });
+  g.state.res = { sun: 0, water: 0, fert: 0 };
+  const first = new Set();
+  for (let r = 0; r < 12; r++) { const h = newGame(); h.state.decor = g.state.decor; h.state.res = g.state.res; h.farmWork(W, Date.now()); first.add(h.view().jobs[0].uid); }
+  assert.ok(first.size > 3, `처음 고르는 곳이 매번 같지 않음 (${[...first]})`);
+});
+
+test('🐄🐔 밭일이 있으면 밭일 먼저, 돌보기는 TEND_GAP_MS 마다', () => {
+  const g = newGame();
+  g.state.decor.push({ uid: 7001, id: 'cow-pen', i: 40, j: 40 });
+  for (let i = 0; i < 16; i++) ripe(g, i);
+  const t = Date.now();
+  g.farmWork(W, t);
+  assert.equal(g.view().jobs[0].kind, 'harvest', '처음엔 밭일');
+  g.farmWork(W, t + 6000);
+  assert.notEqual(g.view().jobs[0].kind, 'tend');
+  g.farmWork(W, t + TEND_GAP_MS + 12_000);
+  g.farmWork(W, t + TEND_GAP_MS + 12_000 + TEND_WALK_MS + 6000);
+  assert.ok(g.careMult(7001, t + TEND_GAP_MS + 12_000 + TEND_WALK_MS + 7000) > 1 || g.view().jobs[0].kind === 'tend', 'TEND_GAP_MS 가 지나면 돌보러 감');
 });
 
 test('일꾼 여럿은 서로 다른 칸을 맡는다', () => {
@@ -807,9 +873,37 @@ test('증축: 누른 목장 하나만 레벨이 오르고, 그 목장만 빨라�
   g.state.stock = {};
   g.advance(COW_EVERY_S * 2, false);
   assert.equal(g.state.stock.milk, 6, 'Lv.4 목장(×2) 2번 × 2 + Lv.0 목장 2번');
-  assert.equal(g.act({ type: 'storeDecor', uid: 970 }).ok, false, '증축한 건물은 보관 못 함');
+  // 증축한 건물도 보관함에 넣을 수 있고, 다시 놓으면 레벨이 돌아옴 (높은 것부터)
+  assert.ok(g.act({ type: 'storeDecor', uid: 970 }).ok);
   assert.ok(g.act({ type: 'storeDecor', uid: 971 }).ok);
+  assert.equal(g.state.inventory['cow-pen'], 2);
+  assert.deepEqual(g.state.storedLv['cow-pen'], [4]);
+  assert.ok(g.act({ type: 'placeDecor', id: 'cow-pen', i: 40, j: 40 }).ok);
+  assert.equal(g.state.decor.at(-1).lv, 4, '보관해 둔 Lv.4 가 먼저');
+  assert.ok(g.act({ type: 'placeDecor', id: 'cow-pen', i: 44, j: 40 }).ok);
+  assert.equal(g.state.decor.at(-1).lv, undefined, '그다음은 Lv.0');
+  assert.equal(g.state.storedLv['cow-pen'], undefined);
   assert.equal(g.act({ type: 'upgradeDecor', uid: 8001 }).ok, false, '증축 못 하는 장식');
+});
+
+test('🔨 모든 목장·닭장 한 단계: 레벨이 낮은 것부터, 코인이 되는 데까지 · 다른 종류·보관함은 그대로', () => {
+  const g = newGame(), U = DECOR_UPGRADES['chicken-coop'];
+  g.state.decor.push({ uid: 990, id: 'chicken-coop', i: 40, j: 40, lv: 3 }, { uid: 991, id: 'chicken-coop', i: 44, j: 40 }, { uid: 992, id: 'chicken-coop', i: 48, j: 40, lv: 1 }, { uid: 993, id: 'cow-pen', i: 40, j: 46 });
+  g.state.inventory['chicken-coop'] = 1;
+  g.state.coins = U.cost(0) + U.cost(1); // Lv.0·1 두 곳만 됨
+  let r = g.act({ type: 'upgradeDecorAll', id: 'chicken-coop' });
+  assert.deepEqual([r.ok, r.n, r.all, r.spent], [true, 2, false, U.cost(0) + U.cost(1)]);
+  const lv = () => [990, 991, 992, 993].map((u) => g.state.decor.find((d) => d.uid === u).lv || 0);
+  assert.deepEqual(lv(), [3, 1, 2, 0], '낮은 두 곳만, 소 목장은 그대로');
+  g.state.coins = 1e9;
+  r = g.act({ type: 'upgradeDecorAll', id: 'chicken-coop' });
+  assert.deepEqual([r.n, r.all], [3, true]);
+  assert.deepEqual(lv(), [4, 2, 3, 0]);
+  assert.equal(g.state.inventory['chicken-coop'], 1, '보관함 것은 그대로');
+  g.state.coins = 0;
+  assert.equal(g.act({ type: 'upgradeDecorAll', id: 'chicken-coop' }).ok, false, '코인 부족');
+  g.state.coins = 1e9;
+  assert.equal(g.act({ type: 'upgradeDecorAll', id: 'bench' }).ok, false, '증축 못 하는 장식');
 });
 
 test('증축: 닭장도 그 닭장만 비료가 빨라짐, 코인이 모자라면 못 올림', () => {
@@ -1539,6 +1633,54 @@ test('물비료: 스프링클러 Lv.10부터 켜고, 켠 밭에 새로 심은 �
   g.state.plots[3].progress = carrot.grow;
   assert.ok(g.act({ type: 'harvest', plot: 3 }).ok);
   assert.equal(g.state.plots[3].fed, undefined);
+});
+
+test('🏚️🧺 창고 수확 덤: 비료 100% 레벨(Lv.9) 다음부터 창고 레벨마다 모든 밭 +5% · 🛒📋 상인·주문 요구량은 밭이 20분에 길러 낼 양을 안 넘음', () => {
+  const g = newGame();
+  g.state.buildings.barn ||= { i: 14, j: 5.8 };
+  g.state.fields[0].spr = 2;
+  g.state.upgrades.barn = 9;
+  assert.ok(Math.abs(g.fieldYield()[0] - SPRINKLER_YIELD * 2) < 1e-9, 'Lv.9 는 창고 덤 없음');
+  g.state.upgrades.barn = 12;
+  assert.ok(Math.abs(g.fieldYield()[0] - (SPRINKLER_YIELD * 2 + 0.15)) < 1e-9, 'Lv.12 = +15%');
+  // 창고를 아주 키워도 요구량은 밭 생산(칸 × 성장 배율 × 20분 ÷ 자라는 시간)까지
+  g.state.upgrades.barn = 20;
+  const grown = g.state.plots.length * g.fieldGrow()[0];
+  for (let k = 0; k < 30; k++) for (const tr of g.makeTrades()) {
+    const kinds = Object.keys(tr.want).length;
+    for (const [id, n] of Object.entries(tr.want)) assert.ok(n <= Math.max(5, Math.round((grown * 20 * 60) / CROPS.find((c) => c.id === id).grow / kinds)), `${id} ${n}`);
+  }
+  // 📋 주문도 같은 상한 (목장 물건은 따로)
+  g.state.decor.push({ uid: 'ob', id: 'order-board', i: 30, j: 30 });
+  for (let k = 0; k < 30; k++) {
+    const o = g.makeOrder(), kinds = Object.keys(o.items).length;
+    for (const [id, n] of Object.entries(o.items)) { const c = CROPS.find((x) => x.id === id); if (c) assert.ok(n <= Math.max(3, Math.round((grown * 20 * 60) / c.grow / kinds)), `주문 ${id} ${n}`); }
+  }
+});
+
+test('🚿🧺 스프링클러 수확 덤: 비료가 100%가 되기 전엔 없고, 된 뒤엔 레벨마다 +2% (구획마다 쌓아 1개씩 · 농장 레벨엔 안 셈)', () => {
+  const g = newGame();
+  g.state.fields[0].spr = 10;
+  g.state.buildings.barn ||= { i: 14, j: 5.8 };
+  const harvestN = (n) => { for (let k = 0; k < n; k++) { g.state.plots[0] = { crop: carrot.id, progress: carrot.grow, last: carrot.id, hold: true }; assert.ok(g.act({ type: 'harvest', plot: 0 }).ok); } };
+  g.state.upgrades.barn = 8; // 비료 98% — 아직 성장이 의미 있음
+  assert.deepEqual(g.fieldYield(), [0]);
+  assert.equal(g.view().sprinklers[0].yieldOn, false);
+  g.state.stock = {};
+  harvestN(10);
+  assert.equal(g.state.stock.carrot, 10, '덤 없음');
+  g.state.upgrades.barn = 9; // 비료 100% — 한 번에 다 자람
+  assert.ok(Math.abs(g.fieldYield()[0] - SPRINKLER_YIELD * 10) < 1e-9);
+  const v = g.view().sprinklers[0];
+  assert.equal(v.yieldOn, true);
+  assert.ok(Math.abs(v.yieldNext - SPRINKLER_YIELD * 11) < 1e-9);
+  g.state.stock = {};
+  const lc = g.state.lifetime.coins, lh = g.state.lifetime.harvests;
+  harvestN(10);
+  assert.equal(g.state.stock.carrot, 12, '+20% × 10번 = 덤 2개');
+  assert.equal(g.state.lifetime.harvests - lh, 10, '수확 횟수는 그대로');
+  assert.equal(g.state.lifetime.coins - lc, 10 * g.cropSell('carrot'), '덤은 농장 레벨(거둔 값)에 안 셈');
+  assert.ok(Math.abs(g.fieldGrow()[0] - 2.5) < 1e-9, '성장 보너스는 그대로 (물비료를 끈 밭)');
 });
 
 test('스프링클러: 밭 가운데 설치·증축, 레벨마다 그 구획만 +15% · 값은 예전 증축 값을 구획 수로 나눔', () => {

@@ -221,6 +221,14 @@ export class Sfx {
     if (open) { this.domeTurn(t, 1.6, true); this.scopeSlide(t + 1.62, 0.7, true); }
     else { this.scopeSlide(t, 0.5, false); this.domeTurn(t + 0.52, 1.6, false); }
   }
+  // 🔨 개척 공사 망치: 0 = 뚝 (낮게) · 1 = 딱 (높게) — 나무 말뚝을 치는 짧은 소리
+  knock(n) {
+    const t = this.slot(0);
+    if (t == null) return;
+    const f = n ? 880 : 600;
+    this.tone(t, { type: 'triangle', from: f, to: f * 0.55, dur: 0.08, gain: 0.12 });
+    this.hiss(t, { dur: 0.04, gain: 0.06, type: 'bandpass', freq: n ? 3200 : 2200, q: 2 });
+  }
   // 창고 상자에 쏙: 톡
   crate(delay) {
     const t = this.slot(delay);
