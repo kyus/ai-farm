@@ -1624,6 +1624,11 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 #village[hidden], #guestbook[hidden] { display: none; }
 .gb-card { width: min(460px, 94vw); max-height: 92vh; }
 #community-btn { position: relative; }
+/* 🏡 내 농장을 열어 둔 동안: 초록 단추 + '열림 · 👀 n' (잘 보여야 해서 fold-3 부터만 글씨 대신 초록 점) */
+#community-btn.shared { background: linear-gradient(#bfe8a4, #7cc45a); border-color: #3f7d2c; color: #1f3d14; }
+#community-btn .sh { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, .55); font: 700 11px/1.4 var(--sans); white-space: nowrap; }
+.hud.fold-3 #community-btn .sh { display: none; }
+.hud.fold-3 #community-btn.shared::after { content: ''; position: absolute; left: -3px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: #3fae5a; border: 1.5px solid #fff; }
 #community-btn .dot { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #e0503a; color: #fff; font: 600 10px/16px var(--sans); }
 /* 구경 화면 */
 body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 16px; color: #fff3d6; max-width: calc(100vw - 20px); }

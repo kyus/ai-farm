@@ -4528,7 +4528,7 @@ async function openVillage(tab = villageTab) {
   await setVillageTab(tab);
 }
 const closeCommunity = () => { $('community').hidden = true; clearInterval(villageLook); villageLook = null; };
-$('community-btn').addEventListener('click', () => openVillage(state?.village?.unread ? 'book' : villageTab));
+$('community-btn').addEventListener('click', () => openVillage(state?.village?.unread ? 'book' : state?.village?.open ? 'home' : villageTab)); // 열어 둔 동안엔 '내 농장' 탭 (닫기·이름)
 // 방명록에 새 글: 알림 + 열려 있으면 다시 그림
 function onGuest(e) {
   toast(t('📮 {name}님이 방명록을 남겼어요: {text}', { name: esc(e.name), text: esc(e.text) }), 4500); // 손님 글: toast 는 innerHTML 이라 꼭 이스케이프
@@ -4556,6 +4556,18 @@ function renderVillageBadge() {
   if (lanShown !== null && lanShown !== blocked && !$('community').hidden) villageFetch(villageTab === 'near').then(renderVillage);
   lanShown = blocked;
   const n = state?.village?.unread || 0, b = $('community-btn');
+  // 🏡 내 농장을 열어 둔 동안: 단추를 초록으로 + '열림 · 👀 손님 수' (상단 바가 넘쳐 접히면 초록 점만)
+  const open = !!state?.village?.open, guests = state?.village?.guests?.length || 0;
+  b.classList.toggle('shared', open);
+  let sh = b.querySelector('.sh');
+  if (open) {
+    if (!sh) { sh = document.createElement('span'); sh.className = 'sh'; const bt = b.querySelector('.bt'); if (bt) bt.after(sh); else b.append(sh); }
+    const txt = `${t('열림')}${guests ? ` · 👀 ${guests}` : ''}`;
+    if (sh.textContent !== txt) sh.textContent = txt;
+  } else sh?.remove();
+  const title = open ? t('내 농장이 열려 있어요 — 같은 와이파이의 이웃이 구경할 수 있어요{g} · 누르면 닫거나 이름을 바꿔요', { g: guests ? ` (${t('지금 {n}명 구경 중', { n: guests })})` : '' })
+    : t('마을 — 농장 열어 두기 · 이웃 농장 구경 · 방명록 · 게시판');
+  if (b.title !== title) b.title = title;
   let dot = b.querySelector('.dot');
   if (!n) return void dot?.remove();
   if (!dot) { dot = document.createElement('span'); dot.className = 'dot'; b.append(dot); }

@@ -2395,4 +2395,7 @@ export const EN = {
   'Claude 가 일하는 중이에요': 'Claude is working',
   'Claude 는 일하는 중이에요 — 농장에 할 밭일이 없어 기다려요': 'Claude is working — there\'s just no farm work right now',
   'Claude 가 일을 마쳤어요 — 쉼터에서 놀다 퇴근해요 (다시 일하면 바로 밭으로)': 'Claude is done — hanging out at the rest spots before heading home (back to the fields if it starts working again)',
+  '열림': 'Open',
+  '지금 {n}명 구경 중': '{n} visiting now',
+  '내 농장이 열려 있어요 — 같은 와이파이의 이웃이 구경할 수 있어요{g} · 누르면 닫거나 이름을 바꿔요': 'Your farm is open — neighbors on the same Wi-Fi can visit{g} · click to close it or rename it',
 };
