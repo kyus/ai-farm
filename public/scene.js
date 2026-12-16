@@ -3,7 +3,7 @@
 import { tr, t, msg } from './i18n.js';
 import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
 import { POND, LAKE, LAKE_CLEAR, pondDist, isPond, waterReach, setLakeOpen, isLakeOpen, lakeDist } from './water.js';
-import { FRONTIER, FRONTIER_BY_ID, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream } from './frontier.js';
+import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream } from './frontier.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, penMoods, penRing, penSpreadPlan } from './pens.js';
 import { SNOWMAN_KINDS, snowmanKind, winterOutfit, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
@@ -7621,9 +7621,10 @@ export class Scene {
   }
   // 누른 곳이 얼음 낚시터 그림이면 그 낚시터
   // 🗺️ 아직 안 열린 개척지의 팻말 자리 (주인 화면만 — 구경 화면엔 state.frontier 가 없음)
-  // 레벨이 모자라 잠긴 구역은 팻말 없이 안개만 — 열 수 있게 되는 레벨에 팻말이 생김 (그때 화면이 한 번 데려감)
+  // 레벨이 모자라 잠긴 구역: FRONTIER_HINT_LV 부터 흐린 🔒 팻말 (눌러서 미리 보기), 그 전엔 안개만. 열 수 있게 되는 레벨엔 화면이 한 번 데려감
   frontierSigns() {
-    return (this.state?.frontier || []).filter((z) => z.st !== 'open' && z.st !== 'locked' && z.sign).map((z) => ({ z, x: iso.x(z.sign.i + 0.5, z.sign.j + 0.5), y: iso.y(z.sign.i + 0.5, z.sign.j + 0.5) }));
+    const lv = this.state?.level || 0;
+    return (this.state?.frontier || []).filter((z) => z.st !== 'open' && z.sign && (z.st !== 'locked' || lv >= FRONTIER_HINT_LV)).map((z) => ({ z, x: iso.x(z.sign.i + 0.5, z.sign.j + 0.5), y: iso.y(z.sign.i + 0.5, z.sign.j + 0.5) }));
   }
   frontierAt(e) {
     if (this.edit || !this.onFrontierClick) return null;
@@ -7648,7 +7649,8 @@ export class Scene {
   }
   // 🚧 개척 팻말: 줄무늬 차단 막대 + 나무 팻말, 위에 알약 글씨 (잠김: 🔒 Lv · 열 수 있음: 🚧 개척 · 공사 중: 🔨 남은 시간과 톡톡 튀는 나뭇조각)
   drawFrontierSign(z, x, y) {
-    const ctx = this.ctx;
+    const ctx = this.ctx, dim = z.st === 'locked'; // 🔒 잠김: 팻말만 흐리게
+    if (dim) { ctx.save(); ctx.globalAlpha = 0.7; }
     ctx.save();
     ctx.lineJoin = 'round'; ctx.lineWidth = 0.5; ctx.strokeStyle = '#3a2410';
     for (const dx of [-9, 9]) { ctx.fillStyle = '#6b4424'; ctx.fillRect(x + dx - 0.9, y - 9, 1.8, 9); ctx.strokeRect(x + dx - 0.9, y - 9, 1.8, 9); } // 다리
@@ -7661,6 +7663,7 @@ export class Scene {
     ctx.font = '6px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(z.emoji, x, y - 21.8);
     ctx.restore();
     if (z.st === 'building') this.drawBuildWork(z, x, y); // 🔨 공사 중: 뚝딱뚝딱
+    if (dim) ctx.restore(); // 글씨 알약은 또렷하게 (🔒 Lv 로 잠긴 걸 알림)
     this.drawPill(x, y - 31, this.frontierLabel(z), false, 12);
   }
   // 🏞️ 호숫가 뒤 바위 능선 (코드로 그린 임시 모양 — 그림 에셋이 오면 바꿈). 땅은 평지 그대로, i = CLIFF.i 선을 따라 선 절벽이

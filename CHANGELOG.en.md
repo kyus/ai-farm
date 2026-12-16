@@ -23,6 +23,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - ⛰️ You can place decor, animal homes and fences on the ridge above the waterfall too — workers and animals walk up the gentle slope at the east end, rails climb the slope and cross the stream up there, and you can build bridges over that stream
 - 🌻 Sunny Meadow (north): a wide meadow full of flowers — ☀️ sunlight collection +5%, and sunflowers placed in the meadow count double
 - 🏘️ Visiting neighbors see your expanded map too
+- 🔒 Frontiers you can't open yet now get a faded 🔒 sign at the map edge from Lv.15 — tap it to see what the land is and which level opens it
 - 🎉 At the levels that unlock a farmhouse expansion (Lv.20 and 25), the villagers' celebration now shows what just unlocked right inside it — one button closes it all
 - 🏠 The farmhouse expansion is easier to find — when you can expand, a bouncing ⬆ Expand badge sits on the farmhouse roof (tap it to open the expansion), and 🎯 Next up mentions it too · closing the celebration with 'Later' shows you where the farmhouse is
 - ⛲ The Goddess Statue's perks (pick your order rewards · the merchant visits more often) are easier to spot — finishing farmhouse stage 2 opens a guide showing the statue and an example of picking rewards (see it again from 'More ›' on the order board) · the Lv.20 celebration and 🎯 Next up mention it too, and once it's placed, order rewards show a ⛲
