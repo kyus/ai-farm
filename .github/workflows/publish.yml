@@ -1,0 +1,42 @@
+# npm 배포: main 에 package.json 의 version 을 올린 커밋이 들어오면 그 버전을 npm 에 올린다.
+# 토큰 없이 npm 의 trusted publishing(OIDC)으로 올림 — npmjs.com 의 ai-farm 설정에 이 저장소·이 파일 이름(publish.yml)을 등록해 둬야 한다.
+# 이미 npm 에 있는 버전이면 건너뛴다. 손으로 다시 돌리려면 Actions 탭에서 Run workflow
+name: npm 배포
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # trusted publishing 이 쓰는 OIDC 토큰
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # registry-url 은 주지 않는다: 주면 NODE_AUTH_TOKEN 이 잡혀 trusted publishing 대신 토큰으로 올리려 함
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: npm 을 최신으로 (trusted publishing 은 11.5.1 이상)
+        run: npm install -g npm@latest
+      - name: 이미 올라간 버전인지 확인
+        id: ver
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if npm view "ai-farm@$v" version >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "v$v 은 이미 npm 에 있어요. 건너뜁니다"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"; echo "v$v 을 올립니다"
+          fi
+      - name: npm publish (올리기 전에 npm test 가 돔)
+        if: steps.ver.outputs.skip == 'false'
+        run: npm publish

@@ -71,7 +71,8 @@ Claude 사용량 없이 화면만 보고 싶다면 `npm run demo` (포트 4318, 
   마을 소식에 화면이 보고 있던 버전 이후의 줄이 그대로 나간다. 빠지면 `npm test` 가 실패한다.
   시험: 화면을 `http://localhost:4319/?asVersion=0.4.0` 으로 열면 그 버전으로 열린 것처럼 마을 소식이 뜬다
   `?fromVersion=0.4.0` 은 그 버전을 쓰다가 탭을 닫아 둔 사이 업데이트된 사람처럼: 이 브라우저의 본 버전 기록을 되돌리고 실제 흐름 그대로(한 번만) 소식이 뜬다
-  **npm 배포**: 버전을 올린 커밋을 main 에 올릴 때 `npm publish` 도 한다 (패키지 이름 `ai-farm`, 담기는 파일은 `package.json` 의 `files`, 올리기 전에 `npm test` 가 돈다).
+  **npm 배포**: 버전을 올린 커밋을 main 에 push 하면 GitHub Actions(`.github/workflows/publish.yml`)가 그 버전을 npm 에 올린다 (토큰 없이 trusted publishing · 이미 있는 버전이면 건너뜀).
+  손으로 `npm publish` 하지 않는다. 패키지 이름 `ai-farm`, 담기는 파일은 `package.json` 의 `files`, 올리기 전에 `npm test` 가 돈다. push 뒤 Actions 가 성공했는지 `npm view ai-farm version` 으로 확인한다.
   npx 사용자는 npm 의 최신 버전을 받고, 새 버전 알림도 npm 기준이라 올리기 전엔 알림이 뜨지 않는다.
   예전에 `github:kyus/ai-farm` 으로 켠 사용자는 서버를 다시 켤 때 main 의 최신 코드를 받으므로, main 은 늘 돌아가는 상태로 둔다
 - 테스트할 때는 실제 저장을 건드리지 말고 따로 띄운다. 가장 안전한 건 임시 폴더를 쓰는 것:
