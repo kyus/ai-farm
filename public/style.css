@@ -137,6 +137,18 @@ h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3
 .res .mult.short { color: #fff; background: #d0452c; }
 .bonus-pop { position: fixed; z-index: 45; width: 290px; padding: 10px 12px; font-size: 13px; animation: pop-in .12s ease-out; }
 .bonus-pop[hidden] { display: none; }
+/* ⭐ 작물 숙련 카드 (씨앗 칸 별 줄에 마우스) */
+.mastery-pop { width: 270px; }
+.mastery-pop .sub { color: var(--muted); font-size: 12px; line-height: 1.4; margin: 4px 0; }
+.mastery-pop .mp-now { font-weight: 700; margin: 6px 0 4px; }
+.mastery-pop .mp-bar { display: block; height: 6px; border-radius: 3px; background: rgba(110, 80, 35, .2); overflow: hidden; }
+.mastery-pop .mp-bar i { display: block; height: 100%; background: linear-gradient(#ffd84d, #e9a31c); }
+.mastery-pop .mp-table { margin: 8px 0 4px !important; }
+.mastery-pop .mp-table li { display: grid; grid-template-columns: 62px 1fr auto; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 6px; color: var(--muted); }
+.mastery-pop .mp-table li span:first-child { color: rgba(150, 125, 90, .5); letter-spacing: -1px; }
+.mastery-pop .mp-table li.on { color: var(--ink); }
+.mastery-pop .mp-table li.on span:first-child { color: #e9a31c; }
+.mastery-pop .mp-table li.now { background: #fff1c2; box-shadow: inset 0 0 0 1px #e9c15a; }
 .bonus-pop .bh { font-weight: 700; margin-bottom: 6px; font-size: 14px; }
 .bonus-pop .bh b { color: #8a5a12; font-size: 16px; }
 .bonus-pop ul { list-style: none; margin: 0; padding: 0; }
@@ -621,6 +633,7 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 /* 반려동물 카드 아래: 하트 단계마다 열리는 것 + 이름 짓기 */
 #pet-card { flex-wrap: wrap; max-width: 330px; }
 #pet-card .info { flex: 1; min-width: 0; }
+#pet-card .pet-kind { font-size: 11px; color: #9a8a76; line-height: 1.2; margin: 1px 0 2px; } /* 이름을 지어 준 펫: 원래 종류를 이름 아래 작게 */
 #pet-card .acts { display: flex; flex-direction: column; gap: 5px; }
 #pet-card .see { white-space: nowrap; font-size: 12px; padding: 4px 9px; }
 /* 💗 다음 하트까지: 애정 막대 + 간식·쓰다듬기 몇 번이면 되는지 */
@@ -757,6 +770,10 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .thanks .update .btns { display: flex; gap: 8px; margin-left: 6px; }
 .thanks .update .btns .pbtn { font-size: 15px; padding: 7px 16px; }
 .thanks .update .btns .go { margin-left: 0; }
+.thanks .update .upd-help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 246, 226, .92); color: #4a2a10; font: 500 12px/1.4 var(--sans); }
+.thanks .update .upd-help > span { flex: 1 0 100%; font-weight: 700; }
+.thanks .update .upd-help code { flex: 1 1 0; min-width: 0; padding: 5px 7px; border-radius: 6px; background: #fff; border: 1px dashed #c9a46a; font: 500 11.5px/1.45 var(--mono, ui-monospace, monospace); white-space: normal; word-break: break-all; user-select: all; }
+.thanks .update .upd-help .pbtn { flex: none; }
 .thanks .update .upd-hint { margin-left: 10px; font: 500 11.5px/1.3 var(--sans); color: #fff4dc; text-shadow: 0 1px 2px rgba(30, 16, 4, .6); }
 /* 떠돌이 상인 교환 창 */
 .merchant-shop { position: fixed; inset: 0; z-index: 27; display: grid; place-items: center; background: rgba(20, 10, 2, .3); }
@@ -772,6 +789,7 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .ms-list { display: flex; flex-direction: column; gap: 8px; }
 .mtrade { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: #fffdf6; border: 1px solid #e2c99a; }
 .mtrade.done { opacity: .55; }
+.mtrade.buy { background: #fff8e2; border-color: #e6b85a; } /* 🧺 웃돈 매입 */
 .mtrade .thumb { width: 54px; height: 54px; object-fit: contain; flex: none; }
 .mtrade .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .mtrade .info b { font: 400 15px/1.2 var(--game); color: #4a2c14; }
@@ -1383,7 +1401,30 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .slot .cost.save { color: #2e8b3e; }
 .slot .save-tag { position: absolute; left: 50%; top: -9px; transform: translateX(-50%); padding: 0 6px; border-radius: 999px; background: #3f9b4f; color: #fff; font: 400 10.5px/1.5 var(--game); white-space: nowrap; pointer-events: none; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .slot .season-tag { position: absolute; right: 3px; top: 2px; padding: 0 5px; border-radius: 999px; background: #e9873a; color: #fff; font: 400 10.5px/1.45 var(--game); pointer-events: none; }
+#seeds .slot:has(.mastery-stars) > img { width: 34px; height: 34px; } /* 별 줄 자리만큼 그림을 조금 줄임 */
+.slot .mastery-stars { display: flex; justify-content: center; margin: -1px 0 0; cursor: help; }
+.slot .mastery-stars i { font: normal 700 12px/1 system-ui, sans-serif; color: rgba(150, 125, 90, .35); text-shadow: 0 0 1px rgba(255, 255, 255, .9); }
+.slot .mastery-stars i.on { color: #ffc72c; text-shadow: -1px 0 #7a4a0c, 1px 0 #7a4a0c, 0 -1px #7a4a0c, 0 1px #7a4a0c, 0 0 4px rgba(255, 210, 80, .9); }
+.slot .mastery-bar { position: absolute; left: 7px; right: 7px; bottom: 2px; height: 5px; border-radius: 3px; background: rgba(110, 80, 35, .22); box-shadow: inset 0 0 0 1px rgba(110, 80, 35, .35); overflow: hidden; pointer-events: none; }
+.slot .mastery-bar i { display: block; height: 100%; background: linear-gradient(#ffd84d, #e9a31c); border-radius: 3px; }
+.slot .mastery-bar.max i { background: linear-gradient(90deg, #e9a31c, #fff0a0, #e9a31c); }
+.slot.star-up { animation: star-up 1.2s ease-out; }
+@keyframes star-up { 0% { transform: scale(1); } 30% { transform: scale(1.16); box-shadow: 0 0 0 6px rgba(246, 196, 69, .75), 0 0 18px rgba(255, 214, 90, .9); } 100% { transform: scale(1); } }
 .slot.in-season { box-shadow: inset 0 0 0 2px rgba(233, 135, 58, .55); }
+.slot.master { box-shadow: inset 0 0 0 2px #e9a31c, 0 0 6px rgba(255, 199, 44, .55); } /* 👑 숙련 5등급 명인 */
+.slot .master-tag { position: absolute; top: 1px; right: 3px; font-size: 11px; line-height: 1; }
+/* 🌟 황금열매 칸: 지금 명인 작물 수 */
+.slot .gold-masters { position: absolute; top: 1px; right: 3px; font-size: 10px; line-height: 1; font-weight: 800; color: #a8640a; background: #fff4cf; border: 1px solid #e2b54a; border-radius: 6px; padding: 1px 3px; }
+.mastery-pop .mp-masters { margin: 4px 0 6px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 214, 110, .18); }
+.mastery-pop .mp-mh { font-weight: 800; color: #a8640a; }
+.mastery-pop .mp-crops { display: flex; gap: 3px; margin: 4px 0 2px; }
+.mastery-pop .mp-crops img { width: 22px; height: 22px; object-fit: contain; filter: grayscale(1) opacity(.35); }
+.mastery-pop .mp-crops img.on { filter: drop-shadow(0 0 3px rgba(255, 200, 60, .9)); }
+.mastery-pop .mp-gives { font-size: 11px; margin-top: 2px; }
+.slot.golden { background: linear-gradient(180deg, #fff6cf, #ffe7a0); box-shadow: inset 0 0 0 2px #e9a31c; } /* 🌟 황금열매 */
+.mastery-pop .mp-title { margin: 2px 0 4px; font-weight: 800; color: #a8640a; }
+.mastery-pop .mp-reward { margin-top: 4px; font-size: 11px; opacity: .65; }
+.mastery-pop .mp-reward.on { opacity: 1; color: #a8640a; font-weight: 700; }
 
 /* 🌳 세계수 카드 창 · 상단 효과 띠 */
 .tree-card .face { object-fit: contain; background: #eaf5e4; padding: 3px; }

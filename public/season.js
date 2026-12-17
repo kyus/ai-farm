@@ -536,7 +536,33 @@ export function addBeanie(svg) {
   hat += `<circle cx="40" cy="${Y(27)}" r="6.5" fill="${S}" stroke="${O}" stroke-width="2.5"/>`
     + `<circle cx="38" cy="${Y(25)}" r="2" fill="#fff" opacity=".7"/>`;
   // 뒷모습 등에 늘어진 밀짚모자 리본 끈도 뺌
-  return (svg.slice(0, brim) + hat + svg.slice(end)).replace(/<path d="M37,[\d.]+ q3,6 0,12 M43,[\d.]+ q-3,6 0,12"[^>]*\/>/, '');
+  // 🥕 당기기·엉덩방아 그림은 모자가 묶음(<g>) 안이라, 잘라 낸 부분에서 닫히던 묶음은 다시 닫아 줌
+  const cut = svg.slice(brim, end), close = '</g>'.repeat(Math.max(0, (cut.match(/<\/g>/g) || []).length - (cut.match(/<g[\s>]/g) || []).length));
+  return (svg.slice(0, brim) + hat + close + svg.slice(end)).replace(/<path d="M37,[\d.]+ q3,6 0,12 M43,[\d.]+ q-3,6 0,12"[^>]*\/>/, '');
+}
+// 🎃 호박 마차 파티룩: 밀짚모자(챙부터 끝까지)를 빼고 살짝 기울인 실크햇 + 앞·옆모습이면 목에 빨간 나비넥타이 (dir 없으면 모자만)
+export function addPartyLook(svg, dir) {
+  const body = svg.match(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="46" rx="7" fill="#(?:d97757|4a5a75)"\/>/);
+  const brim = svg.search(/<ellipse cx="40" cy="[\d.]+" rx="[\d.]+" ry="9" fill="#e9c46a"/);
+  const end = svg.lastIndexOf('</svg>');
+  if (!body || brim < 0 || end < brim) return svg;
+  const bx = +body[1], by = +body[2], bw = +body[3], d = by - 58, Y = (v) => v + d;
+  const O = '#120e14', K = '#2b2633', H = '#5a5268', R = '#d23a3a', RD = '#9c2626';
+  let bow = '';
+  if (dir === 'down' || dir === 'left' || dir === 'right') {
+    const cx = dir === 'down' ? 40 : dir === 'left' ? bx + bw * 0.3 : bx + bw * 0.7, cy = by + 38, w = dir === 'down' ? 1 : 0.65;
+    bow = `<path d="M${cx},${cy} L${cx - 8 * w},${cy - 5} L${cx - 8 * w},${cy + 5} Z M${cx},${cy} L${cx + 8 * w},${cy - 5} L${cx + 8 * w},${cy + 5} Z" fill="${R}" stroke="${O}" stroke-width="2.2" stroke-linejoin="round"/>`
+      + `<path d="M${cx - 6 * w},${cy - 2} L${cx - 6 * w},${cy + 2} M${cx + 6 * w},${cy - 2} L${cx + 6 * w},${cy + 2}" stroke="${RD}" stroke-width="1.4" stroke-linecap="round"/>`
+      + `<rect x="${cx - 2.4}" y="${cy - 2.6}" width="4.8" height="5.2" rx="1.4" fill="${RD}" stroke="${O}" stroke-width="1.8"/>`;
+  }
+  const hat = `<g transform="rotate(-7 40 ${Y(58)})">`
+    + `<ellipse cx="40" cy="${Y(57)}" rx="20" ry="5.5" fill="${K}" stroke="${O}" stroke-width="3"/>`
+    + `<path d="M28.5,${Y(56)} L29.5,${Y(25)} Q40,${Y(22)} 50.5,${Y(25)} L51.5,${Y(56)} Q40,${Y(59)} 28.5,${Y(56)} Z" fill="${K}" stroke="${O}" stroke-width="3" stroke-linejoin="round"/>`
+    + `<path d="M29,${Y(47)} Q40,${Y(49.5)} 51,${Y(47)} L51.2,${Y(53)} Q40,${Y(55.5)} 28.8,${Y(53)} Z" fill="${R}"/>`
+    + `<path d="M33.5,${Y(28)} L33.5,${Y(45)}" stroke="${H}" stroke-width="3" stroke-linecap="round" opacity=".85"/>`
+    + `<ellipse cx="40" cy="${Y(25)}" rx="10.5" ry="2.8" fill="${H}" stroke="${O}" stroke-width="2.4"/></g>`;
+  const cut = svg.slice(brim, end), close = '</g>'.repeat(Math.max(0, (cut.match(/<\/g>/g) || []).length - (cut.match(/<g[\s>]/g) || []).length));
+  return (svg.slice(0, brim) + bow + hat + close + svg.slice(end)).replace(/<path d="M37,[\d.]+ q3,6 0,12 M43,[\d.]+ q-3,6 0,12"[^>]*\/>/, '');
 }
 // 겨울 일꾼 차림: 목도리 + 털모자
 export const winterOutfit = (svg, dir) => addBeanie(addScarf(svg, dir));
