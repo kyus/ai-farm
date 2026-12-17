@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { fetchLatest, installVia, pinSpec, isUpgrade } from '../src/updater.js';
+import { fetchLatest, installVia, pinSpec, fallbackSpecs, isUpgrade } from '../src/updater.js';
 
 // npm 레지스트리(최신 버전)와 GitHub main(업데이트 노트) 흉내: 한 서버가 둘 다 내줌
 // mainVersion: main 에만 먼저 올라간 버전 (npm 에 올리기 전)
@@ -63,7 +63,7 @@ test('github 주소는 main 의 커밋에 고정하고, 못 읽으면 그대로 
   await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
   const api = `http://127.0.0.1:${srv.address().port}/`;
   try {
-    assert.equal(await pinSpec('github:kyus/ai-farm', { api }), `github:kyus/ai-farm#${sha}`);
+    assert.equal(await pinSpec('github:kyus/ai-farm', { api }), `github:kyus/ai-farm#${sha.slice(0, 12)}`); // 짧은 해시 (npm 10 npx 는 40자리를 못 받음)
     assert.equal(await pinSpec('github:kyus/other', { api }), 'github:kyus/other'); // 404
     assert.equal(await pinSpec('github:kyus/ai-farm#v1', { api }), 'github:kyus/ai-farm#v1'); // 이미 고정
     assert.equal(await pinSpec('/tmp/ai-farm-0.7.2.tgz', { api, version: '0.7.2' }), '/tmp/ai-farm-0.7.2.tgz'); // 시험용 tgz
@@ -76,4 +76,14 @@ test('npm 이름은 알림에 뜬 버전에 고정하고, 버전을 모르면 �
   assert.equal(await pinSpec('ai-farm', {}), 'ai-farm');
   assert.equal(await pinSpec('ai-farm@0.12.2', { version: '0.12.3' }), 'ai-farm@0.12.2'); // 이미 고정
   assert.equal(await pinSpec('ai-farm-0.12.3.tgz', { version: '0.12.3' }), 'ai-farm-0.12.3.tgz'); // 시험용 tgz
+});
+
+test('못 받으면 다시 해 볼 주소: npm 버전 → latest · github 커밋 → main · 그 밖엔 없음', () => {
+  assert.deepEqual(fallbackSpecs('ai-farm@0.13.0'), ['ai-farm@latest']);
+  assert.deepEqual(fallbackSpecs('github:kyus/ai-farm#0123456789ab'), ['github:kyus/ai-farm']);
+  assert.deepEqual(fallbackSpecs('github:kyus/ai-farm#' + 'a'.repeat(40)), ['github:kyus/ai-farm']);
+  assert.deepEqual(fallbackSpecs('ai-farm'), []);
+  assert.deepEqual(fallbackSpecs('ai-farm@latest'), []);
+  assert.deepEqual(fallbackSpecs('github:kyus/ai-farm'), []);
+  assert.deepEqual(fallbackSpecs('/tmp/ai-farm-0.7.2.tgz'), []);
 });

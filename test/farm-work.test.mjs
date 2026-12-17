@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pondDist } from '../public/water.js';
-import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE } from '../src/game.js';
+import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE, GOLDEN_CROP, GOLDEN_VALUE, GOLDEN_COST } from '../src/game.js';
 import { isPond, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
-import { Game, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
+import { Game, SEED_SAVE_STEP, SEED_SAVE_MAX, SEED_COST_FLOOR, masteryStar, masteryBonus, MASTERY_STEPS, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -616,6 +616,99 @@ test('창고가 없으면 수확하자마자 팔리고, 있으면 창고에 쌓�
   assert.equal(b.state.coins, b0, '창고로 감');
   assert.equal(b.state.stock.carrot, 1);
   assert.equal(b.state.lifetime.coins - l0, carrot.sell, '레벨은 수확할 때 오름');
+});
+
+test('⭐ 작물 숙련: 작물마다 거둔 횟수로 별이 오르고, 별만큼 수확 덤 · 덤도 레벨(누적 코인)에 셈', () => {
+  assert.deepEqual([0, 999, 1000, 4999, 5000, 20000, 60000, 150000, 1e9].map(masteryStar), [0, 0, 1, 1, 2, 3, 4, 5, 5]);
+  assert.equal(masteryBonus(150000), 1, '⭐5 = 수확 ×2');
+  const b = barnGame();
+  b.fieldYield = () => b.state.fields.map(() => 0); // 스프링클러·창고 덤은 빼고 숙련 덤만
+  b.state.mastery = { carrot: MASTERY_STEPS[0] - 1 };
+  ripe(b, 0); b.act({ type: 'harvest', plot: 0 }); // 1000번째: ⭐1
+  assert.equal(b.state.mastery.carrot, MASTERY_STEPS[0]);
+  assert.match(b.state.log[0].text, /당근 숙련 1등급/);
+  assert.equal(b.view().crops[0].mastery.star, 1);
+  assert.equal(b.view().crops[0].mastery.next, MASTERY_STEPS[1]);
+  const l0 = b.state.lifetime.coins, s0 = b.state.stock.carrot;
+  for (let k = 0; k < 10; k++) { ripe(b, 0); b.act({ type: 'harvest', plot: 0 }); }
+  assert.equal(b.state.stock.carrot - s0, 10 + 2, '+20% → 10번에 덤 2개');
+  assert.equal(b.state.lifetime.coins - l0, 12 * carrot.sell, '숙련 덤도 레벨에 셈');
+  assert.equal(b.state.mastery.tomato, undefined, '다른 작물은 따로');
+});
+
+test('👑 숙련 5등급: 명인 칭호·명인 전용 꾸미기(보관함) · 🌟 황금열매가 열리고, 거두면 ☀️·💧·🧪 중 하나 (레벨엔 안 셈)', () => {
+  const b = barnGame();
+  b.fieldYield = () => b.state.fields.map(() => 0);
+  b.state.res.water = 1e6; b.state.res.sun = 1e6;
+  assert.equal(b.view().crops.some((c) => c.golden), false, '명인이 없으면 씨앗 칸에 없음');
+  assert.equal(b.act({ type: 'plant', plot: 1, crop: 'golden' }).ok, false, '명인이 없으면 못 심음');
+  b.state.mastery = { carrot: MASTERY_STEPS.at(-1) - 1 };
+  ripe(b, 0); b.act({ type: 'harvest', plot: 0 });
+  assert.equal(b.state.inventory['carrot-rocket'], 1, '명인 전용 꾸미기는 보관함에');
+  assert.ok(b.state.log.some((l) => /당근 명인이 되었어요/.test(l.text)));
+  assert.ok(b.state.log.some((l) => /황금열매 씨앗이 열렸어요/.test(l.text)));
+  const v = b.view();
+  assert.equal(v.crops.find((c) => c.id === 'carrot').mastery.master, true);
+  const g = v.crops.find((c) => c.golden);
+  assert.equal(g.value, GOLDEN_VALUE);
+  assert.deepEqual(g.gives, { sun: GOLDEN_VALUE / 4, water: GOLDEN_VALUE / 2, fert: Math.floor(GOLDEN_VALUE / 250) });
+  // 한 번 더 5등급이 되는 일은 없지만, 이미 있으면 또 넣지 않음
+  b.becomeMaster(carrot);
+  assert.equal(b.state.inventory['carrot-rocket'], 1);
+  // 씨앗값: 더 넉넉한 자원 한 가지로 (가진 양 ÷ 그 자원 씨앗값으로 비교)
+  b.state.res.water = 10_000; b.state.res.sun = 10_000;
+  assert.deepEqual(b.plantCost('golden'), { sun: GOLDEN_COST.sun }, '☀️ 로 18번 > 💧 로 9번 → ☀️');
+  b.state.res.water = 30_000;
+  assert.deepEqual(b.plantCost('golden'), { water: GOLDEN_COST.water });
+  assert.ok(b.act({ type: 'plant', plot: 1, crop: 'golden' }).ok);
+  assert.equal(b.state.res.water, 30_000 - GOLDEN_COST.water);
+  assert.equal(b.state.res.sun, 10_000, '☀️ 는 안 씀');
+  b.state.res.water = 1e6; b.state.res.sun = 1e6;
+  b.state.res.fert = 100;
+  assert.equal(b.act({ type: 'fertilize', plot: 1 }).ok, false, '🧪 비료가 안 들어감');
+  assert.equal(b.autoFeed(1), false, '물비료도 안 들어감');
+  assert.equal(b.state.plots[1].progress, 0);
+  assert.equal(b.state.res.fert, 100);
+  b.state.plots[1].progress = GOLDEN_CROP.grow;
+  const res0 = { ...b.state.res }, l0 = b.state.lifetime.coins, c0 = b.state.coins, st0 = { ...b.state.stock };
+  const r = b.harvestGolden(1, false, () => 0.5); // 가운데 → 💧
+  assert.equal(r.kind, 'water');
+  assert.equal(b.state.res.water - res0.water, GOLDEN_VALUE / 2);
+  assert.equal(b.state.lifetime.coins, l0, '농장 레벨엔 안 셈');
+  assert.equal(b.state.coins, c0);
+  assert.deepEqual(b.state.stock, st0, '창고에 안 들어감');
+  assert.equal(b.state.mastery.golden, 1, '황금열매도 숙련을 셈');
+  b.state.mastery.golden = MASTERY_STEPS[0] - 1;
+  b.state.plots[1] = { crop: 'golden', progress: GOLDEN_CROP.grow, last: 'golden' };
+  const w1 = b.state.res.water;
+  b.harvestGolden(1, false, () => 0.5);
+  assert.equal(b.state.res.water - w1, Math.floor(GOLDEN_VALUE * 1.2 / 2), '⭐1 → +20%');
+  // 명인이 늘면 +25%씩
+  b.state.mastery.tomato = MASTERY_STEPS.at(-1);
+  assert.equal(b.goldenValue(), GOLDEN_VALUE * 1.25);
+});
+
+test('🧬 종자 연구소: 지어야 연구 · 씨앗 절약은 씨앗값 곱하기(햄스터와 곱해도 절반 아래로는 안 감) · 품종 개량은 숙련과 곱한 덤', () => {
+  const b = barnGame();
+  b.fieldYield = () => b.state.fields.map(() => 0);
+  b.state.coins = 1e12;
+  assert.equal(b.act({ type: 'upgrade', id: 'seedSave' }).ok, false, '연구소가 없으면 못 함');
+  b.state.decor.push({ id: 'seed-lab', i: 2, j: 2, flip: false, uid: b.state.nextUid++ });
+  assert.equal(b.act({ type: 'upgrade', id: 'seedSave' }).ok, true);
+  const bb = CROPS.find((c) => c.id === 'blueberry');
+  assert.equal(b.plantCost('blueberry', 0).water, Math.ceil(bb.cost.water * SEED_SAVE_STEP));
+  for (let k = 1; k < SEED_SAVE_MAX + 3; k++) b.act({ type: 'upgrade', id: 'seedSave' });
+  assert.equal(b.state.upgrades.seedSave, SEED_SAVE_MAX, '한도까지만');
+  assert.equal(b.plantCost('blueberry', 0).water, Math.ceil(bb.cost.water * SEED_SAVE_STEP ** SEED_SAVE_MAX));
+  b.hasSkilledPet = () => true; b.petSkillNear = () => true; // 🐹 둘레 밭
+  assert.equal(b.plantCost('blueberry', 0).water, Math.ceil(bb.cost.water * SEED_COST_FLOOR), '햄스터와 곱해도 절반까지');
+  assert.equal(b.view().seedLab.placed, true);
+  // 품종 개량 Lv.4 (+20%) × 숙련 ⭐1 (+20%) = +44% → 25번에 덤 11개
+  for (let k = 0; k < 4; k++) assert.equal(b.act({ type: 'upgrade', id: 'seedYield' }).ok, true);
+  b.state.mastery = { carrot: MASTERY_STEPS[0] };
+  const s0 = b.state.stock.carrot || 0;
+  for (let k = 0; k < 25; k++) { ripe(b, 0); b.act({ type: 'harvest', plot: 0 }); }
+  assert.equal(b.state.stock.carrot - s0, 25 + 11);
 });
 
 test('창고가 가득 차면 넘친 만큼 바로 판다', () => {

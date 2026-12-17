@@ -248,6 +248,25 @@ for (const crop of Object.keys(READY)) {
 }
 // Codex 농부 (작물 뒤에 만들어 기존 그림의 id 가 바뀌지 않게)
 for (const dir of ['down', 'up', 'right', 'left']) for (const fr of [0, 1]) put(`codex-${dir}-${fr}`, clawd(dir, fr, 'codex'));
+// 🌟 황금열매 (숙련 5등급 보상 작물): 빛무리 속 큰 금빛 열매 하나 · 잎 한 장 · 반짝이 (기존 그림 id 가 바뀌지 않게 맨 뒤에)
+STAGES.forEach((fn, i) => put(`crop-golden-${i}`, fn('#ffc72c')));
+put('crop-golden-4', (() => {
+  const cx = 48, cy = 68;
+  const star = (x, y, r) => `<path d="M${x},${y - r} Q${x + r * 0.18},${y - r * 0.18} ${x + r},${y} Q${x + r * 0.18},${y + r * 0.18} ${x},${y + r} Q${x - r * 0.18},${y + r * 0.18} ${x - r},${y} Q${x - r * 0.18},${y - r * 0.18} ${x},${y - r} Z" fill="#fffbe0" stroke="#e9a31c" stroke-width="1.2"/>`;
+  let s = `<defs><radialGradient id="gfHalo"><stop offset="0" stop-color="#fff3a0" stop-opacity=".9"/><stop offset=".6" stop-color="#ffd84a" stop-opacity=".35"/><stop offset="1" stop-color="#ffd84a" stop-opacity="0"/></radialGradient>` +
+    `<radialGradient id="gfBody" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff4b0"/><stop offset=".45" stop-color="#ffcf33"/><stop offset="1" stop-color="#d98a10"/></radialGradient></defs>`;
+  s += `<circle cx="${cx}" cy="${cy - 4}" r="44" fill="url(#gfHalo)"/>`;
+  s += `<ellipse cx="${cx}" cy="98" rx="22" ry="4.5" fill="rgba(80,50,10,.35)"/>`;
+  // 사과 모양 열매: 위가 살짝 파이고 아래가 둥근
+  s += `<path d="M${cx},${cy - 20} C${cx + 8},${cy - 30} ${cx + 32},${cy - 26} ${cx + 30},${cy + 2} C${cx + 29},${cy + 22} ${cx + 14},${cy + 30} ${cx},${cy + 26} C${cx - 14},${cy + 30} ${cx - 29},${cy + 22} ${cx - 30},${cy + 2} C${cx - 32},${cy - 26} ${cx - 8},${cy - 30} ${cx},${cy - 20} Z" fill="url(#gfBody)" stroke="${OL}" stroke-width="3" stroke-linejoin="round"/>`;
+  s += `<path d="M${cx - 18},${cy - 8} Q${cx - 20},${cy + 6} ${cx - 12},${cy + 16}" stroke="#fffbe0" stroke-width="4" fill="none" stroke-linecap="round" opacity=".85"/>`;
+  s += `<ellipse cx="${cx - 12}" cy="${cy - 14}" rx="5" ry="3.5" fill="#fffef2" transform="rotate(-30 ${cx - 12} ${cy - 14})"/>`;
+  s += `<path d="M${cx + 16},${cy + 18} Q${cx + 24},${cy + 8} ${cx + 24},${cy - 4}" stroke="#b86c08" stroke-width="2.5" fill="none" stroke-linecap="round" opacity=".6"/>`;
+  s += `<path d="M${cx},${cy - 19} Q${cx - 1},${cy - 30} ${cx + 5},${cy - 36}" stroke="#6b4a2b" stroke-width="4.5" fill="none" stroke-linecap="round"/>`;
+  s += leaf(cx + 3, cy - 30, 24, -20, 11, G3);
+  s += star(cx + 31, cy - 30, 7) + star(cx - 33, cy - 16, 5) + star(cx + 36, cy + 14, 4.5);
+  return cropDoc(96, 104, s);
+})());
 
 fs.mkdirSync(OUT, { recursive: true });
 const meta = { scale: S, sprites: {} };

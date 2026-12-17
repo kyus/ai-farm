@@ -40,7 +40,8 @@ const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 
 // 받을 코드를 하나로 고정: 미리 받기(prefetch)와 다시 켜기(relaunch)가 같은 코드를 쓰게 (그 사이 새 버전이 또 나와도).
 // npm 이름(ai-farm · ai-farm@latest) → ai-farm@<알림에 뜬 버전>. 버전을 모르면 그대로
-// github:주인/저장소 → github:주인/저장소#<main 의 커밋>. 커밋을 못 읽으면(오프라인·API 한도) 그대로
+// github:주인/저장소 → github:주인/저장소#<main 의 커밋 앞 12자리>. 커밋을 못 읽으면(오프라인·API 한도) 그대로
+//   (40자리 전체 해시는 npm 10 의 npx 가 'GitFetcher requires an Arborist constructor' 로 못 받음 — 짧은 해시는 됨)
 // 이미 버전·#가 붙었거나 tgz 같은 다른 주소도 그대로
 export async function pinSpec(spec = NPX_SPEC, { version, api = process.env.AI_FARM_GITHUB_API || 'https://api.github.com/' } = {}) {
   const n = /^([a-z0-9][\w.-]*)(?:@latest)?$/i.exec(spec);
@@ -50,8 +51,17 @@ export async function pinSpec(spec = NPX_SPEC, { version, api = process.env.AI_F
   try {
     const r = await fetch(`${api}repos/${m[1]}/${m[2]}/commits/main`, { signal: AbortSignal.timeout(10_000), headers: { Accept: 'application/vnd.github.sha' } });
     const sha = r.ok ? (await r.text()).trim() : '';
-    return /^[0-9a-f]{40}$/.test(sha) ? `${spec}#${sha}` : spec;
+    return /^[0-9a-f]{40}$/.test(sha) ? `${spec}#${sha.slice(0, 12)}` : spec;
   } catch { return spec; }
+}
+// 고정한 주소로 못 받았을 때 차례로 다시 해 볼 주소들 (npm 이나 캐시 쪽 문제를 비켜 가게)
+//   ai-farm@<버전> → ai-farm@latest · github:주인/저장소#<커밋> → github:주인/저장소 (main 최신)
+// 받은 버전이 지금보다 새것인지는 받은 뒤에 따로 확인함
+export function fallbackSpecs(spec) {
+  const n = /^([a-z0-9][\w.-]*)@\d+\.\d+\.\d+$/i.exec(spec);
+  if (n && !/\.tgz$/i.test(spec)) return [`${n[1]}@latest`];
+  const g = /^(github:[\w.-]+\/[\w.-]+)#[0-9a-f]{7,40}$/.exec(spec);
+  return g ? [g[1]] : [];
 }
 // 받은 버전이 지금보다 새것일 때만 다시 켬. 같거나 예전 것(캐시·main 되돌림)으로 다시 켜면
 // 저장이 코드보다 새것이라 서버가 뜨지 않을 수 있음

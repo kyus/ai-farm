@@ -8,6 +8,15 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.13.0 — 2026-12-18
+
+- ⭐ Crop mastery: each crop earns stars the more you harvest it, and its harvests grow — hover the stars on a seed slot to see the grade table and how many more until the next star
+- 🧬 Seed Lab (Lv.22): click the lab to research Seed Saving (cheaper seeds) and Breeding (bigger harvests)
+- 👑 Reach mastery grade 5 and you become that crop's master — along with the master title, a master-only decoration for that crop lands in your storage (🥕 Carrot Rocket · 🍅 Tomato Festival Catapult · 🌽 Popcorn Cart · 🍓 Strawberry Milk Stand · 🎃 Pumpkin Carriage · 🍉 Watermelon Slide · 🫐 Blueberry Spaceship)
+- 🌟 Golden Fruit: unlocks in the seed bar once you master a crop — harvesting it gives one of ☀️ Morning Sun · 💧 Real Dew · 🧪 Vita 600, and its seed is paid with whichever is more plentiful at the time (💧 or ☀️). The more crops you've mastered, the more each harvest gives (fertilizer doesn't work on it)
+- 🍉 Click the Watermelon Slide to call a nearby worker for a ride
+- 🔄 If [Update now] fails, it retries from another source, and if that fails too it shows a sentence you can give Claude Code
+
 ## 0.12.2 — 2026-12-17
 
 - ⚠️ **If [Update now] keeps failing**, tell Claude Code: `My AI Farm update keeps failing. Check ~/.ai-farm/server.log for the cause, then stop the farm and start it again by running npx ai-farm@latest --open in the background`

@@ -11,7 +11,7 @@ import { sessionDetail } from './session.js';
 import { rewardText } from './records.js';
 import { changesBetween } from './changelog.js';
 import { savePic, listPics, prunePics, picPath, PIC_MAX_BYTES } from './diary-pics.js';
-import { fetchLatest, prefetch, relaunch, installVia, pinSpec, isUpgrade, NPX_SPEC } from './updater.js';
+import { fetchLatest, prefetch, relaunch, installVia, pinSpec, fallbackSpecs, isUpgrade, NPX_SPEC } from './updater.js';
 import { ShareConfig, Guestbook, Neighbors, createVisitServer, guestIdentifier, visitView, lanAddresses, cleanText, FARM_NAME_MAX, LanCheck } from './village.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -405,8 +405,8 @@ server.listen(PORT, '127.0.0.1', () => {
 // ---------- 새 버전 확인 ----------
 const VIA = installVia(ROOT);
 const UPDATE_CHECK = process.env.AI_FARM_NO_UPDATE_CHECK !== '1';
-let latest = null, updating = false;
-const latestView = () => (latest ? { version: latest.version, changes: latest.changes, via: VIA, updating, failed: latest.version === UPDATE_FAILED } : null);
+let latest = null, updating = false, updateStuck = false; // updateStuck: 이번에 켠 뒤 [지금 업데이트] 로 못 받은 적 있음 → 화면이 Claude Code 에 부탁할 문장을 보여 줌
+const latestView = () => (latest ? { version: latest.version, changes: latest.changes, via: VIA, updating, failed: latest.version === UPDATE_FAILED, stuck: updateStuck } : null);
 async function checkLatest() {
   try {
     const l = await fetchLatest(PKG.version);
@@ -426,11 +426,23 @@ async function selfUpdate() {
   console.log('⬇️ 새 버전 받는 중…');
   let got, spec;
   try {
-    spec = await pinSpec(NPX_SPEC, { version: latest?.version });
-    got = await prefetch(spec);
-    if (!isUpgrade(got, PKG.version)) throw new Error(`받은 버전 v${got} 이 지금 버전 v${PKG.version} 보다 새것이 아니에요`);
+    // 고정한 주소로 먼저, 안 되면 다른 주소로 차례로 (npm 버전·캐시 문제로 한 주소만 막히는 경우)
+    const first = await pinSpec(NPX_SPEC, { version: latest?.version }), tries = [first, ...fallbackSpecs(first)];
+    let err;
+    for (const [k, s] of tries.entries()) {
+      try {
+        const v = await prefetch(s);
+        if (!isUpgrade(v, PKG.version)) throw new Error(`받은 버전 v${v} 이 지금 버전 v${PKG.version} 보다 새것이 아니에요`);
+        spec = s; got = v; break;
+      } catch (e) {
+        err = e;
+        if (tries[k + 1]) console.error(`⚠️ ${s} 로 받지 못해 ${tries[k + 1]} 로 다시 해 볼게요: ${e.message}`);
+      }
+    }
+    if (!spec) throw err;
   } catch (e) {
     updating = false;
+    updateStuck = true;
     console.error(`⚠️ 새 버전을 받지 못했어요. 지금 농장은 그대로 켜 둘게요: ${e.message}`);
     broadcast('update-failed', { error: e.message });
     broadcast('latest', latestView());

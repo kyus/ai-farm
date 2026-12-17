@@ -909,6 +909,21 @@ function workCardHtml(id) {
     if (u?.mood === 'calm') return `<span class="state">${t('🌿 둘레가 넉넉해 동물들이 편안해요 — 생산 +{p}%', { p: up })}</span>`;
     return `<span class="muted">${t('🌿 둘레 칸 절반 이상을 꽃·장식·길·울타리로 꾸미면 생산 +{p}%', { p: up })}</span>`;
   };
+  // 🧬 종자 연구소: 두 갈래 연구 (씨앗 절약 · 품종 개량)
+  if (id === 'seed-lab') {
+    const L = s.seedLab || { mult: 1, yield: 0 };
+    const row = (uid) => {
+      const u = s.upgrades.find((x) => x.id === uid);
+      if (!u) return '';
+      if (u.cost == null) return `<div class="up"><span><b>${u.emoji} ${tr(u.name)} <span class="muted">Lv.${u.level}</span></b><br><span class="muted">${t('연구를 모두 마쳤어요')}</span></span><span class="pbtn done">✔</span></div>`;
+      const short = s.coins < u.cost, lack = fmt(u.cost - Math.floor(s.coins));
+      return `<div class="up"><span><b>${u.emoji} ${tr(u.name)} <span class="muted">Lv.${u.level}/${u.max}</span></b><br><span class="muted">${u.desc}</span></span>
+        <button class="pbtn" data-bup="${uid}" ${short ? `disabled title="${t('코인 {n} 부족', { n: lack })}"` : ''}>${fmt(u.cost)}🪙${short ? `<small>${t('{n} 부족', { n: lack })}</small>` : `<small>${t('연구')}</small>`}</button></div>`;
+    };
+    return head(`<span class="recipe">${t('🌱 씨앗값 −{a}% · 🧺 수확 덤 +{b}%', { a: Math.round((1 - L.mult) * 100), b: Math.round(L.yield * 100) })}</span>
+      <span class="muted">${t('씨앗값이 싸지면 같은 햇빛·물로 더 많이 심어요 · 수확 덤은 ⭐ 숙련과 곱해져요')}</span>
+      ${row('seedSave')}${row('seedYield')}</div>`);
+  }
   if (id === 'goddess-statue') {
     return head(`<span class="recipe">${t('🛒 떠돌이 상인이 더 자주 찾아와요 (간격 ×{x})', { x: 0.7 })}</span>
       <span class="recipe">${t('📋 의뢰를 납품할 때 보상을 원하는 자원으로 골라 받아요')}</span>
@@ -1076,6 +1091,11 @@ $('work-card').addEventListener('click', async (e) => {
       return;
     }
     const id = bup.dataset.bup;
+    if (id === 'seedSave' || id === 'seedYield') { // 🧬 종자 연구소: 카드를 열어 둔 채 연달아 연구
+      const u = state.upgrades.find((x) => x.id === id);
+      if (await act({ type: 'upgrade', id })) { toast(t('🧬 {name} Lv.{n} 연구 완료!', { name: tr(u.name), n: u.level + 1 })); sfx.tada?.(); renderWorkCard(); }
+      return;
+    }
     if (!BUILDING_KO[id]) { // 🏠 농가 설비 (자동 수확기·파종기)
       const u = state.upgrades.find((x) => x.id === id);
       if (await act({ type: 'upgrade', id })) { toast(t('{emoji} {name|을} 들였어요!', { emoji: u.emoji, name: tr(u.name) })); renderWorkCard(); }
@@ -1520,6 +1540,20 @@ const scene = new Scene($('farm'), {
       : r === 'coming' ? t('🎣 일꾼이 낚시터로 헐레벌떡 가는 중이에요')
       : t('🎣 낚시할 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
   },
+  // 🍉 수박 미끄럼틀을 누르면: 어떻게 노는지 설명 + 미끄럼 태우기(가까운 일꾼을 불러 두세 판)
+  async onSlideClick(d) {
+    const pick = await confirmBox({ title: `🍉 ${t('수박 미끄럼틀')}`, body: `<p>${t('👑 수박 명인만 가질 수 있는 꾸미기예요')}</p>
+      <p>${t('일꾼이 사다리로 올라가 수박 미끄럼을 타고 내려와 수박 풀장에 풍덩 빠져요. 신나면 눈이 > < 가 돼요')}</p>
+      <p class="muted">${t('쉬는 일꾼이 스스로 와서 탈 때도 있어요')}</p>`,
+      buttons: [['ride', `🛝 ${t('미끄럼 태우기')}`, 'go']] });
+    if (pick !== 'ride') return;
+    const r = scene.callSlider(d);
+    const any = (a) => t(a[Math.floor(Math.random() * a.length)]);
+    topNote(r === 'called' ? any(['🍉 근처에 있는 일꾼을 불렀어요~ "딱 두 판만 타고 올게요!"', '🍉 근처에 있는 일꾼을 불렀어요! 호미 내던지고 사다리로 달려가는 중 🏃', '🍉 근처에 있는 일꾼을 불렀어요 — 풀장 물이 시원하대요'])
+      : r === 'riding' ? t('🍉 지금 타는 중이에요~ 우와아아!')
+      : r === 'coming' ? t('🍉 일꾼이 미끄럼틀로 신나게 달려가는 중이에요')
+      : t('🍉 미끄럼 탈 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
+  },
   onWorkerClick: (id, project) => openSession(id, project),
   onHarvestSound(crop, stored, flyTime) {
     sfx.harvest(crop);
@@ -1929,7 +1963,7 @@ function nextGoal(s) {
     const d = s.decor.find((x) => x.uid === Number(uid));
     if (d && s.coins >= u.cost) return t('🔨 {name|을} 눌러 증축할 수 있어요 — Lv.3 이면 모습이 바뀌어요 ({cost}🪙)', { name: tr(s.decorCatalog.find((c) => c.id === d.id)?.name || ''), cost: fmt(u.cost) });
   }
-  const seed = s.crops.filter((c) => c.level <= s.level && s.res.water >= c.cost.water && s.res.sun >= c.cost.sun);
+  const seed = s.crops.filter((c) => c.level <= s.level && Object.entries(c.cost).every(([k, v]) => s.res[k] >= v));
   const empty = s.plots.filter((p) => !p.crop && !p.auto && !p.hold).length;
   if (empty && seed.length && (goalGo = { to: 'seeds' })) return t('🌱 빈 밭 {n}칸 · 씨앗을 골라 심어요', { n: empty });
   // 🗺️ 열 수 있는 개척지 (레벨·코인 됨 · 다른 공사 없음) → 누르면 그쪽 🚧 팻말로 화면을 옮김
@@ -2269,6 +2303,7 @@ function renderHud() {
     else toast(t('🎉 농장 레벨 {n} 달성! 선물이 도착했어요 🎁', { n: s.level })); // 예전 서버
   }
   seenLevel = s.level;
+  maybeMasteryUp();
   maybeLevelUp();
   maybeHouseParty();
   maybeGoddessIntro();
@@ -2316,14 +2351,73 @@ function renderHud() {
 
 // 그 밭에 심는 값: 하트 5개 햄스터 집 둘레 밭이면 할인 (서버 plantCost 와 같은 올림)
 const saveAt = (n) => n != null && !!state?.seedSave?.plots.includes(n);
-const costAt = (c, n) => (saveAt(n) ? Object.fromEntries(Object.entries(c.cost).map(([k, v]) => [k, Math.max(1, Math.ceil(v * (1 - state.seedSave.rate)))])) : c.cost);
+// 씨앗값: 🧬 종자 연구소 씨앗 절약(모든 밭) × 🐹 햄스터 둘레 할인, 원래 값의 하한(floor) 아래로는 안 감 — 서버 plantCost 와 같은 계산
+const costAt = (c, n) => {
+  const L = state?.seedLab, m = Math.max(L?.floor ?? 0, (saveAt(n) ? 1 - state.seedSave.rate : 1) * (L?.mult ?? 1));
+  return m >= 1 ? c.cost : Object.fromEntries(Object.entries(c.cost).map(([k, v]) => [k, Math.max(1, Math.ceil(v * m))]));
+};
 let seedsKey = '';
 // 씨앗 칸은 마우스를 올린 밭(또는 메뉴를 연 밭)이 햄스터 둘레면 할인 값을 보여 줌
 const seedFocus = () => (plotMenu ? plotMenu.n : hoverPlot);
+// ⭐ 작물 숙련: 씨앗 칸의 별·다음 별까지 막대, 툴팁 한 줄
+const masteryPct = (c) => { const m = c.mastery; return !m || m.next == null ? 100 : Math.min(100, ((m.n - m.from) / (m.next - m.from)) * 100); };
+const masteryLine = (m) => m.next == null
+  ? t('⭐ 숙련 {s}등급 (최고) · 수확 ×2', { s: m.star })
+  : m.star
+    ? t('⭐ 숙련 {s}등급 · 수확 +{p}% · 다음 등급까지 {n}번', { s: m.star, p: Math.round(m.bonus * 100), n: fmt(m.next - m.n) })
+    : t('⭐ 숙련: {n}번 더 거두면 1등급 (수확 +{p}%)', { n: fmt(m.next - m.n), p: Math.round(m.nextBonus * 100) });
+// 별 다섯 칸 줄(딴 별은 금색, 남은 별은 흐리게) + 다음 별까지 막대
+const masteryStars = (m) => `<span class="mastery-stars">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= m.star ? 'on' : ''}">★</i>`).join('')}</span>`;
+const masteryTag = (m, c) => `<span class="mastery-bar${m.next == null ? ' max' : ''}"><i style="width:${masteryPct(c).toFixed(1)}%"></i></span>`;
+// ⭐ 별 줄에 마우스를 올리면: 이 작물 숙련 등급 · 다음 등급까지 · 다섯 등급 표
+let masteryPopCrop = null;
+function renderMasteryPop() {
+  const el = $('mastery-pop'), c = masteryPopCrop && state?.crops?.find((x) => x.id === masteryPopCrop), m = c?.mastery;
+  const slot = c && document.querySelector(`#seeds .slot[data-crop="${c.id}"]`);
+  if (!m || !slot) { el.hidden = true; return; }
+  const pct = (b) => (b >= 1 ? '×2' : `+${Math.round(b * 100)}%`), L = state.seedLab;
+  const rows = (state.masteryTable || []).map((r, k) => `<li class="${k + 1 <= m.star ? 'on' : ''}${k + 1 === m.star ? ' now' : ''}"><span>${'★'.repeat(k + 1)}</span><span>${t('{n}번', { n: fmt(r.n) })}</span><b>${t('수확 {p}', { p: pct(r.bonus) })}</b></li>`).join('');
+  const html = `<div class="bh">${c.emoji} ${t('{name} 숙련', { name: tr(c.name) })} <b>${m.star ? t('{s}등급', { s: m.star }) : t('아직 0등급')}</b></div>
+    ${m.master ? `<div class="mp-title">👑 ${t('{name} 명인', { name: tr(c.name) })}</div>` : ''}
+    <div class="sub">${t('같은 작물을 거둘수록 등급이 올라 그 작물 수확이 늘어요 (일꾼·기계가 거둔 것도 셈)')}</div>
+    <div class="mp-now">${m.star ? t('지금 이 작물 수확 {p}', { p: pct(m.bonus) }) : t('아직 덤 없음')} · ${m.next == null ? t('최고 등급이에요') : t('다음 등급까지 {n}번', { n: fmt(m.next - m.n) })}</div>
+    <span class="mastery-bar mp-bar${m.next == null ? ' max' : ''}"><i style="width:${masteryPct(c).toFixed(1)}%"></i></span>
+    <ul class="mp-table">${rows}</ul>
+    ${c.golden ? '' : `<div class="mp-reward${m.master ? ' on' : ''}">${t('5등급 보상: 👑 명인 칭호 · 🎁 명인 전용 꾸미기 · 🌟 황금열매 씨앗')}</div>`}
+    <div class="sub">${c.golden ? t('등급만큼 한 번에 들어오는 ☀️·💧·🧪 이 늘어요 (농장 레벨엔 안 쌓여요)') : t('늘어난 수확도 농장 레벨에 쌓여요')}${!c.golden && L?.yield > 0 ? ` · ${t('🧬 품종 개량 +{p}%와 곱해져요', { p: Math.round(L.yield * 100) })}` : ''}</div>`;
+  if (el.hidden || el.dataset.key !== html) { el.innerHTML = iconize(html); el.dataset.key = html; } // keep-scroll-ok: 스크롤 없는 작은 카드
+  el.hidden = false;
+  const r = slot.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, r.left + r.width / 2 - el.offsetWidth / 2))}px`;
+  el.style.top = `${Math.max(8, r.top - el.offsetHeight - 8)}px`;
+}
+$('seeds').addEventListener('mouseover', (e) => {
+  const id = e.target.closest('.mastery-stars, .mastery-bar')?.closest('.slot')?.dataset.crop || null;
+  if (id !== masteryPopCrop) { masteryPopCrop = id; renderMasteryPop(); }
+});
+$('seeds').addEventListener('mouseleave', () => { masteryPopCrop = null; renderMasteryPop(); });
+// 별이 오르면: 그 씨앗 칸이 반짝이고 알림·소리 (처음 받은 상태는 기준으로만)
+let seenStars = null;
+function maybeMasteryUp() {
+  const now = Object.fromEntries((state.crops || []).filter((c) => c.mastery).map((c) => [c.id, c.mastery.star]));
+  const ups = seenStars ? state.crops.filter((c) => c.mastery && now[c.id] > (seenStars[c.id] ?? now[c.id])) : [];
+  seenStars = now;
+  for (const c of ups) {
+    const m = c.mastery;
+    toast(m.master
+      ? t('👑 {emoji} {name} 명인! 수확 ×2 · 🎁 명인 전용 꾸미기가 보관함에 · 🌟 황금열매를 심을 수 있어요', { emoji: c.emoji, name: tr(c.name) })
+      : t('⭐ {emoji} {name} 숙련 {s}등급! 이제 수확 +{p}%', { emoji: c.emoji, name: tr(c.name), s: m.star, p: Math.round(m.bonus * 100) }), 4500);
+    sfx.tada?.();
+    seedsKey = null; renderSeeds();
+    const el = document.querySelector(`#seeds .slot[data-crop="${c.id}"]`);
+    if (el) { el.classList.remove('star-up'); void el.offsetWidth; el.classList.add('star-up'); }
+  }
+}
 function renderSeeds() {
   if (!state) return;
   const s = state, fp = seedFocus(), save = saveAt(fp);
-  const key = JSON.stringify([plantMode, s.level, save, !!s.seedSave, s.crops.map((c) => { const k = costAt(c, fp); return [s.res.water >= k.water, s.res.sun >= k.sun, c.season]; })]);
+  const key = JSON.stringify([plantMode, s.level, save, !!s.seedSave, s.seedLab?.mult, s.crops.map((c) => { const k = costAt(c, fp); return [c.id, JSON.stringify(k), s.res.water >= k.water, s.res.sun >= k.sun, c.season, c.mastery?.star, Math.floor(masteryPct(c) / 5), c.value]; })]);
+  if (masteryPopCrop) renderMasteryPop(); // 열린 숙련 카드만 새 숫자로 (내용이 같으면 안 그림)
   if (key === seedsKey) return; // 매초 다시 그리지 않도록
   seedsKey = key;
   $('seeds').innerHTML = iconize(s.crops
@@ -2336,12 +2430,16 @@ function renderSeeds() {
       const ripe = c.season ? ` · ${t('🌟 제철 — 판매 {x}배', { x: s.seasonMult })}` : '';
       const hk = s.seedSave && costAt(c, s.seedSave.plots[0]);
       const ham = hk ? ` · ${t('🐹 햄스터 집 둘레 밭은 💧{w} ☀️{s}', { w: hk.water, s: hk.sun })}` : '';
-      return `<button class="slot ${c.id === plantMode ? 'selected' : ''} ${locked ? 'locked' : ''} ${poor ? 'poor' : ''} ${c.season ? 'in-season' : ''}"
-        data-crop="${c.id}" data-lock="Lv.${c.level}" title="${t('{name} · {time} · 판매 {n}코인', { name: c.name, time: fmtTime(c.grow), n: c.sell })}${ripe}${ham}${lack}">
+      const m = c.mastery, mt = '';
+      // 🌟 황금열매: 코인 대신 ☀️·💧·🧪 중 하나 (gives: 자원마다 양)
+      const what = c.golden ? t('{name} · {time} · 거두면 ☀️{s} · 💧{w} · 🧪{f} 중 하나', { name: tr(c.name), time: fmtTime(c.grow), s: fmt(c.gives.sun), w: fmt(c.gives.water), f: fmt(c.gives.fert) })
+        : t('{name} · {time} · 판매 {n}코인', { name: c.name, time: fmtTime(c.grow), n: c.sell });
+      return `<button class="slot ${c.id === plantMode ? 'selected' : ''} ${locked ? 'locked' : ''} ${poor ? 'poor' : ''} ${c.season ? 'in-season' : ''} ${c.golden ? 'golden' : ''} ${m?.master ? 'master' : ''}"
+        data-crop="${c.id}" data-lock="Lv.${c.level}" title="${what}${c.golden && c.masters > 1 ? ` · ${t('명인 작물 {n}종 +{p}%', { n: c.masters, p: Math.round((c.masters - 1) * 25) })}` : ''}${c.golden ? ` · ${t('씨앗값은 그때 더 넉넉한 자원(💧 또는 ☀️)으로 받아요')} · ${t('🧪 비료가 안 들어요')}` : ''}${ripe}${ham}${mt}${lack}">
         <span class="key">${i + 1}</span>${c.season && !locked ? `<span class="season-tag">${t('제철')}</span>` : ''}
-        <img src="/assets/sprites/crop-${c.id}-4.svg" alt="${c.name}" />
-        <span>${locked ? '???' : c.name}</span>
-        <span class="cost${save ? ' save' : ''}">${locked ? '&nbsp;' : `<span class="${noW ? 'no' : ''}">💧${k.water}</span> <span class="${noS ? 'no' : ''}">☀️${k.sun}</span>`}</span>${save && !locked ? `<span class="save-tag">🐹 -${Math.round(s.seedSave.rate * 100)}%</span>` : ''}
+        <img src="/assets/sprites/crop-${c.id}-4.svg" alt="${c.name}" />${m && !locked ? masteryStars(m) : ''}
+        <span>${locked ? '???' : c.name}</span>${m?.master && !c.season ? '<span class="master-tag">👑</span>' : ''}
+        <span class="cost${save ? ' save' : ''}">${locked ? '&nbsp;' : [k.water != null && `<span class="${noW ? 'no' : ''}">💧${k.water}</span>`, k.sun != null && `<span class="${noS ? 'no' : ''}">☀️${k.sun}</span>`].filter(Boolean).join(' ')}</span>${save && !locked ? `<span class="save-tag">🐹 -${Math.round(s.seedSave.rate * 100)}%</span>` : ''}${m && !locked ? masteryTag(m, c) : ''}
       </button>`;
     })
     .join(''));
@@ -2350,7 +2448,7 @@ function renderSeeds() {
 
 const bldOf = (id) => state.buildingCatalog.find((b) => b.id === id);
 const seenSet = (k) => new Set(JSON.parse(localStorage.getItem(k) || '[]'));
-const OFF_SHOP = new Set(['field', 'solar', 'barn', 'hall', 'plots']); // 농가 설비 카드에 안 나오는 것 (꾸미기·맵에서 삼)
+const OFF_SHOP = new Set(['field', 'solar', 'barn', 'hall', 'plots', 'seedSave', 'seedYield']); // 농가 설비 카드에 안 나오는 것 (꾸미기·맵에서 삼)
 
 // 받침에 맞는 조사: jo('딸기', '은', '는') → '딸기는'
 // ---------- 밭 메뉴 (우클릭): 다음 작물 예약 · 갈아엎기 ----------
@@ -2958,6 +3056,10 @@ $('thanks').addEventListener('click', (e) => {
   if (updateNotice) {
     if (e.target.closest('[data-update="reload"]')) return location.reload();
     if (e.target.closest('[data-update="install"]')) { updateNotice = false; closeThanks(); return installUpdate(); }
+    if (e.target.closest('[data-update="copy-help"]')) {
+      const text = t(UPDATE_HELP);
+      return void navigator.clipboard?.writeText(text).then(() => toast(`📋 ${t('복사했어요 — Claude Code 에 붙여 넣어 주세요')}`), () => toast(text, 8000));
+    }
     const scb = e.target.closest('[data-showcase]');
     if (scb) { updateNotice = false; closeThanks(); return openShowcase(SHOWCASES.find((x) => x.ver === scb.dataset.showcase)); } // 🎬 공고의 링크: 닫고 바로 구경
     if (!e.target.closest('[data-update="later"]')) return; // 공고문은 버튼으로만 닫음
@@ -3416,6 +3518,7 @@ function renderDecor(force) {
     const buy = d.id === 'sprinkler' ? `<button class="pbtn buy" data-decor="sprinkler" title="${t('들고 밭 구획을 누르면 가운데에 서요 · 있으면 한 레벨 증축')}">🚿 ${t('밭에 설치')}</button>`
       : n ? `<div class="pbtns"><button class="pbtn place" data-place-decor="${d.id}" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍${more && n > 1 ? '' : ` ${t('놓기')}`}${n > 1 ? ` ×${n}` : ''}</button>${more}</div>`
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
+      : d.master ? `<span class="buy-none">${t('👑 숙련 5등급')}</span>`
       : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
       : d.id === 'solar' ? ubuy('solar')
       // 하나(max 개)만 둘 수 있는 것(랜드마크 등)을 이미 맵에 놓았으면 사기 대신 '놓았어요' (서버도 더 못 사게 막음)
@@ -4322,10 +4425,10 @@ function renderTooltip() {
       + `<br><span class="muted">${t('클릭: {name} 심기', { name: c.name })} (💧${costAt(c, hoverPlot).water} ☀️${costAt(c, hoverPlot).sun}${saveAt(hoverPlot) ? ` · ${t('🐹 햄스터 할인')}` : ''})</span>`;
   } else {
     const c = cropOf(p.crop);
-    if (p.progress >= c.grow) html = `${t('{name} — 수확 가능!', { name: c.name })}<br><span class="muted">${t('클릭')}: +${c.sell}🪙</span>`;
+    if (p.progress >= c.grow) html = `${t('{name} — 수확 가능!', { name: c.name })}<br><span class="muted">${t('클릭')}: ${c.golden ? t('☀️·💧·🧪 중 하나') : `+${c.sell}🪙`}</span>`;
     else {
       const pct = Math.floor((p.progress / c.grow) * 100);
-      html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br><span class="muted">${t('클릭: 비료 🧪{n} (+{p}%)', { n: c.fert, p: Math.round((state.fertPower || 0.5) * 100) })}</span>`;
+      html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br>${c.golden ? `<span class="muted">${t('🧪 비료가 안 들어요')}</span>` : `<span class="muted">${t('클릭: 비료 🧪{n} (+{p}%)', { n: c.fert, p: Math.round((state.fertPower || 0.5) * 100) })}</span>`}`;
     }
     const pa = p.auto && state.level >= state.autoPickLevel, nid = nextCropOf(p, pa), nx = nid && cropOf(nid);
     html += `${nx ? `<br>🔖 ${t('다음: {emoji} {name}', { emoji: nx.emoji, name: nx.name })}` : ''}`
@@ -4753,10 +4856,13 @@ const SHOWCASES = [
   { ver: '0.10.0', ids: ['sun-prism', 'cloud-machine', 'bubble-machine', 'lantern-pavilion', 'easel', 'snow-tree', 'chestnut-brazier', 'ice-fishing'], mini: true, title: '🎁 이번에 새로 들어온 것들', foot: '🛒 떠돌이 상인이 가끔 가져와요 (❄️ 겨울 특선은 겨울에만 가져와요)' },
   // 🎁 꾸미기가 아니라 새 기능: 칸마다 기능 장면(scene FEAT_SHOW)과 제목·설명(FEATURES)
   { ver: '0.12.0', ids: ['f-frontier', 'f-pens', 'f-care', 'f-pets', 'f-group', 'f-search'], feat: true, title: '🔨 목수들이 이번에 손본 여섯 가지', foot: '📜 바뀐 것 전체는 마을 소식에서 볼 수 있어요' },
+  { ver: '0.13.0', ids: ['f-mastery', 'f-seedlab'], feat: true, title: '🌾 이번 철 농사 이야기', foot: '📜 바뀐 것 전체는 마을 소식에서 볼 수 있어요' },
 ];
 const SHOWCASE_SEEN = 'ai-farm-showcase-seen';
 // 🎁 0.12.0 새 기능 칸: 제목·붙임말·설명 (우체통 그림은 img)
 const FEATURES = {
+  'f-mastery': { title: '⭐ 작물 숙련', img: 'hay-bales', lines: ['같은 작물을 거둘수록 숙련 등급이 올라요 (1천·5천·2만·6만·15만 번)', '등급마다 그 작물 수확이 늘어요 — 5등급이면 ×2', '씨앗 칸의 별 다섯 칸에 마우스를 올리면 등급표가 나와요'] },
+  'f-seedlab': { title: '🧬 종자 연구소', meta: 'Lv.22부터', img: 'seed-lab', lines: ['🔨 꾸미기에서 연구소를 지으면 두 가지를 연구해요', '🌱 씨앗 절약: 씨앗값이 싸져 같은 햇빛·물로 더 심어요', '🧺 품종 개량: 모든 작물 수확이 늘고, ⭐ 숙련과 곱해져요'] },
   'f-frontier': { title: '🗺️ 개척지', meta: 'Lv.23부터', img: 'sunflower-bed', lines: ['맵 끝 안개 너머에 잠긴 땅이 있어요 — Lv.23이 되면 🚧 팻말이 서요', '팻말을 눌러 공사를 시작하면 몇 시간 뒤 안개가 걷히며 맵이 넓어져요', '🏞️ 폭포 호숫가 💧 물 +5% · 🌻 햇살 들판 ☀️ 햇빛 +5%'] },
   'f-pens': { title: '😣🌿 목장·닭장 자리', img: 'cow-pen', lines: ['세 변 이상이 다른 목장·닭장에 바싹 붙으면 답답해서 생산 −20% (지붕 위 💢)', '둘레 절반 이상을 꽃·장식·길로 꾸미면 편안해서 +15%', '🪄 한 번에 풀기를 누르면 가까운 빈자리로 옮겨 간격을 띄워 줘요'] },
   'f-care': { title: '🧑‍🌾💚 일꾼이 돌봐요', img: 'chicken-coop', lines: ['일꾼이 밭일 틈틈이 목장·닭장에 가서 여물·모이를 줘요', '돌본 곳은 10분 동안 생산 +20% (지붕 위 💚)', '오래 안 돌본 곳부터 골고루 찾아가요'] },
@@ -5018,9 +5124,14 @@ function showLatestNotice() {
       <small class="upd-hint">${t('1분쯤 걸려요 · 받는 동안에도 농장은 그대로고, 저장한 뒤 다시 켜져요 · 나중에는 제목 옆 ⬆️ 를 누르세요')}</small>`
         : `<div class="btns"><button class="pbtn go" data-update="later">${t('고맙습니다')}</button></div>
       <small class="upd-hint">${latest.failed ? t('왜 안 켜졌는지는 서버 로그(~/.ai-farm/server.log)에 있어요 · 더 새 버전이 나오면 다시 [지금 업데이트] 가 떠요') : t('농장 폴더에서 git pull 후 다시 켜 주세요')}</small>`}
+      ${latest.via === 'npx' && (latest.stuck || latest.failed) ? updateHelpHtml() : ''}
     </div></div>`;
   el.hidden = false;
 }
+// 💬 [지금 업데이트] 로 못 받았거나 새 버전이 안 켜졌을 때: Claude Code 에 그대로 붙여 넣을 문장 (서버 로그를 보고 다시 켜 달라고)
+const UPDATE_HELP = 'AI Farm 업데이트가 계속 실패해. ~/.ai-farm/server.log 를 보고 원인을 알려 주고, 농장을 끈 뒤 npx ai-farm@latest --open 을 백그라운드로 실행해서 다시 켜줘';
+const updateHelpHtml = () => `<div class="upd-help"><span>💬 ${t('계속 안 되면 Claude Code 에 이렇게 말해 주세요')}</span>
+  <code>${esc(t(UPDATE_HELP))}</code><button class="pbtn alt mini" data-update="copy-help">📋 ${t('복사')}</button></div>`;
 async function installUpdate() {
   let r;
   try { r = await fetch('/api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((x) => x.json()); } catch { r = null; }
@@ -5041,7 +5152,10 @@ function connect() {
   es.addEventListener('achievement', (e) => diary.onAchievement(JSON.parse(e.data)));
   es.addEventListener('latest', (e) => setLatest(JSON.parse(e.data)));
   es.addEventListener('guest', (e) => onGuest(JSON.parse(e.data)));
-  es.addEventListener('update-failed', () => toast(t('⚠️ 새 버전을 받지 못했어요. 지금 농장은 그대로예요 (자세한 건 서버 로그)')));
+  es.addEventListener('update-failed', () => { // 못 받았으면 공고를 다시 띄워 Claude Code 에 부탁할 문장을 보여 줌
+    toast(t('⚠️ 새 버전을 받지 못했어요. 지금 농장은 그대로예요 (자세한 건 서버 로그)'));
+    if (latest) { latest.stuck = true; latest.updating = false; pendingLatest = true; pumpNotices(); }
+  });
   es.onerror = () => ($('claude-text').textContent = t('서버 연결 끊김…'));
 }
 
