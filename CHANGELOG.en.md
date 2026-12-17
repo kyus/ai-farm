@@ -10,6 +10,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.12.2 — 2026-12-17
 
+- ⚠️ **If [Update now] keeps failing**, tell Claude Code: `My AI Farm update keeps failing. Check ~/.ai-farm/server.log for the cause, then stop the farm and start it again by running npx ai-farm@latest --open in the background`
 - 📦 AI Farm is now on npm. From now on, start it with `npx ai-farm@latest --open` (the old command still works)
 
 ## 0.12.1 — 2026-12-17
