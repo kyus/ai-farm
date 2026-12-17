@@ -2,7 +2,7 @@
 """생성 이미지에서 배경(흰색/가짜 체크무늬)을 지우고 웹용 투명 스프라이트로 저장.
 
 사용: python3 tools/extract-sprite.py 입력.png 출력이름 [--width 768]
-  → public/assets/buildings/<출력이름>.webp, .png
+  → public/assets/buildings/<출력이름>.webp (게임은 webp 만 읽음)
 
 원리: 밝고 무채색인 픽셀 중 이미지 가장자리와 이어진 영역 = 배경.
 건물은 진한 외곽선으로 둘러싸여 있으므로 내부의 밝은 면(회벽 등)은 지워지지 않는다.
@@ -92,6 +92,5 @@ im = im.convert('RGBa').resize((w, h), Image.LANCZOS).convert('RGBA')
 os.makedirs(a.out, exist_ok=True)
 base = os.path.join(a.out, a.name)
 im.save(base + '.webp', 'WEBP', quality=90, method=6)
-im.save(base + '.png', optimize=True)
 print(f'{a.name}: crop {x1 - x0}x{y1 - y0} → {w}x{h}',
-      f'webp {os.path.getsize(base + ".webp") // 1024}KB, png {os.path.getsize(base + ".png") // 1024}KB')
+      f'webp {os.path.getsize(base + ".webp") // 1024}KB')
