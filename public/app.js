@@ -3255,7 +3255,16 @@ function renderMerchantShop() {
   const key = JSON.stringify([m.id, m.trades.map((tr) => tr.done), getLang()]);
   if (key !== merchantKey || el.hidden) {
     merchantKey = key;
+    const trName = tr; // 아래 map 의 tr(교환)이 번역 함수 tr 을 가림
     const rows = m.trades.map((tr) => {
+      if (tr.buy) { // 🧺 웃돈 매입: 이 작물을 넘기면 코인
+        const [id] = Object.keys(tr.want), c = itemOf(id), x = state.merchantBuyMult || 2.5;
+        return `<div class="mtrade buy${tr.done ? ' done' : ''}">
+        <img class="thumb" src="/assets/sprites/crop-${id}-4.svg" alt="">
+        <div class="info"><b>🧺 ${t('{name} 웃돈 매입', { name: c ? `${c.emoji} ${trName(c.name)}` : id })}</b><small>${t('시세의 {x}배를 쳐 줄게요 — 받는 코인 {coins}🪙', { x, coins: fmt(tr.coins) })}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}"><span data-want="${id}"></span></div>`}</div>
+        ${tr.done ? `<span class="sold">${t('팔았어요')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('팔기')}</button>`}
+      </div>`;
+      }
       const d = decorOf(tr.item);
       if (!d) return '';
       const th = decorThumb(d.id);
@@ -3299,7 +3308,8 @@ $('merchant-shop').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-trade]');
   if (!b || b.disabled) return;
   const r = await actResult({ type: 'merchantTrade', k: +b.dataset.trade });
-  if (r.ok && r.queen) { closeMerchantShop(); showQueen(); }
+  if (r.ok && r.buy) toast(t('🧺 웃돈 받고 넘겼어요 +{coins}🪙', { coins: fmt(r.coins) }));
+  else if (r.ok && r.queen) { closeMerchantShop(); showQueen(); }
   else if (r.ok) toast(t('🛒 {name}! 🔨 꾸미기 보관함에 넣었어요', { name: decorOf(r.item)?.name || '' }));
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && merchantOpen) closeMerchantShop(); });

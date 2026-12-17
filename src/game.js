@@ -18,7 +18,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 39;
+export const SAVE_VERSION = 40;
 // 🪧 구획 팻말 자리: 앞 모서리 · 입구 옆 · 꼭대기 꼭지점 (같은 작물만 심긴 구획에 그 작물 팻말)
 export const FIELD_SIGN_SPOTS = ['front', 'gate', 'top'];
 export const FIELD_SIGN_DEFAULT = 'top';
@@ -289,6 +289,8 @@ export const MIGRATIONS = {
     s.upgrades.seedSave ??= 0; // 🧬 종자 연구소 (Lv.22): 씨앗 절약 · 품종 개량 레벨
     s.upgrades.seedYield ??= 0;
   },
+  // v40: 🛒 떠돌이 상인 교환에 웃돈 매입(trades[].buy·coins)이 생김 — 예전 교환은 그대로라 고칠 것 없음 (예전 서버가 새 저장을 열지 않게 버전만 올림)
+  39() {},
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
 const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
@@ -815,6 +817,7 @@ export const MERCHANT_FIRST_S = 60; // 처음 열렸을 땐 곧 찾아옴
 export const MERCHANT_TRADES = 3;
 export const DEMAND_GROW_MIN = 20; // 🛒📋 상인·주문 요구량 상한: 그 작물을 밭에 나눠 심어 이 분 동안 키우면 모이는 양 (상인이 머무는 40분 안에 넉넉히)
 export const MERCHANT_RARES = 2; // 그중 희귀품 자리, 남은 자리는 상인 전용 반려동물
+export const MERCHANT_BUY_MULT = 2.5; // 🧺 상인 물건을 다 모으면 빈자리 절반을 웃돈 매입으로: 지금 판매값의 이만큼 배
 export const MERCHANT_OLD_PET = 0.2; // 반려동물 자리에 이미 데려온 적 있는 동물(한 마리 더)을 데려올 확률
 // 레벨이 오를 때마다 선물: 그 레벨 문턱(1.5배 곡선 × rewardDecay)의 3% 코인 + 비료 (방치해도 레벨업이 반가운 일이 되게)
 export const levelGift = (n) => ({ coins: Math.max(50, Math.round(levelNeedBase(n) * 0.03 * rewardDecay(n))), fert: 5 * n });
@@ -1067,7 +1070,7 @@ function freshState() {
     frontier: {}, // 🗺️ 개척지 구역 id → { start, done, open }
     village: { guests: 0, visited: {} }, // 🏘️ 방명록 글을 받은 수 · 구경 간 이웃 농장
     buffs: {}, // 카드가 건 효과: { gain|seed|grow|sell: 끝나는 시각(ms) }
-    merchant: null, // 떠돌이 상인: { id, arrived, seen(처음 본 시각, 못 봤으면 null), until, trades: [{ k, item, want: { 작물: 개수 }, done }] }
+    merchant: null, // 떠돌이 상인: { id, arrived, seen(처음 본 시각, 못 봤으면 null), until, trades: [{ k, item, want: { 작물: 개수 }, done }] } · 웃돈 매입은 item 대신 buy: true, coins (want 를 주면 coins)
     nextMerchantAt: 0, // 다음 방문 시각 (0: 아직 안 정함 → 열리면 곧 옴)
     wish: null, // 소원 우물: { weather: 'rain'|'clear', until: 끝나는 시각, next: 다시 빌 수 있는 시각 }
     seasonWish: null, // 소원 우물로 정한 계절: { season, until } (끝나면 날짜대로)
@@ -2318,9 +2321,17 @@ export class Game {
     const pets = fresh(DECOR.filter((d) => d.merchant && !d.noTrade && !d.soon && d.pet && (!d.season || d.season === season) && ok(d)));
     const newPets = pets.filter((d) => !owned(d.id)), oldPets = pets.filter((d) => owned(d.id));
     const pet = ((oldPet || !newPets.length) && oldPets.length ? oldPets : newPets).slice(0, MERCHANT_TRADES - MERCHANT_RARES);
-    const items = [...rare.slice(0, MERCHANT_RARES), ...pet, ...rare.slice(MERCHANT_RARES), ...pets].filter((d, k, a) => a.indexOf(d) === k).slice(0, MERCHANT_TRADES);
+    // 🧺 새로 들일 물건이 하나도 없으면(희귀품·반려동물을 다 모음) 자리 절반은 작물을 웃돈 주고 사 감
+    // 요정의 집은 가졌어도 여왕 요정의 집(교환할 때 FAIRY_QUEEN_CHANCE)을 아직 못 뽑았으면 남은 자리 맨 앞에 늘 내놓음
+    const allOwned = !rare.some((d) => !owned(d.id)) && !newPets.length, buys = allOwned ? Math.ceil(MERCHANT_TRADES / 2) : 0;
+    const queenHunt = allOwned && !owned('fairy-house-queen') ? rare.filter((d) => d.id === 'fairy-house') : [];
+    const items = [...queenHunt, ...rare.slice(0, MERCHANT_RARES), ...pet, ...rare.slice(MERCHANT_RARES), ...pets].filter((d, k, a) => a.indexOf(d) === k).slice(0, MERCHANT_TRADES - buys);
     const crops = CROPS.filter((c) => c.level <= lv);
-    return items.map((d, k) => {
+    const buyPool = shuffle([...crops]).slice(0, buys).map((c, b) => {
+      const n = Math.max(10, Math.min(Math.round(cap * 0.15 * Math.min(1, Math.sqrt(40 / c.sell))), this.growDemand(c, DEMAND_GROW_MIN)));
+      return { k: items.length + b, buy: true, want: { [c.id]: n }, coins: Math.round(n * this.cropSell(c.id) * MERCHANT_BUY_MULT), done: false };
+    });
+    return [...items.map((d, k) => {
       const kinds = Math.min(crops.length, 1 + Math.floor(rand() * 2));
       const pool = [...crops], want = {};
       // 희귀품은 창고의 15%, 그 밖은 6% 어치 (토마토 기준 개수 → 작물값에 맞춰) — 단, 밭이 그 시간 안에 길러 낼 수 있는 양을 넘지 않게
@@ -2330,7 +2341,7 @@ export class Game {
         want[c.id] = Math.max(5, Math.min(Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell))), this.growDemand(c, min, kinds)));
       }
       return { k, item: d.id, want, done: false };
-    });
+    }), ...buyPool];
   }
   merchantTrade(k, rand = Math.random) {
     const s = this.state, m = s.merchant;
@@ -2341,6 +2352,12 @@ export class Game {
     for (const [id, n] of Object.entries(tr.want)) if ((s.stock[id] || 0) < n) return fail('📦 창고에 {name|이} 모자라요', { name: ITEM[id].name });
     for (const [id, n] of Object.entries(tr.want)) { s.stock[id] -= n; if (!s.stock[id]) delete s.stock[id]; }
     tr.done = true;
+    if (tr.buy) { // 🧺 웃돈 매입: 작물을 넘기고 코인 (창고에서 파는 것과 같이 농장 레벨엔 안 쌓임 — 거둘 때 이미 셈)
+      s.coins += tr.coins;
+      const [id, n] = Object.entries(tr.want)[0];
+      this.addLog('🧺 떠돌이 상인에게 {emoji} {name} {n}개를 웃돈 받고 넘겼어요 +{coins}🪙', { emoji: ITEM[id].emoji, name: ITEM[id].name, n, coins: tr.coins });
+      return { ok: true, buy: true, coins: tr.coins };
+    }
     // 요정의 집은 아주 가끔 여왕 요정의 집으로
     const queen = tr.item === 'fairy-house' && rand() < FAIRY_QUEEN_CHANCE;
     const item = queen ? 'fairy-house-queen' : tr.item;
@@ -3860,6 +3877,7 @@ export class Game {
       // 하트 5개 햄스터 집 둘레 밭 (심는 값 할인) — 씨앗 칸·밭 툴팁이 그 밭에선 할인 값을 보여 줌
       // 🧬 종자 연구소: 씨앗값 배율(모든 밭) · 품종 개량 덤 · 하한 — 화면 씨앗 칸이 같은 값을 보여 줌
       masteryTable: MASTERY_STEPS.map((n, k) => ({ n, bonus: MASTERY_BONUS[k + 1] })), // ⭐ 숙련 등급 표 (별 줄 카드)
+      merchantBuyMult: MERCHANT_BUY_MULT,
       seedLab: { placed: s.decor.some((d) => d.id === SEED_LAB), mult: seedSaveMult(s.upgrades.seedSave), yield: SEED_YIELD_PER * (s.upgrades.seedYield || 0), floor: SEED_COST_FLOOR },
       seedSave: this.hasSkilledPet('hamster') ? { rate: HAMSTER_SEED_SAVE, plots: s.plots.map((_, i) => i).filter((i) => this.petSkillNear('hamster', i)) } : null,
       decor: s.decor,

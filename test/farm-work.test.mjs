@@ -2605,3 +2605,37 @@ test('👑 명인 전용 꾸미기: 맵에 놓아 두면 그 작물만 최종 �
   assert.equal(run(cat, 'tomato', true), 1200, '숙련 ×2 위에 다시 +20% (최종 수확에)');
   assert.equal(run(cat, 'carrot'), 500, '다른 작물엔 없음');
 });
+
+test('떠돌이 상인: 물건을 다 모으면 빈자리 절반은 웃돈 매입 · 여왕을 못 뽑았으면 요정의 집은 계속 내놓음', async () => {
+  const { MERCHANT_BUY_MULT, MERCHANT_TRADES: TR } = await import('../src/game.js');
+  const g = barnGame(5, true);
+  g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
+  // 이번 계절에 상인이 내놓을 수 있는 건 전부 보관함에 (여왕 요정의 집은 없음)
+  for (const d of DECOR.filter((x) => x.merchant && !x.noTrade)) g.state.inventory[d.id] = 1;
+  const trades = g.makeTrades(() => 0.3);
+  const buys = trades.filter((x) => x.buy), items = trades.filter((x) => !x.buy);
+  assert.equal(trades.length, TR);
+  assert.equal(buys.length, Math.ceil(TR / 2));
+  assert.equal(items[0].item, 'fairy-house', '여왕을 뽑으러 요정의 집은 늘 나옴');
+  assert.equal(new Set(trades.map((x) => x.k)).size, TR, 'k 가 겹치지 않음');
+  const b = buys[0], [id, n] = Object.entries(b.want)[0];
+  assert.equal(b.coins, Math.round(n * g.cropSell(id) * MERCHANT_BUY_MULT));
+  // 여왕을 이미 가졌으면 요정의 집도 다른 물건과 같은 대접
+  g.state.inventory['fairy-house-queen'] = 1;
+  assert.ok(g.makeTrades(() => 0.3).filter((x) => x.buy).length > 0);
+  // 웃돈 매입: 작물을 넘기고 코인, 보관함은 그대로
+  const now = Date.now();
+  g.state.merchant = { id: 1, arrived: now, seen: now, until: now + 60_000, trades };
+  g.state.stock[id] = n;
+  const coins = g.state.coins, inv = { ...g.state.inventory };
+  const r = g.act({ type: 'merchantTrade', k: b.k });
+  assert.ok(r.ok && r.buy);
+  assert.equal(g.state.coins, coins + b.coins);
+  assert.equal(g.state.stock[id] || 0, 0);
+  assert.deepEqual(g.state.inventory, inv);
+  assert.equal(g.act({ type: 'merchantTrade', k: b.k }).ok, false, '한 번만');
+  // 아직 안 모은 게 있으면 매입은 없음
+  const g2 = barnGame(5, true);
+  g2.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
+  assert.equal(g2.makeTrades(() => 0.3).filter((x) => x.buy).length, 0);
+});
