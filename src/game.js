@@ -3850,7 +3850,7 @@ export class Game {
       }), // 🌟 황금열매: 명인 작물이 생기면 씨앗 칸 끝에 (value: 한 번에 들어오는 양의 코인 값, gives: 자원마다 양)
       ...(this.masters.length ? [(() => {
         const n = s.mastery?.golden || 0, star = masteryStar(n);
-        return { ...GOLDEN_CROP, cost: this.goldenCost(), base: 0, season: false, value: this.goldenValue(), masters: this.masters.length, gives: Object.fromEntries(GOLDEN_KINDS.map((k) => [k, this.goldenGives(k, star)])),
+        return { ...GOLDEN_CROP, cost: this.goldenCost(), base: 0, season: false, value: this.goldenValue(), masters: this.masters.length, perMaster: GOLDEN_PER_MASTER, gives: Object.fromEntries(GOLDEN_KINDS.map((k) => [k, this.goldenGives(k, star)])),
           mastery: { n, star, bonus: MASTERY_BONUS[star], from: MASTERY_STEPS[star - 1] || 0, next: MASTERY_STEPS[star] ?? null, nextBonus: MASTERY_BONUS[star + 1] ?? null, master: false } };
       })()] : [])],
       tree: this.treeView(),

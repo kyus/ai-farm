@@ -1412,6 +1412,14 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .slot.in-season { box-shadow: inset 0 0 0 2px rgba(233, 135, 58, .55); }
 .slot.master { box-shadow: inset 0 0 0 2px #e9a31c, 0 0 6px rgba(255, 199, 44, .55); } /* 👑 숙련 5등급 명인 */
 .slot .master-tag { position: absolute; top: 1px; right: 3px; font-size: 11px; line-height: 1; }
+/* 🌟 황금열매 칸: 지금 명인 작물 수 */
+.slot .gold-masters { position: absolute; top: 1px; right: 3px; font-size: 10px; line-height: 1; font-weight: 800; color: #a8640a; background: #fff4cf; border: 1px solid #e2b54a; border-radius: 6px; padding: 1px 3px; }
+.mastery-pop .mp-masters { margin: 4px 0 6px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 214, 110, .18); }
+.mastery-pop .mp-mh { font-weight: 800; color: #a8640a; }
+.mastery-pop .mp-crops { display: flex; gap: 3px; margin: 4px 0 2px; }
+.mastery-pop .mp-crops img { width: 22px; height: 22px; object-fit: contain; filter: grayscale(1) opacity(.35); }
+.mastery-pop .mp-crops img.on { filter: drop-shadow(0 0 3px rgba(255, 200, 60, .9)); }
+.mastery-pop .mp-gives { font-size: 11px; margin-top: 2px; }
 .slot.golden { background: linear-gradient(180deg, #fff6cf, #ffe7a0); box-shadow: inset 0 0 0 2px #e9a31c; } /* 🌟 황금열매 */
 .mastery-pop .mp-title { margin: 2px 0 4px; font-weight: 800; color: #a8640a; }
 .mastery-pop .mp-reward { margin-top: 4px; font-size: 11px; opacity: .65; }

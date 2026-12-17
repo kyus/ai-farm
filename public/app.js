@@ -1933,6 +1933,9 @@ function update(s) {
   workerIds = ids;
   // 🗺️ 개척 공사가 끝나 새로 열린 구역: 알림 + 그쪽으로 화면을 옮겨 보여 줌
   const opened = state?.frontierOpen ? (s.frontierOpen || []).filter((id) => !state.frontierOpen.includes(id)) : [];
+  // 🌟 명인 작물이 늘어 황금열매가 더 넉넉해짐 (첫 명인은 황금열매가 열리는 것이라 따로 알리지 않음)
+  const gOld = state?.crops?.find((c) => c.golden), gNew = s.crops?.find((c) => c.golden);
+  if (gOld && gNew && gNew.masters > gOld.masters && gNew.masters > 1) toast(t('🌟 황금열매가 더 넉넉해졌어요 — 명인 작물 {n}종, 한 번에 +{p}%', { n: gNew.masters, p: Math.round((gNew.masters - 1) * (gNew.perMaster ?? 0.25) * 100) }));
   state = s;
   scene.setState(s);
   for (const id of opened) {
@@ -2443,6 +2446,16 @@ const masteryLine = (m) => m.next == null
 // 별 다섯 칸 줄(딴 별은 금색, 남은 별은 흐리게) + 다음 별까지 막대
 const masteryStars = (m) => `<span class="mastery-stars">${[1, 2, 3, 4, 5].map((k) => `<i class="${k <= m.star ? 'on' : ''}">★</i>`).join('')}</span>`;
 const masteryTag = (m, c) => `<span class="mastery-bar${m.next == null ? ' max' : ''}"><i style="width:${masteryPct(c).toFixed(1)}%"></i></span>`;
+// 🌟 황금열매 카드의 명인 작물 칸: 어느 작물이 명인인지 · 지금 덤과 하나 더 늘면 · 지금 한 번에 받는 양
+const goldMastersHtml = (c) => {
+  const list = (state.crops || []).filter((x) => !x.golden), n = list.filter((x) => x.mastery?.master).length, per = c.perMaster ?? 0.25;
+  const p = (k) => Math.round(Math.max(0, k - 1) * per * 100);
+  return `<div class="mp-masters"><div class="mp-mh">👑 ${t('명인 작물 {n}/{all}종', { n, all: list.length })}</div>
+    <div class="mp-crops">${list.map((x) => `<img class="${x.mastery?.master ? 'on' : ''}" src="/assets/sprites/crop-${x.id}-4.svg" alt="" title="${esc(tr(x.name))}">`).join('')}</div>
+    <div class="mp-now">${t('한 번에 받는 양 +{p}%', { p: p(n) })}${n < list.length ? ` → ${t('하나 더 늘면 +{q}%', { q: p(n + 1) })}` : ` · ${t('모두 모았어요')}`}</div>
+    <div class="sub">${t('명인 작물이 하나 늘 때마다 +{p}% (모두 모으면 +{max}%) · 아래 황금열매 숙련 덤과 곱해져요', { p: Math.round(per * 100), max: p(list.length) })}</div>
+    <div class="mp-gives">${t('지금 한 번에: ☀️{s} · 💧{w} · 🧪{f} 중 하나', { s: fmt(c.gives.sun), w: fmt(c.gives.water), f: fmt(c.gives.fert) })}</div></div>`;
+};
 // ⭐ 별 줄에 마우스를 올리면: 이 작물 숙련 등급 · 다음 등급까지 · 다섯 등급 표
 let masteryPopCrop = null;
 function renderMasteryPop() {
@@ -2453,7 +2466,7 @@ function renderMasteryPop() {
   const rows = (state.masteryTable || []).map((r, k) => `<li class="${k + 1 <= m.star ? 'on' : ''}${k + 1 === m.star ? ' now' : ''}"><span>${'★'.repeat(k + 1)}</span><span>${t('{n}번', { n: fmt(r.n) })}</span><b>${t('수확 {p}', { p: pct(r.bonus) })}</b></li>`).join('');
   const html = `<div class="bh">${c.emoji} ${t('{name} 숙련', { name: tr(c.name) })} <b>${m.star ? t('{s}등급', { s: m.star }) : t('아직 0등급')}</b></div>
     ${m.master ? `<div class="mp-title">👑 ${t('{name} 명인', { name: tr(c.name) })}</div>` : ''}
-    <div class="sub">${t('같은 작물을 거둘수록 등급이 올라 그 작물 수확이 늘어요 (일꾼·기계가 거둔 것도 셈)')}</div>
+    ${c.golden ? goldMastersHtml(c) : `<div class="sub">${t('같은 작물을 거둘수록 등급이 올라 그 작물 수확이 늘어요 (일꾼·기계가 거둔 것도 셈)')}</div>`}
     <div class="mp-now">${m.star ? t('지금 이 작물 수확 {p}', { p: pct(m.bonus) }) : t('아직 덤 없음')} · ${m.next == null ? t('최고 등급이에요') : t('다음 등급까지 {n}번', { n: fmt(m.next - m.n) })}</div>
     <span class="mastery-bar mp-bar${m.next == null ? ' max' : ''}"><i style="width:${masteryPct(c).toFixed(1)}%"></i></span>
     <ul class="mp-table">${rows}</ul>
@@ -2510,10 +2523,10 @@ function renderSeeds() {
       const what = c.golden ? t('{name} · {time} · 거두면 ☀️{s} · 💧{w} · 🧪{f} 중 하나', { name: tr(c.name), time: fmtTime(c.grow), s: fmt(c.gives.sun), w: fmt(c.gives.water), f: fmt(c.gives.fert) })
         : t('{name} · {time} · 판매 {n}코인', { name: c.name, time: fmtTime(c.grow), n: c.sell });
       return `<button class="slot ${c.id === plantMode ? 'selected' : ''} ${locked ? 'locked' : ''} ${poor ? 'poor' : ''} ${c.season ? 'in-season' : ''} ${c.golden ? 'golden' : ''} ${m?.master ? 'master' : ''}"
-        data-crop="${c.id}" data-lock="Lv.${c.level}" title="${what}${c.golden && c.masters > 1 ? ` · ${t('명인 작물 {n}종 +{p}%', { n: c.masters, p: Math.round((c.masters - 1) * 25) })}` : ''}${c.golden ? ` · ${t('씨앗값은 그때 더 넉넉한 자원(💧 또는 ☀️)으로 받아요')} · ${t('🧪 비료가 안 들어요')}` : ''}${ripe}${ham}${mt}${lack}">
+        data-crop="${c.id}" data-lock="Lv.${c.level}" title="${what}${c.golden ? ` · ${t('명인 작물 {n}종 — 하나 늘 때마다 더 넉넉해져요 (별에 마우스를 올리면 자세히)', { n: c.masters })}` : ''}${c.golden ? ` · ${t('씨앗값은 그때 더 넉넉한 자원(💧 또는 ☀️)으로 받아요')} · ${t('🧪 비료가 안 들어요')}` : ''}${ripe}${ham}${mt}${lack}">
         <span class="key">${i + 1}</span>${c.season && !locked ? `<span class="season-tag">${t('제철')}</span>` : ''}
         <img src="/assets/sprites/crop-${c.id}-4.svg" alt="${c.name}" />${m && !locked ? masteryStars(m) : ''}
-        <span>${locked ? '???' : c.name}</span>${m?.master && !c.season ? '<span class="master-tag">👑</span>' : ''}
+        <span>${locked ? '???' : c.name}</span>${m?.master && !c.season && !c.golden ? '<span class="master-tag">👑</span>' : ''}${c.golden && c.masters ? `<span class="gold-masters">👑${c.masters}</span>` : ''}
         <span class="cost${save ? ' save' : ''}">${locked ? '&nbsp;' : [k.water != null && `<span class="${noW ? 'no' : ''}">💧${k.water}</span>`, k.sun != null && `<span class="${noS ? 'no' : ''}">☀️${k.sun}</span>`].filter(Boolean).join(' ')}</span>${save && !locked ? `<span class="save-tag">🐹 -${Math.round(s.seedSave.rate * 100)}%</span>` : ''}${m && !locked ? masteryTag(m, c) : ''}
       </button>`;
     })
