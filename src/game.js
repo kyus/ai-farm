@@ -328,6 +328,8 @@ const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 // 덤은 스프링클러·창고 덤처럼 쌓다가 1이 넘으면 한 개 더 (창고·코인엔 넣고 농장 레벨엔 안 셈). 일꾼·기계·직접 거둔 것 모두 셈
 export const MASTERY_STEPS = [1000, 5000, 20000, 60000, 150000];
 export const MASTERY_BONUS = [0, 0.2, 0.4, 0.6, 0.8, 1];
+// 👑 명인 전용 꾸미기를 농장(맵)에 놓아 두면 그 작물의 최종 수확(숙련·품종 개량·스프링클러 덤까지 다 더한 것)에 +20% (보관함에 있으면 없음)
+export const MASTER_DECOR_BONUS = 0.2;
 export const masteryStar = (n) => MASTERY_STEPS.filter((k) => (n || 0) >= k).length;
 export const masteryBonus = (n) => MASTERY_BONUS[masteryStar(n)];
 // 🧬 종자 연구소 (Lv.22 효과 건물, 하나만): 연구소를 누르고 코인으로 두 갈래를 연구
@@ -707,13 +709,13 @@ export const DECOR = [
   { id: 'hamster-house', name: '햄스터 씨앗 집', cat: 'pets', cost: null, merchant: true, season: 'spring', pet: 'hamster', petName: '햄스터', perk: '햄스터 한 마리 입양 (떠돌이 상인 · 봄 한정)', short: '🐹 입양' },
   // 세계수 전설 동물의 '집' (보이지 않음 — 세계수 자리를 집으로 씀. merchant+noTrade 라 꾸미기 탭엔 안 보이고 상인도 안 팖)
   // 👑 명인 전용 꾸미기: 작물을 숙련 5등급까지 키우면 보관함에 하나 (코인·상인으로는 못 얻음) · master: 그 작물
-  { id: 'carrot-rocket', name: '당근 로켓', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'carrot', max: 1, foot: 1, perk: '🥕 당근 명인만 가진 로켓 — 가끔 꽁무니에서 김이 푸슉', short: '👑 명인 전용' },
-  { id: 'tomato-catapult', name: '토마토 축제 투석기', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'tomato', max: 1, foot: 2, perk: '🍅 토마토 명인만 가진 투석기 — 바구니 가득 토마토를 퉁!', short: '👑 명인 전용' },
-  { id: 'popcorn-cart', name: '팝콘 수레', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'corn', max: 1, foot: 1, perk: '🌽 옥수수 명인만 가진 수레 — 팝콘이 톡톡', short: '👑 명인 전용' },
-  { id: 'strawberry-milk-stand', name: '딸기 우유 가판대', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'strawberry', max: 1, foot: 2, perk: '🍓 딸기 명인만 가진 가판대 — 분홍 우유병이 줄줄이', short: '👑 명인 전용' },
-  { id: 'pumpkin-carriage', name: '호박 마차', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'pumpkin', max: 1, foot: 2, perk: '🎃 호박 명인만 가진 마차 — 지붕은 고양이 낮잠 자리', short: '👑 명인 전용' },
-  { id: 'watermelon-slide', name: '수박 미끄럼틀', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'watermelon', max: 1, foot: 2, perk: '🍉 수박 명인만 가진 반쪽 수박 미끄럼틀', short: '👑 명인 전용' },
-  { id: 'blueberry-ufo', name: '블루베리 우주선', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'blueberry', max: 1, foot: 2, perk: '🫐 블루베리 명인만 가진 우주선 — 밤엔 창문이 보랏빛', short: '👑 명인 전용' },
+  { id: 'carrot-rocket', name: '당근 로켓', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'carrot', max: 1, foot: 1, perk: '🥕 당근 명인만 가진 로켓 — 농장에 두면 당근 수확 +20% · 누르면 일꾼이 밧줄로 뽑아 발사해요', short: '👑 명인 전용' },
+  { id: 'tomato-catapult', name: '토마토 축제 투석기', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'tomato', max: 1, foot: 2, perk: '🍅 토마토 명인만 가진 투석기 — 농장에 두면 토마토 수확 +20% · 누르면 일꾼이 과녁을 세워요', short: '👑 명인 전용' },
+  { id: 'popcorn-cart', name: '팝콘 수레', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'corn', max: 1, foot: 1, perk: '🌽 옥수수 명인만 가진 수레 — 농장에 두면 옥수수 수확 +20% · 누르면 일꾼이 한 솥 가득 튀겨요', short: '👑 명인 전용' },
+  { id: 'strawberry-milk-stand', name: '딸기 우유 가판대', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'strawberry', max: 1, foot: 2, perk: '🍓 딸기 명인만 가진 가판대 — 농장에 두면 딸기 수확 +20% · 누르면 일꾼들이 한 병씩 꿀꺽', short: '👑 명인 전용' },
+  { id: 'pumpkin-carriage', name: '호박 마차', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'pumpkin', max: 1, foot: 2, perk: '🎃 호박 명인만 가진 마차 — 농장에 두면 호박 수확 +20% · 타면 파티룩으로 갈아입어요 · 지붕은 고양이 낮잠 자리', short: '👑 명인 전용' },
+  { id: 'watermelon-slide', name: '수박 미끄럼틀', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'watermelon', max: 1, foot: 2, perk: '🍉 수박 명인만 가진 미끄럼틀 — 농장에 두면 수박 수확 +20% · 쉬는 일꾼이 타러 와요', short: '👑 명인 전용' },
+  { id: 'blueberry-ufo', name: '블루베리 우주선', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'blueberry', max: 1, foot: 2, perk: '🫐 블루베리 명인만 가진 우주선 — 농장에 두면 블루베리 수확 +20% · 누르면 일꾼을 태워 하늘을 한 바퀴', short: '👑 명인 전용' },
   { id: 'tree-stag', name: '은빛 수사슴', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 3, pet: 'stag', petName: '은빛 수사슴', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦌 전설' },
   { id: 'tree-owl', name: '세계수 부엉이', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 3, pet: 'owl', petName: '세계수 부엉이', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦉 전설' },
   // 💧 이슬 샘: 은빛 수사슴이 세계수로 올 때 함께 옴 (꾸미기 보관함). 놓으면 수사슴이 가끔 물을 마시러 감
@@ -3172,6 +3174,15 @@ export class Game {
     if (mb > 0) { acc[mk] = (acc[mk] || 0) + mb; while (acc[mk] >= 1 - 1e-9) { acc[mk] -= 1; mExtra++; } } // 소수를 계속 더하면 1 바로 아래에 걸리는 오차
     s.lifetime.coins += price * mExtra;
     extra += mExtra;
+    // 👑 그 작물의 명인 전용 꾸미기가 맵에 있으면: 최종 수확(1 + 스프링클러 덤 + 숙련·품종 개량 덤)의 +20% — 숙련처럼 농장 레벨에도 셈
+    const db = this.masterDecorBonus(c.id);
+    if (db > 0) {
+      const dk = `d:${c.id}`; let dExtra = 0;
+      acc[dk] = (acc[dk] || 0) + db * (1 + yb + mb);
+      while (acc[dk] >= 1 - 1e-9) { acc[dk] -= 1; dExtra++; }
+      s.lifetime.coins += price * dExtra;
+      extra += dExtra;
+    }
     for (let n = 0; n < extra; n++) { t.crops[c.id] += 1; if (!(this.storeCrop(c.id) > 0)) s.coins += price; }
     s.plots[i] = emptyPlot(p.last || c.id, p.pin, p.auto, p.hold); // 대신 심었던 작물이어도 그 칸의 원래 작물·예약·알아서·파종 멈춤을 기억
     this.addLog(extra ? (stored ? '{who}{emoji} {name} 수확 → 📦 창고 · 🚿 덤 +{n}' : '{who}{emoji} {name} 수확 +{coins}🪙 · 🚿 덤 +{n}') : stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: price, n: extra });
@@ -3206,6 +3217,8 @@ export class Game {
     return { ok: true, kind, n };
   }
   // 👑 숙련 5등급: 명인 칭호 + 🎁 명인 전용 꾸미기(보관함) · 첫 명인이면 🌟 황금열매 씨앗이 열림
+  // 👑 이 작물의 명인 전용 꾸미기가 맵에 놓여 있으면 MASTER_DECOR_BONUS, 아니면 0
+  masterDecorBonus(cropId) { return this.state.decor.some((d) => DECOR_BY_ID[d.id]?.master === cropId) ? MASTER_DECOR_BONUS : 0; }
   becomeMaster(c) {
     const s = this.state, item = DECOR.find((d) => d.master === c.id), n = this.masters.length;
     if (item && !s.decor.some((d) => d.id === item.id) && !(s.inventory[item.id] > 0)) s.inventory[item.id] = 1;
@@ -3833,7 +3846,7 @@ export class Game {
       crops: [...CROPS.map((c) => {
         const n = s.mastery?.[c.id] || 0, star = masteryStar(n);
         return { ...c, sell: this.cropSell(c.id), base: c.sell, season: this.inSeason(c.id),
-          mastery: { n, star, bonus: MASTERY_BONUS[star], from: MASTERY_STEPS[star - 1] || 0, next: MASTERY_STEPS[star] ?? null, nextBonus: MASTERY_BONUS[star + 1] ?? null, master: star >= MASTERY_STEPS.length } };
+          mastery: { n, star, bonus: MASTERY_BONUS[star], from: MASTERY_STEPS[star - 1] || 0, next: MASTERY_STEPS[star] ?? null, nextBonus: MASTERY_BONUS[star + 1] ?? null, master: star >= MASTERY_STEPS.length, decor: (() => { const it = DECOR.find((x) => x.master === c.id); return it && { name: it.name, on: this.masterDecorBonus(c.id) > 0, bonus: MASTER_DECOR_BONUS }; })() } };
       }), // 🌟 황금열매: 명인 작물이 생기면 씨앗 칸 끝에 (value: 한 번에 들어오는 양의 코인 값, gives: 자원마다 양)
       ...(this.masters.length ? [(() => {
         const n = s.mastery?.golden || 0, star = masteryStar(n);

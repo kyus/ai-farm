@@ -142,7 +142,7 @@ function renderPetCard(x, y) {
   const wait = p.treatIn > 0 ? t(' ({m}분 뒤)', { m: Math.ceil(p.treatIn / 60_000) }) : '';
   const canName = p.hearts >= state.petHeartsAt.name;
   card.innerHTML = iconize(`<img class="face" src="/assets/props/pet-${p.pet}-face.webp" alt="">
-    <div class="info"><b>${esc(p.name)}${p.name !== p.kind ? ` <span class="muted">(${tr(p.kind)})</span>` : ''}</b>${heartsHtml(p.hearts)}</div>
+    <div class="info"><b>${esc(p.name)}</b>${p.name !== p.kind ? `<span class="pet-kind">${tr(p.kind)}</span>` : ''}${heartsHtml(p.hearts)}</div>
     <div class="acts"><button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${treatIc} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
     ${petCardHome ? `<button class="pbtn alt see" title="${t('지금 이 펫이 있는 곳으로 가서 따라가요 (화면을 끌면 그만)')}">🐾 ${t('펫 보기')}</button>` : ''}</div>
     ${bond}
@@ -1542,9 +1542,10 @@ const scene = new Scene($('farm'), {
   },
   // 🍉 수박 미끄럼틀을 누르면: 어떻게 노는지 설명 + 미끄럼 태우기(가까운 일꾼을 불러 두세 판)
   async onSlideClick(d) {
-    const pick = await confirmBox({ title: `🍉 ${t('수박 미끄럼틀')}`, body: `<p>${t('👑 수박 명인만 가질 수 있는 꾸미기예요')}</p>
-      <p>${t('일꾼이 사다리로 올라가 수박 미끄럼을 타고 내려와 수박 풀장에 풍덩 빠져요. 신나면 눈이 > < 가 돼요')}</p>
-      <p class="muted">${t('쉬는 일꾼이 스스로 와서 탈 때도 있어요')}</p>`,
+    const pick = await confirmBox({ title: `🍉 ${t('수박 미끄럼틀')}`, body: `<p>${t('👑 수박 농사를 끝까지 파고든 명인에게만 주어지는 미끄럼틀이에요')}</p>
+      <p>${t('🍉 농장에 놓아 두는 동안 수박 수확이 20% 더 늘어요')}</p>
+      <p>${t('땡볕 아래 수박밭을 돌보던 일꾼들이 쉬는 틈에 찾아와 한 판 타고 풀장에서 땀을 식혀요')}</p>
+      <p class="muted">${t('일하는 일꾼을 불러 태울 수도 있어요 — 두세 판 타고 밭으로 돌아가요')}</p>`,
       buttons: [['ride', `🛝 ${t('미끄럼 태우기')}`, 'go']] });
     if (pick !== 'ride') return;
     const r = scene.callSlider(d);
@@ -1553,6 +1554,79 @@ const scene = new Scene($('farm'), {
       : r === 'riding' ? t('🍉 지금 타는 중이에요~ 우와아아!')
       : r === 'coming' ? t('🍉 일꾼이 미끄럼틀로 신나게 달려가는 중이에요')
       : t('🍉 미끄럼 탈 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
+  },
+  async onRocketClick(d) { // 🥕 당근 로켓: 설명 + 근처 일꾼 불러 밧줄로 뽑아 발사
+    const pick = await confirmBox({ title: `🥕 ${t('당근 로켓')}`, body: `<p>${t('👑 당근 명인이 쏘아 올렸다가 밭으로 도로 떨어진 로켓이에요. 하필 코부터 거꾸로 심어졌어요')}</p>
+      <p>${t('🥕 농장에 놓아 두는 동안 당근 수확이 20% 더 늘어요')}</p>
+      <p class="muted">${t('일꾼을 불러 밧줄로 뽑아 보세요 — 당근 뽑던 솜씨로 영차영차 당기면 어디론가 날아갔다가 꼭 제자리로 돌아와요')}</p>`,
+      buttons: [['pull', `🥕 ${t('뽑아서 발사!')}`, 'go']] });
+    if (pick !== 'pull') return;
+    const r = scene.callRocket(d);
+    topNote(r === 'called' ? t('🥕 근처에 있는 일꾼을 불렀어요 — 밧줄 잡으러 가는 중!')
+      : r === 'coming' ? t('🥕 일꾼이 밧줄 잡으러 달려가는 중이에요')
+      : r === 'busy' ? t('🚀 지금 날아갔다 오는 중이에요 — 조금만 기다려 주세요')
+      : t('🥕 밧줄을 당길 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
+  },
+  async onMilkClick(d) { // 🍓 딸기우유 가판대: 설명 + 근처 일꾼 셋까지 불러 한 병씩
+    const pick = await confirmBox({ title: `🍓 ${t('딸기 우유 가판대')}`, body: `<p>${t('👑 딸기 농사를 끝까지 파고든 명인에게만 주어지는 가판대예요')}</p>
+      <p>${t('🍓 농장에 놓아 두는 동안 딸기 수확이 20% 더 늘어요')}</p>
+      <p class="muted">${t('근처 일꾼들을 불러 딸기우유를 한 병씩 돌려 보세요 — 다 마시고 나면 한동안 분홍 우유 수염을 달고 다녀요')}</p>`,
+      buttons: [['go', `🥛 ${t('한 병씩 돌리기')}`, 'go']] });
+    if (pick !== 'go') return;
+    const r = scene.callMilk(d);
+    topNote(r === 'called' ? t('🍓 근처 일꾼들을 불렀어요 — 가판대로 모이는 중!')
+      : r === 'coming' ? t('🍓 일꾼들이 가판대로 달려가는 중이에요')
+      : r === 'busy' ? t('🍓 계산대 앞이 꽉 찼어요 — 다 마실 때까지 조금만 기다려 주세요')
+      : t('🍓 우유 마실 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
+  },
+  async onTargetClick(d) { // 🍅 투석기: 설명 + 근처 일꾼이 과녁을 세우고 세 번 던지기
+    const pick = await confirmBox({ title: `🍅 ${t('토마토 축제 투석기')}`, body: `<p>${t('👑 토마토 농사를 끝까지 파고든 명인에게만 주어지는 투석기예요')}</p>
+      <p>${t('🍅 농장에 놓아 두는 동안 토마토 수확이 20% 더 늘어요')}</p>
+      <p class="muted">${t('일꾼을 불러 과녁을 세워 보세요 — 세 번 던져서 맞힐 때까지 옆에서 응원해요')}</p>`,
+      buttons: [['go', `🎯 ${t('과녁 맞히기')}`, 'go']] });
+    if (pick !== 'go') return;
+    const r = scene.callTarget(d);
+    topNote(r === 'called' ? t('🍅 근처에 있는 일꾼을 불렀어요 — 과녁 세우러 가는 중!')
+      : r === 'coming' ? t('🍅 일꾼이 과녁을 들고 달려가는 중이에요')
+      : r === 'busy' ? t('🎯 지금 과녁 맞히는 중이에요 — 조금만 기다려 주세요')
+      : t('🍅 과녁 세울 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
+  },
+  async onUfoClick(d) { // 🫐 블루베리 우주선: 설명 + 근처 일꾼 태워 농장 위 한 바퀴
+    const pick = await confirmBox({ title: `🫐 ${t('블루베리 우주선')}`, body: `<p>${t('👑 블루베리 농사를 끝까지 파고든 명인에게만 주어지는 우주선이에요')}</p>
+      <p>${t('🫐 농장에 놓아 두는 동안 블루베리 수확이 20% 더 늘어요')}</p>
+      <p class="muted">${t('일꾼을 태워 보내면 빛줄기로 데려가 농장 하늘을 한 바퀴 돌고 내려 줘요 — 내리고 나면 조금 어지러워해요')}</p>`,
+      buttons: [['go', `🛸 ${t('태워 보내기')}`, 'go']] });
+    if (pick !== 'go') return;
+    const r = scene.callUfo(d);
+    topNote(r === 'called' ? t('🫐 근처에 있는 일꾼을 불렀어요 — 우주선으로 가는 중!')
+      : r === 'coming' ? t('🫐 일꾼이 우주선으로 달려가는 중이에요')
+      : r === 'busy' ? t('🛸 지금 하늘을 한 바퀴 도는 중이에요 — 조금만 기다려 주세요')
+      : t('🫐 우주선 탈 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
+  },
+  async onPopcornClick(d) { // 🍿 팝콘 수레: 설명 + 근처 일꾼 불러 한 솥 튀기기
+    const pick = await confirmBox({ title: `🍿 ${t('팝콘 수레')}`, body: `<p>${t('👑 옥수수 농사를 끝까지 파고든 명인에게만 주어지는 팝콘 수레예요')}</p>
+      <p>${t('🌽 농장에 놓아 두는 동안 옥수수 수확이 20% 더 늘어요')}</p>
+      <p class="muted">${t('일꾼을 불러 한 솥 가득 튀겨 보세요 — 넘친 팝콘은 근처 동물들의 간식이 돼요')}</p>`,
+      buttons: [['go', `🍿 ${t('한 솥 튀기기')}`, 'go']] });
+    if (pick !== 'go') return;
+    const r = scene.callPopcorn(d);
+    topNote(r === 'called' ? t('🍿 근처에 있는 일꾼을 불렀어요 — 손잡이 돌리러 가는 중!')
+      : r === 'coming' ? t('🍿 일꾼이 팝콘 수레로 달려가는 중이에요')
+      : r === 'busy' ? t('🍿 지금 한 솥 튀기는 중이에요 — 조금만 기다려 주세요')
+      : t('🍿 팝콘 튀길 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
+  },
+  async onCarriageClick(d) { // 🎃 호박 마차: 설명 + 구경 온 손님(없으면 일꾼)을 태워 파티룩으로
+    const pick = await confirmBox({ title: `🎃 ${t('호박 마차')}`, body: `<p>${t('👑 호박 농사를 끝까지 파고든 명인에게만 주어지는 마차예요')}</p>
+      <p>${t('🎃 농장에 놓아 두는 동안 호박 수확이 20% 더 늘어요')}</p>
+      <p class="muted">${t('마차에 타면 실크햇에 나비넥타이를 한 파티룩으로 갈아입고 내려요 — 구경 온 손님이 먼저 타고, 손님이 없으면 일꾼이 타요')}</p>`,
+      buttons: [['go', `🎩 ${t('파티룩 갈아입기')}`, 'go']] });
+    if (pick !== 'go') return;
+    const r = scene.callCarriage(d);
+    topNote(r === 'called' ? t('🎃 마차로 부르는 중이에요 — 곧 갈아입으러 가요!')
+      : r === 'coming' ? t('🎃 마차로 달려가는 중이에요')
+      : r === 'busy' ? t('🎃 지금 안에서 갈아입는 중이에요 — 조금만 기다려 주세요')
+      : r === 'dressed' ? t('🎩 모두 벌써 파티룩이에요!')
+      : t('🎃 마차 탈 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
   },
   onWorkerClick: (id, project) => openSession(id, project),
   onHarvestSound(crop, stored, flyTime) {
@@ -2384,6 +2458,7 @@ function renderMasteryPop() {
     <span class="mastery-bar mp-bar${m.next == null ? ' max' : ''}"><i style="width:${masteryPct(c).toFixed(1)}%"></i></span>
     <ul class="mp-table">${rows}</ul>
     ${c.golden ? '' : `<div class="mp-reward${m.master ? ' on' : ''}">${t('5등급 보상: 👑 명인 칭호 · 🎁 명인 전용 꾸미기 · 🌟 황금열매 씨앗')}</div>`}
+    ${m.master && m.decor ? `<div class="mp-now">${m.decor.on ? t('👑 {item} 놓아 둠 · 수확 +{p}% 더', { item: tr(m.decor.name), p: Math.round(m.decor.bonus * 100) }) : t('👑 {item|을} 농장에 놓으면 수확 +{p}% 더', { item: tr(m.decor.name), p: Math.round(m.decor.bonus * 100) })}</div>` : ''}
     <div class="sub">${c.golden ? t('등급만큼 한 번에 들어오는 ☀️·💧·🧪 이 늘어요 (농장 레벨엔 안 쌓여요)') : t('늘어난 수확도 농장 레벨에 쌓여요')}${!c.golden && L?.yield > 0 ? ` · ${t('🧬 품종 개량 +{p}%와 곱해져요', { p: Math.round(L.yield * 100) })}` : ''}</div>`;
   if (el.hidden || el.dataset.key !== html) { el.innerHTML = iconize(html); el.dataset.key = html; } // keep-scroll-ok: 스크롤 없는 작은 카드
   el.hidden = false;
@@ -4856,13 +4931,15 @@ const SHOWCASES = [
   { ver: '0.10.0', ids: ['sun-prism', 'cloud-machine', 'bubble-machine', 'lantern-pavilion', 'easel', 'snow-tree', 'chestnut-brazier', 'ice-fishing'], mini: true, title: '🎁 이번에 새로 들어온 것들', foot: '🛒 떠돌이 상인이 가끔 가져와요 (❄️ 겨울 특선은 겨울에만 가져와요)' },
   // 🎁 꾸미기가 아니라 새 기능: 칸마다 기능 장면(scene FEAT_SHOW)과 제목·설명(FEATURES)
   { ver: '0.12.0', ids: ['f-frontier', 'f-pens', 'f-care', 'f-pets', 'f-group', 'f-search'], feat: true, title: '🔨 목수들이 이번에 손본 여섯 가지', foot: '📜 바뀐 것 전체는 마을 소식에서 볼 수 있어요' },
-  { ver: '0.13.0', ids: ['f-mastery', 'f-seedlab'], feat: true, title: '🌾 이번 철 농사 이야기', foot: '📜 바뀐 것 전체는 마을 소식에서 볼 수 있어요' },
+  { ver: '0.13.0', ids: ['f-mastery', 'f-seedlab', 'f-master', 'f-golden'], feat: true, title: '🌾 이번 철 농사 이야기', foot: '📜 바뀐 것 전체는 마을 소식에서 볼 수 있어요' },
 ];
 const SHOWCASE_SEEN = 'ai-farm-showcase-seen';
 // 🎁 0.12.0 새 기능 칸: 제목·붙임말·설명 (우체통 그림은 img)
 const FEATURES = {
   'f-mastery': { title: '⭐ 작물 숙련', img: 'hay-bales', lines: ['같은 작물을 거둘수록 숙련 등급이 올라요 (1천·5천·2만·6만·15만 번)', '등급마다 그 작물 수확이 늘어요 — 5등급이면 ×2', '씨앗 칸의 별 다섯 칸에 마우스를 올리면 등급표가 나와요'] },
   'f-seedlab': { title: '🧬 종자 연구소', meta: 'Lv.22부터', img: 'seed-lab', lines: ['🔨 꾸미기에서 연구소를 지으면 두 가지를 연구해요', '🌱 씨앗 절약: 씨앗값이 싸져 같은 햇빛·물로 더 심어요', '🧺 품종 개량: 모든 작물 수확이 늘고, ⭐ 숙련과 곱해져요'] },
+  'f-master': { title: '👑 명인 전용 꾸미기', meta: '숙련 5등급', img: 'watermelon-slide', lines: ['작물을 숙련 5등급까지 키우면 그 작물의 명인 — 명인만 가진 꾸미기가 보관함에 들어와요', '🥕 로켓 · 🍅 투석기 · 🌽 팝콘 수레 · 🍓 딸기 우유 가판대 · 🎃 호박 마차 · 🍉 미끄럼틀 · 🫐 우주선', '🎁 농장에 놓아 두면 그 작물 수확이 20% 더 늘어요'] },
+  'f-golden': { title: '🌟 황금열매', meta: '명인 작물이 생기면', src: '/assets/sprites/crop-golden-4.svg', lines: ['명인 작물이 하나라도 생기면 씨앗 칸 끝에 열려요', '거두면 코인 대신 ☀️ 아침햇볕 · 💧 진짜이슬 · 🧪 비타600 중 하나', '씨앗값은 그때 더 넉넉한 💧 물이나 ☀️ 햇빛으로 · 명인 작물이 늘수록 더 많이'] },
   'f-frontier': { title: '🗺️ 개척지', meta: 'Lv.23부터', img: 'sunflower-bed', lines: ['맵 끝 안개 너머에 잠긴 땅이 있어요 — Lv.23이 되면 🚧 팻말이 서요', '팻말을 눌러 공사를 시작하면 몇 시간 뒤 안개가 걷히며 맵이 넓어져요', '🏞️ 폭포 호숫가 💧 물 +5% · 🌻 햇살 들판 ☀️ 햇빛 +5%'] },
   'f-pens': { title: '😣🌿 목장·닭장 자리', img: 'cow-pen', lines: ['세 변 이상이 다른 목장·닭장에 바싹 붙으면 답답해서 생산 −20% (지붕 위 💢)', '둘레 절반 이상을 꽃·장식·길로 꾸미면 편안해서 +15%', '🪄 한 번에 풀기를 누르면 가까운 빈자리로 옮겨 간격을 띄워 줘요'] },
   'f-care': { title: '🧑‍🌾💚 일꾼이 돌봐요', img: 'chicken-coop', lines: ['일꾼이 밭일 틈틈이 목장·닭장에 가서 여물·모이를 줘요', '돌본 곳은 10분 동안 생산 +20% (지붕 위 💚)', '오래 안 돌본 곳부터 골고루 찾아가요'] },
@@ -5037,7 +5114,7 @@ function mailTips() {
   for (const e of [...SHOWCASES].reverse()) {
     const group = `v${e.ver} · ${e.title ? t(e.title) : e.stars ? `🔭 ${name('observatory')}` : `🏛️ ${t('새 랜드마크')}`}`; // 묶음: 버전마다 (목록에서 골라 바로 감)
     if (e.stars) out.push({ e, group, img: '/assets/props/observatory.webp', title: `🔭 ${name('observatory')}`, lines: STAR_SHOW_LINES.slice(0, 3).map(([ic, l]) => `${ic} ${t(l)}`) });
-    else for (const id of e.ids) if (FEATURES[id]) out.push({ e, group, img: `/assets/props/${FEATURES[id].img}.webp`, title: t(FEATURES[id].title), lines: FEATURES[id].lines.map(scLine) });
+    else for (const id of e.ids) if (FEATURES[id]) out.push({ e, group, img: FEATURES[id].src || `/assets/props/${FEATURES[id].img}.webp`, title: t(FEATURES[id].title), lines: FEATURES[id].lines.map(scLine) });
     else out.push({ e, group, img: `/assets/props/${{ 'ferris-wheel': 'ferris-still' }[id] || id}.webp`, title: `${SHOWCASE_ICON[id]} ${name(id)}`, lines: SHOWCASE_LINES[id].map(scLine) });
   }
   GUIDE.forEach((g, k) => out.push({ group: `📜 ${t('촌장 할아버지의 첫 안내')}`, img: '/assets/portraits/chief.webp', chief: true, title: `📜 ${t('촌장 할아버지의 첫 안내 {n}/{m}', { n: k + 1, m: GUIDE.length })}`, lines: [g.text(state)] }));

@@ -2590,3 +2590,18 @@ test('🐟 물고기 도감: 겨울 · 얼음 낚시터가 있을 때만 적고,
   assert.equal(ACHIEVEMENTS.find((a) => a.id === 'fish-master').goal, FISH_KINDS.length);
   assert.equal(g.diaryView().fish.find((k) => k.id === 'smelt').n, 3);
 });
+
+test('👑 명인 전용 꾸미기: 맵에 놓아 두면 그 작물만 최종 수확 +20% (보관함에 있으면 없음)', () => {
+  const run = (decor, crop = 'tomato', star5 = false) => {
+    const g = newGame(), s = g.state;
+    s.mastery = { [crop]: star5 ? MASTERY_STEPS.at(-1) : 0 }; s.decor = decor; s.inventory['tomato-catapult'] = decor.length ? 0 : 1;
+    const c0 = g.day.crops[crop] || 0;
+    for (let k = 0; k < 500; k++) { s.plots[0] = { ...s.plots[0], crop, progress: 1e9 }; g.harvest(0); }
+    return (g.day.crops[crop] || 0) - c0;
+  };
+  const cat = [{ id: 'tomato-catapult', uid: 9001, i: 30, j: 30 }];
+  assert.equal(run([]), 500, '보관함에만 있으면 덤 없음');
+  assert.equal(run(cat), 600, '맵에 있으면 +20%');
+  assert.equal(run(cat, 'tomato', true), 1200, '숙련 ×2 위에 다시 +20% (최종 수확에)');
+  assert.equal(run(cat, 'carrot'), 500, '다른 작물엔 없음');
+});

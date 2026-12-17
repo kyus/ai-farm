@@ -25,11 +25,15 @@ const CL = { ol: '#2a1a12', body: '#d97757', lite: '#f0a07c', shade: '#b4583c', 
 // Codex 농부: 같은 몸·밀짚모자에 남색 몸통과 화면 얼굴 (로고는 쓰지 않음)
 const CX = { ol: '#2a1a12', body: '#4a5a75', lite: '#7086a8', shade: '#36435a', rim: '#252f40', eye: '#7ef0c8', blush: '#7ef0c8', screen: '#1a2130' };
 const STRAW = { base: '#e9c46a', lite: '#f8e0a0', dark: '#c4973f', deep: '#9c7330', band: '#d9473a', bandD: '#a83228' };
-function clawd(dir, frame, kind = 'claude') {
+// pose 'fall': 🥕 쑥 뽑히는 순간 엉덩방아 (옆 모습만) — 뒤로 넘어가 엉덩이를 찧고 다리는 앞으로 들리고 팔은 허우적, 모자는 튀어 오름, 놀란 동그란 눈.
+//   frame 0 쿵 (모자가 높이) · 1 조금 진정 (모자가 머리로 돌아옴)
+// pose 'pull': 🥕 밧줄 당기기 (옆 모습만) — 몸을 뒤로 젖히고 두 팔을 앞쪽 위로 뻗어 줄을 잡음, 앞발로 버팀, 힘주는 > < 눈. frame 1 이 더 젖힌 '영차!'
+function clawd(dir, frame, kind = 'claude', pose = null) {
   const P = kind === 'codex' ? CX : CL;
   const W = 80, H = 124, cx = 40, ow = 3;
   const st = `stroke="${P.ol}" stroke-width="${ow}" stroke-linejoin="round"`;
-  const bob = frame === 1 ? -2 : 0;
+  const pull = pose === 'pull', fall = pose === 'fall', mR = dir === 'left' ? -1 : 1;
+  const bob = frame === 1 && !pull && !fall ? -2 : 0;
   const side = dir === 'right' || dir === 'left';
   const back = dir === 'up';
   // 왼쪽 = 오른쪽 모습을 좌우로 뒤집되, 다리·팔·얼굴만 뒤집는다.
@@ -38,7 +42,10 @@ function clawd(dir, frame, kind = 'claude') {
   let s = `<ellipse cx="${cx}" cy="116" rx="${side ? 20 : 24}" ry="5.5" fill="rgba(0,0,0,.22)"/>`;
   const defs = [];
   // 다리
-  const legs = side
+  const legs = fall ? []
+    : pull
+    ? [[cx - 12, 0, -3, true], [cx + 8, 0, 6, false], [cx - 4, 0, -5, true], [cx + 15, 0, 7, false]] // 앞발은 앞으로 버티고 뒷발은 뒤로
+    : side
     ? [[cx - 12, frame ? -3 : 0, frame ? -4 : 0, true], [cx + 8, 0, frame ? 4 : 0, false], [cx - 4, frame ? 0 : -3, 0, true], [cx + 15, frame ? -3 : 0, 0, false]]
     : [[cx - 18, frame ? -3 : 0, 0], [cx - 6, frame ? 0 : -3, 0], [cx + 6, frame ? -3 : 0, 0], [cx + 18, frame ? 0 : -3, 0]];
   let lg = '';
@@ -47,12 +54,23 @@ function clawd(dir, frame, kind = 'claude') {
     lg += `<rect x="${x + (dx || 0) - 5}" y="${100 + lift}" width="10" height="${15}" rx="3" fill="${fill}" ${st}/>`;
     lg += `<rect x="${x + (dx || 0) - 2.5}" y="${102 + lift}" width="3" height="9" rx="1.5" fill="${far ? P.rim : P.lite}" opacity=".7"/>`;
   }
+  if (fall) { // 앉은 채 앞으로 뻗어 들린 다리 (뒤쪽 다리는 그늘색)
+    const leg = (x, y, a, far) => `<g transform="rotate(${a} ${x} ${y + 5})"><rect x="${x}" y="${y}" width="17" height="10" rx="3" fill="${far ? P.shade : P.body}" ${st}/><rect x="${x + 3}" y="${y + 2.5}" width="9" height="3" rx="1.5" fill="${far ? P.rim : P.lite}" opacity=".7"/></g>`;
+    lg += leg(cx + 2, 100, frame ? -28 : -40, true) + leg(cx + 6, 104, frame ? -16 : -26, false);
+  }
   s += A(lg);
+  const lean = pull ? (frame ? 17 : 10) * (dir === 'left' ? 1 : -1) : 0; // 뒤로 젖힘 (발 쪽을 축으로)
+  if (pull) s += `<g transform="rotate(${lean} ${cx} 106)">`;
+  if (fall) s += `<g transform="translate(${-5 * mR} 9) rotate(${(frame ? -26 : -36) * mR} ${cx - 8 * mR} 108)">`; // 엉덩이(몸 아래 뒤쪽)를 축으로 뒤로 넘어감
   // 팔(뒤쪽)
   const armY = 74 + bob, swing = frame ? 3 : -3;
   const arm = (x, y, w, lite) => `<rect x="${x}" y="${y}" width="${w}" height="13" rx="4" fill="${lite ? P.body : P.shade}" ${st}/>` +
     `<rect x="${x + 2}" y="${y + 2}" width="${w - 5}" height="3" rx="1.5" fill="${lite ? P.lite : P.rim}" opacity=".8"/>`;
-  if (side) s += A(arm(cx - 24, armY + swing, 9, false));
+  // 앞쪽 위로 쭉 뻗은 팔 (어깨가 축) + 끝에 줄을 쥔 주먹
+  const reach = (x, y, lite, a) => `<g transform="rotate(${a} ${x} ${y + 6})">${arm(x, y, 22, lite)}<circle cx="${x + 23}" cy="${y + 6.5}" r="6" fill="${lite ? P.body : P.shade}" ${st}/></g>`;
+  if (pull) s += A(reach(cx + 10, armY + 2, false, -24));
+  else if (fall) s += A(reach(cx + 2, armY - 2, false, frame ? -105 : -125)); // 허우적: 뒤쪽 팔은 머리 뒤로
+  else if (side) s += A(arm(cx - 24, armY + swing, 9, false));
   // 몸통
   const bx = side ? cx - 20 : cx - 27, bw = side ? 40 : 54, by = 58 + bob, bh = 46;
   const clip = id('cb');
@@ -79,14 +97,16 @@ function clawd(dir, frame, kind = 'claude') {
       fc += `<rect x="${x0 + 2}" y="${ey - 9}" width="${w * 0.4}" height="2.5" rx="1.2" fill="#fff" opacity=".18"/>`;
       s += fc;
     } else {
-      const ey = by + 20, eyes = side ? [cx - 1, cx + 9] : [cx - 11, cx + 11];
+      const ey = by + 20, eyes = pull || fall ? [cx - 6, cx + 11] : side ? [cx - 1, cx + 9] : [cx - 11, cx + 11];
       let fc = '';
-      for (const ex of eyes) fc += `<rect x="${ex - 3.5}" y="${ey - 7}" width="7" height="14" rx="3.5" fill="${P.eye}"/>`;
+      if (fall) { eyes.forEach((ex) => { fc += `<circle cx="${ex}" cy="${ey}" r="4.6" fill="#fff" stroke="${P.eye}" stroke-width="2.6"/><circle cx="${ex + 0.8}" cy="${ey}" r="1.7" fill="${P.eye}"/>`; }); fc += `<ellipse cx="${cx + 3}" cy="${ey + 12}" rx="2.6" ry="3.2" fill="${P.eye}"/>`; } // 놀란 동그란 눈 + o 입
+      else if (pull) eyes.forEach((ex, k) => { const m = k ? -1 : 1; fc += `<path d="M${ex - 3 * m},${ey - 5.5} L${ex + 3.5 * m},${ey} L${ex - 3 * m},${ey + 5.5}" stroke="${P.eye}" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`; }); // 힘주는 > <
+      else for (const ex of eyes) fc += `<rect x="${ex - 3.5}" y="${ey - 7}" width="7" height="14" rx="3.5" fill="${P.eye}"/>`;
       const ch = side ? [cx + 13] : [cx - 18, cx + 18];
       for (const c of ch) fc += `<ellipse cx="${c}" cy="${ey + 10}" rx="4.5" ry="2.6" fill="${P.blush}" opacity=".75"/>`;
       s += A(fc);
       // 눈 반짝임은 뒤집지 않음 (항상 왼쪽 위)
-      for (const ex0 of eyes) {
+      if (!pull && !fall) for (const ex0 of eyes) {
         const ex = dir === 'left' ? 2 * cx - ex0 : ex0;
         s += `<circle cx="${ex - 1}" cy="${ey - 3.5}" r="1.6" fill="#fff"/>`;
       }
@@ -96,9 +116,12 @@ function clawd(dir, frame, kind = 'claude') {
     s += `<path d="M${cx - 3},${by + 4} q3,6 0,12 M${cx + 3},${by + 4} q-3,6 0,12" stroke="${STRAW.band}" stroke-width="2.5" fill="none" stroke-linecap="round"/>`;
   }
   // 팔(앞쪽)
-  if (side) s += A(arm(cx + 17, armY + 4 - swing, 9, true));
+  if (pull) s += A(reach(cx + 13, armY + 9, true, -16));
+  else if (fall) s += A(reach(cx + 14, armY + 16, true, frame ? -34 : -48)); // 앞쪽 팔은 얼굴 아래에서 앞위로
+  else if (side) s += A(arm(cx + 17, armY + 4 - swing, 9, true));
   else { s += arm(cx - 34, armY + swing, 9, true); s += arm(cx + 25, armY - swing, 9, false); }
   // 밀짚모자
+  if (fall) s += `<g transform="translate(${(frame ? 2 : 6) * mR} ${frame ? -4 : -15}) rotate(${(frame ? 8 : 22) * mR} ${cx} ${by})">`; // 엉덩방아: 모자가 튀어 오름
   // 모자는 어느 방향이든 몸 가운데 (방향을 바꿀 때 모자가 옆으로 튀지 않게)
   const hy = by + 1, hx = cx, rx = side ? 33 : 36;
   const hc = id('hc');
@@ -124,6 +147,12 @@ function clawd(dir, frame, kind = 'claude') {
   s += `<path d="${crown}" fill="none" ${st}/>`;
   // 챙 앞쪽 가장자리 하이라이트
   s += `<path d="M${hx - rx + 6},${hy + 3} Q${hx},${hy + 11} ${hx + rx - 6},${hy + 3}" stroke="${STRAW.lite}" stroke-width="2" fill="none" opacity=".8"/>`;
+  if (fall) s += '</g>'; // 모자
+  if (pull || fall) { // 젖힌 몸·모자가 잘리지 않게 그림을 양옆으로 20 넓힘 (발 자리 ax 는 그대로 발 밑)
+    s += '</g>';
+    const pad = fall ? 40 : 20; // 넘어진 몸·튀어 오른 모자는 더 넓게
+    return { svg: svgDoc(W + 2 * pad, H, `<g transform="translate(${pad} 0)">${s}</g>`, defs.join('')), w: W + 2 * pad, h: H, ax: cx + pad, ay: 116 };
+  }
   return { svg: svgDoc(W, H, s, defs.join('')), w: W, h: H, ax: cx, ay: 116 };
 }
 
@@ -267,6 +296,9 @@ put('crop-golden-4', (() => {
   s += star(cx + 31, cy - 30, 7) + star(cx - 33, cy - 16, 5) + star(cx + 36, cy + 14, 4.5);
   return cropDoc(96, 104, s);
 })());
+
+// 🥕 밧줄 당기기 자세 (당근 로켓 뽑기) — 기존 그림 id 가 바뀌지 않게 맨 뒤에
+for (const pose of ['pull', 'fall']) for (const kind of ['claude', 'codex']) for (const dir of ['right', 'left']) for (const fr of [0, 1]) put(`${kind === 'codex' ? 'codex' : 'farmer'}-${pose}-${dir}-${fr}`, clawd(dir, fr, kind, pose));
 
 fs.mkdirSync(OUT, { recursive: true });
 const meta = { scale: S, sprites: {} };

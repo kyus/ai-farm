@@ -633,6 +633,7 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 /* 반려동물 카드 아래: 하트 단계마다 열리는 것 + 이름 짓기 */
 #pet-card { flex-wrap: wrap; max-width: 330px; }
 #pet-card .info { flex: 1; min-width: 0; }
+#pet-card .pet-kind { font-size: 11px; color: #9a8a76; line-height: 1.2; margin: 1px 0 2px; } /* 이름을 지어 준 펫: 원래 종류를 이름 아래 작게 */
 #pet-card .acts { display: flex; flex-direction: column; gap: 5px; }
 #pet-card .see { white-space: nowrap; font-size: 12px; padding: 4px 9px; }
 /* 💗 다음 하트까지: 애정 막대 + 간식·쓰다듬기 몇 번이면 되는지 */
