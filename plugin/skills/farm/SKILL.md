@@ -38,8 +38,8 @@ open http://localhost:4317        # macOS · Linux: xdg-open · Windows: start
 처음이어도 따로 설치할 것은 없다: npx 가 코드를 내려받아 띄우는 것이 곧 설치다 (`npm install` 필요 없음).
 어디서 띄울지는 아래 순서로 정한다 (사용자가 고친 코드가 있을 수 있으니 클론이 있으면 클론이 우선).
 
-1. 사용자가 말한 폴더, 또는 `server.json` 의 `root` 가 AI Farm 레포 클론이면(`root/package.json` 의 name 이 `project-ai-farm` 이고
-   경로에 `_npx` 가 없음) 그 클론에서. 지금 작업 폴더가 그 레포여도 마찬가지:
+1. 사용자가 말한 폴더, 또는 `server.json` 의 `root` 가 AI Farm 레포 클론이면(`root/package.json` 의 name 이 `ai-farm`(예전 이름 `project-ai-farm`)이고
+   `root/.git` 이 있으며 경로에 `_npx` 가 없음) 그 클론에서. 지금 작업 폴더가 그 레포여도 마찬가지:
    ```bash
    mkdir -p ~/.ai-farm
    cd <레포 폴더> && nohup npm run open > ~/.ai-farm/server.log 2>&1 &
@@ -47,7 +47,7 @@ open http://localhost:4317        # macOS · Linux: xdg-open · Windows: start
 2. 아니면 npx 로 (클론 필요 없음, 켤 때 최신 버전):
    ```bash
    mkdir -p ~/.ai-farm
-   nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &
+   nohup npx --yes ai-farm@latest --open > ~/.ai-farm/server.log 2>&1 &
    ```
 
 3~5초 뒤 확인한다:
@@ -89,11 +89,11 @@ sleep 2; tail -n 2 ~/.ai-farm/server.log
 - **상태 확인**: 1단계 결과와 `server.json` 의 `startedAt`, `version`, 최근 로그 몇 줄을 알려 준다
 - **재시작**: 끄고(3) 2초 뒤 켠다(2). 저장은 이어진다
 - **업데이트** ("농장 업데이트해줘", 화면 제목 옆에 `⬆️ v새버전` 이 떴을 때): `server.json` 의 `root` 로 어떻게 켰는지 본다
-  - `root` 에 `_npx` 가 들어 있으면(npx): 그냥 재시작하면 된다. npx 가 켤 때마다 main 의 최신을 받는다. 화면의 **[지금 업데이트]** 를 눌러도 같다
+  - `root` 에 `_npx` 가 들어 있으면(npx): 그냥 재시작하면 된다. `ai-farm@latest` 라 켤 때마다 npm 의 최신을 받는다. 화면의 **[지금 업데이트]** 를 눌러도 같다
   - 아니면(클론한 폴더): 그 폴더에서 `git status --short` 로 고친 파일이 없는지 보고, `git pull --ff-only` 한 뒤 재시작한다.
     고친 파일이 있거나 pull 이 실패하면 멈추고 사용자에게 알린다 (사용자의 변경을 덮어쓰지 않는다)
   - 끝나면 `/api/health` 의 `version` 으로 새 버전이 떴는지 확인해 알려 준다
 - **로그**: `tail -n 30 ~/.ai-farm/server.log`
-- **데모**(Claude 사용량 없이 구경): 레포 폴더에서 `npm run demo` 또는 `npx --yes github:kyus/ai-farm --demo`. 포트 4318, 저장은 `save-demo.json` 으로 따로
+- **데모**(Claude 사용량 없이 구경): 레포 폴더에서 `npm run demo` 또는 `npx --yes ai-farm@latest --demo`. 포트 4318, 저장은 `save-demo.json` 으로 따로
 - **저장 초기화**: 사용자가 분명히 원할 때만. 먼저 서버를 끄고, `save.json` 을 `save.backup-<날짜>.json` 으로 복사한 뒤 지운다
 - 게임 코드를 고치는 일은 이 스킬의 범위가 아니다. 레포를 클론한 폴더에서 그 레포의 `CLAUDE.md` 를 따른다

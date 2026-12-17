@@ -25,14 +25,14 @@ Tell Claude Code this, and it will read this README, check your setup, start the
 Read the README at github.com/kyus/ai-farm and install it as it says
 ```
 
-Just want it running fast: `Run npx github:kyus/ai-farm --open in the background to start AI Farm`
+Just want it running fast: `Run npx ai-farm@latest --open in the background to start AI Farm`
 
 **If you're Claude Code installing from this README**, follow these steps:
 
 1. Check `node -v` is 20 or newer. If not, tell the user to update Node and stop (no `npm install` needed)
 2. Check whether it's already running: if `curl -s http://localhost:4317/api/health` returns `{"app":"ai-farm",...}`, don't start another one — just open it in the browser
 3. Start it in the background (it's a long-running server; running it in the foreground blocks the session):
-   `mkdir -p ~/.ai-farm && nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &`
+   `mkdir -p ~/.ai-farm && nohup npx --yes ai-farm@latest --open > ~/.ai-farm/server.log 2>&1 &`
 4. After a few seconds read `~/.ai-farm/server.log`. `🌾 AI Farm → http://localhost:4317` means success (the first npx run can take 10+ seconds to download).
    `포트 4317 가 이미 사용 중` means the port is busy: check it as in step 2, otherwise retry with `PORT=4318`
 5. Tell the user: using Claude Code brings in resources and each working session sends out a farmer · only usage **after** the server started counts ·
@@ -43,7 +43,7 @@ Just want it running fast: `Run npx github:kyus/ai-farm --open in the background
 Or run it yourself in a terminal (no clone needed, always the latest version):
 
 ```bash
-npx github:kyus/ai-farm --open
+npx ai-farm@latest --open
 ```
 
 To hack on the code, clone the repo and run `npm run open`.
@@ -62,9 +62,9 @@ To hack on the code, clone the repo and run `npm run open`.
 | Your setup | Where | Say |
 |---|---|---|
 | Plugin installed (recommended, below) | Any folder, any session | "start the farm" / "stop the farm" / "is the farm running?" |
-| You've been using npx | Any folder, any session | "Run npx github:kyus/ai-farm --open in the background to start AI Farm" (or, as the first time, "Read the README at github.com/kyus/ai-farm and start it") |
+| You've been using npx | Any folder, any session | "Run npx ai-farm@latest --open in the background to start AI Farm" (or, as the first time, "Read the README at github.com/kyus/ai-farm and start it") |
 | You cloned the repo | A session opened **in the clone** | "start the farm" (the folder's `CLAUDE.md` explains how) |
-| Terminal | Anywhere | `npx github:kyus/ai-farm --open` (stops when you close the window — ask Claude to run it in the background to keep it on) |
+| Terminal | Anywhere | `npx ai-farm@latest --open` (stops when you close the window — ask Claude to run it in the background to keep it on) |
 
 The server also prints this as `💡 다음에 켤 때:` ("next time") in `~/.ai-farm/server.log`.
 **If you're Claude Code helping someone install AI Farm**, finish by telling them how to start it next time (or how to install the plugin).
@@ -92,13 +92,13 @@ From a terminal, one line: `claude plugin install ai-farm --marketplace kyus/ai-
 
 ```bash
 mkdir -p ~/.ai-farm
-nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &   # start in the background
+nohup npx --yes ai-farm@latest --open > ~/.ai-farm/server.log 2>&1 &        # start in the background
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:4317               # 200 = running, 000 = stopped
 kill $(lsof -ti tcp:4317)                                                     # stop (saves first)
 ```
 
 Don't use `kill -9` (you'd lose up to 10 seconds of progress), and avoid broad patterns like `pkill node`.
-On Windows (PowerShell): `Start-Process -WindowStyle Hidden npx -ArgumentList '--yes','github:kyus/ai-farm','--open'`.
+On Windows (PowerShell): `Start-Process -WindowStyle Hidden npx -ArgumentList '--yes','ai-farm@latest','--open'`.
 If you run Claude Code or Codex **inside WSL**, start the farm inside WSL too (the logs live in the WSL home) and open `http://localhost:4317` from Windows.
 Cloud runs (Claude Code on the web, Codex cloud tasks) leave no logs on your computer, so they aren't counted.
 
@@ -164,7 +164,7 @@ The full design notes, game rules and code structure are in the [Korean README](
 
 **Privacy**: Claude Code logs (`~/.claude/projects`) and Codex logs (`~/.codex/sessions`) are read only on your computer, to count usage (token counts and project folder names).
 The server listens on `127.0.0.1` only and never sends your logs or farm save anywhere.
-Its only outside connection is the update check: every 30 minutes it downloads the latest `package.json` (and release notes) from GitHub.
+Its only outside connection is the update check: every 30 minutes it reads the latest version number from npm and the release notes from GitHub.
 When a new version is out, `⬆️ vNEW` appears next to the title. If you started the farm with npx, **Update now** downloads it, saves and restarts (if the download fails, your farm keeps running; if the new version doesn't start, it goes back to the current one and the village chief tells you — that version isn't offered again). If you cloned the repo, run `git pull` and restart.
 Set `AI_FARM_NO_UPDATE_CHECK=1` to turn the check off.
 

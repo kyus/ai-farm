@@ -9,7 +9,7 @@
    클론 없이 쓰려면 npx, 레포를 이미 클론했다면 그 폴더에서 npm 으로:
    ```bash
    mkdir -p ~/.ai-farm
-   nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &   # 클론 없이
+   nohup npx --yes ai-farm@latest --open > ~/.ai-farm/server.log 2>&1 &        # 클론 없이
    nohup npm run open > ~/.ai-farm/server.log 2>&1 &                         # 클론한 폴더에서
    ```
    `--open`: 뜨면 기본 브라우저로 농장을 연다
@@ -29,7 +29,7 @@
    - 슬래시 명령은 사용자가 입력하는 것이다. Claude 가 `~/.claude/` 설정 폴더에 스킬 파일을 직접 복사하지 않는다
 7. **플러그인을 설치하지 않으면 다음에 켜는 방법을 꼭 알려 준다.** 플러그인이 없으면 새 세션의 Claude 는 AI Farm 을 모르므로
    "농장 켜줘" 만으로는 안 된다. 서버 로그의 `💡 다음에 켤 때:` 줄을 그대로 전하면 된다
-   - npx 로 켰다면: 아무 폴더의 Claude Code 에 **"npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘"**
+   - npx 로 켰다면: 아무 폴더의 Claude Code 에 **"npx ai-farm@latest --open 을 백그라운드로 실행해서 AI Farm 띄워줘"**
    - 클론한 폴더에서 켰다면: **그 폴더에서** Claude Code 에 "농장 켜줘"
    - 농장 저장은 `~/.ai-farm/save.json` 이라 어느 방법으로 켜도 이어서 한다. 나중에라도 플러그인을 설치하면 어디서든 "농장 켜줘" 가 된다
 
@@ -71,7 +71,9 @@ Claude 사용량 없이 화면만 보고 싶다면 `npm run demo` (포트 4318, 
   마을 소식에 화면이 보고 있던 버전 이후의 줄이 그대로 나간다. 빠지면 `npm test` 가 실패한다.
   시험: 화면을 `http://localhost:4319/?asVersion=0.4.0` 으로 열면 그 버전으로 열린 것처럼 마을 소식이 뜬다
   `?fromVersion=0.4.0` 은 그 버전을 쓰다가 탭을 닫아 둔 사이 업데이트된 사람처럼: 이 브라우저의 본 버전 기록을 되돌리고 실제 흐름 그대로(한 번만) 소식이 뜬다
-  npx 사용자는 서버를 다시 켤 때 main 의 최신 코드를 받으므로, main 은 늘 돌아가는 상태로 둔다
+  **npm 배포**: 버전을 올린 커밋을 main 에 올릴 때 `npm publish` 도 한다 (패키지 이름 `ai-farm`, 담기는 파일은 `package.json` 의 `files`, 올리기 전에 `npm test` 가 돈다).
+  npx 사용자는 npm 의 최신 버전을 받고, 새 버전 알림도 npm 기준이라 올리기 전엔 알림이 뜨지 않는다.
+  예전에 `github:kyus/ai-farm` 으로 켠 사용자는 서버를 다시 켤 때 main 의 최신 코드를 받으므로, main 은 늘 돌아가는 상태로 둔다
 - 테스트할 때는 실제 저장을 건드리지 말고 따로 띄운다. 가장 안전한 건 임시 폴더를 쓰는 것:
   `AI_FARM_HOME=$(mktemp -d) PORT=4319 node src/server.js`
   실제 농장을 복사해 보고 싶으면 `~/.ai-farm/save.json` 을 그 임시 폴더에 복사해 둔다

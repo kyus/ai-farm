@@ -50,7 +50,7 @@ try {
   game = new Game(SAVE_FILE);
 } catch (e) {
   if (!(e instanceof SaveTooNewError)) throw e;
-  console.error(`⛔ ${e.message}\n   npx 로 쓰면: npx --yes github:kyus/ai-farm  ·  클론했다면: git pull\n   저장(${SAVE_FILE})은 건드리지 않았어요.`);
+  console.error(`⛔ ${e.message}\n   npx 로 쓰면: npx --yes ai-farm@latest  ·  클론했다면: git pull\n   저장(${SAVE_FILE})은 건드리지 않았어요.`);
   process.exit(1);
 }
 // 그림일기 그림 폴더 (데모는 따로)
@@ -396,7 +396,7 @@ server.listen(PORT, '127.0.0.1', () => {
   if (!DEMO) {
     const viaNpx = /[\\/]_npx[\\/]/.test(ROOT);
     console.log(viaNpx
-      ? `💡 다음에 켤 때: 아무 폴더의 Claude Code 에 "npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘" (터미널이면 npx github:kyus/ai-farm --open)`
+      ? `💡 다음에 켤 때: 아무 폴더의 Claude Code 에 "npx ai-farm@latest --open 을 백그라운드로 실행해서 AI Farm 띄워줘" (터미널이면 npx ai-farm@latest --open)`
       : `💡 다음에 켤 때: 이 폴더(${ROOT})에서 Claude Code 에 "농장 켜줘" (터미널이면 이 폴더에서 npm run open)`);
     console.log(`💡 플러그인을 설치하면 어느 폴더에서든 "농장 켜줘/꺼줘" 만으로 돼요: /plugin marketplace add kyus/ai-farm → /plugin install ai-farm@ai-farm`);
   }
@@ -426,7 +426,7 @@ async function selfUpdate() {
   console.log('⬇️ 새 버전 받는 중…');
   let got, spec;
   try {
-    spec = await pinSpec(NPX_SPEC);
+    spec = await pinSpec(NPX_SPEC, { version: latest?.version });
     got = await prefetch(spec);
     if (!isUpgrade(got, PKG.version)) throw new Error(`받은 버전 v${got} 이 지금 버전 v${PKG.version} 보다 새것이 아니에요`);
   } catch (e) {

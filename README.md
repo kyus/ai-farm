@@ -24,14 +24,14 @@ Claude Code 에 이렇게 말하면 이 README 를 읽고 확인·실행·브라
 github.com/kyus/ai-farm 의 README 를 읽고 그대로 설치해줘
 ```
 
-켜기만 빨리 하려면: `npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘`
+켜기만 빨리 하려면: `npx ai-farm@latest --open 을 백그라운드로 실행해서 AI Farm 띄워줘`
 
 **Claude Code 가 이 README 로 설치한다면** 이 순서대로:
 
 1. `node -v` 가 20 이상인지 본다. 낮으면 Node 업데이트를 안내하고 멈춘다 (`npm install` 은 필요 없음)
 2. 이미 켜져 있는지 본다: `curl -s http://localhost:4317/api/health` 가 `{"app":"ai-farm",...}` 면 새로 띄우지 말고 브라우저로 열기만
 3. 백그라운드로 띄운다 (계속 켜 두는 서버라 포그라운드면 세션이 막힘):
-   `mkdir -p ~/.ai-farm && nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &`
+   `mkdir -p ~/.ai-farm && nohup npx --yes ai-farm@latest --open > ~/.ai-farm/server.log 2>&1 &`
 4. 몇 초 뒤 `~/.ai-farm/server.log` 를 본다. `🌾 AI Farm → http://localhost:4317` 이면 성공 (npx 가 처음이면 내려받느라 10초 넘게 걸릴 수 있음).
    `포트 4317 가 이미 사용 중` 이면 2번처럼 이미 켜진 농장인지 보고, 아니면 `PORT=4318` 로 다시
 5. 사용자에게 알려 준다: Claude Code 를 쓰면 자원이 들어오고 일하는 세션마다 일꾼이 나옴 · 켠 **뒤의** 사용량만 셈 ·
@@ -42,7 +42,7 @@ github.com/kyus/ai-farm 의 README 를 읽고 그대로 설치해줘
 직접 실행한다면 터미널에 한 줄이면 됩니다 (클론 필요 없음, 켤 때마다 최신 버전):
 
 ```bash
-npx github:kyus/ai-farm --open
+npx ai-farm@latest --open
 ```
 
 코드를 고치며 쓰고 싶다면 클론해서 `npm run open`.
@@ -54,9 +54,9 @@ npx github:kyus/ai-farm --open
 | 상황 | 어디서 | 이렇게 |
 |---|---|---|
 | 플러그인 설치함 (추천, 아래) | 아무 폴더·아무 세션 | "농장 켜줘" / "농장 꺼줘" / "농장 켜져 있어?" |
-| npx 로만 써 왔음 | 아무 폴더·아무 세션 | "npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘" (또는 처음처럼 "github.com/kyus/ai-farm 의 README 를 읽고 켜줘") |
+| npx 로만 써 왔음 | 아무 폴더·아무 세션 | "npx ai-farm@latest --open 을 백그라운드로 실행해서 AI Farm 띄워줘" (또는 처음처럼 "github.com/kyus/ai-farm 의 README 를 읽고 켜줘") |
 | 클론해서 써 왔음 | **클론한 폴더**에서 연 세션 | "농장 켜줘" (그 폴더의 `CLAUDE.md` 가 방법을 알려 줌) |
-| 터미널에서 직접 | 아무 데서나 | `npx github:kyus/ai-farm --open` (창을 닫으면 꺼짐 — 계속 켜 두려면 Claude 에게 백그라운드로 부탁) |
+| 터미널에서 직접 | 아무 데서나 | `npx ai-farm@latest --open` (창을 닫으면 꺼짐 — 계속 켜 두려면 Claude 에게 백그라운드로 부탁) |
 
 농장 저장은 `~/.ai-farm/save.json` 하나라서, 어느 방법으로 켜도 이어서 합니다.
 서버를 켜면 로그(`~/.ai-farm/server.log`)에도 `💡 다음에 켤 때:` 로 그 방법이 찍힙니다.
@@ -87,7 +87,7 @@ Claude Code 에서 이 두 줄을 차례로 입력하세요 (사용자가 직접
 - 필요한 것: Node.js 20 이상. `npm install` 은 필요 없습니다(의존성 없음).
 - 읽는 것: 내 컴퓨터의 `~/.claude/projects`(그리고 있으면 `~/.codex/sessions`) 기록에서 **토큰 수와 작업 폴더 이름만** 읽습니다.
   서버는 `127.0.0.1` 에만 열리고, 밖으로 보내는 데이터는 없습니다. (🏘️ 마을의 **농장 열어 두기**를 켰을 때만 같은 네트워크에 구경용 창구가 따로 열려요 — 농장 모습과 방명록만)
-- 새 버전 확인: 30분마다 GitHub 에서 최신 `package.json`(과 업데이트 노트)을 **받기만** 합니다. 새 버전이 있으면 제목 옆에 `⬆️ v새버전` 이 뜨고, 받을 때까지 촌장 할아버지가 하루에 한 번 알려 줘요 (브라우저마다 그날 처음 연 화면에서, `ai-farm-offered-version` = `버전|날짜`).
+- 새 버전 확인: 30분마다 npm 에서 최신 버전 번호를, GitHub 에서 업데이트 노트를 **받기만** 합니다. 새 버전이 있으면 제목 옆에 `⬆️ v새버전` 이 뜨고, 받을 때까지 촌장 할아버지가 하루에 한 번 알려 줘요 (브라우저마다 그날 처음 연 화면에서, `ai-farm-offered-version` = `버전|날짜`).
   npx 로 켰다면 **[지금 업데이트]** 로 새 버전을 받아 저장하고 다시 켜요(받기에 실패하면 지금 농장을 그대로 둠. 받은 새 버전이 켜지지 않으면 — 바로 꺼지면 곧바로, 아니면 2분 기다린 뒤 — 지금 버전으로 다시 켜고, 다시 붙은 화면에 촌장 할아버지가 알림. 그 버전엔 [지금 업데이트] 를 다시 띄우지 않음). 클론했다면 `git pull` 후 다시 켜면 돼요.
   끄려면 `AI_FARM_NO_UPDATE_CHECK=1` 을 주고 켜세요
 - 농장 저장: `~/.ai-farm/save.json` (클론·npx 어느 쪽으로 실행해도 같은 저장을 씀, `AI_FARM_HOME` 으로 위치 변경)
@@ -120,7 +120,7 @@ Claude Code 에는 이렇게 말하면 됩니다: "AI Farm 켜줘", "AI Farm 켜
 ```bash
 mkdir -p ~/.ai-farm
 # 클론 없이 (npx)
-nohup npx --yes github:kyus/ai-farm --open > ~/.ai-farm/server.log 2>&1 &
+nohup npx --yes ai-farm@latest --open > ~/.ai-farm/server.log 2>&1 &
 # 또는 클론한 폴더 안에서
 nohup npm run open > ~/.ai-farm/server.log 2>&1 &
 ```
@@ -149,7 +149,7 @@ kill $(lsof -ti tcp:4317)
 ### 재시작·업데이트
 
 끄고 다시 켜면 됩니다. 저장(`~/.ai-farm/save.json`)은 그대로 이어지고, 꺼져 있던 시간만큼(최대 12시간) 작물이 자랍니다.
-npx 로 켜면 켤 때 레포의 최신 버전을 받아 옵니다. 클론해서 쓴다면 `git pull` 후 다시 켭니다.
+npx 로 켜면 켤 때 npm 에 올라간 최신 버전을 받아 옵니다. 클론해서 쓴다면 `git pull` 후 다시 켭니다.
 새 버전으로 다시 켜지면 열려 있던 농장 화면에 촌장 할아버지가 **📜 마을 소식**으로 바뀐 점을 알려 주고 새로고침을 권해요
 (보고 있던 버전 이후의 [업데이트 노트](CHANGELOG.md)). 탭을 닫아 둔 사이 업데이트됐다면 다음에 농장을 열 때 '자리를 비운 사이' 바뀐 점을 한 번 알려 줘요
 (브라우저가 마지막으로 본 버전을 기억). 제목 옆 버전을 누르면 지금 버전의 소식을 다시 볼 수 있어요.
@@ -176,14 +176,14 @@ npx 로 켜면 켤 때 레포의 최신 버전을 받아 옵니다. 클론해서
 
 ```bash
 kill $(lsof -ti tcp:4317); sleep 2
-nohup npx --yes github:kyus/ai-farm > ~/.ai-farm/server.log 2>&1 &
+nohup npx --yes ai-farm@latest > ~/.ai-farm/server.log 2>&1 &
 ```
 
 ### Windows (PowerShell)
 
 ```powershell
 # 켜기 (창 없이)
-Start-Process -WindowStyle Hidden npx -ArgumentList '--yes','github:kyus/ai-farm','--open'
+Start-Process -WindowStyle Hidden npx -ArgumentList '--yes','ai-farm@latest','--open'
 # 상태 확인
 Get-NetTCPConnection -LocalPort 4317 -State Listen
 # 끄기
@@ -654,7 +654,7 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 
 | 하고 싶은 것 | 이렇게 말하기 |
 |---|---|
-| 처음 설치하고 켜기 | `npx github:kyus/ai-farm --open 을 백그라운드로 실행해서 AI Farm 띄워줘` |
+| 처음 설치하고 켜기 | `npx ai-farm@latest --open 을 백그라운드로 실행해서 AI Farm 띄워줘` |
 | 켜져 있는지 확인 | `AI Farm 켜져 있는지 봐줘` |
 | 끄기 | `AI Farm 꺼줘. kill -9 말고 정상 종료로` |
 | 재시작·업데이트 | `AI Farm 재시작해줘` (npx 는 켤 때 최신 버전을 받음) |

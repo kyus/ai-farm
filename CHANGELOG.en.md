@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.12.2 — 2026-12-17
+
+- 📦 AI Farm is now on npm. From now on, start it with `npx ai-farm@latest --open` (the old command still works)
+
 ## 0.12.1 — 2026-12-17
 
 - 🤖 The auto harvester and auto planter no longer stop while Claude is working — any plot no worker has picked up for over 30 seconds gets harvested or planted right away (ripe plots used to pile up when workers couldn't keep up)
