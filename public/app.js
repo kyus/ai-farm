@@ -2314,7 +2314,7 @@ function levelCard(u, got = false) {
 }
 function levelPopHtml() {
   const s = state;
-  const list = s.nextPreview ? s.nextPreview.map(levelCard).filter(Boolean).join('') : (s.nextUnlocks || []).map((m) => `<li><span class="bl">${tr(m)}</span></li>`).join('');
+  const list = s.nextPreview ? s.nextPreview.map((u) => levelCard(u)).filter(Boolean).join('') : (s.nextUnlocks || []).map((m) => `<li><span class="bl">${tr(m)}</span></li>`).join('');
   const left = Math.max(0, (s.nextLevel || 0) - s.lifetime.coins);
   return `<div class="bh">${t('🎁 Lv.{n}에 열려요', { n: s.level + 1 })}</div>
     <ul class="${s.nextPreview ? 'lv-list' : ''}">${list}</ul>
