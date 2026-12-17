@@ -2618,6 +2618,10 @@ test('떠돌이 상인: 물건을 다 모으면 빈자리 절반은 웃돈 매�
   assert.equal(buys.length, Math.ceil(TR / 2));
   assert.equal(items[0].item, 'fairy-house', '여왕을 뽑으러 요정의 집은 늘 나옴');
   assert.equal(new Set(trades.map((x) => x.k)).size, TR, 'k 가 겹치지 않음');
+  for (let r = 0; r < 20; r++) { // 매입 작물은 교환 작물과 안 겹침
+    const ts = g.makeTrades(Math.random), want = new Set(ts.filter((x) => !x.buy).flatMap((x) => Object.keys(x.want)));
+    assert.ok(ts.filter((x) => x.buy).every((x) => !want.has(Object.keys(x.want)[0])));
+  }
   const b = buys[0], [id, n] = Object.entries(b.want)[0];
   assert.equal(b.coins, Math.round(n * g.cropSell(id) * MERCHANT_BUY_MULT));
   // 여왕을 이미 가졌으면 요정의 집도 다른 물건과 같은 대접

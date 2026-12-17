@@ -2327,11 +2327,7 @@ export class Game {
     const queenHunt = allOwned && !owned('fairy-house-queen') ? rare.filter((d) => d.id === 'fairy-house') : [];
     const items = [...queenHunt, ...rare.slice(0, MERCHANT_RARES), ...pet, ...rare.slice(MERCHANT_RARES), ...pets].filter((d, k, a) => a.indexOf(d) === k).slice(0, MERCHANT_TRADES - buys);
     const crops = CROPS.filter((c) => c.level <= lv);
-    const buyPool = shuffle([...crops]).slice(0, buys).map((c, b) => {
-      const n = Math.max(10, Math.min(Math.round(cap * 0.15 * Math.min(1, Math.sqrt(40 / c.sell))), this.growDemand(c, DEMAND_GROW_MIN)));
-      return { k: items.length + b, buy: true, want: { [c.id]: n }, coins: Math.round(n * this.cropSell(c.id) * MERCHANT_BUY_MULT), done: false };
-    });
-    return [...items.map((d, k) => {
+    const tradeRows = items.map((d, k) => {
       const kinds = Math.min(crops.length, 1 + Math.floor(rand() * 2));
       const pool = [...crops], want = {};
       // 희귀품은 창고의 15%, 그 밖은 6% 어치 (토마토 기준 개수 → 작물값에 맞춰) — 단, 밭이 그 시간 안에 길러 낼 수 있는 양을 넘지 않게
@@ -2341,7 +2337,15 @@ export class Game {
         want[c.id] = Math.max(5, Math.min(Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell))), this.growDemand(c, min, kinds)));
       }
       return { k, item: d.id, want, done: false };
-    }), ...buyPool];
+    });
+    // 🧺 매입 작물은 교환에 달라는 작물과 겹치지 않게 (같은 작물을 달라면서 사 가면 하나를 하면 다른 하나를 못 함)
+    const used = new Set(tradeRows.flatMap((x) => Object.keys(x.want)));
+    const free = crops.filter((c) => !used.has(c.id));
+    const buyPool = shuffle(free.length >= buys ? free : [...crops]).slice(0, buys).map((c, b) => {
+      const n = Math.max(10, Math.min(Math.round(cap * 0.15 * Math.min(1, Math.sqrt(40 / c.sell))), this.growDemand(c, DEMAND_GROW_MIN)));
+      return { k: items.length + b, buy: true, want: { [c.id]: n }, coins: Math.round(n * this.cropSell(c.id) * MERCHANT_BUY_MULT), done: false };
+    });
+    return [...tradeRows, ...buyPool];
   }
   merchantTrade(k, rand = Math.random) {
     const s = this.state, m = s.merchant;
