@@ -5,7 +5,7 @@ import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardTe
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
-import { isPond, pondDist, waterReach, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
+import { isLake, shoreDist, waterCount, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
@@ -18,7 +18,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 40;
+export const SAVE_VERSION = 41;
 // 🪧 구획 팻말 자리: 앞 모서리 · 입구 옆 · 꼭대기 꼭지점 (같은 작물만 심긴 구획에 그 작물 팻말)
 export const FIELD_SIGN_SPOTS = ['front', 'gate', 'top'];
 export const FIELD_SIGN_DEFAULT = 'top';
@@ -291,6 +291,14 @@ export const MIGRATIONS = {
   },
   // v40: 🛒 떠돌이 상인 교환에 웃돈 매입(trades[].buy·coins)이 생김 — 예전 교환은 그대로라 고칠 것 없음 (예전 서버가 새 저장을 열지 않게 버전만 올림)
   39() {},
+  // v40 → v41: 🌊 지도에 고정돼 있던 저수지가 물길 칸이 됨 — 그 자리(START_WATER)를 물길로 깔아 둠. 예전엔 저수지 칸에 다른 바닥을 못 칠했으므로 그대로 덮음.
+  // 처음 물 칸 수(START_WATER_N)만큼은 보너스·물길 값에서 빼고 세므로 💧 보너스와 다음 한 칸 값은 그대로
+  // (예전엔 저수지에 이어진 칸만 보너스였는데 이제 모든 물길 칸이라, 끊겨 있던 물길이 있었으면 그만큼 늘어남)
+  40(s) {
+    s.ground ??= {};
+    for (const k of START_WATER) s.ground[k] = 'water';
+    s.groundVer = (s.groundVer || 0) + 1;
+  },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
 const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
@@ -742,7 +750,7 @@ export const DECOR = [
   { id: 'easel', name: '화가의 이젤', cat: 'village', look: true, cost: null, merchant: true, perk: msg('🖼️ 캔버스에 어제의 그림일기 그림이 걸려요') },
   // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리 밑에 선물 상자 (openTreeGift)
   { id: 'chestnut-brazier', name: '군밤 기계', cat: 'village', look: true, cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🌰 기계를 누르면 군밤이 톡 튀어요') },
-  { id: 'ice-fishing', name: '얼음 낚시터', cat: 'village', look: true, cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🎣 겨울 전용 — 꽁꽁 언 저수지·물길 위(네 칸 모두 얼음)에 놓아요. 의자에 앉아 쉬는 일꾼만 낚시하고 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 낚아요), 낚은 물고기는 일기장 물고기 도감에 모여요') },
+  { id: 'ice-fishing', name: '얼음 낚시터', cat: 'village', look: true, cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🎣 겨울 전용 — 꽁꽁 언 물길·호수 위(네 칸 모두 얼음)에 놓아요. 의자에 앉아 쉬는 일꾼만 낚시하고 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 낚아요), 낚은 물고기는 일기장 물고기 도감에 모여요') },
   { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }), short: '🎁 선물' },
   // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
   { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true },
@@ -1044,7 +1052,7 @@ function freshState() {
     storedLv: {}, // 보관함의 증축 건물 레벨 (종류 → 레벨 목록)
     buildings: structuredClone(START_BUILDINGS),
     fields: structuredClone(START_FIELDS),
-    ground: startGround(),
+    ground: { ...startGround(), ...Object.fromEntries(START_WATER.map((k) => [k, 'water'])) }, // 🌊 처음 물 (예전 저수지 자리)
     waterFree: 0,    // 🌊 무료로 칠할 물길 칸 (지운 물길을 돌려받은 것)
     waterPending: 0, // 예전 저수지에서 바뀐, 화면이 아직 깔지 않은 물길 칸 (깔기 전에도 보너스)
     groundVer: 1,
@@ -1136,6 +1144,22 @@ export class Game {
     }
     b[k + dir] += v;
   }
+  // 🪙 최근 1시간 번 코인을 어디서 벌었는지: 레벨에 쌓이는 코인(lifetime.coins)이 늘 때마다 갈래(src)별로 1분 칸에 더함.
+  // farm 농사 · ranch 목장 · workshop 공방 · order 주문 웃돈 · work Claude 작업 보상 · etc 그 밖에(낚시·강아지·황금알·별·선물). 저장하지 않음 —
+  // 서버를 켜고 처음 상태를 보낸 뒤부터 셈 (꺼 둔 사이 몰아 처리한 수입은 '최근' 이 아니므로 뺌)
+  earn(src, v, now = Date.now()) {
+    if (!this.coinSince || !(v > 0)) return;
+    const m = Math.floor(now / 60_000), f = (this.coinFlow ||= new Map());
+    let b = f.get(m);
+    if (!b) { f.set(m, (b = {})); for (const k of f.keys()) if (k <= m - FLOW_MIN) f.delete(k); }
+    b[src] = (b[src] || 0) + v;
+  }
+  coinFlowView(now = Date.now()) {
+    this.coinSince ||= now;
+    const m = Math.floor(now / 60_000), by = {};
+    for (const [k, b] of this.coinFlow || []) if (k > m - FLOW_MIN) for (const [src, v] of Object.entries(b)) by[src] = (by[src] || 0) + v;
+    return { mins: Math.min(FLOW_MIN, (now - this.coinSince) / 60_000), by };
+  }
   flowView(now = Date.now()) {
     const m = Math.floor(now / 60_000), r = { mins: Math.min(FLOW_MIN, Math.ceil((now - (this.flowSince || now)) / 60_000)), sun: { in: 0, out: 0 }, water: { in: 0, out: 0 } };
     for (const [key, b] of this.flow || []) if (key > m - FLOW_MIN) for (const k of ['sun', 'water']) { r[k].in += b[k + 'In']; r[k].out += b[k + 'Out']; }
@@ -1158,7 +1182,7 @@ export class Game {
     // 서버가 꺼져 있던 동안의 성장 (부스트 없이, 최대 12시간)
     const offline = Math.min((Date.now() - s.lastTick) / 1000, offlineCapOf(s));
     this.state = s;
-    this.syncFrontier(); // 🏞️ 열린 호수를 물로 (오프라인 성장 전에 — 이어진 물길 보너스)
+    this.syncFrontier(); // 🏞️ 열린 호수를 물로 (오프라인 성장 전에 — 얼음 낚시터·다리 판정)
     // 시계가 거꾸로 가서 음수가 된 성장값 복구
     for (const p of s.plots) if (p.crop && !(p.progress >= 0)) p.progress = 0;
     if (offline > 0) this.advance(offline, false);
@@ -1249,6 +1273,15 @@ export class Game {
 
   // ---------- 🗺️ 개척지 ----------
   frontierOpen(id) { return !!this.state.frontier?.[id]?.open; }
+  // 🎉 from~to 레벨에 열린 것을 모아서 (화면을 닫아 둔 사이 여러 레벨이 올랐을 때 레벨업 창용) — 선물은 하나로 합침. 지금 레벨까지만, 최대 30레벨
+  levelOpenedRange(from, to) {
+    to = Math.min(this.level, Math.floor(+to) || this.level);
+    from = Math.max(2, Math.floor(+from) || to, to - 29);
+    const list = [], gift = { kind: 'gift', coins: 0, fert: 0 };
+    for (let n = from; n <= to; n++) for (const u of levelPreview(n)) if (u.kind === 'gift') { gift.coins += u.coins; gift.fert += u.fert; } else list.push(u);
+    if (gift.coins) list.push(gift);
+    return { ok: true, from, to, list };
+  }
   // 공유 모듈(water.js)의 호수 스위치를 이 저장에 맞춤 — 불러올 때·구역이 열릴 때
   syncFrontier() { setLakeOpen(this.frontierOpen('lake')); }
   // 공사 시작: 레벨·코인이 되고, 다른 공사가 없을 때 (한 번에 한 구역)
@@ -1306,14 +1339,19 @@ export class Game {
     if (!men.length || this.seasonAt(now) !== 'winter') return null;
     return s.plots.map((_, n) => { const t = plotTile(s.fields, n); return men.some((m) => Math.hypot(m.i - t.i, m.j - t.j) <= PET_SKILL_RANGE) ? BEAR_GROW : 0; });
   }
-  // 💧 보너스를 주는 물길 칸: 연못에 이어진 칸 + 아직 화면이 깔지 않은 예전 저수지 칸 (바닥이 바뀔 때만 다시 셈)
-  get streamTiles() {
+  // 💧 보너스를 주는 물길 칸: 처음 물 칸(START_WATER_N)보다 많이 가진 칸 + 아직 화면이 깔지 않은 예전 저수지 증축 칸 (바닥이 바뀔 때만 다시 셈).
+  // 어디에 칠했든·이어졌든 상관없음 — 처음 물을 지워 다른 곳에 칠해도(옮기기) 보너스는 그대로
+  get waterTiles() {
     const s = this.state;
-    if (this._reachVer !== s.groundVer || !this._reach) { this._reach = waterReach(s.ground); this._reachVer = s.groundVer; }
-    return this._reach.size + (s.waterPending || 0);
+    if (this._waterVer !== s.groundVer || this._water == null) { this._water = waterCount(s.ground); this._waterVer = s.groundVer; }
+    return this._water;
   }
+  get streamTiles() {
+    return Math.max(0, this.waterTiles - START_WATER_N) + (this.state.waterPending || 0);
+  }
+  // 물길 한 칸 값을 매기는 가진 칸 수 (칠한 칸 + 무료 칸 + 안 깐 칸, 처음 물 칸은 뺌)
   get waterOwned() {
-    return Object.values(this.state.ground || {}).filter((v) => v === 'water').length + (this.state.waterFree || 0) + (this.state.waterPending || 0);
+    return Math.max(0, this.waterTiles + (this.state.waterFree || 0) + (this.state.waterPending || 0) - START_WATER_N);
   }
 
   // 비료 한 번에 앞당기는 성장 비율 (창고 Lv 마다 +6%p)
@@ -1515,6 +1553,7 @@ export class Game {
     if (!R) return { icon: '', text: '' };
     this.day;
     if (R.coins) { s.coins += R.coins; s.lifetime.coins += R.coins; }
+    this.earn('work', R.coins || 0);
     for (const k of ['sun', 'water']) if (R[k]) { s.res[k] += R[k]; s.lifetime[k] += R[k]; this.flowAdd(k, 'In', R[k]); this.noteIncome(k, R[k]); }
     s.lifetime[R.count] = (s.lifetime[R.count] || 0) + 1;
     const gain = R.coins ? `+🪙${R.coins}` : R.sun ? `+☀️${R.sun}` : `+💧${R.water}`;
@@ -1772,6 +1811,7 @@ export class Game {
         const put = this.storeCrop('milk', n), sold = n - put;
         s.coins += sold * COW_COINS;
         s.lifetime.coins += n * COW_COINS;
+        this.earn('ranch', n * COW_COINS);
         this.cowMilk = (this.cowMilk || 0) + n;
         this.cowStored = (this.cowStored || 0) + put;
         if (!live) this.addLog(put ? '🐄 소 목장에서 우유 {n}병 → 📦 창고' : '🐄 소 목장에서 우유 {n}번 → +{c}🪙', { n, c: n * COW_COINS });
@@ -1813,6 +1853,7 @@ export class Game {
       const before = this.level;
       s.coins += coins;
       s.lifetime.coins += coins;
+      this.earn('workshop', coins);
       const c = (this.crafted[wid] ||= { made: 0, last: 0 });
       c.made += n; c.last = coins;
       if (!live) this.addLog('{emoji} {name}에서 {made} {n}개 → +{c}🪙', { emoji: w.emoji, name: DECOR_BY_ID[wid].name, made: w.made, n, c: coins });
@@ -2163,6 +2204,7 @@ export class Game {
     const seen = Object.keys(s.fishSeen).length;
     if (first) this.addLog('🐟 새 물고기: {name} (도감 {n}/{all})', { name: k.name, n: seen, all: FISH_KINDS.length });
     if (k.coins) { s.coins += k.coins; s.lifetime.coins += k.coins; } // 🥫 깡통 속 동전
+    this.earn('etc', k.coins || 0);
     return { ok: true, kind: k.id, first, seen, n: s.fishCount[k.id], coins: k.coins || 0 };
   }
   buildSnowman(i, j, now = Date.now(), rand = Math.random) {
@@ -2182,20 +2224,20 @@ export class Game {
     s.snowmen = s.snowmen.filter((m) => m.i !== i || m.j !== j);
     return n === s.snowmen.length ? fail('눈사람이 없어요') : { ok: true };
   }
-  // 🎣 얼음 낚시터는 겨울엔 언 물(저수지 · 칠한 물길) 위에 놓을 수 있음. 겨울이 끝나면 물 위 낚시터는 꾸미기 창고로 (땅 위 낚시터는 그대로)
+  // 🎣 얼음 낚시터는 겨울엔 언 물(물길 · 열린 호수) 위에 놓을 수 있음. 겨울이 끝나면 물 위 낚시터는 꾸미기 창고로 (땅 위 낚시터는 그대로)
   iceTiles(i, j, n) {
     const g = this.state.ground || {};
     let k = 0;
-    for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (isPond(a, c) || g[`${a},${c}`] === 'water') k++;
+    for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (isLake(a, c) || g[`${a},${c}`] === 'water') k++;
     return k;
   }
-  // 🎣 얼음 낚시터는 겨울에 꽁꽁 언 물 위(네 칸 모두 저수지·물길)에만 · 다른 장식은 화면이 걸러 보냄 (예전 그대로)
+  // 🎣 얼음 낚시터는 겨울에 꽁꽁 언 물 위(네 칸 모두 물길·호수)에만 · 다른 장식은 화면이 걸러 보냄 (예전 그대로)
   iceProblem(id, i, j, n, now = Date.now()) {
     if (id !== 'ice-fishing') return '';
     if (this.seasonAt(now) !== 'winter') return '얼음 낚시터는 물이 꽁꽁 언 겨울에만 놓을 수 있어요';
     const k = this.iceTiles(i, j, n);
     if (k === n * n) return '';
-    return k ? '물과 땅 경계엔 놓을 수 없어요 — 네 칸 모두 얼음 위로' : '얼음 낚시터는 꽁꽁 언 저수지·물길 위에만 놓을 수 있어요';
+    return k ? '물과 땅 경계엔 놓을 수 없어요 — 네 칸 모두 얼음 위로' : '얼음 낚시터는 꽁꽁 언 물길·호수 위에만 놓을 수 있어요';
   }
   thawIce(now = Date.now()) {
     const s = this.state;
@@ -2413,6 +2455,7 @@ export class Game {
     s.orders = s.orders.filter((x) => x !== o);
     const coins = Math.round(o.coins * (1 + this.orderBonus)); // 하트 5개 레서판다가 있으면 +10%
     s.lifetime.coins += Math.max(0, coins - value); // 웃돈만큼 레벨에도 (보상 종류와 상관없이)
+    this.earn('order', coins - value);
     s.lifetime.orders = (s.lifetime.orders || 0) + 1;
     if (pick && this.hasGoddess && REWARD_PER[pick]) {
       const n = Math.max(1, Math.floor(this.orderValue(o) / REWARD_PER[pick]));
@@ -2529,13 +2572,13 @@ export class Game {
     if (live) this.petFx = [...(this.petFx || []).slice(-4), { n: this.petFxSeq, uid: d.uid, kind: 'snowman', i, j }];
     this.addLog('🐻‍❄️ {name|이} 눈을 굴려 {snow|을} 만들었어요', { name, snow: kind.name });
   }
-  // (ci, cj) 둘레 3칸 안의 빈 땅: 장식·눈사람·길·물(연못과 모래 둘레 포함)·밭·건물 자리가 아닌 곳
+  // (ci, cj) 둘레 3칸 안의 빈 땅: 장식·눈사람·길·물(물길, 호수와 모래 둘레)·밭·건물 자리가 아닌 곳
   snowSpots(ci, cj) {
     const s = this.state, plots = new Set(s.plots.map((_, n) => { const t = plotTile(s.fields, n); return `${t.i},${t.j}`; }));
     const blds = Object.values(s.buildings || {}).filter((b) => b && Number.isFinite(b.i));
     const out = [];
     for (let i = Math.floor(ci - 3); i <= ci + 3; i++) for (let j = Math.floor(cj - 3); j <= cj + 3; j++) {
-      if (Math.hypot(i + 0.5 - ci, j + 0.5 - cj) > 3.2 || !this.freeTile(i, j) || s.ground?.[`${i},${j}`] || s.bridges?.[`${i},${j}`] || plots.has(`${i},${j}`) || pondDist(i, j) < 1.9) continue;
+      if (Math.hypot(i + 0.5 - ci, j + 0.5 - cj) > 3.2 || !this.freeTile(i, j) || s.ground?.[`${i},${j}`] || s.bridges?.[`${i},${j}`] || plots.has(`${i},${j}`) || shoreDist(i, j) < 1.9) continue;
       if (blds.some((b) => i >= Math.floor(b.i) - 1 && i < b.i + 3 && j >= Math.floor(b.j) - 1 && j < b.j + 3)) continue;
       out.push([i, j]);
     }
@@ -2554,6 +2597,7 @@ export class Game {
     const v = this.cropSell(crop);
     if (!this.storeCrop(crop, 1)) s.coins += v;
     s.lifetime.coins += v;
+    this.earn('etc', v);
     this.noteLevel(before);
     this.petFxSeq = (this.petFxSeq || 0) + 1;
     if (live) this.petFx = [...(this.petFx || []).slice(-4), { n: this.petFxSeq, uid: d.uid, kind: 'fetch', plot, crop, emoji: CROP[crop].emoji }];
@@ -2671,6 +2715,7 @@ export class Game {
     r.acc = 0;
     delete r.at;
     if (kind === 'coins') { s.coins += n; s.lifetime.coins += n; }
+    if (kind === 'coins') this.earn('etc', n);
     else s.res[kind] += n;
     this.addLog({ coins: '🥚 황금알을 주웠어요 → +{n}🪙', sun: '🥚 황금알 속에서 아침햇볕이 나왔어요 → ☀️+{n}', water: '🥚 황금알 속에서 진짜이슬이 나왔어요 → 💧+{n}' }[kind], { n: n.toLocaleString() });
     this.noteLevel(before);
@@ -2728,6 +2773,7 @@ export class Game {
     }
     if (out.dust) this.addLog('✨ 별 {n}개가 별가루가 되어 흩어졌어요 → +{c}🪙 ☀️+{s}', { n: out.dust, c: out.dustCoins.toLocaleString(), s: out.sun.toLocaleString() });
     s.coins += out.coins; s.lifetime.coins += out.coins;
+    this.earn('etc', out.coins);
     s.res.fert += out.fert; s.lifetime.fert += out.fert;
     s.res.sun += out.sun;
     this.noteLevel(before);
@@ -2752,6 +2798,7 @@ export class Game {
     // 지나가는 별은 별자리를 켜지 않고 ✨ 별가루 하나 (기록은 남기지 않음 — 화면에서 바로 보임)
     const before = this.level, out = this.dustInto({ season: this.seasonAt(now), lit: [], done: [], seasonDone: false, dust: 0, coins: 0, fert: 0, sun: 0, dustCoins: 0, passing: true, storm }, 1, storm ? STORM_DUST_K : 1);
     this.state.coins += out.coins; this.state.lifetime.coins += out.coins; this.state.res.sun += out.sun;
+    this.earn('etc', out.coins);
     this.noteLevel(before);
     return { ok: true, n: 1, ...out };
   }
@@ -2762,6 +2809,7 @@ export class Game {
     const s = this.state, before = this.level, coins = Math.max(100, Math.round(rewardGap(this.level) * TREE_GIFT_SHARE));
     s.treeGiftDay = localDay(now);
     s.coins += coins; s.lifetime.coins += coins; s.res.fert += TREE_GIFT_FERT; s.lifetime.fert += TREE_GIFT_FERT;
+    this.earn('etc', coins);
     this.addLog('🎁 눈꽃 트리 밑 선물 상자 → +{c}🪙 · 🧪 +{f}', { c: coins.toLocaleString('en-US'), f: TREE_GIFT_FERT });
     this.noteLevel(before);
     return { ok: true, coins, fert: TREE_GIFT_FERT };
@@ -2793,6 +2841,7 @@ export class Game {
     const s = this.state, g = r.gift;
     r.gift = null;
     if (g.coins) { s.coins += g.coins; s.lifetime.coins += g.coins; }
+    this.earn('etc', g.coins || 0);
     if (g.fert) { s.res.fert += g.fert; s.lifetime.fert += g.fert; }
     if (g.water) s.res.water += g.water;
     if (g.item) s.inventory[g.item] = (s.inventory[g.item] || 0) + 1;
@@ -3081,6 +3130,7 @@ export class Game {
       case 'undoPaint': return this.undoPaint();
       case 'paintFence': return this.paintFence(action.edges);
       case 'dismissConvertNote': delete this.state.convertNote; return { ok: true };
+      case 'levelOpened': return this.levelOpenedRange(action.from, action.to);
       case 'upgradeSprinkler': return this.upgradeSprinkler(action.field);
       case 'setFieldFeed': return this.setFieldFeed(action.field, !!action.on);
       case 'setFeedKeep': return this.setFeedKeep(action.n);
@@ -3177,6 +3227,7 @@ export class Game {
     const before = this.level; // 코인을 더하기 전 레벨
     const price = this.cropSell(c.id);
     s.lifetime.coins += price;
+    this.earn('farm', price);
     s.lifetime.harvests += 1;
     t.crops[c.id] = (t.crops[c.id] || 0) + 1;
     const stored = this.storeCrop(c.id) > 0;
@@ -3194,6 +3245,7 @@ export class Game {
     let mExtra = 0;
     if (mb > 0) { acc[mk] = (acc[mk] || 0) + mb; while (acc[mk] >= 1 - 1e-9) { acc[mk] -= 1; mExtra++; } } // 소수를 계속 더하면 1 바로 아래에 걸리는 오차
     s.lifetime.coins += price * mExtra;
+    this.earn('farm', price * mExtra);
     extra += mExtra;
     // 👑 그 작물의 명인 전용 꾸미기가 맵에 있으면: 최종 수확(1 + 스프링클러 덤 + 숙련·품종 개량 덤)의 +20% — 숙련처럼 농장 레벨에도 셈
     const db = this.masterDecorBonus(c.id);
@@ -3202,6 +3254,7 @@ export class Game {
       acc[dk] = (acc[dk] || 0) + db * (1 + yb + mb);
       while (acc[dk] >= 1 - 1e-9) { acc[dk] -= 1; dExtra++; }
       s.lifetime.coins += price * dExtra;
+      this.earn('farm', price * dExtra);
       extra += dExtra;
     }
     for (let n = 0; n < extra; n++) { t.crops[c.id] += 1; if (!(this.storeCrop(c.id) > 0)) s.coins += price; }
@@ -3372,11 +3425,11 @@ export class Game {
     });
   }
   // 🪨 땅 위 디딤돌은 바닥처럼: 그 칸에 다른 장식을 얹거나, 다른 장식 밑에 디딤돌을 깔 수 있음 (한쪽만 디딤돌일 때).
-  // 물 위 디딤돌(다리 구실)·저수지 칸은 그대로 막음
+  // 물 위 디딤돌(다리 구실)·호수 칸은 그대로 막음
   stackOnStones(id, i, j, d) {
     if (!id || (id === 'stepping-stones') === (d.id === 'stepping-stones')) return false;
     const [a, c] = id === 'stepping-stones' ? [i, j] : [d.i, d.j];
-    return this.state.ground?.[`${a},${c}`] !== 'water' && !isPond(a, c);
+    return this.state.ground?.[`${a},${c}`] !== 'water' && !isLake(a, c);
   }
   decorByUid(uid) {
     return Number.isInteger(uid) ? this.state.decor.find((d) => d.uid === uid) : undefined;
@@ -3614,7 +3667,7 @@ export class Game {
   waterTileCost(n = this.waterOwned) {
     return Math.round(RESERVOIR_COST(Math.floor(n / RESERVOIR_TILES)) / RESERVOIR_TILES);
   }
-  // 화면에서 길·밭·건물을 걸러서 보냄. 서버는 범위·연못·장식 겹침만 확인. 물길을 지우거나 덮으면 무료 칸으로 돌려받음
+  // 화면에서 길·밭·건물을 걸러서 보냄. 서버는 범위·호수·장식 겹침만 확인. 물길을 지우거나 덮으면 무료 칸으로 돌려받음
   paintGround(tiles) {
     if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
     const s = this.state, g = s.ground;
@@ -3628,7 +3681,7 @@ export class Game {
       if (g[k] === kind || (kind === null && g[k] == null)) continue;
       const r = { k, prev: g[k] ?? null, next: kind, coin: 0, used: 0, got: 0 };
       if (kind === 'water') {
-        if (isPond(i, j) || !this.freeTile(i, j)) continue;
+        if (isLake(i, j) || !this.freeTile(i, j)) continue;
         if (s.waterFree > 0) { s.waterFree--; r.used = 1; }
         else {
           const c = this.waterTileCost();
@@ -3649,7 +3702,7 @@ export class Game {
     return poor ? { ok: true, poor: true, spent } : { ok: true, spent };
   }
   // 🪵 울타리 칠하기: edges = [[i, j, 'L' | 'R', 'wood' | 'wood-gate' | … | null], ...]. 칸의 아래 두 변 위에 섬
-  // 밭에 닿는 변(밭 울타리 자리·밭 안)은 안 됨. 새로 세우거나 종류를 바꾸면 한 토막 FENCE_COST, 지우기는 그 반값, 문으로 바꾸기는 무료
+  // 밭에 닿는 변(밭 울타리 자리·밭 안)은 안 됨. 새로 세우거나 종류를 바꾸면 한 토막 FENCE_COST, 지우면 그 반값을 돌려받음, 문으로 바꾸기는 무료
   paintFence(edges) {
     if (!Array.isArray(edges) || edges.length > 500) return fail('잘못된 요청');
     const s = this.state, F = (s.fences ||= {});
@@ -3666,7 +3719,7 @@ export class Game {
       const prev = F[key] ?? null;
       if (prev === v) continue;
       const kind = (x) => x?.replace('-gate', '');
-      const coin = v ? (kind(v) !== kind(prev) ? FENCE_COST[kind(v)] : 0) : removeFee(FENCE_COST[kind(prev)]); // 지우기는 반값
+      const coin = v ? (kind(v) !== kind(prev) ? FENCE_COST[kind(v)] : 0) : -removeFee(FENCE_COST[kind(prev)]); // 지우면 반값을 돌려받음 (음수)
       if (coin && s.coins < coin) { poor = true; continue; }
       s.coins -= coin; spent += coin;
       if (v) F[key] = v; else delete F[key];
@@ -3676,7 +3729,7 @@ export class Game {
     return poor ? { ok: true, poor: true, spent } : { ok: true, spent };
   }
   // 🌉 다리 칠하기: tiles = [[i, j, "wood:i" | … | null], ...]. 물길 칸 위에만. 새로 놓거나 종류를 바꾸면 한 칸 BRIDGE_COST
-  // (축만 바꾸는 건 무료), 지우기는 그 반값
+  // (축만 바꾸는 건 무료), 지우면 그 반값을 돌려받음 (물길을 지워 같이 없어질 때와 같음)
   paintBridge(tiles) {
     if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
     const s = this.state, B = (s.bridges ||= {});
@@ -3687,12 +3740,12 @@ export class Game {
       const [i, j, v] = t, key = `${i},${j}`;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
       if (v !== null && !(typeof v === 'string' && BRIDGE_KINDS.some((k) => v === `${k}:i` || v === `${k}:j`))) continue;
-      if (v && s.ground?.[key] !== 'water' && !isPond(i, j) && !(this.frontierOpen('lake') && inCliffStream(i, j))) continue; // 물길·연못(🏞️ 능선 위 물길 포함) 위에만
+      if (v && s.ground?.[key] !== 'water' && !isLake(i, j) && !(this.frontierOpen('lake') && inCliffStream(i, j))) continue; // 물길·호수(🏞️ 능선 위 물길 포함) 위에만
       if (v && s.decor.some((d) => d.i === i && d.j === j)) continue; // 디딤돌 자리
       const prev = B[key] ?? null;
       if (prev === v) continue;
       const kind = (x) => x?.split(':')[0];
-      const coin = v ? (kind(v) !== kind(prev) ? BRIDGE_COST[kind(v)] : 0) : removeFee(BRIDGE_COST[kind(prev)]); // 지우기는 반값
+      const coin = v ? (kind(v) !== kind(prev) ? BRIDGE_COST[kind(v)] : 0) : -removeFee(BRIDGE_COST[kind(prev)]); // 지우면 반값을 돌려받음 (음수)
       if (coin && s.coins < coin) { poor = true; continue; }
       s.coins -= coin; spent += coin;
       if (v) B[key] = v; else delete B[key];
@@ -3702,7 +3755,7 @@ export class Game {
     return poor ? { ok: true, poor: true, spent } : { ok: true, spent };
   }
   // 🚝 모노레일 선로 칠하기: tiles = [[i, j, 1 | null], ...]. 고가라 아래 칸(장식·길·밭·물길)은 상관없음.
-  // 새로 놓으면 한 칸 MONORAIL.tile, 지우기는 그 절반. 농장 레벨 MONORAIL.level 부터
+  // 새로 놓으면 한 칸 MONORAIL.tile, 지우면 그 절반을 돌려받음. 농장 레벨 MONORAIL.level 부터
   paintRail(tiles) {
     if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
     if (this.level < MONORAIL.level) return fail('농장 레벨 {n}부터 쓸 수 있어요', { n: MONORAIL.level });
@@ -3717,8 +3770,8 @@ export class Game {
       const prev = R[key] ?? null;
       if (prev === v) continue;
       if (v && Object.keys(R).length >= MONORAIL.max) { full = true; continue; }
-      const coin = v ? MONORAIL.tile : removeFee(MONORAIL.tile);
-      if (s.coins < coin) { poor = true; continue; }
+      const coin = v ? MONORAIL.tile : -removeFee(MONORAIL.tile); // 지우면 반값을 돌려받음 (음수)
+      if (coin > 0 && s.coins < coin) { poor = true; continue; }
       s.coins -= coin; spent += coin;
       if (v) R[key] = 1; else delete R[key];
       rec.push({ r: key, prev, next: v, coin });
@@ -3772,17 +3825,17 @@ export class Game {
         s.coins += r.coin; coins += Math.max(0, r.coin); n++;
         continue;
       }
-      if (r.r) { // 🚝 선로 칸
+      if (r.r) { // 🚝 선로 칸 (지운 것은 coin 이 음수 → 되돌리면 돌려받은 값을 다시 냄)
         const R = (s.rails ||= {});
         if ((R[r.r] ?? null) !== r.next) continue;
         if (r.prev) R[r.r] = r.prev; else delete R[r.r];
-        s.coins += r.coin; coins += r.coin; n++;
+        s.coins += r.coin; coins += Math.max(0, r.coin); n++;
         continue;
       }
-      if (r.f) { // 울타리 토막
+      if (r.f) { // 울타리 토막 (지운 것은 coin 이 음수 → 되돌리면 돌려받은 값을 다시 냄)
         if ((F[r.f] ?? null) !== r.next) continue;
         if (r.prev) F[r.f] = r.prev; else delete F[r.f];
-        s.coins += r.coin; coins += r.coin; n++;
+        s.coins += r.coin; coins += Math.max(0, r.coin); n++;
         continue;
       }
       if ((g[r.k] ?? null) !== r.next) continue;
@@ -3804,7 +3857,7 @@ export class Game {
       if (!(s.waterPending > 0)) break;
       if (!Array.isArray(t)) continue;
       const [i, j] = t, k = `${i},${j}`;
-      if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j) || g[k] || isPond(i, j) || !this.freeTile(i, j)) continue;
+      if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j) || g[k] || isLake(i, j) || !this.freeTile(i, j)) continue;
       g[k] = 'water'; s.waterPending--; n++;
     }
     s.waterFree = (s.waterFree || 0) + (s.waterPending || 0);
@@ -3876,7 +3929,7 @@ export class Game {
       })()] : [])],
       tree: this.treeView(),
       seasonMult: SEASON_MULT,
-      // 🌊 물길: 연못에 이어진 칸(tiles), 아직 안 깐 예전 저수지 칸(pending), 무료로 칠할 칸(free), 다음 한 칸 값, 한 칸 보너스
+      // 🌊 물길: 보너스 칸(tiles, 처음 물 칸 뺌), 아직 안 깐 예전 저수지 칸(pending), 무료로 칠할 칸(free), 다음 한 칸 값, 한 칸 보너스
       stream: { tiles: this.streamTiles - (s.waterPending || 0), pending: s.waterPending || 0, free: s.waterFree || 0, cost: this.waterTileCost(), each: WATER_TILE_BONUS },
       // 하트 5개 햄스터 집 둘레 밭 (심는 값 할인) — 씨앗 칸·밭 툴팁이 그 밭에선 할인 값을 보여 줌
       // 🧬 종자 연구소: 씨앗값 배율(모든 밭) · 품종 개량 덤 · 하한 — 화면 씨앗 칸이 같은 값을 보여 줌
@@ -3952,6 +4005,7 @@ export class Game {
       treePets: this.treePetHomes().map(({ d }) => d), // 세계수 전설 동물 (화면이 세계수 자리를 집으로 그림)
       orderCard: this.buffOn('order'),
       flow: this.flowView(), // 최근 1시간 ☀️·💧 들어옴·씀
+      coinFlow: this.coinFlowView(), // 🪙 최근 1시간(켠 지 얼마 안 됐으면 그만큼) 번 코인
       coopEggs: this.coopEggs || 0, // 닭장이 비료를 낳은 횟수 (늘면 화면에서 +🧪 표시)
       // 반려동물: 집 uid → 애정·하트·물어 온 선물·간식까지 남은 시간
       pets: Object.fromEntries(this.petHomes().map(({ d }) => {

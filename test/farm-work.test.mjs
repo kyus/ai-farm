@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pondDist } from '../public/water.js';
+import { shoreDist } from '../public/water.js';
 import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE, GOLDEN_CROP, GOLDEN_VALUE, GOLDEN_COST } from '../src/game.js';
-import { isPond, WATER_TILE_BONUS, RESERVOIR_TILES } from '../public/water.js';
+import { isLake, WATER_TILE_BONUS, RESERVOIR_TILES, START_WATER, shoreTiles } from '../public/water.js';
 import { Game, SEED_SAVE_STEP, SEED_SAVE_MAX, SEED_COST_FLOOR, masteryStar, masteryBonus, MASTERY_STEPS, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
 const carrot = CROPS[0];
@@ -1698,33 +1698,63 @@ test('최근 1시간 ☀️·💧 흐름: 들어온 양과 심느라 쓴 양을 
 });
 
 // ---------- 🌊 물길 (저수지 증축을 대신함) ----------
-test('물길: 연못에 이어진 칸만 💧 +5% · 무료 칸부터 쓰고 없으면 코인 · 지우면 무료 칸으로 · 연못 위엔 못 칠함', () => {
+test('물길: 처음 물(예전 저수지)도 물길 칸 · 처음 물보다 늘린 칸마다 💧 +5% (어디에 칠해도) · 무료 칸부터 쓰고 없으면 코인 · 지우면 무료 칸으로', () => {
   const g = newGame();
   g.state.decor = [];
   g.state.coins = 1e6;
+  assert.ok(START_WATER.length > 10 && START_WATER.every((k) => g.state.ground[k] === 'water'), '새 농장엔 처음 물이 물길로 깔려 있음');
+  assert.equal(g.streamTiles, 0, '처음 물은 보너스 없음');
   const base = g.decorBonus.water;
-  // (25,20) 은 연못 물(24,20) 바로 옆 모래, (26,20) 은 그 옆, (30,20) 은 떨어진 칸
-  assert.ok(isPond(24, 20) && !isPond(25, 20));
+  // (25,20) 은 처음 물(24,20) 바로 옆, (26,20) 은 그 옆, (30,20) 은 떨어진 칸
+  assert.ok(g.state.ground['24,20'] === 'water' && !g.state.ground['25,20']);
   const c0 = g.waterTileCost();
-  assert.ok(g.paintGround([[25, 20, 'water'], [26, 20, 'water'], [30, 20, 'water'], [24, 20, 'water']]).ok);
-  assert.equal(g.state.ground['24,20'], undefined, '연못 위엔 안 칠해짐');
-  assert.equal(g.streamTiles, 2, '끊긴 (30,20) 은 효과 없음');
-  assert.ok(Math.abs(g.decorBonus.water - base - 2 * WATER_TILE_BONUS) < 1e-9);
+  assert.ok(g.paintGround([[25, 20, 'water'], [26, 20, 'water'], [30, 20, 'water']]).ok);
+  assert.equal(g.streamTiles, 3, '떨어진 (30,20) 도 보너스');
+  assert.ok(Math.abs(g.decorBonus.water - base - 3 * WATER_TILE_BONUS) < 1e-9);
   assert.ok(g.state.coins < 1e6 && 1e6 - g.state.coins >= 3 * c0);
-  // 지우면 무료 칸, 다음에 칠할 땐 코인 대신 그걸 씀
-  g.paintGround([[30, 20, null]]);
+  // 처음 물을 지우면 무료 칸, 다른 곳에 칠하면 코인 대신 그걸 씀 (옮기기) — 보너스는 그대로
+  g.paintGround([[24, 20, null]]);
+  assert.equal(g.state.ground['24,20'], undefined, '처음 물도 지워짐');
   assert.equal(g.state.waterFree, 1);
+  assert.equal(g.streamTiles, 2);
   const coins = g.state.coins;
   g.paintGround([[27, 20, 'water']]);
   assert.equal(g.state.waterFree, 0);
   assert.equal(g.state.coins, coins);
   assert.equal(g.streamTiles, 3);
+  // 처음 물을 다 지워도 됨 — 보너스는 0 아래로 안 내려가고, 지운 칸은 모두 무료 칸으로
+  const c1 = g.waterTileCost();
+  g.paintGround(START_WATER.map((k) => [...k.split(',').map(Number), null]));
+  assert.equal(g.state.waterFree, START_WATER.length - 1);
+  assert.equal(g.streamTiles, 0);
+  assert.equal(g.waterTileCost(), c1, '가진 칸 수(무료 칸 포함)가 같으니 값도 같음');
   // 코인이 모자라면 칠하지 않음
+  g.state.waterFree = 0;
   g.state.coins = 0;
   const r = g.paintGround([[28, 20, 'water']]);
   assert.ok(r.poor);
   assert.equal(g.state.ground['28,20'], undefined);
   assert.equal(UPGRADES.some((u) => u.id === 'reservoir'), false, '상점에 저수지 없음');
+});
+
+test('🏖️ 모래 둑: 2×2 로 뭉친 넓은 물 둘레에만 (한 칸 폭 물줄기 옆은 풀밭)', () => {
+  const g = Object.fromEntries(START_WATER.map((k) => [k, 'water']));
+  for (let i = 40; i < 46; i++) g[`${i},40`] = 'water'; // 한 칸 폭 물줄기
+  const s = shoreTiles(g);
+  assert.ok(s.size > 0 && [...s].every((k) => g[k] !== 'water'), '모래는 물 아닌 칸');
+  assert.ok(s.has('20,20') || s.has('19,20'), '처음 물 둘레엔 모래');
+  assert.ok(![...s].some((k) => k.endsWith(',39') || k.endsWith(',41')), '물줄기 옆엔 모래 없음');
+});
+
+test('저장 v40 → v41: 예전 저수지 자리를 물길로 깔아 둠 · 이어진 물길 보너스는 그대로', () => {
+  const s = { ground: { '25,20': 'water', '26,20': 'water', '10,10': 'path' }, groundVer: 3 };
+  MIGRATIONS[40](s);
+  assert.ok(START_WATER.every((k) => s.ground[k] === 'water'));
+  assert.equal(s.ground['10,10'], 'path');
+  assert.equal(s.groundVer, 4);
+  const g = newGame();
+  g.state.ground = s.ground; g.state.groundVer = s.groundVer;
+  assert.equal(g.streamTiles, 2, '저수지에 이어 칠했던 두 칸만 보너스 (예전과 같음)');
 });
 
 test('물길: 예전 저수지 단계는 물길 4칸씩 (깔기 전에도 보너스 그대로), 화면이 깔면 남은 칸은 무료 칸으로', () => {
@@ -1913,7 +1943,7 @@ test('↩ 칠하기 되돌리기: 마지막 한 번을 통째로, 물길 코인�
   assert.equal(g.undoPaint().ok, false, '더 없음');
 });
 
-test('🪵 울타리: 칸의 아래 두 변 · 종류별 값(나무 20·흰 30·생울 40·돌담 60🪙) · 지우기는 반값 · 문은 무료 · 밭에 닿는 변은 안 됨 · 되돌리면 코인도', () => {
+test('🪵 울타리: 칸의 아래 두 변 · 종류별 값(나무 20·흰 30·생울 40·돌담 60🪙) · 지우면 반값을 돌려받음 · 문은 무료 · 밭에 닿는 변은 안 됨 · 되돌리면 코인도', () => {
   const g = newGame();
   g.state.coins = 100;
   const f = g.state.fields[0];
@@ -1925,7 +1955,7 @@ test('🪵 울타리: 칸의 아래 두 변 · 종류별 값(나무 20·흰 30·
   assert.equal(g.state.coins, 50, '문으로 바꾸기는 무료');
   g.act({ type: 'paintFence', edges: [[30, 30, 'R', null]] });
   assert.equal(g.state.fences['30,30,R'], undefined);
-  assert.equal(g.state.coins, 35, '지우기는 그 종류 값의 절반 (흰 울타리 15)');
+  assert.equal(g.state.coins, 65, '지우면 그 종류 값의 절반을 돌려받음 (흰 울타리 15)');
   assert.equal(g.undoPaint().n, 1);
   assert.equal(g.state.fences['30,30,R'], 'picket');
   g.undoPaint(); g.undoPaint();
@@ -1938,7 +1968,7 @@ test('🪵 울타리: 칸의 아래 두 변 · 종류별 값(나무 20·흰 30·
   const s = {}; MIGRATIONS[26](s); assert.deepEqual(s.fences, {});
 });
 
-test('🌉 다리: 물길 칸 위에만 · 종류별 한 칸 값(나무 40·돌 80·정원 120🪙) · 축만 바꾸기 무료 · 지우기는 반값 · 물길을 지우면 다리도 · 되돌리기', () => {
+test('🌉 다리: 물길 칸 위에만 · 종류별 한 칸 값(나무 40·돌 80·정원 120🪙) · 축만 바꾸기 무료 · 지우면 반값을 돌려받음 · 물길을 지우면 다리도 · 되돌리기', () => {
   const g = newGame();
   g.state.coins = 1000;
   g.state.ground['30,30'] = 'water'; g.state.ground['31,30'] = 'water';
@@ -1971,12 +2001,13 @@ test('🌉 다리: 물길 칸 위에만 · 종류별 한 칸 값(나무 40·돌 
   assert.equal(g.state.coins, 920);
   g.act({ type: 'paintBridge', tiles: [[30, 30, null], [31, 30, null]] });
   assert.deepEqual(g.state.bridges, {});
-  assert.equal(g.state.coins, 880, '지우기는 반값 (나무 20 × 2)');
+  assert.equal(g.state.coins, 960, '지우면 반값을 돌려받음 (나무 20 × 2)');
   g.undoPaint();
-  assert.equal(g.state.coins, 920, '되돌리면 지운 값도 돌려받음');
-  g.state.coins = 10;
-  assert.equal(g.act({ type: 'paintBridge', tiles: [[30, 30, null]] }).poor, true, '코인이 모자라면 못 지움');
-  assert.equal(g.state.bridges['30,30'], 'wood:i');
+  assert.equal(g.state.coins, 920, '되돌리면 돌려받은 값을 다시 냄');
+  g.state.coins = 0;
+  assert.equal(g.act({ type: 'paintBridge', tiles: [[30, 30, null]] }).poor, undefined, '코인이 없어도 지움');
+  assert.equal(g.state.bridges['30,30'], undefined);
+  assert.equal(g.state.coins, 20, '지운 반값 20');
   const s = {}; MIGRATIONS[27](s); assert.deepEqual(s.bridges, {});
 });
 
@@ -2051,7 +2082,7 @@ test('🐻‍❄️ 하트 5개 아기 북극곰: 겨울에 눈굴 둘레에 눈
   assert.equal(m.length, 1);
   assert.ok(Math.hypot(m[0].i + 0.5 - (home.i + 1), m[0].j + 0.5 - (home.j + 1)) <= 3.2, '눈굴 둘레');
   assert.ok(!g.state.ground?.[`${m[0].i},${m[0].j}`], '길·물 위가 아님');
-  assert.ok(!g.snowSpots(22, 20).some(([i, j]) => pondDist(i, j) < 1.9), '연못·모래 둘레엔 안 만듦');
+  assert.ok(!g.snowSpots(22, 20).some(([i, j]) => shoreDist(i, j) < 1.9), '연못·모래 둘레엔 안 만듦');
   assert.equal(g.petFx.at(-1).kind, 'snowman');
   for (let k = 0; k < 5; k++) g.advancePets(BEAR_SNOWMAN_S + 1, true);
   assert.equal(g.state.snowmen.filter((x) => x.by === 'bear').length, BEAR_SNOWMAN_MAX, '북극곰 눈사람은 한도까지');
@@ -2164,7 +2195,7 @@ test('🌳 세계수 카드: 세계수가 있어야 · 3시간마다 한 장 · 
   }
 });
 
-test('🚝 모노레일: 레벨 잠금 · 열차 한 번 · 선로 한 칸 값 · 지우기 반값 · 아래 칸 상관없음 · 되돌리기 · 구경 화면에도', async () => {
+test('🚝 모노레일: 레벨 잠금 · 열차 한 번 · 선로 한 칸 값 · 지우면 반값을 돌려받음 · 아래 칸 상관없음 · 되돌리기 · 구경 화면에도', async () => {
   const g = newGame();
   g.state.coins = 100_000_000;
   assert.equal(g.act({ type: 'buyTrain' }).ok, false, `Lv.${MONORAIL.level} 전엔 잠김`);
@@ -2181,7 +2212,7 @@ test('🚝 모노레일: 레벨 잠금 · 열차 한 번 · 선로 한 칸 값 �
   assert.deepEqual(g.state.rails, { '30,30': 1, '31,30': 1, '32,30': 1 }, '잘못된 값·칸은 건너뜀');
   assert.equal(g.state.coins, before - 3 * MONORAIL.tile);
   g.act({ type: 'paintRail', tiles: [[32, 30, null]] });
-  assert.equal(g.state.coins, before - 3 * MONORAIL.tile - MONORAIL.tile / 2, '지우기는 반값');
+  assert.equal(g.state.coins, before - 3 * MONORAIL.tile + MONORAIL.tile / 2, '지우면 반값을 돌려받음');
   g.undoPaint(); g.undoPaint();
   assert.deepEqual(g.state.rails, {});
   assert.equal(g.state.coins, before, '되돌리면 코인도');
@@ -2490,13 +2521,13 @@ test('🫧 동물이 비눗방울을 잡으면 일지에 하루 한 줄만', () 
   assert.equal(g.state.log.length, n0 + 2);
 });
 
-test('🎣 얼음 낚시터: 겨울에 꽁꽁 언 저수지 위에만 놓고(땅·둑에 걸치면 안 됨), 겨울이 끝나면 창고로', () => {
+test('🎣 얼음 낚시터: 겨울에 꽁꽁 언 처음 물(예전 저수지) 위에만 놓고(땅·둑에 걸치면 안 됨), 겨울이 끝나면 창고로', () => {
   const g = newGame();
   const s = g.state;
   s.inventory['ice-fishing'] = 3;
   let season = 'winter';
   g.seasonAt = () => season;
-  assert.ok([[21, 19], [21, 20], [22, 19], [22, 20]].every(([i, j]) => isPond(i, j)), '시험 자리는 연못 안');
+  assert.ok([[21, 19], [21, 20], [22, 19], [22, 20]].every(([i, j]) => s.ground[`${i},${j}`] === 'water'), '시험 자리는 처음 물(예전 저수지) 안');
   assert.equal(g.placeDecor({ id: 'ice-fishing', i: 20, j: 18 }).ok, false, '둑에 걸침');
   assert.equal(g.placeDecor({ id: 'ice-fishing', i: 34, j: 34 }).ok, false, '땅 위엔 못 놓음');
   assert.equal(g.placeDecor({ id: 'ice-fishing', i: 21, j: 19 }).ok, true, '겨울: 저수지 한가운데');
@@ -2538,7 +2569,7 @@ test('🎣 얼음 낚시터: 칠한 물길도 네 칸 모두 얼음이면 놓고
   g.seasonAt = () => season;
   s.ground ||= {};
   for (const [i, j] of [[34, 34], [35, 34], [34, 35]]) s.ground[`${i},${j}`] = 'water';
-  assert.ok(![[34, 34], [35, 35]].some(([i, j]) => isPond(i, j)), '시험 자리는 저수지 밖');
+  assert.ok(![[34, 34], [35, 35]].some(([i, j]) => isLake(i, j)), '시험 자리는 저수지 밖');
   assert.equal(g.placeDecor({ id: 'ice-fishing', i: 34, j: 34 }).ok, false, '세 칸만 물길이면 못 놓음 (땅에 걸침)');
   s.ground['35,35'] = 'water';
   assert.equal(g.placeDecor({ id: 'ice-fishing', i: 34, j: 34 }).ok, true, '겨울: 네 칸 모두 언 물길');
@@ -2642,4 +2673,30 @@ test('떠돌이 상인: 물건을 다 모으면 빈자리 절반은 웃돈 매�
   const g2 = barnGame(5, true);
   g2.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
   assert.equal(g2.makeTrades(() => 0.3).filter((x) => x.buy).length, 0);
+});
+
+test('🎉 닫아 둔 사이 오른 레벨: from~to 에 열린 것을 모으고 선물은 하나로 · 지금 레벨까지만', () => {
+  const g = newGame();
+  g.state.lifetime.coins = levelNeed(10);
+  const r = g.act({ type: 'levelOpened', from: 8, to: 99 });
+  assert.ok(r.ok);
+  assert.equal(r.to, g.level, '지금 레벨까지만');
+  const gifts = r.list.filter((u) => u.kind === 'gift');
+  assert.equal(gifts.length, 1, '선물은 하나로');
+  assert.equal(gifts[0].fert, [8, 9, 10].filter((n) => n <= g.level).reduce((a, n) => a + 5 * n, 0));
+  assert.ok(r.list.some((u) => u.kind === 'decor' && u.id === 'cow-pen'), 'Lv.8 소 목장');
+  assert.ok(r.list.some((u) => u.kind === 'crop' && u.id === 'blueberry'), 'Lv.9 블루베리');
+});
+
+test('🪙 코인 수입: 처음 상태를 보낸 뒤부터 갈래별로 세고, 1시간 넘은 칸은 버림', () => {
+  const g = newGame(), t0 = Date.UTC(2026, 0, 1, 12, 0, 0);
+  g.earn('farm', 500, t0);
+  assert.deepEqual(g.coinFlowView(t0), { mins: 0, by: {} }, '켜기 전(첫 상태 전) 수입은 안 셈');
+  g.earn('farm', 300, t0 + 60_000); g.earn('order', 200, t0 + 60_000); g.earn('order', -50, t0 + 60_000);
+  const a = g.coinFlowView(t0 + 10 * 60_000);
+  assert.deepEqual(a.by, { farm: 300, order: 200 }); assert.equal(a.mins, 10);
+  g.earn('ranch', 70, t0 + 90 * 60_000);
+  const b = g.coinFlowView(t0 + 90 * 60_000);
+  assert.equal(b.mins, 60, '최근 1시간만');
+  assert.deepEqual(b.by, { ranch: 70 }, '1시간 넘은 칸은 버림');
 });

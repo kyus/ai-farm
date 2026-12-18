@@ -142,6 +142,19 @@ export class Sfx {
     for (const f of [1047, 1319, 1568, 2093]) note('square', f, t2, 0.9, 0.06, 7);
     note('triangle', 131, t2, 0.9, 0.25);
   }
+  // 🌟 레벨업: 8비트 tada 와 다르게 맑은 종소리 — 도미솔도 아르페지오가 올라가 높은 화음으로 반짝 울리고 길게 잦아듦
+  levelUp() {
+    const t = this.slot(0.03);
+    if (t == null) return;
+    [523, 659, 784, 1047].forEach((f, k) => {
+      this.tone(t + k * 0.09, { type: 'triangle', from: f, dur: 0.5, gain: 0.11 });
+      this.tone(t + k * 0.09, { from: f * 2, dur: 0.3, gain: 0.035 });
+    });
+    const t2 = t + 0.4;
+    for (const f of [1047, 1319, 1568]) this.tone(t2, { type: 'triangle', from: f, dur: 1.4, gain: 0.07, attack: 0.01 });
+    this.tone(t2, { from: 2093, to: 2093 * 1.01, dur: 1.1, gain: 0.03 });
+    [3136, 2637, 3520].forEach((f, k) => this.tone(t2 + 0.12 + k * 0.08, { from: f, dur: 0.18, gain: 0.025 })); // 반짝
+  }
   // 계속 울리는 소리 (모터 웅웅·바닥 덜덜): 천천히 커졌다가 끝에서 잦아듦
   hum(t, { type = 'sawtooth', from, to = from, dur, gain = 0.06, freq = 500, attack = 0.15, release = 0.25 }) {
     const c = this.ctx, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();

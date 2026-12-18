@@ -31,7 +31,7 @@
       </div>
     </div>
     <div class="resources">
-      <div class="res coin" title="코인 — 작물을 수확해서 얻어요"><img data-icon="coin" /><span class="lbl">코인</span><b id="coins">0</b></div>
+      <div class="res coin" data-bonus="coin"><img data-icon="coin" /><span class="lbl">코인</span><b id="coins">0</b><small class="mult" id="coin-rate"></small></div>
       <div class="res" data-bonus="sun"><img data-icon="sun" /><span class="lbl">햇빛</span><b id="sun">0</b><small class="mult" id="sun-mult"></small></div>
       <div class="res" data-bonus="water"><img data-icon="water" /><span class="lbl">물</span><b id="water">0</b><small class="mult" id="water-mult"></small></div>
       <div class="res" data-bonus="fert"><img data-icon="fert" /><span class="lbl">비료</span><b id="fert">0</b></div>
@@ -107,6 +107,7 @@
         <button class="slot-arrow r" id="decor-next" hidden title="오른쪽으로 넘기기">▶</button>
       </div>
       <div class="hotbar wood" id="seedbar">
+        <button id="seedbar-fold" class="bar-fold" title="씨앗 줄 작게 보기">▾</button>
         <div id="goal" class="goal" hidden></div>
         <div id="plant-bar" class="plant-bar" hidden></div>
         <div class="slots" id="seeds"></div>

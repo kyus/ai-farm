@@ -8,6 +8,19 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.14.0 — 2026-12-18
+
+- 🌊 The pond your farm started with is now ordinary stream water. Erase it or paint it somewhere else with the 🔨 Decorate path tools (erased tiles come back as free tiles)
+- 🌊 Every stream tile you paint now gives its 💧 bonus, connected to the pond or not
+- 🔨 In Decorate, drag items, buildings and fields straight away to move them (drag empty ground to move the view)
+- 🧱 Click or drag one piece of fence to pick up the whole connected fence and move it together
+- 🎉 The level-up window now puts that level's big unlocks (buildings, landmarks, fields, farmhouse upgrades, monorail, frontiers) up top, with a button that takes you straight there
+- 📈 Price list in the barn panel: compare each crop's sell price and what one field tile earns per hour
+- 🪙 Coins earned per hour now show in small type next to your coins — click the coin box to see how much comes from farming, the ranch, workshops, orders and more
+- 🌱 A button at the top left of the seed bar makes it smaller (pictures and numbers only) or folds it away, so narrow screens show more farm (number keys and H still work)
+- 🛤️ You can now place decorations on dirt paths too
+- 🪙 The wishing well now shows the price and the coins you'd have left, and asks once before you wish for weather or a season
+
 ## 0.13.0 — 2026-12-18
 
 - ⭐ Crop mastery: each crop earns stars the more you harvest it, and its harvests grow — hover the stars on a seed slot to see the grade table and how many more until the next star
