@@ -24,6 +24,9 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🪙 Coins earned per hour now show in small type next to your coins — click the coin box to see how much comes from farming, the ranch, workshops, orders and more
 - 🌱 A button at the top left of the seed bar makes it smaller (pictures and numbers only) or folds it away, so narrow screens show more farm (number keys and H still work)
 - 🛤️ You can now place decorations on dirt paths too
+- 🪨 New stepping-stone path brush in the path tools — scatter flat stones across the grass
+- 🟧 7 patterned floors (herringbone brick, checker tiles, parquet, mosaic…) and 🛤️ 7 patterned paths (bark mulch, river cobbles, wooden boardwalk, yellow brick…) — they open at farm Lv.10, 15, 20 and 25, and painting them is free
+- 🛤️ Dirt paths now look like gravel paths, and stone floors like hexagon pavers. Paths are drawn by how they connect: narrow trails, wide paths, bends and forks
 - 🐾 Storing a pet house and placing it again now keeps that pet's hearts and name
 - 🖌️ The path tools now have a 3×3 brush — paint or erase dirt paths, stone, leaves and streams in wide strokes (S switches 1×1 ↔ 3×3)
 - 🪙 The wishing well now shows the price and the coins you'd have left, and asks once before you wish for weather or a season

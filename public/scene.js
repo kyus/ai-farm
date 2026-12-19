@@ -5,6 +5,7 @@ import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
 import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shoreTiles, setLakeOpen, isLakeOpen, lakeDist } from './water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream } from './frontier.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, penMoods, penRing, penSpreadPlan } from './pens.js';
+import { GROUND_STYLES, GROUND_BY_ID, BASE_STYLES, BASE_STYLE_OF } from './grounds.js';
 import { SNOWMAN_KINDS, snowmanKind, winterOutfit, addBeanie, addPartyLook, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
 export let H = 270;
@@ -340,9 +341,10 @@ const CRATES_MAX = CRATE_SPOTS.length * 2;
 const BOARD_W = 24, BK = BOARD_W / 18;
 // 길 칠하기 붓
 export const BRUSHES = [
-  { id: 'path', name: '흙길', tile: 'path' },
-  { id: 'stone', name: '돌바닥', tile: 'stone' },
+  { id: 'path', name: '흙길', tile: 'path', texIcon: '/assets/tiles/ground/gravel-icon.webp' }, // 그림은 잔자갈 길 (grounds.js BASE_STYLES)
+  { id: 'stone', name: '돌바닥', tile: 'stone', texIcon: '/assets/tiles/ground/hexstone-iso.webp' }, // 그림은 육각 돌바닥
   { id: 'leaves', name: '낙엽', tile: 'leaves' }, // 돌바닥처럼 장식을 위에 놓을 수 있음
+  { id: 'pebbles', name: '징검돌 길', tile: 'pebbles' }, // 풀밭 위에 납작한 돌이 띄엄띄엄 (칸마다 돌 놓임이 다름)
   { id: 'water', name: '물길', tile: 'water' }, // 처음 물보다 늘린 칸마다 💧 수집 +5% (한 칸마다 코인 · 지우면 무료 칸으로 돌려받음). 위엔 디딤돌만
   // 🪵 울타리: 칸의 아래 두 변 위에 (끌면 끄는 방향을 따라 이어짐). 한 토막 10🪙. 문 붓은 칠해 둔 울타리를 문으로 (다시 누르면 울타리로)
   { id: 'fence-wood', name: '나무 울타리', fence: 'wood', icon: '/assets/props/fence-wood-wall-a.webp' },
@@ -360,12 +362,51 @@ export const BRUSHES = [
   { id: 'rail', name: '선로', rail: true },
   { id: 'rail-erase', name: '선로 지우기', railErase: true, erase: true },
   { id: 'erase', name: '지우기', tile: 'path', erase: true }, // 아이콘: 흐린 흙길 위에 지우개
+  // 🧱🛤️ 무늬 바닥·길: 농장 레벨에 따라 열림 (public/grounds.js) — 붓 칸은 '바닥 무늬'·'길 무늬' 탭에
+  ...GROUND_STYLES.map((g) => ({ id: g.id, name: g.name, tex: true, kind: g.kind, level: g.level })),
   { id: 'axe', name: '나무 베기', tile: null }, // 3×3 칸의 숲 나무를 벰
 ];
 
 // 🖌️ 바닥 붓(흙길·돌바닥·낙엽·물길·지우기): 붓 크기 1×1 / 3×3 (Scene.brushSize, 꾸미기에서 S)
-export const WIDE_BRUSH = new Set(['path', 'stone', 'leaves', 'water', 'erase']);
+export const WIDE_BRUSH = new Set(['path', 'stone', 'leaves', 'pebbles', 'water', 'erase', ...GROUND_STYLES.map((g) => g.id)]);
 export const BRUSH_SIZES = [1, 3];
+// 🪨 징검돌 길 칸의 돌 놓임 [u, v, 크기] (칸 안 0~1) — 칸마다 섞어 써서 반복이 안 보이게
+// 🛤️ 오솔길이 이어지는 이웃: 풀·징검돌·낙엽·물이 아닌 땅 (흙길·돌바닥·무늬 바닥·길)
+// 땅 타일 그림(tiles/*.svg, 132×82)의 윗면 마름모 반너비 — 칸(64)보다 작아 둘레가 굵은 선으로 보이는 것을 덮을 때 씀 (밭 흙은 테두리가 밭 모양이라 그대로)
+const TOP_HALF_W = { grass: 57.6, leaves: 57.6, path: 57.6, pebbles: 57.6, sand: 57.6, water: 58.9, stone: 55 };
+const TRAIL_LINK = (t) => !!t && !['grass', 'grass-flowers', 'pebbles', 'leaves', 'water', 'sand', 'soil', 'soil-wet'].includes(t);
+// 무늬 길 칸 모양 (scene.trailKey): 변 A(i-1)·B(j-1)·C(i+1)·D(j+1)과 대각선 위(i-1,j-1)·오른쪽(i+1,j-1)·아래(i+1,j+1)·왼쪽(i-1,j+1)이 길인지로
+//   꼭짓점 위·오른쪽·아래·왼쪽마다 N·U·V·I·F 한 글자 (u쪽 변 · v쪽 변 · 대각선)
+function trailKeyOf(A, B, C, D, dt, dr, db, dl) {
+  const st = (u, v, d) => (u && v ? (d ? 'F' : 'I') : u ? 'U' : v ? 'V' : 'N');
+  return st(A, B, dt) + st(C, B, dr) + st(C, D, db) + st(A, D, dl);
+}
+// 통째로 붙이는 조각: 모양 → ['t' 오솔길 | 'w' 넓은 길, 조각 번호, 반 바퀴]. 반 바퀴 돌리면 위↔아래·오른쪽↔왼쪽 꼭짓점이 바뀜 (U·V 는 그대로)
+//   빠진 것: 오솔길 6번(꺾임 ↖↙)·넓은 길 6번(왼쪽 바깥 모서리)은 그림이 틀과 많이 달라 쓰지 않고 네 조각으로 붙임
+const TRAIL_PIECES = (() => {
+  const out = {}, T = true, f = false;
+  const add = (src, n, conn) => { const k = trailKeyOf(...conn); out[k] ||= [src, n, 0]; const r = k[2] + k[3] + k[0] + k[1]; out[r] ||= [src, n, 1]; };
+  add('t', 1, [f, f, f, f, f, f, f, f]); // 외딴 칸
+  add('t', 2, [T, f, T, f, f, f, f, f]); // 직선 ↘
+  add('t', 3, [f, T, f, T, f, f, f, f]); // 직선 ↙
+  add('t', 4, [T, T, f, f, f, f, f, f]); // 꺾임 ↖↗ (돌리면 ↘↙)
+  add('t', 6, [T, T, T, f, f, f, f, f]); // T자 (왼쪽 아래만 막힘)
+  add('t', 7, [T, T, T, T, f, f, f, f]); // 사거리
+  add('w', 2, [f, T, T, T, f, T, T, f]); // 넓은 길 변: 왼쪽 위가 풀
+  add('w', 3, [T, f, T, T, f, f, T, T]); // 오른쪽 위가 풀
+  add('w', 4, [f, f, T, T, f, f, T, f]); // 바깥 모서리: 위
+  add('w', 6, [T, T, T, T, f, T, T, T]); // 안쪽 모서리: 위
+  add('w', 7, [T, T, T, T, T, T, T, f]); // 안쪽 모서리: 왼쪽
+  return out;
+})();
+// 꼭짓점 한 조각을 어느 그림에서 가져올지 (네 조각으로 붙일 때)
+const TRAIL_QUARTER = { N: ['t', 1, 0], U: ['t', 2, 0], V: ['t', 3, 0], I: ['t', 7, 0], F: ['w', 0, 0] };
+const PEBBLE_SETS = [
+  [[0.3, 0.32, 0.17], [0.7, 0.64, 0.15]],
+  [[0.34, 0.68, 0.16], [0.66, 0.3, 0.15], [0.84, 0.82, 0.07]],
+  [[0.5, 0.5, 0.19], [0.17, 0.2, 0.08]],
+  [[0.28, 0.6, 0.14], [0.62, 0.4, 0.17]],
+];
 export const EDGE_BRUSH = new Set(['fence-wood', 'fence-picket', 'fence-stone', 'fence-hedge', 'gate', 'fence-erase']); // 변에 칠하는 붓
 export const BRIDGE_BRUSH = new Set(['bridge-wood', 'bridge-stone', 'bridge-garden', 'bridge-erase']); // 물길 칸에 다리
 export const RAIL_BRUSH = new Set(['rail', 'rail-erase']); // 🚝 모노레일 선로
@@ -1943,12 +1984,15 @@ export class Scene {
     this.tileMeta = tm;
     this.spriteMeta = sm;
     this.tileImgs = {};
+    this.texImgs = {}; // 🧱🛤️ 무늬 바닥·길 그림
     this.spriteImgs = {};
     // 그림 파일: 하나 받을 때마다 진행 막대를 채움 (전체의 0.05~0.7)
     let got = 0, total = 0;
     const track = (list) => { total = list.length; return list.map((p) => p.then((v) => { report(0.05 + (0.65 * ++got) / total, 'files'); return v; })); };
     await Promise.all(track([
       ...tm.tiles.map(async (n) => (this.tileImgs[n] = await loadImage(`${TILE_DIR}/${n}.svg`))),
+      ...[...GROUND_STYLES, ...BASE_STYLES].map(async (gs) => (this.texImgs[gs.id] = await loadImage(`${TILE_DIR}/ground/${gs.id}${gs.kind === 'floor' ? '-iso' : '-set'}.webp`))), // 바닥은 칸 모양 한 장, 길은 넓은 길 조각 8개
+      ...[...GROUND_STYLES, ...BASE_STYLES].filter((gs) => gs.kind === 'path').map(async (gs) => ((this.trailImgs ||= {})[gs.id] = await loadImage(`${TILE_DIR}/ground/${gs.id}-trail.webp`))), // 오솔길 조각 8개
       ...Object.keys(sm.sprites).map(async (n) => (this.spriteImgs[n] = await loadImage(`${SPRITE_DIR}/${n}.svg`))),
       ...Object.entries(IMG_BUILDINGS).map(async ([n, b]) => (this.spriteImgs[`img-${n}`] = await loadImage(b.src))),
       ...Object.entries(IMG_TREES).map(async ([n, t]) => (this.spriteImgs[`img-tree-${n}`] = await loadImage(t.src))),
@@ -4037,23 +4081,28 @@ export class Scene {
     if (isLakeOpen() && behindCliff(i, j)) { // 🏞️ 바위 능선 위 높은 땅: 폭포로 이어지는 물길 · 칠한 길·돌바닥·낙엽 (물길은 못 칠함)
       if (inCliffStream(i, j)) return 'water';
       const g = this.groundAt(i, j);
-      return g === 'stone' ? (hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad') : g === 'path' || g === 'leaves' ? g : 'grass';
+      return this.paintedTile(g, i, j) || 'grass';
     }
     if (this.groundAt(i, j) === 'water') return 'water'; // 🌊 칠한 물길
     const pd = shoreDist(i, j);
     if (pd < 1) return 'water';
     // 호숫가 모래 둑에도 길·돌바닥·낙엽을 칠할 수 있음 (서버는 받아 주는데 그림만 모래로 남던 것)
-    if (pd < 1.9) { const g = this.groundAt(i, j); return g === 'stone' ? (hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad') : g === 'path' || g === 'leaves' ? g : 'sand'; }
+    if (pd < 1.9) return this.paintedTile(this.groundAt(i, j), i, j) || 'sand';
     const n = plotIndexAt(i, j);
     if (n >= 0) {
       if (n < (this.state?.plots.length || 0)) return this.state?.boosted ? 'soil-wet' : 'soil';
       return 'grass';
     }
     const g = this.groundAt(i, j);
-    if (g === 'stone') return hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad';
-    if (g === 'path') return 'path';
-    if (g === 'leaves') return 'leaves';
+    const pt = this.paintedTile(g, i, j);
+    if (pt) return pt;
     return this.shore().has(`${i},${j}`) ? 'sand' : 'grass'; // 🏖️ 넓은 물 둘레 모래
+  }
+  // 칠한 바닥 → 칸 그림 종류 (칠하지 않았거나 물길이면 null). 돌바닥은 두 무늬를 섞음
+  paintedTile(g, i, j) {
+    if (g === 'stone') return hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad';
+    if (g === 'path' || g === 'leaves' || g === 'pebbles' || GROUND_BY_ID[g]) return g;
+    return null;
   }
   // 🏖️ 넓은 물 둘레 모래 칸 (바닥이 바뀔 때만 다시 셈)
   shore() {
@@ -4065,6 +4114,7 @@ export class Scene {
   // 🌻 햇살 들판엔 꽃 칸이 네 배 (겨울엔 flowerRate 가 0 이라 그대로 눈밭)
   meadowFlowers(i, j) { return ZONE_SHOWN.has('meadow') && inMeadow(i + 0.5, j + 0.5) ? 4 : 1; }
   tileImage(t, i, j) {
+    if (t === 'pebbles') return `pebbles-${Math.floor(hash(i, j, 36) * PEBBLE_SETS.length)}`; // 🪨 징검돌 길: 돌 놓임 몇 가지를 섞음
     if (GRID_TILES) {
       if (t === 'leaves') { const v = Math.floor(hash(i, j, 35) * 3); return v ? `leaves-${v}` : 'leaves'; } // 낙엽 3가지를 섞어 반복이 안 보이게
       if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < flowerRate(this.season) * this.meadowFlowers(i, j)) return 'grass-flowers';
@@ -4080,6 +4130,9 @@ export class Scene {
   // season: 다른 계절판 (겨울 특선 구경 장면은 늘 겨울 바닥) — 따로 모아 둠
   tileCanvas(name, season = this.season) {
     const cache = season === this.season ? (this.tileCache ||= {}) : ((this.tileCacheAlt ||= {})[season] ||= {});
+    if (!cache[name] && name.startsWith('pebbles-')) cache[name] = this.pebbleTile(name, season);
+    if (!cache[name] && name.includes('@')) cache[name] = this.texTile(name, season); // 🧱🛤️ 무늬 바닥·길 ('id@사분면')
+    if (!cache[name] && name.includes('#')) cache[name] = this.pathTile(name, season); // 🛤️ 무늬 길 ('id#꼭짓점 네 상태#꽉 찬 칸 그림')
     if (!cache[name]) {
       if (!this.tileImgs?.[name]) return null;
       const k = this.tileK, { tileWidth: TWs, tileHeight: THs, depth, pad } = this.tileMeta, f = 32 / TWs;
@@ -4090,10 +4143,111 @@ export class Scene {
       const gf = grassFilter(season, name);
       if (gf) cx.filter = gf;
       cx.drawImage(this.tileImgs[name], 0, 0, c.width, c.height);
+      // 칸 격자를 계절마다 같게: 그림의 윗면은 칸보다 조금 작아 둘레 띠(풀 가장자리·옆면)가 굵은 선으로 보임 → 윗면을 눈 덮는 넓이(칸 + 1.2)까지 늘려 덮음 (겨울 눈과 같은 넓이)
+      const inner = TOP_HALF_W[name.split('-')[0]];
+      if (inner) {
+        const s = (TWs / 2 + 1.2) / inner, ox = (TWs / 2 + pad) * f * k, oy = (THs / 2 + pad) * f * k, hw = (TWs / 2 + 1.2) * f * k, hh = hw / 2;
+        cx.save();
+        cx.beginPath(); cx.moveTo(ox, oy - hh); cx.lineTo(ox + hw, oy); cx.lineTo(ox, oy + hh); cx.lineTo(ox - hw, oy); cx.closePath(); cx.clip();
+        cx.translate(ox, oy); cx.scale(s, s); cx.translate(-ox, -oy);
+        cx.drawImage(this.tileImgs[name], 0, 0, c.width, c.height);
+        cx.restore();
+      }
       if (season === 'winter') snowTile(c, name, k, { x: (TWs / 2 + pad) * f, y: (pad - 0.6) * f, w: (TWs + 2.4) * f, h: (THs + 1.2) * f });
       cache[name] = c;
     }
     return cache[name];
+  }
+  // 칸 위 그림 좌표 도우미: 칸 안 (u: i 쪽, v: j 쪽, 0~1) → 타일 캔버스 px
+  tilePt() {
+    const k = this.tileK, { tileWidth: TWs, pad } = this.tileMeta, f = 32 / TWs;
+    const T = { x: (16 + pad * f) * k, y: pad * f * k };
+    return (u, v) => [T.x + (u - v) * 16 * k, T.y + (u + v) * 8 * k];
+  }
+  // 🧱 무늬 바닥 칸: 처음부터 칸 시점으로 그린 마름모 그림(512×256)을 돌바닥 칸 위에 그대로
+  texTile(name, season) {
+    const [id] = name.split('@'), tex = this.texImgs?.[id], under = this.tileCanvas('stone', season);
+    if (!tex || !under) return null;
+    const c = document.createElement('canvas');
+    c.width = under.width; c.height = under.height;
+    const g = c.getContext('2d'), k = this.tileK, P = this.tilePt();
+    g.drawImage(under, 0, 0);
+    // 이웃 칸과 맞닿는 틈이 비치지 않게 마름모보다 조금 크게 덮고, 칸 선은 옅게 따로 그음
+    const e = 1.6 * k, [xl] = P(0, 1), [xr] = P(1, 0), [, yt] = P(0, 0), [, yb] = P(1, 1);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(tex, xl - e, yt - e / 2, xr - xl + 2 * e, yb - yt + e);
+    g.beginPath(); g.moveTo(...P(0, 0)); g.lineTo(...P(1, 0)); g.lineTo(...P(1, 1)); g.lineTo(...P(0, 1)); g.closePath();
+    g.strokeStyle = 'rgba(55,35,20,.18)'; g.lineWidth = 0.6 * k; g.stroke(); // 칸 선: 길·낙엽 칸과 같은 옅기
+    if (season === 'winter') {
+      const { tileWidth: TWs, tileHeight: THs, pad } = this.tileMeta, f = 32 / TWs;
+      snowTile(c, 'stone', k, { x: (TWs / 2 + pad) * f, y: (pad - 0.6) * f, w: (TWs + 2.4) * f, h: (THs + 1.2) * f });
+    }
+    return c;
+  }
+  // 🛤️ 무늬 길 칸의 모양: 꼭짓점(위·오른쪽·아래·왼쪽)마다 그 꼭짓점 쪽 네 조각이 어떤지 한 글자씩
+  //   N 둘 다 풀 · U u쪽 변(왼쪽 위 i-1 / 오른쪽 아래 i+1)만 길 · V v쪽 변(오른쪽 위 j-1 / 왼쪽 아래 j+1)만 길
+  //   I 두 변은 길인데 대각선은 풀 (꺾이는 안쪽) · F 두 변·대각선 모두 길 (꽉 참)
+  trailKey(i, j) {
+    const L = (a, c) => TRAIL_LINK(this.tileType(a, c));
+    return trailKeyOf(L(i - 1, j), L(i, j - 1), L(i + 1, j), L(i, j + 1), L(i - 1, j - 1), L(i + 1, j - 1), L(i + 1, j + 1), L(i - 1, j + 1));
+  }
+  // 그 칸 그림: 풀 칸 위에, 모양이 딱 맞는 조각이 있으면 한 장(반 바퀴 돌린 것 포함), 없으면 꼭짓점 네 조각을 따로 골라 붙임
+  pathTile(name, season) {
+    const [id, key, vs] = name.split('#'), wide = this.texImgs?.[id], trail = this.trailImgs?.[id], grass = this.tileCanvas('grass', season);
+    if (!wide || !trail || !grass) return null;
+    const c = document.createElement('canvas');
+    c.width = grass.width; c.height = grass.height;
+    const g = c.getContext('2d'), k = this.tileK, P = this.tilePt();
+    g.drawImage(grass, 0, 0);
+    const [xl] = P(0, 1), [xr] = P(1, 0), [, yt] = P(0, 0), [, yb] = P(1, 1), cx = (xl + xr) / 2, cy = (yt + yb) / 2;
+    const o = 0.012, dx = (xr - xl) * o, dy = (yb - yt) * o; // 칸 밖으로 살짝 덮어 이웃과의 틈(칸 선)을 가림
+    const quad = (u0, u1, v0, v1) => { g.beginPath(); g.moveTo(...P(u0, v0)); g.lineTo(...P(u1, v0)); g.lineTo(...P(u1, v1)); g.lineTo(...P(u0, v1)); g.closePath(); g.clip(); };
+    const draw = ([sheet, n, rot]) => {
+      const img = sheet === 'w' ? wide : trail, pw = img.width / 4, ph = img.height / 2;
+      if (rot) { g.translate(cx, cy); g.scale(-1, -1); g.translate(-cx, -cy); }
+      g.drawImage(img, (n % 4) * pw, Math.floor(n / 4) * ph, pw, ph, xl - dx, yt - dy, xr - xl + 2 * dx, yb - yt + 2 * dy);
+    };
+    g.imageSmoothingQuality = 'high';
+    const whole = key === 'FFFF' ? ['w', Number(vs) || 0, 0] : TRAIL_PIECES[key];
+    if (whole) { g.save(); quad(-o, 1 + o, -o, 1 + o); draw(whole); g.restore(); }
+    else {
+      // 꼭짓점 네 조각: 위 (u 0~½, v 0~½) · 오른쪽 · 아래 · 왼쪽 — 조금씩 겹쳐 붙여 이음매 틈이 안 보이게
+      const e = 0.01, Q = [[-o, 0.5 + e, -o, 0.5 + e], [0.5 - e, 1 + o, -o, 0.5 + e], [0.5 - e, 1 + o, 0.5 - e, 1 + o], [-o, 0.5 + e, 0.5 - e, 1 + o]];
+      [...key].forEach((st, q) => { g.save(); quad(...Q[q]); draw(TRAIL_QUARTER[st]); g.restore(); });
+    }
+    if (season === 'winter') {
+      const { tileWidth: TWs, tileHeight: THs, pad } = this.tileMeta, f = 32 / TWs;
+      snowTile(c, 'path', k, { x: (TWs / 2 + pad) * f, y: (pad - 0.6) * f, w: (TWs + 2.4) * f, h: (THs + 1.2) * f });
+    }
+    return c;
+  }
+  // 🪨 징검돌 길 칸: 그 계절 풀 칸 위에 납작한 돌 몇 개 (그림자 · 윗면 밝게 · 겨울엔 눈 모자)
+  pebbleTile(name, season) {
+    const grass = this.tileCanvas('grass', season), set = PEBBLE_SETS[Number(name.split('-')[1])] || PEBBLE_SETS[0];
+    if (!grass) return null;
+    const c = document.createElement('canvas');
+    c.width = grass.width; c.height = grass.height;
+    const g = c.getContext('2d'), k = this.tileK, P = this.tilePt();
+    g.drawImage(grass, 0, 0);
+    // 돌 하나: 둘레가 조금씩 울퉁불퉁한 납작한 돌 (돌마다 모양이 다르게 u·v 로 흔듦)
+    const blob = (x, y, rx, ry, seed) => {
+      g.beginPath();
+      for (let n = 0; n <= 10; n++) {
+        const a = (n / 10) * Math.PI * 2, w = 1 + 0.13 * Math.sin(a * 3 + seed) + 0.07 * Math.sin(a * 5 + seed * 2);
+        const px = x + Math.cos(a) * rx * w, py = y + Math.sin(a) * ry * w;
+        n ? g.lineTo(px, py) : g.moveTo(px, py);
+      }
+      g.closePath();
+    };
+    for (const [u, v, r] of set) {
+      const [x, y] = P(u, v), rx = r * 24 * k, ry = r * 12 * k, seed = u * 7 + v * 13;
+      g.fillStyle = 'rgba(30,45,20,.3)'; blob(x + 0.6 * k, y + 1.4 * k, rx, ry, seed); g.fill();
+      g.fillStyle = '#a49c8e'; g.strokeStyle = '#655e53'; g.lineWidth = 0.8 * k;
+      blob(x, y, rx, ry, seed); g.fill(); g.stroke();
+      g.fillStyle = '#c9c1b2'; blob(x - rx * 0.1, y - ry * 0.18, rx * 0.7, ry * 0.6, seed + 1); g.fill(); // 윗면 밝게
+      if (season === 'winter') { g.fillStyle = '#f3f7fa'; blob(x - rx * 0.2, y - ry * 0.3, rx * 0.45, ry * 0.38, seed + 2); g.fill(); } // 눈 조금
+    }
+    return c;
   }
   // 바닥: 월드 전체 칸 목록(타일 이름·위치)을 만들어 두고, 매 프레임 보이는 칸만 그린다
   buildGround() {
@@ -4112,7 +4266,10 @@ export class Scene {
       const j = sum - i;
       const x = iso.x(i, j), y = iso.y(i, j);
       if (x < DRAW.x0 - 20 || x > DRAW.x1 + 20 || y < DRAW.y0 - 20 || y > DRAW.y1 + 10) continue;
-      const name = this.tileImage(this.tileType(i, j), i, j);
+      let name = this.tileImage(this.tileType(i, j), i, j);
+      if (name === 'path' || name === 'stone' || name === 'stone-quad') name = BASE_STYLE_OF[name.split('-')[0]]; // 흙길·돌바닥도 무늬 길·바닥 그림으로
+      if (GROUND_BY_ID[name]?.kind === 'path') name = `${name}#${this.trailKey(i, j)}#${hash(i, j, 37) < 0.5 ? 0 : 1}`; // 🛤️ 무늬 길: 이웃에 맞는 조각 · 꽉 찬 칸은 두 그림을 섞음
+      else if (GROUND_BY_ID[name]) name = `${name}@0`; // 🧱 무늬 바닥: 칸마다 그림 한 장, 테두리 없이
       const g = name.includes('-flat-') ? 0.35 : 0; // 이음매 없는 타일은 살짝 크게 그려 틈을 메운다
       const sink = GRID_TILES && name === 'water' ? 7 * f : 0; // 물은 한 단 낮게
       const lift = isLakeOpen() && behindCliff(i, j) ? [this.cliffH(j), this.cliffH(j + 1)] : null; // 🏞️ 능선 위 높은 땅
@@ -11456,7 +11613,7 @@ export class Scene {
           + (this.brushSize >= 3 ? ` · ${tr(msg('3×3 붓: 새로 {k}칸', { k: this.brushTiles(i, j, 'water').filter(([a, c]) => this.state?.ground?.[`${a},${c}`] !== 'water' && this.canPaint(a, c, 'water')).length }))}` : '');
         this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 22, label, false);
       }
-      const col = { path: 'rgba(200,150,80,.7)', stone: 'rgba(150,150,160,.7)', erase: 'rgba(120,220,90,.6)', water: 'rgba(80,160,235,.7)' }[g.brush];
+      const col = { path: 'rgba(200,150,80,.7)', stone: 'rgba(150,150,160,.7)', leaves: 'rgba(200,120,50,.7)', pebbles: 'rgba(170,170,150,.7)', erase: 'rgba(120,220,90,.6)', water: 'rgba(80,160,235,.7)' }[g.brush] || 'rgba(235,205,140,.6)';
       for (const [a, c] of this.brushTiles(i, j, g.brush)) { cell(a, c); paint(this.canPaint(a, c, g.brush), col, 'rgba(255,40,30,.6)'); } // 3×3 붓이면 아홉 칸 (못 칠하는 칸은 빨갛게 — 그 칸만 건너뜀)
     } else if (g.sprinkler) {
       // 🚿 스프링클러를 들고 있으면: 누를 밭 구획을 파랗게 + 가운데에 서는 모습 + 설치/증축 뒤 배율과 값

@@ -7,6 +7,7 @@ import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/sea
 import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
 import { isLake, shoreDist, waterCount, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
+import { groundOpen } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
@@ -968,7 +969,7 @@ const SOLAR_SPOTS = [0, 1].flatMap((r) => [0, 1, 2, 3, 4].map((c) => ({ i: 17 + 
 // 건물 위치(뒤쪽 모서리 i, j). 크기·모양은 화면(scene.js)이 안다
 // 처음엔 농가와 판매대만. 창고·마을회관은 꾸미기에서 사서 짓는다 (BUILDINGS)
 const START_BUILDINGS = { house: { i: 8, j: 14 }, stall: { i: 12.4, j: 15.4 } };
-// 길·광장: "i,j" → 'path'(흙길) | 'stone'(돌바닥) | 'leaves'(낙엽). 예전에 코드로 그리던 길을 그대로 옮김
+// 길·광장: "i,j" → 'path'(흙길) | 'stone'(돌바닥) | 'leaves'(낙엽) | 'pebbles'(징검돌 길). 예전에 코드로 그리던 길을 그대로 옮김
 function startGround() {
   const g = {};
   for (let i = -5; i < 40; i++) for (let j = -5; j < 40; j++) {
@@ -3767,7 +3768,7 @@ export class Game {
     return { ok: true };
   }
 
-  // 길 칠하기: tiles = [[i, j, 'path' | 'stone' | 'leaves' | null], ...]
+  // 길 칠하기: tiles = [[i, j, 'path' | 'stone' | 'leaves' | 'pebbles' | null], ...]
   // 🌊 물길: 무료 칸(waterFree, 지운 물길·예전 저수지)부터 쓰고, 없으면 코인. 값은 가진 물길 칸 수에 따라 오름 (예전 저수지 값을 4칸에 나눈 것)
   waterTileCost(n = this.waterOwned) {
     return Math.round(RESERVOIR_COST(Math.floor(n / RESERVOIR_TILES)) / RESERVOIR_TILES);
@@ -3782,7 +3783,7 @@ export class Game {
       if (!Array.isArray(t)) continue;
       const [i, j, kind] = t, k = `${i},${j}`;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
-      if (!(kind === 'path' || kind === 'stone' || kind === 'leaves' || kind === 'water' || kind === null)) continue;
+      if (!groundOpen(kind, this.level)) continue; // 흙길·돌바닥·낙엽·징검돌·물길 + 레벨로 열린 🧱🛤️ 무늬 바닥·길 (public/grounds.js)
       if (g[k] === kind || (kind === null && g[k] == null)) continue;
       const r = { k, prev: g[k] ?? null, next: kind, coin: 0, used: 0, got: 0 };
       if (kind === 'water') {

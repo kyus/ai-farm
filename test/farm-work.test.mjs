@@ -2779,3 +2779,26 @@ test('🐾 동물 집을 보관했다가 다시 놓아도 하트·이름이 그�
   assert.equal(petHearts(s.pets[d2.uid].love), 4);
   assert.deepEqual(s.storedPets, {}, '맡아 둔 기록은 비워짐');
 });
+
+test('🪨 징검돌 길 붓으로 칠한 칸은 pebbles 로 남고, 지우면 풀밭으로 돌아간다', () => {
+  const g = newGame();
+  assert.ok(g.paintGround([[40, 40, 'pebbles'], [41, 40, 'pebbles']]).ok);
+  assert.equal(g.state.ground['40,40'], 'pebbles');
+  g.paintGround([[40, 40, null]]);
+  assert.equal(g.state.ground['40,40'], undefined);
+  assert.equal(g.state.ground['41,40'], 'pebbles');
+});
+
+test('🧱🛤️ 무늬 바닥·길은 그 레벨이 되어야 칠할 수 있고, 칠하기는 무료다', async () => {
+  const { GROUND_STYLES } = await import('../public/grounds.js');
+  const g = newGame(), lv10 = GROUND_STYLES.find((x) => x.level === 10), lv25 = GROUND_STYLES.find((x) => x.level === 25);
+  g.state.lifetime.coins = 0;
+  g.paintGround([[40, 40, lv10.id]]);
+  assert.equal(g.state.ground['40,40'], undefined, '레벨이 모자라면 칠해지지 않음');
+  Object.defineProperty(g, 'level', { get: () => 20, configurable: true });
+  const coins = g.state.coins;
+  g.paintGround([[40, 40, lv10.id], [41, 40, lv25.id]]);
+  assert.equal(g.state.ground['40,40'], lv10.id);
+  assert.equal(g.state.ground['41,40'], undefined, 'Lv.25 무늬는 아직');
+  assert.equal(g.state.coins, coins, '무료');
+});

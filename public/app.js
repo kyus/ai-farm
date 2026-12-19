@@ -3754,10 +3754,14 @@ const railLocked = () => (state?.level ?? 0) < (state?.monorail?.level ?? 0);
 // 🚝 계절 테마 이름 (색은 scene.js RAIL_THEMES)
 const RAIL_THEME_NAME = { spring: '🌸 봄 벚꽃', summer: '☀️ 여름 해바라기', autumn: '🍂 가을 단풍', winter: '❄️ 겨울 눈꽃' };
 const railSwatch = (id) => { const c = RAIL_THEMES[id]; return `<span class="rail-sw" style="background:linear-gradient(180deg, ${c.roof} 0 28%, ${c.body} 28% 60%, ${c.stripe} 60% 74%, ${c.skirt} 74%)"></span>`; };
-const BRUSH_TABS = new Set(['tools', 'fences', 'rails']); // 다리 탭은 붓 + 디딤돌 칸
-const decorTabs = () => [...(toPlaceCount() ? [PLACE_TAB] : []), TOOLS_TAB, FENCE_TAB, BRIDGE_TAB, RAIL_TAB, ...(state?.decorCats ?? [])];
+// 🧱🛤️ 무늬 바닥·길: 레벨로 열리는 바닥 붓 (public/grounds.js) — 바닥(경계석)과 길(풀 가장자리)을 탭으로 나눔
+const FLOOR_TAB = { id: 'floors', get name() { return t('🟧 바닥 무늬'); }, get desc() { return t('광장·마당에 까는 무늬 바닥 — 둘레에 경계석이 둘러져요 · 농장 레벨에 따라 열리고 칠하기는 무료'); } };
+const PATH_TAB = { id: 'paths', get name() { return t('🛤️ 길 무늬'); }, get desc() { return t('풀밭 사이로 내는 무늬 길 — 가장자리에 풀이 덮여요 · 농장 레벨에 따라 열리고 칠하기는 무료'); } };
+const texLocked = (id) => { const b = BRUSHES.find((x) => x.id === id); return !!(b?.tex && (state?.level ?? 0) < b.level); };
+const BRUSH_TABS = new Set(['tools', 'floors', 'paths', 'fences', 'rails']); // 다리 탭은 붓 + 디딤돌 칸
+const decorTabs = () => [...(toPlaceCount() ? [PLACE_TAB] : []), TOOLS_TAB, FLOOR_TAB, PATH_TAB, FENCE_TAB, BRIDGE_TAB, RAIL_TAB, ...(state?.decorCats ?? [])];
 // 🧰 도구: 칠하는 붓 넷(길·도구·울타리·다리·모노레일)은 탭 줄에선 하나로 — 안에서 왼쪽 작은 단추로 고름. 장식 탭이 한 줄에 들어오게
-const TOOL_VIEWS = [TOOLS_TAB, FENCE_TAB, BRIDGE_TAB, RAIL_TAB], TOOL_IDS = new Set(TOOL_VIEWS.map((v) => v.id));
+const TOOL_VIEWS = [TOOLS_TAB, FLOOR_TAB, PATH_TAB, FENCE_TAB, BRIDGE_TAB, RAIL_TAB], TOOL_IDS = new Set(TOOL_VIEWS.map((v) => v.id));
 const TOOLBOX_TAB = { id: 'toolbox', get name() { return t('🧰 도구'); }, get desc() { return t('길·물길 붓, 울타리, 다리, 모노레일 선로를 끌어서 칠해요'); } };
 const barTabs = () => [...(toPlaceCount() ? [PLACE_TAB] : []), TOOLBOX_TAB, ...(state?.decorCats ?? [])];
 let decorTab = localStorage.getItem('decorTab') || 'fx';
@@ -3778,10 +3782,10 @@ function renderDecor(force) {
   const key = JSON.stringify([decorTab, scene.brushSize, decorQuery, decorNew, state.train, state.railTheme, state.railThemes, state.inventory, Math.floor(state.coins), state.stream, g?.id, g?.uid, g?.brush, g?.sprinkler, g?.building, g?.field, g?.newField, state.sprinklers, Object.keys(state.buildings), state.level, state.houseTier, localStorage.getItem(SEEN_DECOR), state.upgrades.map((u) => [u.level, u.cost, u.need, u.nextAt])]);
   if (key === decorKey && !force) return;
   decorKey = key;
-  const brushes = (tab) => BRUSHES.filter((b) => (EDGE_BRUSH.has(b.id) ? 'fences' : BRIDGE_BRUSH.has(b.id) ? 'bridges' : RAIL_BRUSH.has(b.id) ? 'rails' : 'tools') === tab).map(brushCell).join('');
-  function brushCell(b) { return `<div class="dcell"><div class="slot brush ${g?.brush === b.id ? 'selected' : ''} ${RAIL_BRUSH.has(b.id) && railLocked() ? 'none' : ''}" data-brush="${b.id}" title="${b.id === 'axe' ? t('나무 베기 — 누른 채 끌면 3×3 칸씩 숲을 벱니다') : t('{name} 붓 — 누른 채 끌어서 칠하기', { name: b.name })}">
-      ${b.erase ? '<span class="erase-ic">' : ''}${b.icon ? `<img class="fence-ic" src="${b.icon}" alt="${tr(b.name)}" />` : b.tile ? `<img src="/assets/tiles/${b.tile}.svg" alt="${tr(b.name)}" />` : `<span class="axe">${b.rail || b.railErase ? '🛤️' : '🪓'}</span>`}${b.erase ? `${ERASER_SVG}</span>` : ''}<span>${tr(b.name)}</span></div>
-      <span class="buy-none"${b.bridgeErase || b.fenceErase || b.railErase ? ` title="${t(b.bridgeErase ? '지우면 다리 값의 절반을 돌려받아요' : b.railErase ? '지우면 선로 값의 절반을 돌려받아요' : '지우면 울타리 값의 절반을 돌려받아요')}"` : ''}>${RAIL_BRUSH.has(b.id) && railLocked() ? `🔒 Lv.${state.monorail.level}` : b.id === 'water' ? waterBrushText() : b.fence ? t('한 토막 {c}🪙', { c: fenceCost(b.fence) }) : b.bridge ? t('한 칸 {c}🪙', { c: bridgeCost(b.bridge) }) : b.rail ? t('한 칸 {c}🪙', { c: fmt(state.monorail?.tile ?? 0) }) : b.bridgeErase || b.fenceErase || b.railErase ? `+🪙 ${t('절반 돌려받기')}` : b.gate ? t('울타리 위에 달기') : t(b.id === 'axe' ? '끌어서 베기' : '끌어서 칠하기')}</span></div>`; }
+  const brushes = (tab) => BRUSHES.filter((b) => (b.tex ? (b.kind === 'floor' ? 'floors' : 'paths') : EDGE_BRUSH.has(b.id) ? 'fences' : BRIDGE_BRUSH.has(b.id) ? 'bridges' : RAIL_BRUSH.has(b.id) ? 'rails' : 'tools') === tab).map(brushCell).join('');
+  function brushCell(b) { return `<div class="dcell"><div class="slot brush ${g?.brush === b.id ? 'selected' : ''} ${(RAIL_BRUSH.has(b.id) && railLocked()) || texLocked(b.id) ? 'none' : ''}" data-brush="${b.id}" title="${texLocked(b.id) ? t('농장 레벨 {n}부터 쓸 수 있어요', { n: b.level }) : b.id === 'axe' ? t('나무 베기 — 누른 채 끌면 3×3 칸씩 숲을 벱니다') : t('{name} 붓 — 누른 채 끌어서 칠하기', { name: b.name })}">
+      ${b.erase ? '<span class="erase-ic">' : ''}${b.tex || b.texIcon ? `<span class="gtex-ic iso"><img src="${b.texIcon || `/assets/tiles/ground/${b.id}${b.kind === 'floor' ? '-iso' : '-icon'}.webp`}" alt="${tr(b.name)}" /></span>` : b.icon ? `<img class="fence-ic" src="${b.icon}" alt="${tr(b.name)}" />` : b.tile ? `<img src="/assets/tiles/${b.tile}.svg" alt="${tr(b.name)}" />` : `<span class="axe">${b.rail || b.railErase ? '🛤️' : '🪓'}</span>`}${b.erase ? `${ERASER_SVG}</span>` : ''}<span>${tr(b.name)}</span></div>
+      <span class="buy-none"${b.bridgeErase || b.fenceErase || b.railErase ? ` title="${t(b.bridgeErase ? '지우면 다리 값의 절반을 돌려받아요' : b.railErase ? '지우면 선로 값의 절반을 돌려받아요' : '지우면 울타리 값의 절반을 돌려받아요')}"` : ''}>${RAIL_BRUSH.has(b.id) && railLocked() ? `🔒 Lv.${state.monorail.level}` : texLocked(b.id) ? `🔒 Lv.${b.level}` : b.id === 'water' ? waterBrushText() : b.fence ? t('한 토막 {c}🪙', { c: fenceCost(b.fence) }) : b.bridge ? t('한 칸 {c}🪙', { c: bridgeCost(b.bridge) }) : b.rail ? t('한 칸 {c}🪙', { c: fmt(state.monorail?.tile ?? 0) }) : b.bridgeErase || b.fenceErase || b.railErase ? `+🪙 ${t('절반 돌려받기')}` : b.gate ? t('울타리 위에 달기') : t(b.id === 'axe' ? '끌어서 베기' : '끌어서 칠하기')}</span></div>`; }
   // 🚝 열차 칸: 한 번 들이면 선로 위를 돎 (선로가 두 칸 이상 이어져야 달림)
   const M = state.monorail || {};
   const trainCell = () => `<div class="dcell"><div class="slot effect ${state.train ? '' : 'none'}" title="${t('모노레일 열차')} · ${t(state.train ? '선로를 따라 달려요 — 맵에서 열차를 누르면 타고 구경해요' : '들이면 깔아 둔 선로를 따라 달려요')}">
@@ -3910,6 +3914,7 @@ function renderDecor(force) {
     body = toolSub() + sizeCell + brushes('tools');
   }
   else if (decorTab === 'fences') body = toolSub() + brushes('fences');
+  else if (decorTab === 'floors' || decorTab === 'paths') body = toolSub() + brushes(decorTab);
   else if (decorTab === BRIDGE_TAB.id) body = toolSub() + brushes('bridges') + cells(BRIDGE_TAB.id).map(([, h]) => h).join('');
   else if (decorTab === RAIL_TAB.id) body = toolSub() + trainCell() + brushes('rails') + themeCells();
   else {
@@ -4701,6 +4706,7 @@ $('decor-slots').addEventListener('click', async (e) => {
   if (e.target.closest('[data-brushsize]')) return setBrushSize(scene.brushSize >= 3 ? 1 : 3);
   const br = e.target.closest('[data-brush]');
   if (br && RAIL_BRUSH.has(br.dataset.brush) && railLocked()) return toast(t('농장 레벨 {n}부터 쓸 수 있어요', { n: state.monorail.level }));
+  if (br && texLocked(br.dataset.brush)) return toast(t('농장 레벨 {n}부터 쓸 수 있어요', { n: BRUSHES.find((x) => x.id === br.dataset.brush).level }));
   if (br) return setGhost(scene.ghost?.brush === br.dataset.brush ? null : { brush: br.dataset.brush });
   const slot = e.target.closest('[data-decor]');
   if (!slot) return;
