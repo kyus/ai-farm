@@ -1069,6 +1069,7 @@ function freshState() {
     nextUid: START_DECOR.length + 1,
     inventory: {},
     storedLv: {}, // 보관함의 증축 건물 레벨 (종류 → 레벨 목록)
+    storedPets: {}, // 🐾 보관함에 넣은 동물 집에 살던 동물 기록 (집 종류 → [기록…]) — 다시 놓으면 하트·이름이 그대로 돌아옴
     buildings: structuredClone(START_BUILDINGS),
     fields: structuredClone(START_FIELDS),
     ground: { ...startGround(), ...Object.fromEntries(START_WATER.map((k) => [k, 'water'])) }, // 🌊 처음 물 (예전 저수지 자리)
@@ -2004,6 +2005,7 @@ export class Game {
       s.inventory[d.id] -= 1;
       const lvs = s.storedLv?.[d.id];
       if (d.lv && lvs) { const k = lvs.indexOf(d.lv); if (k >= 0) lvs.splice(k, 1); if (!lvs.length) delete s.storedLv[d.id]; }
+      this.returnPet(d, d.uid);
     }
     this.penUndo = null;
     return { ok: true, n: u.moves.length + u.stored.length };
@@ -3531,6 +3533,7 @@ export class Game {
     if (kept?.length) { kept.sort((a, b) => a - b); d.lv = kept.pop(); if (!kept.length) delete s.storedLv[id]; } // 보관해 둔 증축 레벨 (높은 것부터)
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size; // 나무 크기 단계 (그림 고르기는 화면 쪽)
     s.decor.push(d);
+    this.returnPet(d); // 🐾 보관해 둔 동물이 있으면 그 동물이 돌아옴
     return { ok: true };
   }
 
@@ -3622,7 +3625,26 @@ export class Game {
     s.decor.splice(s.decor.indexOf(d), 1);
     s.inventory[d.id] = (s.inventory[d.id] || 0) + 1;
     if (d.lv) ((s.storedLv ||= {})[d.id] ||= []).push(d.lv); // 증축 레벨은 보관함에 기억 — 다시 놓으면 높은 것부터 돌아옴
+    this.keepPet(d);
     return { ok: true };
+  }
+  // 🐾 동물 집을 보관하면 그 동물(하트·이름·선물)을 집 종류별로 맡아 둠 — 다시 놓을 때 돌아옴 (보관한 동안은 애정이 줄지 않음)
+  keepPet(d) {
+    const s = this.state, rec = DECOR_BY_ID[d.id]?.pet && s.pets?.[d.uid];
+    if (!rec) return;
+    ((s.storedPets ||= {})[d.id] ||= []).push({ ...rec, uid: d.uid, storedAt: Date.now() });
+    delete s.pets[d.uid];
+  }
+  // 맡아 둔 동물을 새로 놓은 집(d)에 들임. uid 를 주면 그 집에 살던 동물을(되돌리기), 아니면 하트가 가장 많은 동물부터
+  returnPet(d, uid = null) {
+    const s = this.state, list = s.storedPets?.[d.id];
+    if (!list?.length) return;
+    let k = uid != null ? list.findIndex((r) => r.uid === uid) : list.reduce((b, r, i) => ((r.love || 0) > (list[b].love || 0) ? i : b), 0);
+    if (k < 0) return;
+    const { uid: _u, storedAt, ...rec } = list.splice(k, 1)[0];
+    if (!list.length) delete s.storedPets[d.id];
+    if (rec.careAt && storedAt) rec.careAt += Math.max(0, Date.now() - storedAt); // 보관한 시간은 '안 돌본 시간'에 넣지 않음
+    (s.pets ||= {})[d.uid] = rec;
   }
 
   // 밭 확장 한도는 놓인 구획 수에 따라 늘어남

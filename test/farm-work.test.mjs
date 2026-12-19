@@ -2758,3 +2758,24 @@ test('🖌️ 3×3 붓으로 길게 칠한 바닥도 한 번에 받고, 되돌�
   g.act({ type: 'undoPaint' });
   assert.equal(stones(), before);
 });
+
+test('🐾 동물 집을 보관했다가 다시 놓아도 하트·이름이 그대로 돌아온다 (#29)', () => {
+  const g = newGame(), s = g.state;
+  const pet = DECOR.find((d) => d.pet && d.cat === 'pets');
+  s.inventory[pet.id] = 1;
+  const spot = () => { for (let i = 20; i < 60; i++) for (let j = 20; j < 60; j++) if (g.freeTile(i, j, 0, 2, pet.id)) return { i, j }; };
+  let at = spot();
+  assert.ok(g.placeDecor({ id: pet.id, ...at }).ok);
+  const d = s.decor.at(-1);
+  Object.assign(g.petRecord(d.uid), { love: 120, name: '콩이', careAt: Date.now() });
+  assert.ok(g.storeDecor(d.uid).ok);
+  g.advancePets(1, false);
+  assert.equal(s.pets[d.uid], undefined, '보관한 집엔 동물이 없음');
+  at = spot();
+  assert.ok(g.placeDecor({ id: pet.id, ...at }).ok);
+  const d2 = s.decor.at(-1);
+  assert.equal(s.pets[d2.uid]?.love, 120);
+  assert.equal(s.pets[d2.uid]?.name, '콩이');
+  assert.equal(petHearts(s.pets[d2.uid].love), 4);
+  assert.deepEqual(s.storedPets, {}, '맡아 둔 기록은 비워짐');
+});
