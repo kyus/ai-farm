@@ -2747,3 +2747,14 @@ test('🤝 단골 손님: 이웃마다 납품 횟수로 하트 · 하트가 오�
   assert.ok(g.act({ type: 'deliverOrder', id: sp.id }).ok);
   assert.equal(g.state.regulars['촌장 할아버지'] - n0, REGULAR_SPECIAL_COUNT);
 });
+
+test('🖌️ 3×3 붓으로 길게 칠한 바닥도 한 번에 받고, 되돌리기 한 번에 모두 돌아간다', () => {
+  const g = newGame();
+  const stones = () => Object.values(g.state.ground).filter((k) => k === 'stone').length, before = stones(); // 처음 농장에 깔린 돌바닥은 그대로
+  const tiles = [];
+  for (let i = 0; i < 25; i++) for (let j = 0; j < 30; j++) tiles.push([i + 20, j + 20, 'stone']); // 750칸 (예전 한도 500 넘음)
+  assert.ok(g.paintGround(tiles).ok);
+  assert.ok(stones() - before > 500, `칠한 칸 ${stones() - before}`);
+  g.act({ type: 'undoPaint' });
+  assert.equal(stones(), before);
+});

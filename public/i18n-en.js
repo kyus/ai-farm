@@ -2702,6 +2702,13 @@ export const EN = {
   "맵 끝 안개 너머에 잠긴 땅이 있어요 — Lv.15부터 흐린 🔒 팻말로 미리 보이고, 열리는 레벨이 되면 🚧 팻말을 눌러 공사해요": "Locked land lies beyond the fog at the map's edge — dim 🔒 signs show it from Lv.15, and once you reach its level you click the 🚧 sign to start building",
   "공사를 시작하면 몇 시간 뒤 안개가 걷히며 맵이 넓어져요": "Start the work and a few hours later the fog lifts and the map grows",
   "🏞️ 폭포 호숫가(Lv.23) 💧 물 +5% · 🌻 햇살 들판(Lv.27) ☀️ 햇빛 +5%": "🏞️ Waterfall Lake (Lv.23) 💧 water +5% · 🌻 Sunny Meadow (Lv.27) ☀️ sunlight +5%",
+  "클릭: 3×3 칸 · 꾹 눌렀다 끌기: 칠하기 · 그냥 끌기: 화면 이동": "Click: 3×3 tiles · press and drag: paint · plain drag: move the view",
+  "🖌️ 붓 크기 {n}×{n}": "🖌️ Brush size {n}×{n}",
+  "바닥 붓 크기 — 누를 때마다 1×1 ↔ 3×3 (S)": "Ground brush size — each click switches 1×1 ↔ 3×3 (S)",
+  "붓 {n}×{n}": "Brush {n}×{n}",
+  "넓게 칠해요": "Paints wide",
+  "한 칸씩 칠해요": "One tile at a time",
+  "3×3 붓: 새로 {k}칸": "3×3 brush: {k} new tiles",
   // 🤝 단골 손님 · 🎪 특급 주문
   '🤝 {from} 단골 하트 {h}개 — 주문 보상 +{p}% · 이제 가끔 🎪 특급 주문을 내요 · 선물 {gift}': '🤝 {from} is now a regular with {h} hearts — order rewards +{p}% · they now sometimes post 🎪 special orders · gift {gift}',
   '🤝 {from} 단골 하트 {h}개 — 주문 보상 +{p}% · 선물 {gift}': '🤝 {from} is now a regular with {h} hearts — order rewards +{p}% · gift {gift}',

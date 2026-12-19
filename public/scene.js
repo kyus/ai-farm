@@ -363,6 +363,9 @@ export const BRUSHES = [
   { id: 'axe', name: '나무 베기', tile: null }, // 3×3 칸의 숲 나무를 벰
 ];
 
+// 🖌️ 바닥 붓(흙길·돌바닥·낙엽·물길·지우기): 붓 크기 1×1 / 3×3 (Scene.brushSize, 꾸미기에서 S)
+export const WIDE_BRUSH = new Set(['path', 'stone', 'leaves', 'water', 'erase']);
+export const BRUSH_SIZES = [1, 3];
 export const EDGE_BRUSH = new Set(['fence-wood', 'fence-picket', 'fence-stone', 'fence-hedge', 'gate', 'fence-erase']); // 변에 칠하는 붓
 export const BRIDGE_BRUSH = new Set(['bridge-wood', 'bridge-stone', 'bridge-garden', 'bridge-erase']); // 물길 칸에 다리
 export const RAIL_BRUSH = new Set(['rail', 'rail-erase']); // 🚝 모노레일 선로
@@ -1652,6 +1655,7 @@ export class Scene {
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
     this.onPaint = onPaint;
+    this.brushSize = 1; // 🖌️ 바닥 붓 크기 (화면이 기억한 값으로 바꿈)
     this.onPaintEnd = onPaintEnd;
     this.onCamera = onCamera;
     this.cv = canvas;
@@ -3976,6 +3980,12 @@ export class Scene {
       for (let k = 1; k <= n; k++) this.onPaint?.({ i: prev.i + Math.round((di * k) / n), j: prev.j + Math.round((dj * k) / n), axis });
       return;
     }
+    if (WIDE_BRUSH.has(b) && prev) {
+      // 바닥 붓으로 끌 때: 빠르게 끌어 건너뛴 칸도 메움 (넓은 붓이면 띠가 끊기지 않게)
+      const di = t.i - prev.i, dj = t.j - prev.j, n = Math.max(Math.abs(di), Math.abs(dj));
+      for (let k = 1; k <= n; k++) this.onPaint?.({ i: prev.i + Math.round((di * k) / n), j: prev.j + Math.round((dj * k) / n) });
+      return;
+    }
     if (!EDGE_BRUSH.has(b) || !prev) return this.onPaint?.({ ...t, side: this.edgeSide(t) });
     // 울타리·문 붓으로 끌 때: 끄는 방향이 변을 정함 (i 쪽 ↘ → L 변이 이어짐, j 쪽 ↙ → R). 대각선이면 하던 방향 그대로.
     // 첫 칸은 마우스 자리로 정했으니 방향이 다르면 고쳐 칠하고(fix), 빠르게 끌어 건너뛴 칸도 메움
@@ -3985,6 +3995,12 @@ export class Scene {
     this.strokeSide = side;
     const n = Math.max(Math.abs(di), Math.abs(dj));
     for (let k = 1; k <= n; k++) this.onPaint?.({ i: prev.i + Math.round((di * k) / n), j: prev.j + Math.round((dj * k) / n), side });
+  }
+  // 🖌️ 바닥 붓이 (i, j) 에서 칠하는 칸들: 3×3 이면 (i, j) 를 가운데로 아홉 칸
+  brushTiles(i, j, brush = this.ghost?.brush) {
+    const r = WIDE_BRUSH.has(brush) && this.brushSize >= 3 ? 1 : 0, out = [];
+    for (let a = i - r; a <= i + r; a++) for (let c = j - r; c <= j + r; c++) out.push([a, c]);
+    return out;
   }
   // 나무 베기: (i, j) 를 가운데로 3×3 칸 중 아직 서 있는 숲 나무가 있는 칸들
   choppable(i, j) {
@@ -11436,13 +11452,12 @@ export class Scene {
         const S = this.state?.stream, n = (S?.tiles || 0) + (S?.pending || 0);
         const fmtC = (c) => (c >= 1e6 ? `${(c / 1e6).toFixed(1)}M` : c >= 1e4 ? `${(c / 1e3).toFixed(1)}k` : `${c}`);
         const label = tr(msg('🌊 늘린 물길 {n}칸 · 💧 +{p}%', { n, p: Math.round(n * (S?.each || 0.05) * 100) }))
-          + ` · ${S?.free ? tr(msg('무료 {f}칸', { f: S.free })) : tr(msg('한 칸 {c}🪙', { c: fmtC(S?.cost ?? 0) }))}`;
+          + ` · ${S?.free ? tr(msg('무료 {f}칸', { f: S.free })) : tr(msg('한 칸 {c}🪙', { c: fmtC(S?.cost ?? 0) }))}`
+          + (this.brushSize >= 3 ? ` · ${tr(msg('3×3 붓: 새로 {k}칸', { k: this.brushTiles(i, j, 'water').filter(([a, c]) => this.state?.ground?.[`${a},${c}`] !== 'water' && this.canPaint(a, c, 'water')).length }))}` : '');
         this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 22, label, false);
       }
-      cell(i, j);
-      const ok = this.canPaint(i, j, g.brush);
       const col = { path: 'rgba(200,150,80,.7)', stone: 'rgba(150,150,160,.7)', erase: 'rgba(120,220,90,.6)', water: 'rgba(80,160,235,.7)' }[g.brush];
-      paint(ok, col, 'rgba(255,40,30,.6)');
+      for (const [a, c] of this.brushTiles(i, j, g.brush)) { cell(a, c); paint(this.canPaint(a, c, g.brush), col, 'rgba(255,40,30,.6)'); } // 3×3 붓이면 아홉 칸 (못 칠하는 칸은 빨갛게 — 그 칸만 건너뜀)
     } else if (g.sprinkler) {
       // 🚿 스프링클러를 들고 있으면: 누를 밭 구획을 파랗게 + 가운데에 서는 모습 + 설치/증축 뒤 배율과 값
       const k = fieldIndexAt(i, j), sp = this.state?.sprinklers?.[k];

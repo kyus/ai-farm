@@ -3752,7 +3752,7 @@ export class Game {
   }
   // 화면에서 길·밭·건물을 걸러서 보냄. 서버는 범위·호수·장식 겹침만 확인. 물길을 지우거나 덮으면 무료 칸으로 돌려받음
   paintGround(tiles) {
-    if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
+    if (!Array.isArray(tiles) || tiles.length > 3000) return fail('잘못된 요청'); // 🖌️ 3×3 붓으로 길게 끌어도 한 번에 (되돌리기도 한 번)
     const s = this.state, g = s.ground;
     let poor = false, spent = 0;
     const rec = []; // 되돌리기: 칸마다 전·후 바닥과 쓴 코인·무료 칸

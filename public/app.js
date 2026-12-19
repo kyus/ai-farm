@@ -11,7 +11,7 @@ import { Sfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
 import { PEN_KINDS } from './pens.js';
 const sfx = new Sfx();
-import { Scene, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf } from './scene.js';
+import { Scene, WIDE_BRUSH, BRUSH_SIZES, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html 에 적힌 글자(한국어 원문)를 고른 언어로: 글자 조각·title 등은 그대로 사전에서 찾고,
@@ -1709,6 +1709,7 @@ const scene = new Scene($('farm'), {
     renderTooltip();
   },
 });
+scene.brushSize = Number(localStorage.getItem('brushSize')) === 3 ? 3 : 1; // 🖌️ 바닥 붓 크기 기억
 scene.seed = selectedCrop;
 scene.start();
 
@@ -3601,7 +3602,11 @@ function editHelp() {
   const selN = !g && scene.sel ? scene.sel.decor.size + scene.sel.fences.size + scene.sel.fields.size : 0;
   // 손 도구: 지금 쓸 수 있는 것만 바 위에 띄움
   $('decor-flip').disabled = !canFlip;
-  $('decor-size').disabled = !tree;
+  const wide = !!(g?.brush && WIDE_BRUSH.has(g.brush));
+  $('decor-size').disabled = !tree && !wide;
+  // 🌳 나무를 들면 나무 크기, 🖌️ 바닥 붓을 들면 붓 크기 (같은 S 키·같은 버튼)
+  const sb = $('decor-size'), sbHtml = wide ? `🖌️<span>${t('붓 {n}×{n}', { n: scene.brushSize })}</span><kbd>S</kbd>` : `🌳<span>${t('크기')}</span><kbd>S</kbd>`;
+  if (sb.dataset.mode !== sbHtml) { sb.dataset.mode = sbHtml; sb.innerHTML = sbHtml; sb.title = wide ? t('바닥 붓 크기 — 누를 때마다 1×1 ↔ 3×3 (S)') : t('들고 있는 나무 크기 바꾸기 — S: 크게, Shift+S: 작게'); }
   $('decor-store').disabled = !(decor && g.uid) && !(selN && scene.sel.decor.size);
   $('decor-undo').disabled = !(state.paintUndo > 0) && !groupUndoReady;
   syncHeldTools();
@@ -3615,7 +3620,7 @@ function editHelp() {
   if (!g) return `${t('아래 장식을 맵으로 끌어다 놓기 · 맵의 장식·건물·밭·울타리: 끌어서 옮기기 · 빈 땅 끌기: 화면 이동')}${scene.selMode ? ` · ${K('Shift')}+${t('끌기: 여러 개 고르기')}` : ''} · ${K('Esc')} ${t('꾸미기 끝내기')}`;
   if (g.sprinkler) return `🚿 ${t('밭 구획을 누르면 가운데에 스프링클러를 세워요 · 이미 있으면 한 레벨 증축')} · ${K('Esc')} ${t('내려놓기')}`;
   if (g.brush === 'axe') return `🪓 ${t('누른 채 끌면 주황색 칸의 나무를 벱니다')} · ${K('Esc')} ${t('내려놓기')}`;
-  if (g.brush) return `${t('클릭: 한 칸 · 꾹 눌렀다 끌기: 칠하기 · 그냥 끌기: 화면 이동')}${state.paintUndo ? ` · ${K('Ctrl+Z')} ${t('되돌리기')}` : ''} · ${K('Esc')} ${t('붓 내려놓기')}`;
+  if (g.brush) return `${t(wide && scene.brushSize >= 3 ? '클릭: 3×3 칸 · 꾹 눌렀다 끌기: 칠하기 · 그냥 끌기: 화면 이동' : '클릭: 한 칸 · 꾹 눌렀다 끌기: 칠하기 · 그냥 끌기: 화면 이동')}${state.paintUndo ? ` · ${K('Ctrl+Z')} ${t('되돌리기')}` : ''} · ${K('Esc')} ${t('붓 내려놓기')}`;
   const parts = [t('초록 칸에 놓기')];
   if (canFlip) parts.push(`${K('R')} ${t('좌우 뒤집기')}`);
   if (tree) parts.push(`${K('S')} ${t('크게')} · ${K('Shift')}+${K('S')} ${t('작게')}`);
@@ -3652,10 +3657,19 @@ function renderEditHelp() {
 // 들고 있는 나무 크기 바꾸기: S 키·크기 버튼 = 한 단계 크게, Shift+S = 한 단계 작게 (끝에서 반대쪽으로 돌아감)
 function sizeHeld(dir = 1) {
   const g = scene.ghost, v = g && DECOR_SIZES[g.id];
+  if (g?.brush && WIDE_BRUSH.has(g.brush)) return setBrushSize(BRUSH_SIZES[(BRUSH_SIZES.indexOf(scene.brushSize) + 1) % BRUSH_SIZES.length]);
   if (!v) return toast(t('나무를 들고 있을 때 크기를 바꿀 수 있어요'));
   const cur = Number.isInteger(g.size) ? g.size : SIZE_DEFAULT;
   g.size = (cur + dir + v.length) % v.length;
   toast(t('크기 ×{x} ({n}/{all})', { x: SIZE_SCALES[g.size], n: g.size + 1, all: v.length }));
+}
+// 🖌️ 바닥 붓 크기 (1×1 / 3×3): 이 브라우저에 기억
+function setBrushSize(n) {
+  scene.brushSize = BRUSH_SIZES.includes(n) ? n : 1;
+  localStorage.setItem('brushSize', String(scene.brushSize));
+  toast(t('🖌️ 붓 크기 {n}×{n}', { n: scene.brushSize }));
+  renderEditHelp();
+  renderDecor(true);
 }
 function flipHeld() {
   const g = scene.ghost;
@@ -3761,7 +3775,7 @@ function renderDecor(force) {
   const g = scene.ghost;
   if (!decorTabs().some((tb) => tb.id === decorTab)) decorTab = 'fx'; // 예전에 기억한 탭이 없어졌으면
   syncSelMode();
-  const key = JSON.stringify([decorTab, decorQuery, decorNew, state.train, state.railTheme, state.railThemes, state.inventory, Math.floor(state.coins), state.stream, g?.id, g?.uid, g?.brush, g?.sprinkler, g?.building, g?.field, g?.newField, state.sprinklers, Object.keys(state.buildings), state.level, state.houseTier, localStorage.getItem(SEEN_DECOR), state.upgrades.map((u) => [u.level, u.cost, u.need, u.nextAt])]);
+  const key = JSON.stringify([decorTab, scene.brushSize, decorQuery, decorNew, state.train, state.railTheme, state.railThemes, state.inventory, Math.floor(state.coins), state.stream, g?.id, g?.uid, g?.brush, g?.sprinkler, g?.building, g?.field, g?.newField, state.sprinklers, Object.keys(state.buildings), state.level, state.houseTier, localStorage.getItem(SEEN_DECOR), state.upgrades.map((u) => [u.level, u.cost, u.need, u.nextAt])]);
   if (key === decorKey && !force) return;
   decorKey = key;
   const brushes = (tab) => BRUSHES.filter((b) => (EDGE_BRUSH.has(b.id) ? 'fences' : BRIDGE_BRUSH.has(b.id) ? 'bridges' : RAIL_BRUSH.has(b.id) ? 'rails' : 'tools') === tab).map(brushCell).join('');
@@ -3889,7 +3903,12 @@ function renderDecor(force) {
       ...(hit('모노레일 열차', t('모노레일 열차'), 'monorail', 'train') ? [trainCell()] : []),
     ];
     body = found.join('') || `<div class="decor-empty">${t('「{q}」에 맞는 꾸미기가 없어요', { q: esc(decorQuery) })}</div>`;
-  } else if (decorTab === 'tools') body = toolSub() + brushes('tools');
+  } else if (decorTab === 'tools') {
+    // 🖌️ 붓 크기 칸: 누를 때마다 1×1 ↔ 3×3 (흙길·돌바닥·낙엽·물길·지우기 붓에 씀)
+    const n = scene.brushSize;
+    const sizeCell = `<div class="dcell"><div class="slot brush brush-size ${n >= 3 ? 'selected' : ''}" data-brushsize title="${t('바닥 붓 크기 — 누를 때마다 1×1 ↔ 3×3 (S)')}"><span class="bs-grid n${n}">${'<i></i>'.repeat(n * n)}</span><span>${t('붓 {n}×{n}', { n })}</span></div><span class="buy-none">${t(n >= 3 ? '넓게 칠해요' : '한 칸씩 칠해요')}</span></div>`;
+    body = toolSub() + sizeCell + brushes('tools');
+  }
   else if (decorTab === 'fences') body = toolSub() + brushes('fences');
   else if (decorTab === BRIDGE_TAB.id) body = toolSub() + brushes('bridges') + cells(BRIDGE_TAB.id).map(([, h]) => h).join('');
   else if (decorTab === RAIL_TAB.id) body = toolSub() + trainCell() + brushes('rails') + themeCells();
@@ -4280,7 +4299,12 @@ function onPaint(tile) {
   if (EDGE_BRUSH.has(brush)) return paintEdge(tile, brush);
   if (BRIDGE_BRUSH.has(brush)) return paintBridge(tile, brush);
   if (RAIL_BRUSH.has(brush)) return paintRail(tile, brush);
-  if (!brush || !state || !scene.canPaint(tile.i, tile.j, brush)) return;
+  if (!brush || !state) return;
+  for (const [i, j] of scene.brushTiles(tile.i, tile.j, brush)) paintTile(i, j, brush); // 🖌️ 3×3 붓이면 아홉 칸
+}
+function paintTile(ti, tj, brush) {
+  if (!scene.canPaint(ti, tj, brush)) return;
+  const tile = { i: ti, j: tj };
   const kind = brush === 'erase' ? null : brush, key = `${tile.i},${tile.j}`;
   if ((state.ground[key] ?? null) === kind) return;
   // 🌊 물길: 무료 칸부터, 없으면 코인 (서버가 다시 셈 — 여기선 미리 보여 주기만). 물길을 덮거나 지우면 무료 칸으로
@@ -4674,6 +4698,7 @@ $('decor-slots').addEventListener('click', async (e) => {
     if (!(state.inventory.field > 0)) return toast(t('밭 구획: 칸 아래 버튼으로 사면 생겨요. 놓인 밭은 맵에서 클릭해서 옮기세요'));
     return setGhost(scene.ghost?.newField ? null : { newField: true });
   }
+  if (e.target.closest('[data-brushsize]')) return setBrushSize(scene.brushSize >= 3 ? 1 : 3);
   const br = e.target.closest('[data-brush]');
   if (br && RAIL_BRUSH.has(br.dataset.brush) && railLocked()) return toast(t('농장 레벨 {n}부터 쓸 수 있어요', { n: state.monorail.level }));
   if (br) return setGhost(scene.ghost?.brush === br.dataset.brush ? null : { brush: br.dataset.brush });

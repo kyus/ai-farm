@@ -24,6 +24,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🪙 Coins earned per hour now show in small type next to your coins — click the coin box to see how much comes from farming, the ranch, workshops, orders and more
 - 🌱 A button at the top left of the seed bar makes it smaller (pictures and numbers only) or folds it away, so narrow screens show more farm (number keys and H still work)
 - 🛤️ You can now place decorations on dirt paths too
+- 🖌️ The path tools now have a 3×3 brush — paint or erase dirt paths, stone, leaves and streams in wide strokes (S switches 1×1 ↔ 3×3)
 - 🪙 The wishing well now shows the price and the coins you'd have left, and asks once before you wish for weather or a season
 
 ## 0.13.0 — 2026-12-18
