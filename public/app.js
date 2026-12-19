@@ -741,7 +741,7 @@ async function onPetClick(uid, x, y) {
   renderPetCard(x, y);
 }
 
-// ---------- 소원 우물: 누르면 날씨를 10분 동안 정함 (한 번 빌면 1시간 쉼) ----------
+// ---------- 소원 우물: 누르면 날씨를 10분 동안 정함 ----------
 let wishCardOpen = false;
 // 🪙 소원은 값이 커서(다음 레벨 문턱의 0.5%, 계절은 3배) 빌기 전에 한 번 물음 · '다음부터 묻지 않기'를 고르면 이 브라우저에선 바로 빎
 const WISH_NOASK = 'ai-farm-wish-noask';
@@ -951,7 +951,7 @@ function workCardHtml(id) {
     const n = s.cowPens, milk = s.stock?.milk || 0;
     const cheese = s.workshops?.['cheese-workshop'];
     return head(`<span class="recipe">${t('🐄 이 목장: {m}분마다 🥛 우유 한 병', { m: fmtMin(s.cowEvery / workRate(u)) })}</span>
-      <span class="muted">${n > 1 ? t('목장 {n}곳 합쳐 시간당 {h}병', { n, h: perHour(s.cowEvery, total('cow-pen')) }) : t('시간당 {h}병', { h: perHour(s.cowEvery, u.speed) })}</span>
+      <span class="muted">${n > 1 ? t('목장 {n}곳 합쳐 시간당 {h}병', { n, h: perHour(s.cowEvery, total('cow-pen')) }) : t('시간당 {h}병', { h: perHour(s.cowEvery, workRate(u)) })}</span>
       ${crowdNote('cow-pen')}${moodNote()}
       <span class="state">${s.stockCap ? t('📦 창고에 우유 {n}병', { n: milk.toLocaleString() }) : t('창고가 없어서 짜자마자 {c}🪙에 팔려요', { c: s.goods.find((g) => g.id === 'milk').sell })}</span>
       <span class="muted">${cheese?.paused ? t('⏸ 치즈 공방이 멈춰 있어서 우유가 창고에 쌓여요') : cheese ? t('🧀 치즈 공방이 창고 우유를 치즈로 만들어요 (×{x} 값)', { x: cheese.mult }) : t('🧀 치즈 공방을 지으면 우유를 치즈로 비싸게 팔아요')}</span>
@@ -973,7 +973,7 @@ function workCardHtml(id) {
     if (!d || !u) return null;
     const n = s.decor.filter((x) => x.id === id).length;
     return head(`<span class="recipe">${t('🐔 이 닭장: {m}분마다 🧪 비료 하나', { m: fmtMin(s.coopEvery / workRate(u)) })}</span>
-      <span class="muted">${n > 1 ? t('닭장 {n}곳 합쳐 시간당 {h}개', { n, h: perHour(s.coopEvery, total(id)) }) : t('시간당 {h}개', { h: perHour(s.coopEvery, u.speed) })}</span>
+      <span class="muted">${n > 1 ? t('닭장 {n}곳 합쳐 시간당 {h}개', { n, h: perHour(s.coopEvery, total(id)) }) : t('시간당 {h}개', { h: perHour(s.coopEvery, workRate(u)) })}</span>
       ${crowdNote(id)}${moodNote()}
       ${tier > 1 ? `<span class="state">${t('🐣 병아리들이 엄마 닭을 졸졸 따라다녀요')}</span>` : ''}
       ${upgradeRow(d, u, t('🧪 비료'))}</div>`);
@@ -1254,7 +1254,7 @@ function renderTreeCard(x, y) {
   const buffs = T.buffs.map((b) => { const c = cardOf(b.card); return c ? `<span class="tc-buff">${c.emoji} ${t(c.name)} <b>${mmss(b.leftMs - (Date.now() - treeAt))}</b></span>` : ''; }).join('');
   card.innerHTML = iconize(`<img class="face" src="/assets/props/world-tree.webp" alt="">
     <div class="info"><b>${t('세계수')}</b><span>${ready ? t('✨ 잎 사이에서 카드 한 장이 반짝여요') : t('🌱 {m} 뒤에 새 카드가 열려요', { m: mmss(left) })}</span>
-      <span class="muted">${t('3시간마다 한 장 · 지금까지 {n}장 뽑았어요', { n: T.draws })}</span>
+      <span class="muted">${t('{h}시간마다 한 장 · 지금까지 {n}장 뽑았어요', { h: Math.round(T.gapMs / 360_000) / 10, n: T.draws })}</span>
       ${buffs ? `<div class="tc-buffs">${buffs}</div>` : ''}
       <div class="wish-btns"><button class="pbtn" data-draw ${ready ? '' : 'disabled'}>🃏 ${t('카드 뽑기')}</button></div></div>
     <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
@@ -2285,7 +2285,7 @@ function bonusBreakdown(kind) {
     : [{ label: `🌊 ${t('늘린 물길')} <b>${S.tiles + S.pending}</b>${t('칸')}`, pct: Math.round((S.tiles + S.pending) * S.each * 100) }];
   if (kind === 'sun') {
     // 해바라기: 한도 없이 모두 효과, 많을수록 하나의 몫이 줄어듦 (서버 sunflowerSun 과 같은 식)
-    const n = placed('sunflower-bed');
+    const n = state.sunflowerCount ?? placed('sunflower-bed'); // 🌻 햇살 들판 안의 해바라기는 두 개로 (서버 sunflowerCount)
     rows.push({ id: 'sunflower-bed', curve: true, n, label: `🌻 ${decorName('sunflower-bed')} <b>${n}</b>`, pct: sunflowerPct(n), next1: sunflowerPct(n + 1) - sunflowerPct(n), next10: sunflowerPct(n + 10) - sunflowerPct(n) });
   }
   const items = kind === 'sun' ? [fx('crystal-garden', 25)] : [fx('windmill', 15)];
@@ -2600,7 +2600,7 @@ function renderMasteryPop() {
   const el = $('mastery-pop'), c = masteryPopCrop && state?.crops?.find((x) => x.id === masteryPopCrop), m = c?.mastery;
   const slot = c && document.querySelector(`#seeds .slot[data-crop="${c.id}"]`);
   if (!m || !slot) { el.hidden = true; return; }
-  const pct = (b) => (b >= 1 ? '×2' : `+${Math.round(b * 100)}%`), L = state.seedLab;
+  const pct = (b) => (b >= 1 ? `×${Math.round((1 + b) * 10) / 10}` : `+${Math.round(b * 100)}%`), L = state.seedLab; // ⭐4 ×2.4 · ⭐5 ×3
   const rows = (state.masteryTable || []).map((r, k) => `<li class="${k + 1 <= m.star ? 'on' : ''}${k + 1 === m.star ? ' now' : ''}"><span>${'★'.repeat(k + 1)}</span><span>${t('{n}번', { n: fmt(r.n) })}</span><b>${t('수확 {p}', { p: pct(r.bonus) })}</b></li>`).join('');
   const html = `<div class="bh">${c.emoji} ${t('{name} 숙련', { name: tr(c.name) })} <b>${m.star ? t('{s}등급', { s: m.star }) : t('아직 0등급')}</b></div>
     ${m.master ? `<div class="mp-title">👑 ${t('{name} 명인', { name: tr(c.name) })}</div>` : ''}
@@ -2911,7 +2911,7 @@ function showPrices() {
     title: `📈 ${t('시세표')}`,
     body: `<table class="price-table"><thead><tr><th>${t('작물')}</th><th>${t('자라는 시간')}</th><th>${t('개당')}</th><th>${t('한 칸 1시간')}</th></tr></thead><tbody>${rows}</tbody></table>
       ${goods ? `<p class="pr-goods">${goods}</p>` : ''}
-      <p class="muted pr-note">${t('한 칸 1시간: 밭 한 칸에 계속 심어 거둘 때 버는 코인이에요 (⭐ 숙련 덤 포함). 스프링클러가 있는 밭이나 비료를 준 밭은 이보다 더 벌어요')}</p>`,
+      <p class="muted pr-note">${t('한 칸 1시간: 밭 한 칸에 계속 심어 거둘 때 버는 코인이에요 (⭐ 숙련 덤만 넣었어요). 🧬 품종 개량·스프링클러·창고 덤, 👑 명인 꾸미기, 비료를 준 밭은 이보다 더 벌어요')}</p>`,
     buttons: [['ok', t('닫기'), 'go']],
   });
 }
@@ -3840,7 +3840,7 @@ function renderDecor(force) {
       : `<button class="pbtn buy" data-buy="${d.id}" ${state.coins < d.cost ? 'disabled' : ''} title="${t('{name} 사기', { name: d.name })} · ${d.cost.toLocaleString()}🪙">${fmtCost(d.cost)}🪙 ${t('사기')}</button>`;
     // 효과가 개수 한도까지만인 것(풍차·해바라기·수정 정원): 놓인 수/한도. 다 차면 회색 '최대' — 더 놓아도 장식으로만
     const cap = state.fxCaps?.[d.id], placed = cap ? state.decor.filter((x) => x.id === d.id).length : 0;
-    const perk = d.id === 'solar' ? '☀️ +20%' : d.id === 'sunflower-bed' ? `☀️ +${pctText(sunflowerPct(state.decor.filter((x) => x.id === d.id).length))}%` : cap && placed >= cap ? `${t('효과 최대')} ${placed}/${cap}` : cap ? `${d.short} · ${placed}/${cap}` : d.short;
+    const perk = d.id === 'solar' ? '☀️ +20%' : d.id === 'sunflower-bed' ? `☀️ +${pctText(sunflowerPct(state.sunflowerCount ?? state.decor.filter((x) => x.id === d.id).length))}%` : cap && placed >= cap ? `${t('효과 최대')} ${placed}/${cap}` : cap ? `${d.short} · ${placed}/${cap}` : d.short;
     // 누가 사는 집인지: 반려동물 집은 그 동물, 요정의 집은 요정 얼굴. 여왕 요정의 집은 금빛 테두리
     const face = d.pet ? `pet-${d.pet}-face` : FAIRY_FACE[d.id];
     // 효과 뱃지: 효과가 있는 것만 (반려동물 집은 얼굴 뱃지가 대신, 보는 재미뿐인 것은 없음). 개수는 아래 '📍 놓기 ×n' 에도 있어서 뱃지가 그 자리를 씀
@@ -5172,7 +5172,7 @@ const FEATURES = {
   'f-seedlab': { title: '🧬 종자 연구소', meta: 'Lv.22부터', img: 'seed-lab', lines: ['🔨 꾸미기에서 연구소를 지으면 두 가지를 연구해요', '🌱 씨앗 절약: 씨앗값이 싸져 같은 햇빛·물로 더 심어요', '🧺 품종 개량: 모든 작물 수확이 늘고, ⭐ 숙련과 곱해져요'] },
   'f-master': { title: '👑 명인 전용 꾸미기', meta: '숙련 5등급', img: 'watermelon-slide', lines: ['작물을 숙련 5등급까지 키우면 그 작물의 명인 — 명인만 가진 꾸미기가 보관함에 들어와요', '🥕 로켓 · 🍅 투석기 · 🌽 팝콘 수레 · 🍓 딸기 우유 가판대 · 🎃 호박 마차 · 🍉 미끄럼틀 · 🫐 우주선 · 🍇 젤리 트램펄린 · 🍍 훌라 무대', '🎁 농장에 놓아 두면 그 작물 수확이 20% 더 늘어요'] },
   'f-golden': { title: '🌟 황금열매', meta: '명인 작물이 생기면', src: '/assets/sprites/crop-golden-4.svg', lines: ['명인 작물이 하나라도 생기면 씨앗 칸 끝에 열려요', '거두면 코인 대신 ☀️ 아침햇볕 · 💧 진짜이슬 · 🧪 비타600 중 하나', '씨앗값은 그때 더 넉넉한 💧 물이나 ☀️ 햇빛으로 · 명인 작물이 늘수록 더 많이'] },
-  'f-frontier': { title: '🗺️ 개척지', meta: 'Lv.23부터', img: 'sunflower-bed', lines: ['맵 끝 안개 너머에 잠긴 땅이 있어요 — Lv.23이 되면 🚧 팻말이 서요', '팻말을 눌러 공사를 시작하면 몇 시간 뒤 안개가 걷히며 맵이 넓어져요', '🏞️ 폭포 호숫가 💧 물 +5% · 🌻 햇살 들판 ☀️ 햇빛 +5%'] },
+  'f-frontier': { title: '🗺️ 개척지', meta: 'Lv.23부터', img: 'sunflower-bed', lines: ['맵 끝 안개 너머에 잠긴 땅이 있어요 — Lv.15부터 흐린 🔒 팻말로 미리 보이고, 열리는 레벨이 되면 🚧 팻말을 눌러 공사해요', '공사를 시작하면 몇 시간 뒤 안개가 걷히며 맵이 넓어져요', '🏞️ 폭포 호숫가(Lv.23) 💧 물 +5% · 🌻 햇살 들판(Lv.27) ☀️ 햇빛 +5%'] },
   'f-pens': { title: '😣🌿 목장·닭장 자리', img: 'cow-pen', lines: ['세 변 이상이 다른 목장·닭장에 바싹 붙으면 답답해서 생산 −20% (지붕 위 💢)', '둘레 절반 이상을 꽃·장식·길로 꾸미면 편안해서 +15%', '🪄 한 번에 풀기를 누르면 가까운 빈자리로 옮겨 간격을 띄워 줘요'] },
   'f-care': { title: '🧑‍🌾💚 일꾼이 돌봐요', img: 'chicken-coop', lines: ['일꾼이 밭일 틈틈이 목장·닭장에 가서 여물·모이를 줘요', '돌본 곳은 10분 동안 생산 +20% (지붕 위 💚)', '오래 안 돌본 곳부터 골고루 찾아가요'] },
   'f-pets': { title: '🐾 내 펫 목록', img: 'cat-tower', lines: ['상단 바 🐾 버튼으로 데려온 펫을 하트 순으로 모아 봐요', '누르면 화면이 그 펫집으로 가요', '펫집을 누르고 🐾 펫 보기 — 지금 그 펫이 있는 곳을 따라가요'] },
