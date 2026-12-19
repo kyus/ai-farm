@@ -5,7 +5,7 @@ import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
 import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shoreTiles, setLakeOpen, isLakeOpen, lakeDist } from './water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream } from './frontier.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, penMoods, penRing, penSpreadPlan } from './pens.js';
-import { SNOWMAN_KINDS, snowmanKind, winterOutfit, addPartyLook, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
+import { SNOWMAN_KINDS, snowmanKind, winterOutfit, addBeanie, addPartyLook, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
 export let H = 270;
 const OX = 214, OY = -88;
@@ -452,6 +452,9 @@ const SAYINGS = {
   rocketBack: ['돌아왔다!', '또 심어졌네…', '다녀왔구나~'],
   milkCalled: ['딸기우유 한 병씩 쏠게요!', '우유 마시러 가요~', '시원한 딸기우유!'],
   milkAh: ['캬~!', '달콤하다~', '한 병 더…!'],
+  jellyCalled: ['통통 튀러 가요!', '젤리 위로 뛰어들자~', '포도 냄새 나는 트램펄린!'],
+  jellyBoing: ['보잉~', '하늘까지 닿겠다!', '말랑말랑~'],
+  hulaCalled: ['훌라 추러 가요!', '꽃목걸이 걸고 한 판!', '알로하~'],
   targetCalled: ['과녁 세우러 가요!', '이번엔 맞혀 보자!', '토마토 축제다!'],
   targetMiss: ['아깝다!', '조금만 더!', '바람 탓이에요…'],
   targetHit: ['명중!', '한가운데다!', '토마토 명인 솜씨!'],
@@ -671,6 +674,8 @@ const IMG_TREES = {
   'pumpkin-carriage': { src: '/assets/props/pumpkin-carriage.webp', ax: 210, ay: 306, crown: 0 },
   'blueberry-ufo': { src: '/assets/props/blueberry-ufo.webp', ax: 200, ay: 346, crown: 0 },
   'watermelon-slide': { src: '/assets/props/watermelon-slide.webp', ax: 210, ay: 289, crown: 0 },
+  'grape-trampoline': { src: '/assets/props/grape-trampoline.webp', ax: 210, ay: 312, crown: 0 },
+  'pineapple-stage': { src: '/assets/props/pineapple-stage.webp', ax: 220, ay: 350, crown: 0 },
   'hay-bales': { src: '/assets/props/hay-bales.webp', ax: 120, ay: 173, crown: 0 },
   'flower-bed': { src: '/assets/props/flower-bed.webp', ax: 130, ay: 141, crown: 0 },
   'flower-pot': { src: '/assets/props/flower-pot.webp', ax: 65, ay: 150, crown: 0 },
@@ -848,6 +853,8 @@ const TREE_VARIANTS = {
   'pumpkin-carriage': { img: 'pumpkin-carriage', w: 60 },
   'blueberry-ufo': { img: 'blueberry-ufo', w: 56 },
   'watermelon-slide': { img: 'watermelon-slide', w: 62 },
+  'grape-trampoline': { img: 'grape-trampoline', w: 58 },
+  'pineapple-stage': { img: 'pineapple-stage', w: 60 },
   'hay-bales': { img: 'hay-bales', w: 28 },
   'flower-bed': { img: 'flower-bed', w: 30 },
   'flower-pot': { img: 'flower-pot', w: 13 },
@@ -962,7 +969,7 @@ const SNOW_TREE_BULBS = [[96, 192, 'Y'], [226, 192, 'G'], [212, 222, 'B'], [169,
   .map(([x, y, c]) => [x, y, { Y: '255,214,110', R: '255,110,90', B: '120,190,255', G: '130,235,120' }[c]]);
 const DECOR_ART = {
   bush: 'bush', barrel: 'barrel', crate: 'crate', 'order-board': 'order-board', 'goddess-statue': 'goddess-statue', 'name-sign': 'name-sign',
-  lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', observatory: 'observatory', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
+  lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
@@ -1250,6 +1257,9 @@ const PARTS = {
 // 앉을 자리 (원본 그림 px): p = 엉덩이가 닿는 좌석 위 점, dir = 앉아서 보는 방향(그림 그대로일 때. 뒤집으면 down↔right)
 // 일꾼은 앞 칸(그림 그대로면 +j 쪽, 뒤집으면 +i 쪽)까지 걸어와서 자리에 앉음. 그네는 흔들리는 의자를 따라 움직임
 // over: 앉은 일꾼 위를 다시 덮는 앞쪽 부분 (그네는 PARTS 의 over 를 씀)
+// 명인 꾸미기 앞 칸(장식 i+fi, j+fj)이 그림 px 로 어디인지 (2×2 장식: 가운데가 그림 ax·ay) — 걸어온 자리에서 첫 구간이 바로 이어지게
+const MFX_LATE = { 'grape-trampoline': { W: 420, ax: 210, ay: 312, w: 58 }, 'pineapple-stage': { W: 420, ax: 220, ay: 350, w: 60 } };
+const mfront = (id, fi, fj) => { const m = MFX_LATE[id], K = m.W / m.w; return [Math.round(m.ax + (fi - fj) * 16 * K), Math.round(m.ay + (fi + fj - 2) * 8 * K)]; };
 const SEATS = {
   bench: [{ p: [115, 150], dir: 'down' }],
   swing: [{ p: [130, 215], dir: 'down' }],
@@ -1323,6 +1333,27 @@ const SEATS = {
     { a: [330, 310], b: [200, 332], s: 1.5, mode: 'walk', dir: 'left' },
     { a: [200, 332], b: [37, 316], s: 1.6, mode: 'walk', dir: 'left' },
   ] }],
+  // 🍇🍍 수박 미끄럼틀처럼 쉬는 일꾼도 가끔 스스로 와서 한 판 (누르면 근처 일꾼을 빈자리만큼 불러 모음)
+  // 🍇 포도 젤리 트램펄린: 앞 칸 → 왼쪽 나무 계단 → 젤리 위로 → 통통 (hop: [튀는 횟수, 높이 px]) → 내려와 처음 자리로. 둘이 나란히
+  'grape-trampoline': [[0.3, 2.3, [150, 215], 0], [0.9, 2.3, [255, 205], 0.35]].map(([fi, fj, top, late]) => { const a = mfront('grape-trampoline', fi, fj); return { p: a, dir: 'down', front: [fi, fj], laps: 1, ride: [
+    { a, b: [55, 392], s: 0.5 + late, mode: 'walk', dir: 'right' },
+    { a: [55, 392], b: [120, 335], s: 0.9, mode: 'up', dir: 'up' },
+    { a: [120, 335], b: top, s: 0.9, mode: 'up', dir: 'up' },
+    { a: top, b: top, s: 7.2, mode: 'hop', dir: 'down', hop: [9, 62] },
+    { a: top, b: [120, 335], s: 0.8, mode: 'walk', dir: 'left' },
+    { a: [120, 335], b: [55, 392], s: 0.8, mode: 'walk', dir: 'down' },
+    { a: [55, 392], b: a, s: 0.5, mode: 'walk', dir: 'left' },
+  ] }; }),
+  // 🍍 파인애플 훌라 무대: 앞 칸 → 왼쪽 앞 계단 → 무대 위 제자리 → 꽃목걸이를 걸고 훌라 (hula) → 처음 자리로. 셋
+  'pineapple-stage': [[0.2, 2.3, [215, 355], 0], [0.7, 2.3, [290, 380], 0.3], [1.2, 2.3, [345, 335], 0.6]].map(([fi, fj, spot, late]) => { const a = mfront('pineapple-stage', fi, fj); return { p: a, dir: 'down', front: [fi, fj], laps: 1, ride: [
+    { a, b: [100, 455], s: 0.5 + late, mode: 'walk', dir: 'right' },
+    { a: [100, 455], b: [150, 415], s: 0.6, mode: 'up', dir: 'up' },
+    { a: [150, 415], b: spot, s: 1.0, mode: 'walk', dir: 'right' },
+    { a: spot, b: spot, s: 8.5 - late, mode: 'hula', dir: 'down' },
+    { a: spot, b: [150, 415], s: 1.0, mode: 'walk', dir: 'left' },
+    { a: [150, 415], b: [100, 455], s: 0.6, mode: 'walk', dir: 'down' },
+    { a: [100, 455], b: a, s: 0.5, mode: 'walk', dir: 'left' },
+  ] }; }),
   hammock: [{ p: [158, 150], dir: 'down', lie: true, head: [0.88, -0.475], over: [[52, 150], [118, 186], [180, 184], [232, 152], [262, 108], [282, 118], [262, 168], [206, 208], [120, 222], [40, 190]] }],
 };
 // 🔥 모닥불 둘레 쉬는 자리: 불 가운데에서 [i, j] 만큼 · 그 자리에서 보는 방향 (+i 오른쪽 아래 · +j 왼쪽 아래).
@@ -1517,6 +1548,7 @@ const MFX = {
   'pumpkin-carriage': { W: 420, ax: 210, ay: 306, w: 60, lamp: [45, 182] },
   'blueberry-ufo': { W: 400, ax: 200, ay: 346, w: 56, wins: [[200, 270], [132, 261], [265, 261], [80, 245], [316, 245], [48, 209], [352, 210]] },
   'watermelon-slide': { W: 420, ax: 210, ay: 289, w: 62, splash: [300, 290] },
+  ...MFX_LATE, // 🍇 트램펄린 · 🍍 훌라 무대 (SEATS 가 먼저 씀)
 };
 // 🍅 투석기 (동작 그림 422px 기준): 던질 때 바가지 자리(3번 그림) · 한 바퀴 길이는 장식마다 11~15초
 // crate: 옆 토마토 상자 위 · fill: 담긴 토마토가 놓이는 자리(그림 px) = 가득 찬 그림(f1)의 토마토 열 알 자리, 바닥부터 차례로 → 다 담기면 f1 로 그대로 이어짐
@@ -1615,7 +1647,7 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onFishCatch, onFishingClick, onSlideClick, onRocketClick, onCarriageClick, onPopcornClick, onUfoClick, onMilkClick, onTargetClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onPlantField, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad, onFrontierClick, onBuildSound, onSelChange, onSelNote, onPetHomeClick }) {
+  constructor(canvas, { onFishCatch, onFishingClick, onSlideClick, onRocketClick, onCarriageClick, onPopcornClick, onMasterPlay, onUfoClick, onMilkClick, onTargetClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onPlantField, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad, onFrontierClick, onBuildSound, onSelChange, onSelNote, onPetHomeClick }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -1649,7 +1681,8 @@ export class Scene {
     this.onMilkClick = onMilkClick; // 🍓 딸기우유 가판대를 누름 → 설명 창
     this.onTargetClick = onTargetClick; // 🍅 투석기를 누름 → 설명 창
     this.onUfoClick = onUfoClick; // 🫐 블루베리 우주선을 누름 → 설명 창
-    this.onPopcornClick = onPopcornClick; // 🍿 팝콘 수레를 누름 → 설명 창
+    this.onPopcornClick = onPopcornClick;
+    this.onMasterPlay = onMasterPlay; // 🍇 트램펄린 · 🍍 훌라 무대를 누름 → 설명 창 // 🍿 팝콘 수레를 누름 → 설명 창
     this.onCarriageClick = onCarriageClick; // 🎃 호박 마차를 누름 → 설명 창
     this.onConvClick = onConvClick;
     this.onFrontierClick = onFrontierClick; // 🗺️ 개척 팻말
@@ -1835,6 +1868,7 @@ export class Scene {
       const milk = this.milkAt(e); if (milk) return this.onMilkClick ? this.onMilkClick(milk) : this.callMilk(milk); // 🍓 누르면 설명 창 (한 병씩 → 근처 일꾼 셋이 와서 꿀꺽)
       const cat = this.catapultAt(e); if (cat) return this.onTargetClick ? this.onTargetClick(cat) : this.callTarget(cat); // 🍅 누르면 설명 창 (과녁 맞히기 → 근처 일꾼이 과녁을 세움)
       const ufo = this.ufoAt(e); if (ufo) return this.onUfoClick ? this.onUfoClick(ufo) : this.callUfo(ufo); // 🫐 누르면 설명 창 (태워 보내기 → 근처 일꾼이 빛줄기 타고 한 바퀴)
+      const play = this.decorHit(e, 'grape-trampoline') || this.decorHit(e, 'pineapple-stage'); if (play) return this.onMasterPlay ? this.onMasterPlay(play) : this.callGroup(play); // 🍇🍍 누르면 설명 창 (근처 일꾼들이 와서 통통 · 훌라)
       const pop = this.popcornAt(e); if (pop) return this.onPopcornClick ? this.onPopcornClick(pop) : this.callPopcorn(pop); // 🍿 누르면 설명 창 (한 솥 튀기기 → 근처 일꾼이 와서 손잡이를 돌림)
       const carriage = this.carriageAt(e); if (carriage) return this.onCarriageClick ? this.onCarriageClick(carriage) : this.callCarriage(carriage); // 🎃 누르면 설명 창 (파티룩 갈아입기 → 근처 손님·일꾼이 타고 한 바퀴)
       const rocket = this.rocketAt(e); if (rocket) return this.onRocketClick ? this.onRocketClick(rocket) : this.callRocket(rocket); // 🥕 누르면 설명 창 (뽑아서 발사! → 근처 일꾼이 와서 밧줄을 당김) // 🍉 누르면 설명 창 (미끄럼 태우기 → 가까운 일꾼 한 명이 와서 두세 판)
@@ -7605,7 +7639,7 @@ export class Scene {
     const g = board ? null : this.petAt(e);
     const ws = !g && !board ? this.workshopAt(e) : null;
     this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
-    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.frontierAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e) || this.fishingAt(e) || this.slideAt(e) || this.rocketAt(e) || this.carriageAt(e) || this.popcornAt(e) || this.ufoAt(e) || this.milkAt(e) || this.catapultAt(e)) { // 🍉🥕 누르면 일꾼을 부를 수 있는 명인 꾸미기도 손가락
+    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.frontierAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e) || this.fishingAt(e) || this.slideAt(e) || this.rocketAt(e) || this.carriageAt(e) || this.popcornAt(e) || this.ufoAt(e) || this.milkAt(e) || this.catapultAt(e) || this.decorHit(e, 'grape-trampoline') || this.decorHit(e, 'pineapple-stage')) { // 🍉🥕 누르면 일꾼을 부를 수 있는 명인 꾸미기도 손가락
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -7883,15 +7917,75 @@ export class Scene {
     return 0;
   }
   // 🌽 팝콘 한 알 · 🍓 하트 하나 (stepCorn 이 그림)
-  popCorn(x, y, k = 'corn') { (this.cornPops ||= []).push({ k, x, y, t0: this.t, vx: (Math.random() - 0.5) * 12, up: 7 + Math.random() * 6, T: k === 'heart' ? 1.8 : 0.8 }); }
+  popCorn(x, y, k = 'corn') { (this.cornPops ||= []).push({ k, x, y, t0: this.t, vx: (Math.random() - 0.5) * 12, up: 7 + Math.random() * 6, T: k === 'heart' || k === 'note' ? 1.8 : k === 'petal' ? 2.2 : 0.8 }); }
   stepCorn(draw) {
     if (!this.cornPops?.length) return;
     this.cornPops = this.cornPops.filter((p) => this.t - p.t0 < p.T);
     for (const p of this.cornPops) {
       const u = (this.t - p.t0) / p.T, a = u < 0.7 ? 1 : (1 - u) / 0.3;
       if (p.k === 'heart') { const x = p.x + Math.sin(u * 6 + p.vx) * 1.5, y = p.y - 12 * u; draw.push({ base: 1e9, f: () => this.drawHeart(x, y, 1.6 + u * 0.6, a) }); continue; }
+      if (p.k === 'note') { const x = p.x + Math.sin(u * 5 + p.vx) * 2.5, y = p.y - 14 * u; draw.push({ base: 1e9, f: () => this.drawNote(x, y, a, p.vx) }); continue; } // 🍍 ♪ 둥실
+      if (p.k === 'petal') { const x = p.x + p.vx * 0.6 * u + Math.sin(u * 8 + p.vx) * 2, y = p.y + 4 + 10 * u; draw.push({ base: 1e9, f: () => this.drawPetal(x, y, a, u * 6 + p.vx) }); continue; } // 🌺 하늘하늘 떨어짐
+      if (p.k === 'grape') { const x = p.x + p.vx * 0.5 * u, y = p.y - p.up * 3 * u * (1 - u) + u * u * 3; draw.push({ base: 1e9, f: () => this.drawGrapeBall(x, y, a) }); continue; } // 🍇 톡
       const x = p.x + p.vx * u, y = p.y - p.up * 4 * u * (1 - u) + u * u * 6;
       draw.push({ base: 1e9, f: () => this.drawKernel(x, y, a) });
+    }
+  }
+  drawNote(x, y, a, seed) {
+    const c = this.ctx; c.save(); c.globalAlpha = a; c.font = 'bold 5px sans-serif'; c.textAlign = 'center'; c.lineWidth = 1.2; c.strokeStyle = 'rgba(255,255,255,.9)'; c.fillStyle = seed > 0 ? '#c2410c' : '#7c3aed';
+    const ch = seed > 0 ? '♪' : '♫'; c.strokeText(ch, x, y); c.fillText(ch, x, y); c.restore();
+  }
+  drawPetal(x, y, a, ang) {
+    const c = this.ctx; c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(ang); c.fillStyle = ['#f472b6', '#fb7185', '#fde047'][Math.floor(Math.abs(ang * 3)) % 3];
+    c.beginPath(); c.ellipse(0, 0, 1.3, 0.6, 0, 0, Math.PI * 2); c.fill(); c.restore();
+  }
+  drawGrapeBall(x, y, a) {
+    const c = this.ctx; c.save(); c.globalAlpha = a; c.fillStyle = '#7b3fa0'; c.strokeStyle = 'rgba(40,20,60,.8)'; c.lineWidth = 0.3;
+    c.beginPath(); c.arc(x, y, 1.1, 0, Math.PI * 2); c.fill(); c.stroke(); c.fillStyle = 'rgba(230,200,255,.85)'; c.beginPath(); c.arc(x - 0.35, y - 0.35, 0.35, 0, Math.PI * 2); c.fill(); c.restore();
+  }
+  // 🍍 훌라: 발은 제자리, 엉덩이가 좌우로 크게 살랑(ph 한 바퀴 = 왼쪽·오른쪽 한 번) · 윗몸은 반대로 살짝 기울어 머리는 덜 움직임 · 흔들 때마다 살짝 무릎을 굽힘
+  //   풀치마 술은 엉덩이보다 한 박자 늦게 따라 흔들림
+  drawHula(nm, x, y, ph) {
+    const c = this.ctx, sw = Math.sin(ph), dip = Math.abs(Math.sin(ph)) * 0.7, hip = sw * 1.9, tilt = -sw * 0.16;
+    c.save(); c.translate(x + hip, y + dip);
+    c.translate(0, -7); c.rotate(tilt); c.translate(0, 7); // 허리를 축으로 윗몸 기울기
+    this.drawSprite(nm, 0, 0);
+    this.drawLei(0, 0, /-(left|right)-/.test(nm));
+    c.restore();
+    this.drawGrassSkirt(x + hip, y + dip, Math.sin(ph - 0.9), /-(left|right)-/.test(nm));
+  }
+  // 풀치마: 몸통 아래쪽을 앞에서 감싼 모양 — 허리선이 몸 앞면을 따라 가운데가 살짝 내려온 곡선(위에서 본 원통 앞쪽)이고,
+  //   술은 그 곡선에서 시작해 다리를 덮을 만큼만. 양 끝 술은 짧고 바깥으로 퍼짐 (몸 옆으로 돌아 들어가 보이게). side: 옆모습이면 폭이 좁음
+  drawGrassSkirt(x, y, lag, side) {
+    const c = this.ctx, hw = side ? 5.2 : 6.9, top = y - 4.4, sag = 0.8, n = side ? 10 : 13;
+    const at = (u) => top + sag * (1 - u * u); // u: -1(왼쪽 끝) ~ 1(오른쪽 끝) · 가운데가 가장 아래
+    c.save(); c.lineCap = 'round';
+    for (let k = 0; k < n; k++) {
+      const u = (k / (n - 1)) * 2 - 1, x0 = x + u * hw, y0 = at(u), len = 4.6 - Math.abs(u) * 1.5, out = u * 0.9;
+      c.strokeStyle = k % 3 === 0 ? '#4f7f25' : k % 3 === 1 ? '#7fb244' : '#a2c95f'; c.lineWidth = 1.15;
+      c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x0 + lag * 0.7 + out * 0.4, y0 + len * 0.55, x0 + lag * 1.8 + out, y0 + len); c.stroke();
+    }
+    // 허리끈: 같은 곡선을 따라 두른 띠 (위에 진한 선 하나 — 몸에 붙어 보이게)
+    c.beginPath(); for (let k = 0; k <= 16; k++) { const u = k / 8 - 1; c[k ? 'lineTo' : 'moveTo'](x + u * hw, at(u)); }
+    c.strokeStyle = 'rgba(60,35,15,.85)'; c.lineWidth = 1.9; c.stroke();
+    c.strokeStyle = '#c98e46'; c.lineWidth = 1.1; c.stroke();
+    c.restore();
+  }
+  // 🍍 훌라 꽃목걸이: 목(겨울 목도리 자리)에 걸어 가슴 앞으로 늘어진 꽃줄 (발 x·y 기준 · side: 옆모습이면 폭이 좁음)
+  drawLei(x, y, side) {
+    const c = this.ctx, cols = ['#f472b6', '#fde047', '#fff', '#fb7185', '#fde047', '#fff', '#f472b6'], hw = side ? 4.6 : 6.3, n = cols.length;
+    c.save(); c.lineWidth = 0.3; c.strokeStyle = 'rgba(80,30,40,.6)';
+    cols.forEach((col, k) => { const u = (k / (n - 1)) * 2 - 1; c.fillStyle = col; c.beginPath(); c.arc(x + u * hw, y - 7.6 + 1.7 * (1 - u * u), 1.0, 0, Math.PI * 2); c.fill(); c.stroke(); });
+    c.restore();
+  }
+  // 🍇 젤리에 닿은 자리에서 퍼지는 물결 (보랏빛 고리 두 겹)
+  stepJelly(draw) {
+    if (!this.jellyRings?.length) return;
+    this.jellyRings = this.jellyRings.filter((r) => this.t - r.t0 < 0.6);
+    for (const r of this.jellyRings) {
+      const u = (this.t - r.t0) / 0.6;
+      draw.push({ base: 1e9 - 2, f: () => { const c = this.ctx; c.save(); c.globalAlpha = (1 - u) * 0.8; c.strokeStyle = '#f3d9ff'; c.lineWidth = 0.6;
+        for (const k of [1, 0.6]) { c.beginPath(); c.ellipse(r.x, r.y + 0.5, (2 + 9 * u) * k, (1 + 4 * u) * k, 0, 0, Math.PI * 2); c.stroke(); } c.restore(); } });
     }
   }
   drawKernel(x, y, a) {
@@ -8189,8 +8283,11 @@ export class Scene {
   // 🥕 당근 로켓 부르기: 근처 일꾼이 와서 밧줄을 당겨 뽑아 발사 · 'called'·'coming'(오는 중)·'busy'(발사 중)·'none'
   callRocket(d) { return this.callRide(d, this.rocketBusy(d), SAYINGS.rocketCalled); }
   // 🍓 근처 일꾼 셋까지 불러 계산대 앞에 나란히 (빈자리만) · 'called'·'coming'·'busy'·'none'
-  callMilk(d) {
-    const crew = [...(this.crew?.values() || [])], S = SEATS['strawberry-milk-stand'];
+  callMilk(d) { return this.callGroup(d); }
+  // 🍓🍇🍍 근처 일꾼을 빈자리 수만큼 불러 모음 (딸기우유 가판대 · 젤리 트램펄린 · 훌라 무대) · 'called'·'coming'·'busy'·'none'
+  callGroup(d) {
+    const crew = [...(this.crew?.values() || [])], S = SEATS[d.id];
+    const said = { 'strawberry-milk-stand': SAYINGS.milkCalled, 'grape-trampoline': SAYINGS.jellyCalled, 'pineapple-stage': SAYINGS.hulaCalled }[d.id];
     const used = new Set(crew.filter((f) => f.seat?.uid === d.uid || f.seatGoal?.uid === d.uid).map((f) => (f.seat || f.seatGoal).k));
     if (used.size >= S.length) return crew.some((f) => f.seatGoal?.uid === d.uid && f.tgt) ? 'coming' : 'busy';
     const pool = this.workersOut().filter((w) => !w.fall && !(w.angler && this.t < w.angler.until) && w.seat?.uid !== d.uid && w.seatGoal?.uid !== d.uid);
@@ -8204,7 +8301,7 @@ export class Scene {
       f.seat = null; f.queue = []; f.path = []; f.tgt = null; f.wait = 8; f.seatGoal = { uid: d.uid, k, i: to.i, j: to.j };
       f.angler = { uid: d.uid, until: this.t + 25 };
       this.walkTo(f, to);
-      if (!n++) this.say(pick(SAYINGS.milkCalled), f);
+      if (!n++) this.say(pick(said), f);
     }
     return n ? 'called' : 'none';
   }
@@ -8451,6 +8548,22 @@ export class Scene {
     c.restore();
   }
   // 🎃 파티룩 그림 이름: 입고 있으면 그 그림의 파티룩 판(모자 색과 상관없이 실크햇), 아직 만드는 중이거나 안 입었으면 그대로
+  // 🍍 훌라 추는 동안: 겨울이면 목도리를 벗고 털모자만 (꽃목걸이를 목에 걸게). 처음 한 번 그림을 만들고, 만들어지는 동안은 원래 그림
+  hulaName(f, name) {
+    if (this.season !== 'winter' || name.includes('~party')) return name;
+    const [base, hat] = name.split('~'), key = `${base}~hula${hat ? `~${hat}` : ''}`, imgs = (this.hulaImgs ||= {});
+    if (!(key in imgs)) {
+      const svg = this.workerSvg?.[base];
+      if (!svg) return name;
+      imgs[key] = 'loading';
+      const t = hat ? recolor(addBeanie(svg), HATS[+hat]) : addBeanie(svg);
+      loadImage(URL.createObjectURL(new Blob([t], { type: 'image/svg+xml' }))).then((img) => { imgs[key] = img; }, () => { imgs[key] = null; });
+      return name;
+    }
+    if (!imgs[key] || imgs[key] === 'loading') return name;
+    if (!this.sp[key] && this.sp[base]) { const e = this.sp[base], c = document.createElement('canvas'); c.width = e.c.width; c.height = e.c.height; const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(imgs[key], 0, 0, c.width, c.height); this.sp[key] = { ...e, c }; }
+    return this.sp[key] ? key : name;
+  }
   partyName(f, name) {
     if (!(f?.party && this.t < f.party.until)) return name;
     const base = name.split('~')[0], key = `${base}~party`, imgs = (this.partyImgs ||= {});
@@ -9773,10 +9886,12 @@ export class Scene {
       let tilt = null;
       if (q.path) { const c = (q._curve ||= rideCurve(q.path)), p = c.at(u); px = p.x; py = p.y; tilt = p.ang; } // 굴곡을 따라 · 기울기도 그 자리 경사대로
       if (q.bob) py += Math.sin(this.t * 4 + f.key.length) * 2.5;
+      let air = null;
+      if (q.hop) { air = Math.abs(Math.sin(Math.PI * q.hop[0] * u)); py -= q.hop[1] * air * (0.75 + 0.25 * Math.sin(u * 9 + f.key.length)); } // 🍇 통통: 튈 때마다 높이가 조금씩 달라짐
       qx = px * r; qy = py * r;
       const slide = !!(q.ease || q.splash); // 미끄러지는 동안: 뒤로 비스듬히 눕고 눈은 > <
       if (slide) a = tilt == null ? -0.55 : -(0.3 + 0.32 * Math.min(1, tilt / 1.1)); // 가파른 데선 더 뒤로 눕고, 눕는 끝자락에선 덜
-      ride = { mode: q.mode, dir: q.dir, splash: q.splash && u, slide, step: Math.floor(this.t * (q.mode === 'up' ? 5 : 7)) & 1, h }; // h: 이 구간에서 지난 초 (🥕 영차·엉덩방아 그림 고르기)
+      ride = { mode: q.mode, dir: q.dir, air, hula: q.mode === 'hula' ? this.t * 3.1 + f.key.length * 0.9 : null, splash: q.splash && u, slide, step: Math.floor(this.t * (q.mode === 'up' ? 5 : 7)) & 1, h }; // h: 이 구간에서 지난 초 (🥕 영차·엉덩방아 그림 고르기)
       if (q.land && h < 1.3) ride.land = { h, x: x + m * (ax * r - s.ax), y: y + (ay * r - s.ay), seed: Math.floor((this.t - (f.seatT ?? 0)) / T) + f.key.length }; // 풍덩한 지 h초 (물이 튈 자리는 출렁임 없이)
     }
     const P = PARTS[art];
@@ -10264,6 +10379,10 @@ export class Scene {
       if (d.id === 'carrot-rocket' && !this.edit) this.rocketFx(d, x, y, base, draw); // 🥕 뽑아 발사하는 동안: 흙더미 + 움직이는 로켓 + 밧줄 + 흙덩이·김
       if (d.id === 'pumpkin-carriage' && !this.edit) this.carriageFx(d, x, y, base, draw); // 🎃 갈아입는 동안: 들썩들썩 · 반짝이 · 펑!
       if (d.id === 'popcorn-cart' && !this.edit) this.popcornFx(d, x, y, base, draw);
+      if (d.id === 'grape-trampoline' && !this.edit) { // 🍇 일꾼이 젤리에 닿으면 장식 전체가 살짝 눌렸다 출렁 (바닥 기준)
+        const e = this.t - (this.jellyHit?.[d.uid] ?? -9);
+        if (e < 0.5) { const it = draw.at(-1), f0 = it.f, k = Math.exp(-e * 7) * Math.cos(e * 26) * 0.035; it.f = () => { const c = this.ctx; c.save(); c.translate(x, y); c.scale(1 + k, 1 - k); c.translate(-x, -y); f0(); c.restore(); }; }
+      }
       if (d.id === 'blueberry-ufo' && !this.edit) this.ufoFx(d, x, y, base, draw); // 🫐 태우는 동안: 떠올라 빛줄기 → 한 바퀴 → 내려놓음 // 🍿 한 솥 튀기는 동안: 톡톡 → 들썩 → 펑! 와르르
       if (d.id === 'tomato-catapult' && !this.edit) { // 🍅 팔을 휘둘러 토마토를 던짐 (동작 그림 4장을 바꿔 그림)
         const it = draw.at(-1);
@@ -10460,6 +10579,7 @@ export class Scene {
     this.stepBubbles(dt, bubblers, draw);
     this.stepNuts(draw);
     this.stepCorn(draw);
+    this.stepJelly(draw);
     this.stepPopPiles(draw); // 🍿 쏟아진 팝콘
     this.stepFish(draw);
     this.stepFishFx();
@@ -10549,9 +10669,16 @@ export class Scene {
       if (seat) {
         if (seat.ride && seat.ride.mode !== 'sit') { // 🍉 미끄럼틀: 오르고 걷는 동안은 서 있는 그림 (발이 그 자리) · 🥕 로켓: 영차(pull)·엉덩방아(fall)·지켜봄(stand)
           const R = seat.ride, who = f.ai === 'codex' ? 'codex' : 'farmer', side = (R.dir === 'left') !== (seat.m < 0) ? 'left' : 'right'; // 그림이 뒤집힌 자리면 보는 쪽도 반대
-          const pose = R.mode === 'pull' ? `pull-${side}-${Math.floor(R.h / 0.38) % 2}` : R.mode === 'crank' ? `pull-${side}-${Math.floor(3 * R.h + 1.6 * R.h * R.h) % 2}` : R.mode === 'drink' ? 'down-0' : R.mode === 'dizzy' ? `${['left', 'down', 'right', 'down'][Math.floor(R.h / 0.3) % 4]}-0` : R.mode === 'fall' ? `fall-${side}-${R.h < 0.45 ? 0 : 1}` : `${seat.dir}-${R.mode === 'stand' ? 0 : R.step}`;
+          const pose = R.mode === 'pull' ? `pull-${side}-${Math.floor(R.h / 0.38) % 2}` : R.mode === 'crank' ? `pull-${side}-${Math.floor(3 * R.h + 1.6 * R.h * R.h) % 2}` : R.mode === 'drink' ? 'down-0' : R.mode === 'dizzy' ? `${['left', 'down', 'right', 'down'][Math.floor(R.h / 0.3) % 4]}-0` : R.mode === 'fall' ? `fall-${side}-${R.h < 0.45 ? 0 : 1}` : R.mode === 'hop' ? `${['down', 'right', 'down', 'left'][Math.floor(R.h / 1.6) % 4]}-${R.air > 0.25 ? 1 : 0}` : R.mode === 'hula' ? `${['down', 'down', 'left', 'down', 'down', 'right'][Math.floor((R.h + f.key.length * 0.3) / 1.3) % 6]}-${Math.floor(R.hula / Math.PI) & 1}` : `${seat.dir}-${R.mode === 'stand' ? 0 : R.step}`;
           const nm = this.partyName(f, `${who}-${pose}${f.hat ? `~${f.hat}` : ''}`);
-          if (inView(fx, fy)) draw.push({ base: seat.base, f: () => this.drawSprite(nm, seat.x, seat.y) });
+          if (R.mode !== 'hula' && !f.hulaWarm && this.season === 'winter' && this.state?.decor?.find((x) => x.uid === f.seat?.uid)?.id === 'pineapple-stage') { f.hulaWarm = true; for (const dd of ['down', 'left', 'right']) for (const fr of [0, 1]) this.hulaName(f, `${who}-${dd}-${fr}${f.hat ? `~${f.hat}` : ''}`); } // 무대로 오르는 동안 목도리 벗은 그림을 미리 만들어 둠
+          if (R.mode === 'hula') { const hn = this.hulaName(f, nm); if (inView(fx, fy)) draw.push({ base: seat.base, f: () => this.drawHula(hn, seat.x, seat.y, R.hula) }); } // 🍍 엉덩이 살랑 · 몸 기울기 · 풀치마 · 꽃목걸이
+          else if (inView(fx, fy)) draw.push({ base: seat.base, f: () => this.drawSprite(nm, seat.x, seat.y) });
+          if (R.mode === 'hula') { const lx = seat.x, ly = seat.y; if (Math.random() < dt * 0.9) this.popCorn(lx + (Math.random() - 0.5) * 8, ly - 30, Math.random() < 0.6 ? 'note' : 'petal'); } // 🍍 꽃목걸이 · 음표·꽃잎
+          if (R.mode === 'hop') { // 🍇 젤리에 닿는 순간: 출렁 물결 + 가끔 포도알이 톡
+            const down = R.air < 0.12, was = f.hopDown; f.hopDown = down;
+            if (down && !was) { (this.jellyRings ||= []).push({ x: seat.x, y: seat.y, t0: this.t }); const sd = f.seat && this.state?.decor?.find((x) => x.uid === f.seat.uid); if (sd) (this.jellyHit ||= {})[sd.uid] = this.t; if (Math.random() < 0.45) this.popCorn(seat.x + (Math.random() - 0.5) * 6, seat.y - 1, 'grape'); if (Math.random() < 0.08) this.say(pick(SAYINGS.jellyBoing), f); }
+          }
           if (R.mode === 'drink') { draw.push({ base: seat.base + 0.0004, f: () => this.drawMilkSip(seat.x, seat.y, R.h) }); if (R.h > 1.9 && !(f.milkUntil > this.t + 50)) { f.milkUntil = this.t + 60; this.popCorn(seat.x, seat.y - 22, 'heart'); if (Math.random() < 0.5) this.say(pick(SAYINGS.milkAh), f); } } // 🍓 꿀꺽꿀꺽 → 캬~ (분홍 수염 1분)
           if (f.milkUntil > this.t && R.mode !== 'drink' && R.mode !== 'in') { const dd = R.mode === 'stand' || R.mode === 'walk' ? seat.dir : 'down'; draw.push({ base: seat.base + 0.0003, f: () => this.drawMilkMoustache(seat.x, seat.y - (R.step && R.mode === 'walk' ? 0.5 : 0), dd, Math.min(1, (f.milkUntil - this.t) / 3)) }); }
         } else if (inView(fx, fy)) draw.push({ base: seat.base, f: () => this.drawSitting(f, seat) });

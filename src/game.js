@@ -729,6 +729,8 @@ export const DECOR = [
   { id: 'pumpkin-carriage', name: '호박 마차', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'pumpkin', max: 1, foot: 2, perk: '🎃 호박 명인만 가진 마차 — 농장에 두면 호박 수확 +20% · 타면 파티룩으로 갈아입어요 · 지붕은 고양이 낮잠 자리', short: '👑 명인 전용' },
   { id: 'watermelon-slide', name: '수박 미끄럼틀', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'watermelon', max: 1, foot: 2, perk: '🍉 수박 명인만 가진 미끄럼틀 — 농장에 두면 수박 수확 +20% · 쉬는 일꾼이 타러 와요', short: '👑 명인 전용' },
   { id: 'blueberry-ufo', name: '블루베리 우주선', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'blueberry', max: 1, foot: 2, perk: '🫐 블루베리 명인만 가진 우주선 — 농장에 두면 블루베리 수확 +20% · 누르면 일꾼을 태워 하늘을 한 바퀴', short: '👑 명인 전용' },
+  { id: 'grape-trampoline', name: '포도 젤리 트램펄린', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'grape', max: 1, foot: 2, perk: '🍇 포도 명인만 가진 트램펄린 — 농장에 두면 포도 수확 +20% · 누르면 일꾼들이 통통 튀어요', short: '👑 명인 전용' },
+  { id: 'pineapple-stage', name: '파인애플 훌라 무대', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'pineapple', max: 1, foot: 2, perk: '🍍 파인애플 명인만 가진 무대 — 농장에 두면 파인애플 수확 +20% · 누르면 일꾼들이 훌라를 춰요', short: '👑 명인 전용' },
   { id: 'tree-stag', name: '은빛 수사슴', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 3, pet: 'stag', petName: '은빛 수사슴', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦌 전설' },
   { id: 'tree-owl', name: '세계수 부엉이', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 3, pet: 'owl', petName: '세계수 부엉이', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦉 전설' },
   // 💧 이슬 샘: 은빛 수사슴이 세계수로 올 때 함께 옴 (꾸미기 보관함). 놓으면 수사슴이 가끔 물을 마시러 감
