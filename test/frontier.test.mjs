@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Game } from '../src/game.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, MEADOW, inMeadow } from '../public/frontier.js';
-import { LAKE, isPond, pondDist, setLakeOpen } from '../public/water.js';
+import { LAKE, isLake, shoreDist, setLakeOpen } from '../public/water.js';
 import { rollFish, FISH_KINDS } from '../public/fish.js';
 
 function newGame() {
@@ -45,12 +45,12 @@ test('🗺️ 개척 공사: 레벨·코인이 돼야 시작, 한 번에 한 곳
 test('🏞️ 호숫가가 열리면 호수가 물이 되고 💧 +5%, 🌻 들판은 ☀️ +5%에 들판 안 해바라기를 두 배로', () => {
   const g = newGame(), s = g.state;
   const li = Math.round(LAKE.i - 0.5), lj = Math.round(LAKE.j - 0.5);
-  assert.equal(isPond(li, lj), false, '열기 전엔 호수 자리도 땅');
+  assert.equal(isLake(li, lj), false, '열기 전엔 호수 자리도 땅');
   const w0 = g.decorBonus.water, sun0 = g.decorBonus.sun;
   s.frontier = { lake: { start: 0, done: 0, open: true } };
   g.syncFrontier();
-  assert.equal(isPond(li, lj), true, '열리면 물');
-  assert.ok(pondDist(li, lj) < 1);
+  assert.equal(isLake(li, lj), true, '열리면 물');
+  assert.ok(shoreDist(li, lj) < 1);
   assert.ok(Math.abs(g.decorBonus.water - w0 - FRONTIER_BONUS.lake.water) < 1e-9);
   // 들판: 해바라기 하나를 들판 안에 놓으면 두 개로 셈
   const mi = Math.floor(MEADOW.i), mj = Math.floor(MEADOW.j);
@@ -64,7 +64,7 @@ test('🏞️ 호숫가가 열리면 호수가 물이 되고 💧 +5%, 🌻 들�
   assert.ok(g.decorBonus.sun > sun0 + FRONTIER_BONUS.meadow.sun);
   s.frontier = {};
   g.syncFrontier();
-  assert.equal(isPond(li, lj), false);
+  assert.equal(isLake(li, lj), false);
 });
 
 test('🗺️ 개척지 자리: 처음 맵 밖(호수는 서쪽, 들판은 북쪽)에 있고, 넓어진 곳에도 장식을 놓을 수 있음', () => {

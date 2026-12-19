@@ -35,6 +35,25 @@ test('블루베리는 Lv.9 부터 심을 수 있다', () => {
   assert.equal(g.act({ type: 'plant', plot: 0, crop: 'blueberry' }).ok, true);
 });
 
+test('후반 작물: 포도 Lv.18 · 파인애플 Lv.24 — 레벨업 선물에 보이고, 밭 한 칸·자원 1당 버는 값은 앞 작물보다 큼', () => {
+  const by = (id) => CROPS.find((c) => c.id === id);
+  assert.deepEqual([by('grape').level, by('pineapple').level], [18, 24]);
+  for (const [lv, c] of [[18, by('grape')], [24, by('pineapple')]]) assert.ok(levelUnlocks(lv).some((u) => u.v?.name === c.name), `Lv.${lv} ${c.name}`);
+  const rate = (c) => c.sell / c.grow;
+  for (let i = 1; i < CROPS.length; i++) assert.ok(rate(CROPS[i]) > rate(CROPS[i - 1]), CROPS[i].id);
+  // 수입은 대개 물·햇빛에 묶이므로, 후반 작물은 자원 1당 코인도 앞 작물보다 커야 바꿔 심을 이유가 됨
+  const perRes = (c) => c.sell / (c.cost.water + c.cost.sun);
+  assert.ok(perRes(by('grape')) > perRes(by('blueberry')) && perRes(by('pineapple')) > perRes(by('grape')), '자원 1당 코인');
+  assert.ok(CROPS.length <= 9, '일반 작물은 숫자키 1~9 안에 (🌟 황금열매는 0)');
+  const g = newGame();
+  g.state.res = { sun: 1e7, water: 1e7, fert: 0 };
+  g.state.lifetime.coins = levelNeed(23);
+  assert.equal(g.act({ type: 'plant', plot: 0, crop: 'pineapple' }).ok, false);
+  assert.equal(g.act({ type: 'plant', plot: 0, crop: 'grape' }).ok, true);
+  g.state.lifetime.coins = levelNeed(24);
+  assert.equal(g.act({ type: 'plant', plot: 1, crop: 'pineapple' }).ok, true);
+});
+
 test('밭 구획은 농장 레벨로 하나씩 열려 처음 밭 포함 최대 10구획', () => {
   const g = newGame();
   const max = () => g.maxLevel('field');

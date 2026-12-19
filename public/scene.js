@@ -2,10 +2,11 @@
 // 화면(캔버스)의 논리 크기. 브라우저 창 크기에 따라 setSize 가 바꾼다
 import { tr, t, msg } from './i18n.js';
 import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
-import { POND, LAKE, LAKE_CLEAR, pondDist, isPond, waterReach, setLakeOpen, isLakeOpen, lakeDist } from './water.js';
+import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shoreTiles, setLakeOpen, isLakeOpen, lakeDist } from './water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream } from './frontier.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, penMoods, penRing, penSpreadPlan } from './pens.js';
-import { SNOWMAN_KINDS, snowmanKind, winterOutfit, addPartyLook, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
+import { GROUND_STYLES, GROUND_BY_ID, BASE_STYLES, BASE_STYLE_OF } from './grounds.js';
+import { SNOWMAN_KINDS, snowmanKind, winterOutfit, addBeanie, addPartyLook, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
 export let H = 270;
 const OX = 214, OY = -88;
@@ -280,7 +281,10 @@ export function trainCars(net, t) {
 }
 // 이어진 칸 수로 모양: 1~2칸 바닥판만 · 3~4칸 난간·기둥 · 5칸부터 교각 + 가운데가 솟은 아치
 const bridgeTier = (n) => (n >= 5 ? 'big' : n >= 3 ? 'mid' : 'small');
-const bridgeRise = (run, u) => (bridgeTier(run.n) === 'big' ? 4 * Math.sin((Math.PI * Math.max(0, Math.min(run.n, u))) / run.n) : 0);
+// 모양·아치는 줄 전체(L0~L0+LN) 기준: 다른 방향 다리를 가로질러 같은 종류로 이어진 조각들은 한 다리로 셈 (buildBridges)
+const bridgeArch = (run, u) => { const L0 = run.L0 ?? run.u0, LN = run.LN ?? run.n; return bridgeTier(LN) === 'big' ? 4 * Math.sin((Math.PI * Math.max(0, Math.min(LN, run.u0 + u - L0))) / LN) : 0; };
+// 바닥 높이 = 아치 + 양 끝을 맞닿은 다리 높이(h0·h1, buildBridges)에 맞춰 기울인 만큼 — 아치 다리를 가로지르는 다리가 한 단 낮게 끊겨 보이지 않게
+const bridgeRise = (run, u) => { const f = Math.max(0, Math.min(1, u / run.n)); return bridgeArch(run, u) + (run.h0 || 0) * (1 - f) + (run.h1 || 0) * f; };
 // 칸 (i,j) → 옆 칸 (a,c) 한 걸음이 꾸미기 울타리(문 아님)를 넘는지
 // 🏞️ 바위 능선 높이 (화면 px, 연속 j). 동쪽 끝(j0 쪽 약 5칸)은 0 에서 서서히 올라가는 비탈 — 일꾼·동물이 언덕으로 오르는 길
 function cliffHeight(j) {
@@ -337,10 +341,11 @@ const CRATES_MAX = CRATE_SPOTS.length * 2;
 const BOARD_W = 24, BK = BOARD_W / 18;
 // 길 칠하기 붓
 export const BRUSHES = [
-  { id: 'path', name: '흙길', tile: 'path' },
-  { id: 'stone', name: '돌바닥', tile: 'stone' },
+  { id: 'path', name: '흙길', tile: 'path', texIcon: '/assets/tiles/ground/gravel-icon.webp' }, // 그림은 잔자갈 길 (grounds.js BASE_STYLES)
+  { id: 'stone', name: '돌바닥', tile: 'stone', texIcon: '/assets/tiles/ground/hexstone-iso.webp' }, // 그림은 육각 돌바닥
   { id: 'leaves', name: '낙엽', tile: 'leaves' }, // 돌바닥처럼 장식을 위에 놓을 수 있음
-  { id: 'water', name: '물길', tile: 'water' }, // 연못에 이어진 칸만 💧 수집 +5% (한 칸마다 코인 · 지우면 무료 칸으로 돌려받음). 위엔 디딤돌만
+  { id: 'pebbles', name: '징검돌 길', tile: 'pebbles' }, // 풀밭 위에 납작한 돌이 띄엄띄엄 (칸마다 돌 놓임이 다름)
+  { id: 'water', name: '물길', tile: 'water' }, // 처음 물보다 늘린 칸마다 💧 수집 +5% (한 칸마다 코인 · 지우면 무료 칸으로 돌려받음). 위엔 디딤돌만
   // 🪵 울타리: 칸의 아래 두 변 위에 (끌면 끄는 방향을 따라 이어짐). 한 토막 10🪙. 문 붓은 칠해 둔 울타리를 문으로 (다시 누르면 울타리로)
   { id: 'fence-wood', name: '나무 울타리', fence: 'wood', icon: '/assets/props/fence-wood-wall-a.webp' },
   { id: 'fence-picket', name: '흰 울타리', fence: 'picket', icon: '/assets/props/fence-picket-wall-a.webp' },
@@ -357,9 +362,61 @@ export const BRUSHES = [
   { id: 'rail', name: '선로', rail: true },
   { id: 'rail-erase', name: '선로 지우기', railErase: true, erase: true },
   { id: 'erase', name: '지우기', tile: 'path', erase: true }, // 아이콘: 흐린 흙길 위에 지우개
+  // 🧱🛤️ 무늬 바닥·길: 농장 레벨에 따라 열림 (public/grounds.js) — 붓 칸은 '바닥 무늬'·'길 무늬' 탭에
+  ...GROUND_STYLES.map((g) => ({ id: g.id, name: g.name, tex: true, kind: g.kind, level: g.level })),
   { id: 'axe', name: '나무 베기', tile: null }, // 3×3 칸의 숲 나무를 벰
 ];
 
+// 🖌️ 바닥 붓(흙길·돌바닥·낙엽·물길·지우기): 붓 크기 1×1 / 3×3 (Scene.brushSize, 꾸미기에서 S)
+export const WIDE_BRUSH = new Set(['path', 'stone', 'leaves', 'pebbles', 'water', 'erase', ...GROUND_STYLES.map((g) => g.id)]);
+export const BRUSH_SIZES = [1, 3];
+// 🪨 징검돌 길 칸의 돌 놓임 [u, v, 크기] (칸 안 0~1) — 칸마다 섞어 써서 반복이 안 보이게
+// 🛤️ 오솔길이 이어지는 이웃: 풀·징검돌·낙엽·물이 아닌 땅 (흙길·돌바닥·무늬 바닥·길)
+// 땅 타일 그림(tiles/*.svg, 132×82)의 윗면 마름모 반너비 — 칸(64)보다 작아 둘레가 굵은 선으로 보이는 것을 덮을 때 씀 (밭 흙은 테두리가 밭 모양이라 그대로)
+// 🧱 모든 땅 칸이 같은 구조로 그려지게 (그림만 다르고): 칸 밖으로 덮는 폭 · 칸 선 · 눈 덮는 범위
+const TILE_OVER = 1.2 / 128; // 이웃과의 틈을 메우려고 칸 밖으로 덮는 폭 (칸 너비 비율, 한쪽)
+function tileGridLine(g, P, k) { // 칸 선: 위쪽 두 변만 (경계마다 한 번 — 아래 두 변은 앞 칸이 그음)
+  g.beginPath(); g.moveTo(...P(0, 1)); g.lineTo(...P(0, 0)); g.lineTo(...P(1, 0));
+  g.strokeStyle = 'rgba(29,26,23,.42)'; g.lineWidth = 0.32 * k; g.stroke();
+}
+function tileSnowTop({ tileWidth: TWs, tileHeight: THs, pad }) { // 눈 덮는 마름모 (칸 밖으로 덮은 둘레 + 매끈한 가장자리 1px)
+  const f = 32 / TWs;
+  return { x: (TWs / 2 + pad) * f, y: (pad - THs * TILE_OVER) * f - 0.4, w: TWs * (1 + 2 * TILE_OVER) * f + 1.6, h: THs * (1 + 2 * TILE_OVER) * f + 0.8 };
+}
+const TOP_HALF_W = { grass: 57.6, leaves: 57.6, path: 57.6, pebbles: 57.6, sand: 57.6, water: 58.9, stone: 55 };
+const TRAIL_LINK = (t) => !!t && !['grass', 'grass-flowers', 'pebbles', 'leaves', 'water', 'sand', 'soil', 'soil-wet'].includes(t);
+// 무늬 길 칸 모양 (scene.trailKey): 변 A(i-1)·B(j-1)·C(i+1)·D(j+1)과 대각선 위(i-1,j-1)·오른쪽(i+1,j-1)·아래(i+1,j+1)·왼쪽(i-1,j+1)이 길인지로
+//   꼭짓점 위·오른쪽·아래·왼쪽마다 N·U·V·I·F 한 글자 (u쪽 변 · v쪽 변 · 대각선)
+function trailKeyOf(A, B, C, D, dt, dr, db, dl) {
+  const st = (u, v, d) => (u && v ? (d ? 'F' : 'I') : u ? 'U' : v ? 'V' : 'N');
+  return st(A, B, dt) + st(C, B, dr) + st(C, D, db) + st(A, D, dl);
+}
+// 통째로 붙이는 조각: 모양 → ['t' 오솔길 | 'w' 넓은 길, 조각 번호, 반 바퀴]. 반 바퀴 돌리면 위↔아래·오른쪽↔왼쪽 꼭짓점이 바뀜 (U·V 는 그대로)
+//   빠진 것: 오솔길 6번(꺾임 ↖↙)·넓은 길 6번(왼쪽 바깥 모서리)은 그림이 틀과 많이 달라 쓰지 않고 네 조각으로 붙임
+const TRAIL_PIECES = (() => {
+  const out = {}, T = true, f = false;
+  const add = (src, n, conn) => { const k = trailKeyOf(...conn); out[k] ||= [src, n, 0]; const r = k[2] + k[3] + k[0] + k[1]; out[r] ||= [src, n, 1]; };
+  add('t', 1, [f, f, f, f, f, f, f, f]); // 외딴 칸
+  add('t', 2, [T, f, T, f, f, f, f, f]); // 직선 ↘
+  add('t', 3, [f, T, f, T, f, f, f, f]); // 직선 ↙
+  add('t', 4, [T, T, f, f, f, f, f, f]); // 꺾임 ↖↗ (돌리면 ↘↙)
+  add('t', 6, [T, T, T, f, f, f, f, f]); // T자 (왼쪽 아래만 막힘)
+  add('t', 7, [T, T, T, T, f, f, f, f]); // 사거리
+  add('w', 2, [f, T, T, T, f, T, T, f]); // 넓은 길 변: 왼쪽 위가 풀
+  add('w', 3, [T, f, T, T, f, f, T, T]); // 오른쪽 위가 풀
+  add('w', 4, [f, f, T, T, f, f, T, f]); // 바깥 모서리: 위
+  add('w', 6, [T, T, T, T, f, T, T, T]); // 안쪽 모서리: 위
+  add('w', 7, [T, T, T, T, T, T, T, f]); // 안쪽 모서리: 왼쪽
+  return out;
+})();
+// 꼭짓점 한 조각을 어느 그림에서 가져올지 (네 조각으로 붙일 때)
+const TRAIL_QUARTER = { N: ['t', 1, 0], U: ['t', 2, 0], V: ['t', 3, 0], I: ['t', 7, 0], F: ['w', 0, 0] };
+const PEBBLE_SETS = [
+  [[0.3, 0.32, 0.17], [0.7, 0.64, 0.15]],
+  [[0.34, 0.68, 0.16], [0.66, 0.3, 0.15], [0.84, 0.82, 0.07]],
+  [[0.5, 0.5, 0.19], [0.17, 0.2, 0.08]],
+  [[0.28, 0.6, 0.14], [0.62, 0.4, 0.17]],
+];
 export const EDGE_BRUSH = new Set(['fence-wood', 'fence-picket', 'fence-stone', 'fence-hedge', 'gate', 'fence-erase']); // 변에 칠하는 붓
 export const BRIDGE_BRUSH = new Set(['bridge-wood', 'bridge-stone', 'bridge-garden', 'bridge-erase']); // 물길 칸에 다리
 export const RAIL_BRUSH = new Set(['rail', 'rail-erase']); // 🚝 모노레일 선로
@@ -401,7 +458,7 @@ function reserved(i, j) {
     inRect(i, j, HALL.i - 1, HALL.j - 1, HALL.i + HALL.w + 1, HALL.j + HALL.d + 1) ||
     inRect(i, j, 16, 7, 23, 11) || // 햇빛 온실
     inRect(i, j, PLAZA.i0 - 1, PLAZA.j0 - 1, PLAZA.i1 + 1, PLAZA.j1 + 1) ||
-    pondDist(i, j) < 2.6 ||
+    startPondDist(i, j) < 2.6 || shoreDist(i, j) < 2.6 || // 예전 저수지 둘레도 그대로 (숲 난수 순서가 바뀌면 나무가 다 옮겨짐)
     pathTile(i, j) || pathTile(i + 1, j) || pathTile(i, j + 1) || pathTile(i - 1, j) || pathTile(i, j - 1)
   );
 }
@@ -449,6 +506,9 @@ const SAYINGS = {
   rocketBack: ['돌아왔다!', '또 심어졌네…', '다녀왔구나~'],
   milkCalled: ['딸기우유 한 병씩 쏠게요!', '우유 마시러 가요~', '시원한 딸기우유!'],
   milkAh: ['캬~!', '달콤하다~', '한 병 더…!'],
+  jellyCalled: ['통통 튀러 가요!', '젤리 위로 뛰어들자~', '포도 냄새 나는 트램펄린!'],
+  jellyBoing: ['보잉~', '하늘까지 닿겠다!', '말랑말랑~'],
+  hulaCalled: ['훌라 추러 가요!', '꽃목걸이 걸고 한 판!', '알로하~'],
   targetCalled: ['과녁 세우러 가요!', '이번엔 맞혀 보자!', '토마토 축제다!'],
   targetMiss: ['아깝다!', '조금만 더!', '바람 탓이에요…'],
   targetHit: ['명중!', '한가운데다!', '토마토 명인 솜씨!'],
@@ -495,7 +555,7 @@ const SAYINGS = {
   ],
   chatWinter: [
     ['손이 꽁꽁 얼었어', '군밤 하나 먹고 싶다…'],
-    ['저수지가 꽁꽁 얼었더라', '얼음 위에서 미끄러질 뻔했어!'],
+    ['물길이 꽁꽁 얼었더라', '얼음 위에서 미끄러질 뻔했어!'],
     ['눈사람 하나 만들까?', '코는 당근으로 하자!'],
   ],
   chatRain: [
@@ -668,6 +728,8 @@ const IMG_TREES = {
   'pumpkin-carriage': { src: '/assets/props/pumpkin-carriage.webp', ax: 210, ay: 306, crown: 0 },
   'blueberry-ufo': { src: '/assets/props/blueberry-ufo.webp', ax: 200, ay: 346, crown: 0 },
   'watermelon-slide': { src: '/assets/props/watermelon-slide.webp', ax: 210, ay: 289, crown: 0 },
+  'grape-trampoline': { src: '/assets/props/grape-trampoline.webp', ax: 210, ay: 312, crown: 0 },
+  'pineapple-stage': { src: '/assets/props/pineapple-stage.webp', ax: 220, ay: 350, crown: 0 },
   'hay-bales': { src: '/assets/props/hay-bales.webp', ax: 120, ay: 173, crown: 0 },
   'flower-bed': { src: '/assets/props/flower-bed.webp', ax: 130, ay: 141, crown: 0 },
   'flower-pot': { src: '/assets/props/flower-pot.webp', ax: 65, ay: 150, crown: 0 },
@@ -845,6 +907,8 @@ const TREE_VARIANTS = {
   'pumpkin-carriage': { img: 'pumpkin-carriage', w: 60 },
   'blueberry-ufo': { img: 'blueberry-ufo', w: 56 },
   'watermelon-slide': { img: 'watermelon-slide', w: 62 },
+  'grape-trampoline': { img: 'grape-trampoline', w: 58 },
+  'pineapple-stage': { img: 'pineapple-stage', w: 60 },
   'hay-bales': { img: 'hay-bales', w: 28 },
   'flower-bed': { img: 'flower-bed', w: 30 },
   'flower-pot': { img: 'flower-pot', w: 13 },
@@ -959,7 +1023,7 @@ const SNOW_TREE_BULBS = [[96, 192, 'Y'], [226, 192, 'G'], [212, 222, 'B'], [169,
   .map(([x, y, c]) => [x, y, { Y: '255,214,110', R: '255,110,90', B: '120,190,255', G: '130,235,120' }[c]]);
 const DECOR_ART = {
   bush: 'bush', barrel: 'barrel', crate: 'crate', 'order-board': 'order-board', 'goddess-statue': 'goddess-statue', 'name-sign': 'name-sign',
-  lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', observatory: 'observatory', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
+  lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
@@ -1207,8 +1271,8 @@ const STALK_PIVOT = [28, -48];
 const HUNT = { stalk: [15, 1.6], launch: [12, 0.14], leap: [13, 0.42], catch: [14, 1.3] };
 // 분수 그림 속 물줄기 4개: 원본 px 의 2차 곡선 [시작, 조절점, 물이 떨어지는 곳] (위 그릇 → 가운데 그릇, 가운데 그릇 → 아래 연못)
 const FOUNTAIN_JETS = [
-  [[200, 48], [172, -45], [152, 125]], [[215, 45], [255, -45], [268, 112]],
-  [[142, 148], [122, 170], [118, 252]], [[282, 145], [300, 165], [300, 258]],
+  [[205, 50], [162, -55], [155, 130]], [[213, 50], [265, -59], [268, 118]],
+  [[147, 148], [112, 189], [125, 255]], [[280, 148], [310, 192], [300, 258]],
 ];
 // 도는 날개: 몸체 스프라이트를 그릴 때 날개 스프라이트를 축(hx, hy: 원본 px) 기준으로 돌려 얹는다.
 // 날개 면은 비스듬히 보이므로 그림 속 두 팔의 방향(a, b: 축에서 팔 끝까지 평균 벡터)으로 면을 펴고 → 돌리고 → 다시 눕힌다
@@ -1247,6 +1311,9 @@ const PARTS = {
 // 앉을 자리 (원본 그림 px): p = 엉덩이가 닿는 좌석 위 점, dir = 앉아서 보는 방향(그림 그대로일 때. 뒤집으면 down↔right)
 // 일꾼은 앞 칸(그림 그대로면 +j 쪽, 뒤집으면 +i 쪽)까지 걸어와서 자리에 앉음. 그네는 흔들리는 의자를 따라 움직임
 // over: 앉은 일꾼 위를 다시 덮는 앞쪽 부분 (그네는 PARTS 의 over 를 씀)
+// 명인 꾸미기 앞 칸(장식 i+fi, j+fj)이 그림 px 로 어디인지 (2×2 장식: 가운데가 그림 ax·ay) — 걸어온 자리에서 첫 구간이 바로 이어지게
+const MFX_LATE = { 'grape-trampoline': { W: 420, ax: 210, ay: 312, w: 58 }, 'pineapple-stage': { W: 420, ax: 220, ay: 350, w: 60 } };
+const mfront = (id, fi, fj) => { const m = MFX_LATE[id], K = m.W / m.w; return [Math.round(m.ax + (fi - fj) * 16 * K), Math.round(m.ay + (fi + fj - 2) * 8 * K)]; };
 const SEATS = {
   bench: [{ p: [115, 150], dir: 'down' }],
   swing: [{ p: [130, 215], dir: 'down' }],
@@ -1320,6 +1387,27 @@ const SEATS = {
     { a: [330, 310], b: [200, 332], s: 1.5, mode: 'walk', dir: 'left' },
     { a: [200, 332], b: [37, 316], s: 1.6, mode: 'walk', dir: 'left' },
   ] }],
+  // 🍇🍍 수박 미끄럼틀처럼 쉬는 일꾼도 가끔 스스로 와서 한 판 (누르면 근처 일꾼을 빈자리만큼 불러 모음)
+  // 🍇 포도 젤리 트램펄린: 앞 칸 → 왼쪽 나무 계단 → 젤리 위로 → 통통 (hop: [튀는 횟수, 높이 px]) → 내려와 처음 자리로. 둘이 나란히
+  'grape-trampoline': [[0.3, 2.3, [150, 215], 0], [0.9, 2.3, [255, 205], 0.35]].map(([fi, fj, top, late]) => { const a = mfront('grape-trampoline', fi, fj); return { p: a, dir: 'down', front: [fi, fj], laps: 1, ride: [
+    { a, b: [55, 392], s: 0.5 + late, mode: 'walk', dir: 'right' },
+    { a: [55, 392], b: [120, 335], s: 0.9, mode: 'up', dir: 'up' },
+    { a: [120, 335], b: top, s: 0.9, mode: 'up', dir: 'up' },
+    { a: top, b: top, s: 7.2, mode: 'hop', dir: 'down', hop: [9, 62] },
+    { a: top, b: [120, 335], s: 0.8, mode: 'walk', dir: 'left' },
+    { a: [120, 335], b: [55, 392], s: 0.8, mode: 'walk', dir: 'down' },
+    { a: [55, 392], b: a, s: 0.5, mode: 'walk', dir: 'left' },
+  ] }; }),
+  // 🍍 파인애플 훌라 무대: 앞 칸 → 왼쪽 앞 계단 → 무대 위 제자리 → 꽃목걸이를 걸고 훌라 (hula) → 처음 자리로. 셋
+  'pineapple-stage': [[0.2, 2.3, [215, 355], 0], [0.7, 2.3, [290, 380], 0.3], [1.2, 2.3, [345, 335], 0.6]].map(([fi, fj, spot, late]) => { const a = mfront('pineapple-stage', fi, fj); return { p: a, dir: 'down', front: [fi, fj], laps: 1, ride: [
+    { a, b: [100, 455], s: 0.5 + late, mode: 'walk', dir: 'right' },
+    { a: [100, 455], b: [150, 415], s: 0.6, mode: 'up', dir: 'up' },
+    { a: [150, 415], b: spot, s: 1.0, mode: 'walk', dir: 'right' },
+    { a: spot, b: spot, s: 8.5 - late, mode: 'hula', dir: 'down' },
+    { a: spot, b: [150, 415], s: 1.0, mode: 'walk', dir: 'left' },
+    { a: [150, 415], b: [100, 455], s: 0.6, mode: 'walk', dir: 'down' },
+    { a: [100, 455], b: a, s: 0.5, mode: 'walk', dir: 'left' },
+  ] }; }),
   hammock: [{ p: [158, 150], dir: 'down', lie: true, head: [0.88, -0.475], over: [[52, 150], [118, 186], [180, 184], [232, 152], [262, 108], [282, 118], [262, 168], [206, 208], [120, 222], [40, 190]] }],
 };
 // 🔥 모닥불 둘레 쉬는 자리: 불 가운데에서 [i, j] 만큼 · 그 자리에서 보는 방향 (+i 오른쪽 아래 · +j 왼쪽 아래).
@@ -1514,6 +1602,7 @@ const MFX = {
   'pumpkin-carriage': { W: 420, ax: 210, ay: 306, w: 60, lamp: [45, 182] },
   'blueberry-ufo': { W: 400, ax: 200, ay: 346, w: 56, wins: [[200, 270], [132, 261], [265, 261], [80, 245], [316, 245], [48, 209], [352, 210]] },
   'watermelon-slide': { W: 420, ax: 210, ay: 289, w: 62, splash: [300, 290] },
+  ...MFX_LATE, // 🍇 트램펄린 · 🍍 훌라 무대 (SEATS 가 먼저 씀)
 };
 // 🍅 투석기 (동작 그림 422px 기준): 던질 때 바가지 자리(3번 그림) · 한 바퀴 길이는 장식마다 11~15초
 // crate: 옆 토마토 상자 위 · fill: 담긴 토마토가 놓이는 자리(그림 px) = 가득 찬 그림(f1)의 토마토 열 알 자리, 바닥부터 차례로 → 다 담기면 f1 로 그대로 이어짐
@@ -1612,11 +1701,12 @@ async function loadImage(src) {
 }
 
 export class Scene {
-  constructor(canvas, { onFishCatch, onFishingClick, onSlideClick, onRocketClick, onCarriageClick, onPopcornClick, onUfoClick, onMilkClick, onTargetClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onPlantField, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad, onFrontierClick, onBuildSound, onSelChange, onSelNote, onPetHomeClick }) {
+  constructor(canvas, { onFishCatch, onFishingClick, onSlideClick, onRocketClick, onCarriageClick, onPopcornClick, onMasterPlay, onUfoClick, onMilkClick, onTargetClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onPlantField, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad, onFrontierClick, onBuildSound, onSelChange, onSelNote, onPetHomeClick }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
     this.onPaint = onPaint;
+    this.brushSize = 1; // 🖌️ 바닥 붓 크기 (화면이 기억한 값으로 바꿈)
     this.onPaintEnd = onPaintEnd;
     this.onCamera = onCamera;
     this.cv = canvas;
@@ -1646,7 +1736,8 @@ export class Scene {
     this.onMilkClick = onMilkClick; // 🍓 딸기우유 가판대를 누름 → 설명 창
     this.onTargetClick = onTargetClick; // 🍅 투석기를 누름 → 설명 창
     this.onUfoClick = onUfoClick; // 🫐 블루베리 우주선을 누름 → 설명 창
-    this.onPopcornClick = onPopcornClick; // 🍿 팝콘 수레를 누름 → 설명 창
+    this.onPopcornClick = onPopcornClick;
+    this.onMasterPlay = onMasterPlay; // 🍇 트램펄린 · 🍍 훌라 무대를 누름 → 설명 창 // 🍿 팝콘 수레를 누름 → 설명 창
     this.onCarriageClick = onCarriageClick; // 🎃 호박 마차를 누름 → 설명 창
     this.onConvClick = onConvClick;
     this.onFrontierClick = onFrontierClick; // 🗺️ 개척 팻말
@@ -1741,15 +1832,13 @@ export class Scene {
       // 꾸미기에서 빈손으로 장식·건물·밭을 눌렀을 때: 끌면 화면 이동(장식 위에서도),
       // 움직이지 않고 HOLD_PICK_MS 동안 꾹 누르고 있으면 그걸 집어 들고, 그대로 끌어 옮김 (그냥 클릭해도 집힘)
       if (this.edit && !this.ghost) {
-        const t = this.tileAt(e);
-        if (this.selectedAt(t)) this.drag.selGrab = t; // 🔲 고른 것 위에서 누름: 끌면 바로 묶음째 옮김 (화면 이동 대신)
-        if (this.pickAt(t.x, t.y, t.i, t.j)) {
+        const t = this.tileAt(e), g = this.grabAt(t);
+        if (g) { // 🔲 선택한 묶음·장식·건물·밭·울타리 위에서 누름: 끌면 바로 들고 따라감 (빈 땅을 끌면 화면 이동) · 꾹 누르고 있어도 들림
           const d = this.drag;
+          d.grab = { t, ...g };
           d.hold = setTimeout(() => {
             if (this.drag !== d || d.moved) return;
-            d.moved = d.carry = true;
-            canvas.setPointerCapture?.(e.pointerId);
-            this.onDragPick?.(t);
+            this.startCarry(d, e);
             this.mouse(this.lastPtr || e);
           }, HOLD_PICK_MS);
         }
@@ -1764,13 +1853,7 @@ export class Scene {
       if (d.carry) { this.mouse(e); return; } // 들고 끄는 중: 미리보기만 따라감
       if (d.box) { if (Math.hypot(dx, dy) >= 4) d.moved = true; const p = this.toLocal(e); Object.assign(this.selBox, { x1: p.x, y1: p.y }); this.mouse(e); return; } // 🔲 고르기 상자를 넓힘
       if (d.shiftSel) { if (Math.hypot(dx, dy) >= 4) this.startSelBox(d, e); return; } // Shift: 화면 이동 대신 고르기
-      if (d.selGrab && !d.moved && Math.hypot(dx, dy) >= 4) { // 🔲 고른 것을 끌기 시작: 꾹 누를 필요 없이 바로 들고 따라감
-        clearTimeout(d.hold); d.moved = d.carry = true;
-        canvas.setPointerCapture?.(e.pointerId);
-        this.onDragPick?.(d.selGrab);
-        this.mouse(e);
-        return;
-      }
+      if (d.grab && !d.moved && Math.hypot(dx, dy) >= 4) { this.startCarry(d, e); this.mouse(e); return; } // 물건 위에서 끌기 시작: 바로 들고 따라감
       if (!d.moved && Math.hypot(dx, dy) < 4) return;
       if (!d.moved) { clearTimeout(d.hold); d.moved = true; this.follow = null; canvas.setPointerCapture?.(e.pointerId); }
       const r = canvas.getBoundingClientRect(), per = W / r.width / this.cam.z; // 화면 px → 월드 px
@@ -1840,6 +1923,7 @@ export class Scene {
       const milk = this.milkAt(e); if (milk) return this.onMilkClick ? this.onMilkClick(milk) : this.callMilk(milk); // 🍓 누르면 설명 창 (한 병씩 → 근처 일꾼 셋이 와서 꿀꺽)
       const cat = this.catapultAt(e); if (cat) return this.onTargetClick ? this.onTargetClick(cat) : this.callTarget(cat); // 🍅 누르면 설명 창 (과녁 맞히기 → 근처 일꾼이 과녁을 세움)
       const ufo = this.ufoAt(e); if (ufo) return this.onUfoClick ? this.onUfoClick(ufo) : this.callUfo(ufo); // 🫐 누르면 설명 창 (태워 보내기 → 근처 일꾼이 빛줄기 타고 한 바퀴)
+      const play = this.decorHit(e, 'grape-trampoline') || this.decorHit(e, 'pineapple-stage'); if (play) return this.onMasterPlay ? this.onMasterPlay(play) : this.callGroup(play); // 🍇🍍 누르면 설명 창 (근처 일꾼들이 와서 통통 · 훌라)
       const pop = this.popcornAt(e); if (pop) return this.onPopcornClick ? this.onPopcornClick(pop) : this.callPopcorn(pop); // 🍿 누르면 설명 창 (한 솥 튀기기 → 근처 일꾼이 와서 손잡이를 돌림)
       const carriage = this.carriageAt(e); if (carriage) return this.onCarriageClick ? this.onCarriageClick(carriage) : this.callCarriage(carriage); // 🎃 누르면 설명 창 (파티룩 갈아입기 → 근처 손님·일꾼이 타고 한 바퀴)
       const rocket = this.rocketAt(e); if (rocket) return this.onRocketClick ? this.onRocketClick(rocket) : this.callRocket(rocket); // 🥕 누르면 설명 창 (뽑아서 발사! → 근처 일꾼이 와서 밧줄을 당김) // 🍉 누르면 설명 창 (미끄럼 태우기 → 가까운 일꾼 한 명이 와서 두세 판)
@@ -1910,12 +1994,15 @@ export class Scene {
     this.tileMeta = tm;
     this.spriteMeta = sm;
     this.tileImgs = {};
+    this.texImgs = {}; // 🧱🛤️ 무늬 바닥·길 그림
     this.spriteImgs = {};
     // 그림 파일: 하나 받을 때마다 진행 막대를 채움 (전체의 0.05~0.7)
     let got = 0, total = 0;
     const track = (list) => { total = list.length; return list.map((p) => p.then((v) => { report(0.05 + (0.65 * ++got) / total, 'files'); return v; })); };
     await Promise.all(track([
       ...tm.tiles.map(async (n) => (this.tileImgs[n] = await loadImage(`${TILE_DIR}/${n}.svg`))),
+      ...[...GROUND_STYLES, ...BASE_STYLES].map(async (gs) => (this.texImgs[gs.id] = await loadImage(`${TILE_DIR}/ground/${gs.id}${gs.kind === 'floor' ? '-iso' : '-set'}.webp`))), // 바닥은 칸 모양 한 장, 길은 넓은 길 조각 8개
+      ...[...GROUND_STYLES, ...BASE_STYLES].filter((gs) => gs.kind === 'path').map(async (gs) => ((this.trailImgs ||= {})[gs.id] = await loadImage(`${TILE_DIR}/ground/${gs.id}-trail.webp`))), // 오솔길 조각 8개
       ...Object.keys(sm.sprites).map(async (n) => (this.spriteImgs[n] = await loadImage(`${SPRITE_DIR}/${n}.svg`))),
       ...Object.entries(IMG_BUILDINGS).map(async ([n, b]) => (this.spriteImgs[`img-${n}`] = await loadImage(b.src))),
       ...Object.entries(IMG_TREES).map(async ([n, t]) => (this.spriteImgs[`img-tree-${n}`] = await loadImage(t.src))),
@@ -2584,7 +2671,9 @@ export class Scene {
     const s = this.sp[name];
     if (!s) return;
     const c = s.c, N = 40, pad = Math.ceil(c.width * 0.12), ayS = (s.ay / s.h) * c.height; // ayS: 원본 px 앵커 높이
-    const cv = ((this.shearCv ||= {})[name] ||= Object.assign(document.createElement('canvas'), { width: c.width + pad * 2, height: c.height }));
+    // 그림 캔버스(s.c)는 확대·계절에 따라 새 크기로 바뀜 → 휜 그림 캔버스도 크기가 다르면 새로 (예전 크기에 그리면 잘리고 자리가 어긋남)
+    let cv = (this.shearCv ||= {})[name];
+    if (!cv || cv.width !== c.width + pad * 2 || cv.height !== c.height) cv = this.shearCv[name] = Object.assign(document.createElement('canvas'), { width: c.width + pad * 2, height: c.height });
     const o = cv.getContext('2d');
     o.clearRect(0, 0, cv.width, cv.height);
     for (let n = 0; n < N; n++) {
@@ -2907,7 +2996,17 @@ export class Scene {
   groundAt(i, j) {
     return this.state?.ground?.[`${i},${j}`];
   }
-  // 🎣 언 물(저수지·물길) 위 얼음 낚시터는 한 단 낮은 얼음(물 높이)에 앉음
+  // 🌊 농장에서 가장 큰 물 덩어리 { tiles: [[i, j]…], i, j: 가운데 } — 물 반짝임·비 💧 표시·물가 쉼터가 따라감. 물이 없으면 null (바닥이 바뀔 때만 다시 셈)
+  pool() {
+    const v = this.state?.groundVer ?? 0;
+    if (this._poolVer !== v || this._poolGround !== this.state?.ground) {
+      const t = largestWater(this.state?.ground);
+      this._pool = t.length ? { tiles: t, i: t.reduce((a, [i]) => a + i, 0) / t.length + 0.5, j: t.reduce((a, [, j]) => a + j, 0) / t.length + 0.5 } : null;
+      this._poolVer = v; this._poolGround = this.state?.ground;
+    }
+    return this._pool;
+  }
+  // 🎣 언 물(물길·호수) 위 얼음 낚시터는 한 단 낮은 얼음(물 높이)에 앉음
   decorDip(d) {
     const up = this.decorLift(d);
     if (up) return -up; // 🏞️ 언덕 위 장식은 그 땅 높이만큼 올려 그림 (음수 = 위로)
@@ -2916,7 +3015,8 @@ export class Scene {
     for (let a = d.i; a < d.i + n; a++) for (let c = d.j; c < d.j + n; c++) if (!this.iceWet(a, c)) return 0;
     return 7;
   }
-  iceWet(a, c) { return isPond(a, c) || this.groundAt(a, c) === 'water'; } // 겨울에 어는 물 칸 (저수지 · 칠한 물길)
+  iceWet(a, c) { return this.wetAt(a, c); } // 겨울에 어는 물 칸 (물길 · 열린 호수)
+  wetAt(a, c) { return isLake(a, c) || this.groundAt(a, c) === 'water'; } // 물 칸 (칠한 물길 · 열린 호수)
   // ❄️ 지금 얼음 위인가 (겨울 · 다리 위가 아님 · 둑 가까이 내려가는 길목은 빼고 얼음 한가운데 쪽)
   onIce(i, j) { return this.season === 'winter' && this.bridgeLift(i, j) < -3; }
   // 미끄러지는 일꾼의 기울기(라디안, 화면 시계 방향 +): 가는 쪽으로 몸을 숙이고 살랑 · 넘어지면 옆으로 픽 쓰러졌다가 일어남
@@ -2929,10 +3029,10 @@ export class Scene {
     }
     return f.glide && f.tgt ? sx * (0.14 + Math.sin(this.t * 4 + f.key.length) * 0.04) : 0;
   }
-  // ❄️ 겨울에 언 물길·연못 위를 걷는 일꾼·동물은 한 단 낮은 얼음 위에 (둑 가까이서 부드럽게 내려감).
+  // ❄️ 겨울에 언 물길·호수 위를 걷는 일꾼·동물은 한 단 낮은 얼음 위에 (둑 가까이서 부드럽게 내려감).
   // 얼음이 녹은 뒤 물에 남은 일꾼도 물 높이로 (물 위에 떠 보이지 않게, 걸어 나올 때까지)
   iceDip(i, j) {
-    const wet = (a, c) => isPond(a, c) || (this.groundAt(a, c) === 'water' && !this.stoneAt?.has(`${a},${c}`));
+    const wet = (a, c) => isLake(a, c) || (this.groundAt(a, c) === 'water' && !this.stoneAt?.has(`${a},${c}`));
     const a = Math.floor(i), c = Math.floor(j);
     if (!wet(a, c)) return 0;
     const fi = i - a, fj = j - c, R = 0.3;
@@ -2943,27 +3043,27 @@ export class Scene {
     if (!wet(a, c + 1)) e = Math.min(e, 1 - fj);
     return 7 * Math.max(0, e) / R;
   }
-  // 🎣 겨울 언 물 위: n×n 칸이 모두 저수지·물길 (땅·둑에 걸치면 아님)
+  // 🎣 겨울 언 물 위: n×n 칸이 모두 물길·호수 (땅·둑에 걸치면 아님)
   // 얼음 낚시터를 못 놓는 이유 (한국어 원문, 서버 iceProblem 과 같게) — 놓을 수 있으면 ''
   iceFishingProblem(i, j, n) {
     if (this.season !== 'winter') return '얼음 낚시터는 물이 꽁꽁 언 겨울에만 놓을 수 있어요';
     let k = 0;
     for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (this.iceWet(a, c)) k++;
-    return k === n * n ? '' : k ? '물과 땅 경계엔 놓을 수 없어요 — 네 칸 모두 얼음 위로' : '얼음 낚시터는 꽁꽁 언 저수지·물길 위에만 놓을 수 있어요';
+    return k === n * n ? '' : k ? '물과 땅 경계엔 놓을 수 없어요 — 네 칸 모두 얼음 위로' : '얼음 낚시터는 꽁꽁 언 물길·호수 위에만 놓을 수 있어요';
   }
   iceOnWater(i, j, n) {
     if (this.season !== 'winter') return false;
     for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (!this.iceWet(a, c)) return false;
     return true;
   }
-  // 장식을 놓을 수 있는 칸: 풀밭·광장. 밭(울타리 포함)·건물·흙길·물·다른 장식은 막힘
+  // 장식을 놓을 수 있는 칸: 풀밭·흙길·돌바닥·낙엽. 밭(울타리 포함)·건물·물·다른 장식은 막힘
   // n: 놓을 장식의 발자국 (n×n). 모든 칸이 비어 있어야 함
   canPlace(i, j, exceptUid = 0, n = 1, id = null, flip = false) {
     const dr = door(), arch = PASS_UNDER.has(id);
     // 통로 장식(아치)은 밭 문 앞·농가 문 앞에도 세울 수 있음 — 사람이 드나드는 방향과 통로 방향이 맞을 때만
     const gateTile = (a, c) => FIELDS.some((f) => { const g = gateOf(f); return g.i === a && g.j === c; });
     const iceOnWater = id === 'ice-fishing' && this.iceOnWater(i, j, n); // 겨울이 끝나면 서버가 창고로
-    if (id === 'ice-fishing' && !iceOnWater) return false; // 🎣 얼음 낚시터는 꽁꽁 언 저수지·물길 위에만 (일반 땅·둑에 걸친 자리는 안 됨)
+    if (id === 'ice-fishing' && !iceOnWater) return false; // 🎣 얼음 낚시터는 꽁꽁 언 물길·호수 위에만 (일반 땅·둑에 걸친 자리는 안 됨)
     const doorAxis = HOUSE.flip ? 'i' : 'j';
     if (this.plateauProblem(i, j, n, id)) return false; // 🏞️ 언덕 위엔 동물 집·놀이 시설·물길은 아직 안 됨
     const high = isLakeOpen() && behindCliff(i, j);
@@ -2975,10 +3075,10 @@ export class Scene {
       if (Object.entries(BLD).some(([nm, b]) => this.ghost?.building !== nm && over(b))) return false;
       if (Math.floor(dr.i) === a && Math.floor(dr.j) === c && !(arch && passAxis(flip) === doorAxis)) return false;
       const wet = id === '__water';
-      // 연못가(1.9) 는 장식 금지지만, 연못에서 흘러나가는 물길 칸의 디딤돌은 연못 안(1)만 아니면 됨 — 물길 첫머리에도 다리를 놓게
+      // 호숫가(1.9) 는 장식 금지지만, 호수에서 흘러나가는 물길 칸의 디딤돌은 호수 안(1)만 아니면 됨 — 물길 첫머리에도 다리를 놓게
       const stoneOnWater = id === 'stepping-stones' && this.groundAt(a, c) === 'water';
-      if (iceOnWater) { if (BRIDGES[`${a},${c}`]) return false; continue; } // 🎣 겨울 언 물 위 얼음 낚시터 (네 칸 모두 저수지·물길)
-      if (wet || stoneOnWater ? pondDist(a, c) < 1 : (this.groundAt(a, c) === 'path' && !PASS_UNDER.has(id)) || pondDist(a, c) < 1.9) return false;
+      if (iceOnWater) { if (BRIDGES[`${a},${c}`]) return false; continue; } // 🎣 겨울 언 물 위 얼음 낚시터 (네 칸 모두 물길·호수)
+      if (wet || stoneOnWater ? shoreDist(a, c) < 1 : shoreDist(a, c) < 1.9) return false;
       if (!wet && this.groundAt(a, c) === 'water' && id !== 'stepping-stones') return false; // 물길 위엔 디딤돌만 (다리)
       if (!wet && BRIDGES[`${a},${c}`]) return false; // 🌉 다리 놓인 칸엔 안 됨
       if (stoneOnWater && this.stoneProblem(a, c, flip)) return false; // 디딤돌: 한 칸 폭 물길을 맞는 방향으로만
@@ -2991,11 +3091,11 @@ export class Scene {
       return i < d.i + m && d.i < i + n && j < d.j + m && d.j < j + n && !this.stackOnStones(id, i, j, d);
     });
   }
-  // 🪨 땅 위 디딤돌은 바닥처럼 다른 장식과 겹쳐 놓음 (서버 stackOnStones 와 같게) — 물 위 디딤돌·저수지는 막음
+  // 🪨 땅 위 디딤돌은 바닥처럼 다른 장식과 겹쳐 놓음 (서버 stackOnStones 와 같게) — 물 위 디딤돌·호수는 막음
   stackOnStones(id, i, j, d) {
     if (!id || (id === 'stepping-stones') === (d.id === 'stepping-stones')) return false;
     const [a, c] = id === 'stepping-stones' ? [i, j] : [d.i, d.j];
-    return this.groundAt(a, c) !== 'water' && !isPond(a, c);
+    return this.groundAt(a, c) !== 'water' && !isLake(a, c);
   }
   // 물길을 건너게 해 주는 디딤돌 칸 — 방향이 맞고 한 칸 폭 물길에 놓인 것만 (예전에 잘못 놓인 디딤돌은 장식으로만 남음)
   stoneCrossings() {
@@ -3005,7 +3105,7 @@ export class Scene {
   // 건너는 방향 양옆 칸이 둘 다 땅이어야 함 (한 칸 폭 물길만, 물길을 따라 놓는 방향은 안 됨)
   stoneProblem(i, j, flip) {
     if (this.groundAt(i, j) !== 'water') return '';
-    const wet = (a, c) => this.groundAt(a, c) === 'water' || isPond(a, c);
+    const wet = (a, c) => this.groundAt(a, c) === 'water' || isLake(a, c);
     const bank = (ax) => (ax === 'i' ? !wet(i - 1, j) && !wet(i + 1, j) : !wet(i, j - 1) && !wet(i, j + 1));
     const ax = flip ? 'i' : 'j';
     if (bank(ax)) return '';
@@ -3123,26 +3223,26 @@ export class Scene {
     if (FIELDS.some((f) => fieldHits(f, ci, cj, i1, j1, 0.3))) return false;
     if (Object.entries(BLD).some(([n, o]) => n !== name && hit(o.i, o.j, o.i + o.w, o.j + o.d, 0.3))) return false;
     if ((this.state?.decor || []).some((d) => hit(d.i, d.j, d.i + footOf(d.id), d.j + footOf(d.id)))) return false;
-    for (let a = Math.floor(ci); a < i1; a++) for (let c = Math.floor(cj); c < j1; c++) if (pondDist(a, c) < 1.9 || this.groundAt(a, c) === 'water') return false;
+    for (let a = Math.floor(ci); a < i1; a++) for (let c = Math.floor(cj); c < j1; c++) if (shoreDist(a, c) < 1.9 || this.groundAt(a, c) === 'water') return false;
     for (let a = Math.floor(ci); a < i1; a++) for (let c = Math.floor(cj); c < j1; c++) if (isLakeOpen() && behindCliff(a, c)) return false; // 🏞️ 농가·창고·회관은 능선 위에 못 지음 (일꾼이 드나드는 곳)
     return true;
   }
-  // 길을 칠할 수 있는 칸: 밭 안쪽과 연못(물·모래)만 아니면 됨.
-  // 🌊 물길은 연못 모래 둘레에도 칠할 수 있지만 장식·건물·숲 나무가 없어야 함. 모래 둘레의 물길은 다른 붓으로 덮거나 지울 수 있음
+  // 길을 칠할 수 있는 칸: 밭 안쪽과 호수(물·모래)만 아니면 됨.
+  // 🌊 물길은 호수 모래 둘레에도 칠할 수 있지만 장식·건물·숲 나무가 없어야 함. 모래 둘레의 물길은 다른 붓으로 덮거나 지울 수 있음
   canPaint(i, j, brush = null) {
     if (!this.inWorld(i, j)) return false;
     if (brush === 'water' && this.onPlateau(i, j)) return false; // 🏞️ 언덕 위 물길은 폭포 물길 하나뿐
     if (fieldIndexAt(i, j) >= 0) return false;
     if (brush === 'water') return this.canPlace(i, j, 0, 1, '__water');
-    return pondDist(i, j) >= 1.9 || (pondDist(i, j) >= 1 && this.groundAt(i, j) === 'water');
+    return shoreDist(i, j) >= 1.9 || (shoreDist(i, j) >= 1 && this.groundAt(i, j) === 'water');
   }
   // 🪵 울타리 변 (i, j, side) 에 brush 로 칠할 수 있나. 못 하면 이유(한국어 원문), 되면 ''
-  // 밭에 닿는 변·건물 안·연못 안은 안 됨. 문 붓은 울타리가 있는 변만. 새 울타리가 농가에서 밭 문·판매대·창고로 가는 길을 끊으면 안 됨
+  // 밭에 닿는 변·건물 안·물 위(양쪽 칸 모두 물)는 안 됨. 문 붓은 울타리가 있는 변만. 새 울타리가 농가에서 밭 문·판매대·창고로 가는 길을 끊으면 안 됨
   edgeProblem(i, j, side, brush) {
     const [a, c] = side === 'L' ? [i, j + 1] : [i + 1, j];
     if (!this.inWorld(i, j) || !this.inWorld(a, c)) return '여기엔 놓을 수 없어요';
     if (fieldIndexAt(i, j) >= 0 || fieldIndexAt(a, c) >= 0) return '밭 울타리 자리예요';
-    if (isPond(i, j) && isPond(a, c)) return '연못 안이에요';
+    if (this.wetAt(i, j) && this.wetAt(a, c)) return '물 위예요';
     const inBld = (x, y) => Object.values(BLD).some((b) => x + 1 > b.i + 0.15 && x < b.i + b.w - 0.15 && y + 1 > b.j + 0.15 && y < b.j + b.d - 0.15);
     if (inBld(i, j) && inBld(a, c)) return '건물 안이에요';
     const key = `${i},${j},${side}`, cur = FENCES[key];
@@ -3583,25 +3683,25 @@ export class Scene {
     if (RAIL_DIRS.some(([a, b]) => railHas(RAILS, i + a, j + b) && cliffBlocks(i, j, i + a, j + b))) return ['절벽을 넘어서는 선로를 이을 수 없어요 — 동쪽 끝 비탈로 올라가요'];
     return null;
   }
-  // 예전 저수지 칸을 깔 자리: 연못 둘레에서 바깥쪽으로 구불구불 흘러가는 한 줄기 (막히면 다른 곳에서 한 줄기 더). n 칸까지
+  // 예전 저수지 증축 칸을 깔 자리: 가장 큰 물 둘레에서 바깥쪽으로 구불구불 흘러가는 한 줄기 (막히면 다른 곳에서 한 줄기 더). n 칸까지
   streamPlan(n) {
     const g = this.state?.ground || {}, out = [], taken = new Set();
     const key = (i, j) => `${i},${j}`;
     const ok = (i, j) => !taken.has(key(i, j)) && !g[key(i, j)] && this.canPaint(i, j, 'water');
     const wetNb = (i, j, skip) => [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => key(i + a, j + b) !== skip && (taken.has(key(i + a, j + b)) || g[key(i + a, j + b)] === 'water')).length;
+    const P = this.pool();
+    if (!P) return [];
     const starts = [];
-    for (let i = Math.floor(POND.i - POND.ri - 2); i <= POND.i + POND.ri + 2; i++) for (let j = Math.floor(POND.j - POND.rj - 2); j <= POND.j + POND.rj + 2; j++) {
-      if (!isPond(i, j) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => isPond(i + a, j + b))) starts.push([i, j]);
-    }
+    for (const [pi, pj] of P.tiles) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (g[key(pi + a, pj + b)] !== 'water') starts.push([pi + a, pj + b]);
     const walk = (i, j, left, dry) => {
       const path = [[i, j]], seen = new Set([key(i, j)]);
-      let di = i + 0.5 - POND.i, dj = j + 0.5 - POND.j;
+      let di = i + 0.5 - P.i, dj = j + 0.5 - P.j;
       while (path.length < left) {
         const [ci, cj] = path[path.length - 1];
         let best = null, bs = -Infinity;
         for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const ni = ci + a, nj = cj + b, k = key(ni, nj);
-          if (seen.has(k) || !ok(ni, nj) || isPond(ni, nj) || wetNb(ni, nj, key(ci, cj)) > 0) continue;
+          if (seen.has(k) || !ok(ni, nj) || isLake(ni, nj) || wetNb(ni, nj, key(ci, cj)) > 0) continue;
           if (path.some(([pi, pj]) => pi !== ci || pj !== cj ? Math.abs(pi - ni) + Math.abs(pj - nj) === 1 : false)) continue; // 한 줄 폭
           const sc = (a * di + b * dj) / Math.hypot(di, dj) + hash(ni, nj, path.length) * 0.9;
           if (sc > bs) { bs = sc; best = [ni, nj]; }
@@ -3625,7 +3725,7 @@ export class Scene {
     }
     return out.slice(0, n);
   }
-  // 밭 구획(울타리 포함 6×6)이 다른 구획·건물·장식·연못과 겹치지 않아야 함. except = 옮기는 구획 번호
+  // 밭 구획(울타리 포함 6×6)이 다른 구획·건물·장식·물과 겹치지 않아야 함. except = 옮기는 구획 번호
   canPlaceField(ci, cj, except = -1) {
     const i0 = ci - 1, j0 = cj - 1, i1 = ci + FN + 1, j1 = cj + FN + 1;
     for (const [a, c] of [[i0, j0], [i1, j0], [i0, j1], [i1, j1]]) {
@@ -3641,7 +3741,7 @@ export class Scene {
     const g = { i: ci + 1, j: cj + FN };
     if ((this.state?.decor || []).some((d) => footTiles(d).some(([a, c]) => inRect(a, c, ci, cj, ci + FN, cj + FN) || (a === g.i && c === g.j)))) return false;
     if ((this.state?.snowmen || []).some((m) => !m.melted && inRect(m.i, m.j, ci, cj, ci + FN, cj + FN))) return false; // ⛄ 눈사람 위엔 밭을 못 놓음
-    for (let a = i0; a < i1; a++) for (let c = j0; c < j1; c++) if (pondDist(a, c) < 1.9 || (isLakeOpen() && behindCliff(a, c))) return false; // 🏞️ 밭도 능선 위엔 안 됨
+    for (let a = i0; a < i1; a++) for (let c = j0; c < j1; c++) if (shoreDist(a, c) < 1.9 || this.groundAt(a, c) === 'water' || (isLakeOpen() && behindCliff(a, c))) return false; // 물길 위·🏞️ 능선 위엔 밭을 못 놓음
     return true;
   }
   fieldAt(i, j) {
@@ -3740,10 +3840,19 @@ export class Scene {
   // ---------- 🔲 여러 개 고르기·한꺼번에 옮기기 ----------
   // selMode(화면이 정함): 보고 있는 탭 — { pick(d): 상자로 고를 장식인지, fences: 울타리 탭, fields: 밭 구획도 } · 울타리 탭은 울타리만, 장식 탭은 장식·밭 전부 · Shift+클릭은 어느 탭에서든
   // sel: 고른 것 { decor: Set(uid), fences: Set("i,j,L|R"), fields: Set(밭 번호) } · selBox: 끄는 중인 상자 (월드 좌표)
+  // 누른 것을 들기 시작 (울타리면 이어진 줄을 선택해 묶음째)
+  startCarry(d, e) {
+    clearTimeout(d.hold); d.moved = d.carry = true;
+    this.cv.setPointerCapture?.(e.pointerId);
+    if (d.grab.fence) this.selectFenceRun(d.grab.fence);
+    this.onDragPick?.(d.grab.t);
+  }
   // 누른 자리가 고른 것인지 (장식·밭·울타리 변)
   selectedAt(t) {
     const S = this.sel;
     if (!S) return false;
+    // 선택한 울타리가 먼저: 울타리는 칸 경계에 있어 누른 칸이 옆 밭·장식으로 잡히기 쉬움
+    if (S.fences.size) { const fk = this.fenceHit(t) || this.fenceNear(t); if (fk && S.fences.has(fk)) return true; }
     const pk = this.pickAt(t.x, t.y, t.i, t.j);
     if (pk?.kind === 'decor') return S.decor.has(pk.d.uid);
     if (pk?.kind === 'field') return S.fields.has(pk.k);
@@ -3813,6 +3922,47 @@ export class Scene {
     }
     return best;
   }
+  // 누른 점이 꾸미기 울타리 그림(변을 따라 바닥~기둥 높이 띠) 위인지 — 가장 가까운 변
+  fenceHit(t) {
+    let best = null, bd = Infinity;
+    for (let a = t.i - 1; a <= t.i + 1; a++) for (let c = t.j - 1; c <= t.j + 1; c++) for (const side of ['L', 'R']) {
+      const k = `${a},${c},${side}`;
+      if (!FENCES[k]) continue;
+      const [p, q] = side === 'L' ? [[a, c + 1], [a + 1, c + 1]] : [[a + 1, c], [a + 1, c + 1]];
+      const px = iso.x(...p), qx = iso.x(...q), s = (t.x - px) / (qx - px);
+      if (s < -0.05 || s > 1.05) continue;
+      const gy = this.gy(...p) + (this.gy(...q) - this.gy(...p)) * s, dy = t.y - gy;
+      if (dy < -16 || dy > 3) continue;
+      const dd = Math.abs(dy + 6);
+      if (dd < bd) { bd = dd; best = k; }
+    }
+    return best;
+  }
+  // 그 변과 기둥으로 이어진 꾸미기 울타리 전부 (한 토막을 끌면 줄째 따라옴)
+  fenceRun(k0) {
+    const ends = (k) => { const [i, j, s] = k.split(','), a = +i, c = +j; return s === 'L' ? [`${a},${c + 1}`, `${a + 1},${c + 1}`] : [`${a + 1},${c}`, `${a + 1},${c + 1}`]; };
+    const at = new Map();
+    for (const k of Object.keys(FENCES)) for (const v of ends(k)) (at.get(v) || at.set(v, []).get(v)).push(k);
+    const out = new Set([k0]), todo = [k0];
+    while (todo.length) for (const v of ends(todo.pop())) for (const k of at.get(v) || []) if (!out.has(k)) { out.add(k); todo.push(k); }
+    return [...out];
+  }
+  // 꾸미기에서 빈손으로 누른 자리를 끌면 들릴 것: 선택한 묶음 · 장식·건물·밭 · 울타리(이어진 줄째) · 없으면 화면 이동
+  grabAt(t) {
+    if (this.selectedAt(t)) return { sel: true };
+    const pk = this.pickAt(t.x, t.y, t.i, t.j), fk = this.fenceHit(t);
+    if (fk && (!pk || pk.kind === 'field' || this.fenceFront(fk, pk))) return { fence: fk }; // 밭보다 먼저 · 장식·건물과 겹치면 앞에 그려진 쪽
+    return pk ? { pick: pk } : null;
+  }
+  // 울타리 변이 그 장식·건물보다 앞(아래)에 그려지는지 — 그리는 순서(base)와 같은 기준
+  fenceFront(fk, pk) {
+    const [i, j] = fk.split(','), fb = iso.y(+i + 1, +j + 1) - 3;
+    if (pk.kind === 'decor') { const c = centerOf(pk.d); return fb > iso.y(c.i, c.j) + this.decorDip(pk.d); }
+    if (pk.kind === 'building') { const b = BLD[pk.name]; return fb > iso.y(b.i + b.w, b.j + b.d) - 4; }
+    return true;
+  }
+  // 울타리 한 토막을 누름: 이어진 울타리를 통째로 선택
+  selectFenceRun(fk) { this.sel = null; this.addSel({ fences: this.fenceRun(fk) }); }
   // 묶음을 들 때: 든 울타리는 맵에서 숨김 (길 막힘은 들기 전 기준과 비교)
   holdFences(keys, fields = 0) {
     this.groupReach0 = keys.size || fields ? this.reachSpots() : 0;
@@ -3851,7 +4001,7 @@ export class Scene {
     const i = f.i + di, j = f.j + dj, [a, c] = f.side === 'L' ? [i, j + 1] : [i + 1, j];
     if (!this.inWorld(i, j) || !this.inWorld(a, c)) return '여기엔 놓을 수 없어요';
     if (fieldIndexAt(i, j) >= 0 || fieldIndexAt(a, c) >= 0) return '밭 울타리 자리예요';
-    if (isPond(i, j) && isPond(a, c)) return '연못 안이에요';
+    if (this.wetAt(i, j) && this.wetAt(a, c)) return '물 위예요';
     const inBld = (x, y) => Object.values(BLD).some((b) => x + 1 > b.i + 0.15 && x < b.i + b.w - 0.15 && y + 1 > b.j + 0.15 && y < b.j + b.d - 0.15);
     if (inBld(i, j) && inBld(a, c)) return '건물 안이에요';
     if (FENCES[`${i},${j},${f.side}`]) return '다른 울타리와 겹쳐요';
@@ -3884,6 +4034,12 @@ export class Scene {
       for (let k = 1; k <= n; k++) this.onPaint?.({ i: prev.i + Math.round((di * k) / n), j: prev.j + Math.round((dj * k) / n), axis });
       return;
     }
+    if (WIDE_BRUSH.has(b) && prev) {
+      // 바닥 붓으로 끌 때: 빠르게 끌어 건너뛴 칸도 메움 (넓은 붓이면 띠가 끊기지 않게)
+      const di = t.i - prev.i, dj = t.j - prev.j, n = Math.max(Math.abs(di), Math.abs(dj));
+      for (let k = 1; k <= n; k++) this.onPaint?.({ i: prev.i + Math.round((di * k) / n), j: prev.j + Math.round((dj * k) / n) });
+      return;
+    }
     if (!EDGE_BRUSH.has(b) || !prev) return this.onPaint?.({ ...t, side: this.edgeSide(t) });
     // 울타리·문 붓으로 끌 때: 끄는 방향이 변을 정함 (i 쪽 ↘ → L 변이 이어짐, j 쪽 ↙ → R). 대각선이면 하던 방향 그대로.
     // 첫 칸은 마우스 자리로 정했으니 방향이 다르면 고쳐 칠하고(fix), 빠르게 끌어 건너뛴 칸도 메움
@@ -3893,6 +4049,12 @@ export class Scene {
     this.strokeSide = side;
     const n = Math.max(Math.abs(di), Math.abs(dj));
     for (let k = 1; k <= n; k++) this.onPaint?.({ i: prev.i + Math.round((di * k) / n), j: prev.j + Math.round((dj * k) / n), side });
+  }
+  // 🖌️ 바닥 붓이 (i, j) 에서 칠하는 칸들: 3×3 이면 (i, j) 를 가운데로 아홉 칸
+  brushTiles(i, j, brush = this.ghost?.brush) {
+    const r = WIDE_BRUSH.has(brush) && this.brushSize >= 3 ? 1 : 0, out = [];
+    for (let a = i - r; a <= i + r; a++) for (let c = j - r; c <= j + r; c++) out.push([a, c]);
+    return out;
   }
   // 나무 베기: (i, j) 를 가운데로 3×3 칸 중 아직 서 있는 숲 나무가 있는 칸들
   choppable(i, j) {
@@ -3929,28 +4091,40 @@ export class Scene {
     if (isLakeOpen() && behindCliff(i, j)) { // 🏞️ 바위 능선 위 높은 땅: 폭포로 이어지는 물길 · 칠한 길·돌바닥·낙엽 (물길은 못 칠함)
       if (inCliffStream(i, j)) return 'water';
       const g = this.groundAt(i, j);
-      return g === 'stone' ? (hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad') : g === 'path' || g === 'leaves' ? g : 'grass';
+      return this.paintedTile(g, i, j) || 'grass';
     }
     if (this.groundAt(i, j) === 'water') return 'water'; // 🌊 칠한 물길
-    const pd = pondDist(i, j);
+    const pd = shoreDist(i, j);
     if (pd < 1) return 'water';
-    // 연못가 모래 둑에도 길·돌바닥·낙엽을 칠할 수 있음 (서버는 받아 주는데 그림만 모래로 남던 것)
-    if (pd < 1.9) { const g = this.groundAt(i, j); return g === 'stone' ? (hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad') : g === 'path' || g === 'leaves' ? g : 'sand'; }
+    // 호숫가 모래 둑에도 길·돌바닥·낙엽을 칠할 수 있음 (서버는 받아 주는데 그림만 모래로 남던 것)
+    if (pd < 1.9) return this.paintedTile(this.groundAt(i, j), i, j) || 'sand';
     const n = plotIndexAt(i, j);
     if (n >= 0) {
       if (n < (this.state?.plots.length || 0)) return this.state?.boosted ? 'soil-wet' : 'soil';
       return 'grass';
     }
     const g = this.groundAt(i, j);
+    const pt = this.paintedTile(g, i, j);
+    if (pt) return pt;
+    return this.shore().has(`${i},${j}`) ? 'sand' : 'grass'; // 🏖️ 넓은 물 둘레 모래
+  }
+  // 칠한 바닥 → 칸 그림 종류 (칠하지 않았거나 물길이면 null). 돌바닥은 두 무늬를 섞음
+  paintedTile(g, i, j) {
     if (g === 'stone') return hash(i, j, 31) < 0.3 ? 'stone' : 'stone-quad';
-    if (g === 'path') return 'path';
-    if (g === 'leaves') return 'leaves';
-    return 'grass';
+    if (g === 'path' || g === 'leaves' || g === 'pebbles' || GROUND_BY_ID[g]) return g;
+    return null;
+  }
+  // 🏖️ 넓은 물 둘레 모래 칸 (바닥이 바뀔 때만 다시 셈)
+  shore() {
+    const v = this.state?.groundVer ?? 0;
+    if (this._shoreVer !== v || this._shoreGround !== this.state?.ground) { this._shore = shoreTiles(this.state?.ground); this._shoreVer = v; this._shoreGround = this.state?.ground; }
+    return this._shore;
   }
 
   // 🌻 햇살 들판엔 꽃 칸이 네 배 (겨울엔 flowerRate 가 0 이라 그대로 눈밭)
   meadowFlowers(i, j) { return ZONE_SHOWN.has('meadow') && inMeadow(i + 0.5, j + 0.5) ? 4 : 1; }
   tileImage(t, i, j) {
+    if (t === 'pebbles') return `pebbles-${Math.floor(hash(i, j, 36) * PEBBLE_SETS.length)}`; // 🪨 징검돌 길: 돌 놓임 몇 가지를 섞음
     if (GRID_TILES) {
       if (t === 'leaves') { const v = Math.floor(hash(i, j, 35) * 3); return v ? `leaves-${v}` : 'leaves'; } // 낙엽 3가지를 섞어 반복이 안 보이게
       if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < flowerRate(this.season) * this.meadowFlowers(i, j)) return 'grass-flowers';
@@ -3966,6 +4140,9 @@ export class Scene {
   // season: 다른 계절판 (겨울 특선 구경 장면은 늘 겨울 바닥) — 따로 모아 둠
   tileCanvas(name, season = this.season) {
     const cache = season === this.season ? (this.tileCache ||= {}) : ((this.tileCacheAlt ||= {})[season] ||= {});
+    if (!cache[name] && name.startsWith('pebbles-')) cache[name] = this.pebbleTile(name, season);
+    if (!cache[name] && name.includes('@')) cache[name] = this.texTile(name, season); // 🧱🛤️ 무늬 바닥·길 ('id@사분면')
+    if (!cache[name] && name.includes('#')) cache[name] = this.pathTile(name, season); // 🛤️ 무늬 길 ('id#꼭짓점 네 상태#꽉 찬 칸 그림')
     if (!cache[name]) {
       if (!this.tileImgs?.[name]) return null;
       const k = this.tileK, { tileWidth: TWs, tileHeight: THs, depth, pad } = this.tileMeta, f = 32 / TWs;
@@ -3976,10 +4153,122 @@ export class Scene {
       const gf = grassFilter(season, name);
       if (gf) cx.filter = gf;
       cx.drawImage(this.tileImgs[name], 0, 0, c.width, c.height);
-      if (season === 'winter') snowTile(c, name, k, { x: (TWs / 2 + pad) * f, y: (pad - 0.6) * f, w: (TWs + 2.4) * f, h: (THs + 1.2) * f });
+      // 칸 격자를 계절마다 같게: 그림의 윗면은 칸보다 조금 작아 둘레 띠(풀 가장자리·옆면)가 굵은 선으로 보임 → 윗면을 눈 덮는 넓이(칸 + 1.2)까지 늘려 덮음 (겨울 눈과 같은 넓이)
+      const inner = TOP_HALF_W[name.split('-')[0]];
+      if (inner) {
+        const s = (TWs / 2 + 1.2) / (inner - 1.2), ox = (TWs / 2 + pad) * f * k, oy = (THs / 2 + pad) * f * k, hw = (TWs / 2 + 1.2) * f * k, hh = hw / 2;
+        cx.save();
+        cx.beginPath(); cx.moveTo(ox, oy - hh); cx.lineTo(ox + hw, oy); cx.lineTo(ox, oy + hh); cx.lineTo(ox - hw, oy); cx.closePath(); cx.clip();
+        cx.translate(ox, oy); cx.scale(s, s); cx.translate(-ox, -oy);
+        cx.drawImage(this.tileImgs[name], 0, 0, c.width, c.height);
+        cx.restore();
+      }
+      if (season === 'winter') snowTile(c, name, k, tileSnowTop(this.tileMeta));
+      if (inner) tileGridLine(cx, this.tilePt(), k); // 밭 흙(테두리가 밭 모양)만 빼고 같은 칸 선
       cache[name] = c;
     }
     return cache[name];
+  }
+  // 칸 위 그림 좌표 도우미: 칸 안 (u: i 쪽, v: j 쪽, 0~1) → 타일 캔버스 px
+  tilePt() {
+    const k = this.tileK, { tileWidth: TWs, pad } = this.tileMeta, f = 32 / TWs;
+    const T = { x: (16 + pad * f) * k, y: pad * f * k };
+    return (u, v) => [T.x + (u - v) * 16 * k, T.y + (u + v) * 8 * k];
+  }
+  // 🧱 무늬 바닥 칸: 처음부터 칸 시점으로 그린 마름모 그림(512×256)을 돌바닥 칸 위에 그대로
+  texTile(name, season) {
+    const [id, lipBits] = name.split('@'), lip = Number(lipBits) || 0, tex = this.texImgs?.[id], under = this.tileCanvas('stone', season);
+    if (!tex || !under) return null;
+    const c = document.createElement('canvas');
+    c.width = under.width; c.height = under.height;
+    const g = c.getContext('2d'), k = this.tileK, P = this.tilePt();
+    g.drawImage(under, 0, 0);
+    // 이웃 칸과 맞닿는 틈이 비치지 않게 마름모보다 조금 크게 덮음 (모든 땅 칸 같은 폭) · 칸 선은 공통
+    const [xl] = P(0, 1), [xr] = P(1, 0), [, yt] = P(0, 0), [, yb] = P(1, 1), e = (xr - xl) * TILE_OVER;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(tex, xl - e, yt - e / 2, xr - xl + 2 * e, yb - yt + e); // 틈 메우기용 (아래 깔림)
+    g.drawImage(tex, xl, yt, xr - xl, yb - yt); // 무늬는 칸 크기 그대로 — 이웃 칸과 무늬가 어긋나지 않게
+    // 칸 선은 모든 땅 칸 공통 (tileGridLine)
+    // 얕은 턱: 앞쪽 변이 바닥이 아닌 칸(풀·길·물…)과 닿으면, 그 변을 따라 바닥 두께만큼 그늘 띠와 진한 끝선
+    const edges = () => {
+      tileGridLine(g, P, k);
+      const t = 0.045;
+      for (const [bit, a, b, c2, d2] of [[1, [1 - t, 0], [1, 0], [1, 1], [1 - t, 1]], [2, [0, 1 - t], [0, 1], [1, 1], [1, 1 - t]]]) {
+        if (!(lip & bit)) continue;
+        g.beginPath(); g.moveTo(...P(...a)); g.lineTo(...P(...b)); g.lineTo(...P(...c2)); g.lineTo(...P(...d2)); g.closePath();
+        g.fillStyle = 'rgba(40,28,18,.22)'; g.fill();
+        g.beginPath(); g.moveTo(...P(...b)); g.lineTo(...P(...c2));
+        g.strokeStyle = 'rgba(29,26,23,.55)'; g.lineWidth = 0.4 * k; g.stroke();
+      }
+    };
+    if (season === 'winter') snowTile(c, 'stone', k, tileSnowTop(this.tileMeta));
+    edges(); // 칸 선·턱은 눈 위에
+    return c;
+  }
+  // 🛤️ 무늬 길 칸의 모양: 꼭짓점(위·오른쪽·아래·왼쪽)마다 그 꼭짓점 쪽 네 조각이 어떤지 한 글자씩
+  //   N 둘 다 풀 · U u쪽 변(왼쪽 위 i-1 / 오른쪽 아래 i+1)만 길 · V v쪽 변(오른쪽 위 j-1 / 왼쪽 아래 j+1)만 길
+  //   I 두 변은 길인데 대각선은 풀 (꺾이는 안쪽) · F 두 변·대각선 모두 길 (꽉 참)
+  trailKey(i, j) {
+    const L = (a, c) => TRAIL_LINK(this.tileType(a, c));
+    return trailKeyOf(L(i - 1, j), L(i, j - 1), L(i + 1, j), L(i, j + 1), L(i - 1, j - 1), L(i + 1, j - 1), L(i + 1, j + 1), L(i - 1, j + 1));
+  }
+  // 그 칸 그림: 풀 칸 위에, 모양이 딱 맞는 조각이 있으면 한 장(반 바퀴 돌린 것 포함), 없으면 꼭짓점 네 조각을 따로 골라 붙임
+  pathTile(name, season) {
+    const [id, key, vs] = name.split('#'), wide = this.texImgs?.[id], trail = this.trailImgs?.[id], grass = this.tileCanvas('grass', season);
+    if (!wide || !trail || !grass) return null;
+    const c = document.createElement('canvas');
+    c.width = grass.width; c.height = grass.height;
+    const g = c.getContext('2d'), k = this.tileK, P = this.tilePt();
+    g.drawImage(grass, 0, 0);
+    const [xl] = P(0, 1), [xr] = P(1, 0), [, yt] = P(0, 0), [, yb] = P(1, 1), cx = (xl + xr) / 2, cy = (yt + yb) / 2;
+    const o = TILE_OVER, dx = (xr - xl) * o, dy = (yb - yt) * o; // 칸 밖으로 살짝 덮어 이웃과의 틈을 가림 (모든 땅 칸 같은 폭)
+    const quad = (u0, u1, v0, v1) => { g.beginPath(); g.moveTo(...P(u0, v0)); g.lineTo(...P(u1, v0)); g.lineTo(...P(u1, v1)); g.lineTo(...P(u0, v1)); g.closePath(); g.clip(); };
+    const draw = ([sheet, n, rot]) => {
+      const img = sheet === 'w' ? wide : trail, pw = img.width / 4, ph = img.height / 2;
+      if (rot) { g.translate(cx, cy); g.scale(-1, -1); g.translate(-cx, -cy); }
+      g.drawImage(img, (n % 4) * pw, Math.floor(n / 4) * ph, pw, ph, xl - dx, yt - dy, xr - xl + 2 * dx, yb - yt + 2 * dy);
+    };
+    g.imageSmoothingQuality = 'high';
+    const whole = key === 'FFFF' ? ['w', Number(vs) || 0, 0] : TRAIL_PIECES[key];
+    if (whole) { g.save(); quad(-o, 1 + o, -o, 1 + o); draw(whole); g.restore(); }
+    else {
+      // 꼭짓점 네 조각: 위 (u 0~½, v 0~½) · 오른쪽 · 아래 · 왼쪽 — 조금씩 겹쳐 붙여 이음매 틈이 안 보이게
+      const e = 0.01, Q = [[-o, 0.5 + e, -o, 0.5 + e], [0.5 - e, 1 + o, -o, 0.5 + e], [0.5 - e, 1 + o, 0.5 - e, 1 + o], [-o, 0.5 + e, 0.5 - e, 1 + o]];
+      [...key].forEach((st, q) => { g.save(); quad(...Q[q]); draw(TRAIL_QUARTER[st]); g.restore(); });
+    }
+    if (season === 'winter') {
+      snowTile(c, 'path', k, tileSnowTop(this.tileMeta));
+    }
+    tileGridLine(g, P, k);
+    return c;
+  }
+  // 🪨 징검돌 길 칸: 그 계절 풀 칸 위에 납작한 돌 몇 개 (그림자 · 윗면 밝게 · 겨울엔 눈 모자)
+  pebbleTile(name, season) {
+    const grass = this.tileCanvas('grass', season), set = PEBBLE_SETS[Number(name.split('-')[1])] || PEBBLE_SETS[0];
+    if (!grass) return null;
+    const c = document.createElement('canvas');
+    c.width = grass.width; c.height = grass.height;
+    const g = c.getContext('2d'), k = this.tileK, P = this.tilePt();
+    g.drawImage(grass, 0, 0);
+    // 돌 하나: 둘레가 조금씩 울퉁불퉁한 납작한 돌 (돌마다 모양이 다르게 u·v 로 흔듦)
+    const blob = (x, y, rx, ry, seed) => {
+      g.beginPath();
+      for (let n = 0; n <= 10; n++) {
+        const a = (n / 10) * Math.PI * 2, w = 1 + 0.13 * Math.sin(a * 3 + seed) + 0.07 * Math.sin(a * 5 + seed * 2);
+        const px = x + Math.cos(a) * rx * w, py = y + Math.sin(a) * ry * w;
+        n ? g.lineTo(px, py) : g.moveTo(px, py);
+      }
+      g.closePath();
+    };
+    for (const [u, v, r] of set) {
+      const [x, y] = P(u, v), rx = r * 24 * k, ry = r * 12 * k, seed = u * 7 + v * 13;
+      g.fillStyle = 'rgba(30,45,20,.3)'; blob(x + 0.6 * k, y + 1.4 * k, rx, ry, seed); g.fill();
+      g.fillStyle = '#a49c8e'; g.strokeStyle = '#655e53'; g.lineWidth = 0.8 * k;
+      blob(x, y, rx, ry, seed); g.fill(); g.stroke();
+      g.fillStyle = '#c9c1b2'; blob(x - rx * 0.1, y - ry * 0.18, rx * 0.7, ry * 0.6, seed + 1); g.fill(); // 윗면 밝게
+      if (season === 'winter') { g.fillStyle = '#f3f7fa'; blob(x - rx * 0.2, y - ry * 0.3, rx * 0.45, ry * 0.38, seed + 2); g.fill(); } // 눈 조금
+    }
+    return c;
   }
   // 바닥: 월드 전체 칸 목록(타일 이름·위치)을 만들어 두고, 매 프레임 보이는 칸만 그린다
   buildGround() {
@@ -3998,7 +4287,10 @@ export class Scene {
       const j = sum - i;
       const x = iso.x(i, j), y = iso.y(i, j);
       if (x < DRAW.x0 - 20 || x > DRAW.x1 + 20 || y < DRAW.y0 - 20 || y > DRAW.y1 + 10) continue;
-      const name = this.tileImage(this.tileType(i, j), i, j);
+      let name = this.tileImage(this.tileType(i, j), i, j);
+      if (name === 'path' || name === 'stone' || name === 'stone-quad') name = BASE_STYLE_OF[name.split('-')[0]]; // 흙길·돌바닥도 무늬 길·바닥 그림으로
+      if (GROUND_BY_ID[name]?.kind === 'path') name = `${name}#${this.trailKey(i, j)}#${hash(i, j, 37) < 0.5 ? 0 : 1}`; // 🛤️ 무늬 길: 이웃에 맞는 조각 · 꽉 찬 칸은 두 그림을 섞음
+      else if (GROUND_BY_ID[name]) { const fl = (t) => !!t && (t.startsWith('stone') || GROUND_BY_ID[t]?.kind === 'floor'); name = `${name}@${(fl(this.tileType(i + 1, j)) ? 0 : 1) + (fl(this.tileType(i, j + 1)) ? 0 : 2)}`; } // 🧱 무늬 바닥: 칸마다 그림 한 장 · 앞쪽 두 변이 바닥이 아니면 얕은 턱 (1 = 오른쪽 아래 i+1, 2 = 왼쪽 아래 j+1)
       const g = name.includes('-flat-') ? 0.35 : 0; // 이음매 없는 타일은 살짝 크게 그려 틈을 메운다
       const sink = GRID_TILES && name === 'water' ? 7 * f : 0; // 물은 한 단 낮게
       const lift = isLakeOpen() && behindCliff(i, j) ? [this.cliffH(j), this.cliffH(j + 1)] : null; // 🏞️ 능선 위 높은 땅
@@ -4098,7 +4390,7 @@ export class Scene {
       const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
       if (x < DRAW.x0 || x > DRAW.x1 || y < DRAW.y0 || y > DRAW.y1 + 60) continue;
       const high = ZONE_SHOWN.has('lake') && behindCliff(i, j); // 🏞️ 바위 능선 위 높은 땅 — 절벽 높이만큼 올려 심음
-      if (inBaseWorld(x, y, 40) || zoneClearing(i + 0.5, j + 0.5) || (!high && pondDist(i, j) < 2.2)) continue;
+      if (inBaseWorld(x, y, 40) || zoneClearing(i + 0.5, j + 0.5) || (!high && shoreDist(i, j) < 2.2)) continue;
       if (high && i === CLIFF.i - 1) continue; // 절벽 끝 한 줄은 비움 (끝에 걸친 나무는 밑동이 둔덕에 묻히거나 절벽 앞에 뜬 것처럼 보임)
       if (high && [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => inCliffStream(i + a, j + b)))) continue; // 물길과 그 둑
       if (hash(i, j, 61) > 0.5) continue;
@@ -4226,6 +4518,38 @@ export class Scene {
       while (B[at(u0 + n)] === v) { seen.add(at(u0 + n)); n++; }
       runs.push({ kind, ax, u0, w, n });
     }
+    // 교차 칸을 사이에 두고 같은 방향·같은 줄·같은 종류로 이어진 조각들 = 한 줄 (교차 칸 포함 길이로 모양을 정함)
+    const tileRun = (i, j) => runs.find((r) => { const u = r.ax === 'i' ? i : j, w = r.ax === 'i' ? j : i; return w === r.w && u >= r.u0 && u < r.u0 + r.n; });
+    const nextOf = (r) => { // 끝 다음부터 다른 방향 다리 칸(넓은 다리면 여러 칸)을 건너 바로 이어지는 조각
+      const t = (u) => (r.ax === 'i' ? [u, r.w] : [r.w, u]);
+      let u = r.u0 + r.n, x;
+      while ((x = tileRun(...t(u))) && x.ax !== r.ax) u++;
+      return u > r.u0 + r.n && x && x !== r && x.w === r.w && x.kind === r.kind && x.u0 === u ? x : null;
+    };
+    const nexts = new Map(runs.map((r) => [r, nextOf(r)])), hasPrev = new Set([...nexts.values()].filter(Boolean));
+    for (const r of runs) {
+      if (hasPrev.has(r)) continue;
+      const line = [r];
+      for (let x = nexts.get(r); x && !line.includes(x); x = nexts.get(x)) line.push(x);
+      const last = line[line.length - 1];
+      for (const x of line) { x.L0 = r.u0; x.LN = last.u0 + last.n - r.u0; }
+    }
+    // 끝이 다른 방향 다리 칸(교차·T자)의 옆에 맞닿으면 그 칸 바닥 높이(아치)에서 시작.
+    // 같은 방향으로 이어 붙은 다른 종류 다리는 맞닿는 곳이 그 다리 끝(아치 0)이라 그대로
+    const archAt = (i, j, ax) => {
+      for (const r of runs) {
+        if (r.ax === ax) continue;
+        const u = r.ax === 'i' ? i : j, w = r.ax === 'i' ? j : i;
+        if (w === r.w && u >= r.u0 && u < r.u0 + r.n) return bridgeArch(r, u + 0.5 - r.u0);
+      }
+      return 0;
+    };
+    for (const r of runs) {
+      const at = (u) => (r.ax === 'i' ? [u, r.w] : [r.w, u]);
+      const c0 = tileRun(...at(r.u0 - 1)), c1 = tileRun(...at(r.u0 + r.n));
+      r.h0 = c0 && c0.ax !== r.ax ? archAt(...at(r.u0 - 1), r.ax) - bridgeArch(r, 0) : 0; // 줄 아치에 더해 그 칸 높이에 닿도록
+      r.h1 = c1 && c1.ax !== r.ax ? archAt(...at(r.u0 + r.n), r.ax) - bridgeArch(r, r.n) : 0;
+    }
     return runs;
   }
   // 줄의 격자 꼭짓점 (u, 가로 0|1) 화면 좌표
@@ -4261,7 +4585,7 @@ export class Scene {
   // 꼭짓점 (u0+k, 가로 side) 의 i+j = c(k, side). 칸 k 의 뒤 변 c(k,0)~c(k+1,0), 앞 변 c(k,1)~c(k+1,1). 화면 y = OY + 8·(i+j) (아래 base 는 8·(i+j) 로 적고 piece 가 OY 를 더함)
   // 교각(앞 칸 바닥보다 먼저) → 바닥판·끝 조각(칸 위 꼭짓점) → 뒤 난간(뒤 변 가운데)·기둥 → 그 위 일꾼 → 앞 난간(앞 변 가운데)·기둥
   bridgeParts(run, draw) {
-    const { kind, n } = run, tier = bridgeTier(n), mirror = run.ax === 'j';
+    const { kind, n } = run, tier = bridgeTier(run.LN ?? n), mirror = run.ax === 'j';
     const C = (k, side) => this.bridgeCorner(run, run.u0 + k, side), b = (k) => bridgeRise(run, k);
     const c = (k, side) => run.u0 + k + run.w + side;
     const piece = (base, name, k, side, flip = false, clip = null) => {
@@ -4271,7 +4595,7 @@ export class Scene {
     // 교각은 땅보다 깊이 박힘 → 앞쪽 칸이 땅이면 그 둑 선(땅 높이)에서, 물이면 수면(7px 아래)에서 잘라 아랫부분을 가림
     const pierClip = (k) => {
       const u = run.u0 + k, [fi, fj] = run.ax === 'i' ? [u, run.w + 1] : [run.w + 1, u];
-      const drop = this.groundAt(fi, fj) === 'water' || isPond(fi, fj) ? 7 : 0;
+      const drop = this.groundAt(fi, fj) === 'water' || isLake(fi, fj) ? 7 : 0;
       const a = C(k, 1), e = C(k + 1, 1);
       return [{ x: a.x, y: a.y + drop }, { x: e.x, y: e.y + drop }];
     };
@@ -4312,11 +4636,11 @@ export class Scene {
       if (rail(k - 1, 1) || rail(k, 1)) piece(8 * (c(k, 1) + 0.5) - 0.05, 'post', k, 1, false, frontClip(k, Math.max(frontLift(run.u0 + k - 1), frontLift(run.u0 + k))));
     }
   }
-  // 다리 줄 바깥 칸 u 가 물(물길·연못)인가 → 그쪽 끝은 경사 없이 끊김.
-  // 연못은 그림과 같은 isPond(i, j) 로 봄 (pondDist 는 이미 칸 가운데를 재므로 +0.5 를 또 더하면 모래 둑을 물로 잘못 봄)
+  // 다리 줄 바깥 칸 u 가 물(물길·호수)인가 → 그쪽 끝은 경사 없이 끊김.
+  // 호수는 그림과 같은 isLake(i, j) 로 봄 (shoreDist 는 이미 칸 가운데를 재므로 +0.5 를 또 더하면 모래 둑을 물로 잘못 봄)
   bridgeOpen(run, u) {
     const [i, j] = run.ax === 'i' ? [u, run.w] : [run.w, u];
-    return this.groundAt(i, j) === 'water' || isPond(i, j) || (isLakeOpen() && inCliffStream(i, j));
+    return this.groundAt(i, j) === 'water' || isLake(i, j) || (isLakeOpen() && inCliffStream(i, j));
   }
   // 🏞️ 능선 위 물길의 다리는 그 땅 높이만큼 올려 그림 (정렬은 평지 자리 기준 그대로)
   bridgePartsUp(run, draw) {
@@ -4331,24 +4655,24 @@ export class Scene {
     for (const run of this.bridgeRuns || []) {
       const u = run.ax === 'i' ? i : j, w = run.ax === 'i' ? j : i;
       if (Math.floor(w) !== run.w || u < run.u0 - BRIDGE_RAMP || u > run.u0 + run.n + BRIDGE_RAMP) continue;
-      if (u < run.u0) return this.bridgeOpen(run, run.u0 - 1) ? BRIDGE_DH : (BRIDGE_DH * (u - run.u0 + BRIDGE_RAMP)) / BRIDGE_RAMP;
-      if (u > run.u0 + run.n) return this.bridgeOpen(run, run.u0 + run.n) ? BRIDGE_DH : (BRIDGE_DH * (run.u0 + run.n + BRIDGE_RAMP - u)) / BRIDGE_RAMP;
+      if (u < run.u0) return this.bridgeOpen(run, run.u0 - 1) ? BRIDGE_DH + (run.h0 || 0) : (BRIDGE_DH * (u - run.u0 + BRIDGE_RAMP)) / BRIDGE_RAMP;
+      if (u > run.u0 + run.n) return this.bridgeOpen(run, run.u0 + run.n) ? BRIDGE_DH + (run.h1 || 0) : (BRIDGE_DH * (run.u0 + run.n + BRIDGE_RAMP - u)) / BRIDGE_RAMP;
       return BRIDGE_DH + bridgeRise(run, u - run.u0);
     }
     return -this.iceDip(i, j); // 다리가 아니면: 겨울 얼음 위는 한 단 아래
   }
-  // 다리를 놓을 방향: 옆 칸에 이어 놓던 다리가 있으면 그 축, 아니면 물길이 흐르는 방향과 직각으로 (물이 j 로 이어지면 i 로 건넘). 연못도 물로 셈
+  // 다리를 놓을 방향: 옆 칸에 이어 놓던 다리가 있으면 그 축, 아니면 물길이 흐르는 방향과 직각으로 (물이 j 로 이어지면 i 로 건넘). 호수도 물로 셈
   bridgeAxis(i, j) {
     if (/:i$/.test(BRIDGES[`${i - 1},${j}`] || BRIDGES[`${i + 1},${j}`] || '')) return 'i';
     if (/:j$/.test(BRIDGES[`${i},${j - 1}`] || BRIDGES[`${i},${j + 1}`] || '')) return 'j';
-    const wet = (a, c) => (this.groundAt(a, c) === 'water' || isPond(a, c) ? 1 : 0);
+    const wet = (a, c) => (this.groundAt(a, c) === 'water' || isLake(a, c) ? 1 : 0);
     return wet(i, j - 1) + wet(i, j + 1) > wet(i - 1, j) + wet(i + 1, j) ? 'i' : wet(i - 1, j) + wet(i + 1, j) > wet(i, j - 1) + wet(i, j + 1) ? 'j' : 'i';
   }
   removeFee(cost) { return Math.round((cost || 0) * (this.state?.paintCost?.remove ?? 0.5)); }
   bridgeProblem(i, j, brush) {
     const cur = BRIDGES[`${i},${j}`];
     if (brush === 'bridge-erase') return cur ? '' : '지울 다리가 없어요';
-    if (this.groundAt(i, j) !== 'water' && !isPond(i, j) && !(isLakeOpen() && inCliffStream(i, j))) return '다리는 물길·연못 위에만 놓아요'; // 🏞️ 능선 위 물길에도 (언덕 건너편으로 건너는 길)
+    if (this.groundAt(i, j) !== 'water' && !isLake(i, j) && !(isLakeOpen() && inCliffStream(i, j))) return '다리는 물길·호수 위에만 놓아요'; // 🏞️ 능선 위 물길에도 (언덕 건너편으로 건너는 길)
     if ((this.state?.decor || []).some((d) => d.i === i && d.j === j)) return '디딤돌이 있는 칸이에요';
     return '';
   }
@@ -5690,7 +6014,7 @@ export class Scene {
       const E = 3, { tileWidth: TWs, pad } = this.tileMeta || {}, f = 32 / (TWs || 32);
       const rim = { onsen: 'stone', 'ferris-wheel': 'path', observatory: 'stone' }[id];
       const ts = MINI_SHOW[id]?.winter ? 'winter' : this.season; // ❄️ 겨울 특선은 지금 계절과 상관없이 겨울 바닥 (눈밭·얼음)
-      const ice = id === 'ice-fishing'; // 🎣 얼음 낚시터는 꽁꽁 언 저수지 위 — 가운데는 얼음(한 단 낮음), 바깥 한 줄만 눈 덮인 둑
+      const ice = id === 'ice-fishing'; // 🎣 얼음 낚시터는 꽁꽁 언 물 위 — 가운데는 얼음(한 단 낮음), 바깥 한 줄만 눈 덮인 둑
       for (let sum = -2 * E; sum <= 2 * (n + E); sum++) for (let i = -E; i < n + E; i++) {
         const j = sum - i;
         if (j < -E || j >= n + E) continue;
@@ -7492,7 +7816,7 @@ export class Scene {
     }
     if (this.edit) {
       const t = (this.editTile = this.tileAt(e));
-      const grab = this.pickAt(t.x, t.y, t.i, t.j);
+      const grab = this.ghost ? null : this.grabAt(t);
       this.cv.style.cursor = this.ghost ? (this.ghost.brush ? 'cell' : 'none') : grab ? 'grab' : 'crosshair';
       return;
     }
@@ -7509,7 +7833,7 @@ export class Scene {
     const g = board ? null : this.petAt(e);
     const ws = !g && !board ? this.workshopAt(e) : null;
     this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
-    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.frontierAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e) || this.fishingAt(e) || this.slideAt(e) || this.rocketAt(e) || this.carriageAt(e) || this.popcornAt(e) || this.ufoAt(e) || this.milkAt(e) || this.catapultAt(e)) { // 🍉🥕 누르면 일꾼을 부를 수 있는 명인 꾸미기도 손가락
+    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.frontierAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e) || this.fishingAt(e) || this.slideAt(e) || this.rocketAt(e) || this.carriageAt(e) || this.popcornAt(e) || this.ufoAt(e) || this.milkAt(e) || this.catapultAt(e) || this.decorHit(e, 'grape-trampoline') || this.decorHit(e, 'pineapple-stage')) { // 🍉🥕 누르면 일꾼을 부를 수 있는 명인 꾸미기도 손가락
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -7787,15 +8111,75 @@ export class Scene {
     return 0;
   }
   // 🌽 팝콘 한 알 · 🍓 하트 하나 (stepCorn 이 그림)
-  popCorn(x, y, k = 'corn') { (this.cornPops ||= []).push({ k, x, y, t0: this.t, vx: (Math.random() - 0.5) * 12, up: 7 + Math.random() * 6, T: k === 'heart' ? 1.8 : 0.8 }); }
+  popCorn(x, y, k = 'corn') { (this.cornPops ||= []).push({ k, x, y, t0: this.t, vx: (Math.random() - 0.5) * 12, up: 7 + Math.random() * 6, T: k === 'heart' || k === 'note' ? 1.8 : k === 'petal' ? 2.2 : 0.8 }); }
   stepCorn(draw) {
     if (!this.cornPops?.length) return;
     this.cornPops = this.cornPops.filter((p) => this.t - p.t0 < p.T);
     for (const p of this.cornPops) {
       const u = (this.t - p.t0) / p.T, a = u < 0.7 ? 1 : (1 - u) / 0.3;
       if (p.k === 'heart') { const x = p.x + Math.sin(u * 6 + p.vx) * 1.5, y = p.y - 12 * u; draw.push({ base: 1e9, f: () => this.drawHeart(x, y, 1.6 + u * 0.6, a) }); continue; }
+      if (p.k === 'note') { const x = p.x + Math.sin(u * 5 + p.vx) * 2.5, y = p.y - 14 * u; draw.push({ base: 1e9, f: () => this.drawNote(x, y, a, p.vx) }); continue; } // 🍍 ♪ 둥실
+      if (p.k === 'petal') { const x = p.x + p.vx * 0.6 * u + Math.sin(u * 8 + p.vx) * 2, y = p.y + 4 + 10 * u; draw.push({ base: 1e9, f: () => this.drawPetal(x, y, a, u * 6 + p.vx) }); continue; } // 🌺 하늘하늘 떨어짐
+      if (p.k === 'grape') { const x = p.x + p.vx * 0.5 * u, y = p.y - p.up * 3 * u * (1 - u) + u * u * 3; draw.push({ base: 1e9, f: () => this.drawGrapeBall(x, y, a) }); continue; } // 🍇 톡
       const x = p.x + p.vx * u, y = p.y - p.up * 4 * u * (1 - u) + u * u * 6;
       draw.push({ base: 1e9, f: () => this.drawKernel(x, y, a) });
+    }
+  }
+  drawNote(x, y, a, seed) {
+    const c = this.ctx; c.save(); c.globalAlpha = a; c.font = 'bold 5px sans-serif'; c.textAlign = 'center'; c.lineWidth = 1.2; c.strokeStyle = 'rgba(255,255,255,.9)'; c.fillStyle = seed > 0 ? '#c2410c' : '#7c3aed';
+    const ch = seed > 0 ? '♪' : '♫'; c.strokeText(ch, x, y); c.fillText(ch, x, y); c.restore();
+  }
+  drawPetal(x, y, a, ang) {
+    const c = this.ctx; c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(ang); c.fillStyle = ['#f472b6', '#fb7185', '#fde047'][Math.floor(Math.abs(ang * 3)) % 3];
+    c.beginPath(); c.ellipse(0, 0, 1.3, 0.6, 0, 0, Math.PI * 2); c.fill(); c.restore();
+  }
+  drawGrapeBall(x, y, a) {
+    const c = this.ctx; c.save(); c.globalAlpha = a; c.fillStyle = '#7b3fa0'; c.strokeStyle = 'rgba(40,20,60,.8)'; c.lineWidth = 0.3;
+    c.beginPath(); c.arc(x, y, 1.1, 0, Math.PI * 2); c.fill(); c.stroke(); c.fillStyle = 'rgba(230,200,255,.85)'; c.beginPath(); c.arc(x - 0.35, y - 0.35, 0.35, 0, Math.PI * 2); c.fill(); c.restore();
+  }
+  // 🍍 훌라: 발은 제자리, 엉덩이가 좌우로 크게 살랑(ph 한 바퀴 = 왼쪽·오른쪽 한 번) · 윗몸은 반대로 살짝 기울어 머리는 덜 움직임 · 흔들 때마다 살짝 무릎을 굽힘
+  //   풀치마 술은 엉덩이보다 한 박자 늦게 따라 흔들림
+  drawHula(nm, x, y, ph) {
+    const c = this.ctx, sw = Math.sin(ph), dip = Math.abs(Math.sin(ph)) * 0.7, hip = sw * 1.9, tilt = -sw * 0.16;
+    c.save(); c.translate(x + hip, y + dip);
+    c.translate(0, -7); c.rotate(tilt); c.translate(0, 7); // 허리를 축으로 윗몸 기울기
+    this.drawSprite(nm, 0, 0);
+    this.drawLei(0, 0, /-(left|right)-/.test(nm));
+    c.restore();
+    this.drawGrassSkirt(x + hip, y + dip, Math.sin(ph - 0.9), /-(left|right)-/.test(nm));
+  }
+  // 풀치마: 몸통 아래쪽을 앞에서 감싼 모양 — 허리선이 몸 앞면을 따라 가운데가 살짝 내려온 곡선(위에서 본 원통 앞쪽)이고,
+  //   술은 그 곡선에서 시작해 다리를 덮을 만큼만. 양 끝 술은 짧고 바깥으로 퍼짐 (몸 옆으로 돌아 들어가 보이게). side: 옆모습이면 폭이 좁음
+  drawGrassSkirt(x, y, lag, side) {
+    const c = this.ctx, hw = side ? 5.2 : 6.9, top = y - 4.4, sag = 0.8, n = side ? 10 : 13;
+    const at = (u) => top + sag * (1 - u * u); // u: -1(왼쪽 끝) ~ 1(오른쪽 끝) · 가운데가 가장 아래
+    c.save(); c.lineCap = 'round';
+    for (let k = 0; k < n; k++) {
+      const u = (k / (n - 1)) * 2 - 1, x0 = x + u * hw, y0 = at(u), len = 4.6 - Math.abs(u) * 1.5, out = u * 0.9;
+      c.strokeStyle = k % 3 === 0 ? '#4f7f25' : k % 3 === 1 ? '#7fb244' : '#a2c95f'; c.lineWidth = 1.15;
+      c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x0 + lag * 0.7 + out * 0.4, y0 + len * 0.55, x0 + lag * 1.8 + out, y0 + len); c.stroke();
+    }
+    // 허리끈: 같은 곡선을 따라 두른 띠 (위에 진한 선 하나 — 몸에 붙어 보이게)
+    c.beginPath(); for (let k = 0; k <= 16; k++) { const u = k / 8 - 1; c[k ? 'lineTo' : 'moveTo'](x + u * hw, at(u)); }
+    c.strokeStyle = 'rgba(60,35,15,.85)'; c.lineWidth = 1.9; c.stroke();
+    c.strokeStyle = '#c98e46'; c.lineWidth = 1.1; c.stroke();
+    c.restore();
+  }
+  // 🍍 훌라 꽃목걸이: 목(겨울 목도리 자리)에 걸어 가슴 앞으로 늘어진 꽃줄 (발 x·y 기준 · side: 옆모습이면 폭이 좁음)
+  drawLei(x, y, side) {
+    const c = this.ctx, cols = ['#f472b6', '#fde047', '#fff', '#fb7185', '#fde047', '#fff', '#f472b6'], hw = side ? 4.6 : 6.3, n = cols.length;
+    c.save(); c.lineWidth = 0.3; c.strokeStyle = 'rgba(80,30,40,.6)';
+    cols.forEach((col, k) => { const u = (k / (n - 1)) * 2 - 1; c.fillStyle = col; c.beginPath(); c.arc(x + u * hw, y - 7.6 + 1.7 * (1 - u * u), 1.0, 0, Math.PI * 2); c.fill(); c.stroke(); });
+    c.restore();
+  }
+  // 🍇 젤리에 닿은 자리에서 퍼지는 물결 (보랏빛 고리 두 겹)
+  stepJelly(draw) {
+    if (!this.jellyRings?.length) return;
+    this.jellyRings = this.jellyRings.filter((r) => this.t - r.t0 < 0.6);
+    for (const r of this.jellyRings) {
+      const u = (this.t - r.t0) / 0.6;
+      draw.push({ base: 1e9 - 2, f: () => { const c = this.ctx; c.save(); c.globalAlpha = (1 - u) * 0.8; c.strokeStyle = '#f3d9ff'; c.lineWidth = 0.6;
+        for (const k of [1, 0.6]) { c.beginPath(); c.ellipse(r.x, r.y + 0.5, (2 + 9 * u) * k, (1 + 4 * u) * k, 0, 0, Math.PI * 2); c.stroke(); } c.restore(); } });
     }
   }
   drawKernel(x, y, a) {
@@ -8093,8 +8477,11 @@ export class Scene {
   // 🥕 당근 로켓 부르기: 근처 일꾼이 와서 밧줄을 당겨 뽑아 발사 · 'called'·'coming'(오는 중)·'busy'(발사 중)·'none'
   callRocket(d) { return this.callRide(d, this.rocketBusy(d), SAYINGS.rocketCalled); }
   // 🍓 근처 일꾼 셋까지 불러 계산대 앞에 나란히 (빈자리만) · 'called'·'coming'·'busy'·'none'
-  callMilk(d) {
-    const crew = [...(this.crew?.values() || [])], S = SEATS['strawberry-milk-stand'];
+  callMilk(d) { return this.callGroup(d); }
+  // 🍓🍇🍍 근처 일꾼을 빈자리 수만큼 불러 모음 (딸기우유 가판대 · 젤리 트램펄린 · 훌라 무대) · 'called'·'coming'·'busy'·'none'
+  callGroup(d) {
+    const crew = [...(this.crew?.values() || [])], S = SEATS[d.id];
+    const said = { 'strawberry-milk-stand': SAYINGS.milkCalled, 'grape-trampoline': SAYINGS.jellyCalled, 'pineapple-stage': SAYINGS.hulaCalled }[d.id];
     const used = new Set(crew.filter((f) => f.seat?.uid === d.uid || f.seatGoal?.uid === d.uid).map((f) => (f.seat || f.seatGoal).k));
     if (used.size >= S.length) return crew.some((f) => f.seatGoal?.uid === d.uid && f.tgt) ? 'coming' : 'busy';
     const pool = this.workersOut().filter((w) => !w.fall && !(w.angler && this.t < w.angler.until) && w.seat?.uid !== d.uid && w.seatGoal?.uid !== d.uid);
@@ -8108,7 +8495,7 @@ export class Scene {
       f.seat = null; f.queue = []; f.path = []; f.tgt = null; f.wait = 8; f.seatGoal = { uid: d.uid, k, i: to.i, j: to.j };
       f.angler = { uid: d.uid, until: this.t + 25 };
       this.walkTo(f, to);
-      if (!n++) this.say(pick(SAYINGS.milkCalled), f);
+      if (!n++) this.say(pick(said), f);
     }
     return n ? 'called' : 'none';
   }
@@ -8355,6 +8742,22 @@ export class Scene {
     c.restore();
   }
   // 🎃 파티룩 그림 이름: 입고 있으면 그 그림의 파티룩 판(모자 색과 상관없이 실크햇), 아직 만드는 중이거나 안 입었으면 그대로
+  // 🍍 훌라 추는 동안: 겨울이면 목도리를 벗고 털모자만 (꽃목걸이를 목에 걸게). 처음 한 번 그림을 만들고, 만들어지는 동안은 원래 그림
+  hulaName(f, name) {
+    if (this.season !== 'winter' || name.includes('~party')) return name;
+    const [base, hat] = name.split('~'), key = `${base}~hula${hat ? `~${hat}` : ''}`, imgs = (this.hulaImgs ||= {});
+    if (!(key in imgs)) {
+      const svg = this.workerSvg?.[base];
+      if (!svg) return name;
+      imgs[key] = 'loading';
+      const t = hat ? recolor(addBeanie(svg), HATS[+hat]) : addBeanie(svg);
+      loadImage(URL.createObjectURL(new Blob([t], { type: 'image/svg+xml' }))).then((img) => { imgs[key] = img; }, () => { imgs[key] = null; });
+      return name;
+    }
+    if (!imgs[key] || imgs[key] === 'loading') return name;
+    if (!this.sp[key] && this.sp[base]) { const e = this.sp[base], c = document.createElement('canvas'); c.width = e.c.width; c.height = e.c.height; const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(imgs[key], 0, 0, c.width, c.height); this.sp[key] = { ...e, c }; }
+    return this.sp[key] ? key : name;
+  }
   partyName(f, name) {
     if (!(f?.party && this.t < f.party.until)) return name;
     const base = name.split('~')[0], key = `${base}~party`, imgs = (this.partyImgs ||= {});
@@ -8603,7 +9006,7 @@ export class Scene {
     const P = (jj, z = 0) => [iso.x(CI, jj), iso.y(CI, jj) - z];
     const ja = j - 0.02, jb = j + 1.02, jm = j + 0.5;
     const ha = this.cliffH(ja), hm = this.cliffH(jm), hb = this.cliffH(jb);
-    const sink = isPond(CI, j) || this.groundAt(CI, j) === 'water' ? 7 : 0; // 앞 칸이 물이면 물(한 단 낮게 그림)까지 바위를 내림
+    const sink = isLake(CI, j) || this.groundAt(CI, j) === 'water' ? 7 : 0; // 앞 칸이 물이면 물(한 단 낮게 그림)까지 바위를 내림
     const T = [P(ja, ha), P(jm, hm), P(jb, hb)], B = [P(ja, -sink), P(jb, -sink)];
     ctx.save();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -9433,13 +9836,13 @@ export class Scene {
     return base;
   }
   // ---------- 길찾기 ----------
-  // 지나갈 수 없는 칸: 건물 바닥, 연못 물, 장식 소품(디딤돌처럼 밟고 지나가는 것 빼고).
+  // 지나갈 수 없는 칸: 건물 바닥, 물(다리·디딤돌 칸 빼고), 장식 소품(디딤돌처럼 밟고 지나가는 것 빼고).
   // 밭 안은 걸을 수 있지만 울타리를 넘을 수는 없다 → crossOK 가 문으로만 드나들게 함
   blockedTile(i, j) {
     if (this.decorBlock?.has(`${i},${j}`)) return true;
-    const frozen = this.season === 'winter'; // ❄️ 겨울엔 물길·연못이 얼어 그 위로 걸어 다님
+    const frozen = this.season === 'winter'; // ❄️ 겨울엔 물길·호수가 얼어 그 위로 걸어 다님
     if (isLakeOpen() && inCliffStream(i, j) && !frozen && !BRIDGES[`${i},${j}`]) return true; // 🏞️ 능선 위 물길: 다리로만 건넘 (절벽 벽은 fenceBlocks 가 막음)
-    if (!frozen && isPond(i, j) && !BRIDGES[`${i},${j}`]) return true; // 연못: 다리를 놓은 칸으로만 건넘
+    if (!frozen && isLake(i, j) && !BRIDGES[`${i},${j}`]) return true; // 호수: 다리를 놓은 칸으로만 건넘
     if (!frozen && this.groundAt(i, j) === 'water' && !this.stoneAt?.has(`${i},${j}`) && !BRIDGES[`${i},${j}`]) return true; // 물길: 디딤돌·다리를 놓은 칸으로만 건넘
     return Object.values(BLD).some((b) => i + 1 > b.i + 0.15 && i < b.i + b.w - 0.15 && j + 1 > b.j + 0.15 && j < b.j + b.d - 0.15);
   }
@@ -9639,7 +10042,7 @@ export class Scene {
     }
     if (!f.tgt) return; // 갈 길이 없음(울타리에 막힘 등): 잠깐 쉬었다 다시 고름
     f.seat = null; // 걷기 시작하면 일어남
-    // ❄️ 언 물길·저수지 위: 발을 멈추고 몸을 기울인 채 쭉 미끄러짐(조금 빠르게). 가끔 꽈당 넘어졌다가 일어나서 마저 감
+    // ❄️ 언 물길·호수 위: 발을 멈추고 몸을 기울인 채 쭉 미끄러짐(조금 빠르게). 가끔 꽈당 넘어졌다가 일어나서 마저 감
     if (f.fall) { f.fall.t += dt; f.frame = 0; if (f.fall.t < SLIP_FALL_S) return; f.fall = null; }
     f.glide = this.onIce(f.i, f.j);
     if (f.glide && Math.random() < dt * SLIP_RATE) {
@@ -9677,10 +10080,12 @@ export class Scene {
       let tilt = null;
       if (q.path) { const c = (q._curve ||= rideCurve(q.path)), p = c.at(u); px = p.x; py = p.y; tilt = p.ang; } // 굴곡을 따라 · 기울기도 그 자리 경사대로
       if (q.bob) py += Math.sin(this.t * 4 + f.key.length) * 2.5;
+      let air = null;
+      if (q.hop) { air = Math.abs(Math.sin(Math.PI * q.hop[0] * u)); py -= q.hop[1] * air * (0.75 + 0.25 * Math.sin(u * 9 + f.key.length)); } // 🍇 통통: 튈 때마다 높이가 조금씩 달라짐
       qx = px * r; qy = py * r;
       const slide = !!(q.ease || q.splash); // 미끄러지는 동안: 뒤로 비스듬히 눕고 눈은 > <
       if (slide) a = tilt == null ? -0.55 : -(0.3 + 0.32 * Math.min(1, tilt / 1.1)); // 가파른 데선 더 뒤로 눕고, 눕는 끝자락에선 덜
-      ride = { mode: q.mode, dir: q.dir, splash: q.splash && u, slide, step: Math.floor(this.t * (q.mode === 'up' ? 5 : 7)) & 1, h }; // h: 이 구간에서 지난 초 (🥕 영차·엉덩방아 그림 고르기)
+      ride = { mode: q.mode, dir: q.dir, air, hula: q.mode === 'hula' ? this.t * 3.1 + f.key.length * 0.9 : null, splash: q.splash && u, slide, step: Math.floor(this.t * (q.mode === 'up' ? 5 : 7)) & 1, h }; // h: 이 구간에서 지난 초 (🥕 영차·엉덩방아 그림 고르기)
       if (q.land && h < 1.3) ride.land = { h, x: x + m * (ax * r - s.ax), y: y + (ay * r - s.ay), seed: Math.floor((this.t - (f.seatT ?? 0)) / T) + f.key.length }; // 풍덩한 지 h초 (물이 튈 자리는 출렁임 없이)
     }
     const P = PARTS[art];
@@ -9800,7 +10205,7 @@ export class Scene {
       ...dec.filter((d) => SEATS[d.id]).flatMap((d) => SEATS[d.id].map((S, k) => ({ ...(S.front ? { i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip] } : seatFront(d)), seat: { uid: d.uid, k }, eat: d.id === 'parasol-table', callOnly: S.callOnly && SEAT_PIN !== d.id, dress: d.id === 'pumpkin-carriage' }))).filter((p) => !p.callOnly || (rest && Math.random() < ROCKET_REST_CHANCE)).filter((p) => !p.dress || this.wantsParty(who)), // 🥕 로켓은 주로 불렀을 때 · 쉬러 갈 때는 가끔만 후보에 (확인용 ?seat= 이면 늘 넣음)
       // 🌳 세계수 그늘은 마을 쉼터: 자리를 한 번 더 넣어 더 자주 감
       ...dec.filter((d) => d.id === 'world-tree').flatMap((d) => SEATS[d.id].map((S, k) => ({ i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip], seat: { uid: d.uid, k } }))),
-      { i: POND.i - 3.2, j: POND.j - 0.5 }, { i: 13.5, j: 12.5 }, { i: door().i + 0.6, j: door().j + 0.8 },
+      ...this.poolRest(), { i: 13.5, j: 12.5 }, { i: door().i + 0.6, j: door().j + 0.8 },
     ];
     // 자리마다 이름(key): 의자는 그 장식 자리, 나머지는 칸 좌표. 다른 일꾼이 앉아 있거나 가는 중인 자리는 빼서 한자리에 겹치지 않게
     for (const p of spots) p.key = p.seat ? `seat:${p.seat.uid}:${p.seat.k}` : `${p.i.toFixed(2)},${p.j.toFixed(2)}`;
@@ -9844,6 +10249,19 @@ export class Scene {
     return null;
   }
   // 다른 일꾼이 앉아 있거나 쉬러 가는 중인 자리 (randomSpot 의 key)
+  // 물가 쉼터: 가장 큰 물 둘레의 마른 칸 중 물 왼쪽(예전 저수지 앞 자리와 같은 쪽) — 물이 없으면 없음
+  poolRest() {
+    const P = this.pool();
+    if (!P) return [];
+    let best = null, bd = Infinity;
+    for (const [i, j] of P.tiles) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ni = i + a, nj = j + b;
+      if (this.groundAt(ni, nj) === 'water' || this.blockedTile(ni, nj)) continue;
+      const d = Math.hypot(ni + 0.5 - (P.i - 3.2), nj + 0.5 - (P.j - 0.5));
+      if (d < bd) { bd = d; best = { i: ni + 0.5, j: nj + 0.5 }; }
+    }
+    return best ? [best] : [];
+  }
   busySpots(who = null) {
     const out = new Set();
     for (const o of this.crew.values()) {
@@ -9900,12 +10318,13 @@ export class Scene {
         ? inRect(tr.ti, tr.tj, b.i - 0.5, b.j - 0.5, b.i + b.w + 1.5, b.j + b.d + 1.5)
         : inRect(tr.ti, tr.tj, b.i - 1, b.j - 1, b.i + b.w + 2.5, b.j + b.d + 2.5)));
 
-    // 연못 반짝임
+    // 물 반짝임 (가장 큰 물 덩어리 위에 고루)
     ctx.fillStyle = 'rgba(255,255,255,.75)';
-    for (let n = 0; n < 6; n++) {
+    const PT = this.pool()?.tiles || [];
+    for (let n = 0; n < Math.min(6, PT.length); n++) {
       const ph = (this.t * 0.5 + n * 1.3) % 3;
       if (ph > 1.6) continue;
-      const pi = POND.i - 1.6 + (n % 3) * 1.4, pj = POND.j - 1 + Math.floor(n / 3) * 1.3;
+      const [ti, tj] = PT[Math.floor(((n + 0.5) * PT.length) / Math.min(6, PT.length))], pi = ti + 0.3 + hash(ti, tj, 36) * 0.4, pj = tj + 0.3 + hash(ti, tj, 37) * 0.4;
       ctx.beginPath(); ctx.ellipse(iso.x(pi, pj) + ph * 2, iso.y(pi, pj), ph < 0.8 ? 2 : 1.2, 0.6, 0, 0, Math.PI * 2); ctx.fill();
     }
 
@@ -10154,6 +10573,10 @@ export class Scene {
       if (d.id === 'carrot-rocket' && !this.edit) this.rocketFx(d, x, y, base, draw); // 🥕 뽑아 발사하는 동안: 흙더미 + 움직이는 로켓 + 밧줄 + 흙덩이·김
       if (d.id === 'pumpkin-carriage' && !this.edit) this.carriageFx(d, x, y, base, draw); // 🎃 갈아입는 동안: 들썩들썩 · 반짝이 · 펑!
       if (d.id === 'popcorn-cart' && !this.edit) this.popcornFx(d, x, y, base, draw);
+      if (d.id === 'grape-trampoline' && !this.edit) { // 🍇 일꾼이 젤리에 닿으면 장식 전체가 살짝 눌렸다 출렁 (바닥 기준)
+        const e = this.t - (this.jellyHit?.[d.uid] ?? -9);
+        if (e < 0.5) { const it = draw.at(-1), f0 = it.f, k = Math.exp(-e * 7) * Math.cos(e * 26) * 0.035; it.f = () => { const c = this.ctx; c.save(); c.translate(x, y); c.scale(1 + k, 1 - k); c.translate(-x, -y); f0(); c.restore(); }; }
+      }
       if (d.id === 'blueberry-ufo' && !this.edit) this.ufoFx(d, x, y, base, draw); // 🫐 태우는 동안: 떠올라 빛줄기 → 한 바퀴 → 내려놓음 // 🍿 한 솥 튀기는 동안: 톡톡 → 들썩 → 펑! 와르르
       if (d.id === 'tomato-catapult' && !this.edit) { // 🍅 팔을 휘둘러 토마토를 던짐 (동작 그림 4장을 바꿔 그림)
         const it = draw.at(-1);
@@ -10350,6 +10773,7 @@ export class Scene {
     this.stepBubbles(dt, bubblers, draw);
     this.stepNuts(draw);
     this.stepCorn(draw);
+    this.stepJelly(draw);
     this.stepPopPiles(draw); // 🍿 쏟아진 팝콘
     this.stepFish(draw);
     this.stepFishFx();
@@ -10439,9 +10863,16 @@ export class Scene {
       if (seat) {
         if (seat.ride && seat.ride.mode !== 'sit') { // 🍉 미끄럼틀: 오르고 걷는 동안은 서 있는 그림 (발이 그 자리) · 🥕 로켓: 영차(pull)·엉덩방아(fall)·지켜봄(stand)
           const R = seat.ride, who = f.ai === 'codex' ? 'codex' : 'farmer', side = (R.dir === 'left') !== (seat.m < 0) ? 'left' : 'right'; // 그림이 뒤집힌 자리면 보는 쪽도 반대
-          const pose = R.mode === 'pull' ? `pull-${side}-${Math.floor(R.h / 0.38) % 2}` : R.mode === 'crank' ? `pull-${side}-${Math.floor(3 * R.h + 1.6 * R.h * R.h) % 2}` : R.mode === 'drink' ? 'down-0' : R.mode === 'dizzy' ? `${['left', 'down', 'right', 'down'][Math.floor(R.h / 0.3) % 4]}-0` : R.mode === 'fall' ? `fall-${side}-${R.h < 0.45 ? 0 : 1}` : `${seat.dir}-${R.mode === 'stand' ? 0 : R.step}`;
+          const pose = R.mode === 'pull' ? `pull-${side}-${Math.floor(R.h / 0.38) % 2}` : R.mode === 'crank' ? `pull-${side}-${Math.floor(3 * R.h + 1.6 * R.h * R.h) % 2}` : R.mode === 'drink' ? 'down-0' : R.mode === 'dizzy' ? `${['left', 'down', 'right', 'down'][Math.floor(R.h / 0.3) % 4]}-0` : R.mode === 'fall' ? `fall-${side}-${R.h < 0.45 ? 0 : 1}` : R.mode === 'hop' ? `${['down', 'right', 'down', 'left'][Math.floor(R.h / 1.6) % 4]}-${R.air > 0.25 ? 1 : 0}` : R.mode === 'hula' ? `${['down', 'down', 'left', 'down', 'down', 'right'][Math.floor((R.h + f.key.length * 0.3) / 1.3) % 6]}-${Math.floor(R.hula / Math.PI) & 1}` : `${seat.dir}-${R.mode === 'stand' ? 0 : R.step}`;
           const nm = this.partyName(f, `${who}-${pose}${f.hat ? `~${f.hat}` : ''}`);
-          if (inView(fx, fy)) draw.push({ base: seat.base, f: () => this.drawSprite(nm, seat.x, seat.y) });
+          if (R.mode !== 'hula' && !f.hulaWarm && this.season === 'winter' && this.state?.decor?.find((x) => x.uid === f.seat?.uid)?.id === 'pineapple-stage') { f.hulaWarm = true; for (const dd of ['down', 'left', 'right']) for (const fr of [0, 1]) this.hulaName(f, `${who}-${dd}-${fr}${f.hat ? `~${f.hat}` : ''}`); } // 무대로 오르는 동안 목도리 벗은 그림을 미리 만들어 둠
+          if (R.mode === 'hula') { const hn = this.hulaName(f, nm); if (inView(fx, fy)) draw.push({ base: seat.base, f: () => this.drawHula(hn, seat.x, seat.y, R.hula) }); } // 🍍 엉덩이 살랑 · 몸 기울기 · 풀치마 · 꽃목걸이
+          else if (inView(fx, fy)) draw.push({ base: seat.base, f: () => this.drawSprite(nm, seat.x, seat.y) });
+          if (R.mode === 'hula') { const lx = seat.x, ly = seat.y; if (Math.random() < dt * 0.9) this.popCorn(lx + (Math.random() - 0.5) * 8, ly - 30, Math.random() < 0.6 ? 'note' : 'petal'); } // 🍍 꽃목걸이 · 음표·꽃잎
+          if (R.mode === 'hop') { // 🍇 젤리에 닿는 순간: 출렁 물결 + 가끔 포도알이 톡
+            const down = R.air < 0.12, was = f.hopDown; f.hopDown = down;
+            if (down && !was) { (this.jellyRings ||= []).push({ x: seat.x, y: seat.y, t0: this.t }); const sd = f.seat && this.state?.decor?.find((x) => x.uid === f.seat.uid); if (sd) (this.jellyHit ||= {})[sd.uid] = this.t; if (Math.random() < 0.45) this.popCorn(seat.x + (Math.random() - 0.5) * 6, seat.y - 1, 'grape'); if (Math.random() < 0.08) this.say(pick(SAYINGS.jellyBoing), f); }
+          }
           if (R.mode === 'drink') { draw.push({ base: seat.base + 0.0004, f: () => this.drawMilkSip(seat.x, seat.y, R.h) }); if (R.h > 1.9 && !(f.milkUntil > this.t + 50)) { f.milkUntil = this.t + 60; this.popCorn(seat.x, seat.y - 22, 'heart'); if (Math.random() < 0.5) this.say(pick(SAYINGS.milkAh), f); } } // 🍓 꿀꺽꿀꺽 → 캬~ (분홍 수염 1분)
           if (f.milkUntil > this.t && R.mode !== 'drink' && R.mode !== 'in') { const dd = R.mode === 'stand' || R.mode === 'walk' ? seat.dir : 'down'; draw.push({ base: seat.base + 0.0003, f: () => this.drawMilkMoustache(seat.x, seat.y - (R.step && R.mode === 'walk' ? 0.5 : 0), dd, Math.min(1, (f.milkUntil - this.t) / 3)) }); }
         } else if (inView(fx, fy)) draw.push({ base: seat.base, f: () => this.drawSitting(f, seat) });
@@ -10529,10 +10960,11 @@ export class Scene {
       // 연기: 맑은 날엔 옅게, 비 오는 날(불 꺼짐)엔 진한 회색 연기가 자욱하게
       if (Math.random() < dt * (0.8 + rain * 5)) this.particles.push({ k: 'smoke', x: fx0 + (Math.random() - 0.5) * 4, y: fy0 - 14, life: 2.4 + rain, max: 2.4 + rain, wet: rain > 0.5 });
     }
-    // 비로 모이는 물: 연못 위에 10초마다 +💧 표시
+    // 비로 모이는 물: 가장 큰 물 위에 10초마다 +💧 표시 (물이 하나도 없으면 농가 위)
     if (s?.weather === 'rain' && this.t - (this.lastRainFloat ?? 0) > 10) {
       this.lastRainFloat = this.t;
-      this.float(`+💧${(s.rainWater * 10).toFixed(1)}`, iso.x(POND.i, POND.j), iso.y(POND.i, POND.j) - 14, '#bfe6ff');
+      const P = this.pool() || { i: door().i, j: door().j - 1 };
+      this.float(`+💧${(s.rainWater * 10).toFixed(1)}`, iso.x(P.i, P.j), iso.y(P.i, P.j) - 14, '#bfe6ff');
     }
     // 계절에 날리는 것 (겨울엔 늘 눈, 비 오는 날은 함박눈)
     if (!this.edit) seasonParticles(this.season, this.particles, v, dt, rain);
@@ -11058,16 +11490,27 @@ export class Scene {
           }
         });
       };
-      const markField = (k, hot) => { // 밭은 그림이 없어 테두리만 노랗게
+      const YF = 'rgba(255,225,74,.95)', YH = 'rgba(255,240,150,1)';
+      const beat = 0.5 + 0.5 * Math.sin(this.t * 5); // 선택한 선·바닥은 가늘어 잘 안 보이니 천천히 숨 쉬듯 밝아졌다 어두워짐
+      const markField = (k, hot) => { // 밭은 그림이 없어 바닥을 노랗게 덮고 테두리
         const f = FIELDS[k];
         if (!f) return;
         poly([[f.i, f.j], [f.i + FN, f.j], [f.i + FN, f.j + FN], [f.i, f.j + FN]]);
-        ctx.save(); ctx.strokeStyle = hot ? '#fff3a0' : '#ffe14a'; ctx.lineWidth = hot ? 2.4 : 2; ctx.lineJoin = 'round'; ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = 6;
+        ctx.save(); ctx.fillStyle = `rgba(255,225,74,${hot ? 0.4 : 0.22 + 0.16 * beat})`; ctx.fill();
+        ctx.strokeStyle = hot ? '#fff3a0' : '#ffe14a'; ctx.lineWidth = hot ? 3 : 2.6; ctx.lineJoin = 'round'; ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = 8;
         ctx.stroke(); ctx.restore();
       };
-      const YF = 'rgba(255,225,74,.95)', YH = 'rgba(255,240,150,1)';
-      if (S) { for (const k of S.fields) markField(k, false); for (const k of S.fences) fenceLine(k, 0, 0, YF, 2.6); markAll(S.decor, false); }
-      if (cand) { for (const k of cand.fields) markField(k, true); for (const k of cand.fences) fenceLine(k, 0, 0, YH, 3); markAll(cand.decor, true); }
+      // 울타리: 변을 따라 바닥~기둥 높이 띠를 노랗게 덮고 위·아래 굵은 줄
+      const markFence = (k, hot) => {
+        const [a0, c0, side] = k.split(','), a = +a0, c = +c0, [p, q] = side === 'L' ? [[a, c + 1], [a + 1, c + 1]] : [[a + 1, c], [a + 1, c + 1]];
+        const P = { x: iso.x(...p), y: this.gy(...p) }, Q = { x: iso.x(...q), y: this.gy(...q) }, H = 15;
+        ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowColor = '#ffe14a'; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.moveTo(P.x, P.y + 1); ctx.lineTo(Q.x, Q.y + 1); ctx.lineTo(Q.x, Q.y - H); ctx.lineTo(P.x, P.y - H); ctx.closePath();
+        ctx.fillStyle = `rgba(255,225,74,${hot ? 0.5 : 0.28 + 0.2 * beat})`; ctx.fill();
+        ctx.strokeStyle = hot ? YH : YF; ctx.lineWidth = hot ? 3 : 2.6; ctx.stroke(); ctx.restore();
+      };
+      if (S) { for (const k of S.fields) markField(k, false); for (const k of S.fences) markFence(k, false); markAll(S.decor, false); }
+      if (cand) { for (const k of cand.fields) markField(k, true); for (const k of cand.fences) markFence(k, true); markAll(cand.decor, true); }
       if (B) {
         ctx.save(); ctx.setLineDash([4, 3]); ctx.lineWidth = 1.2; ctx.strokeStyle = '#ffffff'; ctx.fillStyle = 'rgba(120,200,255,.14)';
         ctx.beginPath(); ctx.rect(Math.min(B.x0, B.x1), Math.min(B.y0, B.y1), Math.abs(B.x1 - B.x0), Math.abs(B.y1 - B.y0)); ctx.fill(); ctx.stroke();
@@ -11109,7 +11552,7 @@ export class Scene {
       else if (pk?.kind === 'building') { const o = BLD[pk.name]; poly([[o.i, o.j], [o.i + o.w, o.j], [o.i + o.w, o.j + o.d], [o.i, o.j + o.d]]); }
       else if (pk?.kind === 'decor') { const n = footOf(pk.d.id); poly([[pk.d.i, pk.d.j], [pk.d.i + n, pk.d.j], [pk.d.i + n, pk.d.j + n], [pk.d.i, pk.d.j + n]]); }
       else cell(i, j);
-      const dip = pk?.kind === 'decor' ? Math.max(0, this.decorDip(pk.d)) : 0; // 🎣 저수지 위 얼음 낚시터: 한 단 낮은 얼음 칸에 맞춰 강조 (언덕 위 높이는 poly 가 맞춤)
+      const dip = pk?.kind === 'decor' ? Math.max(0, this.decorDip(pk.d)) : 0; // 🎣 물 위 얼음 낚시터: 한 단 낮은 얼음 칸에 맞춰 강조 (언덕 위 높이는 poly 가 맞춤)
       ctx.save(); ctx.translate(0, dip);
       ctx.fillStyle = pk ? 'rgba(255,230,90,.5)' : 'rgba(255,255,255,.15)';
       ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 1.1;
@@ -11141,7 +11584,7 @@ export class Scene {
       ctx.beginPath(); ctx.moveTo(iso.x(...p), iso.y(...p) - eu); ctx.lineTo(iso.x(...q), iso.y(...q) - eu); ctx.stroke();
       ctx.restore();
       const B = BRUSHES.find((b) => b.id === g.brush), cur = FENCES[`${i},${j},${side}`];
-      const label = why ? tr(msg(why)) : g.brush === 'fence-erase' ? tr(msg('🧹 울타리 지우기 · {c}🪙', { c: this.removeFee(this.state?.paintCost?.fence?.[cur?.replace('-gate', '')]) })) : g.brush === 'gate' ? tr(msg(cur.endsWith('-gate') ? '🚪 누르면 다시 울타리로' : '🚪 누르면 문으로')) : tr(msg('🪵 {name} · 한 토막 {c}🪙', { name: tr(msg(B.name)), c: this.state?.paintCost?.fence?.[B.fence] ?? 20 }));
+      const label = why ? tr(msg(why)) : g.brush === 'fence-erase' ? tr(msg('🧹 울타리 지우기 · +{c}🪙', { c: this.removeFee(this.state?.paintCost?.fence?.[cur?.replace('-gate', '')]) })) : g.brush === 'gate' ? tr(msg(cur.endsWith('-gate') ? '🚪 누르면 다시 울타리로' : '🚪 누르면 문으로')) : tr(msg('🪵 {name} · 한 토막 {c}🪙', { name: tr(msg(B.name)), c: this.state?.paintCost?.fence?.[B.fence] ?? 20 }));
       this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - this.liftAt(i, j + 0.5) - 20, label, !!why);
     } else if (RAIL_BRUSH.has(g.brush)) {
       // 🚝 선로 붓: 칸을 초록(됨)·빨강(안 됨)으로 + 깔렸을 때 모습을 반투명하게 + 값 또는 안 되는 이유
@@ -11157,7 +11600,7 @@ export class Scene {
         RAILS = keep;
       }
       const M = this.state?.monorail, cost = M?.tile ?? 0;
-      const label = why ? tr(msg(why[0], why[1])) : erase ? tr(msg('🧹 선로 지우기 · {c}🪙', { c: this.removeFee(cost) })) : tr(msg('🚝 선로 · 한 칸 {c}🪙', { c: cost.toLocaleString() }));
+      const label = why ? tr(msg(why[0], why[1])) : erase ? tr(msg('🧹 선로 지우기 · +{c}🪙', { c: this.removeFee(cost) })) : tr(msg('🚝 선로 · 한 칸 {c}🪙', { c: cost.toLocaleString() }));
       this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - this.liftAt(i, j + 0.5) - 20 - (erase || why ? 0 : RAIL.h), label, !!why);
     } else if (BRIDGE_BRUSH.has(g.brush)) {
       // 🌉 다리 붓: 칸을 초록(됨)·빨강(안 됨)으로 + 무엇·값 또는 안 되는 이유
@@ -11179,28 +11622,20 @@ export class Scene {
       }
       cell(i, j);
       paint(!why, g.brush === 'bridge-erase' ? 'rgba(255,170,90,.6)' : ghost ? 'rgba(110,230,120,.18)' : 'rgba(110,230,120,.6)', 'rgba(255,40,30,.6)');
-      const label = why ? tr(msg(why)) : g.brush === 'bridge-erase' ? tr(msg('🧹 다리 지우기 · {c}🪙', { c: this.removeFee(this.state?.paintCost?.bridge?.[BRIDGES[`${i},${j}`]?.split(':')[0]]) })) : tr(msg('🌉 {name} · 한 칸 {c}🪙', { name: tr(msg(B.name)), c: this.state?.paintCost?.bridge?.[B.bridge] ?? 40 }));
+      const label = why ? tr(msg(why)) : g.brush === 'bridge-erase' ? tr(msg('🧹 다리 지우기 · +{c}🪙', { c: this.removeFee(this.state?.paintCost?.bridge?.[BRIDGES[`${i},${j}`]?.split(':')[0]]) })) : tr(msg('🌉 {name} · 한 칸 {c}🪙', { name: tr(msg(B.name)), c: this.state?.paintCost?.bridge?.[B.bridge] ?? 40 }));
       this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - this.liftAt(i, j + 0.5) - 20, label, !!why);
     } else if (g.brush) {
       if (g.brush === 'water') {
-        // 연못에서 끊긴 물길은 붉게 (효과 없음) · 위에 이어진 칸 수와 보너스, 다음 한 칸 값
-        const reach = waterReach(this.state?.ground);
-        for (const [k, v] of Object.entries(this.state?.ground || {})) {
-          if (v !== 'water' || reach.has(k)) continue;
-          const [a, c] = k.split(',').map(Number);
-          cell(a, c); ctx.fillStyle = 'rgba(255,70,50,.45)'; ctx.strokeStyle = '#ffd0c0'; ctx.lineWidth = 0.8; ctx.fill(); ctx.stroke();
-        }
-        const S = this.state?.stream, cut = Object.values(this.state?.ground || {}).filter((v) => v === 'water').length - reach.size;
+        // 보너스 칸 수(처음 물 칸은 뺌)와 보너스, 다음 한 칸 값 — 어디에 칠해도 똑같이 셈
+        const S = this.state?.stream, n = (S?.tiles || 0) + (S?.pending || 0);
         const fmtC = (c) => (c >= 1e6 ? `${(c / 1e6).toFixed(1)}M` : c >= 1e4 ? `${(c / 1e3).toFixed(1)}k` : `${c}`);
-        const label = tr(msg('🌊 이어진 물길 {n}칸 · 💧 +{p}%', { n: reach.size, p: Math.round(reach.size * (S?.each || 0.05) * 100) }))
-          + (cut ? ` · ${tr(msg('끊긴 {m}칸은 효과 없음', { m: cut }))}` : '')
-          + ` · ${S?.free ? tr(msg('무료 {f}칸', { f: S.free })) : tr(msg('한 칸 {c}🪙', { c: fmtC(S?.cost ?? 0) }))}`;
-        this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 22, label, !!cut);
+        const label = tr(msg('🌊 늘린 물길 {n}칸 · 💧 +{p}%', { n, p: Math.round(n * (S?.each || 0.05) * 100) }))
+          + ` · ${S?.free ? tr(msg('무료 {f}칸', { f: S.free })) : tr(msg('한 칸 {c}🪙', { c: fmtC(S?.cost ?? 0) }))}`
+          + (this.brushSize >= 3 ? ` · ${tr(msg('3×3 붓: 새로 {k}칸', { k: this.brushTiles(i, j, 'water').filter(([a, c]) => this.state?.ground?.[`${a},${c}`] !== 'water' && this.canPaint(a, c, 'water')).length }))}` : '');
+        this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 22, label, false);
       }
-      cell(i, j);
-      const ok = this.canPaint(i, j, g.brush);
-      const col = { path: 'rgba(200,150,80,.7)', stone: 'rgba(150,150,160,.7)', erase: 'rgba(120,220,90,.6)', water: 'rgba(80,160,235,.7)' }[g.brush];
-      paint(ok, col, 'rgba(255,40,30,.6)');
+      const col = { path: 'rgba(200,150,80,.7)', stone: 'rgba(150,150,160,.7)', leaves: 'rgba(200,120,50,.7)', pebbles: 'rgba(170,170,150,.7)', erase: 'rgba(120,220,90,.6)', water: 'rgba(80,160,235,.7)' }[g.brush] || 'rgba(235,205,140,.6)';
+      for (const [a, c] of this.brushTiles(i, j, g.brush)) { cell(a, c); paint(this.canPaint(a, c, g.brush), col, 'rgba(255,40,30,.6)'); } // 3×3 붓이면 아홉 칸 (못 칠하는 칸은 빨갛게 — 그 칸만 건너뜀)
     } else if (g.sprinkler) {
       // 🚿 스프링클러를 들고 있으면: 누를 밭 구획을 파랗게 + 가운데에 서는 모습 + 설치/증축 뒤 배율과 값
       const k = fieldIndexAt(i, j), sp = this.state?.sprinklers?.[k];
@@ -11290,7 +11725,7 @@ export class Scene {
         }
       }
       const n = footOf(g.id);
-      const dip = this.decorDip({ id: g.id, i, j }); // 🎣 저수지 위 얼음 낚시터는 한 단 낮은 얼음에 앉음 → 미리보기도 놓일 높이 그대로
+      const dip = this.decorDip({ id: g.id, i, j }); // 🎣 물 위 얼음 낚시터는 한 단 낮은 얼음에 앉음 → 미리보기도 놓일 높이 그대로
       ctx.save(); ctx.translate(0, Math.max(0, dip)); // 언덕 위 높이는 poly 가 맞춤
       poly([[i, j], [i + n, j], [i + n, j + n], [i, j + n]]);
       const ok = this.canPlace(i, j, g.uid || 0, n, g.id, g.flip);

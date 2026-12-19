@@ -8,6 +8,29 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.14.0 — 2026-12-18
+
+- 🍇 Grapes (Lv.18) and 🍍 pineapples (Lv.24) are new crops you can plant
+- The seed bar shows only unlocked crops plus the next one to unlock · 🌟 Golden fruit is on key 0
+- 👑 Grape masters get a 🍇 Jelly Trampoline and pineapple masters a 🍍 Hula Stage — click them and workers bounce and dance the hula
+- 🤝 Regulars: deliver to the same neighbor again and again to earn hearts — each heart brings a gift and bigger rewards on their orders · see 'Regulars' on the 📋 order board
+- 🎪 Special orders: regulars with 3 hearts now and then order a big batch of your latest crops — long deadline, double reward, and it doesn't take an order slot
+- 🌊 The pond your farm started with is now ordinary stream water. Erase it or paint it somewhere else with the 🔨 Decorate path tools (erased tiles come back as free tiles)
+- 🌊 Every stream tile you paint now gives its 💧 bonus, connected to the pond or not
+- 🔨 In Decorate, drag items, buildings and fields straight away to move them (drag empty ground to move the view)
+- 🧱 Click or drag one piece of fence to pick up the whole connected fence and move it together
+- 🎉 The level-up window now puts that level's big unlocks (buildings, landmarks, fields, farmhouse upgrades, monorail, frontiers) up top, with a button that takes you straight there
+- 📈 Price list in the barn panel: compare each crop's sell price and what one field tile earns per hour
+- 🪙 Coins earned per hour now show in small type next to your coins — click the coin box to see how much comes from farming, the ranch, workshops, orders and more
+- 🌱 A button at the top left of the seed bar makes it smaller (pictures and numbers only) or folds it away, so narrow screens show more farm (number keys and H still work)
+- 🛤️ You can now place decorations on dirt paths too
+- 🪨 New stepping-stone path brush in the path tools — scatter flat stones across the grass
+- 🟧 7 patterned floors (herringbone brick, checker tiles, parquet, mosaic…) and 🛤️ 7 patterned paths (bark mulch, river cobbles, wooden boardwalk, yellow brick…) — they open at farm Lv.10, 15, 20 and 25, and painting them is free
+- 🛤️ Dirt paths now look like gravel paths, and stone floors like hexagon pavers. Paths are drawn by how they connect: narrow trails, wide paths, bends and forks
+- 🐾 Storing a pet house and placing it again now keeps that pet's hearts and name
+- 🖌️ The path tools now have a 3×3 brush — paint or erase dirt paths, stone, leaves and streams in wide strokes (S switches 1×1 ↔ 3×3)
+- 🪙 The wishing well now shows the price and the coins you'd have left, and asks once before you wish for weather or a season
+
 ## 0.13.0 — 2026-12-18
 
 - ⭐ Crop mastery: each crop earns stars the more you harvest it, and its harvests grow — hover the stars on a seed slot to see the grade table and how many more until the next star
