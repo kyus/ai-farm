@@ -407,7 +407,7 @@ export const regularHearts = (n) => REGULAR_STEPS.filter((k) => (n || 0) >= k).l
 export const SPECIAL_HEARTS = 3, SPECIAL_MULT = 2, SPECIAL_LIFE_H = [12, 24], SPECIAL_GAP_H = [6, 12], SPECIAL_FIRST_H = [0.5, 2];
 // 특급 주문 크기: 요즘 들어오는 ☀️+💧(incomeAvg, 분당)의 SPECIAL_RES_H 시간어치 씨앗값 — 기한 안에 넉넉히 채울 수 있게 (수입 기록이 없으면 창고 크기로)
 export const SPECIAL_RES_H = 3, SPECIAL_COIN_PER_RES = 3;
-// 🛏️ 망루 손님방 (농가 증축 GUEST_TIER 단계): 하트 GUEST_HEARTS 개 넘은 단골이 가끔 GUEST_STAY_H 시간 묵어 감 (하트가 덜 찬 이웃부터)
+// 🛏️ 다락 손님방 (농가 증축 GUEST_TIER 단계): 하트 GUEST_HEARTS 개 넘은 단골이 가끔 GUEST_STAY_H 시간 묵어 감 (하트가 덜 찬 이웃부터)
 // 오자마자 🎪 손님 주문 한 장(특급과 같은 크기·보상, 특급 자리와 따로, 기한 = 떠나는 때) · 묵는 동안 그 이웃 납품은 단골 횟수 ×GUEST_HEART_MULT
 export const GUEST_TIER = 3, GUEST_HEARTS = 1, GUEST_STAY_H = 12, GUEST_GAP_H = [6, 12], GUEST_FIRST_H = [0.05, 0.1], GUEST_HEART_MULT = 2;
 // 마을회관 Lv 마다 늘어나는 주문 자리: 이 레벨들에서 +1 (기본 1, 최대 6)
@@ -835,7 +835,7 @@ export const OWL_NIGHT_GAIN = 0.2;    // 세계수 부엉이(하트 5개): 밤(1
 export const HOUSE_TIERS = [
   // 값: 그 레벨에서 다음 레벨까지 모아야 하는 코인의 1/3쯤 (그 무렵 하루치 안팎 수입 — 모아서 이루는 목표)
   { tier: 2, level: 20, cost: 6_000_000, unlocks: ['goddess-statue', 'name-sign'] },
-  { tier: 3, level: 25, cost: 60_000_000, unlocks: [], perk: '🛏️ 망루 손님방: 친해진 이웃이 가끔 묵으러 와요' }, // Lv.22 다음 요구치가 늘어난 만큼 (×1.45)
+  { tier: 3, level: 25, cost: 60_000_000, unlocks: [], perk: '🛏️ 다락 손님방: 친해진 이웃이 가끔 묵으러 와요' }, // Lv.22 다음 요구치가 늘어난 만큼 (×1.45)
 ];
 export const MERCHANT_STAY_S = 40 * 60; // 농장 화면을 처음 본 뒤로 머무는 시간
 export const MERCHANT_WAIT_S = 12 * 3600; // 아무도 안 보면 이만큼 기다리다 떠남 (방치형이라 볼 때까지 기다려 줌)
@@ -1099,7 +1099,7 @@ function freshState() {
     nextOrder: 1,
     regulars: {}, // 🤝 단골 손님: 이웃 이름 → 납품한 횟수 (특급은 REGULAR_SPECIAL_COUNT 번)
     nextSpecialAt: null, // 🎪 다음 특급 주문이 붙는 시각 (하트 SPECIAL_HEARTS 개 단골이 생기면 정함)
-    guest: null, nextGuestAt: null, // 🛏️ 망루 손님방에 묵는 단골 { name, until } · 다음 손님이 오는 시각
+    guest: null, nextGuestAt: null, // 🛏️ 다락 손님방에 묵는 단골 { name, until } · 다음 손님이 오는 시각
     treeCard: { next: 0, draws: 0 }, // 🌳 세계수 카드: next(다시 뽑을 수 있는 시각) · draws(뽑은 횟수)
     feedKeep: FEED_KEEP, // 🚿🧪 물비료로 쓰지 않고 남겨 둘 비료 수
     fieldSign: FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
@@ -2570,15 +2570,15 @@ export class Game {
     s.orders.push(o); s.nextSpecialAt = null; s.specialSeen = true;
     this.addLog('🎪 특급 주문: {from} — {items}', { from: o.from, items: orderText(o.items) });
   }
-  // 🛏️ 지금 망루 손님방에 묵는 이웃이면 true
+  // 🛏️ 지금 다락 손님방에 묵는 이웃이면 true
   guestOf(name, now = Date.now()) { const g = this.state.guest; return !!g && g.name === name && now < g.until; }
-  // 🛏️ 망루 손님방 차례: 묵던 손님은 때가 되면 떠나고, 빈 방이면 시각을 정해 두었다가 하트 GUEST_HEARTS 개 넘은 단골이 묵으러 옴
+  // 🛏️ 다락 손님방 차례: 묵던 손님은 때가 되면 떠나고, 빈 방이면 시각을 정해 두었다가 하트 GUEST_HEARTS 개 넘은 단골이 묵으러 옴
   advanceGuest(now = Date.now(), rand = Math.random) {
     const s = this.state;
     if ((s.houseTier || 1) < GUEST_TIER) return;
     if (s.guest) {
       if (now < s.guest.until) return;
-      this.addLog('🛏️ {from|이} 망루 손님방에서 하룻밤 잘 쉬고 돌아갔어요', { from: s.guest.name });
+      this.addLog('🛏️ {from|이} 다락 손님방에서 하룻밤 잘 쉬고 돌아갔어요', { from: s.guest.name });
       s.guest = null; s.nextGuestAt = null;
     }
     const who = ORDER_FROM.filter((n) => this.regularOf(n).hearts >= GUEST_HEARTS);
@@ -2591,7 +2591,7 @@ export class Game {
     s.guest = { name, until: now + GUEST_STAY_H * 3600_000 }; s.nextGuestAt = null; s.guestSeen = true;
     const o = this.makeSpecial(rand, { from: name, life: GUEST_STAY_H });
     if (o) { o.guest = true; o.expires = s.guest.until; s.orders.push(o); }
-    this.addLog('🛏️ {from|이} 망루 손님방에 묵으러 왔어요 — 게시판에 부탁을 하나 붙여 두었어요', { from: name, h: GUEST_STAY_H });
+    this.addLog('🛏️ {from|이} 다락 손님방에 묵으러 왔어요 — 게시판에 부탁을 하나 붙여 두었어요', { from: name, h: GUEST_STAY_H });
   }
   declineOrder(id) {
     const s = this.state, o = s.orders.find((x) => x.id === id);
@@ -4166,7 +4166,7 @@ export class Game {
       regulars: ORDER_FROM.map((name) => ({ name, ...this.regularOf(name), gift: REGULAR_GIFT[name] })).sort((a, b) => b.n - a.n),
       regularSteps: REGULAR_STEPS, regularBonus: REGULAR_BONUS, specialHearts: SPECIAL_HEARTS,
       nextSpecialIn: s.nextSpecialAt != null && !s.orders.some((o) => o.special && !o.guest) ? Math.max(0, s.nextSpecialAt - Date.now()) : null,
-      guest: s.guest && Date.now() < s.guest.until ? { name: s.guest.name, leftIn: s.guest.until - Date.now() } : null, guestTier: GUEST_TIER, guestStayH: GUEST_STAY_H, guestHeartMult: GUEST_HEART_MULT, // 🛏️ 망루 손님방
+      guest: s.guest && Date.now() < s.guest.until ? { name: s.guest.name, leftIn: s.guest.until - Date.now() } : null, guestTier: GUEST_TIER, guestStayH: GUEST_STAY_H, guestHeartMult: GUEST_HEART_MULT, // 🛏️ 다락 손님방
       goddess: this.hasGoddess, signTextMax: SIGN_TEXT_MAX,
       merchant: s.merchant && Date.now() < s.merchant.until ? { ...s.merchant, leavesIn: s.merchant.until - Date.now(), stayMs: MERCHANT_STAY_S * 1000 } : null,
       merchantLevel: MERCHANT_LEVEL,

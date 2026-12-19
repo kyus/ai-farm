@@ -605,7 +605,7 @@ const IMG_BUILDINGS = {
     src: '/assets/buildings/house-farm-3.webp', def: HOUSE, front: [392, 761], left: [70, 600],
     glows: [[125, 405], [235, 455], [178, 290], [343, 265], [383, 268], [428, 262], [455, 352], [440, 505], [568, 475], [655, 425], [437, 650], [622, 605], [268, 640], [597, 330]], smoke: [535, 40],
     lamps: [12, 13],
-    guest: [387, 6], tower: [3, 4, 5], // 🛏️ 망루 손님방: 손님 표시 자리(풍향계 위) · 망루 창 (손님이 묵으면 밤새 켜 둠)
+    guest: [387, 6], tower: [3, 4, 5], // 🛏️ 다락 손님방: 손님 표시 자리(풍향계 위) · 다락방 창 (손님이 묵으면 밤새 켜 둠)
   },
   // 업그레이드 단계 그림 (BLD_TIERS). 모양이 달라 발자국 비율이 안 맞는 그림은 바닥 왼쪽·오른쪽 끝(left·right)으로
   // 크기를 맞추고, 두 점의 가운데를 발자국 가운데에 둔다
@@ -1963,7 +1963,7 @@ export class Scene {
       const ws = this.workshopAt(e);
       if (ws) return this.onWorkshopClick?.(ws.id, e.clientX, e.clientY, ws.uid, ws.egg ? ws.at : null); // 황금알: 누른 알 자리
       // 창고·마을회관: 눌러서 레벨 올리기
-      if (this.guestBadgeAt(e)) return this.onGuestClick?.(); // 🛏️ 망루 손님 표시
+      if (this.guestBadgeAt(e)) return this.onGuestClick?.(); // 🛏️ 다락방 손님 표시
       const bd = this.upBuildingAt(e);
       if (bd) return this.onBuildingClick?.(bd, e.clientX, e.clientY);
       // 🐾 반려동물 집: 그 펫 카드 (🐾 펫 보기로 지금 있는 곳 찾기)
@@ -3825,7 +3825,7 @@ export class Scene {
     return best;
   }
   // 놀이 중 누른 곳의 창고·마을회관 (지은 것만, 앞에 그려진 장식이 가리면 그 장식)
-  // 🛏️ 망루 위 손님 표시를 눌렀나
+  // 🛏️ 다락방 손님 표시를 눌렀나
   guestBadgeAt(e) {
     const gb = this.guestBadge;
     if (!gb || this.edit) return false;
@@ -10531,7 +10531,7 @@ export class Scene {
       this.drawUpBadge(0, 0, 7, 0, true);
       ctx.restore();
     } });
-    // 🛏️ 망루 손님방에 단골이 묵는 동안: 풍향계 위에 통통 뜨는 손님 표시 (누르면 손님 주문으로)
+    // 🛏️ 다락 손님방에 단골이 묵는 동안: 풍향계 위에 통통 뜨는 손님 표시 (누르면 손님 주문으로)
     this.guestBadge = null;
     const gp = house.sp?.m.guest;
     if (s?.guest && gp && !this.edit && !house.hidden && inView(house.x, house.y + 40)) draw.push({ base: 1e9, f: () => {
@@ -11070,7 +11070,7 @@ export class Scene {
       if (!house.hidden) {
         const sp = house.sp, gl = sp.m.glows || [], lit = this.houseLit(dt, s?.lateNight || 0, gl.length), q = sp.w / sp.c.width;
         gl.forEach(([gx, gy], n) => {
-          const r = HOUSE_WINDOW_ORDER.indexOf(n), a = s?.guest && sp.m.tower?.includes(n) ? 1 : Math.max(0, Math.min(1, lit - (r < 0 ? n : r))); // 🛏️ 손님이 묵으면 망루 창은 밤새 켜짐
+          const r = HOUSE_WINDOW_ORDER.indexOf(n), a = s?.guest && sp.m.tower?.includes(n) ? 1 : Math.max(0, Math.min(1, lit - (r < 0 ? n : r))); // 🛏️ 손님이 묵으면 다락방 창은 밤새 켜짐
           if (a <= 0) return;
           const fl = a < 1 ? 0.75 + 0.25 * Math.sin(this.t * 37 + n) : 1; // 막 켜지는 창은 깜빡깜빡
           const p = sp.panes?.[n];

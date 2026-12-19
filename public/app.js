@@ -1097,7 +1097,7 @@ $('work-card').addEventListener('click', async (e) => {
     e.stopPropagation();
     if (hup.disabled) return;
     const r = await actResult({ type: 'upgradeHouse' });
-    if (r?.ok) { closeWorkCard(); showVillageParty('done', r.tier); }
+    if (r?.ok) { closeWorkCard(); showVillageParty('done', r.tier, r.tier === state.guestTier ? guestRoomUnlock() : ''); } // 🛏️ 3단계: 다락 손님방 소식을 잔치 화면 안에 함께
     return;
   }
   const bup = e.target.closest('[data-bup]');
@@ -1697,7 +1697,7 @@ const scene = new Scene($('farm'), {
   },
   // 주문 게시판을 누르면 창고·주문 칸으로
   onBoardClick: () => boardClick(lastDown.x, lastDown.y),
-  onGuestClick: () => boardClick(lastDown.x, lastDown.y), // 🛏️ 망루 위 손님 표시 → 손님 주문
+  onGuestClick: () => boardClick(lastDown.x, lastDown.y), // 🛏️ 다락방 손님 표시 → 손님 주문
   onBoardHover(on, x, y) {
     if (on === hoverBoard && !on) return;
     hoverBoard = on;
@@ -1920,7 +1920,7 @@ function openRegulars() {
   const s = state, G = { sun: '☀️', water: '💧', fert: '🧪' };
   const rows = (s.regulars || []).map((r) => `<li class="reg-row"><b>${esc(r.name)}</b><span class="reg-hearts">${heartRow(r.hearts, true)}</span>
     <span class="reg-up">${r.hearts ? `+${Math.round(r.bonus * 100)}%` : ''}</span>
-    <span class="muted">${r.next != null ? `${t('{n}번 더', { n: r.next - r.n })} → 🎁${G[r.gift] || ''}` : t('최고예요')}${r.hearts >= s.specialHearts ? ` <i title="${t('🎪 특급 주문을 내는 단골')}">🎪</i>` : ''}${s.guest?.name === r.name ? ` <i title="${t('🛏️ 망루 손님방에 묵는 중')}">🛏️</i>` : ''}</span></li>`).join('');
+    <span class="muted">${r.next != null ? `${t('{n}번 더', { n: r.next - r.n })} → 🎁${G[r.gift] || ''}` : t('최고예요')}${r.hearts >= s.specialHearts ? ` <i title="${t('🎪 특급 주문을 내는 단골')}">🎪</i>` : ''}${s.guest?.name === r.name ? ` <i title="${t('🛏️ 다락 손님방에 묵는 중')}">🛏️</i>` : ''}</span></li>`).join('');
   confirmBox({
     title: t('🤝 단골 손님'),
     body: `<p class="reg-how">${t('납품할수록 친해져요. 하트가 오르면 🎁 선물, 그 이웃 주문은 하트마다 +10%')}</p>
@@ -2885,7 +2885,7 @@ function renderBarn() {
   }
   const normal = s.orders.filter((o) => !o.special).length;
   const orders = [...s.orders].sort((a, b) => !!b.special - !!a.special).map((o) => `<div class="order${o.ready ? ' ready' : ''}${o.special ? ' special' : ''}">
-      ${o.guest ? `<div class="o-special" title="${t('🛏️ 망루에 묵는 손님의 부탁 — 손님이 떠나기 전까지 받아요')}"><span>🛏️ ${t('손님 부탁')}</span><span>✨ ${t('보상 두 배')}</span></div>`
+      ${o.guest ? `<div class="o-special" title="${t('🛏️ 다락방에 묵는 손님의 부탁 — 손님이 떠나기 전까지 받아요')}"><span>🛏️ ${t('손님 부탁')}</span><span>✨ ${t('보상 두 배')}</span></div>`
         : o.special ? `<div class="o-special" title="${t('🎪 특급 주문: 단골이 가끔 내는 큰 주문 — 기한이 길고 보상이 커요 · 주문 자리와 따로 붙어요')}"><span>🎪 ${t('특급 주문')}</span><span>✨ ${t('보상 두 배')}</span></div>` : ''}<div class="o-head"><b>${o.from}</b>${regularHeartsHtml(o.regular)}<span class="${o.expiresIn < 10 * 60_000 && !o.ready ? 'o-soon' : 'muted'}"${o.expiresIn < 10 * 60_000 && !o.ready ? ` title="${t('곧 사라지는 주문이에요')}"` : ''}>⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="${t('주문 거절 (다음 주문이 조금 빨리 와요)')}">×</button></div>
       <div class="o-items">${Object.entries(o.items).map(([id, n]) => {
         const c = [...s.crops, ...(s.goods || [])].find((x) => x.id === id), have = s.stock[id] || 0;
@@ -2904,8 +2904,8 @@ function renderBarn() {
     : (s.houseTier || 1) >= (gd.house || 1) ? `<p class="muted stock-note">${t('⛲ 여신 조각상을 놓으면 납품할 때 보상을 원하는 자원으로 골라 받아요')} ${more2}</p>` : '';
   if (s.nextSpecialIn != null) orders.push(`<div class="order wait muted special-wait">🎪 ${t('단골의 특급 주문까지 {t}', { t: mins(s.nextSpecialIn) })}</div>`);
   const best = s.regulars?.[0];
-  // 🛏️ 망루 손님방에 묵는 단골
-  const guestLine = s.guest ? `<p class="stock-note guest-note">🛏️ ${t('{name|이} 망루에 묵고 있어요 ({t} 뒤 떠나요) — 머무는 동안엔 납품할 때마다 두 배로 가까워져요', { name: esc(s.guest.name), t: mins(s.guest.leftIn) })}</p>` : '';
+  // 🛏️ 다락 손님방에 묵는 단골
+  const guestLine = s.guest ? `<p class="stock-note guest-note">🛏️ ${t('{name|이} 다락방에 묵고 있어요 ({t} 뒤 떠나요) — 머무는 동안엔 납품할 때마다 두 배로 가까워져요', { name: esc(s.guest.name), t: mins(s.guest.leftIn) })}</p>` : '';
   const regLine = s.hasBoard && s.regulars ? `<p class="muted stock-note"><a class="gd-more" data-regulars>🤝 ${t('단골 손님')} ›</a> ${best?.hearts ? t('가장 친한 이웃: {name} {h}', { name: esc(best.name), h: heartRow(best.hearts) }) : t('같은 이웃에게 납품할수록 하트가 쌓이고 그 이웃 주문 보상이 커져요')}</p>` : '';
   $('orders').innerHTML = iconize(`<h3>📋 ${t('주문')} ${normal}/${s.orderSlots || '-'}</h3>${guestLine}${orders.join('')}${regLine}${more}${goddessNote}`);
 }
@@ -3093,6 +3093,7 @@ function showVillageParty(kind, tier, unlocks = '') {
   }).join('');
   const title = kind === 'open' ? t('🎉 농장 Lv.{n} 달성!', { n: state.level }) : t('🏠 농가 증축 {t}단계 완료!', { t: tier });
   const say = kind === 'open' ? t('허허, 농부 양반! 마을 사람들이 다 축하하러 나왔다네. 이제 농가를 {t}단계로 증축할 수 있게 되었구먼!', { t: tier })
+    : tier === state.guestTier ? t('허허, 다락방까지 생겼구먼! 이제 이웃들이 종종 묵으러 오겠어.')
     : t('허허, 새 농가가 아주 근사하구먼! 마을 사람들이 다 구경하러 나왔다네.');
   el.innerHTML = `<div class="card party${unlocks ? ' has-unl' : ''}">${sparks}
     <div class="p-title">${title}</div>
@@ -3258,7 +3259,6 @@ function maybeGoddessIntro() {
 async function showHouseUnlocks(tier) {
   const H = state.houseTiers?.find((h) => h.tier === tier), ids = H?.unlocks || [];
   const items = ids.map((id) => state.decorCatalog.find((c) => c.id === id)).filter(Boolean);
-  if (!items.length && tier === state.guestTier) return showGuestRoomIntro();
   if (!items.length) return;
   // ⛲ 여신 조각상이 열렸으면 그 안내 창으로 (특전을 그림·예시로 — 목록 한 줄로는 지나치기 쉬움)
   if (items.some((d) => d.id === 'goddess-statue')) return showGoddessIntro(items.filter((d) => d.id !== 'goddess-statue'));
@@ -3270,7 +3270,7 @@ async function showHouseUnlocks(tier) {
   });
   if (pick === 'go') goTo({ to: 'decor', id: items[0].id }, {});
 }
-// 🛏️ 단골이 망루 손님방에 묵으러 오면: 화면을 처음 볼 때 그 이웃이 인사 (손님마다 한 번)
+// 🛏️ 단골이 다락 손님방에 묵으러 오면: 화면을 처음 볼 때 그 이웃이 인사 (손님마다 한 번)
 const GUEST_HELLO = 'ai-farm-guest-hello';
 function maybeGuestHello() {
   const g = state.guest;
@@ -3283,11 +3283,11 @@ function maybeGuestHello() {
 }
 function showGuestHello(g) {
   const v = VILLAGERS[g.name], el = $('thanks'), pool = GUEST_LINES[g.name] || v?.lines;
-  const line = pool ? pool[Math.floor(Math.random() * pool.length)] : '오늘은 망루 손님방에서 쉬어 갈게요.';
+  const line = pool ? pool[Math.floor(Math.random() * pool.length)] : '오늘은 다락 손님방에서 쉬어 갈게요.';
   el.innerHTML = `<div class="card special guest-hello" title="${t('클릭해서 닫기')}">
     <div class="person">${v ? `<img src="/assets/portraits/${v.img}.webp" alt="${tr(g.name)}">` : '<div style="font-size:120px">🧑‍🌾</div>'}</div>
     <div class="body">
-      <div class="who">${tr(g.name)} · 🛏️ ${t('망루 손님방에 묵으러 왔어요')}</div>
+      <div class="who">${tr(g.name)} · 🛏️ ${t('다락 손님방에 묵으러 왔어요')}</div>
       <div class="say">${t(line)}</div>
       <div class="t-heart">${t('{t} 머물러요 · 게시판에 부탁을 하나 붙여 두었어요 · 머무는 동안엔 두 배로 가까워져요', { t: mins(g.leftIn) })}</div>
     </div></div>`;
@@ -3296,24 +3296,32 @@ function showGuestHello(g) {
   el.hidden = false;
   thanksTimer = setTimeout(closeThanks, 9000);
 }
-// 🛏️ 농가 3단계로 증축한 순간: 망루 손님방 안내
+// 🛏️ 농가 3단계로 증축한 순간: 다락 손님방 안내
 const GUEST_ROOM_SEEN = 'ai-farm-guest-room-seen';
-function showGuestRoomIntro() {
-  const s = state, friends = (s.regulars || []).filter((r) => r.hearts > 0);
+// 🛏️ 증축 잔치 화면 안의 다락 손님방 소식 (보여 주면 따로 안내 창은 안 띄움)
+function guestRoomUnlock() {
   localStorage.setItem(GUEST_ROOM_SEEN, '1');
-  const faces = Object.keys(VILLAGERS).filter((n) => s.regulars?.some((r) => r.name === n)).slice(0, 6)
-    .map((n) => `<img src="/assets/portraits/${VILLAGERS[n].img}.webp" alt="${tr(n)}">`).join('');
+  const friends = (state.regulars || []).some((r) => r.hearts > 0);
+  return `<div class="guest-unl"><div class="guest-house small"><img src="/assets/buildings/house-farm-3.webp" alt=""><span class="gh-pin">🛏️</span></div>
+    <div><b>${t('이제 다락방에 손님이 가끔 찾아와요.')}</b><br><span class="muted">${t(friends ? '친해진 이웃이 하룻밤 묵어 가며 부탁을 하나 들고 와요.' : '주문을 납품해 이웃과 친해지면 찾아오기 시작해요.')}</span></div></div>`;
+}
+function showGuestRoomIntro() {
+  const s = state, friends = (s.regulars || []).some((r) => r.hearts > 0);
+  localStorage.setItem(GUEST_ROOM_SEEN, '1');
   confirmBox({
-    title: t('🛏️ 이제 이웃이 묵으러 찾아와요!'),
-    body: `<div class="guest-faces">${faces}</div>
-      <p class="guest-intro">${t('새 망루에 손님방을 꾸며 두었어요. 친해진 이웃이 가끔 찾아와 하룻밤 묵어 가요.')}</p>
-      <p class="muted guest-intro">${t(friends.length ? '손님은 부탁을 하나 들고 오고, 머무는 동안엔 더 빨리 가까워져요.' : '아직 친해진 이웃이 없어요 — 주문을 납품해 하트를 받으면 찾아오기 시작해요.')}</p>`,
+    title: t('🏠 농가를 3단계로 증축하셨군요!'),
+    body: `<div class="guest-house"><img src="/assets/buildings/house-farm-3.webp" alt=""><span class="gh-pin">🛏️</span></div>
+      <p class="guest-intro"><b>${t('이제 다락방에 손님이 가끔 찾아와요.')}</b></p>
+      <p class="muted guest-intro">${t(friends ? '친해진 이웃이 하룻밤 묵어 가며 부탁을 하나 들고 와요.' : '주문을 납품해 이웃과 친해지면 찾아오기 시작해요.')}</p>`,
     buttons: [['ok', t('좋아요'), 'go']],
   });
 }
 // 🛏️ 증축 잔치를 그냥 닫았거나(Esc) 새로고침했어도: 농가가 손님방 단계면 한 번은 알려 줌 (손님 인사보다 먼저)
+// 화면을 켤 때 이미 3단계였던 사람만 (이 화면에서 증축하면 잔치 화면 안에 소식이 함께 나옴)
+let guestBootTier = null;
 function maybeGuestRoomIntro() {
-  if ((state.houseTier || 1) < (state.guestTier || 3) || localStorage.getItem(GUEST_ROOM_SEEN)) return;
+  guestBootTier ??= state.houseTier || 1;
+  if (guestBootTier < (state.guestTier || 3) || localStorage.getItem(GUEST_ROOM_SEEN)) return;
   if (performance.now() < 5000 || !introQuiet()) return;
   showGuestRoomIntro();
 }

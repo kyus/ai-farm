@@ -2803,7 +2803,7 @@ test('🧱🛤️ 무늬 바닥·길은 그 레벨이 되어야 칠할 수 있�
   assert.equal(g.state.coins, coins, '무료');
 });
 
-test('🛏️ 망루 손님방: 농가 3단계부터 하트 받은 단골이 묵어 가며 손님 주문 한 장(특급과 따로) · 묵는 동안 그 이웃 하트 두 배 · 때가 되면 떠남', async () => {
+test('🛏️ 다락 손님방: 농가 3단계부터 하트 받은 단골이 묵어 가며 손님 주문 한 장(특급과 따로) · 묵는 동안 그 이웃 하트 두 배 · 때가 되면 떠남', async () => {
   const { GUEST_TIER, GUEST_STAY_H, GUEST_HEART_MULT, REGULAR_STEPS, REGULAR_SPECIAL_COUNT, SPECIAL_HEARTS } = await import('../src/game.js');
   const g = barnGame();
   g.state.orders = []; g.state.regulars = { '잼 가게': REGULAR_STEPS[0] };

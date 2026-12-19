@@ -10,7 +10,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.14.1 — 2026-12-20
 
-- 🛏️ Expanding the farmhouse to stage 3 adds a tower guest room — neighbors you have befriended sometimes stay over and leave a request, and you grow twice as close while they stay
+- 🛏️ Expanding the farmhouse to stage 3 adds a attic guest room — neighbors you have befriended sometimes stay over and leave a request, and you grow twice as close while they stay
 - 🏠 Fixed the farmhouse on the map keeping its first look after you expanded it — it now shows the stage you built
 
 ## 0.14.0 — 2026-12-18
