@@ -277,7 +277,7 @@ Codex 만 WSL 이라면 Windows 에서 켤 때 `CODEX_HOME` 을 WSL 의 `.codex`
   물길 위엔 디딤돌만 놓을 수 있고, 일꾼·동물은 디딤돌 칸으로만 건넘. 디딤돌은 한 칸 폭 물길을 건너는 방향으로만 (그림이 ↗ 라 그대로면 j, 뒤집으면 i 방향으로 건넘. 건너는 방향 양옆이 둘 다 땅이어야 함 — `stoneProblem`). 예전에 잘못 놓인 디딤돌은 장식으로 남고 건너는 길로는 안 씀(`stoneCrossings`). 예전 저장의 저수지 단계는 v24→v25 마이그레이션이 단계마다 물길 4칸(`waterPending`)으로 바꾸고,
   화면을 처음 열 때 가장 큰 물에서 흘러나가는 줄기로 저절로 깔림(`streamPlan` → `layWater`). 깔리기 전에도 보너스는 그대로
 - **🚿 스프링클러** (0.8.0, 예전 스프링클러 증축을 대신함): 밭 구획마다 가운데에 한 대 (`fields[k].spr` = 레벨). 레벨마다 그 구획 16칸 성장 +15% (`SPRINKLER_GROW`, `fieldGrow`).
-  🧺 비료가 한 번에 다 자라게 되면(`fertPower` = `FERT_MAX`, 창고 Lv.9) 물비료와 겹쳐 성장 보너스가 쓸모없어지므로, 레벨마다 그 구획 수확 덤 +2% (`SPRINKLER_YIELD`, `fieldYield`). 구획마다 쌓다가 1이 넘으면 한 개 더 거둠(창고·코인엔 넣고 농장 레벨 `lifetime.coins`·수확 횟수엔 안 셈, 쌓인 몫은 메모리에만).
+  🧺 비료가 한 번에 다 자라게 되면(`fertPower` = `FERT_MAX`, 창고 Lv.9) 물비료와 겹쳐 성장 보너스가 쓸모없어지므로, 레벨마다 그 구획 수확 덤 +2% (`SPRINKLER_YIELD`, `fieldYield`). 구획마다 쌓다가 1이 넘으면 한 개 더 거둠(창고·코인·농장 레벨 `lifetime.coins` 에 모두 넣고 수확 횟수엔 안 셈, 쌓인 몫은 메모리에만).
   🪵 농장 소품 탭의 스프링클러를 들고 밭을 누르면 설치(또는 한 레벨 증축), 밭을 우클릭한 메뉴에서도 증축 (`upgradeSprinkler`, 모든 밭 한 단계는 낮은 구획부터 코인이 되는 데까지 `upgradeSprinklerAll`). 맵의 스프링클러는 눌리지 않아 심기를 막지 않음. 값은 예전 증축 값 ÷ 구획 수(`sprinklerCost`).
   🧪 **물비료** (0.8.4): 스프링클러 Lv.10(`FEED_SPR_LV`)부터 밭 우클릭 메뉴에서 구획마다 켬 (`fields[k].feed`, `setFieldFeed`). 켜는 순간 그 구획의 자라는 칸에, 그 뒤엔 새로 심은 씨앗마다 `plant` 끝에서 비료를 한 번 줌 (`autoFeed` → `applyFert`, 손으로 줄 때와 같은 세기). 받은 칸은 `plots[i].fed` 로 표시해 껐다 켜도 다시 안 줌 (거두면 사라짐). 비료가 `feedKeep`(메뉴에서 바꿈, 기본 100) 아래로 내려가게 되면 안 줌. 일지는 tick 마다 구획별로 묶음 (`flushFedLog`). 화면: 켠 스프링클러 오른쪽 앞에 물비료 통(`sprinkler-tank`, 자리 `SPR_TANK`), 물방울이 연두빛 (겨울엔 연두 거품).
   Lv.5·Lv.10에 그림이 바뀜(`sprinkler-2`·`sprinkler-3.svg`), 물줄기는 화면에 보일 때만(겨울엔 쉼). 밭을 옮기면 따라감.

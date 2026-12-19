@@ -1898,8 +1898,30 @@ $('reward').addEventListener('click', async (e) => {
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && rewardFor) closeReward(); });
 // 주문 보상 문장 (레서판다 +10% 반영). html: 병 그림 포함
+// 🤝 주문 카드 이름 옆 단골 하트 (하트가 있을 때만) · 마우스를 올리면 보상 덤과 다음 하트까지
+function regularHeartsHtml(r) {
+  if (!r?.hearts) return '';
+  const tip = r.next != null ? t('🤝 단골 하트 {h}개 · 이 이웃 주문 보상 +{p}% · 다음 하트까지 납품 {n}번', { h: r.hearts, p: Math.round(r.bonus * 100), n: r.next - r.n }) : t('🤝 단골 하트 {h}개 (최고) · 이 이웃 주문 보상 +{p}%', { h: r.hearts, p: Math.round(r.bonus * 100) });
+  return ` <span class="o-heart" title="${tip}">${'❤️'.repeat(r.hearts)}</span>`;
+}
+// 🤝 단골 손님 창: 이웃마다 하트·보상 덤·다음 하트까지·하트가 오를 때 주는 선물
+function openRegulars() {
+  const s = state, G = { sun: '☀️', water: '💧', fert: '🧪' };
+  const rows = (s.regulars || []).map((r) => `<li class="reg-row"><b>${esc(r.name)}</b><span class="reg-hearts">${'❤️'.repeat(r.hearts)}${'🤍'.repeat(5 - r.hearts)}${r.hearts >= s.specialHearts ? ` <i title="${t('🎪 특급 주문을 내는 단골')}">🎪</i>` : ''}</span>
+    <span>${r.hearts ? t('보상 +{p}%', { p: Math.round(r.bonus * 100) }) : t('아직 하트 없음')}</span>
+    <span class="muted">${r.next != null ? t('다음 하트까지 {n}번', { n: r.next - r.n }) : t('최고예요')} · ${t('선물')} ${G[r.gift] || ''}</span></li>`).join('');
+  const steps = (s.regularSteps || []).map((n, k) => `❤️${k + 1} ${t('{n}번', { n })} +${Math.round(s.regularBonus[k + 1] * 100)}%`).join(' · ');
+  confirmBox({
+    title: t('🤝 단골 손님'),
+    body: `<p>${t('같은 이웃에게 납품할수록 하트가 쌓여요. 하트가 오를 때마다 그 이웃이 선물을 주고, 그 이웃 주문 보상이 커져요.')}</p>
+      <p class="muted">${steps}</p>
+      <p>${t('하트 {h}개가 된 이웃은 가끔 🎪 특급 주문을 내요 — 늦게 열린 작물을 크게, 기한은 길게, 보상은 두 배예요. 특급 주문은 납품 두 번으로 쳐요.', { h: s.specialHearts })}</p>
+      <ul class="reg-list">${rows}</ul>`,
+    buttons: [['ok', t('닫기'), 'go']],
+  });
+}
 function orderPrize(o, html = true) {
-  const k = 1 + (state.orderBonus || 0), G = GIFTS[o.kind];
+  const k = o.mult ?? 1 + (state.orderBonus || 0), G = GIFTS[o.kind];
   if (G) return `${html ? `<img class="o-gift" src="/assets/props/${G.img}.webp" alt="">` : ''}${t(G.name)} ${G.unit}+${fmt(Math.round(o.amount * k))}`;
   return `${fmt(Math.round(o.coins * k))}🪙${o.fert ? ` +${o.fert}🧪` : ''}`;
 }
@@ -1949,6 +1971,7 @@ function localize(s) {
   s.decorCats?.forEach((c) => L(c, ['name', 'desc']));
   s.buildingCatalog?.forEach((b) => L(b, ['name', 'perk', 'short']));
   s.orders?.forEach((o) => L(o, ['from']));
+  s.regulars?.forEach((r) => L(r, ['name']));
 }
 let workerIds = null; // 바로 전 상태의 일하는 세션 id들 (처음 받은 상태에선 소리 없음)
 function update(s) {
@@ -2553,7 +2576,7 @@ const seedFocus = () => (plotMenu ? plotMenu.n : hoverPlot);
 // ⭐ 작물 숙련: 씨앗 칸의 별·다음 별까지 막대, 툴팁 한 줄
 const masteryPct = (c) => { const m = c.mastery; return !m || m.next == null ? 100 : Math.min(100, ((m.n - m.from) / (m.next - m.from)) * 100); };
 const masteryLine = (m) => m.next == null
-  ? t('⭐ 숙련 {s}등급 (최고) · 수확 ×2', { s: m.star })
+  ? t('⭐ 숙련 {s}등급 (최고) · 수확 ×3', { s: m.star })
   : m.star
     ? t('⭐ 숙련 {s}등급 · 수확 +{p}% · 다음 등급까지 {n}번', { s: m.star, p: Math.round(m.bonus * 100), n: fmt(m.next - m.n) })
     : t('⭐ 숙련: {n}번 더 거두면 1등급 (수확 +{p}%)', { n: fmt(m.next - m.n), p: Math.round(m.nextBonus * 100) });
@@ -2607,7 +2630,7 @@ function maybeMasteryUp() {
   for (const c of ups) {
     const m = c.mastery;
     toast(m.master
-      ? t('👑 {emoji} {name} 명인! 수확 ×2 · 🎁 명인 전용 꾸미기가 보관함에 · 🌟 황금열매를 심을 수 있어요', { emoji: c.emoji, name: tr(c.name) })
+      ? t('👑 {emoji} {name} 명인! 수확 ×3 · 🎁 명인 전용 꾸미기가 보관함에 · 🌟 황금열매를 심을 수 있어요', { emoji: c.emoji, name: tr(c.name) })
       : t('⭐ {emoji} {name} 숙련 {s}등급! 이제 수확 +{p}%', { emoji: c.emoji, name: tr(c.name), s: m.star, p: Math.round(m.bonus * 100) }), 4500);
     sfx.tada?.();
     seedsKey = null; renderSeeds();
@@ -2823,7 +2846,7 @@ const mins = (ms) => (ms >= 3600_000 ? t('{h}시간 {m}분', { h: Math.floor(ms 
 let barnKey = '';
 function renderBarn() {
   const s = state;
-  const key = JSON.stringify([s.hasBoard, s.stock, s.stockKeep, s.stockCap, s.orders.map((o) => [o.id, o.ready, Math.ceil(o.expiresIn / 60_000)]), s.orderSlots, Math.ceil((s.nextOrderIn || 0) / 60)]);
+  const key = JSON.stringify([s.hasBoard, s.stock, s.stockKeep, s.stockCap, s.orders.map((o) => [o.id, o.ready, Math.ceil(o.expiresIn / 60_000), o.mult]), s.orderSlots, s.regulars?.map((r) => r.n), Math.ceil((s.nextSpecialIn ?? -1) / 60_000), Math.ceil((s.nextOrderIn || 0) / 60)]);
   if (key === barnKey) return;
   barnKey = key;
   if (!s.stockCap) {
@@ -2850,8 +2873,9 @@ function renderBarn() {
     $('orders').innerHTML = `<h3>📋 ${t('주문')}</h3><p class="muted barn-empty">${t('🔨 꾸미기 › 🏗️ 건축물에서 <b>주문 게시판</b>을 원하는 곳에 놓으면 마을 사람들의 의뢰가 붙기 시작해요.')}</p>`;
     return;
   }
-  const orders = s.orders.map((o) => `<div class="order${o.ready ? ' ready' : ''}">
-      <div class="o-head"><b>${o.from}</b><span class="${o.expiresIn < 10 * 60_000 && !o.ready ? 'o-soon' : 'muted'}"${o.expiresIn < 10 * 60_000 && !o.ready ? ` title="${t('곧 사라지는 주문이에요')}"` : ''}>⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="${t('주문 거절 (다음 주문이 조금 빨리 와요)')}">×</button></div>
+  const normal = s.orders.filter((o) => !o.special).length;
+  const orders = [...s.orders].sort((a, b) => !!b.special - !!a.special).map((o) => `<div class="order${o.ready ? ' ready' : ''}${o.special ? ' special' : ''}">
+      ${o.special ? `<div class="o-special" title="${t('🎪 특급 주문: 단골이 가끔 내는 큰 주문 — 기한이 길고 보상이 커요 · 주문 자리와 따로 붙어요')}">🎪 ${t('특급 주문')}</div>` : ''}<div class="o-head"><b>${o.from}</b>${regularHeartsHtml(o.regular)}<span class="${o.expiresIn < 10 * 60_000 && !o.ready ? 'o-soon' : 'muted'}"${o.expiresIn < 10 * 60_000 && !o.ready ? ` title="${t('곧 사라지는 주문이에요')}"` : ''}>⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="${t('주문 거절 (다음 주문이 조금 빨리 와요)')}">×</button></div>
       <div class="o-items">${Object.entries(o.items).map(([id, n]) => {
         const c = [...s.crops, ...(s.goods || [])].find((x) => x.id === id), have = s.stock[id] || 0;
         return `<span class="o-item${have >= n ? ' ok' : ' pick'}" ${have >= n ? '' : `data-pick="${id}"`} title="${t('{name}: 창고 {have} / 필요 {n}', { name: c.name, have, n })}${have >= n ? '' : ` · ${t(cropOf(id) ? '누르면 이 씨앗을 골라요' : '누르면 어디서 나오는지 알려 줘요')}`}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
@@ -2859,7 +2883,7 @@ function renderBarn() {
       <div class="o-foot"><span class="o-reward${GIFTS[o.kind] ? ` gift ${o.kind}` : ''}">${t('보상')} ${orderPrize(o)}${s.orderCard ? ` <small class="o-bonus" title="${t('📜 주문 대목 카드')}">📜×2</small>` : ''}${o.picks?.length ? ` <small class="o-bonus" title="${t('⛲ 여신 조각상: 납품할 때 보상을 원하는 자원으로 골라 받아요')}">⛲</small>` : ''}${s.orderPet ? ` <small class="o-bonus" title="${(s.orderPets || ['redpanda']).map((p) => t(p === 'parrot' ? '하트 5개 앵무새가 주문을 따라 외워요' : '하트 5개 레서판다가 손님을 반겨요')).join(' · ')}">${(s.orderPets || ['redpanda']).map((p) => (p === 'parrot' ? '🦜' : '🐾')).join('')}+${Math.round(s.orderPet * 100)}%</small>` : ''}</span>
         <button class="pbtn" data-deliver="${o.id}" ${o.ready ? '' : `disabled title="${t('창고에 작물이 모자라요')}"`}>${t('납품')}</button></div>
     </div>`);
-  for (let k = s.orders.length; k < s.orderSlots; k++)
+  for (let k = normal; k < s.orderSlots; k++)
     orders.push(`<div class="order wait muted">📋 ${t('빈자리 — 다음 주문까지 {t}', { t: s.nextOrderIn != null ? mins(s.nextOrderIn * 1000) : '…' })}</div>`);
   const more = s.hasBoard && s.moreOrderSlots ? `<p class="muted stock-note">${t(s.orderSlots === 1 ? '🏛️ 마을회관을 지으면 주문 자리가 늘고 보상이 커져요' : '🏛️ 마을회관 업그레이드로 주문 자리가 늘고 보상이 커져요')}</p>` : '';
   const gd = s.decorCatalog.find((d) => d.id === 'goddess-statue');
@@ -2867,7 +2891,10 @@ function renderBarn() {
   const more2 = `<a class="gd-more" data-goddess-intro>${t('자세히')} ›</a>`;
   const goddessNote = !s.hasBoard || !gd ? '' : s.goddess ? `<p class="muted stock-note">${t('⛲ 여신 조각상 덕분에 납품할 때 보상을 원하는 자원으로 골라 받아요')} ${more2}</p>`
     : (s.houseTier || 1) >= (gd.house || 1) ? `<p class="muted stock-note">${t('⛲ 여신 조각상을 놓으면 납품할 때 보상을 원하는 자원으로 골라 받아요')} ${more2}</p>` : '';
-  $('orders').innerHTML = iconize(`<h3>📋 ${t('주문')} ${s.orders.length}/${s.orderSlots || '-'}</h3>${orders.join('')}${more}${goddessNote}`);
+  if (s.nextSpecialIn != null) orders.push(`<div class="order wait muted special-wait">🎪 ${t('단골의 특급 주문까지 {t}', { t: mins(s.nextSpecialIn) })}</div>`);
+  const best = s.regulars?.[0];
+  const regLine = s.hasBoard && s.regulars ? `<p class="muted stock-note"><a class="gd-more" data-regulars>🤝 ${t('단골 손님')} ›</a> ${best?.hearts ? t('가장 친한 이웃: {name} {h}', { name: esc(best.name), h: '❤️'.repeat(best.hearts) }) : t('같은 이웃에게 납품할수록 하트가 쌓이고 그 이웃 주문 보상이 커져요')}</p>` : '';
+  $('orders').innerHTML = iconize(`<h3>📋 ${t('주문')} ${normal}/${s.orderSlots || '-'}</h3>${orders.join('')}${regLine}${more}${goddessNote}`);
 }
 // ---------- 📈 시세표: 열린 작물마다 자라는 시간 · 개당 판매값(제철이면 올린 값) · 밭 한 칸이 1시간에 버는 코인 ----------
 // 1시간 값 = 개당 × (1 + ⭐ 숙련 덤) × 1시간에 거두는 횟수 — 가장 많이 버는 작물에 표시. 축산물은 값만
@@ -3494,6 +3521,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') { partyNotice = nul
 
 $('barn-panel').addEventListener('click', async (e) => {
   if (e.target.closest('[data-goddess-intro]')) return void showGoddessIntro(); // ⛲ 주문 게시판 '자세히'
+  if (e.target.closest('[data-regulars]')) return void openRegulars(); // 🤝 단골 손님 창
   if (e.target.closest('[data-prices]')) return void showPrices(); // 📈 시세표
   const b = e.target.closest('[data-sell],[data-deliver],[data-decline],.sell-all,.sell-keep');
   if (!b || b.disabled) return;
@@ -3511,6 +3539,8 @@ $('barn-panel').addEventListener('click', async (e) => {
     }
     const r = await actResult({ type: 'deliverOrder', id: +b.dataset.deliver, pick });
     if (r.ok) showThanks(o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n });
+    if (r.ok && r.heart) setTimeout(() => topNote(t(r.heart.special ? '🤝 {from} 단골 하트 {h}개! 주문 보상 +{p}% · 선물 {gift} · 이제 가끔 🎪 특급 주문을 내요' : '🤝 {from} 단골 하트 {h}개! 주문 보상 +{p}% · 선물 {gift}',
+      { from: tr(r.heart.name), h: r.heart.hearts, p: Math.round(r.heart.bonus * 100), gift: `${{ sun: '☀️', water: '💧', fert: '🧪' }[r.heart.gift.kind]}+${fmt(r.heart.gift.n)}` }), 5000), 1800);
   } else if (b.dataset.decline) {
     // 이미 모아 둔 재료가 있거나 납품할 수 있는 주문이면 한 번 묻기 (× 를 잘못 눌러 큰 주문을 날리지 않게)
     const o = state.orders.find((x) => x.id === +b.dataset.decline);
@@ -5135,7 +5165,7 @@ const SHOWCASES = [
 const SHOWCASE_SEEN = 'ai-farm-showcase-seen';
 // 🎁 0.12.0 새 기능 칸: 제목·붙임말·설명 (우체통 그림은 img)
 const FEATURES = {
-  'f-mastery': { title: '⭐ 작물 숙련', img: 'hay-bales', lines: ['같은 작물을 거둘수록 숙련 등급이 올라요 (1천·5천·2만·6만·15만 번)', '등급마다 그 작물 수확이 늘어요 — 5등급이면 ×2', '씨앗 칸의 별 다섯 칸에 마우스를 올리면 등급표가 나와요'] },
+  'f-mastery': { title: '⭐ 작물 숙련', img: 'hay-bales', lines: ['같은 작물을 거둘수록 숙련 등급이 올라요 (1천·5천·2만·6만·15만 번)', '등급마다 그 작물 수확이 늘어요 — 5등급이면 ×3', '씨앗 칸의 별 다섯 칸에 마우스를 올리면 등급표가 나와요'] },
   'f-seedlab': { title: '🧬 종자 연구소', meta: 'Lv.22부터', img: 'seed-lab', lines: ['🔨 꾸미기에서 연구소를 지으면 두 가지를 연구해요', '🌱 씨앗 절약: 씨앗값이 싸져 같은 햇빛·물로 더 심어요', '🧺 품종 개량: 모든 작물 수확이 늘고, ⭐ 숙련과 곱해져요'] },
   'f-master': { title: '👑 명인 전용 꾸미기', meta: '숙련 5등급', img: 'watermelon-slide', lines: ['작물을 숙련 5등급까지 키우면 그 작물의 명인 — 명인만 가진 꾸미기가 보관함에 들어와요', '🥕 로켓 · 🍅 투석기 · 🌽 팝콘 수레 · 🍓 딸기 우유 가판대 · 🎃 호박 마차 · 🍉 미끄럼틀 · 🫐 우주선 · 🍇 젤리 트램펄린 · 🍍 훌라 무대', '🎁 농장에 놓아 두면 그 작물 수확이 20% 더 늘어요'] },
   'f-golden': { title: '🌟 황금열매', meta: '명인 작물이 생기면', src: '/assets/sprites/crop-golden-4.svg', lines: ['명인 작물이 하나라도 생기면 씨앗 칸 끝에 열려요', '거두면 코인 대신 ☀️ 아침햇볕 · 💧 진짜이슬 · 🧪 비타600 중 하나', '씨앗값은 그때 더 넉넉한 💧 물이나 ☀️ 햇빛으로 · 명인 작물이 늘수록 더 많이'] },

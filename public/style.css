@@ -588,9 +588,19 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 #orders h3 { font-size: 14px; margin: 12px 0 6px; }
 .order { border: 1px solid #c9a46c; border-radius: 10px; background: #fffaf0; padding: 7px 9px; margin-top: 6px; font-size: 13px; }
 .order.ready { border-color: #6aa84f; background: #f3ffe6; box-shadow: 0 0 0 2px rgba(106, 168, 79, .25); }
+.order.special { border: 1.5px solid #d4a017; background: linear-gradient(180deg, #fff6d8, #fffaf0); }
+.order.special.ready { border-color: #6aa84f; background: linear-gradient(180deg, #f3ffe6, #fffaf0); }
+.o-special { display: inline-block; margin: -2px 0 4px; padding: 0 7px; border-radius: 8px; background: #d4a017; color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; }
+.o-heart { font-size: 9px; margin-left: 3px; letter-spacing: -1px; cursor: help; }
+.reg-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 300px; overflow: hidden auto; }
+.reg-row { display: grid; grid-template-columns: 7.5em 5.6em 6.6em 1fr; gap: 6px; align-items: center; padding: 4px 2px; border-bottom: 1px dashed #e2cfa8; font-size: 13px; }
+.reg-row > span { white-space: nowrap; }
+.reg-row > span.muted { font-size: 12px; }
+.reg-hearts { font-size: 10px; letter-spacing: -1px; }
+.reg-hearts i { font-style: normal; font-size: 12px; letter-spacing: 0; }
 .order.wait { text-align: center; border-style: dashed; background: transparent; }
 .o-head { display: flex; align-items: center; gap: 6px; }
-.o-head b { flex: 1; }
+.o-head b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .o-x { border: none; background: none; color: #a0805a; font-size: 16px; cursor: pointer; padding: 0 2px; line-height: 1; }
 .o-x:hover { color: #c0392b; }
 .o-items { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 5px 0; }

@@ -333,14 +333,15 @@ export const CROPS = [
   { id: 'watermelon', name: '수박',   emoji: '🍉', level: 6, cost: { water: 240, sun: 150 }, grow: 3600, sell: 1300, fert: 4 },
   { id: 'blueberry',  name: '블루베리', emoji: '🫐', level: 9, cost: { water: 480, sun: 300 }, grow: 5400, sell: 2600, fert: 5 },
   // 후반 작물: 밭 한 칸이 1초에 버는 값(판매가 ÷ 자라는 시간)이 앞 작물의 약 1.3배 · 씨앗값 대비 판매가는 블루베리보다 조금 낮게
-  { id: 'grape',      name: '포도',   emoji: '🍇', level: 18, cost: { water: 900, sun: 560 },  grow: 7200, sell: 4500, fert: 6 },
-  { id: 'pineapple',  name: '파인애플', emoji: '🍍', level: 24, cost: { water: 1500, sun: 940 }, grow: 9000, sell: 7200, fert: 7 },
+  { id: 'grape',      name: '포도',   emoji: '🍇', level: 18, cost: { water: 900, sun: 560 },  grow: 7200, sell: 5800, fert: 6 },
+  { id: 'pineapple',  name: '파인애플', emoji: '🍍', level: 24, cost: { water: 1500, sun: 940 }, grow: 9000, sell: 11700, fert: 7 },
 ];
 const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 // ⭐ 작물 숙련: 작물마다 거둔 횟수(덤은 빼고)가 MASTERY_STEPS 에 닿을 때마다 별 하나 → 그 작물 수확 덤 MASTERY_BONUS[별].
-// 덤은 스프링클러·창고 덤처럼 쌓다가 1이 넘으면 한 개 더 (창고·코인엔 넣고 농장 레벨엔 안 셈). 일꾼·기계·직접 거둔 것 모두 셈
+// 덤은 스프링클러·창고 덤처럼 쌓다가 1이 넘으면 한 개 더 (창고·코인·농장 레벨에 모두 셈). 일꾼·기계·직접 거둔 것 모두 셈
+// 등급 사이 오르는 폭이 점점 커져서 5등급(명인)이면 ×3: +25% · +55% · +90% · +140% · +200%
 export const MASTERY_STEPS = [1000, 5000, 20000, 60000, 150000];
-export const MASTERY_BONUS = [0, 0.2, 0.4, 0.6, 0.8, 1];
+export const MASTERY_BONUS = [0, 0.25, 0.55, 0.9, 1.4, 2];
 // 👑 명인 전용 꾸미기를 농장(맵)에 놓아 두면 그 작물의 최종 수확(숙련·품종 개량·스프링클러 덤까지 다 더한 것)에 +20% (보관함에 있으면 없음)
 export const MASTER_DECOR_BONUS = 0.2;
 export const masteryStar = (n) => MASTERY_STEPS.filter((k) => (n || 0) >= k).length;
@@ -394,6 +395,16 @@ export const STOCK_PER_LV = STOCK_CAPS[0]; // Lv.1 한도 (예전 이름 그대�
 export const ORDER_EVERY_S = 15 * 60;
 export const ORDER_LIFE_H = [3, 8];
 export const ORDER_MULT = 1.5, ORDER_MULT_PER_HALL = 0.1;
+// 🤝 단골 손님: 이웃마다 납품한 횟수(특급 주문은 REGULAR_SPECIAL_COUNT 번으로 셈)가 REGULAR_STEPS 에 닿을 때마다 하트 하나 → 그 이웃 주문 보상 +REGULAR_BONUS[하트]
+// 하트가 오를 때마다 그 이웃의 선물(REGULAR_GIFT 종류 · 레벨 구간의 REGULAR_GIFT_SHARE × 하트 · 농장 레벨엔 안 셈)
+export const REGULAR_STEPS = [1, 3, 6, 10, 16];
+export const REGULAR_BONUS = [0, 0.1, 0.25, 0.45, 0.7, 1];
+export const REGULAR_GIFT_SHARE = 0.004, REGULAR_SPECIAL_COUNT = 2;
+export const regularHearts = (n) => REGULAR_STEPS.filter((k) => (n || 0) >= k).length;
+// 🎪 특급 주문: 하트 SPECIAL_HEARTS 개 넘은 단골이 가끔 냄 — 주문 자리와 따로 한 장만, 후반 작물·가공품을 크게, 기한이 길고 보상 ×SPECIAL_MULT
+export const SPECIAL_HEARTS = 3, SPECIAL_MULT = 2, SPECIAL_LIFE_H = [12, 24], SPECIAL_GAP_H = [6, 12], SPECIAL_FIRST_H = [0.5, 2];
+// 특급 주문 크기: 요즘 들어오는 ☀️+💧(incomeAvg, 분당)의 SPECIAL_RES_H 시간어치 씨앗값 — 기한 안에 넉넉히 채울 수 있게 (수입 기록이 없으면 창고 크기로)
+export const SPECIAL_RES_H = 3, SPECIAL_COIN_PER_RES = 3;
 // 마을회관 Lv 마다 늘어나는 주문 자리: 이 레벨들에서 +1 (기본 1, 최대 6)
 export const ORDER_SLOT_AT = [1, 3, 5, 8, 12];
 export const orderSlotsAt = (hall) => 1 + ORDER_SLOT_AT.filter((n) => hall >= n).length;
@@ -937,6 +948,9 @@ const isCat = (pet) => pet.startsWith('cat-');
 // 주문하는 마을 사람들
 // 주문하는 마을 사람 (납품하면 화면 가운데에 초상화와 한마디: app.js 의 VILLAGERS 와 이름을 맞출 것)
 const ORDER_FROM = ['빵집 할머니', '식당 주인', '잼 가게', '학교 급식실', '이웃 농부', '여관 주인', '시장 상인', '축제 준비위원회', '카페 주인', '촌장 할아버지'];
+export const ORDER_PEOPLE = ORDER_FROM;
+// 🤝 하트가 오를 때 그 이웃이 주는 선물 (아침햇볕 ☀️ · 진짜이슬 💧 · 비타600 🧪)
+export const REGULAR_GIFT = { '빵집 할머니': 'fert', '식당 주인': 'sun', '잼 가게': 'water', '학교 급식실': 'sun', '이웃 농부': 'fert', '여관 주인': 'water', '시장 상인': 'sun', '축제 준비위원회': 'water', '카페 주인': 'sun', '촌장 할아버지': 'fert' };
 const orderText = (items) => Object.entries(items).map(([id, n]) => `${ITEM[id].emoji}${n}`).join(' ');
 // 장식이 차지하는 칸 (n×n). foot 이 없으면 1칸
 // 나무 크기 단계 수 (화면 scene.js 의 SIZE_SCALES 개수와 같아야 함): 0.6배 ~ 6배
@@ -1077,6 +1091,8 @@ function freshState() {
     orders: [], // 주문 게시판: { id, items: { 작물: 개수 }, coins, fert, expires, kind, amount } — kind 가 coins 가 아니면 코인·비료 대신 그 자원 amount 개
     orderAcc: 1, // 다음 주문까지 (1 이 되면 붙음)
     nextOrder: 1,
+    regulars: {}, // 🤝 단골 손님: 이웃 이름 → 납품한 횟수 (특급은 REGULAR_SPECIAL_COUNT 번)
+    nextSpecialAt: null, // 🎪 다음 특급 주문이 붙는 시각 (하트 SPECIAL_HEARTS 개 단골이 생기면 정함)
     treeCard: { next: 0, draws: 0 }, // 🌳 세계수 카드: next(다시 뽑을 수 있는 시각) · draws(뽑은 횟수)
     feedKeep: FEED_KEEP, // 🚿🧪 물비료로 쓰지 않고 남겨 둘 비료 수
     fieldSign: FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
@@ -2088,6 +2104,38 @@ export class Game {
     const s = this.state;
     return ORDER_MULT + ORDER_MULT_PER_HALL * (s.buildings.hall ? s.upgrades.hall || 0 : 0);
   }
+  // 🤝 단골: 그 이웃의 하트·보상 덤
+  regularOf(name) { const n = this.state.regulars?.[name] || 0, h = regularHearts(n); return { n, hearts: h, bonus: REGULAR_BONUS[h], next: REGULAR_STEPS[h] ?? null }; }
+  // 이 주문의 보상 배율 (펫·대목 카드 × 단골)
+  orderMultOf(o) { return (1 + this.orderBonus) * (1 + this.regularOf(o.from).bonus); }
+  get normalOrders() { return this.state.orders.filter((o) => !o.special); }
+  // 🎪 특급 주문을 낼 수 있는 단골
+  specialPeople() { return ORDER_FROM.filter((n) => this.regularOf(n).hearts >= SPECIAL_HEARTS); }
+  // 🎪 특급 주문: 열린 작물 중 가장 늦게 열린 것 + 위쪽 작물 하나(+목장이 있으면 우유) · 창고의 25~40% · 기한 12~24시간 · 보상 ×SPECIAL_MULT
+  makeSpecial(rand = Math.random) {
+    const s = this.state, lv = this.level, who = this.specialPeople();
+    if (!who.length) return null;
+    const open = CROPS.filter((c) => c.level <= lv && !c.golden), top = open.at(-1);
+    const rest = open.slice(-4, -1), picked = [top];
+    if (rest.length) picked.push(rest[Math.floor(rand() * rest.length)]);
+    const milk = GOODS.filter((g) => s.decor.some((d) => d.id === g.from));
+    if (milk.length && rand() < 0.5) picked.push(milk[0]);
+    const kinds = picked.length, cap = this.stockCap || STOCK_PER_LV, life = SPECIAL_LIFE_H[0] + rand() * (SPECIAL_LIFE_H[1] - SPECIAL_LIFE_H[0]);
+    const inc = s.incomeAvg ? (s.incomeAvg.sun || 0) + (s.incomeAvg.water || 0) : 0;
+    const budget = inc > 0 ? inc * 60 * SPECIAL_RES_H * (0.8 + rand() * 0.4) : 0; // 씨앗값으로 쓸 ☀️+💧
+    const units = Math.max(10, Math.round(cap * (0.12 + rand() * 0.08)));
+    const made = (c) => (c.from === 'cow-pen' ? Math.floor((this.decorSpeed('cow-pen') * life * 3600 * GOODS_ORDER_SHARE) / COW_EVERY_S) : Infinity);
+    const items = {};
+    let value = 0;
+    for (const c of picked) {
+      const seed = c.cost ? c.cost.water + c.cost.sun : 0;
+      const want = budget ? (seed ? budget / kinds / seed : (budget / kinds) * SPECIAL_COIN_PER_RES / c.sell) : (units / kinds) * Math.min(1, Math.sqrt(40 / c.sell));
+      const n = Math.max(3, Math.min(Math.round(cap * 0.4), made(c), this.growDemand(c, life * 60 * 0.5, kinds), Math.round(want)));
+      items[c.id] = n; value += n * c.sell;
+    }
+    const coins = Math.round((value * this.orderMult * SPECIAL_MULT) / 10) * 10, fert = Math.max(4, Math.ceil(units / 6));
+    return { id: s.nextOrder++, from: who[Math.floor(rand() * who.length)], items, coins, fert, expires: Date.now() + life * 3600_000, kind: 'coins', special: true };
+  }
   // 새 주문: 지금 키울 수 있는 작물 1~3가지, 창고 한도의 15~40% 쯤. 싼 작물일수록 많이
   makeOrder(rand = Math.random) {
     const s = this.state, lv = this.level;
@@ -2429,9 +2477,10 @@ export class Game {
     }
     const slots = this.orderSlots;
     if (!slots) return;
-    if (s.orders.length >= slots) { s.orderAcc = Math.min(s.orderAcc, 1); return; }
+    this.advanceSpecial(now);
+    if (this.normalOrders.length >= slots) { s.orderAcc = Math.min(s.orderAcc, 1); return; }
     s.orderAcc += (dt / ORDER_EVERY_S) * this.orderRate;
-    while (s.orderAcc >= 1 && s.orders.length < slots) {
+    while (s.orderAcc >= 1 && this.normalOrders.length < slots) {
       s.orderAcc -= 1;
       const o = this.makeOrder();
       s.orders.push(o);
@@ -2442,8 +2491,8 @@ export class Game {
     return Object.entries(o.items).every(([id, n]) => (this.state.stock[id] || 0) >= n);
   }
   // 이 주문 보상의 값 (코인 기준, 보상 고르기에 씀)
-  orderValue(o) {
-    const k = o.kind && o.kind !== 'coins' && REWARD_PER[o.kind] ? o.kind : 'coins', b = 1 + this.orderBonus;
+  orderValue(o, b = this.orderMultOf(o)) {
+    const k = o.kind && o.kind !== 'coins' && REWARD_PER[o.kind] ? o.kind : 'coins';
     return k === 'coins' ? Math.round(o.coins * b) + (o.fert || 0) * REWARD_PER.fert : Math.round(o.amount * b) * REWARD_PER[k];
   }
   // pick: ⛲ 여신 조각상이 있으면 보상을 같은 값의 원하는 자원(coins·sun·water·fert)으로
@@ -2458,32 +2507,59 @@ export class Game {
       value += n * ITEM[cid].sell;
     }
     s.orders = s.orders.filter((x) => x !== o);
-    const coins = Math.round(o.coins * (1 + this.orderBonus)); // 하트 5개 레서판다가 있으면 +10%
+    const mult = this.orderMultOf(o), heart = this.addRegular(o.from, o.special ? REGULAR_SPECIAL_COUNT : 1); // 보상은 하트가 오르기 전 배율로
+    const coins = Math.round(o.coins * mult); // 🐾 펫·📜 대목 카드 × 🤝 단골
     s.lifetime.coins += Math.max(0, coins - value); // 웃돈만큼 레벨에도 (보상 종류와 상관없이)
     this.earn('order', coins - value);
     s.lifetime.orders = (s.lifetime.orders || 0) + 1;
     if (pick && this.hasGoddess && REWARD_PER[pick]) {
-      const n = Math.max(1, Math.floor(this.orderValue(o) / REWARD_PER[pick]));
+      const n = Math.max(1, Math.floor(this.orderValue(o, mult) / REWARD_PER[pick]));
       if (pick === 'coins') s.coins += n;
       else { s.res[pick] += n; if (pick === 'fert') s.lifetime.fert += n; }
       this.addLog({ sun: '📋 {from}에게 납품 완료! 아침햇볕 ☀️+{n}', water: '📋 {from}에게 납품 완료! 진짜이슬 💧+{n}', fert: '📋 {from}에게 납품 완료! 비타600 🧪+{n}', coins: '📋 {from}에게 납품 완료! +{n}🪙' }[pick], { from: o.from, n: n.toLocaleString() });
-      return pick === 'coins' ? { ok: true, kind: 'coins', coins: n, fert: 0 } : { ok: true, kind: pick, n };
+      return pick === 'coins' ? { ok: true, kind: 'coins', coins: n, fert: 0, heart } : { ok: true, kind: pick, n, heart };
     }
     const kind = o.kind && o.kind !== 'coins' && REWARD_PER[o.kind] ? o.kind : 'coins';
     if (kind !== 'coins') {
       // 아침햇볕(햇빛)·진짜이슬(물)·비타600(비료)
-      const n = Math.round(o.amount * (1 + this.orderBonus));
+      const n = Math.round(o.amount * mult);
       s.res[kind] += n;
       if (kind === 'fert') s.lifetime.fert += n;
       this.addLog({ sun: '📋 {from}에게 납품 완료! 아침햇볕 ☀️+{n}', water: '📋 {from}에게 납품 완료! 진짜이슬 💧+{n}', fert: '📋 {from}에게 납품 완료! 비타600 🧪+{n}' }[kind], { from: o.from, n: n.toLocaleString() });
-      return { ok: true, kind, n };
+      return { ok: true, kind, n, heart };
     }
     s.coins += coins;
     if (o.fert) { s.res.fert += o.fert; s.lifetime.fert += o.fert; }
     this.addLog(o.fert ? '📋 {from}에게 납품 완료! +{coins}🪙 +{fert}🧪' : '📋 {from}에게 납품 완료! +{coins}🪙', { from: o.from, coins, fert: o.fert });
-    return { ok: true, kind, coins, fert: o.fert };
+    return { ok: true, kind, coins, fert: o.fert, heart };
+  }
+  // 🤝 단골 횟수 더하기: 하트가 오르면 그 이웃의 선물을 받고 { name, hearts, bonus, gift: { kind, n } } 를 돌려줌
+  addRegular(name, k = 1) {
+    if (!ORDER_FROM.includes(name)) return null;
+    const s = this.state, r = (s.regulars ||= {}), was = regularHearts(r[name]);
+    r[name] = (r[name] || 0) + k;
+    const h = regularHearts(r[name]);
+    if (h <= was) return null;
+    const kind = REGULAR_GIFT[name] || 'sun', n = Math.max(1, Math.round((rewardGap(this.level) * REGULAR_GIFT_SHARE * h) / REWARD_PER[kind]));
+    s.res[kind] += n;
+    if (kind === 'fert') s.lifetime.fert += n;
+    this.addLog(h >= SPECIAL_HEARTS && was < SPECIAL_HEARTS ? '🤝 {from} 단골 하트 {h}개 — 주문 보상 +{p}% · 이제 가끔 🎪 특급 주문을 내요 · 선물 {gift}' : '🤝 {from} 단골 하트 {h}개 — 주문 보상 +{p}% · 선물 {gift}',
+      { from: name, h, p: Math.round(REGULAR_BONUS[h] * 100), gift: `${{ sun: '☀️', water: '💧', fert: '🧪' }[kind]}+${n.toLocaleString()}` });
+    return { name, hearts: h, bonus: REGULAR_BONUS[h], gift: { kind, n }, special: h >= SPECIAL_HEARTS && was < SPECIAL_HEARTS };
   }
   // 주문 거절: 떼어 내면 다음 주문이 조금 빨리 붙음
+  // 🎪 특급 주문 차례: 하트 SPECIAL_HEARTS 개 단골이 있고 게시판에 특급이 없으면 시각을 정해 두었다가 붙임
+  advanceSpecial(now = Date.now(), rand = Math.random) {
+    const s = this.state;
+    if (s.orders.some((o) => o.special) || !this.specialPeople().length) return;
+    const h = (r) => (r[0] + rand() * (r[1] - r[0])) * 3600_000;
+    if (s.nextSpecialAt == null) { s.nextSpecialAt = now + h(s.specialSeen ? SPECIAL_GAP_H : SPECIAL_FIRST_H); return; }
+    if (now < s.nextSpecialAt) return;
+    const o = this.makeSpecial(rand);
+    if (!o) return;
+    s.orders.push(o); s.nextSpecialAt = null; s.specialSeen = true;
+    this.addLog('🎪 특급 주문: {from} — {items}', { from: o.from, items: orderText(o.items) });
+  }
   declineOrder(id) {
     const s = this.state, o = s.orders.find((x) => x.id === id);
     if (!o) return fail('없는 주문이에요');
@@ -3237,10 +3313,11 @@ export class Game {
     t.crops[c.id] = (t.crops[c.id] || 0) + 1;
     const stored = this.storeCrop(c.id) > 0;
     if (!stored) s.coins += price;
-    // 🚿🧺 스프링클러 수확 덤 (비료 100% 뒤): 구획마다 쌓다가 1이 넘으면 한 개 더 — 창고·코인엔 넣고 농장 레벨(lifetime.coins)엔 안 셈
+    // 🚿🧺 스프링클러·창고 수확 덤 (비료 100% 뒤): 구획마다 쌓다가 1이 넘으면 한 개 더 — 덤도 농장 레벨(lifetime.coins)에 셈
     const fk = Math.floor(i / FIELD_PLOTS), yb = this.fieldYield()[fk] || 0, acc = (this.yieldAcc ||= {});
     let extra = 0;
     if (yb > 0) { acc[fk] = (acc[fk] || 0) + yb; while (acc[fk] >= 1) { acc[fk] -= 1; extra++; } }
+    if (extra) { s.lifetime.coins += price * extra; this.earn('farm', price * extra); }
     // ⭐ 작물 숙련: 이 작물을 거둔 횟수 +1, 별이 오르면 일지에. 별만큼 덤 (작물마다 따로 쌓음)
     const m = (s.mastery ||= {}), was = masteryStar(m[c.id]);
     m[c.id] = (m[c.id] || 0) + 1;
@@ -3266,7 +3343,7 @@ export class Game {
     s.plots[i] = emptyPlot(p.last || c.id, p.pin, p.auto, p.hold); // 대신 심었던 작물이어도 그 칸의 원래 작물·예약·알아서·파종 멈춤을 기억
     this.addLog(extra ? (stored ? '{who}{emoji} {name} 수확 → 📦 창고 · 🚿 덤 +{n}' : '{who}{emoji} {name} 수확 +{coins}🪙 · 🚿 덤 +{n}') : stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: price, n: extra });
     if (star > was && star >= MASTERY_STEPS.length) this.becomeMaster(c);
-    if (star > was) this.addLog(star >= MASTERY_STEPS.length ? '⭐ {emoji} {name} 숙련 {n}등급 — 최고! 수확 ×2' : '⭐ {emoji} {name} 숙련 {n}등급 — 수확 +{p}%', { emoji: c.emoji, name: c.name, n: star, p: Math.round(MASTERY_BONUS[star] * 100) });
+    if (star > was) this.addLog(star >= MASTERY_STEPS.length ? '⭐ {emoji} {name} 숙련 {n}등급 — 최고! 수확 ×3' : '⭐ {emoji} {name} 숙련 {n}등급 — 수확 +{p}%', { emoji: c.emoji, name: c.name, n: star, p: Math.round(MASTERY_BONUS[star] * 100) });
     this.noteLevel(before);
     if (s.upgrades.autoPlant && !this.crewOut) { // 일꾼이 나와 있으면 파종도 일꾼에게 먼저 (아무도 안 맡고 30초가 지나면 advance 의 장비가)
       const next = this.pickCrop(i);
@@ -3287,7 +3364,7 @@ export class Game {
     s.lifetime.harvests += 1;
     s.plots[i] = emptyPlot(p.last || p.crop, p.pin, p.auto, p.hold);
     this.goldenPops = [...(this.goldenPops || []).slice(-7), { n: (this.goldenSeq = (this.goldenSeq || 0) + 1), plot: i, kind, amount: n }]; // 화면: 밭 위로 떠오르는 병 (scene)
-    if (star > was) this.addLog(star >= MASTERY_STEPS.length ? '⭐ {emoji} {name} 숙련 {n}등급 — 최고! 수확 ×2' : '⭐ {emoji} {name} 숙련 {n}등급 — 수확 +{p}%', { emoji: GOLDEN_CROP.emoji, name: GOLDEN_CROP.name, n: star, p: Math.round(MASTERY_BONUS[star] * 100) });
+    if (star > was) this.addLog(star >= MASTERY_STEPS.length ? '⭐ {emoji} {name} 숙련 {n}등급 — 최고! 수확 ×3' : '⭐ {emoji} {name} 숙련 {n}등급 — 수확 +{p}%', { emoji: GOLDEN_CROP.emoji, name: GOLDEN_CROP.name, n: star, p: Math.round(MASTERY_BONUS[star] * 100) });
     this.addLog({ sun: '{who}🌟 황금열매 수확 → 아침햇볕 ☀️+{n}', water: '{who}🌟 황금열매 수확 → 진짜이슬 💧+{n}', fert: '{who}🌟 황금열매 수확 → 비타600 🧪+{n}' }[kind], { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', n: n.toLocaleString() });
     if (s.upgrades.autoPlant && !this.crewOut) {
       const next = this.pickCrop(i);
@@ -4030,11 +4107,14 @@ export class Game {
       orderSlots: this.orderSlots,
       moreOrderSlots: this.orderSlots < orderSlotsAt(Infinity),
       hasBoard: this.hasBoard,
-      orders: s.orders.map((o) => ({ ...o, expiresIn: Math.max(0, o.expires - Date.now()), ready: this.orderReady(o), picks: this.hasGoddess ? this.rewardOptions(this.orderValue(o)) : null })),
+      orders: s.orders.map((o) => ({ ...o, expiresIn: Math.max(0, o.expires - Date.now()), ready: this.orderReady(o), picks: this.hasGoddess ? this.rewardOptions(this.orderValue(o)) : null, mult: this.orderMultOf(o), regular: this.regularOf(o.from) })),
+      regulars: ORDER_FROM.map((name) => ({ name, ...this.regularOf(name), gift: REGULAR_GIFT[name] })).sort((a, b) => b.n - a.n),
+      regularSteps: REGULAR_STEPS, regularBonus: REGULAR_BONUS, specialHearts: SPECIAL_HEARTS,
+      nextSpecialIn: s.nextSpecialAt != null && !s.orders.some((o) => o.special) ? Math.max(0, s.nextSpecialAt - Date.now()) : null,
       goddess: this.hasGoddess, signTextMax: SIGN_TEXT_MAX,
       merchant: s.merchant && Date.now() < s.merchant.until ? { ...s.merchant, leavesIn: s.merchant.until - Date.now(), stayMs: MERCHANT_STAY_S * 1000 } : null,
       merchantLevel: MERCHANT_LEVEL,
-      nextOrderIn: this.orderSlots > s.orders.length ? Math.max(0, ((1 - s.orderAcc) * ORDER_EVERY_S) / this.orderRate) : null,
+      nextOrderIn: this.orderSlots > this.normalOrders.length ? Math.max(0, ((1 - s.orderAcc) * ORDER_EVERY_S) / this.orderRate) : null,
       log: s.log,
     };
   }

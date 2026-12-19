@@ -620,7 +620,7 @@ test('창고가 없으면 수확하자마자 팔리고, 있으면 창고에 쌓�
 
 test('⭐ 작물 숙련: 작물마다 거둔 횟수로 별이 오르고, 별만큼 수확 덤 · 덤도 레벨(누적 코인)에 셈', () => {
   assert.deepEqual([0, 999, 1000, 4999, 5000, 20000, 60000, 150000, 1e9].map(masteryStar), [0, 0, 1, 1, 2, 3, 4, 5, 5]);
-  assert.equal(masteryBonus(150000), 1, '⭐5 = 수확 ×2');
+  assert.equal(masteryBonus(150000), 2, '⭐5 = 수확 ×3');
   const b = barnGame();
   b.fieldYield = () => b.state.fields.map(() => 0); // 스프링클러·창고 덤은 빼고 숙련 덤만
   b.state.mastery = { carrot: MASTERY_STEPS[0] - 1 };
@@ -631,7 +631,7 @@ test('⭐ 작물 숙련: 작물마다 거둔 횟수로 별이 오르고, 별만�
   assert.equal(b.view().crops[0].mastery.next, MASTERY_STEPS[1]);
   const l0 = b.state.lifetime.coins, s0 = b.state.stock.carrot;
   for (let k = 0; k < 10; k++) { ripe(b, 0); b.act({ type: 'harvest', plot: 0 }); }
-  assert.equal(b.state.stock.carrot - s0, 10 + 2, '+20% → 10번에 덤 2개');
+  assert.equal(b.state.stock.carrot - s0, 10 + 2, '+25% → 10번에 덤 2개');
   assert.equal(b.state.lifetime.coins - l0, 12 * carrot.sell, '숙련 덤도 레벨에 셈');
   assert.equal(b.state.mastery.tomato, undefined, '다른 작물은 따로');
 });
@@ -682,7 +682,7 @@ test('👑 숙련 5등급: 명인 칭호·명인 전용 꾸미기(보관함) · 
   b.state.plots[1] = { crop: 'golden', progress: GOLDEN_CROP.grow, last: 'golden' };
   const w1 = b.state.res.water;
   b.harvestGolden(1, false, () => 0.5);
-  assert.equal(b.state.res.water - w1, Math.floor(GOLDEN_VALUE * 1.2 / 2), '⭐1 → +20%');
+  assert.equal(b.state.res.water - w1, Math.floor(GOLDEN_VALUE * 1.25 / 2), '⭐1 → +25%');
   // 명인이 늘면 +25%씩
   b.state.mastery.tomato = MASTERY_STEPS.at(-1);
   assert.equal(b.goldenValue(), GOLDEN_VALUE * 1.25);
@@ -703,12 +703,12 @@ test('🧬 종자 연구소: 지어야 연구 · 씨앗 절약은 씨앗값 곱�
   b.hasSkilledPet = () => true; b.petSkillNear = () => true; // 🐹 둘레 밭
   assert.equal(b.plantCost('blueberry', 0).water, Math.ceil(bb.cost.water * SEED_COST_FLOOR), '햄스터와 곱해도 절반까지');
   assert.equal(b.view().seedLab.placed, true);
-  // 품종 개량 Lv.4 (+20%) × 숙련 ⭐1 (+20%) = +44% → 25번에 덤 11개
+  // 품종 개량 Lv.4 (+20%) × 숙련 ⭐1 (+25%) = +50% → 25번에 덤 12개
   for (let k = 0; k < 4; k++) assert.equal(b.act({ type: 'upgrade', id: 'seedYield' }).ok, true);
   b.state.mastery = { carrot: MASTERY_STEPS[0] };
   const s0 = b.state.stock.carrot || 0;
   for (let k = 0; k < 25; k++) { ripe(b, 0); b.act({ type: 'harvest', plot: 0 }); }
-  assert.equal(b.state.stock.carrot - s0, 25 + 11);
+  assert.equal(b.state.stock.carrot - s0, 25 + 12);
 });
 
 test('창고가 가득 차면 넘친 만큼 바로 판다', () => {
@@ -786,7 +786,7 @@ test('주문 보상 종류: 무작위로 코인·아침햇볕·진짜이슬·비
   assert.deepEqual(Object.keys(cnt).sort(), ['coins', 'fert', 'sun', 'water']);
   assert.ok(Math.abs(cnt.sun / N - ORDER_LACK_WEIGHT / (ORDER_LACK_WEIGHT + 3)) < 0.02);
   // 진짜이슬 주문 납품: 코인 대신 물
-  g.state.orders = [{ id: 8, from: '잼 가게', items: { carrot: 2 }, coins: 100, fert: 0, kind: 'water', amount: 50, expires: Date.now() + 3600_000 }];
+  g.state.orders = [{ id: 8, from: '지나가던 손님', items: { carrot: 2 }, coins: 100, fert: 0, kind: 'water', amount: 50, expires: Date.now() + 3600_000 }];
   g.state.stock = { carrot: 2 };
   const c0 = g.state.coins, w0 = g.state.res.water;
   const r = g.act({ type: 'deliverOrder', id: 8 });
@@ -1845,7 +1845,7 @@ test('🏚️🧺 창고 수확 덤: 비료 100% 레벨(Lv.9) 다음부터 창�
   }
 });
 
-test('🚿🧺 스프링클러 수확 덤: 비료가 100%가 되기 전엔 없고, 된 뒤엔 레벨마다 +2% (구획마다 쌓아 1개씩 · 농장 레벨엔 안 셈)', () => {
+test('🚿🧺 스프링클러 수확 덤: 비료가 100%가 되기 전엔 없고, 된 뒤엔 레벨마다 +2% (구획마다 쌓아 1개씩 · 덤도 농장 레벨에 셈)', () => {
   const g = newGame();
   g.state.fields[0].spr = 10;
   g.state.buildings.barn ||= { i: 14, j: 5.8 };
@@ -1866,7 +1866,7 @@ test('🚿🧺 스프링클러 수확 덤: 비료가 100%가 되기 전엔 없�
   harvestN(10);
   assert.equal(g.state.stock.carrot, 12, '+20% × 10번 = 덤 2개');
   assert.equal(g.state.lifetime.harvests - lh, 10, '수확 횟수는 그대로');
-  assert.equal(g.state.lifetime.coins - lc, 10 * g.cropSell('carrot'), '덤은 농장 레벨(거둔 값)에 안 셈');
+  assert.equal(g.state.lifetime.coins - lc, 12 * g.cropSell('carrot'), '덤도 농장 레벨(거둔 값)에 셈');
   assert.ok(Math.abs(g.fieldGrow()[0] - 2.5) < 1e-9, '성장 보너스는 그대로 (물비료를 끈 밭)');
 });
 
@@ -2043,7 +2043,7 @@ test('⛲ 여신 조각상·🪧 이름팻말: 농가 2단계부터 · 보상 �
   assert.equal(g.act({ type: 'buyDecor', id: 'goddess-statue' }).ok, false, '하나만');
   assert.ok(g.act({ type: 'buyDecor', id: 'name-sign' }).ok);
   // 조각상이 없으면 고른 보상은 무시 (원래 보상)
-  const order = () => [{ id: 9, from: '잼 가게', items: { carrot: 2 }, coins: 100, fert: 0, kind: 'water', amount: 50, expires: Date.now() + 3600_000 }];
+  const order = () => [{ id: 9, from: '지나가던 손님', items: { carrot: 2 }, coins: 100, fert: 0, kind: 'water', amount: 50, expires: Date.now() + 3600_000 }];
   g.state.orders = order(); g.state.stock = { carrot: 2 };
   let w0 = g.state.res.water;
   assert.equal(g.act({ type: 'deliverOrder', id: 9, pick: 'sun' }).kind, 'water');
@@ -2633,7 +2633,7 @@ test('👑 명인 전용 꾸미기: 맵에 놓아 두면 그 작물만 최종 �
   const cat = [{ id: 'tomato-catapult', uid: 9001, i: 30, j: 30 }];
   assert.equal(run([]), 500, '보관함에만 있으면 덤 없음');
   assert.equal(run(cat), 600, '맵에 있으면 +20%');
-  assert.equal(run(cat, 'tomato', true), 1200, '숙련 ×2 위에 다시 +20% (최종 수확에)');
+  assert.equal(run(cat, 'tomato', true), 1800, '숙련 ×3 위에 다시 +20% (최종 수확에)');
   assert.equal(run(cat, 'carrot'), 500, '다른 작물엔 없음');
 });
 
@@ -2699,4 +2699,51 @@ test('🪙 코인 수입: 처음 상태를 보낸 뒤부터 갈래별로 세고,
   const b = g.coinFlowView(t0 + 90 * 60_000);
   assert.equal(b.mins, 60, '최근 1시간만');
   assert.deepEqual(b.by, { ranch: 70 }, '1시간 넘은 칸은 버림');
+});
+
+test('🤝 단골 손님: 이웃마다 납품 횟수로 하트 · 하트가 오르면 선물, 그 이웃 주문 보상 덤 · 🎪 하트 3개면 특급 주문 (자리와 따로, 납품 두 번으로 셈)', async () => {
+  const { regularHearts, REGULAR_STEPS, REGULAR_BONUS, REGULAR_GIFT, SPECIAL_HEARTS, SPECIAL_MULT, REGULAR_SPECIAL_COUNT } = await import('../src/game.js');
+  assert.deepEqual([0, 1, 2, 3, 5, 6, 9, 10, 15, 16, 99].map(regularHearts), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  assert.equal(REGULAR_STEPS.length, 5); assert.equal(REGULAR_BONUS.at(-1), 1, '하트 5개면 보상 2배');
+  const g = barnGame();
+  const order = (id, from) => ({ id, from, items: { carrot: 2 }, coins: 1000, fert: 0, kind: 'coins', expires: Date.now() + 3600_000 });
+  // 첫 납품: 보상은 하트가 오르기 전 배율 · 하트 1개 → 그 이웃 선물(잼 가게는 💧)
+  g.state.orders = [order(50, '잼 가게')]; g.state.stock = { carrot: 2 };
+  let c0 = g.state.coins; const w0 = g.state.res.water;
+  const r = g.act({ type: 'deliverOrder', id: 50 });
+  assert.ok(r.ok); assert.equal(g.state.coins - c0, 1000);
+  assert.equal(r.heart.hearts, 1); assert.equal(r.heart.gift.kind, REGULAR_GIFT['잼 가게']);
+  assert.equal(g.state.res.water - w0, r.heart.gift.n);
+  assert.ok(g.state.log.slice(0, 3).some((l) => /단골 하트 1개/.test(l.text)));
+  // 다음 주문부터 +10% (화면 배율도)
+  g.state.orders = [order(51, '잼 가게'), order(52, '카페 주인')]; g.state.stock = { carrot: 4 };
+  assert.equal(g.view().orders[0].mult, 1 + REGULAR_BONUS[1]);
+  assert.equal(g.view().orders[1].mult, 1, '다른 이웃은 따로');
+  c0 = g.state.coins; g.act({ type: 'deliverOrder', id: 51 });
+  assert.equal(g.state.coins - c0, 1100);
+  assert.equal(g.view().regulars[0].name, '잼 가게', '많이 납품한 이웃이 위');
+  // 🎪 특급: 하트 3개 단골이 없으면 안 옴
+  g.state.orders = []; g.state.nextSpecialAt = null;
+  g.advanceSpecial(Date.now(), () => 0.5);
+  assert.equal(g.state.nextSpecialAt, null);
+  g.state.regulars['촌장 할아버지'] = REGULAR_STEPS[SPECIAL_HEARTS - 1];
+  const now = Date.now();
+  g.advanceSpecial(now, () => 0.5);
+  assert.ok(g.state.nextSpecialAt > now, '시각을 먼저 정함');
+  g.advanceSpecial(g.state.nextSpecialAt, () => 0.5);
+  const sp = g.state.orders.find((o) => o.special);
+  assert.ok(sp); assert.equal(sp.from, '촌장 할아버지');
+  const top = CROPS.filter((c) => c.level <= g.level && !c.golden).at(-1);
+  assert.ok(sp.items[top.id] > 0, '가장 늦게 열린 작물');
+  const value = Object.entries(sp.items).reduce((a, [id, n]) => a + n * CROPS.find((c) => c.id === id).sell, 0);
+  assert.ok(Math.abs(sp.coins - value * g.orderMult * SPECIAL_MULT) <= 10, '보상 ×SPECIAL_MULT');
+  assert.ok(sp.expires - Date.now() >= 12 * 3600_000 - 1000, '기한 12시간 넘게');
+  g.advanceSpecial(Date.now() + 99 * 3600_000, () => 0.5);
+  assert.equal(g.state.orders.filter((o) => o.special).length, 1, '한 번에 한 장');
+  assert.equal(g.normalOrders.length, 0, '주문 자리는 그대로 비어 있음');
+  // 특급 납품은 단골 두 번으로 셈
+  g.state.stock = { ...sp.items };
+  const n0 = g.state.regulars['촌장 할아버지'];
+  assert.ok(g.act({ type: 'deliverOrder', id: sp.id }).ok);
+  assert.equal(g.state.regulars['촌장 할아버지'] - n0, REGULAR_SPECIAL_COUNT);
 });
