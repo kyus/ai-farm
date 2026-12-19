@@ -605,6 +605,7 @@ const IMG_BUILDINGS = {
     src: '/assets/buildings/house-farm-3.webp', def: HOUSE, front: [392, 761], left: [70, 600],
     glows: [[125, 405], [235, 455], [178, 290], [343, 265], [383, 268], [428, 262], [455, 352], [440, 505], [568, 475], [655, 425], [437, 650], [622, 605], [268, 640], [597, 330]], smoke: [535, 40],
     lamps: [12, 13],
+    guest: [387, 6], tower: [3, 4, 5], // 🛏️ 망루 손님방: 손님 표시 자리(풍향계 위) · 망루 창 (손님이 묵으면 밤새 켜 둠)
   },
   // 업그레이드 단계 그림 (BLD_TIERS). 모양이 달라 발자국 비율이 안 맞는 그림은 바닥 왼쪽·오른쪽 끝(left·right)으로
   // 크기를 맞추고, 두 점의 가운데를 발자국 가운데에 둔다
@@ -1962,6 +1963,7 @@ export class Scene {
       const ws = this.workshopAt(e);
       if (ws) return this.onWorkshopClick?.(ws.id, e.clientX, e.clientY, ws.uid, ws.egg ? ws.at : null); // 황금알: 누른 알 자리
       // 창고·마을회관: 눌러서 레벨 올리기
+      if (this.guestBadgeAt(e)) return this.onGuestClick?.(); // 🛏️ 망루 손님 표시
       const bd = this.upBuildingAt(e);
       if (bd) return this.onBuildingClick?.(bd, e.clientX, e.clientY);
       // 🐾 반려동물 집: 그 펫 카드 (🐾 펫 보기로 지금 있는 곳 찾기)
@@ -2484,8 +2486,8 @@ export class Scene {
       cx.imageSmoothingQuality = 'high';
       cx.drawImage(img, 0, 0, c.width, c.height);
       const rel = ([x, y]) => [((x - axp) / s) * S, ((y - ayp) / s) * S];
-      const sp = { c, w: lw, h: lh, ax: axp / s, ay: ayp / s, ds: 1, m: { glows: b.glows.map(rel), smoke: b.smoke && rel(b.smoke) } };
-      if (name === 'house') sp.panes = windowPanes(c, b.glows, c.width / img.width, b.lamps);
+      const sp = { c, w: lw, h: lh, ax: axp / s, ay: ayp / s, ds: 1, m: { glows: b.glows.map(rel), smoke: b.smoke && rel(b.smoke), guest: b.guest && rel(b.guest), tower: b.tower } };
+      if (/^house(-\d+)?$/.test(name)) sp.panes = windowPanes(c, b.glows, c.width / img.width, b.lamps);
       this.sp[name] = sp;
       this.sp[`${name}-night`] = sp;
     }
@@ -3823,6 +3825,13 @@ export class Scene {
     return best;
   }
   // 놀이 중 누른 곳의 창고·마을회관 (지은 것만, 앞에 그려진 장식이 가리면 그 장식)
+  // 🛏️ 망루 위 손님 표시를 눌렀나
+  guestBadgeAt(e) {
+    const gb = this.guestBadge;
+    if (!gb || this.edit) return false;
+    const p = this.toLocal(e);
+    return p.x > gb.x0 && p.x < gb.x1 && p.y > gb.y0 && p.y < gb.y1;
+  }
   upBuildingAt(e) {
     if (this.edit) return null;
     const p = this.toLocal(e), t = iso.inv(p.x, p.y), k = this.pickAt(p.x, p.y, Math.floor(t.i), Math.floor(t.j));
@@ -7833,7 +7842,7 @@ export class Scene {
     const g = board ? null : this.petAt(e);
     const ws = !g && !board ? this.workshopAt(e) : null;
     this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
-    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.starAt(e) || this.frontierAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e) || this.fishingAt(e) || this.slideAt(e) || this.rocketAt(e) || this.carriageAt(e) || this.popcornAt(e) || this.ufoAt(e) || this.milkAt(e) || this.catapultAt(e) || this.decorHit(e, 'grape-trampoline') || this.decorHit(e, 'pineapple-stage')) { // 🍉🥕 누르면 일꾼을 부를 수 있는 명인 꾸미기도 손가락
+    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.guestBadgeAt(e) || this.starAt(e) || this.frontierAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e) || this.fishingAt(e) || this.slideAt(e) || this.rocketAt(e) || this.carriageAt(e) || this.popcornAt(e) || this.ufoAt(e) || this.milkAt(e) || this.catapultAt(e) || this.decorHit(e, 'grape-trampoline') || this.decorHit(e, 'pineapple-stage')) { // 🍉🥕 누르면 일꾼을 부를 수 있는 명인 꾸미기도 손가락
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -9485,7 +9494,7 @@ export class Scene {
   }
   // 🏠 농가로 화면 이동 (증축 잔치를 '나중에'로 닫았을 때 어디 있는지 보여 줌)
   focusHouse() {
-    const sp = this.sp.house, x = iso.x(HOUSE.i, HOUSE.j), y = iso.y(HOUSE.i, HOUSE.j);
+    const sp = this.sp[this.bldArt('house')], x = iso.x(HOUSE.i, HOUSE.j), y = iso.y(HOUSE.i, HOUSE.j);
     this.focusPoint(x - (sp ? sp.ax - sp.w / 2 : 0), y - (sp ? sp.ay * 0.45 : 30), 1.6);
   }
   // 장식 하나로 화면 이동 (😣 답답한 목장·닭장 '보러 가기')
@@ -10502,11 +10511,11 @@ export class Scene {
     }
     const bld = (name, def) => {
       const x = iso.x(def.i, def.j), y = iso.y(def.i, def.j);
-      const hidden = this.edit && this.ghost?.building === name.replace(/-night|-\d$/g, ''); // 옮기는 중이면 원래 자리에서 숨김
+      const hidden = this.edit && this.ghost?.building === name.replace(/-night$/, '').replace(/-\d+$/, ''); // 옮기는 중이면 원래 자리에서 숨김
       if (!hidden && inView(x, y + 40)) draw.push({ base: iso.y(def.i + def.w, def.j + def.d) - 4, f: () => this.drawSprite(name, x, y, def.flip) });
       return { x, y, sp: this.sp[name], hidden, m: def.flip ? -1 : 1 }; // m: 불빛·연기 위치 좌우 반전
     };
-    const house = bld(night ? 'house-night' : 'house', HOUSE);
+    const house = bld(`${this.bldArt('house')}${night ? '-night' : ''}`, HOUSE); // 🏠 증축 단계 그림 (house → house-2 → house-3)
     // 🏠 농가 증축이 열렸고 코인도 되면 지붕 위에 통통 튀는 ⬆ 증축 — 목장·닭장(마우스를 올릴 때만)과 달리 늘 보임: 단계마다 한 번뿐인 큰 목표라
     const hn = s?.houseNext;
     this.houseBadge = null; // 누르면 농가 창 (그림 투명한 곳이라 따로 판정)
@@ -10520,6 +10529,19 @@ export class Scene {
       this.houseBadge = { x0: bx - 14, x1: bx + 34, y0: by - 10, y1: by + 10 };
       ctx.save(); ctx.translate(bx, by); ctx.scale(1.6, 1.6);
       this.drawUpBadge(0, 0, 7, 0, true);
+      ctx.restore();
+    } });
+    // 🛏️ 망루 손님방에 단골이 묵는 동안: 풍향계 위에 통통 뜨는 손님 표시 (누르면 손님 주문으로)
+    this.guestBadge = null;
+    const gp = house.sp?.m.guest;
+    if (s?.guest && gp && !this.edit && !house.hidden && inView(house.x, house.y + 40)) draw.push({ base: 1e9, f: () => {
+      const ctx = this.ctx, bx = house.x + (house.m * gp[0]) / S, by = house.y + gp[1] / S - 7 + Math.sin(this.t * 2.4) * 0.8;
+      this.guestBadge = { x0: bx - 7, x1: bx + 7, y0: by - 6, y1: by + 8 };
+      ctx.save(); ctx.translate(bx, by);
+      ctx.fillStyle = '#fffaf0'; ctx.strokeStyle = '#7a4fa0'; ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.roundRect(-6, -5, 12, 9, 3); ctx.moveTo(-1.6, 4); ctx.lineTo(0, 6.6); ctx.lineTo(1.6, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fffaf0'; ctx.fillRect(-1.3, 3.3, 2.6, 1); // 꼬리와 몸 사이 선 지움
+      ctx.font = '6px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🛏️', 0, -0.4);
       ctx.restore();
     } });
     const barn = bld(this.bldArt('barn'), BARN);
@@ -11048,7 +11070,7 @@ export class Scene {
       if (!house.hidden) {
         const sp = house.sp, gl = sp.m.glows || [], lit = this.houseLit(dt, s?.lateNight || 0, gl.length), q = sp.w / sp.c.width;
         gl.forEach(([gx, gy], n) => {
-          const r = HOUSE_WINDOW_ORDER.indexOf(n), a = Math.max(0, Math.min(1, lit - (r < 0 ? n : r)));
+          const r = HOUSE_WINDOW_ORDER.indexOf(n), a = s?.guest && sp.m.tower?.includes(n) ? 1 : Math.max(0, Math.min(1, lit - (r < 0 ? n : r))); // 🛏️ 손님이 묵으면 망루 창은 밤새 켜짐
           if (a <= 0) return;
           const fl = a < 1 ? 0.75 + 0.25 * Math.sin(this.t * 37 + n) : 1; // 막 켜지는 창은 깜빡깜빡
           const p = sp.panes?.[n];

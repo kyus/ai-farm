@@ -15,6 +15,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 👑 Grape masters get a 🍇 Jelly Trampoline and pineapple masters a 🍍 Hula Stage — click them and workers bounce and dance the hula
 - 🤝 Regulars: deliver to the same neighbor again and again to earn hearts — each heart brings a gift and bigger rewards on their orders · see 'Regulars' on the 📋 order board
 - 🎪 Special orders: regulars with 3 hearts now and then order a big batch of your latest crops — long deadline, double reward, and it doesn't take an order slot
+- 🛏️ Expanding the farmhouse to stage 3 adds a tower guest room — neighbors you have befriended sometimes stay over and leave a request, and you grow twice as close while they stay
+- 🏠 Fixed the farmhouse on the map keeping its first look after you expanded it — it now shows the stage you built
 - 🌊 The pond your farm started with is now ordinary stream water. Erase it or paint it somewhere else with the 🔨 Decorate path tools (erased tiles come back as free tiles)
 - 🌊 Every stream tile you paint now gives its 💧 bonus, connected to the pond or not
 - 🔨 In Decorate, drag items, buildings and fields straight away to move them (drag empty ground to move the view)

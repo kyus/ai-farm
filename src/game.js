@@ -398,14 +398,18 @@ export const ORDER_LIFE_H = [3, 8];
 export const ORDER_MULT = 1.5, ORDER_MULT_PER_HALL = 0.1;
 // 🤝 단골 손님: 이웃마다 납품한 횟수(특급 주문은 REGULAR_SPECIAL_COUNT 번으로 셈)가 REGULAR_STEPS 에 닿을 때마다 하트 하나 → 그 이웃 주문 보상 +REGULAR_BONUS[하트]
 // 하트가 오를 때마다 그 이웃의 선물(REGULAR_GIFT 종류 · 레벨 구간의 REGULAR_GIFT_SHARE × 하트 · 농장 레벨엔 안 셈)
-export const REGULAR_STEPS = [1, 3, 6, 10, 16];
-export const REGULAR_BONUS = [0, 0.1, 0.25, 0.45, 0.7, 1];
-export const REGULAR_GIFT_SHARE = 0.004, REGULAR_SPECIAL_COUNT = 2;
+// 하트 15개 (화면엔 5칸: ❤️ → 💜 → 💛 로 덧칠): 하트 사이 납품 횟수는 짧게(2~13번) 두어 선물이 자주 오고, 다 채우기까진 오래 (특급·손님방 없이 이웃마다 97번)
+export const REGULAR_STEPS = [1, 3, 5, 8, 12, 16, 21, 27, 34, 42, 51, 61, 72, 84, 97];
+export const REGULAR_BONUS = REGULAR_STEPS.map((_, k) => Math.round(k * 10) / 100).concat(1.5); // 하트마다 +10% (15개면 +150%)
+export const REGULAR_GIFT_SHARE = 0.003, REGULAR_SPECIAL_COUNT = 2;
 export const regularHearts = (n) => REGULAR_STEPS.filter((k) => (n || 0) >= k).length;
 // 🎪 특급 주문: 하트 SPECIAL_HEARTS 개 넘은 단골이 가끔 냄 — 주문 자리와 따로 한 장만, 후반 작물·가공품을 크게, 기한이 길고 보상 ×SPECIAL_MULT
 export const SPECIAL_HEARTS = 3, SPECIAL_MULT = 2, SPECIAL_LIFE_H = [12, 24], SPECIAL_GAP_H = [6, 12], SPECIAL_FIRST_H = [0.5, 2];
 // 특급 주문 크기: 요즘 들어오는 ☀️+💧(incomeAvg, 분당)의 SPECIAL_RES_H 시간어치 씨앗값 — 기한 안에 넉넉히 채울 수 있게 (수입 기록이 없으면 창고 크기로)
 export const SPECIAL_RES_H = 3, SPECIAL_COIN_PER_RES = 3;
+// 🛏️ 망루 손님방 (농가 증축 GUEST_TIER 단계): 하트 GUEST_HEARTS 개 넘은 단골이 가끔 GUEST_STAY_H 시간 묵어 감 (하트가 덜 찬 이웃부터)
+// 오자마자 🎪 손님 주문 한 장(특급과 같은 크기·보상, 특급 자리와 따로, 기한 = 떠나는 때) · 묵는 동안 그 이웃 납품은 단골 횟수 ×GUEST_HEART_MULT
+export const GUEST_TIER = 3, GUEST_HEARTS = 1, GUEST_STAY_H = 12, GUEST_GAP_H = [6, 12], GUEST_FIRST_H = [0.05, 0.1], GUEST_HEART_MULT = 2;
 // 마을회관 Lv 마다 늘어나는 주문 자리: 이 레벨들에서 +1 (기본 1, 최대 6)
 export const ORDER_SLOT_AT = [1, 3, 5, 8, 12];
 export const orderSlotsAt = (hall) => 1 + ORDER_SLOT_AT.filter((n) => hall >= n).length;
@@ -831,7 +835,7 @@ export const OWL_NIGHT_GAIN = 0.2;    // 세계수 부엉이(하트 5개): 밤(1
 export const HOUSE_TIERS = [
   // 값: 그 레벨에서 다음 레벨까지 모아야 하는 코인의 1/3쯤 (그 무렵 하루치 안팎 수입 — 모아서 이루는 목표)
   { tier: 2, level: 20, cost: 6_000_000, unlocks: ['goddess-statue', 'name-sign'] },
-  { tier: 3, level: 25, cost: 60_000_000, unlocks: [] }, // Lv.22 다음 요구치가 늘어난 만큼 (×1.45)
+  { tier: 3, level: 25, cost: 60_000_000, unlocks: [], perk: '🛏️ 망루 손님방: 친해진 이웃이 가끔 묵으러 와요' }, // Lv.22 다음 요구치가 늘어난 만큼 (×1.45)
 ];
 export const MERCHANT_STAY_S = 40 * 60; // 농장 화면을 처음 본 뒤로 머무는 시간
 export const MERCHANT_WAIT_S = 12 * 3600; // 아무도 안 보면 이만큼 기다리다 떠남 (방치형이라 볼 때까지 기다려 줌)
@@ -870,7 +874,7 @@ export function levelPreview(n) {
   if (n === AUTO_PICK_LEVEL) out.push({ kind: 'auto' });
   if (n === MERCHANT_LEVEL) out.push({ kind: 'merchant' });
   if (n === MONORAIL.level) out.push({ kind: 'monorail' });
-  for (const h of HOUSE_TIERS) if (h.level === n) out.push({ kind: 'house', tier: h.tier, cost: h.cost, unlocks: h.unlocks });
+  for (const h of HOUSE_TIERS) if (h.level === n) out.push({ kind: 'house', tier: h.tier, cost: h.cost, unlocks: h.unlocks, perk: h.perk });
   for (const z of FRONTIER) if (z.level === n) out.push({ kind: 'frontier', id: z.id, emoji: z.emoji, name: z.name, cost: z.cost, hours: z.hours });
   if (n > 1) out.push({ kind: 'gift', ...levelGift(n) });
   return out;
@@ -1095,6 +1099,7 @@ function freshState() {
     nextOrder: 1,
     regulars: {}, // 🤝 단골 손님: 이웃 이름 → 납품한 횟수 (특급은 REGULAR_SPECIAL_COUNT 번)
     nextSpecialAt: null, // 🎪 다음 특급 주문이 붙는 시각 (하트 SPECIAL_HEARTS 개 단골이 생기면 정함)
+    guest: null, nextGuestAt: null, // 🛏️ 망루 손님방에 묵는 단골 { name, until } · 다음 손님이 오는 시각
     treeCard: { next: 0, draws: 0 }, // 🌳 세계수 카드: next(다시 뽑을 수 있는 시각) · draws(뽑은 횟수)
     feedKeep: FEED_KEEP, // 🚿🧪 물비료로 쓰지 않고 남겨 둘 비료 수
     fieldSign: FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
@@ -2115,15 +2120,16 @@ export class Game {
   // 🎪 특급 주문을 낼 수 있는 단골
   specialPeople() { return ORDER_FROM.filter((n) => this.regularOf(n).hearts >= SPECIAL_HEARTS); }
   // 🎪 특급 주문: 열린 작물 중 가장 늦게 열린 것 + 위쪽 작물 하나(+목장이 있으면 우유) · 양은 요즘 ☀️+💧 수입 SPECIAL_RES_H 시간어치(기록이 없으면 창고의 12~20%, 창고의 40%까지) · 기한 12~24시간 · 보상 ×SPECIAL_MULT
-  makeSpecial(rand = Math.random) {
-    const s = this.state, lv = this.level, who = this.specialPeople();
+  // opts.from: 🛏️ 손님 주문 — 그 이웃이, opts.life 시간 기한으로
+  makeSpecial(rand = Math.random, opts = {}) {
+    const s = this.state, lv = this.level, who = opts.from ? [opts.from] : this.specialPeople();
     if (!who.length) return null;
     const open = CROPS.filter((c) => c.level <= lv && !c.golden), top = open.at(-1);
     const rest = open.slice(-4, -1), picked = [top];
     if (rest.length) picked.push(rest[Math.floor(rand() * rest.length)]);
     const milk = GOODS.filter((g) => s.decor.some((d) => d.id === g.from));
     if (milk.length && rand() < 0.5) picked.push(milk[0]);
-    const kinds = picked.length, cap = this.stockCap || STOCK_PER_LV, life = SPECIAL_LIFE_H[0] + rand() * (SPECIAL_LIFE_H[1] - SPECIAL_LIFE_H[0]);
+    const kinds = picked.length, cap = this.stockCap || STOCK_PER_LV, life = opts.life || SPECIAL_LIFE_H[0] + rand() * (SPECIAL_LIFE_H[1] - SPECIAL_LIFE_H[0]);
     const inc = s.incomeAvg ? (s.incomeAvg.sun || 0) + (s.incomeAvg.water || 0) : 0;
     const budget = inc > 0 ? inc * 60 * SPECIAL_RES_H * (0.8 + rand() * 0.4) : 0; // 씨앗값으로 쓸 ☀️+💧
     const units = Math.max(10, Math.round(cap * (0.12 + rand() * 0.08)));
@@ -2479,6 +2485,7 @@ export class Game {
       this.addLog('📋 게시판이 없어서 붙어 있던 주문이 떨어졌어요 — 꾸미기에서 게시판을 놓으면 다시 받아요');
     }
     const slots = this.orderSlots;
+    this.advanceGuest(now);
     if (!slots) return;
     this.advanceSpecial(now);
     if (this.normalOrders.length >= slots) { s.orderAcc = Math.min(s.orderAcc, 1); return; }
@@ -2510,7 +2517,7 @@ export class Game {
       value += n * ITEM[cid].sell;
     }
     s.orders = s.orders.filter((x) => x !== o);
-    const mult = this.orderMultOf(o), heart = this.addRegular(o.from, o.special ? REGULAR_SPECIAL_COUNT : 1); // 보상은 하트가 오르기 전 배율로
+    const mult = this.orderMultOf(o), heart = this.addRegular(o.from, (o.special ? REGULAR_SPECIAL_COUNT : 1) * (this.guestOf(o.from) ? GUEST_HEART_MULT : 1)); // 보상은 하트가 오르기 전 배율로 · 🛏️ 묵는 손님은 두 배
     const coins = Math.round(o.coins * mult); // 🐾 펫·📜 대목 카드 × 🤝 단골
     s.lifetime.coins += Math.max(0, coins - value); // 웃돈만큼 레벨에도 (보상 종류와 상관없이)
     this.earn('order', coins - value);
@@ -2554,7 +2561,7 @@ export class Game {
   // 🎪 특급 주문 차례: 하트 SPECIAL_HEARTS 개 단골이 있고 게시판에 특급이 없으면 시각을 정해 두었다가 붙임
   advanceSpecial(now = Date.now(), rand = Math.random) {
     const s = this.state;
-    if (s.orders.some((o) => o.special) || !this.specialPeople().length) return;
+    if (s.orders.some((o) => o.special && !o.guest) || !this.specialPeople().length) return;
     const h = (r) => (r[0] + rand() * (r[1] - r[0])) * 3600_000;
     if (s.nextSpecialAt == null) { s.nextSpecialAt = now + h(s.specialSeen ? SPECIAL_GAP_H : SPECIAL_FIRST_H); return; }
     if (now < s.nextSpecialAt) return;
@@ -2562,6 +2569,29 @@ export class Game {
     if (!o) return;
     s.orders.push(o); s.nextSpecialAt = null; s.specialSeen = true;
     this.addLog('🎪 특급 주문: {from} — {items}', { from: o.from, items: orderText(o.items) });
+  }
+  // 🛏️ 지금 망루 손님방에 묵는 이웃이면 true
+  guestOf(name, now = Date.now()) { const g = this.state.guest; return !!g && g.name === name && now < g.until; }
+  // 🛏️ 망루 손님방 차례: 묵던 손님은 때가 되면 떠나고, 빈 방이면 시각을 정해 두었다가 하트 GUEST_HEARTS 개 넘은 단골이 묵으러 옴
+  advanceGuest(now = Date.now(), rand = Math.random) {
+    const s = this.state;
+    if ((s.houseTier || 1) < GUEST_TIER) return;
+    if (s.guest) {
+      if (now < s.guest.until) return;
+      this.addLog('🛏️ {from|이} 망루 손님방에서 하룻밤 잘 쉬고 돌아갔어요', { from: s.guest.name });
+      s.guest = null; s.nextGuestAt = null;
+    }
+    const who = ORDER_FROM.filter((n) => this.regularOf(n).hearts >= GUEST_HEARTS);
+    if (!who.length || !this.hasBoard) return;
+    const h = (r) => (r[0] + rand() * (r[1] - r[0])) * 3600_000;
+    if (s.nextGuestAt == null) { s.nextGuestAt = now + h(s.guestSeen ? GUEST_GAP_H : GUEST_FIRST_H); return; }
+    if (now < s.nextGuestAt) return;
+    const grow = who.filter((n) => this.regularOf(n).next != null), pool = grow.length ? grow : who; // 하트가 덜 찬 이웃부터
+    const name = pool[Math.floor(rand() * pool.length)];
+    s.guest = { name, until: now + GUEST_STAY_H * 3600_000 }; s.nextGuestAt = null; s.guestSeen = true;
+    const o = this.makeSpecial(rand, { from: name, life: GUEST_STAY_H });
+    if (o) { o.guest = true; o.expires = s.guest.until; s.orders.push(o); }
+    this.addLog('🛏️ {from|이} 망루 손님방에 묵으러 왔어요 — 게시판에 부탁을 하나 붙여 두었어요', { from: name, h: GUEST_STAY_H });
   }
   declineOrder(id) {
     const s = this.state, o = s.orders.find((x) => x.id === id);
@@ -4135,7 +4165,8 @@ export class Game {
       sunflowerCount: this.sunflowerCount, // 🌻 햇살 들판 안의 해바라기는 두 개로 셈
       regulars: ORDER_FROM.map((name) => ({ name, ...this.regularOf(name), gift: REGULAR_GIFT[name] })).sort((a, b) => b.n - a.n),
       regularSteps: REGULAR_STEPS, regularBonus: REGULAR_BONUS, specialHearts: SPECIAL_HEARTS,
-      nextSpecialIn: s.nextSpecialAt != null && !s.orders.some((o) => o.special) ? Math.max(0, s.nextSpecialAt - Date.now()) : null,
+      nextSpecialIn: s.nextSpecialAt != null && !s.orders.some((o) => o.special && !o.guest) ? Math.max(0, s.nextSpecialAt - Date.now()) : null,
+      guest: s.guest && Date.now() < s.guest.until ? { name: s.guest.name, leftIn: s.guest.until - Date.now() } : null, guestTier: GUEST_TIER, guestStayH: GUEST_STAY_H, guestHeartMult: GUEST_HEART_MULT, // 🛏️ 망루 손님방
       goddess: this.hasGoddess, signTextMax: SIGN_TEXT_MAX,
       merchant: s.merchant && Date.now() < s.merchant.until ? { ...s.merchant, leavesIn: s.merchant.until - Date.now(), stayMs: MERCHANT_STAY_S * 1000 } : null,
       merchantLevel: MERCHANT_LEVEL,
