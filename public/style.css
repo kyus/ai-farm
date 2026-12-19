@@ -569,6 +569,9 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .stock-sell { display: flex; gap: 6px; margin-top: 6px; }
 .stock-sell .pbtn { flex: 1; min-width: 0; font-size: 12.5px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stock-note { font-size: 12px; margin: 6px 0 0; }
+.guest-faces { display: flex; justify-content: center; gap: 2px; margin: 0 0 6px; }
+.guest-intro { word-break: keep-all; }
+.guest-faces img { width: 52px; height: 52px; object-fit: cover; object-position: top; border-radius: 50%; background: #fff3dc; border: 2px solid #e2c48a; }
 .guest-note { margin: 0 0 8px; padding: 6px 10px; border-radius: 10px; background: #f3e6ff; color: #5a3a7a; border: 1px dashed #b48ad6; }
 /* 📈 시세표 */
 .stock-price { flex: none; font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 8px; border: 1px solid #b8945e; background: #fff6e2; color: inherit; cursor: pointer; white-space: nowrap; }

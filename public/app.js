@@ -2528,6 +2528,7 @@ function renderHud() {
   maybeLevelUp();
   maybeHouseParty();
   maybeGoddessIntro();
+  maybeGuestRoomIntro();
   maybeGuestHello();
   maybePenStress();
   syncSpreadUndo();
@@ -3273,7 +3274,7 @@ async function showHouseUnlocks(tier) {
 const GUEST_HELLO = 'ai-farm-guest-hello';
 function maybeGuestHello() {
   const g = state.guest;
-  if (!g || document.visibilityState !== 'visible') return;
+  if (!g || document.visibilityState !== 'visible' || !localStorage.getItem(GUEST_ROOM_SEEN)) return; // 손님방 안내가 먼저
   const key = `${g.name}:${Math.round((Date.now() + g.leftIn) / 60_000)}`; // 이 손님이 떠나는 때(분)로 한 번만
   if (localStorage.getItem(GUEST_HELLO) === key) return;
   if (performance.now() < 5000 || !introQuiet()) return;
@@ -3296,16 +3297,25 @@ function showGuestHello(g) {
   thanksTimer = setTimeout(closeThanks, 9000);
 }
 // 🛏️ 농가 3단계로 증축한 순간: 망루 손님방 안내
+const GUEST_ROOM_SEEN = 'ai-farm-guest-room-seen';
 function showGuestRoomIntro() {
-  const s = state;
+  const s = state, friends = (s.regulars || []).filter((r) => r.hearts > 0);
+  localStorage.setItem(GUEST_ROOM_SEEN, '1');
+  const faces = Object.keys(VILLAGERS).filter((n) => s.regulars?.some((r) => r.name === n)).slice(0, 6)
+    .map((n) => `<img src="/assets/portraits/${VILLAGERS[n].img}.webp" alt="${tr(n)}">`).join('');
   confirmBox({
-    title: t('🛏️ 망루 손님방이 생겼어요!'),
-    body: `<p>${t('새 망루에 손님방을 꾸며 두었어요. 친해진 이웃이 가끔 찾아와 {h}시간 묵어 가요.', { h: s.guestStayH || 12 })}</p>
-      <ul class="hu-list guest-list"><li><span>📋 ${t('오면 게시판에 부탁을 하나 붙여 둬요 — 특급 주문만큼 크고 보상도 두 배예요')}</span></li>
-      <li><span>❤️ ${t('머무는 동안엔 그 이웃에게 납품할 때마다 {m}배로 가까워져요', { m: s.guestHeartMult || 2 })}</span></li>
-      <li><span>🌱 ${t('아직 덜 친한 이웃이 먼저 찾아와요')}</span></li></ul>`,
+    title: t('🛏️ 이제 이웃이 묵으러 찾아와요!'),
+    body: `<div class="guest-faces">${faces}</div>
+      <p class="guest-intro">${t('새 망루에 손님방을 꾸며 두었어요. 친해진 이웃이 가끔 찾아와 하룻밤 묵어 가요.')}</p>
+      <p class="muted guest-intro">${t(friends.length ? '손님은 부탁을 하나 들고 오고, 머무는 동안엔 더 빨리 가까워져요.' : '아직 친해진 이웃이 없어요 — 주문을 납품해 하트를 받으면 찾아오기 시작해요.')}</p>`,
     buttons: [['ok', t('좋아요'), 'go']],
   });
+}
+// 🛏️ 증축 잔치를 그냥 닫았거나(Esc) 새로고침했어도: 농가가 손님방 단계면 한 번은 알려 줌 (손님 인사보다 먼저)
+function maybeGuestRoomIntro() {
+  if ((state.houseTier || 1) < (state.guestTier || 3) || localStorage.getItem(GUEST_ROOM_SEEN)) return;
+  if (performance.now() < 5000 || !introQuiet()) return;
+  showGuestRoomIntro();
 }
 // 🎉 레벨이 오른 순간: 이번 레벨에 열린 것을 카드로 (🎁 다음 레벨 창과 같은 카드). 여러 레벨을 한꺼번에 올랐으면 지금 레벨 것만.
 // 다른 창(확인 창·알림·잔치)이 떠 있으면 닫힌 뒤에. 증축이 열리는 레벨은 이 창을 닫은 뒤 마을 잔치
