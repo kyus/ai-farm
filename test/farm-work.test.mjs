@@ -2703,8 +2703,8 @@ test('🪙 코인 수입: 처음 상태를 보낸 뒤부터 갈래별로 세고,
 
 test('🤝 단골 손님: 이웃마다 납품 횟수로 하트 · 하트가 오르면 선물, 그 이웃 주문 보상 덤 · 🎪 하트 3개면 특급 주문 (자리와 따로, 납품 두 번으로 셈)', async () => {
   const { regularHearts, REGULAR_STEPS, REGULAR_BONUS, REGULAR_GIFT, SPECIAL_HEARTS, SPECIAL_MULT, REGULAR_SPECIAL_COUNT } = await import('../src/game.js');
-  assert.deepEqual([0, 1, 2, 3, 5, 6, 9, 10, 15, 16, 99].map(regularHearts), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
-  assert.equal(REGULAR_STEPS.length, 5); assert.equal(REGULAR_BONUS.at(-1), 1, '하트 5개면 보상 2배');
+  assert.deepEqual([0, 1, 2, 3, 5, 8, 12, 16, 20, 21, 42, 51, 96, 97, 999].map(regularHearts), [0, 1, 1, 2, 3, 4, 5, 6, 6, 7, 10, 11, 14, 15, 15]);
+  assert.equal(REGULAR_STEPS.length, 15); assert.equal(REGULAR_BONUS.length, 16); assert.equal(REGULAR_BONUS[1], 0.1); assert.equal(REGULAR_BONUS.at(-1), 1.5, '하트 15개면 +150%');
   const g = barnGame();
   const order = (id, from) => ({ id, from, items: { carrot: 2 }, coins: 1000, fert: 0, kind: 'coins', expires: Date.now() + 3600_000 });
   // 첫 납품: 보상은 하트가 오르기 전 배율 · 하트 1개 → 그 이웃 선물(잼 가게는 💧)
@@ -2801,4 +2801,37 @@ test('🧱🛤️ 무늬 바닥·길은 그 레벨이 되어야 칠할 수 있�
   assert.equal(g.state.ground['40,40'], lv10.id);
   assert.equal(g.state.ground['41,40'], undefined, 'Lv.25 무늬는 아직');
   assert.equal(g.state.coins, coins, '무료');
+});
+
+test('🛏️ 망루 손님방: 농가 3단계부터 하트 받은 단골이 묵어 가며 손님 주문 한 장(특급과 따로) · 묵는 동안 그 이웃 하트 두 배 · 때가 되면 떠남', async () => {
+  const { GUEST_TIER, GUEST_STAY_H, GUEST_HEART_MULT, REGULAR_STEPS, REGULAR_SPECIAL_COUNT, SPECIAL_HEARTS } = await import('../src/game.js');
+  const g = barnGame();
+  g.state.orders = []; g.state.regulars = { '잼 가게': REGULAR_STEPS[0] };
+  const now = Date.now();
+  g.advanceGuest(now, () => 0.5);
+  assert.equal(g.state.nextGuestAt, null, '증축 전엔 손님이 안 옴');
+  g.state.houseTier = GUEST_TIER;
+  g.advanceGuest(now, () => 0.5);
+  assert.ok(g.state.nextGuestAt > now, '시각을 먼저 정함');
+  g.advanceGuest(g.state.nextGuestAt, () => 0.5);
+  assert.equal(g.state.guest?.name, '잼 가게');
+  const go = g.state.orders.find((o) => o.guest);
+  assert.ok(go?.special, '손님 주문은 특급과 같은 크기·보상');
+  assert.equal(go.expires, g.state.guest.until, '기한 = 떠나는 때');
+  assert.equal(g.view().guest.name, '잼 가게');
+  // 손님 주문이 있어도 하트 3개 단골의 특급 주문은 따로 붙음
+  g.state.regulars['촌장 할아버지'] = REGULAR_STEPS[SPECIAL_HEARTS - 1];
+  g.advanceSpecial(now, () => 0.5); g.advanceSpecial(g.state.nextSpecialAt, () => 0.5);
+  assert.equal(g.state.orders.filter((o) => o.special).length, 2);
+  // 묵는 동안 그 이웃 납품은 단골 횟수 ×GUEST_HEART_MULT
+  g.state.stock = { ...go.items };
+  const n0 = g.state.regulars['잼 가게'];
+  assert.ok(g.act({ type: 'deliverOrder', id: go.id }).ok);
+  assert.equal(g.state.regulars['잼 가게'] - n0, REGULAR_SPECIAL_COUNT * GUEST_HEART_MULT);
+  // 떠나면 다음 손님 시각을 새로 정함
+  const end = g.state.guest.until;
+  assert.equal(end - now >= GUEST_STAY_H * 3600_000 - 1000, true);
+  g.advanceGuest(end + 1, () => 0.5);
+  assert.equal(g.state.guest, null);
+  assert.ok(g.state.nextGuestAt > end, '다음 손님 차례');
 });
