@@ -2579,7 +2579,9 @@ export class Scene {
     const s = this.sp[name];
     if (!s) return;
     const c = s.c, N = 40, pad = Math.ceil(c.width * 0.12), ayS = (s.ay / s.h) * c.height; // ayS: 원본 px 앵커 높이
-    const cv = ((this.shearCv ||= {})[name] ||= Object.assign(document.createElement('canvas'), { width: c.width + pad * 2, height: c.height }));
+    // 그림 캔버스(s.c)는 확대·계절에 따라 새 크기로 바뀜 → 휜 그림 캔버스도 크기가 다르면 새로 (예전 크기에 그리면 잘리고 자리가 어긋남)
+    let cv = (this.shearCv ||= {})[name];
+    if (!cv || cv.width !== c.width + pad * 2 || cv.height !== c.height) cv = this.shearCv[name] = Object.assign(document.createElement('canvas'), { width: c.width + pad * 2, height: c.height });
     const o = cv.getContext('2d');
     o.clearRect(0, 0, cv.width, cv.height);
     for (let n = 0; n < N; n++) {
