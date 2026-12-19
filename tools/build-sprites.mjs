@@ -300,6 +300,58 @@ put('crop-golden-4', (() => {
 // 🥕 밧줄 당기기 자세 (당근 로켓 뽑기) — 기존 그림 id 가 바뀌지 않게 맨 뒤에
 for (const pose of ['pull', 'fall']) for (const kind of ['claude', 'codex']) for (const dir of ['right', 'left']) for (const fr of [0, 1]) put(`${kind === 'codex' ? 'codex' : 'farmer'}-${pose}-${dir}-${fr}`, clawd(dir, fr, kind, pose));
 
+// 🍇 포도 (Lv.18) · 🍍 파인애플 (Lv.24): 후반 작물 — 기존 그림 id 가 바뀌지 않게 맨 뒤에
+const LATE = {
+  // 포도: 나무 지지대에 덩굴 잎, 보랏빛 송이 두 개 (알마다 하이라이트)
+  grape: () => {
+    const cx = 48; let s = '';
+    s += `<path d="M${cx - 24},100 v-62 M${cx + 24},100 v-62" stroke="#8a5a34" stroke-width="5" stroke-linecap="round"/>`;
+    s += `<path d="M${cx - 30},40 h60" stroke="#8a5a34" stroke-width="5" stroke-linecap="round"/>`;
+    s += `<path d="M${cx - 24},100 v-62 M${cx + 24},100 v-62 M${cx - 30},40 h60" stroke="${OL}" stroke-width="1.2" fill="none" opacity=".5"/>`;
+    s += `<path d="M${cx},100 Q${cx - 6},72 ${cx},44" stroke="#6b4a2b" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+    for (const [x, y, a, l, c] of [[cx, 46, -160, 26, G1], [cx, 46, -20, 26, G1], [cx, 44, -120, 22, G3], [cx, 44, -60, 22, G3], [cx - 20, 42, -100, 18, G3], [cx + 20, 42, -80, 18, G1]]) s += leaf(x, y, l, a, 11, c);
+    s += `<path d="M${cx + 22},40 q8,4 6,12 q-2,6 4,8" stroke="${G2}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+    const bunch = (x, y, k) => {
+      let o = `<path d="M${x},${y - 6} v-8" stroke="#6b4a2b" stroke-width="2.5" stroke-linecap="round"/>`;
+      for (const [dx, dy] of [[-8, 0], [0, 0], [8, 0], [-4, 8], [4, 8], [-8, 15], [0, 15], [8, 15], [-4, 22], [4, 22], [0, 29]]) {
+        const bx = x + dx * k, by = y + dy * k, r = 5.2 * k;
+        o += `<circle cx="${bx}" cy="${by}" r="${r}" fill="#7b3fa0" stroke="${OL}" stroke-width="1.8"/><circle cx="${bx - r * 0.35}" cy="${by - r * 0.35}" r="${r * 0.32}" fill="#d9b4f0" opacity=".8"/>`;
+      }
+      return o;
+    };
+    s += bunch(cx - 12, 58, 1) + bunch(cx + 13, 54, 0.85);
+    s += `<ellipse cx="${cx}" cy="100" rx="28" ry="5" fill="#6b4226" stroke="${OL}" stroke-width="2"/>`;
+    return cropDoc(96, 108, s);
+  },
+  // 파인애플: 뾰족한 잎 덤불 위에 노란 열매(마름모 결) + 열매 꼭대기 초록 왕관
+  pineapple: () => {
+    const cx = 48; let s = '';
+    const spike = (x, y, len, ang, w, col) => {
+      const r = (ang * Math.PI) / 180, ex = x + Math.cos(r) * len, ey = y + Math.sin(r) * len, nx = -Math.sin(r) * w, ny = Math.cos(r) * w;
+      return `<path d="M${f1(x + nx)},${f1(y + ny)} L${f1(ex)},${f1(ey)} L${f1(x - nx)},${f1(y - ny)} Z" fill="${col}" stroke="${OL}" stroke-width="2" stroke-linejoin="round"/>`;
+    };
+    for (const [a, l, c] of [[-172, 36, G2], [-8, 36, G2], [-150, 34, G1], [-30, 34, G1], [-135, 26, G3], [-45, 26, G3]]) s += spike(cx, 96, l, a, 5, c);
+    const by = 72, rx = 17, ry = 22;
+    const clip = 'pnClip';
+    s += `<defs><clipPath id="${clip}"><ellipse cx="${cx}" cy="${by}" rx="${rx}" ry="${ry}"/></clipPath></defs>`;
+    s += `<ellipse cx="${cx}" cy="${by}" rx="${rx}" ry="${ry}" fill="#f2b632"/>`;
+    s += `<g clip-path="url(#${clip})">`;
+    s += `<rect x="${cx + 4}" y="${by - ry}" width="${rx}" height="${ry * 2}" fill="#d9891c" opacity=".55"/>`;
+    for (let k = -3; k <= 3; k++) s += `<path d="M${cx - rx + k * 9},${by - ry} l${rx * 2},${ry * 2} M${cx + rx + k * 9},${by - ry} l${-rx * 2},${ry * 2}" stroke="#a8641a" stroke-width="1.8"/>`;
+    for (let r = 0; r < 5; r++) for (let c = -2; c <= 2; c++) s += `<circle cx="${cx + c * 9 + (r % 2) * 4.5}" cy="${by - 16 + r * 8}" r="1.3" fill="#7a4512"/>`;
+    s += `<ellipse cx="${cx - 7}" cy="${by - 10}" rx="4" ry="7" fill="#fff1b0" opacity=".55"/>`;
+    s += `</g><ellipse cx="${cx}" cy="${by}" rx="${rx}" ry="${ry}" fill="none" stroke="${OL}" stroke-width="2.6"/>`;
+    for (const [a, l, c] of [[-120, 22, G1], [-60, 22, G1], [-105, 26, G3], [-75, 26, G3], [-90, 30, G1]]) s += spike(cx, by - ry + 3, l, a, 4, c);
+    s += `<ellipse cx="${cx}" cy="100" rx="24" ry="5" fill="#6b4226" stroke="${OL}" stroke-width="2"/>`;
+    return cropDoc(96, 108, s);
+  },
+};
+const LATE_HINT = { grape: '#7b3fa0', pineapple: '#f2b632' };
+for (const crop of Object.keys(LATE)) {
+  STAGES.forEach((fn, i) => put(`crop-${crop}-${i}`, fn(LATE_HINT[crop])));
+  put(`crop-${crop}-4`, LATE[crop]());
+}
+
 fs.mkdirSync(OUT, { recursive: true });
 const meta = { scale: S, sprites: {} };
 for (const [name, spr] of Object.entries(sprites)) {

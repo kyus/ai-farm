@@ -60,6 +60,8 @@ export const EN = {
   '호박': 'Pumpkin',
   '수박': 'Watermelon',
   '블루베리': 'Blueberry',
+  '포도': 'Grape',
+  '파인애플': 'Pineapple',
   '작물': 'crops',
 
   // ── 상점 업그레이드

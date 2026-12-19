@@ -332,6 +332,9 @@ export const CROPS = [
   { id: 'pumpkin',    name: '호박',   emoji: '🎃', level: 5, cost: { water: 120, sun: 80 },  grow: 1800, sell: 560,  fert: 3 },
   { id: 'watermelon', name: '수박',   emoji: '🍉', level: 6, cost: { water: 240, sun: 150 }, grow: 3600, sell: 1300, fert: 4 },
   { id: 'blueberry',  name: '블루베리', emoji: '🫐', level: 9, cost: { water: 480, sun: 300 }, grow: 5400, sell: 2600, fert: 5 },
+  // 후반 작물: 밭 한 칸이 1초에 버는 값(판매가 ÷ 자라는 시간)이 앞 작물의 약 1.3배 · 씨앗값 대비 판매가는 블루베리보다 조금 낮게
+  { id: 'grape',      name: '포도',   emoji: '🍇', level: 18, cost: { water: 900, sun: 560 },  grow: 7200, sell: 4500, fert: 6 },
+  { id: 'pineapple',  name: '파인애플', emoji: '🍍', level: 24, cost: { water: 1500, sun: 940 }, grow: 9000, sell: 7200, fert: 7 },
 ];
 const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 // ⭐ 작물 숙련: 작물마다 거둔 횟수(덤은 빼고)가 MASTERY_STEPS 에 닿을 때마다 별 하나 → 그 작물 수확 덤 MASTERY_BONUS[별].
@@ -351,7 +354,7 @@ export const SEED_LAB = 'seed-lab';
 export const SEED_SAVE_STEP = 0.96, SEED_SAVE_MAX = 12, SEED_YIELD_PER = 0.05, SEED_YIELD_MAX = 20, SEED_COST_FLOOR = 0.5;
 export const seedSaveMult = (lv) => SEED_SAVE_STEP ** Math.max(0, Math.min(SEED_SAVE_MAX, lv || 0));
 // 제철 작물: 그 계절(소원 우물 계절 포함)엔 팔 때 SEASON_MULT 배 (수확해 바로 팔 때·창고에서 팔 때·판다 재롱 선물)
-export const SEASON_CROPS = { spring: ['strawberry', 'tomato'], summer: ['watermelon', 'blueberry'], autumn: ['pumpkin', 'corn'], winter: ['carrot', 'strawberry'] };
+export const SEASON_CROPS = { spring: ['strawberry', 'tomato'], summer: ['watermelon', 'blueberry', 'pineapple'], autumn: ['pumpkin', 'corn', 'grape'], winter: ['carrot', 'strawberry'] };
 export const SEASON_MULT = 1.5;
 // 보상 종류: 주문은 붙을 때 보상 값(코인 기준)을 이 중 하나로 무작위로 정하고 (지금 모자란 자원은 ORDER_LACK_WEIGHT 배 잘 나옴),
 // 업적은 이 중 하나를 골라 받음. per = 한 개의 코인 값

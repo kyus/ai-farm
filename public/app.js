@@ -2598,6 +2598,12 @@ function maybeMasteryUp() {
     if (el) { el.classList.remove('star-up'); void el.offsetWidth; el.classList.add('star-up'); }
   }
 }
+// 씨앗 줄: 열린 작물 + 바로 다음에 열릴 작물 하나(???) — 그 뒤 작물은 숨김. 🌟 황금열매는 맨 끝, 숫자키 0 고정
+function seedBar() {
+  const crops = state.crops.filter((c) => !c.golden), next = crops.find((c) => c.level > state.level);
+  return [...crops.filter((c) => c.level <= state.level || c === next), ...state.crops.filter((c) => c.golden)];
+}
+const seedKey = (c) => (c.golden ? 0 : seedBar().filter((x) => !x.golden).indexOf(c) + 1);
 function renderSeeds() {
   if (!state) return;
   const s = state, fp = seedFocus(), save = saveAt(fp);
@@ -2605,8 +2611,8 @@ function renderSeeds() {
   if (masteryPopCrop) renderMasteryPop(); // 열린 숙련 카드만 새 숫자로 (내용이 같으면 안 그림)
   if (key === seedsKey) return; // 매초 다시 그리지 않도록
   seedsKey = key;
-  $('seeds').innerHTML = iconize(s.crops
-    .map((c, i) => {
+  $('seeds').innerHTML = iconize(seedBar()
+    .map((c) => {
       const locked = c.level > s.level;
       const k = costAt(c, fp), noW = s.res.water < k.water, noS = s.res.sun < k.sun, poor = noW || noS;
       // 모자란 자원만 빨갛게, 툴팁에 무엇이 모자란지 (숫자는 매초 바뀌므로 적지 않음 — 다시 그리면 툴팁이 사라짐)
@@ -2621,7 +2627,7 @@ function renderSeeds() {
         : t('{name} · {time} · 판매 {n}코인', { name: c.name, time: fmtTime(c.grow), n: c.sell });
       return `<button class="slot ${c.id === plantMode ? 'selected' : ''} ${locked ? 'locked' : ''} ${poor ? 'poor' : ''} ${c.season ? 'in-season' : ''} ${c.golden ? 'golden' : ''} ${m?.master ? 'master' : ''}"
         data-crop="${c.id}" data-lock="Lv.${c.level}" title="${what}${c.golden ? ` · ${t('명인 작물 {n}종 — 하나 늘 때마다 더 넉넉해져요 (별에 마우스를 올리면 자세히)', { n: c.masters })}` : ''}${c.golden ? ` · ${t('씨앗값은 그때 더 넉넉한 자원(💧 또는 ☀️)으로 받아요')} · ${t('🧪 비료가 안 들어요')}` : ''}${ripe}${ham}${mt}${lack}">
-        <span class="key">${i + 1}</span>${c.season && !locked ? `<span class="season-tag">${t('제철')}</span>` : ''}
+        <span class="key">${seedKey(c)}</span>${c.season && !locked ? `<span class="season-tag">${t('제철')}</span>` : ''}
         <img src="/assets/sprites/crop-${c.id}-4.svg" alt="${c.name}" />${m && !locked ? masteryStars(m) : ''}
         <span>${locked ? '???' : c.name}</span>${m?.master && !c.season && !c.golden ? '<span class="master-tag">👑</span>' : ''}${c.golden && c.masters ? `<span class="gold-masters">👑${c.masters}</span>` : ''}
         <span class="cost${save ? ' save' : ''}">${locked ? '&nbsp;' : [k.water != null && `<span class="${noW ? 'no' : ''}">💧${k.water}</span>`, k.sun != null && `<span class="${noS ? 'no' : ''}">☀️${k.sun}</span>`].filter(Boolean).join(' ')}</span>${save && !locked ? `<span class="save-tag">🐹 -${Math.round(s.seedSave.rate * 100)}%</span>` : ''}${m && !locked ? masteryTag(m, c) : ''}
@@ -5519,8 +5525,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === 'Delete' || e.key === 'Backspace') storeHeld();
     return;
   }
-  const n = Number(e.key);
-  if (state && n >= 1 && n <= state.crops.length) toggleSeed(state.crops[n - 1].id);
+  if (state && /^[0-9]$/.test(e.key)) { const c = seedBar().find((x) => seedKey(x) === Number(e.key)); if (c) toggleSeed(c.id); }
 });
 // ---------- 확인 창: 버튼 [값, 글자, 꾸밈 class] 중 누른 값을 돌려줌 (Esc·바깥 클릭은 'cancel') ----------
 function confirmBox({ title, body, buttons, wide = false }) {

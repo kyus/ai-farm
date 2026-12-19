@@ -1492,7 +1492,7 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .mastery-pop .mp-crops img { width: 22px; height: 22px; object-fit: contain; filter: grayscale(1) opacity(.35); }
 .mastery-pop .mp-crops img.on { filter: drop-shadow(0 0 3px rgba(255, 200, 60, .9)); }
 .mastery-pop .mp-gives { font-size: 11px; margin-top: 2px; }
-.slot.golden { background: linear-gradient(180deg, #fff6cf, #ffe7a0); box-shadow: inset 0 0 0 2px #e9a31c; } /* 🌟 황금열매 */
+.slot.golden { background: linear-gradient(180deg, #fff6cf, #ffe7a0); box-shadow: inset 0 0 0 2px #e9a31c; margin-left: 10px; } /* 🌟 황금열매: 일반 작물과 조금 떨어져 맨 끝 (숫자키 0) */
 .mastery-pop .mp-title { margin: 2px 0 4px; font-weight: 800; color: #a8640a; }
 .mastery-pop .mp-reward { margin-top: 4px; font-size: 11px; opacity: .65; }
 .mastery-pop .mp-reward.on { opacity: 1; color: #a8640a; font-weight: 700; }

@@ -10,6 +10,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.14.0 — 2026-12-18
 
+- 🍇 Grapes (Lv.18) and 🍍 pineapples (Lv.24) are new crops you can plant
+- The seed bar shows only unlocked crops plus the next one to unlock · 🌟 Golden fruit is on key 0
 - 🌊 The pond your farm started with is now ordinary stream water. Erase it or paint it somewhere else with the 🔨 Decorate path tools (erased tiles come back as free tiles)
 - 🌊 Every stream tile you paint now gives its 💧 bonus, connected to the pond or not
 - 🔨 In Decorate, drag items, buildings and fields straight away to move them (drag empty ground to move the view)
