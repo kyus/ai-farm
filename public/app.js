@@ -2,6 +2,7 @@ import { t, tr, getLang, initLang, setLang } from './i18n.js';
 initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장한 선택 → 브라우저 언어)
 import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
+import { HEART_LINES, SPECIAL_LINES } from './villager-lines.js';
 import { SEASONS, SEASON_INFO, SNOWMAN_KINDS, currentSeason } from './season.js';
 import { FISH_KINDS, FISH_BY_ID, FISH_RARITY, FISH_WHEN } from './fish.js';
 import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
@@ -1970,7 +1971,7 @@ function localize(s) {
   s.decorCatalog?.forEach((d) => L(d, ['name', 'perk', 'short', 'desc', 'petName']));
   s.decorCats?.forEach((c) => L(c, ['name', 'desc']));
   s.buildingCatalog?.forEach((b) => L(b, ['name', 'perk', 'short']));
-  s.orders?.forEach((o) => L(o, ['from']));
+  s.orders?.forEach((o) => { o.fromKey = o.from; L(o, ['from']); }); // fromKey: 감사 창 초상화·말을 찾는 원래 이름
   s.regulars?.forEach((r) => L(r, ['name']));
 }
 let workerIds = null; // 바로 전 상태의 일하는 세션 id들 (처음 받은 상태에선 소리 없음)
@@ -2875,7 +2876,7 @@ function renderBarn() {
   }
   const normal = s.orders.filter((o) => !o.special).length;
   const orders = [...s.orders].sort((a, b) => !!b.special - !!a.special).map((o) => `<div class="order${o.ready ? ' ready' : ''}${o.special ? ' special' : ''}">
-      ${o.special ? `<div class="o-special" title="${t('🎪 특급 주문: 단골이 가끔 내는 큰 주문 — 기한이 길고 보상이 커요 · 주문 자리와 따로 붙어요')}">🎪 ${t('특급 주문')}</div>` : ''}<div class="o-head"><b>${o.from}</b>${regularHeartsHtml(o.regular)}<span class="${o.expiresIn < 10 * 60_000 && !o.ready ? 'o-soon' : 'muted'}"${o.expiresIn < 10 * 60_000 && !o.ready ? ` title="${t('곧 사라지는 주문이에요')}"` : ''}>⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="${t('주문 거절 (다음 주문이 조금 빨리 와요)')}">×</button></div>
+      ${o.special ? `<div class="o-special" title="${t('🎪 특급 주문: 단골이 가끔 내는 큰 주문 — 기한이 길고 보상이 커요 · 주문 자리와 따로 붙어요')}"><span>🎪 ${t('특급 주문')}</span><span>✨ ${t('보상 두 배')}</span></div>` : ''}<div class="o-head"><b>${o.from}</b>${regularHeartsHtml(o.regular)}<span class="${o.expiresIn < 10 * 60_000 && !o.ready ? 'o-soon' : 'muted'}"${o.expiresIn < 10 * 60_000 && !o.ready ? ` title="${t('곧 사라지는 주문이에요')}"` : ''}>⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="${t('주문 거절 (다음 주문이 조금 빨리 와요)')}">×</button></div>
       <div class="o-items">${Object.entries(o.items).map(([id, n]) => {
         const c = [...s.crops, ...(s.goods || [])].find((x) => x.id === id), have = s.stock[id] || 0;
         return `<span class="o-item${have >= n ? ' ok' : ' pick'}" ${have >= n ? '' : `data-pick="${id}"`} title="${t('{name}: 창고 {have} / 필요 {n}', { name: c.name, have, n })}${have >= n ? '' : ` · ${t(cropOf(id) ? '누르면 이 씨앗을 골라요' : '누르면 어디서 나오는지 알려 줘요')}`}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
@@ -2992,9 +2993,12 @@ function closeThanks() {
   thanksTimer = setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 300);
 }
 // gift: 보상이 아침햇볕·진짜이슬·비타600 이면 { name, img, unit, n } — 코인 대신 병 그림과 양
-function showThanks(from, coins, fert, gift = null) {
-  const v = VILLAGERS[from], el = $('thanks');
-  const line = v ? v.lines[Math.floor(Math.random() * v.lines.length)] : '고마워요! 덕분에 살았어요.';
+// opts.special: 🎪 특급 주문 납품 · opts.heart: 하트가 오름 ({ hearts, bonus, gift: { kind, n } }) — 그때의 말과 하트 줄
+function showThanks(from, coins, fert, gift = null, opts = {}) {
+  const v = VILLAGERS[from], el = $('thanks'), H = opts.heart, pickOf = (a) => a[Math.floor(Math.random() * a.length)];
+  const pool = H && HEART_LINES[from]?.[H.hearts - 1] || (opts.special && SPECIAL_LINES[from]) || v?.lines;
+  const line = pool ? pickOf(pool) : '고마워요! 덕분에 살았어요.';
+  const heartRow = H ? `<div class="t-heart"><span class="t-hearts">${'❤️'.repeat(H.hearts)}${'🤍'.repeat(5 - H.hearts)}</span> ${t('단골 하트 {h}개 · 주문 보상 +{p}%', { h: H.hearts, p: Math.round(H.bonus * 100) })} · ${t('선물')} ${iconize(`${{ sun: '☀️', water: '💧', fert: '🧪' }[H.gift.kind]}+${fmt(H.gift.n)}`)}${H.special ? `<br><small>${t('이제 가끔 🎪 특급 주문을 내요')}</small>` : ''}</div>` : '';
   const sparks = Array.from({ length: 8 }, (_, k) => {
     const a = (k / 8) * Math.PI * 2, d = 110 + Math.random() * 50;
     return `<span class="spark" style="--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d * 0.7}px;animation-delay:${0.15 + Math.random() * 0.15}s">✨</span>`;
@@ -3002,14 +3006,15 @@ function showThanks(from, coins, fert, gift = null) {
   el.innerHTML = `<div class="card" title="${t('클릭해서 닫기')}">${sparks}
     <div class="person">${v ? `<img src="/assets/portraits/${v.img}.webp" alt="${tr(from)}">` : '<div style="font-size:120px">🧑‍🌾</div>'}</div>
     <div class="body">
-      <div class="who">${tr(from)} · ✔ ${t('납품 완료!')}</div>
-      <div class="say">${t(line)}</div>
+      <div class="who">${tr(from)} · ${opts.special ? `🎪 ${t('특급 주문 납품 완료!')}` : `✔ ${t('납품 완료!')}`}</div>
+      <div class="say">${t(line)}</div>${heartRow}
       <div class="reward">${gift ? `<img class="t-gift" src="/assets/props/${gift.img}.webp" alt="">${t(gift.name)} ${iconize(`${gift.unit}+${fmt(gift.n)}`)}` : `${iconize(`+${fmt(coins)}🪙`)}${fert ? `<small>${iconize(`+${fert}🧪`)}</small>` : ''}`}</div>
     </div></div>`;
   clearTimeout(thanksTimer);
   el.classList.remove('out');
   el.hidden = false;
-  thanksTimer = setTimeout(closeThanks, 4200);
+  el.querySelector('.card').classList.toggle('special', !!opts.special);
+  thanksTimer = setTimeout(closeThanks, H ? 7000 : opts.special ? 5500 : 4200);
 }
 // 여왕 요정의 집을 받았을 때: 감사 카드처럼 화면 가운데에 크게 (반짝이 더 많이, 누를 때까지)
 function showQueen() {
@@ -3538,9 +3543,7 @@ $('barn-panel').addEventListener('click', async (e) => {
       if (!o.picks.some((p) => p.id === pick)) return;
     }
     const r = await actResult({ type: 'deliverOrder', id: +b.dataset.deliver, pick });
-    if (r.ok) showThanks(o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n });
-    if (r.ok && r.heart) setTimeout(() => topNote(t(r.heart.special ? '🤝 {from} 단골 하트 {h}개! 주문 보상 +{p}% · 선물 {gift} · 이제 가끔 🎪 특급 주문을 내요' : '🤝 {from} 단골 하트 {h}개! 주문 보상 +{p}% · 선물 {gift}',
-      { from: tr(r.heart.name), h: r.heart.hearts, p: Math.round(r.heart.bonus * 100), gift: `${{ sun: '☀️', water: '💧', fert: '🧪' }[r.heart.gift.kind]}+${fmt(r.heart.gift.n)}` }), 5000), 1800);
+    if (r.ok) showThanks(o.fromKey || o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n }, { special: o.special, heart: r.heart });
   } else if (b.dataset.decline) {
     // 이미 모아 둔 재료가 있거나 납품할 수 있는 주문이면 한 번 묻기 (× 를 잘못 눌러 큰 주문을 날리지 않게)
     const o = state.orders.find((x) => x.id === +b.dataset.decline);
