@@ -124,6 +124,7 @@ export function winterImage(img, k, { roof = false, mult = 1, name = '', top = f
   cx.drawImage(img, 0, 0);
   if (ROOF_POLYS[name]) snowRoofPoly(c, ROOF_POLYS[name]);
   else if (roof) snowRoof(c, k, roof === 'all');
+  if (ROOF_TINT[name]) snowRoofTint(c, ROOF_TINT[name]);
   if (top) snowTop(c, k, mult, top === 'smooth'); else snowCap(c, k, mult);
   return c;
 }
@@ -204,6 +205,38 @@ const ROOF_POLYS = {
     return [`img-tree-greenhouse-${n}`, { polys: [[[68 + dx, 88], [207 + dx, 24], [278 + dx, 138], [137 + dx, 207]]], minus: [] }];
   })),
 };
+// 자동 지붕 찾기가 놓치는 자리: 금빛 살 사이 좁은 기와 면(세로로 길쭉해 덧창처럼 걸러짐)이 있는 원뿔 지붕 등.
+// 적어 둔 자리 안의 기와 색만 눈으로 (살·장식은 그대로). 원본 px 좌표
+const ROOF_TINT = {
+  'img-house-3': [[[385, 95], [303, 200], [350, 224], [390, 231], [434, 224], [467, 203]]], // 🛏️ 다락방 원뿔 지붕
+};
+function snowRoofTint(c, polys) {
+  const W = c.width, H = c.height, N = W * H;
+  const m = document.createElement('canvas'); m.width = W; m.height = H;
+  const g = m.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#000';
+  for (const poly of polys) { g.beginPath(); poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); }
+  const ma = g.getImageData(0, 0, W, H).data, M = new Uint8Array(N);
+  for (let p = 0; p < N; p++) M[p] = ma[p * 4 + 3] > 127 ? 1 : 0;
+  const cx = c.getContext('2d', { willReadFrequently: true });
+  const im = cx.getImageData(0, 0, W, H), d = im.data, roof = new Uint8Array(N);
+  for (let p = 0; p < N; p++) {
+    const i = p * 4; if (!M[p] || d[i + 3] < 160) continue;
+    const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), sat = mx ? (mx - mn) / mx : 0;
+    let h = 0;
+    if (mx > mn) h = mx === r ? ((gg - b) / (mx - mn)) * 60 : mx === gg ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - gg) / (mx - mn)) * 60;
+    if (h < 0) h += 360;
+    if ((h <= 26 || h >= 345) && sat > 0.45 && mx > 0.4) roof[p] = 1;
+  }
+  const near = morph(roof, W, H, 2, true), inner = morph(M, W, H, 4, false); // 기와 사이 진한 선 (바깥 외곽선은 그대로)
+  for (let p = 0; p < N; p++) {
+    const i = p * 4; if (!M[p] || d[i + 3] < 160) continue;
+    const l = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255;
+    if (roof[p]) { const v = Math.max(0, Math.min(1, l * 1.5 - 0.25)); d[i] = 192 + 61 * v; d[i + 1] = 208 + 46 * v; d[i + 2] = 230 + 25 * v; }
+    else if (near[p] && inner[p] && l < 0.36) { d[i] = 150; d[i + 1] = 168; d[i + 2] = 194; }
+  }
+  cx.putImageData(im, 0, 0);
+}
 // 정사각 창(반지름 r) 최대(grow)·최소 거르기, 가로·세로 따로 (0/1 배열)
 function morph(src, W, H, r, grow) {
   const tmp = new Uint8Array(W * H), out = new Uint8Array(W * H), hit = grow ? 1 : 0;
