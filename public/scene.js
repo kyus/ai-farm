@@ -4180,7 +4180,9 @@ export class Scene {
     g.strokeStyle = 'rgba(55,35,20,.18)'; g.lineWidth = 0.6 * k; g.stroke(); // 칸 선: 길·낙엽 칸과 같은 옅기
     if (season === 'winter') {
       const { tileWidth: TWs, tileHeight: THs, pad } = this.tileMeta, f = 32 / TWs;
-      snowTile(c, 'stone', k, { x: (TWs / 2 + pad) * f, y: (pad - 0.6) * f, w: (TWs + 2.4) * f, h: (THs + 1.2) * f });
+      snowTile(c, 'stone', k, { x: (TWs / 2 + pad) * f, y: pad * f - e / k / 2, w: TWs * f + (2 * e) / k, h: THs * f + e / k }); // 칸보다 크게 그린 그림 둘레까지 눈을 덮어 칸 가장자리에 회색 띠가 안 남게
+      g.beginPath(); g.moveTo(...P(0, 0)); g.lineTo(...P(1, 0)); g.lineTo(...P(1, 1)); g.lineTo(...P(0, 1)); g.closePath();
+      g.strokeStyle = 'rgba(55,35,20,.18)'; g.lineWidth = 0.6 * k; g.stroke(); // 칸 선은 눈 위에 다시 (다른 계절과 같은 옅기)
     }
     return c;
   }
@@ -4217,7 +4219,7 @@ export class Scene {
     }
     if (season === 'winter') {
       const { tileWidth: TWs, tileHeight: THs, pad } = this.tileMeta, f = 32 / TWs;
-      snowTile(c, 'path', k, { x: (TWs / 2 + pad) * f, y: (pad - 0.6) * f, w: (TWs + 2.4) * f, h: (THs + 1.2) * f });
+      snowTile(c, 'path', k, { x: (TWs / 2 + pad) * f, y: (pad - THs * o) * f, w: TWs * (1 + 2 * o) * f, h: THs * (1 + 2 * o) * f }); // 칸 밖으로 덮은 둘레까지
     }
     return c;
   }
