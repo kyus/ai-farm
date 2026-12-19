@@ -4175,12 +4175,13 @@ export class Scene {
     // 이웃 칸과 맞닿는 틈이 비치지 않게 마름모보다 조금 크게 덮고, 칸 선은 옅게 따로 그음
     const e = 1.6 * k, [xl] = P(0, 1), [xr] = P(1, 0), [, yt] = P(0, 0), [, yb] = P(1, 1);
     g.imageSmoothingQuality = 'high';
-    g.drawImage(tex, xl - e, yt - e / 2, xr - xl + 2 * e, yb - yt + e);
+    g.drawImage(tex, xl - e, yt - e / 2, xr - xl + 2 * e, yb - yt + e); // 틈 메우기용 (아래 깔림)
+    g.drawImage(tex, xl, yt, xr - xl, yb - yt); // 무늬는 칸 크기 그대로 — 이웃 칸과 무늬가 어긋나지 않게
     g.beginPath(); g.moveTo(...P(0, 0)); g.lineTo(...P(1, 0)); g.lineTo(...P(1, 1)); g.lineTo(...P(0, 1)); g.closePath();
     g.strokeStyle = 'rgba(55,35,20,.18)'; g.lineWidth = 0.6 * k; g.stroke(); // 칸 선: 길·낙엽 칸과 같은 옅기
     if (season === 'winter') {
       const { tileWidth: TWs, tileHeight: THs, pad } = this.tileMeta, f = 32 / TWs;
-      snowTile(c, 'stone', k, { x: (TWs / 2 + pad) * f, y: pad * f - e / k / 2, w: TWs * f + (2 * e) / k, h: THs * f + e / k }); // 칸보다 크게 그린 그림 둘레까지 눈을 덮어 칸 가장자리에 회색 띠가 안 남게
+      snowTile(c, 'stone', k, { x: (TWs / 2 + pad) * f, y: pad * f - e / k / 2 - 0.4, w: TWs * f + (2 * e) / k + 1.6, h: THs * f + e / k + 0.8 }); // 칸보다 크게 그린 그림 둘레까지(+ 매끈한 가장자리 1px) 눈을 덮어 칸 가장자리에 띠가 안 남게
       g.beginPath(); g.moveTo(...P(0, 0)); g.lineTo(...P(1, 0)); g.lineTo(...P(1, 1)); g.lineTo(...P(0, 1)); g.closePath();
       g.strokeStyle = 'rgba(55,35,20,.18)'; g.lineWidth = 0.6 * k; g.stroke(); // 칸 선은 눈 위에 다시 (다른 계절과 같은 옅기)
     }
@@ -4219,7 +4220,7 @@ export class Scene {
     }
     if (season === 'winter') {
       const { tileWidth: TWs, tileHeight: THs, pad } = this.tileMeta, f = 32 / TWs;
-      snowTile(c, 'path', k, { x: (TWs / 2 + pad) * f, y: (pad - THs * o) * f, w: TWs * (1 + 2 * o) * f, h: THs * (1 + 2 * o) * f }); // 칸 밖으로 덮은 둘레까지
+      snowTile(c, 'path', k, { x: (TWs / 2 + pad) * f, y: (pad - THs * o) * f - 0.4, w: TWs * (1 + 2 * o) * f + 1.6, h: THs * (1 + 2 * o) * f + 0.8 }); // 칸 밖으로 덮은 둘레까지
     }
     return c;
   }
