@@ -1494,6 +1494,16 @@ const FERRIS = { 'ferris-wheel': { ring: 'ferris-ring', gondola: 'ferris-gondola
 const ONSEN = { K: 98 / 640, ax: 320, ay: 268, seats: [[190, 250], [290, 300], [400, 300], [480, 240], [350, 228]], lamp: [535, 92], water: [330, 262, 205, 95], spout: [[240, 140], [252, 146], [258, 208]] }; // spout: 대나무 관 입구 → 굽는 점 → 물에 닿는 곳 (곡선)
 const onsenPt = (x, y, m, [px, py]) => ({ x: x + m * (px - ONSEN.ax) * ONSEN.K, y: y + (py - ONSEN.ay) * ONSEN.K });
 // near·path·max: 관람차와 같은 뜻 · p: 한 번 쉴 때 목욕하러 갈 확률 · hop: 뛰어들기(초) · soak: 담그는 시간(초, 이 사이 아무 값) · again: 나온 뒤 다시 가기까지(초) · sink: 앉은 키에서 물에 잠기는 비율
+// 🦫 카피바라 업기 (보는 재미만): 쉬던 카피바라가 가끔 근처 작은 동물을 등에 태우고 거닐고, 큰 동물이면 거꾸로 그 등에 올라탐.
+// 둘 다 다른 일(사냥·온천·관람차·잠·일꾼 옆…) 없이 쉬고 있을 때만 시작하고, 태운 쪽에 다른 일이 생기면(밤·꾸미기·물어 오기·눈사람) 먼저 내려 줌.
+// 탄 동물은 그동안 제 움직임을 멈추고 태운 동물을 따라감. every: 쉬는 카피바라가 평균 몇 초에 한 번 둘러봄 (온천 낮잠이 길어 쉬는 틈이 짧음) · again: 한 번 업고 나서 쉬는 초 · near: 몇 칸 안 · ride: 타는 초 · hop: 오르내리는 초 · go: 다가가는 시간 한도
+// seat: 태운 동물 서 있는 그림에서 등 자리 [몸 폭 대비 뒤로, 키 대비 위로] · sit: 탄 동물이 앉는 칸 (없으면 8)
+// 탄 동물은 태운 동물 뒤에 그림 — 태운 쪽 머리·목이 앞을 가리고, 탄 쪽 엉덩이는 등털에 살짝 파묻힘.
+// front: 등이 낮고 납작하거나(거북이 등딱지) 앞을 보고 서서 등이 안 보이는(판다) 동물은 뒤에 그리면 뒤에 숨은 것처럼 보여서, 탄 쪽을 엉덩이 쪽에 앞으로
+const PIGGY = { every: 8, again: 30, near: 3.5, ride: [14, 26], hop: 0.5, go: 8,
+  small: new Set(['tit', 'parrot', 'owl', 'hamster', 'hedgehog', 'rabbit-white', 'rabbit-lop', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'redpanda', 'fox', 'raccoon', 'polarbear']), // 아기 북극곰은 카피바라와 덩치가 비슷해 거꾸로 업히는 쪽이 자연스러움
+  big: new Set(['panda', 'alpaca', 'turtle']), // 거북이는 작아도 등딱지에 카피바라가 올라타 느릿느릿 가는 게 귀여워서 이쪽
+  seat: { capybara: [0.08, 0.57], panda: [0.24, 0.6], alpaca: [0.12, 0.5], turtle: [0.05, 0.75] }, sit: { capybara: 9 }, front: new Set(['turtle', 'panda']) };
 const BATH = { near: 12, path: 30, max: 4, p: 0.05, hop: 0.5, soak: [60, 120], again: 240, sink: 0.42 };
 // 🎆 불꽃놀이 언덕 그림(560×348) 기준: tubes = 통 입구 4개(빨·파·노·초), lamps = 등롱 2개. show: 밤 쇼 시각 [시작, 끝) · every 초마다 len 초 동안 · 누르면 click 초 동안
 const FIREWORKS = { K: 66 / 560, ax: 280, ay: 222, tubes: [[228, 40], [255, 30], [278, 20], [303, 10]], hues: [350, 210, 45, 135, 290, 20], lamps: [[120, 71], [452, 63]], show: [19, 24], every: 150, len: 16, click: 8 };
@@ -1503,6 +1513,8 @@ const fwPt = (x, y, m, [px, py]) => ({ x: x + m * (px - FIREWORKS.ax) * FIREWORK
 // 곤돌라 그림(160×185) 기준 자리: 펫은 안쪽 나무 벽 앞 의자(bench y)에 발을 두고 앉고, 그 앞을 초록 앞판(윗선 rim: 옆 y 129, 가운데 문 위 y 135)이 가림.
 // win: 펫이 보이는 창 [바깥 기둥 바깥 x0, x1, 지붕 아래 y0] (펫은 뒤 기둥보다 앞). 펫은 앉은 그림(8번 칸)에서 실제로 칠해진 폭의 가운데를 곤돌라 가운데에 맞춤.
 // 크기는 줄이지 않음: 키가 의자~지붕 사이보다 큰 펫(판다·알파카·사슴 등)은 그만큼 더 깊이 앉아 하체가 앞판 뒤(곤돌라 바닥 아래는 잘림)로 더 숨음
+// 🧭 끼임: 걷는 중인데 t 초 동안 d 칸도 못 벗어나면 낀 것 → 칸 길(최대 path 칸)을 다시 찾아 돌아가고, 두 번째로 끼거나 길이 없으면 집 앞으로
+const STUCK = { t: 4, d: 0.4, path: 60 };
 const RIDE = { near: 12, path: 30, max: 4, eve: [19, 21.5], p: 0.06, hop: 0.45, again: 180, bench: 150, rim: [129, 135], door: [80, 22, 30], win: [12, 150, 72] };
 const GONDOLA_HUES = [0, 190, 260, 50]; // 민트(원본)·분홍·노랑·하늘 — 연두빛 지붕·몸통만 색을 돌림
 const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', still: 'windmill-still', src: 480, hx: 143, hy: 239.6, m: [0.707 * 1.15, 0.354 * 1.15, 0, 0.866 * 1.15], size: 1, period: 10, shadow: [26, 14] } };
@@ -5771,6 +5783,8 @@ export class Scene {
         this.pets.set(key, g);
       }
       g.hearts = hearts(d.uid);
+      g.tree = d.id.startsWith('tree-');
+      if (g.mount) { this.piggyStep(g, dt, free); out.push(g); continue; } // 🦫 남의 등에 탄 동안은 태운 동물을 따라감 (제 일은 쉼)
       // 🎡 관람차: 승강장 앞에서 기다리는 동안은 앉은 채 그 자리 그대로, 탄 동안은 땅에선 안 보임 (관람차가 그림)
       const ride = g.riding && this.rideStep(g, decor);
       if (ride) { if (ride === 'wait') out.push(g); continue; }
@@ -5781,6 +5795,8 @@ export class Scene {
       else if (fe) { const q = plotIJ(fe.plot); g.fetch = { to: { i: q.i + 0.5, j: q.j + 0.5 }, back: door, emoji: fe.emoji, carry: false }; g.hunt = null; }
       if (g.chase && !g.hunt && !g.jump && (owl || !this.bubbleLive(g.chase))) { g.chase = null; g.chaseTries = 0; if (g.tgt) { g.tgt = null; rest(g); } } // 🫧 쫓던 비눗방울이 터졌으면 그만
       const B = !g.fetch && !g.hunt && !g.roof && !g.chase && !g.jump ? buddies.get(d.uid) : null;
+      if (g.passenger && (owl || this.edit || fe || B)) this.piggyOff(g, free); // 🦫 태운 쪽에 다른 일이 생기면 먼저 내려 줌
+      if (g.kind === 'capybara' && !owl && !this.edit && !B && !fe && !g.tgt && g.wait > 0 && g.pose !== 'nap' && (g.piggyAgain || 0) < this.t && this.piggyFree(g) && Math.random() < dt / PIGGY.every) this.piggyStart(g, buddies, clear);
       // 막힌 곳에 있으면(집 주변에 뭘 새로 놓았을 때 등) 집 앞으로 (밭에 다녀오거나 일꾼 옆에 가 있을 땐 그대로)
       // 문턱 ↔ 문 앞을 오가는 중엔 집 그림 안쪽(막힌 칸)을 지나도 됨
       if (g.sill && !g.tgt && !g.inside && !owl) g.sill = false;
@@ -5811,15 +5827,16 @@ export class Scene {
       if (g.inside && (!owl || g.fetch || g.feast)) { g.inside = false; g.outAt = this.t; Object.assign(g, sill, { tgt: g.fetch ? null : door, sill: true, run: false, wait: 0, pose: 'wag' }); }
       const walkTo = (p, speed) => {
         const di = p.i - g.i, dj = p.j - g.j, dist = Math.hypot(di, dj), step = speed * dt * (PETS[g.kind].walkV || 1.3) / 1.3 * (this.onIce(g.i, g.j) ? ICE_PET : 1); // 느린 동물(거북이)은 어디로 가든 느릿느릿 · ❄️ 얼음 위는 쭉 미끄러져 조금 빠르게
-        face(g, p.i, p.j);
+        face(g, p.i, p.j); g.walkT = this.t;
         if (dist <= step) { g.i = p.i; g.j = p.j; return true; }
         g.fi = di / dist; g.fj = dj / dist; g.i += g.fi * step; g.j += g.fj * step;
         return false;
       };
       if (g.stolen?.eat && this.t - g.stolen.eat > 3) g.stolen = null; // 다 먹음
       const PF = this.popFeast; // 🍿 팝콘이 쏟아진 지 6초 안: 근처(10칸) 동물이 먹으러 감 (밤엔 자다 깨서 · 이미 다른 일 중이면 그대로)
-      if (PF && this.t - PF.t < 6 && g.feastSeen !== PF.id && !g.feast && !g.fetch && !g.stolen && !g.roof && !g.ride && !g.riding && !g.bathGo && !g.bathing && !g.drink && !g.sip && !g.hunt && !PETS[g.kind].perch) this.startFeast(g, PF, clear, pass, free);
-      if (g.stolen && !g.stolen.eat) {
+      if (PF && this.t - PF.t < 6 && g.feastSeen !== PF.id && !g.feast && !g.fetch && !g.stolen && !g.passenger && !g.roof && !g.ride && !g.riding && !g.bathGo && !g.bathing && !g.drink && !g.sip && !g.hunt && !PETS[g.kind].perch) this.startFeast(g, PF, clear, pass, free);
+      if (g.passenger) this.carryStep(g, dt, d, spot, walkTo, free, clear); // 🦫 등에 태운 동안은 천천히 거닐기·멈춰 서기만
+      else if (g.stolen && !g.stolen.eat) {
         // 🎣🐈 훔친 물고기를 입에 물고 집 앞으로 쏜살같이 도망 → 도착하면 앉아서 냠냠 (stolen.eat)
         // 곧장 달리면 물건에 막혀 맴돎 → 처음에 칸 길을 찾아 꺾이는 곳마다 따라감 (길이 없으면 그 자리에서 먹음)
         if (!g.stolen.leg) { const p = this.tilePath(g, door, pass, 40); g.stolen.leg = p ? Scene.leg(p) : clear(g, door.i, door.j) ? { i: door.i, j: door.j } : { i: g.i, j: g.j }; }
@@ -5945,6 +5962,7 @@ export class Scene {
         const di = g.tgt.i - g.i, dj = g.tgt.j - g.j, dist = Math.hypot(di, dj), step = (g.run ? PETS[g.kind].runV || 3.2 : PETS[g.kind].walkV || 1.3) * dt;
         face(g, g.tgt.i, g.tgt.j);
         if (dist > 1e-6) { g.fi = di / dist; g.fj = dj / dist; }
+        g.walkT = this.t;
         if (dist <= step && g.tgt.rest?.length) { g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = Scene.nextLeg(g.tgt); } // 돌아가는 길의 꺾이는 곳
         else if (dist <= step) {
           g.i = g.tgt.i; g.j = g.tgt.j; g.tgt = null;
@@ -5964,13 +5982,25 @@ export class Scene {
           } else rest(g);
         } else { g.i += (di / dist) * step; g.j += (dj / dist) * step; }
       }
+      // 🧭 끼임 감지 (STUCK): 걸으려 하는데(walkT) 그 자리를 맴돌면 — 지붕·집 안·사냥처럼 제자리에서 하는 일은 빼고
+      const S = (g.stuck ||= { t: this.t, i: g.i, j: g.j, n: 0 });
+      const trying = g.tgt && this.t - (g.walkT || 0) < 0.3 && !g.roof && !g.scr && !g.inside && !g.hunt && !g.jump;
+      if (!trying) { S.t = this.t; S.i = g.i; S.j = g.j; }
+      else if (this.t - S.t > STUCK.t) {
+        if (Math.hypot(g.i - S.i, g.j - S.j) < STUCK.d) {
+          const p = !S.n++ && this.tilePath(g, door, pass, STUCK.path);
+          if (p) g.tgt = Scene.leg(p);
+          else { if (g.passenger) this.piggyOff(g, free); Object.assign(g, door, { tgt: null, run: false, homeLeg: null, stolen: null, feast: null, fetch: null, chase: null, fishGo: null, drink: null, sip: false, bathGo: null, ride: null }); rest(g); S.n = 0; }
+        } else S.n = 0;
+        S.t = this.t; S.i = g.i; S.j = g.j;
+      }
       if (g.kind === 'deer' && g.hearts >= 5 && g.tgt) {
         g.flowerAcc = (g.flowerAcc || 0) + dt;
         if (g.flowerAcc > 0.8) { g.flowerAcc = 0; this.dropFlower(g.i, g.j); }
       }
       out.push(g);
     }
-    for (const k of [...this.pets.keys()]) if (!live.has(k)) { const o = this.pets.get(k); if (o.riding) this.ferrisRiders?.delete(o.riding.k); if (o.bathing) this.bathers?.delete(o.bathing.k); this.pets.delete(k); }
+    for (const k of [...this.pets.keys()]) if (!live.has(k)) { const o = this.pets.get(k); if (o.riding) this.ferrisRiders?.delete(o.riding.k); if (o.bathing) this.bathers?.delete(o.bathing.k); if (o.passenger) this.piggyOff(o); if (o.mount?.c.passenger === o) o.mount.c.passenger = null; this.pets.delete(k); }
     return out;
   }
   // 🎡 관람차 타러 가기: 승강장 앞(관람차 발자국 앞쪽 둘레)의 빈칸 가운데 가까운 곳까지 돌아가는 길로
@@ -6930,11 +6960,99 @@ export class Scene {
     const SIDE = [[0.55, 0.35], [-0.35, 0.55]];
     for (const f of rest) {
       const nap = this.state?.decor?.find((x) => x.uid === f.seat.uid)?.id === 'hammock';
-      const near = homes.filter((d) => !used.has(d.uid) && hearts(d.uid) >= 3 && !(owl && !PETS[this.petOf[d.id]]?.hunt) && Math.hypot(d.i - f.i, d.j - f.j) < 9)
+      const piggy = new Set([...(this.pets?.values() || [])].filter((p) => p.mount || p.passenger).map((p) => p.uid)); // 🦫 업고 업힌 동안은 일꾼 옆으로 안 감
+    const near = homes.filter((d) => !used.has(d.uid) && !piggy.has(d.uid) && hearts(d.uid) >= 3 && !(owl && !PETS[this.petOf[d.id]]?.hunt) && Math.hypot(d.i - f.i, d.j - f.j) < 9)
         .sort((a, b) => Math.hypot(a.i - f.i, a.j - f.j) - Math.hypot(b.i - f.i, b.j - f.j)).slice(0, 2);
       near.forEach((d, k) => { used.add(d.uid); out.set(d.uid, { i: f.i + SIDE[k][0], j: f.j + SIDE[k][1], wi: f.i, wj: f.j, nap }); });
     }
     return out;
+  }
+  // 🦫 카피바라 업기 (PIGGY) — 둘 다 아무 일 없이 쉬는 중인지
+  piggyFree(g) {
+    return !(g.mount || g.passenger || g.tree || g.hunt || g.fetch || g.roof || g.feast || g.stolen || g.ride || g.riding || g.bathGo || g.bathing || g.drink || g.sip
+      || g.chase || g.jump || g.watch != null || g.fishGo || g.inside || g.sill || g.shade || g.bed || g.wantDeck || g.scr || g.frame != null);
+  }
+  // 근처에서 쉬는 작은 동물(→ 카피바라 등에 탐)·큰 동물(→ 카피바라가 그 등에 탐) 하나를 골라, 탈 쪽이 태울 쪽으로 곧장 걸어감
+  piggyStart(g, buddies, clear) {
+    const near = [...this.pets.values()].filter((o) => o !== g && (PIGGY.small.has(o.kind) || PIGGY.big.has(o.kind)) && !o.tgt && o.pose !== 'nap'
+      && (o.piggyAgain || 0) < this.t && this.piggyFree(o) && !buddies.get(o.uid) && Math.hypot(o.i - g.i, o.j - g.j) < PIGGY.near);
+    if (!near.length) return;
+    const o = near[Math.floor(Math.random() * near.length)], [rider, carrier] = PIGGY.big.has(o.kind) ? [g, o] : [o, g];
+    if (!clear(rider, carrier.i, carrier.j)) return;
+    rider.mount = { c: carrier, ph: 'go', t: 0, len: PIGGY.ride[0] + Math.random() * (PIGGY.ride[1] - PIGGY.ride[0]) };
+    rider.tgt = null; rider.lift = 0; rider.seq = null;
+    carrier.passenger = rider; carrier.tgt = null; carrier.pose = 'sit'; carrier.wait = 1;
+  }
+  // 탄 동물: 다가가기(go) → 폴짝 올라타기(up) → 타고 다니기(ride) → 옆으로 폴짝 내리기(down)
+  piggyStep(g, dt, free) {
+    const M = g.mount, c = M.c;
+    if (![...this.pets.values()].includes(c) || (M.ph !== 'down' && c.passenger !== g)) { this.piggyDrop(g); return; } // 태운 동물이 사라졌거나 그만둠
+    M.t += dt;
+    if (M.ph === 'go') {
+      const di = c.i - g.i, dj = c.j - g.j, dist = Math.hypot(di, dj), step = (PETS[g.kind].walkV || 1.3) * dt;
+      if (Math.abs(iso.x(c.i, c.j) - iso.x(g.i, g.j)) > 0.5) g.dir = iso.x(c.i, c.j) > iso.x(g.i, g.j) ? 1 : -1;
+      if (dist < 0.55) { M.ph = 'up'; M.t = 0; M.from = { i: g.i, j: g.j }; g.tgt = null; return; }
+      if (M.t > PIGGY.go) { this.piggyOff(c, free); return; } // 못 닿으면 없던 일로
+      g.tgt = { i: c.i, j: c.j }; g.run = false; g.i += (di / dist) * step; g.j += (dj / dist) * step;
+      return;
+    }
+    if (M.ph === 'up' && M.t >= PIGGY.hop) { M.ph = 'ride'; M.t = 0; c.wait = 0.8; }
+    else if (M.ph === 'ride' && M.t >= M.len) this.piggyOff(c, free);
+    else if (M.ph === 'down' && M.t >= PIGGY.hop) { this.piggyDrop(g); return; }
+    g.dir = c.dir; g.i = c.i; g.j = c.j; // 깊이·누르기는 태운 동물 자리로
+  }
+  // 태운 동물이 그만둘 때: 다가오던 중이면 그 자리에서 없던 일로, 타고 있었으면 옆 빈자리로 폴짝 내림
+  piggyOff(c, free) {
+    const g = c.passenger, M = g?.mount;
+    c.passenger = null; c.wait = Math.min(c.wait || 0, 1);
+    if (!M || M.c !== c) return;
+    if (M.ph === 'go') { this.piggyDrop(g); return; }
+    if (M.ph === 'down') return;
+    const fi = c.fi || 0, fj = c.fj || 1;
+    M.to = [[fj, -fi], [-fj, fi], [-fi, -fj]].map(([a, b]) => ({ i: c.i + a * 0.6, j: c.j + b * 0.6 })).find((p) => !free || free(p.i, p.j)) || { i: c.i, j: c.j };
+    M.ph = 'down'; M.t = 0; M.back = this.piggyBack(c);
+  }
+  piggyDrop(g) {
+    const M = g.mount;
+    if (!M) return;
+    if (M.to) Object.assign(g, M.to);
+    g.mount = null; g.tgt = null; g.lift = 0; g.pose = 'wag'; g.wait = 1.5 + Math.random();
+    if (M.c.passenger === g) { M.c.passenger = null; M.c.wait = Math.min(M.c.wait || 0, 1); }
+    g.piggyAgain = M.c.piggyAgain = this.t + PIGGY.again;
+  }
+  // 태운 동물의 등 자리 (화면 논리 좌표) — 걸을 때 걸음마다 살짝 들썩
+  piggyBack(c) {
+    const box = this.sitBox(c.kind), S = PIGGY.seat[c.kind] || [0.08, 0.6], m = c.dir < 0 ? -1 : 1;
+    const x = iso.x(c.i, c.j), y = this.gy(c.i, c.j) - this.bridgeLift(c.i, c.j), bob = c.tgt ? Math.abs(Math.sin((this.t + c.ph * 10) * 8)) * 0.35 : 0;
+    return { x: x + m * (box.cx - box.w * S[0]), y: y - box.h * S[1] - bob, base: this.actorBase(c.i, c.j, y) + (PIGGY.front.has(c.kind) ? 0.002 : -0.002) };
+  }
+  // 탄 동물을 그릴 자리·칸: 오르내릴 땐 땅 ↔ 등 사이를 폴짝 (뛰는 칸)
+  piggyPos(g) {
+    const M = g.mount, c = M.c, back = this.piggyBack(c), sit = PIGGY.sit[g.kind] ?? 8;
+    if (M.ph === 'ride') return { ...back, f: sit };
+    const u = Math.min(1, M.t / PIGGY.hop), e = u * u * (3 - 2 * u), gp = (p) => ({ x: iso.x(p.i, p.j), y: this.gy(p.i, p.j) });
+    const [A, B] = M.ph === 'up' ? [gp(M.from), back] : [back, gp(M.to)];
+    return { x: A.x + (B.x - A.x) * e, y: A.y + (B.y - A.y) * e - Math.sin(u * Math.PI) * 4, base: back.base, f: u < 0.9 ? 4 : sit };
+  }
+  // 🦫 등에 태운 동물: 다가오고 오르내리는 동안은 가만히 서 있고, 타는 동안은 집 둘레를 천천히 거닐다 멈춰 섬 (뛰거나 동작·잠 없이)
+  carryStep(g, dt, d, spot, walkTo, free, clear) {
+    const M = g.passenger.mount;
+    g.run = false; g.seq = null; g.nextSeq = null;
+    if (M.ph !== 'ride') { g.tgt = null; g.pose = 'sit'; return; }
+    if (g.tgt) {
+      if (walkTo(g.tgt, 1.3)) g.tgt = g.tgt.rest?.length ? Scene.nextLeg(g.tgt) : null;
+      if (!g.tgt) { g.pose = 'sit'; g.wait = 1.5 + Math.random() * 2.5; }
+      return;
+    }
+    g.pose = 'sit';
+    if ((g.wait -= dt) > 0) return;
+    // 집 둘레에서 갈 곳을 찾되(spot), 집 둘레가 좁아(판다 마루 띠 등) 못 찾으면 지금 자리 둘레 1~2칸 빈 곳으로 — 집에서 4칸 넘게는 안 감
+    g.tgt = spot(d, false, g);
+    for (let k = 0; k < 12 && !g.tgt; k++) {
+      const a = Math.random() * Math.PI * 2, r = 0.8 + Math.random() * 1.4, p = { i: g.i + Math.cos(a) * r, j: g.j + Math.sin(a) * r };
+      if (Math.hypot(p.i - (g.home?.i ?? g.i), p.j - (g.home?.j ?? g.j)) < 4 && free(p.i, p.j) && clear(g, p.i, p.j)) g.tgt = p;
+    }
+    if (!g.tgt) g.wait = 2;
   }
   // 🦌 이슬 샘(집에서 10칸 안)의 앞쪽 빈칸으로 걸어감 (돌아가는 길). 갈 수 있으면 true
   goDrink(g, home, decor, pass) {
@@ -10911,6 +11029,11 @@ export class Scene {
         continue;
       }
       if (uout >= 1) g.inXY = null;
+      if (g.mount && g.mount.ph !== 'go') { // 🦫 남의 등에 탄 동물: 태운 동물 등 위에 (그림자 없이)
+        const P = this.piggyPos(g);
+        if (inView(P.x, P.y)) draw.push({ base: P.base, f: () => this.drawRider(g, P.x, P.y, 1, P.f) });
+        continue;
+      }
       if (g.scr) {
         // 지붕에 오르내리거나 지붕 위에서 낮잠 자는 고양이: 화면 좌표로, 그 장식 바로 위 깊이에
         const { x, y, base } = g.scr;
