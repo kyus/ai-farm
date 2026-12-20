@@ -8,6 +8,15 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.15.0 — 2026-12-20
+
+- ⛏️ New Lv.28 landmark, the Ancient Dig Site — while Claude works, the dig turns up relic shards. Restore six relics each season to put them on the shelf and make the farm a little stronger
+- 🏡 Lv.29 Four-Season Greenhouse: cover one field and it is always in season inside · two more open up at Lv.30
+- 🌊 Lv.30 Water Wheel: run a stream from the wheel to your field fences, and every field it reaches harvests more
+- 🐻 Lv.15 Bear cub: buy the rock den in the shop and a bear cub from the woods moves in — once you are close friends it brings wild berries
+- 🦫 The capybara now gives nearby small animals a ride on its back, or hops onto a panda, alpaca or turtle
+- 🤝 Regulars now have something new to say at every heart — the closer you get, the more they share: keepsakes, secrets and village stories
+
 ## 0.14.1 — 2026-12-20
 
 - 🛏️ Expanding the farmhouse to stage 3 adds a attic guest room — neighbors you have befriended sometimes stay over and leave a request, and you grow twice as close while they stay

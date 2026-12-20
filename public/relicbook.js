@@ -1,0 +1,50 @@
+// ⛏️ 유물 도감 그리기: 발굴지를 누르면 뜨는 창(app.js)
+import { t } from './i18n.js';
+import { RELICS, RELIC_FX, RELIC_PIECES, relicImg } from './relics.js';
+import { SEASONS, SEASON_INFO, currentSeason } from './season.js';
+
+// 유물 한 칸의 그림: 맞춘 조각만큼 아래에서부터 색이 차오름 (나머지는 흙빛 실루엣)
+export function relicFig(r, got, cls = '') {
+  const p = Math.min(1, got / RELIC_PIECES), src = relicImg(r.id);
+  return `<span class="rl-fig ${cls}"><img class="rl-base" src="${src}" alt=""><img class="rl-fill" src="${src}" alt="" style="clip-path: inset(${Math.round((1 - p) * 100)}% 0 0 0)"></span>`;
+}
+export const relicPips = (got) => `<span class="rl-pips">${Array.from({ length: RELIC_PIECES }, (_, k) => `<i class="${k < got ? 'on' : ''}"></i>`).join('')}</span>`;
+export const fxText = (r) => `${RELIC_FX[r.fx].emoji} ${t(RELIC_FX[r.fx].name)} +${Math.round(r.v * 100)}%`;
+
+// 일기장 🏆 탭: 계절 탭 없이 네 계절을 위에서부터 이어서
+export function relicBookAll(state, iconize, fmtCost) {
+  const g = state?.dig || { got: {}, fx: {} }, now = currentSeason(state?.season);
+  const fx = Object.entries(g.fx || {}).filter(([, v]) => v > 0).map(([k, v]) => `${RELIC_FX[k].emoji} ${t(RELIC_FX[k].name)} +${Math.round(v * 1000) / 10}%`).join(' · ');
+  const part = (k) => {
+    const done = RELICS[k].filter((r) => (g.got[r.id] || 0) >= RELIC_PIECES).length;
+    return `<div class="rb-season"><div class="rb-sh">${SEASON_INFO[k].icon} ${t(SEASON_INFO[k].name)} <small>${done}/${RELICS[k].length}</small>${k === now ? `<i>${t('지금')}</i>` : ''}</div>
+      <div class="rb-grid">${RELICS[k].map((r) => relicCard(g, r)).join('')}</div></div>`;
+  };
+  return `${fx ? `<div class="rb-total">${t('진열대 효과')} · ${fx}</div>` : ''}${SEASONS.map(part).join('')}`;
+}
+function relicCard(g, r) {
+  const got = Math.min(RELIC_PIECES, g.got[r.id] || 0), done = got >= RELIC_PIECES;
+  return `<div class="rb-relic${done ? ' done' : ''}">${relicFig(r, got)}
+      <b>${got ? t(r.name) : '？'}</b>
+      ${done ? `<span class="rb-fx">${fxText(r)}</span><small>${t(r.story)}</small>` : `${relicPips(got)}<span class="rb-fx dim">${fxText(r)}</span>`}
+    </div>`;
+}
+export function relicBookBody(state, sea, iconize, fmtCost) {
+  const g = state?.dig || { got: {}, fx: {}, antique: 0 }, now = currentSeason(state?.season), list = RELICS[sea];
+  const doneOf = (k) => RELICS[k].filter((r) => (g.got[r.id] || 0) >= RELIC_PIECES).length;
+  const tab = (k) => `<button class="sb-tab${k === sea ? ' on' : ''}" data-rb-season="${k}">${SEASON_INFO[k].icon} ${t(SEASON_INFO[k].name)} <small>${doneOf(k)}/${RELICS[k].length}</small>${k === now ? `<i>${t('지금')}</i>` : ''}</button>`;
+  const card = (r) => relicCard(g, r);
+  const fx = Object.entries(g.fx || {}).filter(([, v]) => v > 0).map(([k, v]) => `${RELIC_FX[k].emoji} ${t(RELIC_FX[k].name)} +${Math.round(v * 1000) / 10}%`).join(' · ');
+  return `<div class="sb-tabs">${SEASONS.map(tab).join('')}</div>
+    <div class="sb-sub">${sea === now ? t('지금 파는 지층: 주운 조각이 이 계절 유물을 차례로 맞춰요') : t('이 계절이 오면 이 지층을 팔 수 있어요')}${g.antique ? ` · 🏺 ${t('골동품 {n}', { n: g.antique })}` : ''}</div>
+    ${fx ? `<div class="rb-total">${t('진열대 효과')} · ${fx}</div>` : ''}
+    <div class="rb-grid">${list.map(card).join('')}</div>
+    <div class="sb-foot"><small>${iconize(`${t('⛏️ Claude 가 일하는 동안 20분마다 유물 조각이 하나 나와요 (3개까지 쌓여요) — 발굴지 구덩이에서 눌러 주워요')}<br>${t('조각 {n}개면 유물 하나 · 계절을 다 맞추면 🧪{f} · 그 뒤 조각은 골동품 가게에서 🪙·☀️·💧·🧪 중 하나로 바꿔 줘요', { n: RELIC_PIECES, f: g.seasonFert || 0, c: fmtCost(g.antiqueCoins || 0) })}`)}</small></div>`;
+}
+// 일기장 탭을 보일지·뱃지: 발굴지가 있거나 조각을 하나라도 맞췄으면
+export function relicBookTab(state) {
+  const g = state?.dig, has = state?.decor?.some((d) => d.id === 'dig-site') || Object.keys(g?.got || {}).length > 0;
+  if (!has) return null;
+  const all = Object.values(RELICS).flat();
+  return { done: all.filter((r) => (g?.got?.[r.id] || 0) >= RELIC_PIECES).length, all: all.length };
+}

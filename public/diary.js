@@ -3,6 +3,7 @@
 import { t, tr, getLang } from './i18n.js';
 import { petClip } from './scene.js';
 import { starBookBody, starBookTab } from './starbook.js';
+import { relicBookAll, relicBookTab } from './relicbook.js';
 import { currentSeason } from './season.js';
 import { FISH_RARITY, FISH_WHEN } from './fish.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
@@ -250,8 +251,9 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     if (!open) return;
     const box = $('diary'), view = `${tab}:${page}:${starSeason}`, reset = view !== shown;
     shown = view;
-    const done = data ? data.achievements.filter((a) => a.at).length : 0, sb = starBookTab(getState());
+    const done = data ? data.achievements.filter((a) => a.at).length : 0, sb = starBookTab(getState()), rb = relicBookTab(getState());
     if (tab === 'stars' && !sb) tab = 'ach';
+    if (tab === 'relics' && !rb) tab = 'ach';
     setHtmlKeepScroll(box, `
       <div class="diary-card">
         <header>
@@ -262,10 +264,11 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
             ${fishTab() ? `<button class="${tab === 'fish' ? 'on' : ''}" data-tab="fish">🐟 ${t('물고기 도감')} <b>${data.fish.filter((k) => k.at).length}/${data.fish.length}</b></button>` : ''}
             ${data?.snowmen ? `<button class="${tab === 'snow' ? 'on' : ''}" data-tab="snow">⛄ ${t('눈사람 도감')} <b>${data.snowmen.filter((k) => k.at).length}/${data.snowmen.length}</b></button>` : ''}
             ${sb ? `<button class="${tab === 'stars' ? 'on' : ''}" data-tab="stars">🔭 ${t('별자리 도감')} <b>${sb.done}/${sb.all}</b></button>` : ''}
+            ${rb ? `<button class="${tab === 'relics' ? 'on' : ''}" data-tab="relics">⛏️ ${t('유물 도감')} <b>${rb.done}/${rb.all}</b></button>` : ''}
           </div>
           <button class="close" title="${t('닫기 (Esc)')}" aria-label="${t('닫기')}">×</button>
         </header>
-        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : tab === 'stars' ? `<div class="diary-stars">${starBookBody(getState(), starSeason ||= currentSeason(getState()?.season), iconize, fmtCost)}</div>` : tab === 'snow' && data.snowmen ? renderSnow() : tab === 'fish' && fishTab() ? renderFish() : tab === 'pets' && data.pets ? iconize(renderPets()) : iconize(renderAch())}</div>
+        <div class="diary-body">${!data ? `<p class="muted">${t('불러오는 중…')}</p>` : tab === 'diary' ? renderDiary() : tab === 'stars' ? `<div class="diary-stars">${starBookBody(getState(), starSeason ||= currentSeason(getState()?.season), iconize, fmtCost)}</div>` : tab === 'relics' ? `<div class="diary-stars diary-relics">${relicBookAll(getState(), iconize, fmtCost)}</div>` : tab === 'snow' && data.snowmen ? renderSnow() : tab === 'fish' && fishTab() ? renderFish() : tab === 'pets' && data.pets ? iconize(renderPets()) : iconize(renderAch())}</div>
       </div>`, { reset });
     if (data && tab === 'diary' && page === 0) paintFarm();
     if (data && tab === 'pets') animatePets();

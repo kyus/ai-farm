@@ -62,3 +62,27 @@ export function largestWater(ground) {
   }
   return best;
 }
+// 🌊 물레방아 (2×2): 바퀴가 달린 벽 앞의 두 칸 — 앞 오른쪽 벽(i 쪽), 뒤집으면 앞 왼쪽 벽(j 쪽)
+export const wheelFront = (d) => (d.flip ? [[d.i, d.j + 2], [d.i + 1, d.j + 2]] : [[d.i + 2, d.j], [d.i + 2, d.j + 1]]);
+// 물레방아에서 이어진 물길: 바퀴 앞 두 칸이 모두 물길이어야 바퀴가 돌고, 거기서부터 네 방향으로 이어진 물길 칸 (호수는 셈에서 뺌 — 칠한 물길만).
+// 이 물길이 밭 구획(4×4) 울타리 바로 바깥 칸(모서리 대각선은 빼고)에 닿으면 그 밭에 물이 닿은 것.
+// → { on: 바퀴 앞이 물인가, fields: 물이 닿은 밭 번호, dist: 'i,j' → 바퀴 앞에서 몇 칸 (화면의 물결 흐름) }
+export function wheelReach(ground, wheel, fields, fn = 4) {
+  const dist = new Map(), q = [];
+  if (!wheel) return { on: false, fields: [], dist };
+  const front = wheelFront(wheel);
+  if (!front.every(([i, j]) => ground?.[`${i},${j}`] === 'water')) return { on: false, fields: [], dist };
+  for (const [i, j] of front) { dist.set(`${i},${j}`, 0); q.push([i, j]); }
+  for (let h = 0; h < q.length; h++) {
+    const [i, j] = q[h], d = dist.get(`${i},${j}`);
+    for (const [a, b] of N4) {
+      const n = `${i + a},${j + b}`;
+      if (!dist.has(n) && ground[n] === 'water') { dist.set(n, d + 1); q.push([i + a, j + b]); }
+    }
+  }
+  const touch = (f) => {
+    for (let c = 0; c < fn; c++) for (const k of [`${f.i - 1},${f.j + c}`, `${f.i + fn},${f.j + c}`, `${f.i + c},${f.j - 1}`, `${f.i + c},${f.j + fn}`]) if (dist.has(k)) return true;
+    return false;
+  };
+  return { on: q.length > 0, fields: (fields || []).flatMap((f, k) => (q.length && touch(f) ? [k] : [])), dist };
+}

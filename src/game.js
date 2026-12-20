@@ -5,10 +5,11 @@ import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardTe
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
-import { isLake, shoreDist, waterCount, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
+import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
 import { groundOpen } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
+import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
@@ -358,6 +359,13 @@ export const seedSaveMult = (lv) => SEED_SAVE_STEP ** Math.max(0, Math.min(SEED_
 // 제철 작물: 그 계절(소원 우물 계절 포함)엔 팔 때 SEASON_MULT 배 (수확해 바로 팔 때·창고에서 팔 때·판다 재롱 선물)
 export const SEASON_CROPS = { spring: ['strawberry', 'tomato'], summer: ['watermelon', 'blueberry', 'pineapple'], autumn: ['pumpkin', 'corn', 'grape'], winter: ['carrot', 'strawberry'] };
 export const SEASON_MULT = 1.5;
+// 🏡 사계절 온실텃밭: 밭 구획 하나에 씌움 (fields[k].gh). 안은 늘 제철 — 제철 아닌 작물은 거둘 때 ×(1+yield) (덤으로), 이미 제철인 작물은 성장 +grow
+export const GREENHOUSE = { cost: 700_000_000, yield: 0.5, grow: 0.3, more: { level: 30, n: 2 } };
+// 🏡 지금 레벨에 씌울 수 있는 온실 수 (Lv.29 한 채 · Lv.30 부터 두 채 더) — 한 채마다 값을 냄
+export const ghCap = (lv) => (lv < 29 ? 0 : 1 + (lv >= GREENHOUSE.more.level ? GREENHOUSE.more.n : 0));
+// 🌊 물레방아 (Lv.30, 하나만): 아무 데나 세움. 바퀴 앞 칸에 물길을 대면 바퀴가 돌고, 거기서 이어진 물길이 울타리 바로 바깥에 닿은 밭은
+// 최종 수확(온실 덤까지 다 더한 것)의 +yield — 농장 레벨에도 셈. 겨울에도 그대로 (물길이 얼어도 바퀴 앞은 안 얼고 얼음 밑으로 흐름)
+export const WATERWHEEL = { cost: 1_000_000_000, yield: 0.2 };
 // 보상 종류: 주문은 붙을 때 보상 값(코인 기준)을 이 중 하나로 무작위로 정하고 (지금 모자란 자원은 ORDER_LACK_WEIGHT 배 잘 나옴),
 // 업적은 이 중 하나를 골라 받음. per = 한 개의 코인 값
 export const REWARD_KINDS = [{ id: 'sun', per: 4 }, { id: 'water', per: 2 }, { id: 'fert', per: 250 }, { id: 'coins', per: 1 }];
@@ -555,6 +563,20 @@ export const CLOUD_RAIN_DELAY_MS = 9000; // 햇빛은 바꾸는 순간 빠지고
 export const STAR_DUST = 0.25;     // 별가루 하나 = 별 하나 몫의 0.25배 코인
 export const STAR_DUST_SUN = 0.1;  // + 별 하나 몫의 0.1배 값어치 ☀️ (REWARD_PER.sun 으로 환산 — 하룻밤 별가루 햇빛이 하루 햇빛 수입을 넘지 않게)
 export const STAR_SEASON_FERT = 300;
+// ⛏️ 고대 유적 발굴지 (Lv.28 랜드마크): Claude 가 일하는 동안만(성장 ×2 와 같은 때) 파서, 일한 DIG_EVERY_S 마다 유물 조각 하나가 발굴지에 나옴.
+//   눌러서 줍기 전까지 DIG_MAX 개까지 쌓이고, 다 차면 쉼. 조각은 지금 계절 유물(public/relics.js)의 빈 자리를 차례로 채움 → 다 맞추면 진열대에 오르고 영구 효과.
+//   계절 유물을 모두 맞추면 DIG_SEASON_FERT 🧪, 그 뒤 조각은 골동품으로 팔려 레벨 구간 × DIG_ANTIQUE_SHARE 값어치의 🪙·☀️·💧·🧪 중 하나 (고르게 무작위, REWARD_KINDS 환산 — 황금알과 같은 방식)
+export const DIG_EVERY_S = 20 * 60;
+export const DIG_MAX = 3;
+export const DIG_SEASON_FERT = 300;
+export const DIG_ANTIQUE_SHARE = 0.004;
+export function relicFxOf(got = {}) {
+  const out = { grow: 0, gain: 0, sell: 0, order: 0 };
+  for (const [id, n] of Object.entries(got || {})) { const r = RELIC[id]; if (r && n >= RELIC_PIECES) out[r.fx] += r.v; }
+  for (const k of Object.keys(out)) out[k] = Math.round(out[k] * 1000) / 1000;
+  return out;
+}
+export const freshDig = () => ({ acc: 0, shards: [], next: 1, got: {}, antique: 0 });
 export const freshStars = () => ({ acc: 0, need: STAR_FALL_S, fallen: [], next: 1, got: {}, dust: 0, caught: 0, lastCatch: 0 });
 // 밤(19~6시)에 든 초: t0~t1 (ms) 사이
 export function nightSeconds(t0, t1) {
@@ -686,6 +708,7 @@ export const DECOR = [
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복 · 🦌 은빛 수사슴 하트 5개면 2시간마다) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
+  { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 3, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
   { id: 'name-sign', name: '이름팻말', cat: 'village', look: true, cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'nature', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
@@ -699,6 +722,8 @@ export const DECOR = [
   { id: 'veg-baskets', name: '채소 바구니', cat: 'farm', cost: 60 },
   { id: 'weathervane', name: '닭 풍향계', cat: 'farm', cost: 80 },
   { id: 'water-pump', name: '물 펌프', cat: 'farm', cost: 90 },
+  { id: 'greenhouse', name: '사계절 온실텃밭', cat: 'fx', cost: GREENHOUSE.cost, max: 1 + GREENHOUSE.more.n, perk: msg('🏡 밭 구획 하나에 씌워요 · 안은 늘 제철: 제철이 아닌 작물은 수확 ×{y}, 제철 작물은 성장 +{g}%', { y: 1 + GREENHOUSE.yield, g: GREENHOUSE.grow * 100 }), short: '🏡 늘 제철' },
+  { id: 'waterwheel', name: '물레방아', cat: 'fx', cost: WATERWHEEL.cost, foot: 2, max: 1, perk: msg('🌊 바퀴 앞 칸에 물길을 대면 바퀴가 돌아요 — 그 물길이 울타리에 닿은 밭은 모두 수확 +{p}% (하나만)', { p: WATERWHEEL.yield * 100 }), short: msg('🌊 수확 +{p}%', { p: WATERWHEEL.yield * 100 }) },
   { id: 'sprinkler', name: '스프링클러', cat: 'farm', cost: 0, perk: msg('🚿 밭 구획 가운데에 한 대 · 레벨마다 그 구획 16칸 성장 +{p}% · 비료가 한 번에 다 자라게 되면 수확 덤 +{y}%도', { p: 15, y: 2 }), short: '🌱 +15%' },
   { id: 'tool-rack', name: '공구 걸이', cat: 'farm', cost: 70 },
   { id: 'swing', name: '나무 그네', cat: 'village', cost: 180 },
@@ -719,6 +744,7 @@ export const DECOR = [
   { id: 'rabbit-hutch', name: '흰 토끼 집', cat: 'pets', cost: 400, pet: 'rabbit-white', petName: '흰 토끼', perk: '흰 토끼 한 마리 입양', short: '🐰 입양' },
   { id: 'turtle-house', name: '거북이 돌집', cat: 'pets', cost: 200000, pet: 'turtle', petName: '거북이', perk: '거북이 한 마리 입양', short: '🐢 입양' },
   { id: 'rabbit-hutch-lop', name: '롭이어 토끼 집', cat: 'pets', cost: 450, pet: 'rabbit-lop', petName: '롭이어 토끼', perk: '귀가 처진 롭이어 토끼 한 마리 입양', short: '🐰 입양' },
+  { id: 'bear-den', name: '아기 곰 바위굴', cat: 'pets', cost: 500_000, level: 15, foot: 2, pet: 'bear', petName: '아기 곰', perk: '숲에서 온 아기 곰 한 마리 입양', short: '🐻 입양' },
   { id: 'parrot-stand', name: '앵무새 놀이터', cat: 'pets', cost: 200_000, level: 10, pet: 'parrot', petName: '초록 앵무새', perk: '수다쟁이 초록 앵무새 한 마리 입양', short: '🦜 입양' },
   // 떠돌이 상인 전용 희귀품 (merchant: true, 코인으로는 못 삼 — 상인에게 작물로 바꿔야 생김)
   { id: 'fox-den', name: '여우 굴', cat: 'pets', cost: null, merchant: true, pet: 'fox', petName: '여우', perk: '여우 한 마리 입양 (떠돌이 상인 전용)', short: '🦊 입양' },
@@ -796,6 +822,9 @@ export const DECOR_LEVELS = {
   21: ['balloon-port'],
   22: ['seed-lab'], // 🧬 종자 연구소 (모노레일과 같은 레벨)
   24: ['world-tree'],
+  29: ['greenhouse'], // 🏡 밭 구획에 씌우는 사계절 온실텃밭 (계절 밖 작물도 제철처럼)
+  30: ['waterwheel'], // 🌊 물길로 이은 밭들의 수확을 한꺼번에 늘리는 물레방아
+  28: ['dig-site'], // ⛏️ 낮에 일하며 모으는 유물 (밤의 별 관측소와 짝)
   26: ['observatory'], // 🔭 별자리 수집을 여는 마지막 명소 (세계수 다음)
 };
 for (const [lv, ids] of Object.entries(DECOR_LEVELS)) for (const id of ids) DECOR.find((d) => d.id === id).level = Number(lv);
@@ -860,6 +889,7 @@ export function levelUnlocks(n) {
   if (n === AUTO_PICK_LEVEL) out.push(msg('🤖 알아서 심기 (밭 칸마다)'));
   if (n === MERCHANT_LEVEL) out.push(msg('🛒 떠돌이 상인 (가끔 찾아와요)'));
   if (n === MONORAIL.level) out.push(msg('🚝 모노레일 (꾸미기에서 선로를 깔아요)'));
+  if (n === GREENHOUSE.more.level) out.push(msg('🏡 사계절 온실텃밭 +{n}채', { n: GREENHOUSE.more.n }));
   for (const h of HOUSE_TIERS) if (h.level === n) out.push(msg('🏠 농가 증축 {t}단계', { t: h.tier }));
   for (const z of FRONTIER) if (z.level === n) out.push(msg('🗺️ 개척지: {emoji} {name}', { emoji: z.emoji, name: z.name }));
   if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
@@ -874,6 +904,7 @@ export function levelPreview(n) {
   if (n === AUTO_PICK_LEVEL) out.push({ kind: 'auto' });
   if (n === MERCHANT_LEVEL) out.push({ kind: 'merchant' });
   if (n === MONORAIL.level) out.push({ kind: 'monorail' });
+  if (n === GREENHOUSE.more.level) out.push({ kind: 'ghMore', n: GREENHOUSE.more.n, cost: GREENHOUSE.cost });
   for (const h of HOUSE_TIERS) if (h.level === n) out.push({ kind: 'house', tier: h.tier, cost: h.cost, unlocks: h.unlocks, perk: h.perk });
   for (const z of FRONTIER) if (z.level === n) out.push({ kind: 'frontier', id: z.id, emoji: z.emoji, name: z.name, cost: z.cost, hours: z.hours });
   if (n > 1) out.push({ kind: 'gift', ...levelGift(n) });
@@ -921,6 +952,7 @@ export const TURTLE_SUN = 0.1;
 export const OTTER_WATER = 0.15, OTTER_SHELL_MULT = 1.5;
 // 아기 카피바라(하트 5개): 온천 둘레 PET_SKILL_RANGE 칸 안의 다른 반려동물이 선물을 CAPY_GIFT_RATE 배 자주
 export const CAPY_GIFT_RATE = 1.3;
+export const BEAR_BERRY_MULT = 2; // 아기 곰(하트 5개): 산딸기를 따 와 선물 코인 2배
 export const PENGUIN_WINTER_MULT = 2; // 아기 펭귄(하트 5개): 겨울엔 선물 코인 2배
 export const ALPACA_WATER = 1; // 알파카(하트 5개): 선물 코인만큼 💧 진짜이슬(물)도 함께 (물 1개 = 2코인 값이라 선물 값 3배 — 너구리와 같음)
 export const REDPANDA_ORDER = 0.1;       // 레서판다: 손님을 두 팔 번쩍 반겨 주문 보상 코인 +10%
@@ -942,6 +974,7 @@ export const PET_SKILLS = {
   hamster: '🐹 볼 가득 모은 씨앗을 나눠 줘요 — 집 둘레 밭은 심을 때 ☀️·💧 20% 덜 들어요',
   polarbear: '🐻‍❄️ 눈을 굴려 눈사람을 만들어요 — 겨울엔 그 눈사람 둘레 밭이 15% 빨리 자라요',
   tit: '🐦 겨울 아침(6~10시)엔 다 같이 노래해요 — ☀️ 햇빛 수집 +20%',
+  bear: '🐻 숲에서 산딸기를 따 와요 — 선물 코인 2배',
   otter: '🦦 여름엔 물놀이에 신이 나요 — 💧 물 수집 +15%, 선물은 반짝이는 조개로 1.5배',
   turtle: '🐢 느긋하게 일광욕을 즐겨요 — ☀️ 햇빛 수집 +10%',
   capybara: '♨️ 누구와도 금세 친구가 돼요 — 온천 둘레 반려동물이 선물을 30% 더 자주 가져와요',
@@ -1088,6 +1121,7 @@ function freshState() {
     railTheme: 'spring', // 🚝 쓰는 계절 테마 ('auto' = 농장 계절 따라)
     railThemes: [], // 🚝 가진 계절 테마
     goldenEggs: {}, // 🥚 황금 닭장 uid → { acc, egg, at: 숨긴 자리 {di, dj} }
+    dig: freshDig(), // ⛏️ 발굴지 { acc: 다음 조각까지 일한 초, shards: 나와 있는 조각 [{id}], got: 유물 id → 맞춘 조각 수, antique: 골동품으로 판 조각 수 }
     stars: freshStars(), // 🔭 별똥별 { acc·need: 다음 별까지 밤 초, fallen: 바닥에 떨어진 별 [{id, di, dj}], got: 별자리 id → 켠 별 수, dust: 별가루가 된 별 수, caught: 잡은 지나가는 별 수 }
     houseTier: 1, // 🏠 농가 증축 단계
     cleared: {}, // 벤 숲 칸 "i,j" → 1
@@ -1392,7 +1426,14 @@ export class Game {
   get growthSpeed() {
     const fg = this.fieldGrow(), n = this.state.plots.length || 1;
     const avg = this.state.plots.reduce((a, _, i) => a + (fg[Math.floor(i / FIELD_PLOTS)] ?? 1), 0) / n;
-    return avg * (this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1);
+    return avg * (this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow);
+  }
+  // 🌊 물레방아 물이 닿은 밭들 (바닥·장식·밭 자리가 바뀔 때만 다시 셈)
+  wheelReach() {
+    const s = this.state, w = s.decor.find((d) => d.id === 'waterwheel');
+    const key = `${s.groundVer}|${w ? `${w.i},${w.j},${w.flip ? 1 : 0}` : ''}|${s.fields.map((f) => `${f.i},${f.j}`).join(';')}`;
+    if (this._wheelKey !== key) { this._wheel = wheelReach(s.ground, w, s.fields, FIELD_N); this._wheelKey = key; }
+    return this._wheel;
   }
   // 밭 구획마다 성장 배율: 1 + 15% × 그 구획 가운데 스프링클러 레벨
   fieldGrow() {
@@ -1417,6 +1458,45 @@ export class Game {
     f.spr = lv + 1;
     this.addLog(lv ? '🚿 {n}번째 밭 스프링클러 증축 Lv.{lv}' : '🚿 {n}번째 밭 가운데에 스프링클러 설치', { n: k + 1, lv: lv + 1 });
     return { ok: true, lv: lv + 1 };
+  }
+  // 🏡 온실 씌우기: from(온실 있는 밭)을 주면 그 온실을 k 로 옮김(공짜) · 없으면 보관한 온실을 먼저(공짜), 없으면 새로 씌움
+  // (씌운 것 + 보관한 것이 레벨마다 채 수 한도 안, 새 것은 한 채마다 값)
+  placeGreenhouse(k, from) {
+    const s = this.state;
+    if (!isIndex(k, s.fields)) return fail('없는 밭이에요');
+    const lv = DECOR_BY_ID.greenhouse.level;
+    if (this.level < lv) return fail('농장 레벨 {n}부터 살 수 있어요', { n: lv });
+    if (s.fields[k].gh) return fail('🏡 이 밭엔 벌써 온실이 있어요');
+    const moving = from != null;
+    if (moving) {
+      if (!isIndex(from, s.fields) || !s.fields[from].gh) return fail('🏡 옮길 온실이 없어요');
+      delete s.fields[from].gh;
+    } else if (s.ghStored > 0) s.ghStored -= 1;
+    else {
+      const n = s.fields.filter((f) => f.gh).length + (s.ghStored || 0), cap = ghCap(this.level);
+      if (n >= cap) return fail(cap < 1 + GREENHOUSE.more.n ? '🏡 농장 레벨 {n}부터 두 채 더 씌울 수 있어요' : '🏡 온실은 {c}채까지예요', { n: GREENHOUSE.more.level, c: cap });
+      if (s.coins < GREENHOUSE.cost) return fail('🪙 코인이 부족해요');
+      s.coins -= GREENHOUSE.cost;
+    }
+    s.fields[k].gh = true;
+    this.addLog(moving ? '🏡 사계절 온실텃밭을 {n}번째 밭으로 옮겼어요' : '🏡 {n}번째 밭에 사계절 온실텃밭을 씌웠어요', { n: k + 1 });
+    const first = !moving && !s.ghEver && s.fields.filter((f) => f.gh).length === 1; // 처음 씌운 한 번만 안내 (벗겼다 다시 씌울 땐 안 띄움)
+    s.ghEver = true;
+    return { ok: true, moved: moving, first };
+  }
+  // 🏡 온실 벗기기: 보관함으로 (값은 돌려주지 않음 · 다시 씌울 땐 공짜)
+  storeGreenhouse(k) {
+    const s = this.state;
+    if (!isIndex(k, s.fields) || !s.fields[k].gh) return fail('🏡 옮길 온실이 없어요');
+    delete s.fields[k].gh;
+    s.ghStored = (s.ghStored || 0) + 1;
+    s.ghEver = true; // 벗겼다 다시 씌울 땐 처음 안내를 다시 띄우지 않게
+    this.addLog('🏡 {n}번째 밭의 사계절 온실텃밭을 벗겨 보관함에 넣었어요', { n: k + 1 });
+    return { ok: true };
+  }
+  // 🏡 이 칸이 온실 안이면: 제철 작물 성장 배율 (아니면 1)
+  ghGrow(i, id, now = Date.now()) {
+    return this.state.fields[Math.floor(i / FIELD_PLOTS)]?.gh && this.inSeason(id, now) ? 1 + GREENHOUSE.grow : 1;
   }
   // 모든 밭 스프링클러 한 단계: 레벨이 낮은 구획부터, 코인이 되는 데까지만 (구획마다 한 번씩)
   upgradeSprinklerAll() {
@@ -1557,6 +1637,7 @@ export class Game {
     const s = this.state, t = this.day; // 세기 전에 오늘 기록부터 (날이 바뀌었으면 아침 누적을 먼저 찍음)
     const gain = usageToResources(u, s.upgrades, this.decorBonus);
     if (this.buffOn('gain')) for (const k of Object.keys(gain)) gain[k] *= 1 + BUFF_FX.gain; // 🌾 풍요의 바람
+    if (this.relicFx.gain) for (const k of Object.keys(gain)) gain[k] *= 1 + this.relicFx.gain; // ⛏️ 유물
     if (nightHour(Date.now()) && this.hasSkilledPet('owl')) for (const k of Object.keys(gain)) gain[k] *= 1 + OWL_NIGHT_GAIN; // 🦉 밤엔 부엉이
     for (const k of Object.keys(gain)) {
       s.res[k] += gain[k];
@@ -1792,13 +1873,13 @@ export class Game {
       wait.set(k + i, at);
       return now - at >= MACHINE_HELP_MS;
     };
-    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1), fg = this.fieldGrow(); // 🌿 쑥쑥 자라라
+    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow), fg = this.fieldGrow(); // 🌿 쑥쑥 자라라
     const hive = this.hiveBonus();
     const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => (this.petSkillNear('rabbit', i) ? RABBIT_GROW : 0)) : null;
     const bear = this.bearGrow();
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
-      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
+      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * this.ghGrow(i, p.crop, now) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
       if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machineMay('h', i)) {
         this.harvest(i, true);
       }
@@ -1848,6 +1929,7 @@ export class Game {
     }
     this.advanceGoldenEggs(dt, live);
     this.advanceStars(dt, live);
+    this.advanceDig(dt, live);
     this.advanceWorkshops(dt, live);
     this.advancePets(dt, live);
     this.advanceOrders(dt, live);
@@ -2162,7 +2244,8 @@ export class Game {
     const items = {};
     let value = 0;
     picked.forEach((c) => {
-      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.3), madeCap(c), this.growDemand(c, DEMAND_GROW_MIN, kinds), Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell)))));
+      const boost = this.orderBoost(c); // 🏡🌊 온실·물레방아로 늘어난 만큼 개수도(→ 보상도) 늘림 · 창고 30% 한도는 그대로
+      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.3), madeCap(c), Math.round(this.growDemand(c, DEMAND_GROW_MIN, kinds) * boost), Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell)) * boost)));
       items[c.id] = n;
       value += n * c.sell;
     });
@@ -2228,7 +2311,7 @@ export class Game {
   }
   // 작물 판매값: 제철이면 SEASON_MULT 배
   inSeason(id, now = Date.now()) { return !!SEASON_CROPS[this.seasonAt(now)]?.includes(id); }
-  cropSell(id, now = Date.now()) { const c = CROP[id], v = this.inSeason(id, now) ? Math.round(c.sell * SEASON_MULT) : c.sell; return this.buffOn('sell', now) ? Math.round(v * (1 + BUFF_FX.sell)) : v; } // 💰 장터 대목
+  cropSell(id, now = Date.now()) { const c = CROP[id], v = this.inSeason(id, now) ? Math.round(c.sell * SEASON_MULT) : c.sell; const rs = relicFxOf(this.state?.dig?.got).sell, r = rs ? Math.round(v * (1 + rs)) : v; return this.buffOn('sell', now) ? Math.round(r * (1 + BUFF_FX.sell)) : r; } // 💰 장터 대목 · ⛏️ 유물
   // 지금 계절: 소원 우물로 정한 계절이 있으면 그것, 아니면 날짜(이 컴퓨터 시간)대로
   seasonAt(now = Date.now()) {
     const w = this.state.seasonWish;
@@ -2405,6 +2488,20 @@ export class Game {
   // 값은 창고 작물 1~2가지 (지금 키울 수 있는 것), 개수는 창고 한도에 맞춤
   // 🛒📋 요구량 상한: 작물 c 를 밭의 1/kinds 에 심어 min 분 키우면 모이는 양 (칸마다 스프링클러 성장 배율의 합으로) —
   // 일하는 중 ×2·수확 덤은 빼서 그만큼은 남는 몫. 목장 물건처럼 밭에서 안 자라는 건 상한 없음
+  // 🏡🌊 게시판 주문을 온실·물레방아로 늘어난 생산만큼 키우는 배율 (작물마다 · 밭 구획 평균)
+  //   온실: 제철 작물은 성장 +30%(같은 시간에 더 자주 거둠), 제철이 아니면 수확 ×1.5 · 물레방아 물이 닿은 밭: 수확 ×1.2
+  //   다른 수확 덤(숙련·품종·스프링클러·명인 장식)은 넣지 않음 — 그 덤으로 주문을 쉽게 채우는 이득은 그대로
+  orderBoost(c, now = Date.now()) {
+    if (!c.grow) return 1;
+    const s = this.state, wet = this.wheelReach().fields, inS = this.inSeason(c.id, now);
+    if (!s.plots.length || (!wet.length && !s.fields.some((f) => f.gh))) return 1;
+    let sum = 0;
+    for (let i = 0; i < s.plots.length; i++) {
+      const fk = Math.floor(i / FIELD_PLOTS), gh = s.fields[fk]?.gh;
+      sum += (gh ? (inS ? 1 + GREENHOUSE.grow : 1 + GREENHOUSE.yield) : 1) * (wet.includes(fk) ? 1 + WATERWHEEL.yield : 1);
+    }
+    return sum / s.plots.length;
+  }
   growDemand(c, min, kinds = 1) {
     if (!c.grow) return Infinity;
     const fg = this.fieldGrow(), grown = this.state.plots.reduce((a, _, i) => a + (fg[Math.floor(i / FIELD_PLOTS)] ?? 1), 0);
@@ -2661,6 +2758,7 @@ export class Game {
         r.gift = rand() < RACCOON_RARE_CHANCE ? { item: rares[Math.floor(rand() * rares.length)].id, why: 'shiny' } : { coins: PET_GIFT_COINS * h * RACCOON_COIN_MULT, why: 'shiny' };
       } else if (skill && sp === 'penguin' && this.seasonAt(now) === 'winter') r.gift = { coins: PET_GIFT_COINS * h * PENGUIN_WINTER_MULT, why: 'snow' };
       else if (skill && sp === 'otter' && this.seasonAt(now) === 'summer') r.gift = { coins: Math.round(PET_GIFT_COINS * h * OTTER_SHELL_MULT), why: 'shell' };
+      else if (skill && sp === 'bear') r.gift = { coins: PET_GIFT_COINS * h * BEAR_BERRY_MULT, why: 'berry' };
       else if (skill && sp === 'alpaca') r.gift = { coins: PET_GIFT_COINS * h, water: Math.round(PET_GIFT_COINS * h * ALPACA_WATER), why: 'dew' };
       else r.gift = { coins: PET_GIFT_COINS * h };
       if (!live) this.addLog(isCat(pet) ? '🎁 {name|이} 사냥한 선물을 물어다 놓았어요' : '🎁 {name|이} 선물을 물어다 놓았어요', { name });
@@ -2724,7 +2822,7 @@ export class Game {
       Math.hypot(d.i + 0.5 - (t.i + 0.5), d.j + 0.5 - (t.j + 0.5)) <= PET_SKILL_RANGE);
   }
   get orderRate() { return this.hasSkilledPet('panda') ? PANDA_ORDER_RATE : 1; }
-  get orderBonus() { return (1 + this.orderPet) * (this.buffOn('order') ? 1 + BUFF_FX.order : 1) - 1; } // 📜 주문 대목 카드: 2배
+  get orderBonus() { return (1 + this.orderPet + this.relicFx.order) * (this.buffOn('order') ? 1 + BUFF_FX.order : 1) - 1; } // 📜 주문 대목 카드: 2배
   get orderPet() { return (this.hasSkilledPet('redpanda') ? REDPANDA_ORDER : 0) + (this.hasSkilledPet('parrot') ? PARROT_ORDER : 0); } // 🐾 레서판다 + 🦜 앵무새
   hasSkilledPet(species) {
     return this.petHomes().some(({ d, pet }) => petSpecies(pet) === species && petHearts(this.state.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS);
@@ -2916,6 +3014,62 @@ export class Game {
     this.noteLevel(before);
     return { ok: true, n: 1, ...out };
   }
+  // ⛏️ 발굴: 발굴지가 있고 Claude 가 일하는 동안(boosted) 흐른 시간만 쌓아 조각을 내놓음 (DIG_MAX 개까지). 발굴지를 치우면 나와 있던 조각도 묻힘
+  advanceDig(dt, live) {
+    const g = (this.state.dig ||= freshDig());
+    if (!this.state.decor.some((d) => d.id === 'dig-site')) { g.shards = []; return; }
+    if (g.shards.length >= DIG_MAX) { g.acc = Math.min(g.acc, DIG_EVERY_S); return; }
+    if (!live || !this.boosted) return;
+    g.acc += dt;
+    while (g.acc >= DIG_EVERY_S && g.shards.length < DIG_MAX) { // at: 구덩이 바닥 자리 번호 (비어 있는 첫 자리 — 하나를 주워도 남은 조각은 제자리)
+      g.acc -= DIG_EVERY_S;
+      let at = 0; while (g.shards.some((x) => x.at === at)) at++;
+      g.shards.push({ id: g.next++, at });
+    }
+  }
+  // 맞춘 유물들의 영구 효과 합 { grow, gain, sell, order }
+  get relicFx() { return relicFxOf(this.state?.dig?.got); }
+  get antiqueCoins() { return Math.max(100, Math.round(rewardGap(this.level) * DIG_ANTIQUE_SHARE)); }
+  // 조각 하나 줍기 → 지금 계절의 빈 유물에 맞춤. { relic, k: 맞춘 조각 수, done, seasonDone, fert, antique, coins }
+  collectShard(id, now = Date.now(), rand = Math.random) {
+    const s = this.state, g = (s.dig ||= freshDig()), i = g.shards.findIndex((x) => x.id === id);
+    if (i < 0) return fail('여기엔 조각이 없어요');
+    g.shards.splice(i, 1);
+    const season = this.seasonAt(now), list = RELICS[season], before = this.level;
+    const out = { ok: true, season, relic: null, k: 0, done: false, seasonDone: false, fert: 0, antique: false, coins: 0 };
+    const r = list.find((x) => (g.got[x.id] || 0) < RELIC_PIECES);
+    if (!r) {
+      const kind = REWARD_KINDS[Math.min(REWARD_KINDS.length - 1, Math.floor(rand() * REWARD_KINDS.length))].id, n = Math.max(1, Math.floor(this.antiqueCoins / REWARD_PER[kind])); // 황금알과 같은 환산
+      Object.assign(out, { antique: true, kind, n, coins: kind === 'coins' ? n : 0 });
+      g.antique = (g.antique || 0) + 1;
+      if (kind === 'coins') { s.coins += n; s.lifetime.coins += n; this.earn('etc', n); }
+      else { s.res[kind] += n; if (kind === 'fert') s.lifetime.fert += n; }
+      this.noteLevel(before);
+      return out;
+    }
+    g.got[r.id] = (g.got[r.id] || 0) + 1;
+    Object.assign(out, { relic: r.id, k: g.got[r.id] });
+    if (g.got[r.id] >= RELIC_PIECES) {
+      const fx = RELIC_FX[r.fx];
+      out.done = true;
+      this.addLog('🏺 {name} 복원! 진열대에 올렸어요 → {e} {fx} +{p}%', { name: r.name, e: fx.emoji, fx: fx.name, p: Math.round(r.v * 100) });
+      if (list.every((x) => (g.got[x.id] || 0) >= RELIC_PIECES)) {
+        out.seasonDone = true; out.fert = DIG_SEASON_FERT;
+        s.res.fert += DIG_SEASON_FERT; s.lifetime.fert += DIG_SEASON_FERT;
+        this.addLog('⛏️ 이번 계절 지층의 유물을 모두 찾았어요! → 🧪+{f}', { f: DIG_SEASON_FERT });
+      }
+    }
+    return out;
+  }
+  digView() {
+    const g = this.state.dig || freshDig(), on = this.state.decor.some((d) => d.id === 'dig-site');
+    return {
+      shards: g.shards.map((x, k) => ({ id: x.id, at: x.at ?? k })), got: { ...g.got }, antique: g.antique || 0,
+      fx: this.relicFx, antiqueCoins: this.antiqueCoins, seasonFert: DIG_SEASON_FERT, pieces: RELIC_PIECES,
+      left: on && g.shards.length < DIG_MAX ? Math.max(0, Math.round(DIG_EVERY_S - g.acc)) : null, // 다음 조각까지 일할 초
+      digging: on && this.boosted && g.shards.length < DIG_MAX,
+    };
+  }
   // 🎄 눈꽃 트리 선물: 트리가 있으면 하루(로컬 날짜) 한 번 — 레벨 구간(rewardGap)의 TREE_GIFT_SHARE 코인 + 🧪 TREE_GIFT_FERT
   treeGiftReady(now = Date.now()) { return this.state.decor.some((d) => d.id === 'snow-tree') && this.state.treeGiftDay !== localDay(now); }
   openTreeGift(now = Date.now()) {
@@ -2964,6 +3118,7 @@ export class Game {
     else if (g.why === 'night') this.addLog('🎁 {name|이} 밤새 창고를 지키며 사냥한 {gift}을 가져왔어요 (🌙 ×{m})', { name, gift: `🧪${g.fert}`, m: CAT_NIGHT_MULT });
     else if (g.why === 'snow') this.addLog('🎁 {name|이} 눈밭에서 신나게 놀다 {gift}을 가져왔어요 (❄️ ×{m})', { name, gift: `🪙${g.coins}`, m: PENGUIN_WINTER_MULT });
     else if (g.why === 'shell') this.addLog('🎁 {name|이} 물놀이하다 주운 반짝이는 조개로 {gift}을 가져왔어요 (🐚 ×{m})', { name, gift: `🪙${g.coins}`, m: OTTER_SHELL_MULT });
+    else if (g.why === 'berry') this.addLog('🎁 {name|이} 숲에서 딴 산딸기와 {gift}을 가져왔어요 (🍓 ×{m})', { name, gift: `🪙${g.coins}`, m: BEAR_BERRY_MULT });
     else if (g.why === 'dew') this.addLog('🎁 {name|이} 털에 모은 이슬과 {gift}을 가져왔어요 (💧 진짜이슬 +{w})', { name, gift: `🪙${g.coins}`, w: g.water });
     else if (g.why === 'shiny') this.addLog('🎁 {name|이} 반짝이는 것들을 주워 {gift}을 가져왔어요 (✨ ×{m})', { name, gift: `🪙${g.coins}`, m: RACCOON_COIN_MULT });
     else this.addLog(isCat(home.pet) ? '🎁 {name|이} 사냥해서 {gift}을 가져왔어요' : '🎁 {name|이} {gift}을 가져왔어요', { name, gift: g.coins ? `🪙${g.coins}` : `🧪${g.fert}` });
@@ -3250,6 +3405,8 @@ export class Game {
       case 'setFeedKeep': return this.setFeedKeep(action.n);
       case 'setFieldSign': return this.setFieldSign(action.spot);
       case 'upgradeSprinklerAll': return this.upgradeSprinklerAll();
+      case 'placeGreenhouse': return this.placeGreenhouse(action.field, action.from);
+      case 'storeGreenhouse': return this.storeGreenhouse(action.field);
       case 'placeField': return this.placeField(action);
       case 'clearTrees': return this.clearTrees(action.tiles);
       case 'moveField': return this.moveField(action);
@@ -3283,6 +3440,7 @@ export class Game {
       case 'collectAllGifts': return this.collectAllGifts();
       case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
       case 'collectStar': return this.collectStar(action.id);
+      case 'collectShard': return this.collectShard(action.id);
       case 'catchStar': return this.catchStar();
       case 'openTreeGift': return this.openTreeGift();
       case 'convertNow': return this.convertNow(action.kind);
@@ -3371,6 +3529,24 @@ export class Game {
       s.lifetime.coins += price * dExtra;
       this.earn('farm', price * dExtra);
       extra += dExtra;
+    }
+    // 🏡 온실 안 제철 아닌 작물: 최종 수확의 +50% (제철에 비싸게 파는 몫을 수확으로) — 농장 레벨에도 셈
+    if (s.fields[fk]?.gh && !this.inSeason(c.id)) {
+      const gk = `g:${c.id}`; let gExtra = 0;
+      acc[gk] = (acc[gk] || 0) + GREENHOUSE.yield * (1 + extra);
+      while (acc[gk] >= 1 - 1e-9) { acc[gk] -= 1; gExtra++; }
+      s.lifetime.coins += price * gExtra;
+      this.earn('farm', price * gExtra);
+      extra += gExtra;
+    }
+    // 🌊 물레방아 물이 닿은 밭: 최종 수확(온실 덤까지)의 +20% — 농장 레벨에도 셈
+    if (this.wheelReach().fields.includes(fk)) {
+      const wk = `w:${c.id}`; let wExtra = 0;
+      acc[wk] = (acc[wk] || 0) + WATERWHEEL.yield * (1 + extra);
+      while (acc[wk] >= 1 - 1e-9) { acc[wk] -= 1; wExtra++; }
+      s.lifetime.coins += price * wExtra;
+      this.earn('farm', price * wExtra);
+      extra += wExtra;
     }
     let soldExtra = 0; // 창고가 차서 바로 팔린 덤 (일지의 코인에 더함)
     for (let n = 0; n < extra; n++) { t.crops[c.id] += 1; if (!(this.storeCrop(c.id) > 0)) { s.coins += price; soldExtra++; } }
@@ -3518,6 +3694,7 @@ export class Game {
     const d = own(DECOR_BY_ID, id);
     if (!d || d.cost == null) return fail('살 수 없는 장식이에요');
     if (id === 'sprinkler') return fail('🚿 스프링클러는 들고 밭을 눌러 설치해요');
+    if (id === 'greenhouse') return fail('🏡 온실은 들고 밭을 눌러 씌워요');
     if (d.level && this.level < d.level) return fail('농장 레벨 {n}부터 살 수 있어요', { n: d.level });
     if (d.house && (s.houseTier || 1) < d.house) return fail('🏠 농가 {n}단계부터 지을 수 있어요', { n: d.house });
     if (d.max && s.decor.filter((x) => x.id === id).length + (s.inventory[id] || 0) >= d.max) return fail('{name|은} {n}개만 있으면 돼요', { name: d.name, n: d.max });
@@ -4030,6 +4207,7 @@ export class Game {
       wish: this.wishView(),
       goldenEggs: this.goldenEggView(),
       stars: this.starsView(),
+      dig: this.digView(),
       treeGift: this.treeGiftReady(),
       prismOn: this.prismPlan() > 0, cloudOn: this.cloudPlan() > 0, conv: { prism: this.converterView('prism'), cloud: this.converterView('cloud') }, // 지금 일하는 중인지 (화면: 프리즘이 떠오름 · 굴뚝 김)
       cloud: this.cloudLast || null, // ☁️ 마지막으로 바꾼 때 · 물 (화면이 구름을 띄워 근처 밭에 비)
@@ -4089,6 +4267,7 @@ export class Game {
       houseTier: s.houseTier || 1, houseNext: this.houseNext(), houseTiers: HOUSE_TIERS, // 🏠 농가 증축 // 울타리 한 토막·다리 한 칸 값 (종류별)
       cleared: s.cleared,
       decorCatalog: DECOR,
+      greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
       fieldGrow: this.fieldGrow(), // 밭 구획마다 성장 배율 (스프링클러) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,
