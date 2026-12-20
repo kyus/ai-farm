@@ -6,6 +6,8 @@ import { HEART_LINES, SPECIAL_LINES, GUEST_LINES } from './villager-lines.js';
 import { SEASONS, SEASON_INFO, SNOWMAN_KINDS, currentSeason } from './season.js';
 import { FISH_KINDS, FISH_BY_ID, FISH_RARITY, FISH_WHEN } from './fish.js';
 import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
+import { RELIC } from './relics.js';
+import { relicBookBody, relicFig, relicPips, fxText } from './relicbook.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
@@ -634,6 +636,64 @@ function showStarPop(r) {
   showStarPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, done || r.seasonDone ? 5200 : 3200);
 }
 $('star-pop').addEventListener('click', () => { $('star-pop').classList.remove('show'); $('star-pop').hidden = true; openStarBook(); });
+// ⛏️ 발굴지 조각 줍기: 누르면 바로 사라지고(두 번 눌러도 한 번), 위쪽에 유물 카드 — 맞춘 만큼 색이 차오름. 다 맞추면 금빛 + 효과
+async function onShardClick(sh) {
+  localStorage.setItem(DIG_SHARD_SEEN, '1'); scene.digHint = '';
+  if (state?.dig) state.dig.shards = state.dig.shards.filter((x) => x.id !== sh.id);
+  sfx.starPick?.();
+  const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'collectShard', id: sh.id }) }).then((x) => x.json());
+  update(r.state);
+  if (!r.ok) return;
+  const gain = r.antique && `${{ coins: '🪙', sun: '☀️', water: '💧', fert: '🧪' }[r.kind]}+${fmtCost(r.n)}`;
+  scene.starFx(sh.x, sh.y, r.antique ? gain : '+1 🏺');
+  if (r.done) sfx.tada?.();
+  showDigPop(r);
+  if (relicBook) renderRelicBook();
+}
+function showDigPop(r) {
+  const el = $('dig-pop'), c = r.relic && RELIC[r.relic];
+  const first = r.done && !localStorage.getItem(DIG_RELIC_SEEN); // 처음 복원: 어디서 보는지 한 줄
+  if (first) localStorage.setItem(DIG_RELIC_SEEN, '1');
+  const html = c ? `<div class="sp-card${r.done ? ' done' : ''}">
+      ${relicFig(c, r.k, 'new')}
+      <div class="sp-txt">
+        <b>🏺 ${t(c.name)}</b>
+        ${r.done ? `<span class="sp-cnt">✨ ${t('복원!')}</span><span class="sp-gain">${fxText(c)}</span><small>${t(c.story)}</small>${first ? `<small class="dp-first">🗄️ ${t('발굴지 진열대에 올려 두었어요 — 발굴지를 누르면 유물 도감')}</small>` : ''}` : `${relicPips(r.k)}<small>${t('조각 {n}개 더 찾으면 복원', { n: (state?.dig?.pieces || 5) - r.k })}</small>`}
+        ${r.seasonDone ? `<span class="sp-season">⛏️ ${t('이번 계절 지층의 유물을 모두 찾았어요!')} 🧪+${r.fert}</span>` : ''}
+      </div></div>`
+    : `<div class="sp-card"><div class="sp-dust">🏺</div><div class="sp-txt"><b>${t('골동품')}</b><span class="sp-gain">${{ coins: '🪙', sun: '☀️', water: '💧', fert: '🧪' }[r.kind]}+${fmtCost(r.n)}</span><small>${t('이번 계절 유물을 다 맞춰서, 조각은 골동품 가게에 넘겼어요')}</small></div></div>`;
+  el.innerHTML = iconize(html);
+  el.hidden = false;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(showDigPop.t);
+  showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, r.done ? 5200 : 3200);
+}
+$('dig-pop').addEventListener('click', () => { $('dig-pop').classList.remove('show'); $('dig-pop').hidden = true; openRelicBook(); });
+// ⛏️ 유물 도감 (발굴지를 누름): 계절마다 6개, 맞춘 조각만큼 색이 차오름
+let relicBook = null;
+function openRelicBook(season = null) {
+  relicBook = { season: season || currentSeason(state?.season) };
+  renderRelicBook();
+  $('relicbook').hidden = false;
+}
+function closeRelicBook() { relicBook = null; $('relicbook').hidden = true; $('relicbook').innerHTML = ''; }
+function renderRelicBook() {
+  if (!relicBook) return;
+  const el = $('relicbook'), reset = el.dataset.season !== relicBook.season;
+  el.dataset.season = relicBook.season;
+  setHtmlKeepScroll(el, `<div class="sb-card" role="dialog" aria-modal="true">
+    <div class="sb-head"><b>⛏️ ${t('유물 도감')}</b><button class="close" data-rb-close title="${t('닫기 (Esc)')}">×</button></div>
+    ${relicBookBody(state, relicBook.season, iconize, fmtCost)}
+  </div>`, { reset });
+}
+$('relicbook').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-rb-season]');
+  if (b) { relicBook.season = b.dataset.rbSeason; return renderRelicBook(); }
+  if (e.target.closest('[data-rb-close]') || e.target === e.currentTarget) closeRelicBook();
+});
+addEventListener('keydown', (e) => {
+  if (relicBook && e.key === 'Escape') { e.stopPropagation(); closeRelicBook(); }
+}, true);
 // 🔭 별자리 도감 (관측소를 누름): 계절마다 8개, 켠 별은 밝게 · 아직인 별은 흐린 점선 밑그림
 let starBook = null;
 function openStarBook(season = null) {
@@ -1690,7 +1750,8 @@ const scene = new Scene($('farm'), {
   // 🫧 동물이 비눗방울을 잡으면 일지에 (서버가 하루 한 줄만 적음 — 이 화면도 하루 한 번만 알림)
   onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
   onBubblePop: () => sfx.bubblePop?.(),
-  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
+  onShardClick,
+  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void openRelicBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
     workCardId = `bld:${id}`; workCardUid = null; renderWorkCard(x, y);
@@ -2393,7 +2454,8 @@ function majorCard(u) {
     const d = s.decorCatalog.find((x) => x.id === u.id);
     if (!d) return '';
     const th = decorThumb(d.id);
-    return card(img(th.src, th.filter), tr(d.name), t(d.cat === 'landmark' ? '명소' : '효과 건물'), decorUse(d) || t('🔨 꾸미기에서 골라 놓아요'), `${fmt(d.cost)}🪙`, go(`🔨 ${t('지으러 가기')}`));
+    const story = d.id === 'dig-site' ? `<b>${t('마을 뒤편 땅속에서 옛 마을의 흔적이 나왔대요!')}</b><br>` : ''; // ⛏️ 이야기로 먼저
+    return card(img(th.src, th.filter), tr(d.name), t(d.cat === 'landmark' ? '명소' : '효과 건물'), story + (decorUse(d) || t('🔨 꾸미기에서 골라 놓아요')), `${fmt(d.cost)}🪙`, go(`🔨 ${t('지으러 가기')}`));
   }
   if (u.kind === 'field') return card('<span class="lv-emo">🌾</span>', t('밭 구획 +1'), t('밭'), t('새 밭 구획(16칸)을 사서 원하는 곳에 놓아요 — 심을 칸이 늘어나요'), '', go(`🌾 ${t('밭 사러 가기')}`));
   if (u.kind === 'monorail') return card(img('/assets/props/rail-spring-car-a.webp'), t('모노레일'), t('명소'), t('열차를 들이고 기둥 위 선로를 깔면, 열차가 그 위를 달리며 농장을 구경시켜 줘요'), `${fmt(s.monorail?.train ?? 0)}🪙`, go(`🚝 ${t('선로 깔러 가기')}`));
@@ -2529,6 +2591,8 @@ function renderHud() {
   maybeHouseParty();
   maybeGoddessIntro();
   maybeGuestRoomIntro();
+  maybeDigIntro();
+  scene.digHint = state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '';
   maybeGuestHello();
   maybePenStress();
   syncSpreadUndo();
@@ -3294,6 +3358,25 @@ function showGuestHello(g) {
   el.classList.remove('out');
   el.hidden = false;
   thanksTimer = setTimeout(closeThanks, 9000);
+}
+// ⛏️ 발굴지 안내: 처음 놓았을 때(편집을 마친 뒤) 촌장 할아버지가 세 장면으로 · 첫 조각엔 구덩이 위 말풍선(scene.digHint) · 첫 복원엔 카드에 한 줄
+const DIG_INTRO_SEEN = 'ai-farm-dig-intro-seen', DIG_SHARD_SEEN = 'ai-farm-dig-shard-seen', DIG_RELIC_SEEN = 'ai-farm-dig-relic-seen';
+function maybeDigIntro() {
+  if (localStorage.getItem(DIG_INTRO_SEEN) || !state.decor?.some((d) => d.id === 'dig-site') || !introQuiet()) return;
+  localStorage.setItem(DIG_INTRO_SEEN, '1');
+  const step = (pic, head, line) => `<li><span class="di-pic">${pic}</span><span><b>${head}</b><br><span class="muted">${line}</span></span></li>`;
+  const relic = (id) => `<img src="/assets/relics/${id}.webp" alt="">`;
+  confirmBox({
+    title: t('⛏️ 고대 유적 발굴을 시작했어요!'),
+    body: `<div class="dig-intro"><img class="di-site" src="/assets/props/dig-site.webp" alt="">
+      <p class="guest-intro">${t('허허, 이 땅 밑에 옛 마을이 잠들어 있었구먼! 천천히 파 보세나.')} <span class="muted">— ${t('촌장 할아버지')}</span></p>
+      <ol class="di-steps">
+        ${step('⛏️', t('Claude 가 일하는 동안 땅을 파요'), t('일한 20분마다 구덩이에서 유물 조각이 하나 나와요'))}
+        ${step(relic('seed-jar'), t('반짝이는 조각을 눌러 주워요'), t('조각 5개를 모으면 유물 하나가 복원돼요'))}
+        ${step(`${relic('sun-disc')}${relic('golden-sickle')}`, t('복원한 유물은 진열대에 올라요'), t('유물마다 농장을 조금씩 도와줘요 — 계절마다 새 유물이 묻혀 있어요'))}
+      </ol></div>`,
+    buttons: [['book', `📖 ${t('유물 도감 보기')}`, ''], ['ok', t('좋아요'), 'go']],
+  }).then((v) => { if (v === 'book') openRelicBook(); });
 }
 // 🛏️ 농가 3단계로 증축한 순간: 다락 손님방 안내
 const GUEST_ROOM_SEEN = 'ai-farm-guest-room-seen';

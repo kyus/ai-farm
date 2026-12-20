@@ -1,0 +1,68 @@
+// ⛏️ 고대 유적 발굴지 · 유물 도감: `npm test`
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Game, DECOR, levelNeed, DIG_EVERY_S, DIG_MAX, DIG_SEASON_FERT } from '../src/game.js';
+import { RELICS, RELIC, RELIC_PIECES } from '../public/relics.js';
+
+const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-dig-')), 'save.json'));
+const WINTER = new Date(2026, 11, 20, 13).getTime();
+const withDig = () => { const g = newGame(); g.state.lifetime.coins = (levelNeed(28) + levelNeed(29)) / 2; g.state.decor.push({ id: 'dig-site', uid: 9101, i: 20, j: 20 }); return g; };
+const working = (g, on) => { g.state.lastActivity = on ? Date.now() : 0; };
+
+test('⛏️ 발굴지: Lv.28 랜드마크 · 하나만 · 그림 있음', () => {
+  const d = DECOR.find((x) => x.id === 'dig-site');
+  assert.equal(d.level, 28); assert.equal(d.cat, 'landmark'); assert.equal(d.max, 1); assert.equal(d.foot, 3);
+  assert.ok(fs.existsSync('public/assets/props/dig-site.webp'));
+  for (const id of Object.keys(RELIC)) assert.ok(fs.existsSync(`public/assets/relics/${id}.webp`), id);
+});
+
+test('⛏️ 유물: 계절마다 6개 · id 겹치지 않음 · 효과 종류는 넷 중 하나', () => {
+  for (const list of Object.values(RELICS)) assert.equal(list.length, 6);
+  assert.equal(Object.keys(RELIC).length, 24);
+  for (const r of Object.values(RELIC)) assert.ok(['grow', 'gain', 'sell', 'order'].includes(r.fx) && r.v > 0 && r.v <= 0.05, r.id);
+});
+
+test('⛏️ Claude 가 일하는 동안만 · 일한 20분마다 조각 하나 · 3개까지 쌓임', () => {
+  const g = withDig();
+  working(g, false); g.advanceDig(DIG_EVERY_S * 3, true);
+  assert.equal(g.state.dig.shards.length, 0, '일 안 하면 안 팜');
+  working(g, true); g.advanceDig(DIG_EVERY_S - 1, true);
+  assert.equal(g.state.dig.shards.length, 0);
+  g.advanceDig(1, true);
+  assert.equal(g.state.dig.shards.length, 1);
+  g.advanceDig(DIG_EVERY_S * 10, true);
+  assert.equal(g.state.dig.shards.length, DIG_MAX, '다 차면 쉼');
+  g.state.decor = g.state.decor.filter((x) => x.id !== 'dig-site'); g.advanceDig(1, true);
+  assert.equal(g.state.dig.shards.length, 0, '발굴지를 치우면 조각도 묻힘');
+});
+
+test('⛏️ 조각 줍기 → 지금 계절 유물을 차례로 맞춤 · 복원하면 효과 · 계절을 다 맞추면 비료, 그 뒤엔 골동품 코인', () => {
+  const g = withDig(), list = RELICS.winter, sell0 = g.cropSell('pineapple', WINTER), order0 = g.orderBonus;
+  let id = 1;
+  const pick = () => { g.state.dig.shards.push({ id }); return g.collectShard(id++, WINTER); };
+  for (let k = 1; k < RELIC_PIECES; k++) { const r = pick(); assert.equal(r.relic, list[0].id); assert.equal(r.k, k); assert.equal(r.done, false); }
+  const done = pick();
+  assert.ok(done.done); assert.equal(g.relicFx[list[0].fx], list[0].v);
+  assert.equal(g.collectShard(999, WINTER).ok, false, '없는 조각');
+  const fert = g.state.res.fert;
+  let last;
+  for (let n = 0; n < (list.length - 1) * RELIC_PIECES; n++) last = pick();
+  assert.ok(last.seasonDone); assert.equal(g.state.res.fert - fert, DIG_SEASON_FERT);
+  assert.ok(g.cropSell('pineapple', WINTER) > sell0, '판매값 유물');
+  assert.ok(g.orderBonus > order0, '주문 유물');
+  // 골동품: 🪙·☀️·💧·🧪 중 고르게 하나, 같은 값어치
+  const seen = new Set();
+  for (const [k, roll] of [['coins', 0.99], ['sun', 0.01], ['water', 0.3], ['fert', 0.6]]) {
+    const before = k === 'coins' ? g.state.coins : g.state.res[k];
+    g.state.dig.shards.push({ id }); const a = g.collectShard(id++, WINTER, () => roll);
+    assert.ok(a.antique && a.n > 0); seen.add(a.kind);
+    assert.equal((k === 'coins' ? g.state.coins : g.state.res[k]) - before, a.n, a.kind);
+  }
+  assert.equal(seen.size, 4, '네 가지 다 나옴');
+  g.state.dig.shards.push({ id }); const f = g.collectShard(id++, WINTER, () => 0.6), c = g.collectShard((g.state.dig.shards.push({ id }), id++), WINTER, () => 0.99);
+  assert.equal(f.n, Math.floor(c.n / 250), '비료도 코인 값어치 그대로 환산'); assert.equal(g.state.dig.antique, 6);
+  assert.equal(g.view().dig.fx.order, 0.06);
+});

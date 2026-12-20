@@ -346,7 +346,7 @@ test('모든 장식은 꾸미기 분류(cat) 하나에 속하고, 효과 있는 
     // 효과 있음(초록 칸 · 짧은 요약) ↔ 보는 재미(look) 중 하나로 정해 둠: 설명(perk)이 있으면 요약(short)이 있거나 look
     if (d.perk) assert.ok(d.short || d.look, `${d.id}: 효과면 short, 보는 재미면 look: true`);
     if (d.look) assert.ok(d.cat !== 'fx' && !d.pet, `${d.id}: 보는 재미 장식은 건축물·반려동물 탭에 두지 않음`);
-    if (d.cat === 'landmark' && !d.look) assert.ok(['world-tree', 'observatory'].includes(d.id), `${d.id}: 랜드마크는 보는 재미 (세계수 카드·관측소 별자리만 효과)`);
+    if (d.cat === 'landmark' && !d.look) assert.ok(['world-tree', 'observatory', 'dig-site'].includes(d.id), `${d.id}: 랜드마크는 보는 재미 (세계수 카드·관측소 별자리·발굴지 유물만 효과)`);
   }
   // 집마다 다른 동물
   const pets = DECOR.filter((d) => d.pet).map((d) => d.pet);

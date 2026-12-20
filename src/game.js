@@ -9,6 +9,7 @@ import { isLake, shoreDist, waterCount, START_WATER, START_WATER_N, WATER_TILE_B
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
 import { groundOpen } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
+import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
@@ -555,6 +556,20 @@ export const CLOUD_RAIN_DELAY_MS = 9000; // 햇빛은 바꾸는 순간 빠지고
 export const STAR_DUST = 0.25;     // 별가루 하나 = 별 하나 몫의 0.25배 코인
 export const STAR_DUST_SUN = 0.1;  // + 별 하나 몫의 0.1배 값어치 ☀️ (REWARD_PER.sun 으로 환산 — 하룻밤 별가루 햇빛이 하루 햇빛 수입을 넘지 않게)
 export const STAR_SEASON_FERT = 300;
+// ⛏️ 고대 유적 발굴지 (Lv.28 랜드마크): Claude 가 일하는 동안만(성장 ×2 와 같은 때) 파서, 일한 DIG_EVERY_S 마다 유물 조각 하나가 발굴지에 나옴.
+//   눌러서 줍기 전까지 DIG_MAX 개까지 쌓이고, 다 차면 쉼. 조각은 지금 계절 유물(public/relics.js)의 빈 자리를 차례로 채움 → 다 맞추면 진열대에 오르고 영구 효과.
+//   계절 유물을 모두 맞추면 DIG_SEASON_FERT 🧪, 그 뒤 조각은 골동품으로 팔려 레벨 구간 × DIG_ANTIQUE_SHARE 값어치의 🪙·☀️·💧·🧪 중 하나 (고르게 무작위, REWARD_KINDS 환산 — 황금알과 같은 방식)
+export const DIG_EVERY_S = 20 * 60;
+export const DIG_MAX = 3;
+export const DIG_SEASON_FERT = 300;
+export const DIG_ANTIQUE_SHARE = 0.004;
+export function relicFxOf(got = {}) {
+  const out = { grow: 0, gain: 0, sell: 0, order: 0 };
+  for (const [id, n] of Object.entries(got || {})) { const r = RELIC[id]; if (r && n >= RELIC_PIECES) out[r.fx] += r.v; }
+  for (const k of Object.keys(out)) out[k] = Math.round(out[k] * 1000) / 1000;
+  return out;
+}
+export const freshDig = () => ({ acc: 0, shards: [], next: 1, got: {}, antique: 0 });
 export const freshStars = () => ({ acc: 0, need: STAR_FALL_S, fallen: [], next: 1, got: {}, dust: 0, caught: 0, lastCatch: 0 });
 // 밤(19~6시)에 든 초: t0~t1 (ms) 사이
 export function nightSeconds(t0, t1) {
@@ -686,6 +701,7 @@ export const DECOR = [
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복 · 🦌 은빛 수사슴 하트 5개면 2시간마다) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
+  { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 3, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
   { id: 'name-sign', name: '이름팻말', cat: 'village', look: true, cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'nature', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
@@ -796,6 +812,7 @@ export const DECOR_LEVELS = {
   21: ['balloon-port'],
   22: ['seed-lab'], // 🧬 종자 연구소 (모노레일과 같은 레벨)
   24: ['world-tree'],
+  28: ['dig-site'], // ⛏️ 낮에 일하며 모으는 유물 (밤의 별 관측소와 짝)
   26: ['observatory'], // 🔭 별자리 수집을 여는 마지막 명소 (세계수 다음)
 };
 for (const [lv, ids] of Object.entries(DECOR_LEVELS)) for (const id of ids) DECOR.find((d) => d.id === id).level = Number(lv);
@@ -1088,6 +1105,7 @@ function freshState() {
     railTheme: 'spring', // 🚝 쓰는 계절 테마 ('auto' = 농장 계절 따라)
     railThemes: [], // 🚝 가진 계절 테마
     goldenEggs: {}, // 🥚 황금 닭장 uid → { acc, egg, at: 숨긴 자리 {di, dj} }
+    dig: freshDig(), // ⛏️ 발굴지 { acc: 다음 조각까지 일한 초, shards: 나와 있는 조각 [{id}], got: 유물 id → 맞춘 조각 수, antique: 골동품으로 판 조각 수 }
     stars: freshStars(), // 🔭 별똥별 { acc·need: 다음 별까지 밤 초, fallen: 바닥에 떨어진 별 [{id, di, dj}], got: 별자리 id → 켠 별 수, dust: 별가루가 된 별 수, caught: 잡은 지나가는 별 수 }
     houseTier: 1, // 🏠 농가 증축 단계
     cleared: {}, // 벤 숲 칸 "i,j" → 1
@@ -1392,7 +1410,7 @@ export class Game {
   get growthSpeed() {
     const fg = this.fieldGrow(), n = this.state.plots.length || 1;
     const avg = this.state.plots.reduce((a, _, i) => a + (fg[Math.floor(i / FIELD_PLOTS)] ?? 1), 0) / n;
-    return avg * (this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1);
+    return avg * (this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow);
   }
   // 밭 구획마다 성장 배율: 1 + 15% × 그 구획 가운데 스프링클러 레벨
   fieldGrow() {
@@ -1557,6 +1575,7 @@ export class Game {
     const s = this.state, t = this.day; // 세기 전에 오늘 기록부터 (날이 바뀌었으면 아침 누적을 먼저 찍음)
     const gain = usageToResources(u, s.upgrades, this.decorBonus);
     if (this.buffOn('gain')) for (const k of Object.keys(gain)) gain[k] *= 1 + BUFF_FX.gain; // 🌾 풍요의 바람
+    if (this.relicFx.gain) for (const k of Object.keys(gain)) gain[k] *= 1 + this.relicFx.gain; // ⛏️ 유물
     if (nightHour(Date.now()) && this.hasSkilledPet('owl')) for (const k of Object.keys(gain)) gain[k] *= 1 + OWL_NIGHT_GAIN; // 🦉 밤엔 부엉이
     for (const k of Object.keys(gain)) {
       s.res[k] += gain[k];
@@ -1792,7 +1811,7 @@ export class Game {
       wait.set(k + i, at);
       return now - at >= MACHINE_HELP_MS;
     };
-    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1), fg = this.fieldGrow(); // 🌿 쑥쑥 자라라
+    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow), fg = this.fieldGrow(); // 🌿 쑥쑥 자라라
     const hive = this.hiveBonus();
     const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => (this.petSkillNear('rabbit', i) ? RABBIT_GROW : 0)) : null;
     const bear = this.bearGrow();
@@ -1848,6 +1867,7 @@ export class Game {
     }
     this.advanceGoldenEggs(dt, live);
     this.advanceStars(dt, live);
+    this.advanceDig(dt, live);
     this.advanceWorkshops(dt, live);
     this.advancePets(dt, live);
     this.advanceOrders(dt, live);
@@ -2228,7 +2248,7 @@ export class Game {
   }
   // 작물 판매값: 제철이면 SEASON_MULT 배
   inSeason(id, now = Date.now()) { return !!SEASON_CROPS[this.seasonAt(now)]?.includes(id); }
-  cropSell(id, now = Date.now()) { const c = CROP[id], v = this.inSeason(id, now) ? Math.round(c.sell * SEASON_MULT) : c.sell; return this.buffOn('sell', now) ? Math.round(v * (1 + BUFF_FX.sell)) : v; } // 💰 장터 대목
+  cropSell(id, now = Date.now()) { const c = CROP[id], v = this.inSeason(id, now) ? Math.round(c.sell * SEASON_MULT) : c.sell; const rs = relicFxOf(this.state?.dig?.got).sell, r = rs ? Math.round(v * (1 + rs)) : v; return this.buffOn('sell', now) ? Math.round(r * (1 + BUFF_FX.sell)) : r; } // 💰 장터 대목 · ⛏️ 유물
   // 지금 계절: 소원 우물로 정한 계절이 있으면 그것, 아니면 날짜(이 컴퓨터 시간)대로
   seasonAt(now = Date.now()) {
     const w = this.state.seasonWish;
@@ -2724,7 +2744,7 @@ export class Game {
       Math.hypot(d.i + 0.5 - (t.i + 0.5), d.j + 0.5 - (t.j + 0.5)) <= PET_SKILL_RANGE);
   }
   get orderRate() { return this.hasSkilledPet('panda') ? PANDA_ORDER_RATE : 1; }
-  get orderBonus() { return (1 + this.orderPet) * (this.buffOn('order') ? 1 + BUFF_FX.order : 1) - 1; } // 📜 주문 대목 카드: 2배
+  get orderBonus() { return (1 + this.orderPet + this.relicFx.order) * (this.buffOn('order') ? 1 + BUFF_FX.order : 1) - 1; } // 📜 주문 대목 카드: 2배
   get orderPet() { return (this.hasSkilledPet('redpanda') ? REDPANDA_ORDER : 0) + (this.hasSkilledPet('parrot') ? PARROT_ORDER : 0); } // 🐾 레서판다 + 🦜 앵무새
   hasSkilledPet(species) {
     return this.petHomes().some(({ d, pet }) => petSpecies(pet) === species && petHearts(this.state.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS);
@@ -2915,6 +2935,62 @@ export class Game {
     this.earn('etc', out.coins);
     this.noteLevel(before);
     return { ok: true, n: 1, ...out };
+  }
+  // ⛏️ 발굴: 발굴지가 있고 Claude 가 일하는 동안(boosted) 흐른 시간만 쌓아 조각을 내놓음 (DIG_MAX 개까지). 발굴지를 치우면 나와 있던 조각도 묻힘
+  advanceDig(dt, live) {
+    const g = (this.state.dig ||= freshDig());
+    if (!this.state.decor.some((d) => d.id === 'dig-site')) { g.shards = []; return; }
+    if (g.shards.length >= DIG_MAX) { g.acc = Math.min(g.acc, DIG_EVERY_S); return; }
+    if (!live || !this.boosted) return;
+    g.acc += dt;
+    while (g.acc >= DIG_EVERY_S && g.shards.length < DIG_MAX) { // at: 구덩이 바닥 자리 번호 (비어 있는 첫 자리 — 하나를 주워도 남은 조각은 제자리)
+      g.acc -= DIG_EVERY_S;
+      let at = 0; while (g.shards.some((x) => x.at === at)) at++;
+      g.shards.push({ id: g.next++, at });
+    }
+  }
+  // 맞춘 유물들의 영구 효과 합 { grow, gain, sell, order }
+  get relicFx() { return relicFxOf(this.state?.dig?.got); }
+  get antiqueCoins() { return Math.max(100, Math.round(rewardGap(this.level) * DIG_ANTIQUE_SHARE)); }
+  // 조각 하나 줍기 → 지금 계절의 빈 유물에 맞춤. { relic, k: 맞춘 조각 수, done, seasonDone, fert, antique, coins }
+  collectShard(id, now = Date.now(), rand = Math.random) {
+    const s = this.state, g = (s.dig ||= freshDig()), i = g.shards.findIndex((x) => x.id === id);
+    if (i < 0) return fail('여기엔 조각이 없어요');
+    g.shards.splice(i, 1);
+    const season = this.seasonAt(now), list = RELICS[season], before = this.level;
+    const out = { ok: true, season, relic: null, k: 0, done: false, seasonDone: false, fert: 0, antique: false, coins: 0 };
+    const r = list.find((x) => (g.got[x.id] || 0) < RELIC_PIECES);
+    if (!r) {
+      const kind = REWARD_KINDS[Math.min(REWARD_KINDS.length - 1, Math.floor(rand() * REWARD_KINDS.length))].id, n = Math.max(1, Math.floor(this.antiqueCoins / REWARD_PER[kind])); // 황금알과 같은 환산
+      Object.assign(out, { antique: true, kind, n, coins: kind === 'coins' ? n : 0 });
+      g.antique = (g.antique || 0) + 1;
+      if (kind === 'coins') { s.coins += n; s.lifetime.coins += n; this.earn('etc', n); }
+      else { s.res[kind] += n; if (kind === 'fert') s.lifetime.fert += n; }
+      this.noteLevel(before);
+      return out;
+    }
+    g.got[r.id] = (g.got[r.id] || 0) + 1;
+    Object.assign(out, { relic: r.id, k: g.got[r.id] });
+    if (g.got[r.id] >= RELIC_PIECES) {
+      const fx = RELIC_FX[r.fx];
+      out.done = true;
+      this.addLog('🏺 {name} 복원! 진열대에 올렸어요 → {e} {fx} +{p}%', { name: r.name, e: fx.emoji, fx: fx.name, p: Math.round(r.v * 100) });
+      if (list.every((x) => (g.got[x.id] || 0) >= RELIC_PIECES)) {
+        out.seasonDone = true; out.fert = DIG_SEASON_FERT;
+        s.res.fert += DIG_SEASON_FERT; s.lifetime.fert += DIG_SEASON_FERT;
+        this.addLog('⛏️ 이번 계절 지층의 유물을 모두 찾았어요! → 🧪+{f}', { f: DIG_SEASON_FERT });
+      }
+    }
+    return out;
+  }
+  digView() {
+    const g = this.state.dig || freshDig(), on = this.state.decor.some((d) => d.id === 'dig-site');
+    return {
+      shards: g.shards.map((x, k) => ({ id: x.id, at: x.at ?? k })), got: { ...g.got }, antique: g.antique || 0,
+      fx: this.relicFx, antiqueCoins: this.antiqueCoins, seasonFert: DIG_SEASON_FERT, pieces: RELIC_PIECES,
+      left: on && g.shards.length < DIG_MAX ? Math.max(0, Math.round(DIG_EVERY_S - g.acc)) : null, // 다음 조각까지 일할 초
+      digging: on && this.boosted && g.shards.length < DIG_MAX,
+    };
   }
   // 🎄 눈꽃 트리 선물: 트리가 있으면 하루(로컬 날짜) 한 번 — 레벨 구간(rewardGap)의 TREE_GIFT_SHARE 코인 + 🧪 TREE_GIFT_FERT
   treeGiftReady(now = Date.now()) { return this.state.decor.some((d) => d.id === 'snow-tree') && this.state.treeGiftDay !== localDay(now); }
@@ -3283,6 +3359,7 @@ export class Game {
       case 'collectAllGifts': return this.collectAllGifts();
       case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
       case 'collectStar': return this.collectStar(action.id);
+      case 'collectShard': return this.collectShard(action.id);
       case 'catchStar': return this.catchStar();
       case 'openTreeGift': return this.openTreeGift();
       case 'convertNow': return this.convertNow(action.kind);
@@ -4030,6 +4107,7 @@ export class Game {
       wish: this.wishView(),
       goldenEggs: this.goldenEggView(),
       stars: this.starsView(),
+      dig: this.digView(),
       treeGift: this.treeGiftReady(),
       prismOn: this.prismPlan() > 0, cloudOn: this.cloudPlan() > 0, conv: { prism: this.converterView('prism'), cloud: this.converterView('cloud') }, // 지금 일하는 중인지 (화면: 프리즘이 떠오름 · 굴뚝 김)
       cloud: this.cloudLast || null, // ☁️ 마지막으로 바꾼 때 · 물 (화면이 구름을 띄워 근처 밭에 비)
