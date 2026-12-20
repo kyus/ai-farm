@@ -10055,9 +10055,10 @@ export class Scene {
     const gf = FIELDS[this.state?.greenhouse ?? -1];
     if (gf) {
       const r = GLASS.fp / 2, fi = gf.i + FN / 2 + r + GLASS.di, fj = gf.j + FN / 2 + r;
-      if ((i >= fi - 0.05 || j >= fj - 0.05) && i > fi - GLASS.fp - 0.6 && j > fj - GLASS.fp - 0.6) {
-        const x = iso.x(i, j), gx = iso.x(fi, fj), half = GLASS.fp * 16;
-        if (x > gx - half - 10 && x < gx + half + 10) base = Math.max(base, iso.y(fi, fj) + 0.01);
+      if ((i >= fi - 0.05 || j >= fj - 0.05) && i > fi - GLASS.fp - 0.6 && j > fj - GLASS.fp - 0.6 && i < fi + 1.2 && j < fj + 1.2) {
+        // 앞벽 바로 앞(1.2칸 안)만, 몸 폭(±11)에 걸친 앞벽 띠보다 살짝 나중에 — 온실 전체 앞으로 끌어올리면 옆 아치·장식 위로 그려짐
+        const dx = Math.abs(iso.x(i, j) - iso.x(fi, fj)), half = GLASS.fp * 16;
+        if (dx < half + 10) base = Math.max(base, iso.y(fi, fj) - Math.max(0, dx - 11) / 2 + 0.01);
       } else if (i > fi - GLASS.fp - 0.3 && j > fj - GLASS.fp - 0.3 && i < fi && j < fj) {
         // 온실 안: 그림 폭(±9)에 걸친 뒷겹 띠(뒤 받침·뒷벽)보다 나중에 — 마름모 위쪽 두 변의 받침이 일꾼을 덮지 않게
         const dx = iso.x(i, j) - iso.x(fi, fj), far = Math.min(GLASS.fp * 16, Math.abs(dx) + 9);
