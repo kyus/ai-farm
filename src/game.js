@@ -744,6 +744,7 @@ export const DECOR = [
   { id: 'rabbit-hutch', name: '흰 토끼 집', cat: 'pets', cost: 400, pet: 'rabbit-white', petName: '흰 토끼', perk: '흰 토끼 한 마리 입양', short: '🐰 입양' },
   { id: 'turtle-house', name: '거북이 돌집', cat: 'pets', cost: 200000, pet: 'turtle', petName: '거북이', perk: '거북이 한 마리 입양', short: '🐢 입양' },
   { id: 'rabbit-hutch-lop', name: '롭이어 토끼 집', cat: 'pets', cost: 450, pet: 'rabbit-lop', petName: '롭이어 토끼', perk: '귀가 처진 롭이어 토끼 한 마리 입양', short: '🐰 입양' },
+  { id: 'bear-den', name: '아기 곰 바위굴', cat: 'pets', cost: 500_000, level: 15, foot: 2, pet: 'bear', petName: '아기 곰', perk: '숲에서 온 아기 곰 한 마리 입양', short: '🐻 입양' },
   { id: 'parrot-stand', name: '앵무새 놀이터', cat: 'pets', cost: 200_000, level: 10, pet: 'parrot', petName: '초록 앵무새', perk: '수다쟁이 초록 앵무새 한 마리 입양', short: '🦜 입양' },
   // 떠돌이 상인 전용 희귀품 (merchant: true, 코인으로는 못 삼 — 상인에게 작물로 바꿔야 생김)
   { id: 'fox-den', name: '여우 굴', cat: 'pets', cost: null, merchant: true, pet: 'fox', petName: '여우', perk: '여우 한 마리 입양 (떠돌이 상인 전용)', short: '🦊 입양' },
@@ -951,6 +952,7 @@ export const TURTLE_SUN = 0.1;
 export const OTTER_WATER = 0.15, OTTER_SHELL_MULT = 1.5;
 // 아기 카피바라(하트 5개): 온천 둘레 PET_SKILL_RANGE 칸 안의 다른 반려동물이 선물을 CAPY_GIFT_RATE 배 자주
 export const CAPY_GIFT_RATE = 1.3;
+export const BEAR_BERRY_MULT = 2; // 아기 곰(하트 5개): 산딸기를 따 와 선물 코인 2배
 export const PENGUIN_WINTER_MULT = 2; // 아기 펭귄(하트 5개): 겨울엔 선물 코인 2배
 export const ALPACA_WATER = 1; // 알파카(하트 5개): 선물 코인만큼 💧 진짜이슬(물)도 함께 (물 1개 = 2코인 값이라 선물 값 3배 — 너구리와 같음)
 export const REDPANDA_ORDER = 0.1;       // 레서판다: 손님을 두 팔 번쩍 반겨 주문 보상 코인 +10%
@@ -972,6 +974,7 @@ export const PET_SKILLS = {
   hamster: '🐹 볼 가득 모은 씨앗을 나눠 줘요 — 집 둘레 밭은 심을 때 ☀️·💧 20% 덜 들어요',
   polarbear: '🐻‍❄️ 눈을 굴려 눈사람을 만들어요 — 겨울엔 그 눈사람 둘레 밭이 15% 빨리 자라요',
   tit: '🐦 겨울 아침(6~10시)엔 다 같이 노래해요 — ☀️ 햇빛 수집 +20%',
+  bear: '🐻 숲에서 산딸기를 따 와요 — 선물 코인 2배',
   otter: '🦦 여름엔 물놀이에 신이 나요 — 💧 물 수집 +15%, 선물은 반짝이는 조개로 1.5배',
   turtle: '🐢 느긋하게 일광욕을 즐겨요 — ☀️ 햇빛 수집 +10%',
   capybara: '♨️ 누구와도 금세 친구가 돼요 — 온천 둘레 반려동물이 선물을 30% 더 자주 가져와요',
@@ -2755,6 +2758,7 @@ export class Game {
         r.gift = rand() < RACCOON_RARE_CHANCE ? { item: rares[Math.floor(rand() * rares.length)].id, why: 'shiny' } : { coins: PET_GIFT_COINS * h * RACCOON_COIN_MULT, why: 'shiny' };
       } else if (skill && sp === 'penguin' && this.seasonAt(now) === 'winter') r.gift = { coins: PET_GIFT_COINS * h * PENGUIN_WINTER_MULT, why: 'snow' };
       else if (skill && sp === 'otter' && this.seasonAt(now) === 'summer') r.gift = { coins: Math.round(PET_GIFT_COINS * h * OTTER_SHELL_MULT), why: 'shell' };
+      else if (skill && sp === 'bear') r.gift = { coins: PET_GIFT_COINS * h * BEAR_BERRY_MULT, why: 'berry' };
       else if (skill && sp === 'alpaca') r.gift = { coins: PET_GIFT_COINS * h, water: Math.round(PET_GIFT_COINS * h * ALPACA_WATER), why: 'dew' };
       else r.gift = { coins: PET_GIFT_COINS * h };
       if (!live) this.addLog(isCat(pet) ? '🎁 {name|이} 사냥한 선물을 물어다 놓았어요' : '🎁 {name|이} 선물을 물어다 놓았어요', { name });
@@ -3114,6 +3118,7 @@ export class Game {
     else if (g.why === 'night') this.addLog('🎁 {name|이} 밤새 창고를 지키며 사냥한 {gift}을 가져왔어요 (🌙 ×{m})', { name, gift: `🧪${g.fert}`, m: CAT_NIGHT_MULT });
     else if (g.why === 'snow') this.addLog('🎁 {name|이} 눈밭에서 신나게 놀다 {gift}을 가져왔어요 (❄️ ×{m})', { name, gift: `🪙${g.coins}`, m: PENGUIN_WINTER_MULT });
     else if (g.why === 'shell') this.addLog('🎁 {name|이} 물놀이하다 주운 반짝이는 조개로 {gift}을 가져왔어요 (🐚 ×{m})', { name, gift: `🪙${g.coins}`, m: OTTER_SHELL_MULT });
+    else if (g.why === 'berry') this.addLog('🎁 {name|이} 숲에서 딴 산딸기와 {gift}을 가져왔어요 (🍓 ×{m})', { name, gift: `🪙${g.coins}`, m: BEAR_BERRY_MULT });
     else if (g.why === 'dew') this.addLog('🎁 {name|이} 털에 모은 이슬과 {gift}을 가져왔어요 (💧 진짜이슬 +{w})', { name, gift: `🪙${g.coins}`, w: g.water });
     else if (g.why === 'shiny') this.addLog('🎁 {name|이} 반짝이는 것들을 주워 {gift}을 가져왔어요 (✨ ×{m})', { name, gift: `🪙${g.coins}`, m: RACCOON_COIN_MULT });
     else this.addLog(isCat(home.pet) ? '🎁 {name|이} 사냥해서 {gift}을 가져왔어요' : '🎁 {name|이} {gift}을 가져왔어요', { name, gift: g.coins ? `🪙${g.coins}` : `🧪${g.fert}` });

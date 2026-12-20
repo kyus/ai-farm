@@ -777,7 +777,7 @@ const IMG_TREES = {
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
   // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
-  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda', 'alpaca', 'penguin', 'hamster', 'polarbear', 'tit', 'parrot', 'otter', 'capybara', 'stag', 'owl', 'turtle']
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'bear', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda', 'alpaca', 'penguin', 'hamster', 'polarbear', 'tit', 'parrot', 'otter', 'capybara', 'stag', 'owl', 'turtle']
     .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   // 해바라기 화단: 앵커 = 바닥 마름모 가운데 (왼쪽 끝 y≈206·오른쪽 끝 y≈193·앞 모서리 y≈291)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 200, crown: 0 },
@@ -810,6 +810,7 @@ const IMG_TREES = {
   'polar-bear-den': { src: '/assets/props/polar-bear-den.webp', ax: 170, ay: 152, crown: 0 }, // 2×2 칸 — 눈 바닥 판 가운데 (왼쪽·오른쪽 끝 높이 평균)
   // 물가 수달 굴 · 유자 온천: 2×2 칸 — 바닥 마름모 가운데 (왼쪽·오른쪽 끝 높이와 앞 모서리에서)
   'otter-holt': { src: '/assets/props/otter-holt.webp', ax: 170, ay: 139, crown: 0 },
+  'bear-den': { src: '/assets/props/bear-den.webp', ax: 208, ay: 190, crown: 0 }, // 🐻 아기 곰 바위굴: 앵커 = 바닥이 가장 넓은 줄(좌우 끝 y≈190)의 가운데 = 2×2 발자국 가운데
   'capybara-onsen': { src: '/assets/props/capybara-onsen.webp', ax: 170, ay: 150, crown: 0 },
   'parrot-stand': { src: '/assets/props/parrot-stand.webp', ax: 160, ay: 385, crown: 0 }, // 1칸 — 둥근 나무 받침 가운데
   'tit-perch': { src: '/assets/props/tit-perch.webp', ax: 152, ay: 355, crown: 0 }, // 1칸 — 눈 바닥 판 가운데 // 1칸 — 흙 바닥 가운데 // 2×2 칸 — 눈 바닥 마름모 가운데 // 2×2 칸 — 오두막 바닥 마름모 가운데 // 2×2 칸 — 그 가운데가 ax·ay (바닥 풀밭 가운데)
@@ -979,6 +980,7 @@ const TREE_VARIANTS = {
   'tit-perch': { img: 'tit-perch', w: 30 },
   'parrot-stand': { img: 'parrot-stand', w: 30 },
   'otter-holt': { img: 'otter-holt', w: 56 },
+  'bear-den': { img: 'bear-den', w: 62 },
   'capybara-onsen': { img: 'capybara-onsen', w: 56 },
   'golden-coop': { img: 'golden-coop', w: 30 },
   'rainbow-mushrooms': { img: 'rainbow-mushrooms', w: 24 },
@@ -1045,7 +1047,7 @@ const DECOR_ART = {
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'sprinkler': 'sprinkler', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
-  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'turtle-house': 'turtle-house', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'bubble-machine': 'bubble-machine', 'chestnut-brazier': 'chestnut-brazier', 'ice-fishing': 'ice-fishing', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
+  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'bear-den': 'bear-den', 'turtle-house': 'turtle-house', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'bubble-machine': 'bubble-machine', 'chestnut-brazier': 'chestnut-brazier', 'ice-fishing': 'ice-fishing', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
 };
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
@@ -1102,9 +1104,10 @@ const DEN_DOORS = {
   'fox-den': oval(121, 140, 30, 35),
   'raccoon-log': oval(69, 177, 46, 50),
   'otter-holt': oval(171, 100, 32, 36),
+  'bear-den': oval(152, 166, 40, 44), // 굴 입구
 };
 // 잠 그림(11번 칸)에서 코끝이 발 기준점보다 앞쪽으로 떨어진 거리(px): 코끝을 입구 바깥쪽 바로 안에 맞춤
-const NAP_SNOUT = { fox: 55, raccoon: 55, otter: 62 }, NAP_SNOUT_DOG = 57;
+const NAP_SNOUT = { fox: 55, raccoon: 55, otter: 62, bear: 66 }, NAP_SNOUT_DOG = 57;
 // 굴 안에서 자는 칸 (머리가 오른쪽인 칸 — 그릴 때 뒤집어 머리를 입구 쪽으로). 없으면 11. 수달은 웅크린 11번이 머리가 왼쪽이라 벌러덩 잠 18번
 const DEN_NAP = { otter: 18 };
 // 입구에서 안쪽으로 더 들어가 자는 만큼 [오른쪽 px, 위로 px] (너구리는 통나무 속 깊이)
@@ -1124,6 +1127,12 @@ const PETS = {
   'rabbit-lop': { cw: 130, ch: 126, ax: 65, ay: 123, s: 7 / 120, hop: true },
   // 여우 (떠돌이 상인 전용): 강아지와 같은 4열×3줄 (걷기·뛰기·앉기/꼬리/잠)
   fox: { cw: 127, ch: 120, ax: 63.5, ay: 117, s: 9 / 110 },
+  // 아기 곰: 1줄 걷기 0~3 · 2줄 뛰기 4~7 · 3줄 앉기 8 (9 귀 긁기 · 10 산딸기는 안 씀) · 잠 11 ·
+  //   4·5줄 뒹굴기 12~19 (뒤로 기대기 12 → 벌렁 13 → 왼쪽 14 → 가운데 눈 감고 활짝 15 → 오른쪽 16 → 뒷발 버둥 17 → 옆으로 굴러 일어나기 18 → 앉아 도리도리 19)
+  //   멈춰 서면 그냥 앉아 있거나(1) 제자리에서 좌우로 두세 번 뒹굴뒹굴(0). napF: 잠은 11 한 장
+  bear: { cw: 170, ch: 149, ax: 85, ay: 146, s: 12 / 110, act: true, actRest: 0.8, napF: 11, bookSeqs: [0], actW: [0.6, 0.4],
+    actSeqs: [[[8, 0.4], [12, 0.35], [13, 0.45], [14, 0.4], [13, 0.3], [16, 0.4], [15, 0.7], [14, 0.4], [13, 0.3], [16, 0.4], [17, 0.6], [15, 0.5], [18, 0.45], [19, 0.7], [8, 0.3]],
+      [[8, 3]]] },
   // 너구리·고슴도치·아기 사슴 (떠돌이 상인 전용): 강아지와 같은 3줄 + 4줄 특이 동작 12~15 + 5줄 잠 16~19 (눕기 16·17, 숨쉬기 18·19. 잠 칸 11 = 19)
   // act: 서성일 때 기본 자세(8)로 있다가 가끔 4줄 동작을 한 번 (강아지처럼 두 칸을 빠르게 오가지 않음)
   raccoon: { cw: 154, ch: 121, ax: 77, ay: 118, s: 8 / 110, act: true },   // 앉기 → 가끔 앞발로 조약돌 씻기
@@ -1259,7 +1268,7 @@ const PETS = {
       [[36, 0.6], [37, 0.7], [38, 1.3], [39, 0.7], [40, 0.6], [41, 0.8], [40, 0.6], [39, 0.7], [40, 0.6], [41, 1.2], [38, 1.2], [37, 0.7], [36, 0.6]]] },
 };
 // 간식: 고양이·너구리 생선, 토끼·고슴도치·사슴 당근, 그 밖(강아지·여우) 뼈다귀
-export const treatOf = (kind) => kind.startsWith('cat') || kind === 'raccoon' ? 'fish' : kind.startsWith('rabbit') || kind === 'hedgehog' || kind === 'deer' || kind === 'redpanda' || kind === 'panda' || kind === 'alpaca' || kind === 'hamster' || kind === 'capybara' || kind === 'turtle' ? 'carrot' : kind === 'penguin' || kind === 'polarbear' || kind === 'otter' ? 'fish' : kind === 'tit' || kind === 'owl' || kind === 'parrot' ? 'seed' : kind === 'stag' ? 'carrot' : 'bone';
+export const treatOf = (kind) => kind.startsWith('cat') || kind === 'raccoon' ? 'fish' : kind.startsWith('rabbit') || kind === 'hedgehog' || kind === 'deer' || kind === 'redpanda' || kind === 'panda' || kind === 'alpaca' || kind === 'hamster' || kind === 'capybara' || kind === 'turtle' ? 'carrot' : kind === 'penguin' || kind === 'polarbear' || kind === 'otter' || kind === 'bear' ? 'fish' : kind === 'tit' || kind === 'owl' || kind === 'parrot' ? 'seed' : kind === 'stag' ? 'carrot' : 'bone';
 // 닭 시트: 1줄 걷기 0~3, 2줄 서 있기 4 · 날개 퍼덕이며 뛰기 5~7, 3줄 모이 쪼기 8·9 · 앉기 10 · 졸기 11
 const CHICKEN = { cw: 126, ch: 130, ax: 62.4, ay: 127.0, s: 6.4 / 121.1 };
 // 병아리 시트 (노랑·줄무늬 같은 틀): 1줄 걷기 0~3, 2줄 뛰기 4 · 퍼덕이며 뛰기 5·7 · 서기 6, 3줄 만세 8 · 쪼기 9 · 앉기 10 · 잠 11
@@ -1513,8 +1522,9 @@ const onsenPt = (x, y, m, [px, py]) => ({ x: x + m * (px - ONSEN.ax) * ONSEN.K, 
 // front: 등이 낮고 납작하거나(거북이 등딱지) 앞을 보고 서서 등이 안 보이는(판다) 동물은 뒤에 그리면 뒤에 숨은 것처럼 보여서, 탄 쪽을 엉덩이 쪽에 앞으로
 const PIGGY = { every: 8, again: 30, near: 3.5, ride: [14, 26], hop: 0.5, go: 8,
   small: new Set(['tit', 'parrot', 'owl', 'hamster', 'hedgehog', 'rabbit-white', 'rabbit-lop', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'redpanda', 'fox', 'raccoon', 'polarbear']), // 아기 북극곰은 카피바라와 덩치가 비슷해 거꾸로 업히는 쪽이 자연스러움
-  big: new Set(['panda', 'alpaca', 'turtle']), // 거북이는 작아도 등딱지에 카피바라가 올라타 느릿느릿 가는 게 귀여워서 이쪽
-  seat: { capybara: [0.08, 0.57], panda: [0.24, 0.6], alpaca: [0.12, 0.5], turtle: [0.05, 0.75] }, sit: { capybara: 9 }, front: new Set(['turtle', 'panda']) };
+  big: new Set(['panda', 'alpaca', 'turtle', 'bear']), // 거북이는 작아도 등딱지에 카피바라가 올라타 느릿느릿 가는 게 귀여워서 이쪽 · 아기 곰은 카피바라보다 커서 등에 태움
+  seat: { capybara: [0.08, 0.57], panda: [0.24, 0.6], alpaca: [0.12, 0.5], turtle: [0.05, 0.75], bear: [0.16, 0.74] }, sit: { capybara: 9 }, front: new Set(['turtle', 'panda']),
+  stand: { bear: 0 } }; // stand: 등에 태우고 멈춰 설 때 칸 (앉기 8 이 똑바로 앉은 자세라 등이 없는 동물) — 등 자리도 이 칸으로 잼
 const BATH = { near: 12, path: 30, max: 4, p: 0.05, hop: 0.5, soak: [60, 120], again: 240, sink: 0.42 };
 // 🎆 불꽃놀이 언덕 그림(560×348) 기준: tubes = 통 입구 4개(빨·파·노·초), lamps = 등롱 2개. show: 밤 쇼 시각 [시작, 끝) · every 초마다 len 초 동안 · 누르면 click 초 동안
 const FIREWORKS = { K: 66 / 560, ax: 280, ay: 222, tubes: [[228, 40], [255, 30], [278, 20], [303, 10]], hues: [350, 210, 45, 135, 290, 20], lamps: [[120, 71], [452, 63]], show: [19, 24], every: 150, len: 16, click: 8 };
@@ -6843,18 +6853,18 @@ export class Scene {
     return false;
   }
   // 앉은 그림(8번 칸)에서 실제로 칠해진 곳 (화면 px): h = 발(ay)에서 머리 끝까지, w = 폭, cx = 폭 가운데가 발(ax)에서 오른쪽으로 떨어진 거리. 처음 한 번 재어 둠
-  sitBox(kind) {
-    const cache = (this.sitB ||= {}), D = PETS[kind];
-    if (cache[kind]) return cache[kind];
+  sitBox(kind, f = 8) {
+    const cache = (this.sitB ||= {}), D = PETS[kind], key = f === 8 ? kind : `${kind}#${f}`;
+    if (cache[key]) return cache[key];
     const img = this.spriteImgs[`img-tree-pet-${kind}`];
     if (!img) return { h: D.ay * D.s, w: D.cw * D.s, cx: 0 };
     const c = Object.assign(document.createElement('canvas'), { width: D.cw, height: D.ch }), g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, (8 % 4) * D.cw, Math.floor(8 / 4) * D.ch, D.cw, D.ch, 0, 0, D.cw, D.ch);
+    g.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, 0, 0, D.cw, D.ch);
     const p = g.getImageData(0, 0, D.cw, D.ch).data;
     let top = D.ch, x0 = D.cw, x1 = 0;
     for (let y = 0; y < Math.min(D.ch, Math.ceil(D.ay)); y++) for (let x = 0; x < D.cw; x++) if (p[(y * D.cw + x) * 4 + 3] > 40) { top = Math.min(top, y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
-    if (x1 < x0) return (cache[kind] = { h: D.ay * D.s, w: D.cw * D.s, cx: 0 });
-    return (cache[kind] = { h: Math.max(1, D.ay - top) * D.s, w: (x1 - x0 + 1) * D.s, cx: ((x0 + x1) / 2 - D.ax) * D.s });
+    if (x1 < x0) return (cache[key] = { h: D.ay * D.s, w: D.cw * D.s, cx: 0 });
+    return (cache[key] = { h: Math.max(1, D.ay - top) * D.s, w: (x1 - x0 + 1) * D.s, cx: ((x0 + x1) / 2 - D.ax) * D.s });
   }
   // 곤돌라 안·뛰어오르는 펫 (그림자·하트 없이). k: 크기 배율, f: 동작 칸
   drawRider(g, x, y, k, f = 8) {
@@ -7080,7 +7090,7 @@ export class Scene {
   }
   // 태운 동물의 등 자리 (화면 논리 좌표) — 걸을 때 걸음마다 살짝 들썩
   piggyBack(c) {
-    const box = this.sitBox(c.kind), S = PIGGY.seat[c.kind] || [0.08, 0.6], m = c.dir < 0 ? -1 : 1;
+    const box = this.sitBox(c.kind, PIGGY.stand[c.kind] ?? 8), S = PIGGY.seat[c.kind] || [0.08, 0.6], m = c.dir < 0 ? -1 : 1;
     const x = iso.x(c.i, c.j), y = this.gy(c.i, c.j) - this.bridgeLift(c.i, c.j), bob = c.tgt ? Math.abs(Math.sin((this.t + c.ph * 10) * 8)) * 0.35 : 0;
     return { x: x + m * (box.cx - box.w * S[0]), y: y - box.h * S[1] - bob, base: this.actorBase(c.i, c.j, y) + (PIGGY.front.has(c.kind) ? 0.002 : -0.002) };
   }
@@ -7269,6 +7279,7 @@ export class Scene {
   napFrame(g, D = {}) {
     g.napAt ??= this.t; // 잠들기 시작한 때 (깨면 drawPet 에서 지움)
     const e = this.t - g.napAt;
+    if (D.napF != null) return D.napF; // 잠 칸이 한 장뿐인 동물 (아기 곰)
     // 판다 벌렁 잠: 숨쉬기 42·43 을 천천히 오가다 가끔 팔 뻗기(44)·콧방울(45)
     const back = (v) => (v > 9 && v < 11.5 ? 44 : v > 19 && v < 22 ? 45 : Math.floor(v / 1.6) % 2 ? 43 : 42);
     if (D.napMix && g.roof?.lean) return back(e % 24); // 굴에 기대: 벌렁 누워서만
@@ -7316,7 +7327,7 @@ export class Scene {
     const f = g.frame != null ? g.frame : H ? HUNT[H.ph][0]
       : iceSlide ? (g.run ? 4 : 0)
       : g.tgt ? (g.run ? 4 + (Math.floor(t * (D.runFps || 12)) % 4) : Math.floor(t * (D.walkFps || 8)) % 4)
-      : g.pose === 'wag' ? (D.hop ? this.rabbitIdle(t) : D.act ? this.actIdle(D.actSeqs ? this.t - (g.wagAt ??= this.t) : t, D, g) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? (D.act ? this.napFrame(g, D) : 11) : 8;
+      : g.pose === 'wag' ? (D.hop ? this.rabbitIdle(t) : D.act ? this.actIdle(D.actSeqs ? this.t - (g.wagAt ??= this.t) : t, D, g) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? (D.act ? this.napFrame(g, D) : 11) : g.passenger && PIGGY.stand[g.kind] != null ? PIGGY.stand[g.kind] : 8; // 🦫 등에 태우고 멈춰 선 곰: 앉지 않고 서 있기
     // 토끼: 한 동작 주기(4칸)마다 한 번 통통 뛰어오름. 오물거릴 땐 살짝 들썩
     const hop = (D.hop || D.bounce) && g.tgt && !iceSlide && !(D.flyRun && g.run) ? Math.sin(((t * (g.run ? 12 : 8)) % 4) / 4 * Math.PI) * (g.run ? 2 : 1.1)
       : D.hop && f >= 16 ? Math.abs(Math.sin(t * 9)) * 0.12 : D.munchF === f ? Math.abs(Math.sin(t * 6)) * 0.1 : 0;
