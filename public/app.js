@@ -2594,6 +2594,7 @@ function renderHud() {
   maybeGoddessIntro();
   maybeGuestRoomIntro();
   maybeDigIntro();
+  maybeWheelIntro();
   scene.digHint = state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '';
   maybeGuestHello();
   maybePenStress();
@@ -3380,6 +3381,24 @@ function maybeDigIntro() {
     buttons: [['book', `📖 ${t('유물 도감 보기')}`, ''], ['ok', t('좋아요'), 'go']],
   }).then((v) => { if (v === 'book') openRelicBook(); });
 }
+// 🌊 물레방아를 처음 세웠을 때(편집을 마친 뒤): 바퀴 앞에 물길 → 밭 울타리까지. 물길 붓으로 바로
+const WHEEL_INTRO_SEEN = 'ai-farm-wheel-intro-seen';
+function maybeWheelIntro() {
+  if (localStorage.getItem(WHEEL_INTRO_SEEN) || !state.decor?.some((d) => d.id === 'waterwheel') || !introQuiet()) return;
+  localStorage.setItem(WHEEL_INTRO_SEEN, '1');
+  const W = state.wheel || {}, n = W.fields?.length || 0, p = Math.round((state.wheelFx?.yield || 0.2) * 100);
+  const step = (pic, head, line) => `<li><span class="di-pic">${pic}</span><span><b>${head}</b><br><span class="muted">${line}</span></span></li>`;
+  confirmBox({
+    title: t('🌊 물레방아를 세웠어요!'),
+    body: `<div class="dig-intro"><img class="di-site" src="/assets/props/waterwheel-icon.webp" alt="">
+      <p class="guest-intro">${t('물길만 이어 주면 바퀴가 밤낮없이 밭에 물을 대 줄 걸세.')} <span class="muted">— ${t('촌장 할아버지')}</span></p>
+      <ol class="di-steps">
+        ${step('💧', t('바퀴 앞 칸에 물길을 대요'), W.on ? t('바퀴가 돌고 있어요') : t('물길 붓으로 칠하면 바퀴가 돌기 시작해요'))}
+        ${step('🌾', t('물길을 밭 울타리까지 이어요'), n ? t('지금 밭 {n}곳에 물이 닿아요 — 수확 +{p}%', { n, p }) : t('물이 닿은 밭은 모두 수확 +{p}% · 갈래를 나눠도 돼요', { p }))}
+      </ol></div>`,
+    buttons: [['brush', `🌊 ${t('물길 칠하러 가기')}`, ''], ['ok', t('좋아요'), 'go']],
+  }).then((v) => { if (v === 'brush') { goTo({ to: 'tools' }, {}); setGhost({ brush: 'water' }); } });
+}
 // 🏡 사계절 온실텃밭을 처음 씌웠을 때: 무엇이 좋은지 지금 계절 작물로 보여 줌 (옮길 때는 토스트만)
 const ghCount = () => (state.greenhouses || []).length;
 function showGreenhouseIntro() {
@@ -4036,7 +4055,7 @@ function renderDecor(force) {
       : `<button class="pbtn buy" data-buy="${d.id}" ${state.coins < d.cost ? 'disabled' : ''} title="${t('{name} 사기', { name: d.name })} · ${d.cost.toLocaleString()}🪙">${fmtCost(d.cost)}🪙 ${t('사기')}</button>`;
     // 효과가 개수 한도까지만인 것(풍차·해바라기·수정 정원): 놓인 수/한도. 다 차면 회색 '최대' — 더 놓아도 장식으로만
     const cap = state.fxCaps?.[d.id], placed = cap ? state.decor.filter((x) => x.id === d.id).length : 0;
-    const perk = d.id === 'greenhouse' && (state.ghCap || 1) > 1 ? `🏡 ${ghCount() + (state.ghStored || 0)}/${state.ghCap}` : d.id === 'solar' ? '☀️ +20%' : d.id === 'sunflower-bed' ? `☀️ +${pctText(sunflowerPct(state.sunflowerCount ?? state.decor.filter((x) => x.id === d.id).length))}%` : cap && placed >= cap ? `${t('효과 최대')} ${placed}/${cap}` : cap ? `${d.short} · ${placed}/${cap}` : d.short;
+    const perk = d.id === 'waterwheel' && state.decor.some((x) => x.id === d.id) ? (state.wheel?.on ? `🌊 ${t('밭 {n}곳', { n: state.wheel.fields.length })}` : t('💧 물길을 이어요')) : d.id === 'greenhouse' && (state.ghCap || 1) > 1 ? `🏡 ${ghCount() + (state.ghStored || 0)}/${state.ghCap}` : d.id === 'solar' ? '☀️ +20%' : d.id === 'sunflower-bed' ? `☀️ +${pctText(sunflowerPct(state.sunflowerCount ?? state.decor.filter((x) => x.id === d.id).length))}%` : cap && placed >= cap ? `${t('효과 최대')} ${placed}/${cap}` : cap ? `${d.short} · ${placed}/${cap}` : d.short;
     // 누가 사는 집인지: 반려동물 집은 그 동물, 요정의 집은 요정 얼굴. 여왕 요정의 집은 금빛 테두리
     const face = d.pet ? `pet-${d.pet}-face` : FAIRY_FACE[d.id];
     // 효과 뱃지: 효과가 있는 것만 (반려동물 집은 얼굴 뱃지가 대신, 보는 재미뿐인 것은 없음). 개수는 아래 '📍 놓기 ×n' 에도 있어서 뱃지가 그 자리를 씀

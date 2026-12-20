@@ -5,7 +5,7 @@ import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardTe
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
-import { isLake, shoreDist, waterCount, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
+import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
 import { groundOpen } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
@@ -363,6 +363,9 @@ export const SEASON_MULT = 1.5;
 export const GREENHOUSE = { cost: 700_000_000, yield: 0.5, grow: 0.3, more: { level: 30, n: 2 } };
 // 🏡 지금 레벨에 씌울 수 있는 온실 수 (Lv.29 한 채 · Lv.30 부터 두 채 더) — 한 채마다 값을 냄
 export const ghCap = (lv) => (lv < 29 ? 0 : 1 + (lv >= GREENHOUSE.more.level ? GREENHOUSE.more.n : 0));
+// 🌊 물레방아 (Lv.30, 하나만): 아무 데나 세움. 바퀴 앞 칸에 물길을 대면 바퀴가 돌고, 거기서 이어진 물길이 울타리 바로 바깥에 닿은 밭은
+// 최종 수확(온실 덤까지 다 더한 것)의 +yield — 농장 레벨에도 셈. 겨울에도 그대로 (물길이 얼어도 바퀴 앞은 안 얼고 얼음 밑으로 흐름)
+export const WATERWHEEL = { cost: 1_000_000_000, yield: 0.2 };
 // 보상 종류: 주문은 붙을 때 보상 값(코인 기준)을 이 중 하나로 무작위로 정하고 (지금 모자란 자원은 ORDER_LACK_WEIGHT 배 잘 나옴),
 // 업적은 이 중 하나를 골라 받음. per = 한 개의 코인 값
 export const REWARD_KINDS = [{ id: 'sun', per: 4 }, { id: 'water', per: 2 }, { id: 'fert', per: 250 }, { id: 'coins', per: 1 }];
@@ -720,6 +723,7 @@ export const DECOR = [
   { id: 'weathervane', name: '닭 풍향계', cat: 'farm', cost: 80 },
   { id: 'water-pump', name: '물 펌프', cat: 'farm', cost: 90 },
   { id: 'greenhouse', name: '사계절 온실텃밭', cat: 'fx', cost: GREENHOUSE.cost, max: 1 + GREENHOUSE.more.n, perk: msg('🏡 밭 구획 하나에 씌워요 · 안은 늘 제철: 제철이 아닌 작물은 수확 ×{y}, 제철 작물은 성장 +{g}%', { y: 1 + GREENHOUSE.yield, g: GREENHOUSE.grow * 100 }), short: '🏡 늘 제철' },
+  { id: 'waterwheel', name: '물레방아', cat: 'fx', cost: WATERWHEEL.cost, foot: 2, max: 1, perk: msg('🌊 바퀴 앞 칸에 물길을 대면 바퀴가 돌아요 — 그 물길이 울타리에 닿은 밭은 모두 수확 +{p}% (하나만)', { p: WATERWHEEL.yield * 100 }), short: msg('🌊 수확 +{p}%', { p: WATERWHEEL.yield * 100 }) },
   { id: 'sprinkler', name: '스프링클러', cat: 'farm', cost: 0, perk: msg('🚿 밭 구획 가운데에 한 대 · 레벨마다 그 구획 16칸 성장 +{p}% · 비료가 한 번에 다 자라게 되면 수확 덤 +{y}%도', { p: 15, y: 2 }), short: '🌱 +15%' },
   { id: 'tool-rack', name: '공구 걸이', cat: 'farm', cost: 70 },
   { id: 'swing', name: '나무 그네', cat: 'village', cost: 180 },
@@ -818,6 +822,7 @@ export const DECOR_LEVELS = {
   22: ['seed-lab'], // 🧬 종자 연구소 (모노레일과 같은 레벨)
   24: ['world-tree'],
   29: ['greenhouse'], // 🏡 밭 구획에 씌우는 사계절 온실텃밭 (계절 밖 작물도 제철처럼)
+  30: ['waterwheel'], // 🌊 물길로 이은 밭들의 수확을 한꺼번에 늘리는 물레방아
   28: ['dig-site'], // ⛏️ 낮에 일하며 모으는 유물 (밤의 별 관측소와 짝)
   26: ['observatory'], // 🔭 별자리 수집을 여는 마지막 명소 (세계수 다음)
 };
@@ -1419,6 +1424,13 @@ export class Game {
     const fg = this.fieldGrow(), n = this.state.plots.length || 1;
     const avg = this.state.plots.reduce((a, _, i) => a + (fg[Math.floor(i / FIELD_PLOTS)] ?? 1), 0) / n;
     return avg * (this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow);
+  }
+  // 🌊 물레방아 물이 닿은 밭들 (바닥·장식·밭 자리가 바뀔 때만 다시 셈)
+  wheelReach() {
+    const s = this.state, w = s.decor.find((d) => d.id === 'waterwheel');
+    const key = `${s.groundVer}|${w ? `${w.i},${w.j},${w.flip ? 1 : 0}` : ''}|${s.fields.map((f) => `${f.i},${f.j}`).join(';')}`;
+    if (this._wheelKey !== key) { this._wheel = wheelReach(s.ground, w, s.fields, FIELD_N); this._wheelKey = key; }
+    return this._wheel;
   }
   // 밭 구획마다 성장 배율: 1 + 15% × 그 구획 가운데 스프링클러 레벨
   fieldGrow() {
@@ -3507,6 +3519,15 @@ export class Game {
       this.earn('farm', price * gExtra);
       extra += gExtra;
     }
+    // 🌊 물레방아 물이 닿은 밭: 최종 수확(온실 덤까지)의 +20% — 농장 레벨에도 셈
+    if (this.wheelReach().fields.includes(fk)) {
+      const wk = `w:${c.id}`; let wExtra = 0;
+      acc[wk] = (acc[wk] || 0) + WATERWHEEL.yield * (1 + extra);
+      while (acc[wk] >= 1 - 1e-9) { acc[wk] -= 1; wExtra++; }
+      s.lifetime.coins += price * wExtra;
+      this.earn('farm', price * wExtra);
+      extra += wExtra;
+    }
     let soldExtra = 0; // 창고가 차서 바로 팔린 덤 (일지의 코인에 더함)
     for (let n = 0; n < extra; n++) { t.crops[c.id] += 1; if (!(this.storeCrop(c.id) > 0)) { s.coins += price; soldExtra++; } }
     s.plots[i] = emptyPlot(p.last || c.id, p.pin, p.auto, p.hold); // 대신 심었던 작물이어도 그 칸의 원래 작물·예약·알아서·파종 멈춤을 기억
@@ -4226,7 +4247,7 @@ export class Game {
       houseTier: s.houseTier || 1, houseNext: this.houseNext(), houseTiers: HOUSE_TIERS, // 🏠 농가 증축 // 울타리 한 토막·다리 한 칸 값 (종류별)
       cleared: s.cleared,
       decorCatalog: DECOR,
-      greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, // 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
+      greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
       fieldGrow: this.fieldGrow(), // 밭 구획마다 성장 배율 (스프링클러) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,

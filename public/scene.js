@@ -2,7 +2,7 @@
 // 화면(캔버스)의 논리 크기. 브라우저 창 크기에 따라 setSize 가 바꾼다
 import { tr, t, msg } from './i18n.js';
 import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
-import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shoreTiles, setLakeOpen, isLakeOpen, lakeDist } from './water.js';
+import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shoreTiles, setLakeOpen, isLakeOpen, lakeDist, wheelReach, wheelFront } from './water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream } from './frontier.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, penMoods, penRing, penSpreadPlan } from './pens.js';
 import { GROUND_STYLES, GROUND_BY_ID, BASE_STYLES, BASE_STYLE_OF } from './grounds.js';
@@ -833,6 +833,8 @@ const IMG_TREES = {
   'prism-glass': { src: '/assets/props/prism-glass.webp', ax: 147, ay: 108, crown: 0 }, // 떠 있는 유리 프리즘 (가운데)
   'easel': { src: '/assets/props/easel.webp', ax: 152, ay: 370, crown: 0 }, // 🎨 캔버스 자리는 뚫려 있고 그 뒤에 그림일기를 비틀어 그림 (EASEL_QUAD)
   'chestnut-brazier': { src: '/assets/props/chestnut-brazier.webp', ax: 256, ay: 372, crown: 0 }, // 🌰 군밤 기계 (2×2 — 불통 바닥 가운데). 자리는 BRAZIER
+  'waterwheel': { src: '/assets/props/waterwheel.webp', ax: 224.75, ay: 342, crown: 0, icon: '/assets/props/waterwheel-icon.webp' }, // 🌊 물레방아 방앗간 (2×2, 바퀴 없이 — 앞 오른쪽 벽에 축 머리). 자리는 WHEEL
+  'waterwheel-spin': { src: '/assets/props/waterwheel-spin.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 🌊 물레바퀴 도는 그림 48장 (블렌더 3D 렌더, 8×6 · 칸 192px · 가운데가 축) — 45° 돌면 처음 모양
   'chestnut-wheel': { src: '/assets/props/chestnut-wheel.webp', ax: 120, ay: 120, crown: 0 }, // 원통 끝 바퀴 (정면 원 · 가운데 축) — 아이소로 눕혀 돌림
   'chestnut-crank': { src: '/assets/props/chestnut-crank.webp', ax: 11, ay: 21, crown: 0 }, // 바퀴 손잡이 (핀 끝이 기준점 · 늘 축 방향 오른쪽 아래로 튀어나옴)
   'chestnut': { src: '/assets/props/chestnut.webp', ax: 32, ay: 28, crown: 0 }, // 톡 튀어 오르는 군밤 한 알
@@ -888,6 +890,7 @@ const TREE_VARIANTS = {
   'onsen': { img: 'onsen', w: 98 },
   'dig-site': { img: 'dig-site', w: 104 },
   'greenhouse': { img: 'greenhouse', w: 132.5 },
+  'waterwheel': { img: 'waterwheel', w: 72.46 },
   'greenhouse-back': { img: 'greenhouse-back', w: 132.5 },
   'greenhouse-front': { img: 'greenhouse-front', w: 132.5 },
   'greenhouse-door': { img: 'greenhouse-door', w: 12 },
@@ -1037,7 +1040,7 @@ const DECOR_ART = {
   bush: 'bush', barrel: 'barrel', crate: 'crate', 'order-board': 'order-board', 'goddess-statue': 'goddess-statue', 'name-sign': 'name-sign',
   lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', 'dig-site': 'dig-site', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
-  campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar', greenhouse: 'greenhouse',
+  campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar', greenhouse: 'greenhouse', waterwheel: 'waterwheel',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'sprinkler': 'sprinkler', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
@@ -1557,6 +1560,11 @@ const BRAZIER = { K: 45 / 448, ax: 256, ay: 372, hub: [375, 206], ell: [61.9, -3
 // rod 받침에 걸친 낚싯대 [손잡이 끝(얼음 위), 끝(구멍 위)] — Y자 갈래(303, 148)에 걸침 · held 의자에 앉은 일꾼이 들 때 [손(좌석 점 + LANTERN_HAND 'right' 를 앉은 높이로), 끝]
 // bucket 양동이 입구 (낚은 물고기가 떨어지는 곳). 낚싯대는 그림 없이 코드로 그림 (drawFishing)
 const FISHING = { K: 46 / 448, ax: 224, ay: 118, hole: [224, 127], holeR: [50, 18], waterY: 128, rod: [[330, 177], [262, 104]], held: [[133, 62], [209, 76]], bucket: [353, 26] };
+// 🌊 물레방아 (방앗간 그림 450px → 폭 72.46): hub 축 머리 끝(바퀴 가운데, 그림 px) · R 바퀴 반지름(세로 논리 px, 물받이 날개 끝까지)
+// 바퀴는 블렌더로 만든 3D 바퀴를 게임 시점(위 30°, 앞 오른쪽 벽 쪽을 봄)으로 찍은 48장 (겨울에 천천히 돌아도 끊겨 보이지 않게 · tools 밖 스크립트 — 바퀴살 8개라 45° 한 바퀴분):
+//   칸 cell px · 한 칸이 화면에서 size 논리 px (가운데가 축) · u 벽 방향(땅에 닿는 선 기울기) · h 축 머리가 땅에서 떠 있는 높이 (바퀴 앞이 물이 아니면 그 아래는 안 그림)
+//   spin 도는 빠르기(라디안/초) · winter 겨울엔 이만큼 느리게
+const WHEEL = { K: 72.46 / 450, ax: 224.75, ay: 342, hub: [369, 340.5], R: 16, cell: 192, frames: 48, cols: 8, size: 48.5, u: [1, -0.5], h: 12, spin: 0.7, winter: 0.35 };
 const fishPt = (x, y, m, p) => ({ x: x + m * (p[0] - FISHING.ax) * FISHING.K, y: y + (p[1] - FISHING.ay) * FISHING.K });
 // 일꾼이 들고 낚을 때: 휙 들어 올림(0~0.3초) → 줄 끝에 물고기가 대롱대롱(~FISH_HANG) → 양동이로 던져 넣고 대를 내림. env: 들어 올린 정도 0~1
 const FISH_HANG = 1.2, FISH_LIFT = -0.85, FISH_LEAN = -0.15; // 대를 드는 각도 · 몸을 뒤로 젖히는 각도 (그림 그대로일 때, 라디안)
@@ -1963,6 +1971,7 @@ export class Scene {
       const pop = this.popcornAt(e); if (pop) return this.onPopcornClick ? this.onPopcornClick(pop) : this.callPopcorn(pop); // 🍿 누르면 설명 창 (한 솥 튀기기 → 근처 일꾼이 와서 손잡이를 돌림)
       const carriage = this.carriageAt(e); if (carriage) return this.onCarriageClick ? this.onCarriageClick(carriage) : this.callCarriage(carriage); // 🎃 누르면 설명 창 (파티룩 갈아입기 → 근처 손님·일꾼이 타고 한 바퀴)
       const rocket = this.rocketAt(e); if (rocket) return this.onRocketClick ? this.onRocketClick(rocket) : this.callRocket(rocket); // 🥕 누르면 설명 창 (뽑아서 발사! → 근처 일꾼이 와서 밧줄을 당김) // 🍉 누르면 설명 창 (미끄럼 태우기 → 가까운 일꾼 한 명이 와서 두세 판)
+      const ww = this.decorHit(e, 'waterwheel'); if (ww) { this.wheelShow = { uid: ww.uid, t: this.t }; return; } // 🌊 누르면 몇 초 동안 물길과 물이 닿는 밭을 환하게
       const conv = this.convAt(e);
       if (conv) return this.onConvClick?.(conv, e.clientX, e.clientY); // 🔆☁️ 장치 카드: 지금 상태 · 지금 맞추기 // 🎁 눈꽃 트리 밑 선물 상자
       if (this.boardAt(e)) { this.boardPoke = this.t; return this.onBoardClick?.(); } // 누르면 게시판이 톡 눌렸다 튀어 오름
@@ -2125,7 +2134,7 @@ export class Scene {
     for (const [name, v] of Object.entries(TREE_VARIANTS)) if (v.img && !v.raw && !name.includes('@')) (ws[v.img] ||= []).push(v.w);
     for (const [img, list] of Object.entries(ws)) { list.sort((a, b) => a - b); minW[img] = list[Math.floor(list.length / 2)]; }
     for (const n of Object.keys(IMG_TREES)) {
-      if (/^(balloon|balloon-port-front|windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck|chestnut-brazier|chestnut|chestnut-wheel|chestnut-crank|ice-fishing|ice-fish|ice-fish-.*)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜 · 🌰 불 피운 화로엔 눈이 안 쌓임 · 🐟 막 낚은 물고기도
+      if (/^(balloon|balloon-port-front|windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck|chestnut-brazier|chestnut|chestnut-wheel|chestnut-crank|waterwheel-spin|ice-fishing|ice-fish|ice-fish-.*)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜 · 🌰 불 피운 화로엔 눈이 안 쌓임 · 🐟 막 낚은 물고기도
       const img = this.origImgs[`img-tree-${n}`];
       if (!img) continue;
       const k = n === 'fence' ? 14 : minW[n] ? img.width / minW[n] : 0;
@@ -2752,6 +2761,7 @@ export class Scene {
       ctx.restore();
     }
     if (SAILS[name]) this.drawSails(SAILS[name], x, y, flip, this.sp[name]);
+    if (name === 'waterwheel') this.drawWaterWheel(x, y, flip ? -1 : 1, this.wheelSpin?.a || 0, this.wheelSpin?.on ?? true);
     if (name === 'sun-prism' && !this.edit) this.drawPrismGlass(x, y, flip); // 받침 위에 떠 있는 유리 프리즘
     else if (name === 'sun-prism') this.drawPrismGlass(x, y, flip, true);
   }
@@ -8543,6 +8553,223 @@ export class Scene {
       draw.push({ base: 1e9, f: () => { const ctx = this.ctx; ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(p.spin * u); this.drawSprite('chestnut', 0, 0); ctx.restore(); } });
     }
   }
+  // 🌊 물레방아에서 이어진 물길·물이 닿은 밭 (서버 wheelReach 와 같은 규칙 · 바닥·자리가 바뀔 때만 다시 셈)
+  wheelReachOf(d) {
+    const s = this.state, fields = s?.fields || FIELDS, key = `${s?.groundVer}|${d.i},${d.j},${d.flip ? 1 : 0}|${fields.map((f) => `${f.i},${f.j}`).join(';')}`;
+    if (this._wheelKey !== key || this._wheelGround !== s?.ground) { this._wheelR = wheelReach(s?.ground || {}, d, fields, FN); this._wheelKey = key; this._wheelGround = s?.ground; }
+    return this._wheelR;
+  }
+  // 🌊 물레방아: 바퀴 앞 칸이 물길이면 바퀴가 돌고(겨울엔 천천히) 밑에 물보라 · 이어진 물길로 물결이 흘러가고 물이 닿은 밭은 흙이 촉촉
+  // 바퀴 앞이 물이 아니면 바퀴는 멈춰 있고 '바퀴 앞에 물길' 말풍선
+  waterwheelFx(d, x, y, base, draw) {
+    const R = this.wheelReachOf(d), winter = this.season === 'winter', m = d.flip ? -1 : 1, W = WHEEL;
+    const now = this.t, dt = Math.min(0.1, Math.max(0, now - (this._wheelT ?? now)));
+    this._wheelT = now;
+    const a = (this.wheelSpin?.a || 0) + (R.on && !this.edit ? dt * W.spin * (winter ? W.winter : 1) : 0);
+    this.wheelSpin = { a, on: R.on };
+    if (!R.on) { if (!this.edit) draw.push({ base: 1e9 - 2, f: () => this.drawHintLabel(x, y - 52, tr(msg('💧 바퀴 앞에 물길을 이어 주세요'))) }); return; }
+    const hx = x + m * (W.hub[0] - W.ax) * W.K, hy = y + (W.hub[1] - W.ay) * W.K;
+    draw.push({ base: base - 0.01, f: () => this.drawWheelWater(hx, hy, m, winter, true) }); // 바퀴 뒤(방앗간·바퀴보다 먼저): 물 위 거품 (겨울엔 얼음 구멍)
+    draw.push({ base: base + 0.03, f: () => this.drawWheelWater(hx, hy, m, winter, false) }); // 바퀴 앞: 떨어지는 물방울 · 고드름
+    draw.push({ base: -2e6, f: () => this.drawWheelFlow(R, winter) });
+    // 물이 닿은 밭마다 '🌊 +20%' 표 (꾸미기 중에도 — 물길을 칠하는 대로 바로 보임)
+    const fields = this.state?.fields || FIELDS, p = Math.round((this.state?.wheelFx?.yield ?? 0.2) * 100);
+    const show = this.wheelShowAlpha(d);
+    if (show > 0) draw.push({ base: 1e9 - 6, f: () => this.drawWheelHighlight(R, show) });
+    for (const k of R.fields) {
+      const f = fields[k];
+      if (!f) continue;
+      if (this.edit || show > 0) draw.push({ base: 1e9 - 3, f: () => this.drawPill(iso.x(f.i + FN / 2, f.j + FN / 2), iso.y(f.i + FN / 2, f.j + FN / 2) - 44, tr(msg('🌊 물레방아 +{p}%', { p })), 'water', 15) }); // 글씨는 꾸미기 중에만 · 평소엔 물방울 표시로
+      // 물길이 이 밭 울타리에 닿는 칸: 파란 물방울 고리가 맥박처럼 (어디서 물이 들어가는지)
+      for (let c = 0; c < FN; c++) for (const [a, b] of [[f.i - 1, f.j + c], [f.i + FN, f.j + c], [f.i + c, f.j - 1], [f.i + c, f.j + FN]]) {
+        if (!R.dist.has(`${a},${b}`)) continue;
+        const x = iso.x(a + 0.5, b + 0.5), y = iso.y(a + 0.5, b + 0.5) + 6, cx = iso.x(f.i + FN / 2, f.j + FN / 2), cy = iso.y(f.i + FN / 2, f.j + FN / 2), L = Math.hypot(cx - x, cy - y) || 1;
+        draw.push({ base: 1e9 - 4, f: () => this.drawWaterMark(x, y, (cx - x) / L, (cy - y) / L, winter, a * 7 + b * 3) });
+      }
+    }
+  }
+  // 물레바퀴: 돈 각도 a 에 맞는 렌더 한 장 (뒤집은 방앗간은 거울상). 바퀴 앞이 물이 아니면 땅(벽과 나란한 선) 밑은 안 그림
+  drawWaterWheel(x, y, m, a, on) {
+    const img = this.spriteImgs['img-tree-waterwheel-spin'];
+    if (!img || !(img.naturalWidth || img.width)) return;
+    // 큰 시트에서 매 프레임 잘라 그리지 않고, 처음 한 번 칸마다 작은 캔버스로 나눠 둠 (GPU 가 큰 그림을 다시 올리느라 멈칫하지 않게)
+    const fr = (this._wheelFrames ||= Array.from({ length: WHEEL.frames }, (_, k) => {
+      const cv = document.createElement('canvas'), c = WHEEL.cell; cv.width = cv.height = c;
+      cv.getContext('2d').drawImage(img, (k % WHEEL.cols) * c, Math.floor(k / WHEEL.cols) * c, c, c, 0, 0, c, c);
+      return cv;
+    }));
+    const W = WHEEL, ctx = this.ctx, hx = x + m * (W.hub[0] - W.ax) * W.K, hy = y + (W.hub[1] - W.ay) * W.K, P = Math.PI / 4;
+    const f = Math.floor(((((a % P) + P) % P) / P) * W.frames) % W.frames, c = W.cell, sz = W.size;
+    ctx.save();
+    if (!on) {
+      const gy = (dx) => hy + W.h + dx * (W.u[1] / W.u[0]) * m, L = -sz, Rr = sz;
+      ctx.beginPath(); ctx.moveTo(hx + L, gy(L)); ctx.lineTo(hx + Rr, gy(Rr)); ctx.lineTo(hx + Rr, hy - sz); ctx.lineTo(hx + L, hy - sz); ctx.closePath(); ctx.clip();
+    }
+    ctx.translate(hx, hy); ctx.scale(m, 1);
+    ctx.drawImage(fr[f], -sz / 2, -sz / 2, sz, sz);
+    ctx.restore();
+  }
+  // 바퀴 밑 물: back — 물 위 거품(겨울엔 언 물길 위에 동그랗게 녹은 물), 아니면 바퀴 날개에서 떨어지는 물방울 · 겨울 고드름
+  drawWheelWater(hx, hy, m, winter, back) {
+    const W = WHEEL, ctx = this.ctx, t = this.t, wy = hy + W.h + 7, ux = m * 0.8, uy = -0.4; // 물 높이 (물 칸은 한 단 낮음)
+    ctx.save();
+    if (back) {
+      if (winter) this.drawIceHole(hx, hy + W.R - 1, m); // 바퀴 아래 날개가 잠기는 자리 (바퀴 앞쪽 물은 앞 겹에서 다시 덮음) // 바퀴가 얼음을 깨며 돌아 그 자리만 물이 출렁
+      for (let k = 0; k < 5; k++) { // 흰 거품이 바퀴 양옆으로 번졌다 사라짐
+        const q = (t * 0.9 + k / 5) % 1, side = k % 2 ? 1 : -1, r = 1.4 + q * 2.6;
+        ctx.fillStyle = `rgba(245,252,255,${0.75 * (1 - q)})`;
+        ctx.beginPath(); ctx.ellipse(hx + side * (3 + q * 8) * ux * 1.2, wy + side * (3 + q * 8) * uy * 1.2, r, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      if (winter) this.drawIceHole(hx, hy + W.R - 1, m, true); // 바퀴 앞쪽 물: 잠긴 날개를 덮음
+      for (let k = 0; k < 6; k++) { // 날개에서 떨어지는 물방울
+        const q = (t * 1.6 + k / 6) % 1, off = ((k * 37) % 11) / 11 - 0.5, px = hx + off * 9 * ux * 1.4, py = hy + W.R * 0.55 + off * 9 * uy * 1.4 + q * (W.h + 7 - W.R * 0.55);
+        ctx.fillStyle = `rgba(225,243,255,${0.85 * (1 - q * 0.6)})`;
+        ctx.beginPath(); ctx.ellipse(px, py, 0.5, 0.9, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      if (winter) { // 축 머리 밑 고드름
+        ctx.fillStyle = 'rgba(225,242,255,.95)'; ctx.strokeStyle = 'rgba(120,170,210,.8)'; ctx.lineWidth = 0.25;
+        for (const [dx, len] of [[-1.2, 2.6], [0, 3.6], [1.2, 2.2]]) { ctx.beginPath(); ctx.moveTo(hx + dx - 0.5, hy + 1.6); ctx.lineTo(hx + dx + 0.5, hy + 1.6); ctx.lineTo(hx + dx, hy + 1.6 + len); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      }
+    }
+    ctx.restore();
+  }
+  // ❄️ 물레바퀴 밑 얼음 구멍: 들쭉날쭉 깨진 얼음 가장자리 · 안쪽에 비치는 얼음 두께 · 어두운 물 · 바퀴 쪽에서 퍼지는 물결 · 떠다니는 얼음 조각
+  //   땅(아이소) 위 좌표 (a 벽을 따라, b 벽에서 바깥으로 · 칸 단위) → 화면: (m·16(a+b), 8(b−a))
+  // front: 바퀴를 그린 뒤 — 바퀴 면(b = 0)보다 앞쪽 물만 반투명하게 다시 덮고 앞 가장자리 얼음 테를 그려, 바퀴 아래 날개가 물에 잠겨 보이게
+  drawIceHole(cx, cy, m, front = false) {
+    const ctx = this.ctx, t = this.t, P = (a, b) => [cx + m * 16 * (a + b), cy + 8 * (b - a)];
+    const edge = (this._iceEdge ||= Array.from({ length: 22 }, (_, k) => { const th = (k / 22) * Math.PI * 2, n = Math.sin(k * 7.3) * 0.5 + Math.sin(k * 3.1 + 1) * 0.5; return [Math.cos(th) * 0.6 * (1 + 0.13 * n), Math.sin(th) * 0.34 * (1 + 0.16 * n)]; }));
+    const path = (dy = 0, s = 1) => { ctx.beginPath(); edge.forEach(([a, b], k) => { const [x, y] = P(a * s, b * s); ctx[k ? 'lineTo' : 'moveTo'](x, y + dy); }); ctx.closePath(); };
+    if (front) {
+      const [ax, ay] = P(-2, 0), [bx, by] = P(2, 0), [fx, fy] = P(2, 2), [gx2, gy2] = P(-2, 2);
+      ctx.save();
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(fx, fy); ctx.lineTo(gx2, gy2); ctx.closePath(); ctx.clip(); // 바퀴 면 앞쪽만
+      path(2.2); ctx.save(); ctx.clip(); path(); ctx.clip();
+      ctx.fillStyle = 'rgba(35,85,125,.62)'; ctx.fillRect(cx - 30, cy - 20, 60, 40);
+      const q = (t * 0.9) % 1; ctx.strokeStyle = `rgba(225,245,255,${0.6 * (1 - q)})`; ctx.lineWidth = 0.6; // 바퀴에 부딪혀 이는 잔물결
+      const [r0x, r0y] = P(-0.3, 0.06 + q * 0.1), [r1x, r1y] = P(0.3, 0.06 + q * 0.1);
+      ctx.beginPath(); ctx.moveTo(r0x, r0y + 2.2); ctx.lineTo(r1x, r1y + 2.2); ctx.stroke();
+      ctx.restore();
+      ctx.beginPath(); // 앞쪽 얼음 테 (뒤 겹에서 그린 것과 같은 모양)
+      edge.forEach(([a, b], k) => { const [x, y] = P(a * 1.14, b * 1.14); ctx[k ? 'lineTo' : 'moveTo'](x, y); }); ctx.closePath();
+      edge.slice().reverse().forEach(([a, b], k) => { const [x, y] = P(a, b); ctx[k ? 'lineTo' : 'moveTo'](x, y); }); ctx.closePath();
+      ctx.fillStyle = 'rgba(236,246,252,.95)'; ctx.fill('evenodd');
+      path(); ctx.strokeStyle = 'rgba(40,90,130,.55)'; ctx.lineWidth = 0.6; ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    ctx.save();
+    // 얼음 둘레: 깨진 자리가 살짝 솟은 흰 얼음 테
+    path(0, 1.14); ctx.fillStyle = 'rgba(236,246,252,.95)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(120,165,200,.55)'; ctx.lineWidth = 0.5; ctx.stroke();
+    // 구멍 안: 먼저 얼음 두께(옅은 청록 벽), 그 위에 한 단 아래로 내려앉은 물 → 먼 쪽 안벽만 띠로 보임
+    path(); ctx.save(); ctx.clip();
+    ctx.fillStyle = '#9fd0e6'; ctx.fill();
+    const [gx, gy] = P(0, 0.05), g = ctx.createRadialGradient(gx, gy + 2, 1, gx, gy + 2, 13);
+    g.addColorStop(0, '#1d4a6e'); g.addColorStop(0.7, '#2f6c97'); g.addColorStop(1, '#4d8fbd');
+    path(2.2); ctx.fillStyle = g; ctx.fill();
+    // 바퀴 날개가 물을 치는 줄(벽과 나란한 b=0)에서 퍼지는 물결
+    for (let k = 0; k < 3; k++) {
+      const q = (t * 0.7 + k / 3) % 1, w = 0.15 + q * 0.42;
+      const [x0, y0] = P(-w, 0.04 + q * 0.18), [x1, y1] = P(w, 0.04 + q * 0.18);
+      ctx.strokeStyle = `rgba(215,240,255,${0.55 * (1 - q)})`; ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.moveTo(x0, y0 + 2.2); ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + 3.4, x1, y1 + 2.2); ctx.stroke();
+    }
+    // 떠다니는 얼음 조각 셋 (천천히 흔들리며 맴돎)
+    for (const [a0, b0, r, ph] of [[-0.38, 0.12, 0.09, 0], [0.33, -0.1, 0.07, 2.1], [0.18, 0.2, 0.05, 4.2]]) {
+      const [x, y] = P(a0 + Math.sin(t * 0.4 + ph) * 0.05, b0 + Math.cos(t * 0.33 + ph) * 0.04), bob = Math.sin(t * 1.7 + ph) * 0.35;
+      ctx.beginPath();
+      for (let k = 0; k < 5; k++) { const th = (k / 5) * Math.PI * 2 + ph, rr = r * (0.8 + 0.35 * Math.sin(k * 2.7 + ph)); const [px, py] = P(a0 + Math.cos(th) * rr, b0 + Math.sin(th) * rr * 0.8); ctx[k ? 'lineTo' : 'moveTo'](px - P(a0, b0)[0] + x, py - P(a0, b0)[1] + y + 1.6 + bob); }
+      ctx.closePath(); ctx.fillStyle = 'rgba(232,245,252,.95)'; ctx.fill(); ctx.strokeStyle = 'rgba(110,160,200,.6)'; ctx.lineWidth = 0.35; ctx.stroke();
+    }
+    ctx.restore();
+    // 가장자리 안쪽 그늘선 + 바깥 반짝임
+    path(); ctx.strokeStyle = 'rgba(40,90,130,.55)'; ctx.lineWidth = 0.6; ctx.stroke();
+    const tw = Math.max(0, Math.sin(t * 1.3)); if (tw > 0.7) { const [x, y] = P(-0.55, -0.2); this.drawTwinkle(x, y, 1.6 * (tw - 0.7) / 0.3, 0.9); }
+    ctx.restore();
+  }
+  // 🌊 물레방아를 누른 뒤 5초: 처음엔 또렷하게, 끝에 스르르 사라짐
+  wheelShowAlpha(d) {
+    const s = this.wheelShow; if (!s || s.uid !== d.uid) return 0;
+    const age = this.t - s.t, L = 5;
+    if (age < 0 || age > L) return 0;
+    return Math.min(1, age / 0.25, (L - age) / 0.8);
+  }
+  // 물길 칸마다 밝은 마름모 + 물이 닿는 밭 둘레를 굵게 (건물·온실보다 위에 그려 가려도 보이게)
+  drawWheelHighlight(R, A) {
+    const ctx = this.ctx, t = this.t, fields = this.state?.fields || FIELDS, dia = (i0, j0, i1, j1, dy = 0) => {
+      ctx.beginPath(); [[i0, j0], [i1, j0], [i1, j1], [i0, j1]].forEach(([i, j], k) => ctx[k ? 'lineTo' : 'moveTo'](iso.x(i, j), iso.y(i, j) + dy)); ctx.closePath();
+    };
+    ctx.save();
+    const max = Math.max(1, ...R.dist.values());
+    for (const [key, dd] of R.dist) { // 바퀴에서 밭 쪽으로 차례로 밝아지는 물길
+      const [i, j] = key.split(',').map(Number), wave = 0.55 + 0.45 * Math.max(0, Math.cos((t * 3 - dd * 0.6))), a = A * (0.35 + 0.35 * wave) * (1 - 0.3 * dd / max);
+      dia(i, j, i + 1, j + 1, 7); ctx.fillStyle = `rgba(80,180,255,${a})`; ctx.fill();
+      ctx.strokeStyle = `rgba(235,248,255,${A * 0.9})`; ctx.lineWidth = 1; ctx.stroke();
+    }
+    const pulse = 0.75 + 0.25 * Math.sin(t * 5);
+    for (const k of R.fields) {
+      const f = fields[k]; if (!f) continue;
+      dia(f.i, f.j, f.i + FN, f.j + FN); ctx.fillStyle = `rgba(70,160,255,${0.22 * A})`; ctx.fill();
+      ctx.setLineDash([6, 4]); ctx.lineDashOffset = -t * 14;
+      ctx.strokeStyle = `rgba(255,255,255,${A * pulse})`; ctx.lineWidth = 3.2; ctx.stroke();
+      ctx.strokeStyle = `rgba(40,130,230,${A})`; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+  // 물길이 밭 울타리에 닿는 자리: 물이 밭 쪽으로 퐁퐁 튀어 들어가는 작은 물보라 (겨울엔 얼음 밑 은은한 빛 + 반짝임)
+  drawWaterMark(x, y, ux, uy, winter, seed = 0) {
+    const ctx = this.ctx, t = this.t + seed * 0.37;
+    ctx.save();
+    if (winter) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 9), a = 0.35 + 0.2 * Math.sin(t * 2);
+      g.addColorStop(0, `rgba(150,215,255,${a})`); g.addColorStop(1, 'rgba(150,215,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, 9, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+      const q = (t * 0.7) % 1; if (q < 0.5) this.drawTwinkle(x + ux * 4 * q, y + uy * 4 * q - 1, 1.8 * Math.sin(q * 2 * Math.PI), 0.9);
+      ctx.restore(); return;
+    }
+    // 수면의 잔물결 (밭 쪽으로 살짝 치우친 납작한 호)
+    const r0 = (t * 0.9) % 1;
+    ctx.strokeStyle = `rgba(255,255,255,${0.7 * (1 - r0)})`; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.ellipse(x, y, 2.5 + r0 * 5, (2.5 + r0 * 5) * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+    // 물방울 셋이 차례로 포물선을 그리며 울타리 쪽으로
+    for (let k = 0; k < 3; k++) {
+      const q = (t * 1.1 + k / 3) % 1, side = (k - 1) * 0.45, d = 3 + q * 9;
+      const px = x + (ux - uy * side) * d, py = y + (uy + ux * side * 0.5) * d - Math.sin(q * Math.PI) * 6, r = 1.1 * (1 - q * 0.4), al = q < 0.85 ? 1 : (1 - q) / 0.15;
+      ctx.globalAlpha = al;
+      ctx.fillStyle = '#8fd3ff'; ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(px - r * 0.3, py - r * 0.35, r * 0.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // 물이 솟는 자리: 작은 흰 물마루
+    const h = 1.5 + Math.sin(t * 6) * 0.6;
+    ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.ellipse(x + ux * 2, y + uy * 2 - h * 0.4, 2.2, h * 0.7, 0, Math.PI, 0); ctx.fill();
+    ctx.restore();
+  }
+
+  // 이어진 물길 위로 물레방아에서 멀어지는 물결(겨울엔 얼음 밑 반짝임) · 물이 닿은 밭은 흙을 조금 짙게
+  drawWheelFlow(R, winter) {
+    const ctx = this.ctx, t = this.t, P = 6, speed = 2.4, fields = this.state?.fields || FIELDS;
+    ctx.save();
+    const glow = 0.55 + 0.25 * Math.sin(t * 2);
+    for (const k of R.fields) { const f = fields[k]; if (!f) continue; ctx.fillStyle = 'rgba(60,140,220,.14)'; ctx.strokeStyle = `rgba(90,175,255,${glow})`; ctx.lineWidth = 1.4; ctx.beginPath(); [[f.i, f.j], [f.i + FN, f.j], [f.i + FN, f.j + FN], [f.i, f.j + FN]].forEach(([a, c], n) => ctx[n ? 'lineTo' : 'moveTo'](iso.x(a, c), iso.y(a, c))); ctx.closePath(); ctx.fill(); ctx.stroke(); } // 물이 닿은 밭: 촉촉한 흙 + 파랗게 일렁이는 테두리
+    for (const [key, d] of R.dist) {
+      const q = (((t * speed - d) % P) + P) % P;
+      if (q >= 1.6) continue;
+      const [i, j] = key.split(',').map(Number), x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5) + 7, e = Math.sin((q / 1.6) * Math.PI);
+      if (winter) { // 얼음 밑으로 흐르는 물: 밝은 물줄기 + 반짝임
+        ctx.strokeStyle = `rgba(120,200,255,${0.75 * e})`; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(x, y, 5 + q * 2, (5 + q * 2) * 0.45, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+        this.drawTwinkle(x, y, 1.8 * e, 0.9 * e);
+      } else {
+        ctx.strokeStyle = `rgba(240,250,255,${0.8 * e})`; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.ellipse(x, y, 4 + q * 3, (4 + q * 3) * 0.45, 0, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
   // 🌰 군밤 기계 바퀴: 정면 원 그림을 원통 끝 원판과 같은 타원(BRAZIER.ell)으로 눕혀 a 만큼 돌려 그리고,
   // 손잡이는 바퀴 살 끝(반지름 0.8)을 따라 돌며 늘 축 방향으로 튀어나오게 그대로 얹음
   drawBrazierWheel(hx, hy, m, a) {
@@ -10879,6 +11106,7 @@ export class Scene {
       if (d.id === 'crystal-garden') crystals.push({ x: x - (d.flip ? -1 : 1) * 0.8, y: y - 12, seed: (d.uid || 1) * 1.9 }); // 수정 한가운데
       if (d.id === 'fairy-house-queen') queenHouses.push({ x, y, flip: d.flip, seed: (d.uid || 1) * 1.3 });
       if (d.id === 'rainbow-mushrooms') { shrooms.push({ x, y: y - 4, seed: (d.uid || 1) * 1.7, rainbow: true }); }
+      if (d.id === 'waterwheel') this.waterwheelFx(d, x, y, base, draw);
       if (d.id === 'cloud-machine') { // ☁️ 낮엔 굴뚝에서 김이 조금 + 거울이 가끔 반짝. 물을 바꾸면 구름이 생겨 근처 밭으로 (notePrism)
         const m = d.flip ? -1 : 1, K = 33 / 300, c = centerOf(d);
         this.cloudSpot = { x: x + m * (125 - 125) * K, y: y + (40 - 280) * K, i: c.i, j: c.j };
@@ -12021,7 +12249,14 @@ export class Scene {
       const ok = this.canPlace(i, j, g.uid || 0, n, g.id, g.flip);
       paint(ok, 'rgba(40,255,90,.55)', 'rgba(255,40,30,.6)');
       ctx.restore();
+      // 🌊 물레방아: 바퀴 앞 두 칸(물길이면 진하게) · 이 자리에서 물이 닿는 밭 수
+      const WR = g.id === 'waterwheel' ? wheelReach(this.state?.ground || {}, { i, j, flip: g.flip }, this.state?.fields || FIELDS, FN) : null;
+      if (WR) {
+        this.wheelSpin = { a: this.wheelSpin?.a || 0, on: WR.on };
+        for (const [a, c] of wheelFront({ i, j, flip: g.flip })) { cell(a, c); ctx.fillStyle = this.state?.ground?.[`${a},${c}`] === 'water' ? 'rgba(70,160,255,.6)' : 'rgba(70,160,255,.22)'; ctx.strokeStyle = '#d8efff'; ctx.lineWidth = 0.8; ctx.fill(); ctx.stroke(); }
+      }
       ghostSprite(artOf(g), iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2) + dip, ok, g.flip, g.id, dip);
+      if (WR) this.drawPill(iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2) - 60, tr(!WR.on ? msg('💧 파란 두 칸 모두 물길이어야 바퀴가 돌아요') : WR.fields.length ? msg('🌊 밭 {n}곳에 물이 닿아요', { n: WR.fields.length }) : msg('🌊 바퀴는 돌아요 — 물길을 밭 울타리까지 이어 주세요')), WR.on && WR.fields.length ? 'good' : false);
       // 벌통: 이 자리에서 효과 받을 밭 칸 수 (없으면 붉게 '효과 없음')
       if (PI) this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 26, tr(this.petLabel(PI)), !PI.gain);
       if (CI) this.drawPill(iso.x(CI.cx, CI.cy), iso.y(CI.cx, CI.cy) - 34, tr(this.capyLabel(CI)), !CI.gain);
@@ -12235,7 +12470,7 @@ export class Scene {
   // warn: true = 빨강(경고) · 'good' = 초록(좋음) · 그 밖 = 크림색
   drawPill(x, y, label, warn, px = 13) {
     const ctx = this.ctx, { w: pw, h: ph, fs } = this.pillBox(x, y, label, px);
-    const [bg, line, ink] = warn === 'good' ? ['#e2f5d4', '#3c8a2a', '#245a16'] : warn ? ['#ffe3dc', '#b33a24', '#8f2412'] : ['#fff6d2', '#8a6a1a', '#5a4210'];
+    const [bg, line, ink] = warn === 'water' ? ['#e0f1ff', '#2f78b8', '#164f80'] : warn === 'good' ? ['#e2f5d4', '#3c8a2a', '#245a16'] : warn ? ['#ffe3dc', '#b33a24', '#8f2412'] : ['#fff6d2', '#8a6a1a', '#5a4210'];
     ctx.save();
     ctx.font = `600 ${fs}px ui-rounded, system-ui, sans-serif`;
     ctx.fillStyle = bg; ctx.strokeStyle = line; ctx.lineWidth = fs * 0.13;
