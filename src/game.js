@@ -359,6 +359,8 @@ export const seedSaveMult = (lv) => SEED_SAVE_STEP ** Math.max(0, Math.min(SEED_
 // 제철 작물: 그 계절(소원 우물 계절 포함)엔 팔 때 SEASON_MULT 배 (수확해 바로 팔 때·창고에서 팔 때·판다 재롱 선물)
 export const SEASON_CROPS = { spring: ['strawberry', 'tomato'], summer: ['watermelon', 'blueberry', 'pineapple'], autumn: ['pumpkin', 'corn', 'grape'], winter: ['carrot', 'strawberry'] };
 export const SEASON_MULT = 1.5;
+// 🏡 사계절 온실텃밭: 밭 구획 하나에 씌움 (fields[k].gh). 안은 늘 제철 — 제철 아닌 작물은 거둘 때 ×(1+yield) (덤으로), 이미 제철인 작물은 성장 +grow
+export const GREENHOUSE = { cost: 700_000_000, yield: 0.5, grow: 0.3 };
 // 보상 종류: 주문은 붙을 때 보상 값(코인 기준)을 이 중 하나로 무작위로 정하고 (지금 모자란 자원은 ORDER_LACK_WEIGHT 배 잘 나옴),
 // 업적은 이 중 하나를 골라 받음. per = 한 개의 코인 값
 export const REWARD_KINDS = [{ id: 'sun', per: 4 }, { id: 'water', per: 2 }, { id: 'fert', per: 250 }, { id: 'coins', per: 1 }];
@@ -715,6 +717,7 @@ export const DECOR = [
   { id: 'veg-baskets', name: '채소 바구니', cat: 'farm', cost: 60 },
   { id: 'weathervane', name: '닭 풍향계', cat: 'farm', cost: 80 },
   { id: 'water-pump', name: '물 펌프', cat: 'farm', cost: 90 },
+  { id: 'greenhouse', name: '사계절 온실텃밭', cat: 'fx', cost: GREENHOUSE.cost, max: 1, perk: msg('🏡 밭 구획 하나에 씌워요 · 안은 늘 제철: 제철이 아닌 작물은 수확 ×{y}, 제철 작물은 성장 +{g}%', { y: 1 + GREENHOUSE.yield, g: GREENHOUSE.grow * 100 }), short: '🏡 늘 제철' },
   { id: 'sprinkler', name: '스프링클러', cat: 'farm', cost: 0, perk: msg('🚿 밭 구획 가운데에 한 대 · 레벨마다 그 구획 16칸 성장 +{p}% · 비료가 한 번에 다 자라게 되면 수확 덤 +{y}%도', { p: 15, y: 2 }), short: '🌱 +15%' },
   { id: 'tool-rack', name: '공구 걸이', cat: 'farm', cost: 70 },
   { id: 'swing', name: '나무 그네', cat: 'village', cost: 180 },
@@ -812,6 +815,7 @@ export const DECOR_LEVELS = {
   21: ['balloon-port'],
   22: ['seed-lab'], // 🧬 종자 연구소 (모노레일과 같은 레벨)
   24: ['world-tree'],
+  29: ['greenhouse'], // 🏡 밭 구획에 씌우는 사계절 온실텃밭 (계절 밖 작물도 제철처럼)
   28: ['dig-site'], // ⛏️ 낮에 일하며 모으는 유물 (밤의 별 관측소와 짝)
   26: ['observatory'], // 🔭 별자리 수집을 여는 마지막 명소 (세계수 다음)
 };
@@ -1436,6 +1440,26 @@ export class Game {
     this.addLog(lv ? '🚿 {n}번째 밭 스프링클러 증축 Lv.{lv}' : '🚿 {n}번째 밭 가운데에 스프링클러 설치', { n: k + 1, lv: lv + 1 });
     return { ok: true, lv: lv + 1 };
   }
+  // 🏡 온실 씌우기: 처음엔 값을 내고, 이미 있으면 그 밭으로 옮김 (한 채)
+  placeGreenhouse(k) {
+    const s = this.state;
+    if (!isIndex(k, s.fields)) return fail('없는 밭이에요');
+    const lv = DECOR_BY_ID.greenhouse.level;
+    if (this.level < lv) return fail('농장 레벨 {n}부터 살 수 있어요', { n: lv });
+    if (s.fields[k].gh) return fail('🏡 이 밭엔 벌써 온실이 있어요');
+    const was = s.fields.findIndex((f) => f.gh);
+    if (was < 0) {
+      if (s.coins < GREENHOUSE.cost) return fail('🪙 코인이 부족해요');
+      s.coins -= GREENHOUSE.cost;
+    } else delete s.fields[was].gh;
+    s.fields[k].gh = true;
+    this.addLog(was < 0 ? '🏡 {n}번째 밭에 사계절 온실텃밭을 씌웠어요' : '🏡 사계절 온실텃밭을 {n}번째 밭으로 옮겼어요', { n: k + 1 });
+    return { ok: true, moved: was >= 0 };
+  }
+  // 🏡 이 칸이 온실 안이면: 제철 작물 성장 배율 (아니면 1)
+  ghGrow(i, id, now = Date.now()) {
+    return this.state.fields[Math.floor(i / FIELD_PLOTS)]?.gh && this.inSeason(id, now) ? 1 + GREENHOUSE.grow : 1;
+  }
   // 모든 밭 스프링클러 한 단계: 레벨이 낮은 구획부터, 코인이 되는 데까지만 (구획마다 한 번씩)
   upgradeSprinklerAll() {
     const s = this.state;
@@ -1817,7 +1841,7 @@ export class Game {
     const bear = this.bearGrow();
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
-      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
+      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * this.ghGrow(i, p.crop, now) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
       if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machineMay('h', i)) {
         this.harvest(i, true);
       }
@@ -3326,6 +3350,7 @@ export class Game {
       case 'setFeedKeep': return this.setFeedKeep(action.n);
       case 'setFieldSign': return this.setFieldSign(action.spot);
       case 'upgradeSprinklerAll': return this.upgradeSprinklerAll();
+      case 'placeGreenhouse': return this.placeGreenhouse(action.field);
       case 'placeField': return this.placeField(action);
       case 'clearTrees': return this.clearTrees(action.tiles);
       case 'moveField': return this.moveField(action);
@@ -3448,6 +3473,15 @@ export class Game {
       s.lifetime.coins += price * dExtra;
       this.earn('farm', price * dExtra);
       extra += dExtra;
+    }
+    // 🏡 온실 안 제철 아닌 작물: 최종 수확의 +50% (제철에 비싸게 파는 몫을 수확으로) — 농장 레벨에도 셈
+    if (s.fields[fk]?.gh && !this.inSeason(c.id)) {
+      const gk = `g:${c.id}`; let gExtra = 0;
+      acc[gk] = (acc[gk] || 0) + GREENHOUSE.yield * (1 + extra);
+      while (acc[gk] >= 1 - 1e-9) { acc[gk] -= 1; gExtra++; }
+      s.lifetime.coins += price * gExtra;
+      this.earn('farm', price * gExtra);
+      extra += gExtra;
     }
     let soldExtra = 0; // 창고가 차서 바로 팔린 덤 (일지의 코인에 더함)
     for (let n = 0; n < extra; n++) { t.crops[c.id] += 1; if (!(this.storeCrop(c.id) > 0)) { s.coins += price; soldExtra++; } }
@@ -3595,6 +3629,7 @@ export class Game {
     const d = own(DECOR_BY_ID, id);
     if (!d || d.cost == null) return fail('살 수 없는 장식이에요');
     if (id === 'sprinkler') return fail('🚿 스프링클러는 들고 밭을 눌러 설치해요');
+    if (id === 'greenhouse') return fail('🏡 온실은 들고 밭을 눌러 씌워요');
     if (d.level && this.level < d.level) return fail('농장 레벨 {n}부터 살 수 있어요', { n: d.level });
     if (d.house && (s.houseTier || 1) < d.house) return fail('🏠 농가 {n}단계부터 지을 수 있어요', { n: d.house });
     if (d.max && s.decor.filter((x) => x.id === id).length + (s.inventory[id] || 0) >= d.max) return fail('{name|은} {n}개만 있으면 돼요', { name: d.name, n: d.max });
@@ -4167,6 +4202,7 @@ export class Game {
       houseTier: s.houseTier || 1, houseNext: this.houseNext(), houseTiers: HOUSE_TIERS, // 🏠 농가 증축 // 울타리 한 토막·다리 한 칸 값 (종류별)
       cleared: s.cleared,
       decorCatalog: DECOR,
+      greenhouse: s.fields.findIndex((f) => f.gh), ghFx: GREENHOUSE, // 🏡 온실 씌운 밭 (-1 없음)
       fieldGrow: this.fieldGrow(), // 밭 구획마다 성장 배율 (스프링클러) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,

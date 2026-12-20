@@ -3378,6 +3378,24 @@ function maybeDigIntro() {
     buttons: [['book', `📖 ${t('유물 도감 보기')}`, ''], ['ok', t('좋아요'), 'go']],
   }).then((v) => { if (v === 'book') openRelicBook(); });
 }
+// 🏡 사계절 온실텃밭을 처음 씌웠을 때: 무엇이 좋은지 지금 계절 작물로 보여 줌 (옮길 때는 토스트만)
+function showGreenhouseIntro() {
+  const fx = state.ghFx, open = state.crops.filter((c) => !c.golden && c.level <= state.level);
+  const off = open.filter((c) => !c.season).slice(-2), on = open.filter((c) => c.season);
+  const names = (list) => list.map((c) => `${c.emoji} ${tr(c.name)}`).join(' · ');
+  const step = (pic, head, line) => `<li><span class="di-pic">${pic}</span><span><b>${head}</b><br><span class="muted">${line}</span></span></li>`;
+  confirmBox({
+    title: t('🏡 사계절 온실텃밭을 씌웠어요!'),
+    body: `<div class="dig-intro"><img class="di-site gh-pic" src="/assets/props/greenhouse.webp" alt="">
+      <p class="guest-intro">${t('유리 지붕 아래는 철을 모른다네. 계절 밖 작물도 여기선 제철처럼 여물지.')} <span class="muted">— ${t('촌장 할아버지')}</span></p>
+      <ol class="di-steps">
+        ${off.length ? step(off.at(-1).emoji, t('제철이 아닌 작물은 수확 ×{x}', { x: 1 + fx.yield }), t('지금 심기 좋은 작물: {list}', { list: names(off) })) : ''}
+        ${on.length ? step('🌟', t('제철 작물은 {p}% 빨리 자라요', { p: Math.round(fx.grow * 100) }), t('지금 제철: {list}', { list: names(on) })) : ''}
+        ${step('🔁', t('계절이 바뀌면 옮겨 보세요'), t('꾸미기에서 온실을 다시 들고 다른 밭을 누르면 공짜로 옮겨요'))}
+      </ol></div>`,
+    buttons: [['ok', t('좋아요'), 'go']],
+  });
+}
 // 🛏️ 농가 3단계로 증축한 순간: 다락 손님방 안내
 const GUEST_ROOM_SEEN = 'ai-farm-guest-room-seen';
 // 🛏️ 증축 잔치 화면 안의 다락 손님방 소식 (보여 주면 따로 안내 창은 안 띄움)
@@ -3748,7 +3766,7 @@ function editHelp() {
   const g = scene.ghost;
   const tree = !!(g && DECOR_SIZES[g.id]);
   const decor = !!(g && g.id && !g.brush);
-  const canFlip = !!(g && !g.brush && !g.sprinkler && !g.group && g.field === undefined && !g.newField);
+  const canFlip = !!(g && !g.brush && !g.sprinkler && !g.greenhouse && !g.group && g.field === undefined && !g.newField);
   const selN = !g && scene.sel ? scene.sel.decor.size + scene.sel.fences.size + scene.sel.fields.size : 0;
   // 손 도구: 지금 쓸 수 있는 것만 바 위에 띄움
   $('decor-flip').disabled = !canFlip;
@@ -3769,6 +3787,7 @@ function editHelp() {
   if (g?.fresh) return `🆕 ${t('방금 산 {name}: 원하는 곳(초록 칸)을 클릭해서 놓으세요', { name: heldName(g) })}${canFlip ? ` · ${K('R')} ${t('좌우 뒤집기')}` : ''} · ${K('Esc')} ${t('나중에 놓기 (📦 놓을 것 탭에 있어요)')}`;
   if (!g) return `${t('아래 장식을 맵으로 끌어다 놓기 · 맵의 장식·건물·밭·울타리: 끌어서 옮기기 · 빈 땅 끌기: 화면 이동')}${scene.selMode ? ` · ${K('Shift')}+${t('끌기: 여러 개 고르기')}` : ''} · ${K('Esc')} ${t('꾸미기 끝내기')}`;
   if (g.sprinkler) return `🚿 ${t('밭 구획을 누르면 가운데에 스프링클러를 세워요 · 이미 있으면 한 레벨 증축')} · ${K('Esc')} ${t('내려놓기')}`;
+  if (g.greenhouse) return `🏡 ${t(state.greenhouse >= 0 ? '온실을 옮길 밭 구획을 누르세요' : '온실을 씌울 밭 구획을 누르세요')} · ${K('Esc')} ${t('내려놓기')}`;
   if (g.brush === 'axe') return `🪓 ${t('누른 채 끌면 주황색 칸의 나무를 벱니다')} · ${K('Esc')} ${t('내려놓기')}`;
   if (g.brush) return `${t(wide && scene.brushSize >= 3 ? '클릭: 3×3 칸 · 꾹 눌렀다 끌기: 칠하기 · 그냥 끌기: 화면 이동' : '클릭: 한 칸 · 꾹 눌렀다 끌기: 칠하기 · 그냥 끌기: 화면 이동')}${state.paintUndo ? ` · ${K('Ctrl+Z')} ${t('되돌리기')}` : ''} · ${K('Esc')} ${t('붓 내려놓기')}`;
   const parts = [t('초록 칸에 놓기')];
@@ -3985,7 +4004,7 @@ function renderDecor(force) {
   };
   const decorCell = (d) => {
     const n = state.inventory[d.id] || 0, th = decorThumb(d.id);
-    const sel = (g?.id === d.id && !g.uid) || (d.id === 'sprinkler' && g?.sprinkler);
+    const sel = (g?.id === d.id && !g.uid) || (d.id === 'sprinkler' && g?.sprinkler) || (d.id === 'greenhouse' && g?.greenhouse);
     const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : t(d.cost == null ? (d.id === 'solar' ? '아래 버튼으로 사면 놓을 수 있어요 — 하나마다 ☀️ 수집 +20%' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
     // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
     const locked = (d.level && state.level < d.level) || houseLocked(d);
@@ -3993,6 +4012,9 @@ function renderDecor(force) {
       : n && d.cost != null && !d.merchant && !locked
       ? `<button class="pbtn buy more" data-buy-more="${d.id}" ${buyableDecor(d.id) ? '' : 'disabled'} title="${t('하나 더 사 두기 ({cost}🪙)', { cost: d.cost })}">+</button>` : '';
     const buy = d.id === 'sprinkler' ? `<button class="pbtn buy" data-decor="sprinkler" title="${t('들고 밭 구획을 누르면 가운데에 서요 · 있으면 한 레벨 증축')}">🚿 ${t('밭에 설치')}</button>`
+      : d.id === 'greenhouse' && !locked ? (state.greenhouse >= 0
+        ? `<button class="pbtn buy" data-decor="greenhouse" title="${t('들고 다른 밭 구획을 누르면 그리로 옮겨요 (공짜)')}">🏡 ${t('옮기기')}</button>`
+        : `<button class="pbtn buy" data-decor="greenhouse" ${state.coins < d.cost ? 'disabled' : ''} title="${t('들고 밭 구획을 누르면 씌워요')} · ${d.cost.toLocaleString()}🪙">${fmtCost(d.cost)}🪙 ${t('밭에 씌우기')}</button>`)
       : n ? `<div class="pbtns"><button class="pbtn place" data-place-decor="${d.id}" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍${more && n > 1 ? '' : ` ${t('놓기')}`}${n > 1 ? ` ×${n}` : ''}</button>${more}</div>`
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
       : d.master ? `<span class="buy-none">${t('👑 숙련 5등급')}</span>`
@@ -4026,7 +4048,7 @@ function renderDecor(force) {
       : gap ? `<button class="pbtn buy grow" data-growfield="1" title="${t('새 구획은 지금 밭을 모두 16칸까지 넓혀야 살 수 있어요')}">${t('넓히기')} <small>${gap.have}/16</small></button>` : ubuy('field')}</div>`;
   // 탭별 칸: [보유 개수, html, 가진 적 있음(놓았거나 보관함 · 지은 건물)]. 'fx' 탭엔 밭 구획·효과 건물이 앞에 옴
   const has = (id) => state.inventory[id] || 0;
-  const got = (id) => has(id) > 0 || state.decor.some((x) => x.id === id) || (id === 'sprinkler' && (state.sprinklers || []).some((sp) => sp?.lv));
+  const got = (id) => has(id) > 0 || state.decor.some((x) => x.id === id) || (id === 'sprinkler' && (state.sprinklers || []).some((sp) => sp?.lv)) || (id === 'greenhouse' && state.greenhouse >= 0);
   const cells = (cat) => cat === PLACE_TAB.id
     ? decorTabs().filter((tb) => tb.id !== PLACE_TAB.id && tb.id !== BRIDGE_TAB.id && !BRUSH_TABS.has(tb.id)).flatMap((tb) => cells(tb.id)).filter(([n]) => n > 0) // 다리 탭은 다른 탭과 겹치니 빼고
     : cat === BRIDGE_TAB.id ? state.decorCatalog.filter((d) => BRIDGE_DECOR.has(d.id)).map((d) => [has(d.id), decorCell(d)])
@@ -4188,6 +4210,17 @@ async function onDecorTile(tile, e) {
     const r = await actResult({ type: 'upgradeSprinkler', field: k });
     if (r.ok) toast(lv ? (state.sprinklers[k].yieldOn ? t('🚿 스프링클러 Lv.{n} — 이 밭 구획 수확 덤 +{p}%', { n: r.lv, p: Math.round(state.sprinklers[k].yield * 100) }) : t('🚿 스프링클러 Lv.{n} — 이 밭 구획 성장 ×{x}', { n: r.lv, x: fmtX(state.sprinklers[k].grow) })) : t('🚿 밭 가운데에 스프링클러를 세웠어요 — 밭을 우클릭하면 증축해요'));
     return r.ok;
+  }
+  if (g?.greenhouse) {
+    // 🏡 누른 밭 구획에 씌우기 (처음엔 값을 냄) · 이미 있으면 그리로 옮김. 한 채라 놓으면 손을 비움
+    const k = scene.fieldAt(tile.i, tile.j);
+    if (k < 0) return toast(t('🏡 밭 구획을 눌러 온실을 씌워요'));
+    const r = await actResult({ type: 'placeGreenhouse', field: k });
+    if (!r.ok) return false;
+    setGhost(null);
+    if (r.moved) toast(t('🏡 온실을 옮겼어요'));
+    else showGreenhouseIntro();
+    return true;
   }
   if (!g) {
     // 🔲 Shift+클릭: 하나씩 넣고 빼기 (어느 탭 것이든) · 고른 것을 누르면 묶음째 들기 · 다른 곳을 누르면 고른 것은 풀림
@@ -4431,7 +4464,9 @@ const waterBrushText = () => (state.stream?.free ? t('무료 {f}칸', { f: state
 // 예전 저수지 칸(state.stream.pending): 화면을 처음 열 때 가장 큰 물에서 이어지게 한 번 깔아 둠 (서버는 깔 때까지 보너스를 그대로 셈)
 let layingWater = false;
 // 그 밭 칸의 성장 배율: Claude 작업 중 ×2 × 그 구획의 스프링클러
-const plotSpeed = (n) => (state.boosted ? 2 : 1) * (state.fieldGrow?.[Math.floor(n / 16)] ?? 1);
+// 🏡 온실 안 제철 작물은 성장 +30%
+const plotSpeed = (n) => (state.boosted ? 2 : 1) * (state.fieldGrow?.[Math.floor(n / 16)] ?? 1)
+  * (state.greenhouse === Math.floor(n / 16) && state.crops?.find((c) => c.id === state.plots?.[n]?.crop)?.season ? 1 + state.ghFx.grow : 1);
 async function maybeLayWater() {
   if (layingWater || !(state?.stream?.pending > 0) || !scene.ready) return;
   layingWater = true;
@@ -4862,6 +4897,7 @@ $('decor-slots').addEventListener('click', async (e) => {
   if (!slot) return;
   const id = slot.dataset.decor;
   if (id === 'sprinkler') return setGhost(scene.ghost?.sprinkler ? null : { sprinkler: true });
+  if (id === 'greenhouse') { const d = state.decorCatalog.find((x) => x.id === id); if (state.level < d.level || (state.greenhouse < 0 && state.coins < d.cost)) return; return setGhost(scene.ghost?.greenhouse ? null : { greenhouse: true }); }
   if (!(state.inventory[id] > 0)) {
     const d = state.decorCatalog.find((x) => x.id === id);
     return toast(d.cost == null

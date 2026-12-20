@@ -690,6 +690,10 @@ const IMG_TREES = {
   'lighthouse': { src: '/assets/props/lighthouse.webp', ax: 210, ay: 398, crown: 0 },
   'seed-lab': { src: '/assets/props/seed-lab.webp', ax: 190, ay: 268, crown: 0 }, // 🧬 종자 연구소: 2×2 칸 가운데 (앞 돌기둥 밑 모서리 190,380 · 오른쪽 벽 끝 417,270)
   'onsen': { src: '/assets/props/onsen.webp', ax: 320, ay: 268, crown: 0 },
+  'greenhouse': { src: '/assets/props/greenhouse.webp', ax: 385.2, ay: 775, crown: 0 }, // 🏡 3.6×3.6 칸 뼈대 전체 (꾸미기 칸·들고 있을 때). 기준점 = 받침 앞 아래 모서리
+  'greenhouse-back': { src: '/assets/props/greenhouse-back.webp', ax: 385.2, ay: 775, crown: 0 }, // 🏡 뒷부분: 뒷벽·뒤 박공·뒤 받침 (안의 일꾼보다 뒤)
+  'greenhouse-front': { src: '/assets/props/greenhouse-front.webp', ax: 385.2, ay: 775, crown: 0 }, // 🏡 앞부분: 앞벽·앞 박공(문간)·앞 지붕·앞 받침 (안의 일꾼보다 앞)
+  'greenhouse-door': { src: '/assets/props/greenhouse-door.webp', ax: 0, ay: 0, crown: 0 }, // 🚪 온실 문짝 한 짝 (정면 그림 · 벽면에 비틀어 붙임)
   'dig-site': { src: '/assets/props/dig-site.webp', ax: 320, ay: 252, crown: 0 }, // ⛏️ 3×3, 풀밭 왼·오른 끝 가운데 // 3×3, 돌 테두리 왼·오른 끝 가운데
   'fireworks-hill': { src: '/assets/props/fireworks-hill.webp', ax: 280, ay: 222, crown: 0 }, // 2×2, 언덕 왼·오른 끝 가운데
   'balloon-port': { src: '/assets/props/balloon-port.webp', ax: 210, ay: 178, crown: 0 },
@@ -883,6 +887,10 @@ const TREE_VARIANTS = {
   'seed-lab': { img: 'seed-lab', w: 60 },
   'onsen': { img: 'onsen', w: 98 },
   'dig-site': { img: 'dig-site', w: 104 },
+  'greenhouse': { img: 'greenhouse', w: 132.5 },
+  'greenhouse-back': { img: 'greenhouse-back', w: 132.5 },
+  'greenhouse-front': { img: 'greenhouse-front', w: 132.5 },
+  'greenhouse-door': { img: 'greenhouse-door', w: 12 },
   'fireworks-hill': { img: 'fireworks-hill', w: 66 },
   'balloon-port': { img: 'balloon-port', w: 60 },
   'observatory': { img: 'observatory', w: 55.6 }, // 몸통 폭 56 과 같은 배율 (정지 그림은 508px)
@@ -1029,7 +1037,7 @@ const DECOR_ART = {
   bush: 'bush', barrel: 'barrel', crate: 'crate', 'order-board': 'order-board', 'goddess-statue': 'goddess-statue', 'name-sign': 'name-sign',
   lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', 'dig-site': 'dig-site', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
-  campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar',
+  campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar', greenhouse: 'greenhouse',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'sprinkler': 'sprinkler', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
@@ -1606,6 +1614,13 @@ const FPS_TEST = ((n) => (n > 0 ? Math.min(240, n) : 0))(Number(new URLSearchPar
 const BALLOON = { seat: [214, 140], period: 240, trip: 200, h: 75, r: 21, rise: 11.4, stops: 10 }; // rise: 떠오르기·내려앉기(초), stops: 비행길에 들르는 곳 수
 // 🎥 열기구 타고 구경하기 경치: 떠오르면 화면이 넓게 물러나 농장을 내려다보고, 이 장식들 위를 지날 때 이름이 위쪽에 잠깐 뜸 (한 번 비행에 하나씩 한 번)
 // ⛏️ 발굴지 그림(640px 기준) 위 자리: 앵커 · 진열대 받침 6개(유물 k 번째) · 조각이 나오는 구덩이 바닥 · 흙이 튀는 곳
+// 🏡 온실: 가이드(2:1 격자)대로 그린 그림 — 바닥 3.6×3.6 칸, 처마 34·용마루 70(가이드 바닥 위), 받침이 그 아래로 5.8 내려옴
+// 좌표는 화면 px(줌 1), 기준점 = 받침 앞 아래 모서리. 앞 왼쪽 벽 = 왼 모서리 → 앞 모서리. di: 문간이 울타리 문(앞 왼쪽 1~2칸) 앞에 오도록 i 쪽으로 당김
+const GLASS = { strip: 4, fp: 3.6, di: -0.15,
+  door: { a: 0.35, b: 0.52, h: 30.8 }, // 🚪 문간: 앞 왼쪽 벽의 비율 · 높이. 문짝(greenhouse-door)은 경첩을 축으로 안쪽으로 열림
+  hull: [[-57.6, -28.8], [-57.6, -70], [-28.8, -92], [28.8, -121], [57.6, -70], [57.6, -28.8], [0, 0]],
+  roof: [[-28.8, -90.2], [28.8, -119], [57.6, -68.6], [0, -39.8]],
+  front: [[-63, -29], [0, 3], [63, -29], [63, -71], [30, -140], [-28.8, -110], [-63, -71]] }; // 앞겹: 앞벽 두 면 + 앞 박공 + 앞 지붕면 (받침·처마·꼭대기 장식 여유)
 const DIG = { w: 104, ax: 320, ay: 252, relic: 24, shelf: [[444, 87], [475, 102], [444, 116], [475, 132], [444, 146], [475, 162]], spots: [[262, 272], [362, 262], [318, 304]], hole: [300, 255] };
 const SIGHTS = { 'world-tree': '🌳', observatory: '🔭', 'dig-site': '⛏️', lighthouse: '🗼', 'ferris-wheel': '🎡', onsen: '♨️', 'fireworks-hill': '🎆', 'goddess-statue': '⛲', windmill: '🌾', fountain: '⛲', 'wishing-well': '🪣', 'fairy-house-queen': '🧚', 'crystal-garden': '💎', 'dew-spring': '💧', 'cow-pen': '🐄', bakery: '🥐', 'jam-workshop': '🍓', 'cheese-workshop': '🧀', pond: '🪷' };
 const RIDE_Z = { near: 2.2, far: 1.15, train: 1.9 }; // 뜰 때·내릴 때 / 높이 떠서 둘러볼 때 / 🚝 열차
@@ -10036,6 +10051,19 @@ export class Scene {
     // 여러 칸 장식(북극곰 눈굴·여신상 등)도 같은 규칙: 그림이 발자국보다 넓어 옆으로 삐져나오므로,
     // 앞쪽(i 나 j 가 장식 끝 이상)이면서 화면에서 그림 폭 안이면 장식보다 나중에(앞에) 그림. 옆을 지나는 동물이 그림 아래에 묻히던 문제
     base = this.bigDecorBase(i, j, base);
+    // 🏡 온실 앞벽 바깥(문간 앞·울타리 쪽)에 선 일꾼·동물: 화면에서 온실과 겹치면 앞벽 전체보다 나중에 (옆 띠가 얼굴을 덮지 않게)
+    const gf = FIELDS[this.state?.greenhouse ?? -1];
+    if (gf) {
+      const r = GLASS.fp / 2, fi = gf.i + FN / 2 + r + GLASS.di, fj = gf.j + FN / 2 + r;
+      if ((i >= fi - 0.05 || j >= fj - 0.05) && i > fi - GLASS.fp - 0.6 && j > fj - GLASS.fp - 0.6) {
+        const x = iso.x(i, j), gx = iso.x(fi, fj), half = GLASS.fp * 16;
+        if (x > gx - half - 10 && x < gx + half + 10) base = Math.max(base, iso.y(fi, fj) + 0.01);
+      } else if (i > fi - GLASS.fp - 0.3 && j > fj - GLASS.fp - 0.3 && i < fi && j < fj) {
+        // 온실 안: 그림 폭(±9)에 걸친 뒷겹 띠(뒤 받침·뒷벽)보다 나중에 — 마름모 위쪽 두 변의 받침이 일꾼을 덮지 않게
+        const dx = iso.x(i, j) - iso.x(fi, fj), far = Math.min(GLASS.fp * 16, Math.abs(dx) + 9);
+        base = Math.max(base, iso.y(fi, fj) - GLASS.fp * 16 + far / 2 + 0.21);
+      }
+    }
     // 🌉 다리 바로 앞·뒤(겨울 얼음 위·둑)에 선 일꾼·동물: 칸 가운데 한 점으로 순서를 정하면 기둥 모서리 가까이서 섞임
     // → 앞이면 그 다리의 앞 난간·기둥보다 나중에(머리를 덮지 않게), 뒤면 교각·바닥판·뒤 난간보다 먼저(난간 위로 나오지 않게)
     for (const run of this.bridgeRuns || []) {
@@ -10497,6 +10525,7 @@ export class Scene {
     if (!this.ready) return;
     this.followCam(camDt);
     this.updateGates(dt);
+    this.updateGhDoor(dt);
     const v = this.view(), z = this.cam.z;
     ctx.setTransform(this.k * z, 0, 0, this.k * z, -v.x * this.k * z, -v.y * this.k * z);
     this.drawGround(v);
@@ -10692,6 +10721,19 @@ export class Scene {
       const x = iso.x(f.i + FN / 2, f.j + FN / 2), y = iso.y(f.i + FN / 2, f.j + FN / 2);
       if (inView(x, y)) draw.push({ base: y + 0.5, f: () => this.drawSprinkler(k, sp.lv, x, y, sp.feed) });
     });
+    // 🏡 사계절 온실텃밭: 4×4 를 덮는 큰 그림이라 세로 띠로 잘라, 띠마다 그 자리 앞벽 깊이로 앞뒤를 가림
+    // (앞벽 바깥에 선 장식은 앞에, 밭 안 작물·일꾼과 밭 뒤의 것은 유리 너머로)
+    const gk = s?.greenhouse ?? -1, gf = FIELDS[gk];
+    if (gf && !(this.edit && this.ghost?.field === gk)) {
+      const { x, y } = this.ghAnchor(gf), half = GLASS.fp * 16;
+      // 두 겹: 뒷겹(그림 전체)은 뒷벽 깊이 — 안의 작물·일꾼이 그 위에 / 앞겹(앞벽·앞 박공·앞 지붕만)은 앞벽 깊이 — 안의 것들 위에
+      if (inView(x, y - 60)) for (let a = -half; a < half; a += GLASS.strip) {
+        const b = a + GLASS.strip, mid = (a + b) / 2;
+        const x0 = a <= -half ? -half - 8 : a, x1 = b >= half ? half + 8 : b; // 양 끝 띠는 그림 가장자리까지
+        draw.push({ base: y - 2 * half / 2 + Math.abs(mid) / 2 + 0.2, f: () => this.drawGreenhouse(x, y, light.night, x0, x1, true) });
+        draw.push({ base: y - Math.abs(mid) / 2 - 0.2, f: () => this.drawGreenhouse(x, y, light.night, x0, x1) });
+      }
+    }
     for (const tr of trees) draw.push({ base: tr.y + (tr.up || 0), f: () => this.drawSprite(tr.name, tr.x, tr.y) }); // 🏞️ 언덕 위 나무도 평지 자리 기준으로 앞뒤
     for (const m of s?.snowmen || []) {
       const x = iso.x(m.i + 0.5, m.j + 0.5), y = iso.y(m.i + 0.5, m.j + 0.5);
@@ -11877,6 +11919,17 @@ export class Scene {
         const cost = sp.cost >= 1e6 ? `${(sp.cost / 1e6).toFixed(1)}M` : sp.cost >= 1e4 ? `${(sp.cost / 1e3).toFixed(1)}k` : `${sp.cost}`;
         this.drawPill(cx, cy - 30, tr(msg(sp.lv ? '🚿 증축 Lv.{a} → {b} · 성장 ×{x} → ×{y} · {c}🪙' : '🚿 가운데에 설치 · 성장 ×{x} → ×{y} · {c}🪙', { a: sp.lv, b: sp.lv + 1, x: sp.grow.toFixed(2), y: sp.next.toFixed(2), c: cost })), this.state.coins < sp.cost);
       } else this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 16, tr(msg('🚿 밭 구획을 눌러 가운데에 설치해요')), true);
+    } else if (g.greenhouse) {
+      // 🏡 온실을 들고 있으면: 누를 밭 구획을 칠하고 그 위에 씌운 모습 + 값(처음)/옮기기
+      const k = fieldIndexAt(i, j), f = FIELDS[k], has = this.state?.greenhouse ?? -1;
+      if (f) {
+        const { x: fx, y: fy } = this.ghAnchor(f), same = k === has;
+        poly([[f.i, f.j], [f.i + FN, f.j], [f.i + FN, f.j + FN], [f.i, f.j + FN]]);
+        ctx.fillStyle = same ? 'rgba(255,60,40,.25)' : 'rgba(150,230,170,.3)'; ctx.strokeStyle = '#e6ffe9'; ctx.lineWidth = 1; ctx.fill(); ctx.stroke();
+        if (!same) ghostBatch(true, [() => this.drawGreenhouse(fx, fy, 0, -80, 80, true), () => this.drawGreenhouse(fx, fy, 0)]);
+        const cost = this.state?.ghFx?.cost || 0;
+        this.drawPill(iso.x(f.i + FN / 2, f.j + FN / 2), fy - 92, tr(same ? msg('🏡 이미 온실이 있는 밭이에요') : has >= 0 ? msg('🏡 이 밭으로 옮기기') : msg('🏡 온실 씌우기 · {c}🪙', { c: `${Math.round(cost / 1e6)}M` })), !same);
+      } else this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 16, tr(msg('🏡 밭 구획을 눌러 온실을 씌워요')), true);
     } else if (g.field !== undefined || g.newField) {
       const ci = g.newField ? i - 1 : i + g.di, cj = g.newField ? j - 1 : j + g.dj;
       const ok = this.canPlaceField(ci, cj, g.newField ? -1 : g.field);
@@ -12060,6 +12113,75 @@ export class Scene {
   // 🚿 밭 가운데 스프링클러: 레벨 단계 그림 + 빙 도는 물줄기 (단계가 높을수록 넓게·많이). 겨울엔 얼어서 쉼
   // feed(🧪 물비료 켬): 오른쪽 앞에 물비료 탱크(SPR_TANK 만큼 떨어져), 물방울이 연두빛이고 더 많음. 겨울엔 물 대신 연두 거품이 몽글몽글 올라옴 (켜짐을 알아볼 수 있게)
   sprinklerArt(lv) { return lv >= 10 ? 'sprinkler-3' : lv >= 5 ? 'sprinkler-2' : 'sprinkler'; }
+  // 🏡 사계절 온실텃밭: 엷은 유리 → 밤엔 안쪽 불빛 → 뼈대 → 겨울엔 지붕에 눈
+  // 🚪 온실 문: 일꾼·동물이 문간 가까이 오면 두 짝이 안쪽으로 열리고, 지나가면 닫힘
+  updateGhDoor(dt) {
+    const f = FIELDS[this.state?.greenhouse ?? -1];
+    if (!f) { this.ghDoor = null; return; }
+    const r = GLASS.fp / 2, fi = f.i + FN / 2 + r + GLASS.di, fj = f.j + FN / 2 + r;
+    const mi = fi - GLASS.fp + ((GLASS.door.a + GLASS.door.b) / 2) * GLASS.fp;
+    let near = false;
+    const close = (w) => w && w.i != null && Math.hypot(w.i - mi, w.j - fj) < 1.1;
+    for (const w of this.crew?.values() || []) if (close(w)) near = true;
+    for (const g of this.pets?.values() || []) if (close(g)) near = true;
+    for (const fl of this.chickens?.values() || []) for (const c of fl) if (close(c)) near = true;
+    const d = (this.ghDoor ||= { t: 0 }), goal = near ? 1 : 0;
+    d.t += Math.sign(goal - d.t) * Math.min(Math.abs(goal - d.t), dt * (near ? 3 : 1.6));
+  }
+  // 문짝 두 개: 정면 그림을 벽면에 비틀어 붙임 (경첩 = 그림 왼쪽). 벽을 따라 한 칸 = (16, 8), 안쪽으로 한 칸 = (16, -8)
+  drawGhDoor(x, y) {
+    const sp = this.sp['greenhouse-door'];
+    if (!sp) return;
+    const ctx = this.ctx, D = GLASS.door, n = GLASS.fp, th = (this.ghDoor?.t || 0) * Math.PI * 0.42;
+    const at = (t) => ({ x: x - n * 16 * (1 - t), y: y - n * 8 * (1 - t) });
+    const w = ((D.b - D.a) * n) / 2, c = Math.cos(th), s2 = Math.sin(th), iw = sp.c.width, ih = sp.c.height;
+    const leaf = (H, sgn) => { // sgn 1: 왼쪽 문기둥에 달린 짝 (오른쪽으로 닫힘), -1: 오른쪽 짝 (좌우 뒤집힘)
+      const vx = (sgn * c + s2) * 16 * w, vy = (sgn * c - s2) * 8 * w;
+      ctx.save(); ctx.translate(H.x, H.y - D.h); ctx.transform(vx / iw, vy / iw, 0, D.h / ih, 0, 0);
+      ctx.drawImage(sp.c, 0, 0); ctx.restore();
+    };
+    leaf(at(D.a), 1); leaf(at(D.b), -1);
+  }
+  // 온실 기준점(받침 앞 모서리) — 밭 가운데에 놓고 di 만큼 옮긴 자리
+  ghAnchor(f) {
+    const r = GLASS.fp / 2, i = f.i + FN / 2 + r + GLASS.di, j = f.j + FN / 2 + r;
+    return { x: iso.x(i, j), y: iso.y(i, j) };
+  }
+  // 🏡 사계절 온실텃밭: 엷은 유리 → 밤엔 안쪽 불빛 → 문짝 → 뼈대 → 겨울엔 지붕에 눈. x0~x1: 이 띠만 그림
+  drawGreenhouse(x, y, night, x0 = -80, x1 = 80, back = false) {
+    const ctx = this.ctx, path = (pts) => { ctx.beginPath(); pts.forEach(([a, b], n) => ctx[n ? 'lineTo' : 'moveTo'](a, b)); ctx.closePath(); };
+    ctx.save(); ctx.beginPath(); ctx.rect(x + x0, y - 145, x1 - x0, 155); ctx.clip();
+    if (back) { this.drawSprite('greenhouse-back', x, y); ctx.restore(); return; } // 뒷겹: 뒷벽·뒤 박공·뒤 받침
+    ctx.save(); ctx.translate(x, y); path(GLASS.front); ctx.clip(); // 앞 유리 (엷은 빛깔·밤 불빛은 앞벽 면 안에만)
+    path(GLASS.hull);
+    ctx.fillStyle = 'rgba(214,238,255,.16)'; ctx.fill();
+    if (night > 0.05) {
+      const g = ctx.createRadialGradient(0, -40, 4, 0, -40, 72);
+      g.addColorStop(0, `rgba(255,214,130,${0.42 * night})`); g.addColorStop(1, 'rgba(255,200,110,0)');
+      ctx.fillStyle = g; ctx.fill();
+    }
+    ctx.save(); ctx.clip(); // 유리에 비친 빛 두 줄기
+    ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(-40, -14); ctx.lineTo(-10, -66); ctx.moveTo(14, -6); ctx.lineTo(34, -42); ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+    this.drawSprite('greenhouse-front', x, y);
+    if (!this.edit) {
+      // 문짝은 뼈대 뒤(안쪽 뒤편 받침)보다 앞에, 문간 틀(기둥·상인방)보다는 뒤에: 문짝을 그린 뒤 틀 부분만 그림을 다시 얹음
+      this.drawGhDoor(x, y);
+      const D = GLASS.door, n = GLASS.fp, at = (t, h = 0) => [x - n * 16 * (1 - t), y - n * 8 * (1 - t) - h];
+      ctx.save(); ctx.beginPath();
+      [at(D.a - 0.06), at(D.b + 0.06), at(D.b + 0.06, D.h + 6), at(D.a - 0.06, D.h + 6)].forEach((q, k) => ctx[k ? 'lineTo' : 'moveTo'](...q)); ctx.closePath();
+      [at(D.a), at(D.b), at(D.b, D.h), at(D.a, D.h)].forEach((q, k) => ctx[k ? 'lineTo' : 'moveTo'](...q)); ctx.closePath();
+      ctx.clip('evenodd'); this.drawSprite('greenhouse-front', x, y); ctx.restore();
+    }
+    if (this.season === 'winter' && !this.edit) {
+      ctx.save(); ctx.translate(x, y); path(GLASS.roof);
+      ctx.fillStyle = 'rgba(250,253,255,.62)'; ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   drawSprinkler(k, lv, x, y, feed) {
     const art = this.sprinklerArt(lv);
     this.drawSprite(art, x, y);

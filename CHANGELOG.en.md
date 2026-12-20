@@ -11,6 +11,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 ## 0.15.0 — 2026-12-20
 
 - ⛏️ New Lv.28 landmark, the Ancient Dig Site — while Claude works, the dig turns up relic shards. Restore six relics each season to put them on the shelf and make the farm a little stronger
+- 🏡 Lv.29 Four-Season Greenhouse: cover one field and it is always in season inside
 - 🦫 The capybara now gives nearby small animals a ride on its back, or hops onto a panda, alpaca or turtle
 - 🤝 Regulars now have something new to say at every heart — the closer you get, the more they share: keepsakes, secrets and village stories
 

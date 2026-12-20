@@ -1961,3 +1961,4 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .diary-relics .rb-relic { padding: 8px 6px 8px; }
 .diary-relics .rl-fig { width: 60px; height: 60px; }
 @media (max-width: 760px) { .diary-relics .rb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.gh-pic { width: min(260px, 60vw); }
