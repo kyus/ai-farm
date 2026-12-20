@@ -360,7 +360,9 @@ export const seedSaveMult = (lv) => SEED_SAVE_STEP ** Math.max(0, Math.min(SEED_
 export const SEASON_CROPS = { spring: ['strawberry', 'tomato'], summer: ['watermelon', 'blueberry', 'pineapple'], autumn: ['pumpkin', 'corn', 'grape'], winter: ['carrot', 'strawberry'] };
 export const SEASON_MULT = 1.5;
 // 🏡 사계절 온실텃밭: 밭 구획 하나에 씌움 (fields[k].gh). 안은 늘 제철 — 제철 아닌 작물은 거둘 때 ×(1+yield) (덤으로), 이미 제철인 작물은 성장 +grow
-export const GREENHOUSE = { cost: 700_000_000, yield: 0.5, grow: 0.3 };
+export const GREENHOUSE = { cost: 700_000_000, yield: 0.5, grow: 0.3, more: { level: 30, n: 2 } };
+// 🏡 지금 레벨에 씌울 수 있는 온실 수 (Lv.29 한 채 · Lv.30 부터 두 채 더) — 한 채마다 값을 냄
+export const ghCap = (lv) => (lv < 29 ? 0 : 1 + (lv >= GREENHOUSE.more.level ? GREENHOUSE.more.n : 0));
 // 보상 종류: 주문은 붙을 때 보상 값(코인 기준)을 이 중 하나로 무작위로 정하고 (지금 모자란 자원은 ORDER_LACK_WEIGHT 배 잘 나옴),
 // 업적은 이 중 하나를 골라 받음. per = 한 개의 코인 값
 export const REWARD_KINDS = [{ id: 'sun', per: 4 }, { id: 'water', per: 2 }, { id: 'fert', per: 250 }, { id: 'coins', per: 1 }];
@@ -717,7 +719,7 @@ export const DECOR = [
   { id: 'veg-baskets', name: '채소 바구니', cat: 'farm', cost: 60 },
   { id: 'weathervane', name: '닭 풍향계', cat: 'farm', cost: 80 },
   { id: 'water-pump', name: '물 펌프', cat: 'farm', cost: 90 },
-  { id: 'greenhouse', name: '사계절 온실텃밭', cat: 'fx', cost: GREENHOUSE.cost, max: 1, perk: msg('🏡 밭 구획 하나에 씌워요 · 안은 늘 제철: 제철이 아닌 작물은 수확 ×{y}, 제철 작물은 성장 +{g}%', { y: 1 + GREENHOUSE.yield, g: GREENHOUSE.grow * 100 }), short: '🏡 늘 제철' },
+  { id: 'greenhouse', name: '사계절 온실텃밭', cat: 'fx', cost: GREENHOUSE.cost, max: 1 + GREENHOUSE.more.n, perk: msg('🏡 밭 구획 하나에 씌워요 · 안은 늘 제철: 제철이 아닌 작물은 수확 ×{y}, 제철 작물은 성장 +{g}%', { y: 1 + GREENHOUSE.yield, g: GREENHOUSE.grow * 100 }), short: '🏡 늘 제철' },
   { id: 'sprinkler', name: '스프링클러', cat: 'farm', cost: 0, perk: msg('🚿 밭 구획 가운데에 한 대 · 레벨마다 그 구획 16칸 성장 +{p}% · 비료가 한 번에 다 자라게 되면 수확 덤 +{y}%도', { p: 15, y: 2 }), short: '🌱 +15%' },
   { id: 'tool-rack', name: '공구 걸이', cat: 'farm', cost: 70 },
   { id: 'swing', name: '나무 그네', cat: 'village', cost: 180 },
@@ -881,6 +883,7 @@ export function levelUnlocks(n) {
   if (n === AUTO_PICK_LEVEL) out.push(msg('🤖 알아서 심기 (밭 칸마다)'));
   if (n === MERCHANT_LEVEL) out.push(msg('🛒 떠돌이 상인 (가끔 찾아와요)'));
   if (n === MONORAIL.level) out.push(msg('🚝 모노레일 (꾸미기에서 선로를 깔아요)'));
+  if (n === GREENHOUSE.more.level) out.push(msg('🏡 사계절 온실텃밭 +{n}채', { n: GREENHOUSE.more.n }));
   for (const h of HOUSE_TIERS) if (h.level === n) out.push(msg('🏠 농가 증축 {t}단계', { t: h.tier }));
   for (const z of FRONTIER) if (z.level === n) out.push(msg('🗺️ 개척지: {emoji} {name}', { emoji: z.emoji, name: z.name }));
   if (n > 1) { const g = levelGift(n); out.push(msg('🎁 선물 {c}🪙 · 🧪{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert })); }
@@ -895,6 +898,7 @@ export function levelPreview(n) {
   if (n === AUTO_PICK_LEVEL) out.push({ kind: 'auto' });
   if (n === MERCHANT_LEVEL) out.push({ kind: 'merchant' });
   if (n === MONORAIL.level) out.push({ kind: 'monorail' });
+  if (n === GREENHOUSE.more.level) out.push({ kind: 'ghMore', n: GREENHOUSE.more.n, cost: GREENHOUSE.cost });
   for (const h of HOUSE_TIERS) if (h.level === n) out.push({ kind: 'house', tier: h.tier, cost: h.cost, unlocks: h.unlocks, perk: h.perk });
   for (const z of FRONTIER) if (z.level === n) out.push({ kind: 'frontier', id: z.id, emoji: z.emoji, name: z.name, cost: z.cost, hours: z.hours });
   if (n > 1) out.push({ kind: 'gift', ...levelGift(n) });
@@ -1440,21 +1444,40 @@ export class Game {
     this.addLog(lv ? '🚿 {n}번째 밭 스프링클러 증축 Lv.{lv}' : '🚿 {n}번째 밭 가운데에 스프링클러 설치', { n: k + 1, lv: lv + 1 });
     return { ok: true, lv: lv + 1 };
   }
-  // 🏡 온실 씌우기: 처음엔 값을 내고, 이미 있으면 그 밭으로 옮김 (한 채)
-  placeGreenhouse(k) {
+  // 🏡 온실 씌우기: from(온실 있는 밭)을 주면 그 온실을 k 로 옮김(공짜) · 없으면 보관한 온실을 먼저(공짜), 없으면 새로 씌움
+  // (씌운 것 + 보관한 것이 레벨마다 채 수 한도 안, 새 것은 한 채마다 값)
+  placeGreenhouse(k, from) {
     const s = this.state;
     if (!isIndex(k, s.fields)) return fail('없는 밭이에요');
     const lv = DECOR_BY_ID.greenhouse.level;
     if (this.level < lv) return fail('농장 레벨 {n}부터 살 수 있어요', { n: lv });
     if (s.fields[k].gh) return fail('🏡 이 밭엔 벌써 온실이 있어요');
-    const was = s.fields.findIndex((f) => f.gh);
-    if (was < 0) {
+    const moving = from != null;
+    if (moving) {
+      if (!isIndex(from, s.fields) || !s.fields[from].gh) return fail('🏡 옮길 온실이 없어요');
+      delete s.fields[from].gh;
+    } else if (s.ghStored > 0) s.ghStored -= 1;
+    else {
+      const n = s.fields.filter((f) => f.gh).length + (s.ghStored || 0), cap = ghCap(this.level);
+      if (n >= cap) return fail(cap < 1 + GREENHOUSE.more.n ? '🏡 농장 레벨 {n}부터 두 채 더 씌울 수 있어요' : '🏡 온실은 {c}채까지예요', { n: GREENHOUSE.more.level, c: cap });
       if (s.coins < GREENHOUSE.cost) return fail('🪙 코인이 부족해요');
       s.coins -= GREENHOUSE.cost;
-    } else delete s.fields[was].gh;
+    }
     s.fields[k].gh = true;
-    this.addLog(was < 0 ? '🏡 {n}번째 밭에 사계절 온실텃밭을 씌웠어요' : '🏡 사계절 온실텃밭을 {n}번째 밭으로 옮겼어요', { n: k + 1 });
-    return { ok: true, moved: was >= 0 };
+    this.addLog(moving ? '🏡 사계절 온실텃밭을 {n}번째 밭으로 옮겼어요' : '🏡 {n}번째 밭에 사계절 온실텃밭을 씌웠어요', { n: k + 1 });
+    const first = !moving && !s.ghEver && s.fields.filter((f) => f.gh).length === 1; // 처음 씌운 한 번만 안내 (벗겼다 다시 씌울 땐 안 띄움)
+    s.ghEver = true;
+    return { ok: true, moved: moving, first };
+  }
+  // 🏡 온실 벗기기: 보관함으로 (값은 돌려주지 않음 · 다시 씌울 땐 공짜)
+  storeGreenhouse(k) {
+    const s = this.state;
+    if (!isIndex(k, s.fields) || !s.fields[k].gh) return fail('🏡 옮길 온실이 없어요');
+    delete s.fields[k].gh;
+    s.ghStored = (s.ghStored || 0) + 1;
+    s.ghEver = true; // 벗겼다 다시 씌울 땐 처음 안내를 다시 띄우지 않게
+    this.addLog('🏡 {n}번째 밭의 사계절 온실텃밭을 벗겨 보관함에 넣었어요', { n: k + 1 });
+    return { ok: true };
   }
   // 🏡 이 칸이 온실 안이면: 제철 작물 성장 배율 (아니면 1)
   ghGrow(i, id, now = Date.now()) {
@@ -3350,7 +3373,8 @@ export class Game {
       case 'setFeedKeep': return this.setFeedKeep(action.n);
       case 'setFieldSign': return this.setFieldSign(action.spot);
       case 'upgradeSprinklerAll': return this.upgradeSprinklerAll();
-      case 'placeGreenhouse': return this.placeGreenhouse(action.field);
+      case 'placeGreenhouse': return this.placeGreenhouse(action.field, action.from);
+      case 'storeGreenhouse': return this.storeGreenhouse(action.field);
       case 'placeField': return this.placeField(action);
       case 'clearTrees': return this.clearTrees(action.tiles);
       case 'moveField': return this.moveField(action);
@@ -4202,7 +4226,7 @@ export class Game {
       houseTier: s.houseTier || 1, houseNext: this.houseNext(), houseTiers: HOUSE_TIERS, // 🏠 농가 증축 // 울타리 한 토막·다리 한 칸 값 (종류별)
       cleared: s.cleared,
       decorCatalog: DECOR,
-      greenhouse: s.fields.findIndex((f) => f.gh), ghFx: GREENHOUSE, // 🏡 온실 씌운 밭 (-1 없음)
+      greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, // 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
       fieldGrow: this.fieldGrow(), // 밭 구획마다 성장 배율 (스프링클러) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,
