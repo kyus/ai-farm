@@ -1545,6 +1545,7 @@ export const footOf = (id) => FOOT[id] || 1;
 // 꾸미기: 장식을 이만큼 꾹 누르고 있으면 집어 듦 (그보다 먼저 끌면 화면 이동)
 const HOLD_PICK_MS = 350;
 const TAG_GROUP = 3; // 🧑‍🌾 이름표가 이만큼 이상 겹치면 '누구 외 n명' 하나로
+const TAG_KEEP = 8, TAG_HOLD = 0.8; // 묶인 무리는 이만큼(px) 떨어질 때까지 · 풀린 뒤에도 이만큼(초) 그대로
 const HOLD_PAINT_MS = 200; // 붓: 이만큼 꾹 누른 뒤 끌어야 칠함 (바로 끌면 화면 이동, 그냥 클릭은 한 칸)
 // 요정 동작 시트: 4열×3줄 (1줄 날기, 2줄 물뿌리개, 3줄 비료 주머니), 오른쪽을 봄. 그림 한가운데가 몸 중심
 // spout: 물뿌리개 주둥이 / 주머니 손 위치(칸 안 px). alt: 땅 위로 떠 있는 높이, speed: 나는 속도(월드/초)
@@ -2325,20 +2326,34 @@ export class Scene {
       const r = f.tag.getBoundingClientRect(), was = parseFloat(f.tag.style.marginTop) || 0;
       return { f, el: f.tag, l: r.left, r: r.right, t: r.top - was, h: r.height };
     });
-    const hit = (a, b) => a.l < b.r - 2 && b.l < a.r - 2 && a.t < b.t + b.h + 1 && b.t < a.t + a.h + 1;
+    // 겹침: 처음 묶일 땐 딱 겹쳐야 하고, 이미 같은 무리였으면 TAG_KEEP px 떨어질 때까지 그대로 (걸으며 들썩여 묶였다 풀렸다 깜빡이지 않게 · 이슈 #32)
+    const hit = (a, b) => {
+      const k = a.f.tagGrp && a.f.tagGrp === b.f.tagGrp ? TAG_KEEP : 0;
+      return a.l < b.r - 2 + k && b.l < a.r - 2 + k && a.t < b.t + b.h + 1 + k && b.t < a.t + a.h + 1 + k;
+    };
     const own = (it) => it.f.key === this.hoverWorker || it.f.key === this.follow?.key;
     // 묶음 고르기: 지난번 대표부터(깜빡이지 않게), 그다음 앞에 선 일꾼부터
     const order = items.filter((it) => !own(it)).sort((a, b) => (b.f.tagMore ? 1 : 0) - (a.f.tagMore ? 1 : 0) || b.t - a.t);
-    const used = new Set(), more = new Map();
+    const used = new Set(), more = new Map(), grpOf = new Map(); // grpOf: 일꾼 → 그 무리 대표
     for (const s0 of order) {
-      if (used.has(s0) || s0.f.bubble) continue; // 대표는 이름표가 보이는 일꾼
+      if (used.has(s0) || (s0.f.bubble && !s0.f.tagMore)) continue; // 대표는 이름표가 보이는 일꾼 (지난번 대표는 말풍선이 떠도 그대로 — 대표가 바뀌며 이름이 깜빡이지 않게)
       // 겹침이 사슬처럼 이어진 무리 전체 (한자리에 몰린 일꾼들이 이름표 하나로)
       const mem = [];
       for (let q = [s0], k = 0; k < q.length; k++) for (const o of order) if (o !== s0 && !used.has(o) && !mem.includes(o) && hit(q[k], o)) { mem.push(o); q.push(o); }
       if (mem.length + 1 < TAG_GROUP) continue;
-      used.add(s0); for (const o of mem) used.add(o);
-      more.set(s0, mem.length);
+      used.add(s0); for (const o of mem) { used.add(o); grpOf.set(o, s0); }
+      more.set(s0, mem.length); grpOf.set(s0, s0);
     }
+    // 무리가 풀려도 TAG_HOLD 초 동안은 지난 무리 그대로 (잠깐 스쳐 떨어졌다 다시 붙는 동안 이름표가 튀지 않게)
+    const now = performance.now() / 1000, held = new Set();
+    for (const r0 of items) {
+      if (!r0.f.tagMore || more.has(r0) || used.has(r0) || own(r0) || now - (r0.f.tagGrpAt || 0) > TAG_HOLD) continue;
+      const mem = items.filter((it) => it !== r0 && it.f.tagGrp === r0.f.key && !used.has(it) && !own(it));
+      if (mem.length + 1 < TAG_GROUP) continue;
+      more.set(r0, mem.length); used.add(r0); for (const o of mem) { used.add(o); grpOf.set(o, r0); }
+      grpOf.set(r0, r0); held.add(r0);
+    }
+    for (const it of items) { const r0 = grpOf.get(it); it.f.tagGrp = r0 ? r0.f.key : null; if (r0 && !held.has(r0)) it.f.tagGrpAt = now; }
     for (const it of items) { it.f.tagMore = more.get(it) || 0; it.f.tagHide = used.has(it) && !more.has(it); }
     const tags = items.filter((it) => !it.f.tagHide && !it.f.bubble);
     for (const it of items) if (it.f.tagHide && it.el.style.marginTop) it.el.style.marginTop = '';
