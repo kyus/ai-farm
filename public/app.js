@@ -2990,7 +2990,7 @@ function showPrices() {
     title: `📈 ${t('시세표')}`,
     body: `<table class="price-table"><thead><tr><th>${t('작물')}</th><th>${t('자라는 시간')}</th><th>${t('개당')}</th><th>${t('한 칸 1시간')}</th></tr></thead><tbody>${rows}</tbody></table>
       ${goods ? `<p class="pr-goods">${goods}</p>` : ''}
-      <p class="muted pr-note">${t('한 칸 1시간: 밭 한 칸에 계속 심어 거둘 때 버는 코인이에요 (⭐ 숙련 덤만 넣었어요). 🧬 품종 개량·스프링클러·창고 덤, 👑 명인 꾸미기, 비료를 준 밭은 이보다 더 벌어요')}</p>`,
+      <p class="muted pr-note">${t('한 칸 1시간: 밭 한 칸에 계속 심어 거둘 때 버는 코인이에요 (⭐ 숙련 덤만 넣었어요). 🧬 품종 개량·스프링클러·창고 덤, 👑 명인 꾸미기, 비료를 준 밭, 🏡 온실·🌊 물레방아 물이 닿은 밭은 이보다 더 벌어요')}</p>`,
     buttons: [['ok', t('닫기'), 'go']],
   });
 }

@@ -2698,7 +2698,7 @@ export const EN = {
   "{who}{emoji} {name} 수확 → 📦 창고 · 🧺 덤 +{n}": "{who}Harvested {emoji} {name} → 📦 barn · 🧺 bonus +{n}",
   "{who}{emoji} {name} 수확 +{coins}🪙 · 🧺 덤 +{n}": "{who}Harvested {emoji} {name} +{coins}🪙 · 🧺 bonus +{n}",
   "{h}시간마다 한 장 · 지금까지 {n}장 뽑았어요": "One card every {h} hours · {n} drawn so far",
-  "한 칸 1시간: 밭 한 칸에 계속 심어 거둘 때 버는 코인이에요 (⭐ 숙련 덤만 넣었어요). 🧬 품종 개량·스프링클러·창고 덤, 👑 명인 꾸미기, 비료를 준 밭은 이보다 더 벌어요": "Per tile per hour: coins from replanting and harvesting one tile nonstop (includes only the ⭐ mastery bonus). 🧬 Crop breeding, sprinkler and barn bonuses, 👑 master decor and fertilized plots earn more than this",
+  "한 칸 1시간: 밭 한 칸에 계속 심어 거둘 때 버는 코인이에요 (⭐ 숙련 덤만 넣었어요). 🧬 품종 개량·스프링클러·창고 덤, 👑 명인 꾸미기, 비료를 준 밭, 🏡 온실·🌊 물레방아 물이 닿은 밭은 이보다 더 벌어요": "Per tile per hour: coins from replanting and harvesting one tile nonstop (includes only the ⭐ mastery bonus). 🧬 Crop breeding, sprinkler and barn bonuses, 👑 master decor, fertilized plots, 🏡 greenhouses and fields reached by the 🌊 water wheel earn more than this",
   "맵 끝 안개 너머에 잠긴 땅이 있어요 — Lv.15부터 흐린 🔒 팻말로 미리 보이고, 열리는 레벨이 되면 🚧 팻말을 눌러 공사해요": "Locked land lies beyond the fog at the map's edge — dim 🔒 signs show it from Lv.15, and once you reach its level you click the 🚧 sign to start building",
   "공사를 시작하면 몇 시간 뒤 안개가 걷히며 맵이 넓어져요": "Start the work and a few hours later the fog lifts and the map grows",
   "🏞️ 폭포 호숫가(Lv.23) 💧 물 +5% · 🌻 햇살 들판(Lv.27) ☀️ 햇빛 +5%": "🏞️ Waterfall Lake (Lv.23) 💧 water +5% · 🌻 Sunny Meadow (Lv.27) ☀️ sunlight +5%",

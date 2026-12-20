@@ -2241,7 +2241,8 @@ export class Game {
     const items = {};
     let value = 0;
     picked.forEach((c) => {
-      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.3), madeCap(c), this.growDemand(c, DEMAND_GROW_MIN, kinds), Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell)))));
+      const boost = this.orderBoost(c); // 🏡🌊 온실·물레방아로 늘어난 만큼 개수도(→ 보상도) 늘림 · 창고 30% 한도는 그대로
+      const n = Math.max(3, Math.min(Math.round(this.stockCap * 0.3), madeCap(c), Math.round(this.growDemand(c, DEMAND_GROW_MIN, kinds) * boost), Math.round((units / kinds) * Math.min(1, Math.sqrt(40 / c.sell)) * boost)));
       items[c.id] = n;
       value += n * c.sell;
     });
@@ -2484,6 +2485,20 @@ export class Game {
   // 값은 창고 작물 1~2가지 (지금 키울 수 있는 것), 개수는 창고 한도에 맞춤
   // 🛒📋 요구량 상한: 작물 c 를 밭의 1/kinds 에 심어 min 분 키우면 모이는 양 (칸마다 스프링클러 성장 배율의 합으로) —
   // 일하는 중 ×2·수확 덤은 빼서 그만큼은 남는 몫. 목장 물건처럼 밭에서 안 자라는 건 상한 없음
+  // 🏡🌊 게시판 주문을 온실·물레방아로 늘어난 생산만큼 키우는 배율 (작물마다 · 밭 구획 평균)
+  //   온실: 제철 작물은 성장 +30%(같은 시간에 더 자주 거둠), 제철이 아니면 수확 ×1.5 · 물레방아 물이 닿은 밭: 수확 ×1.2
+  //   다른 수확 덤(숙련·품종·스프링클러·명인 장식)은 넣지 않음 — 그 덤으로 주문을 쉽게 채우는 이득은 그대로
+  orderBoost(c, now = Date.now()) {
+    if (!c.grow) return 1;
+    const s = this.state, wet = this.wheelReach().fields, inS = this.inSeason(c.id, now);
+    if (!s.plots.length || (!wet.length && !s.fields.some((f) => f.gh))) return 1;
+    let sum = 0;
+    for (let i = 0; i < s.plots.length; i++) {
+      const fk = Math.floor(i / FIELD_PLOTS), gh = s.fields[fk]?.gh;
+      sum += (gh ? (inS ? 1 + GREENHOUSE.grow : 1 + GREENHOUSE.yield) : 1) * (wet.includes(fk) ? 1 + WATERWHEEL.yield : 1);
+    }
+    return sum / s.plots.length;
+  }
   growDemand(c, min, kinds = 1) {
     if (!c.grow) return Infinity;
     const fg = this.fieldGrow(), grown = this.state.plots.reduce((a, _, i) => a + (fg[Math.floor(i / FIELD_PLOTS)] ?? 1), 0);

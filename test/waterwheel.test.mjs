@@ -55,3 +55,27 @@ test('🌊 효과: 물이 닿은 밭은 수확 +20% (온실처럼 최종 수확�
   s.mastery = { corn: 0 };
   assert.equal(harvestN(), 50, '바퀴가 멈추면 덤 없음');
 });
+
+test('📋 게시판 주문: 온실·물레방아로 늘어난 생산만큼 개수와 보상이 커짐 (다른 덤은 안 셈)', () => {
+  const g = newGame(), s = g.state, f = s.fields[0];
+  const plots = s.plots.length, inField0 = Math.min(plots, 16) / plots; // 밭 0 이 차지하는 구획 비율
+  const corn = CROP.corn;
+  g.inSeason = () => true;
+  assert.equal(g.orderBoost(corn), 1, '아무것도 없으면 그대로');
+  s.decor.push({ id: 'waterwheel', i: f.i - 4, j: f.j, flip: false, uid: 9001 });
+  for (const k of [`${f.i - 2},${f.j}`, `${f.i - 2},${f.j + 1}`, `${f.i - 1},${f.j}`]) s.ground[k] = 'water';
+  s.groundVer++;
+  assert.ok(Math.abs(g.orderBoost(corn) - (1 + 0.2 * inField0)) < 1e-9, '물이 닿은 밭 몫만큼 +20%');
+  f.gh = true;
+  assert.ok(Math.abs(g.orderBoost(corn) - (1 + (1.3 * 1.2 - 1) * inField0)) < 1e-9, '온실 제철: 성장 +30% × 물 +20%');
+  g.inSeason = () => false;
+  assert.ok(Math.abs(g.orderBoost(corn) - (1 + (1.5 * 1.2 - 1) * inField0)) < 1e-9, '온실 제철 아님: 수확 ×1.5 × 물 +20%');
+  // 같은 무작위 값으로 만든 주문: 개수·보상이 배율만큼 (창고 30% 한도 안에서)
+  const seq = (k = 0) => () => [0.5, 0.1, 0.3, 0.7, 0.2, 0.9, 0.4][k++ % 7];
+  const big = g.makeOrder(seq());
+  f.gh = false; s.decor.pop(); s.groundVer++;
+  const base = g.makeOrder(seq());
+  assert.deepEqual(Object.keys(big.items), Object.keys(base.items));
+  for (const id of Object.keys(base.items)) assert.ok(big.items[id] >= base.items[id], `${id} ${base.items[id]} → ${big.items[id]}`);
+  assert.ok(big.coins >= base.coins);
+});
