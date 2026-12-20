@@ -2185,7 +2185,7 @@ export class Scene {
       const c = this.cam;
       localStorage.setItem('farmCam2', JSON.stringify({ cx: c.x + W / 2 / c.z, cy: c.y + H / 2 / c.z, z: c.z }));
       // 확대 배율이 바뀌면 그 배율로 다시 래스터화해서 선명하게
-      if (this.ready && Math.abs(this.cam.z / this.rz - 1) > 0.08) { this.rz = this.cam.z; this.rasterize(); }
+      if (this.ready && Math.abs(this.cam.z / this.rz - 1) > 0.08) { this.rz = this.cam.z; this.rasterizeSoon(); }
     }, 220);
     this.onCamera?.(this.cam);
   }
@@ -2391,11 +2391,26 @@ export class Scene {
   }
 
   // 현재 배율로 SVG 를 한 번씩 비트맵으로 만들어 둔다
+  // 그림을 지금 배율로 다시 만듦. 처음·계절이 바뀔 때는 한 번에, 확대·축소 뒤엔 rasterizeSoon 으로 나눠서
   rasterize() {
+    this.rasterJob = null;
+    for (const _ of this.rasterSteps()); // eslint-disable-line no-unused-vars
+  }
+  // 🔍 확대·축소 뒤: 그림 수백 장을 한 번에 다시 만들면 0.1~0.3초 멈칫 → 장면마다 몇 ms 씩 나눠 바꿈 (그동안은 예전 그림을 늘려 그림)
+  rasterizeSoon() { this.rasterJob = this.rasterSteps(true); }
+  //   그림을 새로 만들면 그래픽카드가 따로 일을 더 해서(올려 보내기) 시간만 재면 모자람 → 장면마다 그림 3장까지
+  pumpRaster(ms = 4, n = 3) {
+    const end = performance.now() + ms;
+    while (this.rasterJob && n-- > 0 && performance.now() < end) if (this.rasterJob.next().done) this.rasterJob = null;
+  }
+  *rasterSteps(soft = false) {
     const k = this.k * this.rz;
     const S = this.spriteMeta.scale;
-    this.sp = {};
-    for (const [name, m] of Object.entries(this.spriteMeta.sprites)) {
+    this.sp ||= {}; // 비우지 않고 하나씩 바꿔 끼움 (나눠 만드는 동안에도 모든 그림이 있게)
+    // 나눠 만들 때는 방금 화면에 그린 그림부터 (보이는 것이 먼저 선명해지게)
+    if (soft) yield* this.groundSteps(true); // 화면 대부분인 바닥부터
+    const seen = soft && this.spSeen, first = (list) => (seen ? [...list.filter(([n]) => seen.has(n)), ...list.filter(([n]) => !seen.has(n))] : list);
+    for (const [name, m] of first(Object.entries(this.spriteMeta.sprites))) {
       const ds = scaleOf(name);
       const lw = (m.w / S) * ds, lh = (m.h / S) * ds;
       const c = document.createElement('canvas');
@@ -2405,9 +2420,10 @@ export class Scene {
       cx.imageSmoothingQuality = 'high';
       cx.drawImage(this.spriteImgs[name], 0, 0, c.width, c.height);
       this.sp[name] = { c, w: lw, h: lh, ax: (m.ax / S) * ds, ay: (m.ay / S) * ds, ds, m };
+      yield;
     }
     // 일러스트 나무
-    for (const [name, v] of Object.entries(TREE_VARIANTS)) {
+    for (const [name, v] of first(Object.entries(TREE_VARIANTS))) {
       if (IMG_TREES[v.img].raw) continue;
       // 겨울엔 잎 나무·덤불을 겨울 그림으로 (원래 그림과 같은 높이로 맞춤)
       const wk = seasonTreeArt(this.season, name, v);
@@ -2426,6 +2442,7 @@ export class Scene {
       cx.drawImage(img, 0, 0, c.width, c.height);
       const ax = (v.flip ? img.width - t.ax : t.ax) / s;
       this.sp[name] = { c, w: lw, h: lh, ax, ay: t.ay / s, ds: 1, m: { r: lw * t.crown * S } };
+      yield;
     }
     // 울타리 한 칸: 이미지 속 가운데 기둥(A) → 오른쪽 기둥(B) 구간을 잘라 쓴다
     {
@@ -2445,7 +2462,7 @@ export class Scene {
         return { span: cut(F.x1), post: F.postX1 ? cut(F.postX1) : null, shear };
       };
       this.fenceArt = make(this.spriteImgs['img-tree-fence'], { x0: 262, y0: 100, x1: 488, y1: 382, ax: 303, ay: 333, bx: 525, by: 400, postH: 223, postX1: 342 });
-      this.fenceArts = {};
+      const fenceArts = {}; // 다 만든 뒤 한 번에 바꿔 끼움 (나눠 만드는 동안 빈 울타리가 보이지 않게)
       // 꾸미기 울타리 조각: 화면 배율에 맞춰 미리 줄여 둠 (r = 줄인 비율, 그릴 때 1/r 로 되돌림)
       for (const [kind, K] of Object.entries(FENCE_KIT)) {
         // 밑동 그늘: 땅에 가까울수록 어둡게 (벽은 비스듬한 밑선을 따라, 기둥은 밑면 위로) — 그림 위에만 (source-atop)
@@ -2467,10 +2484,12 @@ export class Scene {
           return c;
         };
         const wd = K.rails ? 0 : 0.55;
-        this.fenceArts[kind] = { kit: K, r, post: pre('post', K.post, 0.5), a: pre('wall-a', K.a, wd), b: pre('wall-b', K.b, wd), gate: pre('gate', K.gate, K.rails ? 0.15 : 0.35) };
+        yield;
+        fenceArts[kind] = { kit: K, r, post: pre('post', K.post, 0.5), a: pre('wall-a', K.a, wd), b: pre('wall-b', K.b, wd), gate: pre('gate', K.gate, K.rails ? 0.15 : 0.35) };
       }
+      this.fenceArts = fenceArts;
       // 🚝 모노레일 그림: 놓을 폭(논리 px)의 화면 배율 1.5배로 미리 줄여 둠. { c: 캔버스, a: 그림 가로세로 비율(세로/가로) }
-      this.railArts = {};
+      const railArts = {};
       for (const t of Object.keys(RAIL_THEMES)) {
         const A = {};
         for (const p of RAIL_PARTS) {
@@ -2483,16 +2502,18 @@ export class Scene {
           cx.imageSmoothingQuality = 'high';
           cx.drawImage(img, 0, 0, c.width, c.height);
           A[p] = { c, a: img.height / img.width, iw: img.width };
+          yield;
         }
         if (A.straight && A['car-a']) {
           // 맞춘 자리는 그림에만 달렸으니 한 번만 잼 (화면 배율이 바뀔 때마다 다시 만들지 않게)
           const fit = (this.railFitCache ||= {})[t] ||= this.railFit(t);
           for (const [p, at] of Object.entries(fit)) if (A[p]) A[p].at = at;
-          this.railArts[t] = A;
+          railArts[t] = A;
         }
       }
+      this.railArts = railArts;
       // 🌉 다리 조각: 그림 1px = 1/8 논리 px → 화면 배율에 맞춰 미리 줄여 둠
-      this.bridgeArts = {};
+      const bridgeArts = {};
       const rb = Math.min(1, (k / 8) * 1.5);
       for (const kind of BRIDGE_KINDS) {
         const A = { r: rb };
@@ -2505,9 +2526,11 @@ export class Scene {
           cx.imageSmoothingQuality = 'high';
           cx.drawImage(img, 0, 0, c.width, c.height);
           A[p] = c;
+          yield;
         }
-        this.bridgeArts[kind] = A;
+        bridgeArts[kind] = A;
       }
+      this.bridgeArts = bridgeArts;
     }
     // 일러스트 건물: 왼쪽 벽 밑변 길이 = 발자국 w 타일이 되도록 축소하고, 뒤쪽 모서리(i,j)를 앵커로
     for (const [name, b] of Object.entries(IMG_BUILDINGS)) {
@@ -2526,7 +2549,7 @@ export class Scene {
       const lw = img.width / s, lh = img.height / s;
       const c = document.createElement('canvas');
       c.width = Math.ceil(lw * k); c.height = Math.ceil(lh * k);
-      const cx = c.getContext('2d');
+      const cx = c.getContext('2d', /^house(-\d+)?$/.test(name) ? { willReadFrequently: true } : undefined); // 🏠 창문 불빛을 픽셀로 읽음 → 처음부터 CPU 캔버스로 (GPU 에서 다시 읽느라 0.2초 멈칫하지 않게)
       cx.imageSmoothingQuality = 'high';
       cx.drawImage(img, 0, 0, c.width, c.height);
       const rel = ([x, y]) => [((x - axp) / s) * S, ((y - ayp) / s) * S];
@@ -2534,8 +2557,9 @@ export class Scene {
       if (/^house(-\d+)?$/.test(name)) sp.panes = windowPanes(c, b.glows, c.width / img.width, b.lamps);
       this.sp[name] = sp;
       this.sp[`${name}-night`] = sp;
+      yield;
     }
-    this.buildGround();
+    if (!soft) yield* this.groundSteps();
   }
 
   // 건물 그림 이름: 업그레이드 레벨에 맞는 단계 (barn → barn-2 …)
@@ -2746,6 +2770,7 @@ export class Scene {
     this.ctx.drawImage(c, x - r, y + 1 - r / 2, r * 2, r);
   }
   drawSprite(name, x, y, flip = false) {
+    this.spDrawn?.add(name);
     if (this.edit && SAILS[name]) name = SAILS[name].still;
     if (this.edit && FERRIS[name]) name = FERRIS[name].still;
     if (FERRIS[name]) return this.drawFerris(FERRIS[name], name, x, y, flip);
@@ -4325,7 +4350,9 @@ export class Scene {
     return c;
   }
   // 바닥: 월드 전체 칸 목록(타일 이름·위치)을 만들어 두고, 매 프레임 보이는 칸만 그린다
-  buildGround() {
+  buildGround() { for (const _ of this.groundSteps()); } // eslint-disable-line no-unused-vars
+  // soft: 확대·축소로 배율만 바뀜 → 예전 조각을 남겨 두고 새 조각은 장면마다 몇 개씩 (drawGround)
+  *groundSteps(soft = false) {
     const k = this.k * this.rz;
     const { tileWidth: TWs, tileHeight: THs, depth, pad } = this.tileMeta;
     const f = 32 / TWs;
@@ -4337,7 +4364,7 @@ export class Scene {
     }
     const img = (name) => this.tileCanvas(name);
     const cells = [];
-    for (let sum = -80; sum < 112; sum++) for (let i = Math.floor((sum + 92) / 2); i >= Math.ceil((sum - 92) / 2); i--) { // 🗺️ 개척지 너머까지 (DRAW 밖은 건너뜀)
+    for (let sum = -80; sum < 112; sum++) { if (sum % 24 === 0) yield; for (let i = Math.floor((sum + 92) / 2); i >= Math.ceil((sum - 92) / 2); i--) { // 🗺️ 개척지 너머까지 (DRAW 밖은 건너뜀)
       const j = sum - i;
       const x = iso.x(i, j), y = iso.y(i, j);
       if (x < DRAW.x0 - 20 || x > DRAW.x1 + 20 || y < DRAW.y0 - 20 || y > DRAW.y1 + 10) continue;
@@ -4352,7 +4379,8 @@ export class Scene {
         x, y, c: img(name), dx: x - (TWs / 2 + pad) * f - g, dy: y - pad * f - g / 2 + sink, w: tw + g * 2, h: th + g, lift, vy: lift ? y - Math.max(...lift) : y,
         shade: forestArea(i + 0.5, j + 0.5) && this.tileType(i, j) === 'grass' && !this.state?.cleared?.[`${i},${j}`],
       });
-    }
+    } }
+    this.oldChunks = soft ? this.chunks : null;
     this.ground = cells;
     this.chunks = new Map();
     this.groundKey = this.groundStateKey();
@@ -4396,9 +4424,14 @@ export class Scene {
   drawGround(v) {
     const ctx = this.ctx, C = GROUND_CHUNK;
     const e = 0.5 / (this.k * this.cam.z); // 조각 사이 틈이 보이지 않게 반 픽셀씩 겹침
+    let fresh = 0;
     for (let cy = Math.floor(v.y / C); cy * C < v.y + v.h; cy++)
       for (let cx = Math.floor(v.x / C); cx * C < v.x + v.w; cx++)
-        ctx.drawImage(this.groundChunk(cx, cy), cx * C - e, cy * C - e, C + e * 2, C + e * 2);
+      {
+        // 🔍 확대·축소 직후: 새 배율 조각은 장면마다 2개씩만 새로 만들고, 나머지는 예전 조각을 늘려 그림
+        const old = this.oldChunks?.get(`${cx},${cy}`), c = this.chunks.get(`${cx},${cy}`) || (old && fresh >= 2 ? old : (fresh++, this.groundChunk(cx, cy)));
+        ctx.drawImage(c, cx * C - e, cy * C - e, C + e * 2, C + e * 2);
+      }
   }
 
   groundStateKey() {
@@ -8565,7 +8598,7 @@ export class Scene {
     const R = this.wheelReachOf(d), winter = this.season === 'winter', m = d.flip ? -1 : 1, W = WHEEL;
     const now = this.t, dt = Math.min(0.1, Math.max(0, now - (this._wheelT ?? now)));
     this._wheelT = now;
-    const a = (this.wheelSpin?.a || 0) + (R.on && !this.edit ? dt * W.spin * (winter ? W.winter : 1) : 0);
+    const a = (this.wheelSpin?.a || 0) + (R.on ? dt * W.spin * (winter ? W.winter : 1) : 0);
     this.wheelSpin = { a, on: R.on };
     if (!R.on) { if (!this.edit) draw.push({ base: 1e9 - 2, f: () => this.drawHintLabel(x, y - 52, tr(msg('💧 바퀴 앞에 물길을 이어 주세요'))) }); return; }
     const hx = x + m * (W.hub[0] - W.ax) * W.K, hy = y + (W.hub[1] - W.ay) * W.K;
@@ -10741,9 +10774,10 @@ export class Scene {
 
   // ---------- 그리기 ----------
   frame(dt) {
-    // 꾸미기 중엔 장면 시간을 멈춤 → 일꾼·동물·풍차·연기·물결 등 모든 움직임이 정지 (화면 이동·확대만 실제 시간으로)
+    // 꾸미기 중에도 일꾼·동물·풍차·물결은 움직임 (반짝이·떠오르는 글자·말풍선·새 사건만 없음)
     const camDt = dt;
-    if (this.edit) dt = 0;
+    if (this.rasterJob) this.pumpRaster(); // 🔍 확대·축소 뒤 그림을 조금씩 선명하게
+    this.spSeen = this.spDrawn; this.spDrawn = new Set(); // 지난 장면에 그린 그림 이름 (다시 만들 때 먼저)
     this.t += dt;
     this.lastDt = dt;
     const ctx = this.ctx;
