@@ -3774,9 +3774,9 @@ export class Scene {
     // 다른 밭과는 울타리 사이 한 칸 띄움, 건물은 밭 안쪽·문 앞만 피하면 됨 (울타리는 밭 테두리 선 위)
     if (FIELDS.some((f, k) => k !== except && fieldHits(me, f.i - 1, f.j - 1, f.i + FN + 1, f.j + FN + 1))) return false;
     if (Object.values(BLD).some((o) => fieldHits(me, o.i, o.j, o.i + o.w, o.j + o.d, 0.3))) return false;
-    // 장식은 밭 안쪽·문 앞에만 없으면 됨 (울타리 바깥 칸의 허수아비 등은 그대로 둘 수 있게)
+    // 장식은 밭 안쪽·문 앞에만 없으면 됨 (울타리 바깥 칸의 허수아비 등은 그대로 둘 수 있게) · 문 앞 장미 아치처럼 밑으로 지나다니는 장식은 문 앞에 있어도 됨
     const g = { i: ci + 1, j: cj + FN };
-    if ((this.state?.decor || []).some((d) => footTiles(d).some(([a, c]) => inRect(a, c, ci, cj, ci + FN, cj + FN) || (a === g.i && c === g.j)))) return false;
+    if ((this.state?.decor || []).some((d) => footTiles(d).some(([a, c]) => inRect(a, c, ci, cj, ci + FN, cj + FN) || (a === g.i && c === g.j && !PASS_UNDER.has(d.id))))) return false;
     if ((this.state?.snowmen || []).some((m) => !m.melted && inRect(m.i, m.j, ci, cj, ci + FN, cj + FN))) return false; // ⛄ 눈사람 위엔 밭을 못 놓음
     for (let a = i0; a < i1; a++) for (let c = j0; c < j1; c++) if (shoreDist(a, c) < 1.9 || this.groundAt(a, c) === 'water' || (isLakeOpen() && behindCliff(a, c))) return false; // 물길 위·🏞️ 능선 위엔 밭을 못 놓음
     return true;
