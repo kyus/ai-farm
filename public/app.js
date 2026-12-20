@@ -3008,8 +3008,7 @@ function closeThanks() {
 // opts.special: 🎪 특급 주문 납품 · opts.heart: 하트가 오름 ({ hearts, bonus, gift: { kind, n } }) — 그때의 말과 하트 줄
 function showThanks(from, coins, fert, gift = null, opts = {}) {
   const v = VILLAGERS[from], el = $('thanks'), H = opts.heart, pickOf = (a) => a[Math.floor(Math.random() * a.length)];
-  const hl = H && HEART_LINES[from]?.[Math.ceil(H.hearts / 3) - 1]; // 하트 15개 ↔ 대사 5단계: 하트 셋마다 한 단계
-  const pool = (hl && (H.hearts % 3 ? [hl[(H.hearts - 1) % 3]] : hl)) || (opts.special && SPECIAL_LINES[from]) || v?.lines;
+  const pool = (H && HEART_LINES[from]?.[H.hearts - 1]) || (opts.special && SPECIAL_LINES[from]) || v?.lines; // 하트마다 그 단계 말
   const line = pool ? pickOf(pool) : '고마워요! 덕분에 살았어요.';
   const heartRow = H ? `<div class="t-heart"><span class="t-hearts">${heartRow(H.hearts, true)}</span> ${t('단골 하트 {h}개 · 주문 보상 +{p}%', { h: H.hearts, p: Math.round(H.bonus * 100) })} · ${t('선물')} ${iconize(`${{ sun: '☀️', water: '💧', fert: '🧪' }[H.gift.kind]}+${fmt(H.gift.n)}`)}${H.special ? `<br><small>${t('이제 가끔 🎪 특급 주문을 내요')}</small>` : ''}</div>` : '';
   const sparks = Array.from({ length: 8 }, (_, k) => {

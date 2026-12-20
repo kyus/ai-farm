@@ -2835,3 +2835,12 @@ test('🛏️ 다락 손님방: 농가 3단계부터 하트 받은 단골이 묵
   assert.equal(g.state.guest, null);
   assert.ok(g.state.nextGuestAt > end, '다음 손님 차례');
 });
+
+test('🤝 단골 하트 대사: 이웃마다 하트 단계 수만큼 (하트가 오를 때마다 그 단계 말)', async () => {
+  const { REGULAR_STEPS } = await import('../src/game.js');
+  const { HEART_LINES } = await import('../public/villager-lines.js');
+  for (const [name, tiers] of Object.entries(HEART_LINES)) {
+    assert.equal(tiers.length, REGULAR_STEPS.length, `${name} 하트 대사 수`);
+    for (const t of tiers) assert.ok(t.length >= 1 && t.every((x) => typeof x === 'string' && x.length > 0), name);
+  }
+});

@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.15.0 — 2026-12-20
+
+- 🤝 Regulars now have something new to say at every heart — the closer you get, the more they share: keepsakes, secrets and village stories
+
 ## 0.14.1 — 2026-12-20
 
 - 🛏️ Expanding the farmhouse to stage 3 adds a attic guest room — neighbors you have befriended sometimes stay over and leave a request, and you grow twice as close while they stay
