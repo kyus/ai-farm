@@ -735,7 +735,7 @@ const IMG_TREES = {
   'obs-scope': { src: '/assets/props/obs-scope.webp', ax: 0, ay: 0, crown: 0, raw: true },
   'balloon': { src: '/assets/props/balloon.webp', ax: 111, ay: 352, crown: 0 }, // 바구니 밑 (코드로 띄움)
   'balloon-port-front': { src: '/assets/props/balloon-port-front.webp', ax: 210, ay: 178, crown: 0 }, // 정류장에서 앞 기둥·밧줄·깃발만 외곽선 따라 오린 것 (열기구 위에 다시)
-  'world-tree': { src: '/assets/props/world-tree.webp', ax: 420, ay: 728, crown: 0 }, // 뿌리·받침판은 3×3 그대로, 줄기 위로 갈수록 커져 잎은 1.4배 (3칸 밖으로 드리움)
+  'world-tree': { src: '/assets/props/world-tree.webp', ax: 791, ay: 1428, crown: 0 }, // 0.17.0 새 그림: 뿌리·받침판은 3×3 그대로, 줄기 위로 갈수록 커져 꼭대기는 2.4배 (잎이 3칸 밖으로 크게 드리움)
   'beehive': { src: '/assets/props/beehive.webp', ax: 100, ay: 221, crown: 0 },
   'chicken-coop': { src: '/assets/props/chicken-coop.webp', ax: 180, ay: 316, crown: 0 },
   'chicken-coop-2': { src: '/assets/props/chicken-coop-2.webp', ax: 182, ay: 332, crown: 0 },
@@ -927,7 +927,7 @@ const TREE_VARIANTS = {
   'balloon-port': { img: 'balloon-port', w: 60 },
   'observatory': { img: 'observatory', w: 55.6 }, // 몸통 폭 56 과 같은 배율 (정지 그림은 508px)
   'observatory-base': { img: 'observatory-base', w: 56 },
-  'world-tree': { img: 'world-tree', w: 126 },
+  'world-tree': { img: 'world-tree', w: 230.6 }, // 받침판 폭이 예전(126 × 598/840)과 같게
   'beehive': { img: 'beehive', w: 22 },
   'chicken-coop': { img: 'chicken-coop', w: 44 },
   'chicken-coop-2': { img: 'chicken-coop-2', w: 44 * 362 / 360 },
@@ -1259,7 +1259,7 @@ const PETS = {
   // 4줄 풀 뜯기 12·13 · 물 마시기 14 · 오물오물 15 · 5줄 누워 경계 16 · 턱 괴고 17 · 잠 18·19 ·
   // 6줄 뒷발로 일어서기 20·21 · 고개 숙여 인사 22 · 하늘 보기 23 · 7줄 누워 몸단장 24 · 누워 머리 털기 25
   // 동작: 풀 뜯고 오물오물 · 앞발 들고 일어서기 · 인사 · 하늘 보기 · 누워 쉬며 몸단장. 세계수(집) 둘레를 거닒
-  stag: { cw: 122, ch: 124, ax: 55, ay: 121, s: 12.5 / 110, act: true, actRest: 0.45, fitShadow: true, bookSeqs: [1, 0, 2],
+  stag: { cw: 122, ch: 124, ax: 55, ay: 121, s: 18.75 / 110, /* 0.17.0: 커진 세계수에 맞춰 1.5배 */ act: true, actRest: 0.45, fitShadow: true, bookSeqs: [1, 0, 2],
     actSeqs: [[[12, 0.6], [13, 0.5], [12, 0.5], [13, 0.5], [14, 1.0], [15, 1.2], [8, 0.3]],
       [[8, 0.3], [20, 0.35], [21, 1.1], [20, 0.35], [8, 0.4]],
       [[22, 1.6], [8, 0.4]],
@@ -1281,7 +1281,7 @@ const PETS = {
     actSeqs: [[[9, 0.6], [10, 0.35], [8, 0.15], [10, 0.35], [8, 0.15], [10, 0.45], [9, 0.5], [8, 0.2]],
       [[12, 0.3], [13, 0.3], [12, 0.3], [13, 0.3], [14, 0.35], [15, 0.35], [14, 0.35], [15, 0.35], [13, 0.3], [8, 0.2]],
       [[20, 0.5], [21, 0.7], [20, 0.3], [21, 0.6], [22, 1.1], [23, 0.7], [8, 0.2]]] },
-  owl: { cw: 151, ch: 121, ax: 64, ay: 118, s: 7.5 / 110, act: true, actRest: 0.4, fitShadow: true, bookSeqs: [0, 1], bounce: true, flyRun: true,
+  owl: { cw: 151, ch: 121, ax: 64, ay: 118, s: 11.25 / 110, /* 0.17.0: 커진 세계수에 맞춰 1.5배 */ act: true, actRest: 0.4, fitShadow: true, bookSeqs: [0, 1], bounce: true, flyRun: true,
     climb: true, perch: true, napLen: [25, 20], hootSeq: 1, perchSeqs: [0, 1, 1, 2, 4],
     actSeqs: [[[12, 0.6], [13, 0.6], [8, 0.3], [14, 1.1], [15, 0.5], [8, 0.3]],
       [[20, 0.5], [21, 0.6], [20, 0.4], [21, 0.7], [8, 0.3]],
@@ -1316,7 +1316,7 @@ const ROOFS = {
   'panda-house': [212, 204], // 높은 마루 (판다 낮잠 자리, 계단으로 올라감)
   'otter-holt': [140, 182], // 웅덩이 왼쪽 끝 물가 (수달 씻어 먹기 자리: 오른쪽 아래로 뻗은 앞발의 조개가 물 끝에 닿게)
   'capybara-onsen': [167, 172],
-  'tree-owl': [572, 478], // 세계수 오른쪽 아래 가지 위 (등불이 매달린 가지 — 그림은 world-tree, roofSpot 이 세계수 그림으로 봄) // 온천 물 가운데 (카피바라 온천욕 칸의 잔물결 가운데가 물 가운데에 오게 발 기준점을 아래로)
+  'tree-owl': [1070, 967], // 세계수 오른쪽 아래 가지 위 (등불이 매달린 가지 — 그림은 world-tree, roofSpot 이 세계수 그림으로 봄) // 온천 물 가운데 (카피바라 온천욕 칸의 잔물결 가운데가 물 가운데에 오게 발 기준점을 아래로)
   'cat-tower': [222, 70], 'cat-tower-calico': [222, 70], 'cat-tower-gray': [222, 70], 'cat-tower-black': [222, 70],
   'pumpkin-carriage': [290, 92], // 🎃 호박 마차 지붕 오른쪽 비탈 (고양이 낮잠)
   'parrot-stand': [118, 52], // 횃대 막대 위 (기둥 왼쪽, 그네와 기둥 사이) — 앵무새 잠자리
@@ -1376,9 +1376,9 @@ const SEATS = {
   // 해먹: 누워서 잠 (lie: 몸 가운데 점, head: 머리 쪽 방향). 천과 함께 흔들리고, 천 앞자락이 몸 아래쪽을 덮음
   // 🌳 세계수: 뿌리에 걸터앉기 · 그늘 풀밭에서 낮잠. front: 걸어갈 칸 (장식 i, j 에서 — 그림 그대로일 때)
   'world-tree': [
-    { p: [525, 722], dir: 'down', front: [3.4, 1.0] },
-    { p: [236, 734], dir: 'right', front: [0.7, 3.4] },
-    { p: [588, 762], dir: 'down', lie: true, head: [-0.88, -0.475], front: [3.4, 0.4] },
+    { p: [898, 1422], dir: 'down', front: [3.4, 1.0] },
+    { p: [604, 1434], dir: 'right', front: [0.7, 3.4] },
+    { p: [962, 1462], dir: 'down', lie: true, head: [-0.88, -0.475], front: [3.4, 0.4] },
   ],
   // 🏮 등불 정자: 안쪽 벤치 오른쪽 끝에 앉음 (계단 쪽 칸에서 들어감). over: 앞 기둥 · 그 옆 처마 등불(타원)만 앉은 일꾼 앞을 가림 — 넓게 잡으면 뒤 난간까지 덮여 깨져 보임
   'lantern-pavilion': [{ p: [292, 350], dir: 'down', front: [2.5, 1.2], over: [[[233, 252], [256, 252], [256, 506], [233, 506]], [[289, 279], [288, 288], [283, 296], [277, 301], [270, 303], [263, 301], [257, 296], [252, 288], [251, 279], [252, 270], [257, 262], [263, 257], [270, 255], [277, 257], [283, 262], [288, 270]]] }],
@@ -1558,8 +1558,26 @@ const PIGGY = { every: 8, again: 30, near: 3.5, ride: [14, 26], hop: 0.5, go: 8,
   stand: { bear: 0 } }; // stand: 등에 태우고 멈춰 설 때 칸 (앉기 8 이 똑바로 앉은 자세라 등이 없는 동물) — 등 자리도 이 칸으로 잼
 const BATH = { near: 12, path: 30, max: 4, p: 0.05, hop: 0.5, soak: [60, 120], again: 240, sink: 0.42 };
 // 🎆 불꽃놀이 언덕 그림(560×348) 기준: tubes = 통 입구 4개(빨·파·노·초), lamps = 등롱 2개. show: 밤 쇼 시각 [시작, 끝) · every 초마다 len 초 동안 · 누르면 click 초 동안
-const FIREWORKS = { K: 66 / 560, ax: 280, ay: 222, tubes: [[228, 40], [255, 30], [278, 20], [303, 10]], hues: [350, 210, 45, 135, 290, 20], lamps: [[120, 71], [452, 63]], show: [19, 24], every: 150, len: 16, click: 8 };
+const FIREWORKS = { K: 66 / 560, ax: 280, ay: 222, tubes: [[228, 40], [255, 30], [278, 20], [303, 10]], hues: [350, 210, 45, 135, 290, 20, 185, 320], lamps: [[120, 71], [452, 63]], show: [19, 24], every: 150, len: 16, click: 8 };
 const fwPt = (x, y, m, [px, py]) => ({ x: x + m * (px - FIREWORKS.ax) * FIREWORKS.K, y: y + (py - FIREWORKS.ay) * FIREWORKS.K });
+
+// 🎆 불꽃 모양: peony 국화(둥글게) · ring 고리 · willow 금빛 버드나무(길게 늘어짐) · double 두 겹(안·밖 다른 색) · crossette 가지 끝에서 다시 작게 펑 · glitter 반짝이 가루
+const FW_KINDS = ['peony', 'peony', 'ring', 'willow', 'double', 'crossette', 'glitter'];
+function fwBurst(F, sh, kind, k) {
+  const add = (n, v0, v1, o = {}) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.12, v = (v0 + Math.random() * (v1 - v0)) * k;
+      F.sparks.push({ x: sh.x, y: sh.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.88, life: (o.life || 1.8) + Math.random() * 0.8, max: (o.life || 1.8) + 0.8, hue: Math.random() < 0.12 ? null : (o.hue ?? sh.hue), ...o.p });
+    }
+  };
+  if (kind === 'mini') return add(12, 14, 22, { life: 0.6, p: { r: 0.45, w: 0.4, tail: 0.05 } });
+  if (kind === 'ring') { add(70, 84, 92); add(36, 30, 60, { hue: sh.hue2 }); return; }
+  if (kind === 'willow') return add(90, 30, 78, { life: 3.2, p: { gold: true, drag: 0.94, g: 24, tail: 0.2, w: 0.45, r: 0.45 } });
+  if (kind === 'double') { add(70, 60, 92); add(46, 22, 44, { hue: sh.hue2, life: 1.5 }); return; }
+  if (kind === 'crossette') return add(24, 56, 76, { life: 1.3, p: { pop: 0.35, hue2: sh.hue2, w: 0.75, r: 0.8 } });
+  if (kind === 'glitter') { add(80, 34, 84); add(60, 20, 70, { life: 2.6, p: { glit: true, gold: true, r: 0.45, w: 0.3, tail: 0.03, drag: 0.95, g: 18 } }); return; }
+  add(100, 40, 92); // 국화
+}
 // 🎡 펫 관람차 타기: 근처(집이 RIDE.near 칸 안, 가는 길 RIDE.path 칸 안) 펫이 낮에 가끔(RIDE.p) 승강장 앞으로 와서 빈 곤돌라가 맨 아래 올 때 폴짝 올라타
 // 한 바퀴(period 초) 돌고 내려옴. eve: 밤이 된 뒤에도 이 시각까지는 집 앞에서 자다가 가끔 깨서 타러 감 (밤 곤돌라엔 등불). max: 타러 가는·기다리는·타는 펫을 합쳐 이만큼까지 (꽉 차면 다른 데로 산책). 기다리는 자리는 한 마리씩. hop: 타고 내릴 때 뛰는 시간(초) · again: 내린 뒤 다시 타기까지(초)
 // 곤돌라 그림(160×185) 기준 자리: 펫은 안쪽 나무 벽 앞 의자(bench y)에 발을 두고 앉고, 그 앞을 초록 앞판(윗선 rim: 옆 y 129, 가운데 문 위 y 135)이 가림.
@@ -5337,7 +5355,7 @@ export class Scene {
     return (this.state?.decor || []).find((d) => {
       if (d.id !== 'world-tree') return false;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) - this.decorLift(d);
-      return Math.abs(p.x - x) < 52 && p.y > y - 118 && p.y < y + 6;
+      return Math.abs(p.x - x) < 95 && p.y > y - 215 && p.y < y + 6; // 커진 잎까지
     }) || null;
   }
   balloonPortAt(e) {
@@ -5542,8 +5560,8 @@ export class Scene {
     for (let k = 0; k < 24; k++) {
       const per = 6 + rnd(k, 1) * 4, u = ((t + rnd(k, 2) * per) / per) % 1, cyc = Math.floor((t + rnd(k, 2) * per) / per);
       const r1 = rnd(k, 3 + cyc * 0.37), r2 = rnd(k, 5 + cyc * 0.71);
-      const sx = x + (r1 - 0.5) * 110, sy = y - 40 - r2 * 55; // 잎 덩어리 아래쪽 어딘가에서
-      const drop = 30 + r2 * 40, px = sx + Math.sin(u * 6.3 + k) * 5 + u * (r1 - 0.5) * 18, py = sy + u * drop;
+      const sx = x + (r1 - 0.5) * 200, sy = y - 72 - r2 * 100; // 잎 덩어리 아래쪽 어딘가에서 (0.17.0 커진 잎에 맞춤)
+      const drop = 52 + r2 * 70, px = sx + Math.sin(u * 6.3 + k) * 5 + u * (r1 - 0.5) * 18, py = sy + u * drop;
       const a = Math.min(1, u * 6, (1 - u) * 4) * 0.95;
       if (a <= 0) continue;
       ctx.globalAlpha = a;
@@ -6813,45 +6831,63 @@ export class Scene {
       const show = (this.fwShow ||= {}), on = (show[h.d.uid] || 0) > t || (showTime && (t + h.d.uid * 7) % FIREWORKS.every < FIREWORKS.len);
       if (!on) continue;
       if ((F.nextAt?.[h.d.uid] || 0) > t) continue;
-      (F.nextAt ||= {})[h.d.uid] = t + 0.45 + Math.random() * 0.8;
-      const m = h.d.flip ? -1 : 1, tube = Math.floor(Math.random() * FIREWORKS.tubes.length), mouth = fwPt(h.x, h.y, m, FIREWORKS.tubes[tube]);
-      F.shells.push({ x: mouth.x, y: mouth.y, vx: (Math.random() - 0.5) * 6, vy: -75 - Math.random() * 12, top: mouth.y - 50 - Math.random() * 25, hue: FIREWORKS.hues[Math.floor(Math.random() * FIREWORKS.hues.length)] });
-    }
-    // 올라가는 불씨 → 꼭대기에서 터짐
-    F.shells = F.shells.filter((sh) => {
-      sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.vy += 45 * dt; // 올라갈수록 느려짐
-      if (sh.y > sh.top && sh.vy < -25) return true; // 꼭대기에 닿거나 힘이 빠지면 펑
-      const n = 46 + Math.floor(Math.random() * 18), ring = Math.random() < 0.3, big = 0.8 + Math.random() * 0.5;
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * Math.PI * 2 + Math.random() * 0.15, v = (ring ? 52 : 24 + Math.random() * 34) * big;
-        F.sparks.push({ x: sh.x, y: sh.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.85, life: 1.5 + Math.random() * 0.8, max: 2.3, hue: Math.random() < 0.15 ? null : sh.hue });
+      (F.nextAt ||= {})[h.d.uid] = t + 0.35 + Math.random() * 0.6;
+      // 가끔 두세 발을 한꺼번에 (쇼 막바지 3초는 연발 피날레)
+      const left = (show[h.d.uid] || 0) > t ? show[h.d.uid] - t : FIREWORKS.len - (t + h.d.uid * 7) % FIREWORKS.every;
+      const volley = left < 3 ? 3 + Math.floor(Math.random() * 2) : Math.random() < 0.25 ? 2 : 1;
+      if (left < 3) F.nextAt[h.d.uid] = t + 0.25 + Math.random() * 0.2;
+      const m = h.d.flip ? -1 : 1;
+      for (let v = 0; v < volley; v++) {
+        const mouth = fwPt(h.x, h.y, m, FIREWORKS.tubes[Math.floor(Math.random() * FIREWORKS.tubes.length)]);
+        const hue = FIREWORKS.hues[Math.floor(Math.random() * FIREWORKS.hues.length)];
+        F.shells.push({ x: mouth.x, y: mouth.y, vx: (Math.random() - 0.5) * 14, vy: -108 - Math.random() * 20, top: mouth.y - 80 - Math.random() * 38,
+          hue, hue2: FIREWORKS.hues[Math.floor(Math.random() * FIREWORKS.hues.length)], kind: FW_KINDS[Math.floor(Math.random() * FW_KINDS.length)], delay: v * 0.12 });
       }
-      F.flash.push({ x: sh.x, y: sh.y, t, hue: sh.hue });
+    }
+    // 올라가는 불씨 → 꼭대기에서 터짐 (모양: 국화·고리·버드나무·두 겹·작은 불꽃 여럿·반짝이)
+    F.shells = F.shells.filter((sh) => {
+      if (sh.delay > 0) { sh.delay -= dt; return true; }
+      sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.vy += 50 * dt; // 올라갈수록 느려짐
+      (sh.trail ||= []).push([sh.x, sh.y]); if (sh.trail.length > 7) sh.trail.shift();
+      if (sh.y > sh.top && sh.vy < -30) return true; // 꼭대기에 닿거나 힘이 빠지면 펑
+      if (F.sparks.length < 2600) fwBurst(F, sh, sh.kind, 1);
+      F.flash.push({ x: sh.x, y: sh.y, t, hue: sh.hue, r: sh.kind === 'willow' ? 70 : 90 });
       return false;
     });
-    F.sparks = F.sparks.filter((p) => { p.life -= dt; p.vx *= 0.965; p.vy = p.vy * 0.965 + 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; return p.life > 0; });
-    F.flash = F.flash.filter((f) => t - f.t < 0.35);
+    F.sparks = F.sparks.filter((p) => {
+      p.life -= dt; const drag = p.drag ?? 0.965; p.vx *= drag; p.vy = p.vy * drag + (p.g ?? 14) * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      // 작은 불꽃 여럿: 가지가 사라지기 직전 다시 작게 펑
+      if (p.pop && p.life < p.pop) { p.pop = 0; if (F.sparks.length < 2600) fwBurst(F, { x: p.x, y: p.y, hue: p.hue2 ?? p.hue }, 'mini', 1); }
+      return p.life > 0;
+    });
+    F.flash = F.flash.filter((f) => t - f.t < 0.5);
     if (!F.shells.length && !F.sparks.length) return;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const f of F.flash) {
-      const a = (1 - (t - f.t) / 0.35) * (0.3 + 0.4 * night), r = 40, g = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, r);
-      g.addColorStop(0, `hsla(${f.hue},100%,60%,${a})`); g.addColorStop(1, `hsla(${f.hue},100%,50%,0)`);
+      // 터질 때 하늘이 그 색으로 환해짐 (밤일수록 크게)
+      const u = (t - f.t) / 0.5, a = (1 - u) * (0.28 + 0.42 * night), r = f.r * (0.6 + 0.6 * u), g = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, r);
+      g.addColorStop(0, `hsla(${f.hue},100%,70%,${a})`); g.addColorStop(0.35, `hsla(${f.hue},100%,55%,${a * 0.45})`); g.addColorStop(1, `hsla(${f.hue},100%,50%,0)`);
       ctx.fillStyle = g; ctx.fillRect(f.x - r, f.y - r, r * 2, r * 2);
     }
     for (const sh of F.shells) {
-      const tr = ctx.createLinearGradient(sh.x, sh.y, sh.x - sh.vx * 0.12, sh.y - sh.vy * 0.12);
-      tr.addColorStop(0, 'rgba(255,230,170,.9)'); tr.addColorStop(1, 'rgba(255,180,90,0)');
-      ctx.strokeStyle = tr; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.x - sh.vx * 0.12, sh.y - sh.vy * 0.12); ctx.stroke();
-      ctx.fillStyle = `hsla(${sh.hue},100%,85%,1)`; ctx.beginPath(); ctx.arc(sh.x, sh.y, 1, 0, Math.PI * 2); ctx.fill();
+      if (sh.delay > 0 || !sh.trail) continue;
+      // 올라가는 불씨: 반짝이는 꼬리
+      for (let k = 1; k < sh.trail.length; k++) {
+        const [x0, y0] = sh.trail[k - 1], [x1, y1] = sh.trail[k], a = k / sh.trail.length;
+        ctx.strokeStyle = `rgba(255,${200 + 30 * a},${130 + 40 * a},${a * 0.9})`; ctx.lineWidth = 0.4 + a * 0.5;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+      ctx.fillStyle = `hsla(${sh.hue},100%,88%,1)`; ctx.beginPath(); ctx.arc(sh.x, sh.y, 0.9, 0, Math.PI * 2); ctx.fill();
     }
     for (const p of F.sparks) {
       // 색은 진하게(밝기 55~65%) — 빛을 더하는 방식이라 겹치면 저절로 밝아짐. 끝무렵엔 반짝반짝
-      const fade = Math.min(1, p.life / 0.7), tw = p.life < 0.7 ? 0.5 + 0.5 * Math.sin(t * 45 + p.x * 3) : 1;
-      const a = fade * tw * 0.85, col = p.hue == null ? `rgba(255,236,190,${a})` : `hsla(${p.hue},100%,${55 + 10 * (p.life / p.max)}%,${a})`;
-      // 꼬리: 지나온 쪽으로 짧은 선 (빠를수록 길게) + 머리 점
-      ctx.strokeStyle = col; ctx.lineWidth = 0.8; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(p.x - p.vx * 0.09, p.y - p.vy * 0.09); ctx.lineTo(p.x, p.y); ctx.stroke();
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x, p.y, 0.75, 0, Math.PI * 2); ctx.fill();
+      const fade = Math.min(1, p.life / 0.7), tw = p.glit || p.life < 0.7 ? 0.45 + 0.55 * Math.sin(t * (p.glit ? 70 : 45) + p.x * 3 + p.y) : 1;
+      const a = fade * tw * 0.9, col = p.hue == null ? `rgba(255,236,190,${a})` : p.gold ? `hsla(42,100%,${55 + 15 * (p.life / p.max)}%,${a})` : `hsla(${p.hue},100%,${55 + 12 * (p.life / p.max)}%,${a})`;
+      // 꼬리: 지나온 쪽으로 선 (빠를수록 길게, 버드나무는 길게 늘어짐) + 머리 점
+      const tl = p.tail ?? 0.07;
+      ctx.strokeStyle = col; ctx.lineWidth = p.w ?? 0.55; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(p.x - p.vx * tl, p.y - p.vy * tl); ctx.lineTo(p.x, p.y); ctx.stroke();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x, p.y, p.r ?? 0.6, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -11298,7 +11334,7 @@ export class Scene {
       if (d.id === 'fireworks-hill') { fwHills.push({ d, x, y }); for (const p of FIREWORKS.lamps) warmLamps.push(fwPt(x, y, d.flip ? -1 : 1, p)); }
       if (d.id === 'observatory') { const m = d.flip ? -1 : 1, K = OBS.baseW / 512; for (const [px, py] of OBS.lamps) warmLamps.push({ x: x + m * (px - OBS.ax) * K, y: y + (py - OBS.ay) * K }); } // 🔭 문 옆 등불·창
       if (d.id === 'lighthouse') beacons.push({ x: x + (d.flip ? -1 : 1) * 0, y: y + (102 - 398) * (60 / 420), seed: (d.uid || 1) * 1.1 }); // 등실 가운데
-      if (d.id === 'world-tree') { const K = 126 / 840, m = d.flip ? -1 : 1; treeLights.push({ x, y: y - 46, seed: (d.uid || 1) * 1.3, pts: [[507, 232], [298, 400], [236, 495], [600, 525], [636, 266]].map(([px, py]) => [x + m * (px - 420) * K, y + (py - 728) * K]) }); }
+      if (d.id === 'world-tree') { const K = 230.6 / 1560, m = d.flip ? -1 : 1; treeLights.push({ x, y: y - 84, seed: (d.uid || 1) * 1.3, pts: [[958, 490], [1205, 563], [577, 840], [526, 1010], [1038, 1056]].map(([px, py]) => [x + m * (px - 791) * K, y + (py - 1428) * K]) }); }
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
       const ch = CHIMNEYS[d.id];
       // 멈춘 공방: 굴뚝 연기를 끄고 지붕 위에 ⏸ 말풍선 (맵에서 바로 알아보게)
