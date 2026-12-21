@@ -14,7 +14,7 @@ const working = (g, on) => { g.state.lastActivity = on ? Date.now() : 0; };
 
 test('⛏️ 발굴지: Lv.28 랜드마크 · 하나만 · 그림 있음', () => {
   const d = DECOR.find((x) => x.id === 'dig-site');
-  assert.equal(d.level, 28); assert.equal(d.cat, 'landmark'); assert.equal(d.max, 1); assert.equal(d.foot, 3);
+  assert.equal(d.level, 28); assert.equal(d.cat, 'landmark'); assert.equal(d.max, 1); assert.equal(d.foot, 4); // 0.16.0: 3×3 → 4×4
   assert.ok(fs.existsSync('public/assets/props/dig-site.webp'));
   for (const id of Object.keys(RELIC)) assert.ok(fs.existsSync(`public/assets/relics/${id}.webp`), id);
 });
@@ -65,4 +65,18 @@ test('⛏️ 조각 줍기 → 지금 계절 유물을 차례로 맞춤 · 복�
   g.state.dig.shards.push({ id }); const f = g.collectShard(id++, WINTER, () => 0.6), c = g.collectShard((g.state.dig.shards.push({ id }), id++), WINTER, () => 0.99);
   assert.equal(f.n, Math.floor(c.n / 250), '비료도 코인 값어치 그대로 환산'); assert.equal(g.state.dig.antique, 6);
   assert.equal(g.view().dig.fx.order, 0.06);
+});
+
+test('⛏️ 0.16.0 업데이트: 놓여 있던 발굴지(3×3)는 보관함으로 — 모은 유물은 그대로', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'farm-'));
+  const old = JSON.parse(fs.readFileSync('test/fixtures/save-v41.json', 'utf8'));
+  old.decor = [...(old.decor || []).filter((d) => d.id !== 'dig-site'), { uid: 99999, id: 'dig-site', i: 30, j: 30 }];
+  old.inventory = { ...(old.inventory || {}), 'dig-site': 0 };
+  old.dig = { ...(old.dig || {}), got: { ...(old.dig?.got || {}), keep: true } };
+  fs.writeFileSync(path.join(dir, 'save.json'), JSON.stringify(old));
+  const g = new Game(path.join(dir, 'save.json'));
+  assert.ok(!g.state.decor.some((d) => d.id === 'dig-site'));
+  assert.equal(g.state.inventory['dig-site'], 1);
+  assert.equal(g.state.dig.got.keep, true);
+  assert.ok(g.state.log.some((l) => /발굴지가 4×4/.test(l.text)));
 });

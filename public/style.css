@@ -593,6 +593,9 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .pr-note { font-size: 12px; margin: 6px 0 4px; }
 .stock-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 13px; }
 .stock-chip { display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; border: 1px solid #c9a46c; background: #fffaf0; cursor: pointer; font: inherit; }
+.stock-chip.prem, .o-item.prem { position: relative; border-color: #e0b03a; background: linear-gradient(160deg, #fff9dc, #ffe9a6); box-shadow: 0 0 0 1px rgba(255, 215, 90, .5), 0 0 6px rgba(240, 190, 60, .45); }
+.stock-chip.prem::after, .o-item.prem::after { content: '✨'; position: absolute; top: -7px; right: -5px; font-size: 11px; filter: drop-shadow(0 0 2px #fff); }
+.o-item.prem { padding: 1px 6px; border: 1px solid #e0b03a; border-radius: 8px; }
 .stock-chip:hover { background: #ffeccc; }
 .stock-chip span { font-size: 15px; }
 #orders h3 { font-size: 14px; margin: 12px 0 6px; }
@@ -603,6 +606,9 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .order.special.ready { border-color: #6aa84f; background: linear-gradient(160deg, #eaffd6, #fff3c8 60%, #fff8e4); }
 .order.special::after { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .55), transparent); transform: skewX(-18deg); animation: special-shine 4.5s ease-in-out infinite; pointer-events: none; }
 .o-special { display: flex; justify-content: space-between; align-items: center; margin: 0 -9px 6px; padding: 3px 10px; background: linear-gradient(90deg, #d8771f, #eea416 50%, #d8771f);
+.order.gourmet { border-color: #9a6bc8; background: linear-gradient(160deg, #f6eeff, #ecdcff 50%, #fbf5ff); }
+.o-special.o-gourmet { background: linear-gradient(90deg, #6d3fa0, #9a6bc8 50%, #6d3fa0); }
+.t-ticket { margin-left: 6px; font-size: .85em; padding: 1px 7px; border-radius: 999px; background: #fff1c2; border: 1px solid #e0b03a; }
   color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .3px; text-shadow: 0 1px 0 rgba(110, 50, 0, .55); }
 .order.special .o-reward { font-size: 15px; font-weight: 800; color: #8a4500; }
 .order.special .o-head b { color: #6b3200; }
@@ -1547,6 +1553,15 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .tree-card .tc-buffs { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
 .tree-card .tc-buff { font-size: 12.5px; background: #f4efd9; border-radius: 8px; padding: 3px 8px; }
 .tree-card .tc-buff b { float: right; margin-left: 10px; font-variant-numeric: tabular-nums; }
+.tree-card .tc-legends { margin-top: 8px; }
+.tree-card .tc-leg-head { font-size: 12px; color: #7a5a2e; margin-bottom: 4px; }
+.tree-card .tc-leg-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.tree-card .tc-leg { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px 3px; border-radius: 9px; background: #efe8d2; border: 1.5px dashed #d6c8a2; }
+.tree-card .tc-leg img { width: 40px; height: 40px; object-fit: contain; filter: grayscale(1) brightness(0.55) opacity(0.45); }
+.tree-card .tc-leg small { font-size: 10.5px; line-height: 1.15; color: #a09070; text-align: center; }
+.tree-card .tc-leg.on { background: linear-gradient(#fff8dc, #f6e7b0); border: 1.5px solid #e0b850; box-shadow: 0 0 6px rgba(240, 200, 80, 0.45); }
+.tree-card .tc-leg.on img { filter: none; }
+.tree-card .tc-leg.on small { color: #6b4a1a; font-weight: 600; }
 .buff-chip { cursor: pointer; background: linear-gradient(#cfeeb8, #8fcf73); color: #24461c; text-shadow: none; border-color: #5d9c45; animation: chip-in .5s ease-out; }
 .buff-chip small { margin-left: 4px; font: 600 11.5px/1 var(--sans); font-variant-numeric: tabular-nums; opacity: .85; }
 
@@ -1962,3 +1977,10 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .diary-relics .rl-fig { width: 60px; height: 60px; }
 @media (max-width: 760px) { .diary-relics .rb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .gh-pic { width: min(260px, 60vw); }
+/* 🎫 계절 티켓: 상인 교환 줄 · 우물 없이 여는 티켓 카드 */
+.mtrade .thumb.tk, .wish-card .face.tk { display: grid; place-items: center; font-size: 34px; line-height: 1; }
+.wish-card .face.tk { background: #fff4d6; }
+/* 🏠 농가 증축: 생기는 것 목록 */
+.hup-list { margin: 4px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.45; color: #6b4a2b; }
+.hup-list li { margin: 1px 0; }
+.confirm-pop .hup-list, #confirm-pop .hup-list { text-align: left; }

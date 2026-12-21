@@ -8,6 +8,16 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.16.0 — 2026-12-21
+
+- 🎫 The traveling merchant sometimes brings a season ticket — trade crops for it, then click the season at the top to switch seasons for 1 hour per ticket, any time (no wishing well needed)
+- 🏠 With the farmhouse at stage 3, crops sell for 15% more coins
+- 🏠 Buildings from Lv.26 on (observatory, dig site, four-season greenhouse, water wheel) need the farmhouse at stage 3 — the upgrade now shows in detail what you get
+- ✨ Got over a million sunlight or water? Turn on premium farming from the field menu — seeds use a lot more resources, and you harvest ✨ premium crops worth three times as much
+- 🧐 Louis the Gourmet sometimes posts an order for premium crops only — generous coins, plus a season ticket on top
+- ⛏️ The ancient dig site grew into a 4×4 ruin with a giant stone head and an arch — a dig site you had placed is waiting in storage, so place it again (your relics are safe)
+- 🐶 A Bichon house is now in Decorate — adopt a snow-white bichon with a round cotton-ball head
+
 ## 0.15.0 — 2026-12-20
 
 - ⛏️ New Lv.28 landmark, the Ancient Dig Site — while Claude works, the dig turns up relic shards. Restore six relics each season to put them on the shelf and make the farm a little stronger
