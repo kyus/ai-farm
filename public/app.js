@@ -818,9 +818,12 @@ async function confirmWish(what, cost, mins) {
   return pick === 'go';
 }
 const minLeft = (ms) => Math.max(1, Math.ceil(ms / 60_000));
+const hasWell = () => !!state?.decor?.some((d) => d.id === 'wishing-well');
+// wishCardMode: 'well' = 소원 우물을 눌러 엶 (코인으로 빌기만) · 'ticket' = 상단 계절을 눌러 엶 (🎫 티켓으로 바꾸기만)
+let wishCardMode = 'well';
 function renderWishCard(x, y) {
-  const card = $('wish-card'), w = state?.wish;
-  if (!wishCardOpen || !w) { card.hidden = true; wishCardOpen = false; return; }
+  const card = $('wish-card'), w = state?.wish, tk = w?.tickets || 0, well = hasWell() && wishCardMode === 'well';
+  if (!wishCardOpen || !w || (!well && !tk)) { card.hidden = true; wishCardOpen = false; return; }
   const snow = currentSeason(state.season) === 'winter'; // 겨울엔 비 대신 눈 (효과는 같음)
   const now = w.weather ? t(w.weather === 'rain' ? (snow ? '❄️ 소원대로 눈이 와요 ({m}분 남음)' : '🌧️ 소원대로 비가 와요 ({m}분 남음)') : '☀️ 소원대로 맑아요 ({m}분 남음)', { m: minLeft(w.leftMs) })
     : t(w.natural === 'rain' ? (snow ? '지금은 눈이 와요' : '지금은 비가 와요') : '지금은 맑아요');
@@ -830,7 +833,14 @@ function renderWishCard(x, y) {
     : t('지금은 {name}이에요 (날짜대로)', { name: t(SEASON_INFO[w.naturalSeason].name) });
   const sOff = state.coins < w.seasonCost ? 'disabled' : '';
   const off = state.coins < w.cost ? 'disabled' : '';
-  card.innerHTML = iconize(`<img class="face well" src="/assets/props/wishing-well.webp" alt="">
+  const cur = w.season || w.naturalSeason;
+  // 🎫 계절 티켓 줄: 한 장에 1시간 (지금 빌어 둔 계절을 고르면 1시간 늘림 · 날짜대로인 지금 계절은 못 고름)
+  // 🎫 티켓 줄은 상단 계절로 열었을 때만 (우물 창엔 코인 소원만 — 둘이 함께 나오면 헷갈림)
+  const tickets = !tk ? '' : `<span class="muted">🎫 ${t('계절 티켓 {n}장 — 한 장에 1시간', { n: tk })}</span>
+      <div class="wish-btns">${SEASONS.map((k) => `<button class="pbtn" data-ticket="${k}" ${!w.season && k === cur ? 'disabled' : ''} title="${t(SEASON_INFO[k].name)}">${SEASON_INFO[k].icon} ${t(SEASON_INFO[k].name)}${w.season === k ? ` ${t('+1시간')}` : ''}</button>`).join('')}</div>`;
+  if (!well) { // 우물 없이 티켓만
+    card.innerHTML = iconize(`<div class="face tk">🎫</div><div class="info"><b>${t('계절 티켓')}</b><span>${sNow}</span>${tickets}</div><button class="close" title="${t('닫기 (Esc)')}">×</button>`);
+  } else card.innerHTML = iconize(`<img class="face well" src="/assets/props/wishing-well.webp" alt="">
     <div class="info"><b>${t('소원 우물')}</b><span>${now}</span><span class="muted">${rest}</span>
       <div class="wish-btns"><button class="pbtn" data-wish="clear" ${off}>☀️ ${t('맑게')} ${w.cost.toLocaleString()}🪙</button><button class="pbtn" data-wish="rain" ${off}>${snow ? `❄️ ${t('눈 내리게')}` : `🌧️ ${t('비 내리게')}`} ${w.cost.toLocaleString()}🪙</button></div>
       ${!seasons ? '' : `<span class="wish-sep">${sNow}</span><span class="muted">${t('계절을 빌면 1시간 동안 그 계절이에요 · {c}🪙', { c: w.seasonCost.toLocaleString() })}</span>
@@ -848,6 +858,13 @@ function renderWishCard(x, y) {
     const info = SEASON_INFO[b.dataset.season];
     if (!(await confirmWish(`${info.icon} ${t(info.name)}`, w.seasonCost, 60))) return;
     if (await act({ type: 'seasonWish', season: b.dataset.season })) toast(t('{icon} {name}이 왔어요 (1시간)', { icon: info.icon, name: t(info.name) }));
+    renderWishCard();
+  };
+  for (const b of card.querySelectorAll('[data-ticket]')) b.onclick = async (e) => {
+    e.stopPropagation();
+    const info = SEASON_INFO[b.dataset.ticket];
+    const r = await actResult({ type: 'seasonTicket', season: b.dataset.ticket });
+    if (r.ok) toast(t('🎫 {icon} {name}이 왔어요 (1시간) · 남은 티켓 {n}장', { icon: info.icon, name: t(info.name), n: r.left }));
     renderWishCard();
   };
   if (x == null) return;
@@ -884,6 +901,16 @@ function upgradeAllRow(id) {
 // 🏠 농가: 맵에 모습이 없는 농장 설비 (자동 수확기·자동 파종기). 예전 상점 자리
 // 농가 증축 단계가 모자라 아직 못 짓는 꾸미기 (여신 조각상·이름팻말 등)
 const houseLocked = (d) => !!d.house && (state.houseTier || 1) < d.house;
+// 🏠 이 단계 증축으로 생기는 것 (한 줄씩): 모습 · 바로 받는 혜택 · 새로 지을 수 있는 건물(값·효과)
+function houseBenefits(h) {
+  const ds = (h.unlocks || []).map((id) => state.decorCatalog.find((d) => d.id === id)).filter(Boolean);
+  return [
+    t('🏡 농가가 {n}단계 모습으로 커져요', { n: h.tier }),
+    ...(h.perks || (h.perk ? [h.perk] : [])).map((x) => t(x)), // 증축하자마자 받는 혜택이 먼저
+    ...ds.map((d) => `🔓 <b>${tr(d.name)}</b> ${t('짓기 ({c}🪙)', { c: fmt(d.cost) })} — ${tr(d.perk || '')}`),
+  ];
+}
+const houseBenefitList = (h) => `<ul class="hup-list">${houseBenefits(h).map((x) => `<li>${x}</li>`).join('')}</ul>`;
 // 🏠 농가 증축 줄: 다음 단계와 값. 농장 레벨이 모자라면 몇 레벨부터인지
 function houseUpRow() {
   const h = state.houseNext;
@@ -891,7 +918,7 @@ function houseUpRow() {
   const lock = state.level < h.level, short = !lock && state.coins < h.cost;
   const btn = lock ? `<span class="pbtn done">🔒 ${t('농장 Lv.{n}', { n: h.level })}</span>`
     : `<button class="pbtn" data-hup="1" ${short ? `disabled title="${t('코인 {n} 부족', { n: fmt(h.cost - Math.floor(state.coins)) })}"` : ''}>${fmt(h.cost)}🪙${short ? `<small>${t('{n} 부족', { n: fmt(h.cost - Math.floor(state.coins)) })}</small>` : `<small>${t('증축')}</small>`}</button>`;
-  return `<div class="up"><span><b>🏠 ${t('농가 증축 {a} → {b}단계', { a: state.houseTier || 1, b: h.tier })}</b><br><span class="muted">${h.perk ? `${t('🏡 모습이 바뀌어요')} · ${t(h.perk)}` : t('🏡 모습이 바뀌고, 새 건물이 열려요')}</span></span>${btn}</div>`;
+  return `<div class="up hup"><span><b>🏠 ${t('농가 증축 {a} → {b}단계', { a: state.houseTier || 1, b: h.tier })}</b>${houseBenefitList(h)}</span>${btn}</div>`;
 }
 function houseCardHtml() {
   const s = state, rows = s.upgrades.filter((u) => !OFF_SHOP.has(u.id)).map((u) => {
@@ -1156,6 +1183,12 @@ $('work-card').addEventListener('click', async (e) => {
   if (hup) {
     e.stopPropagation();
     if (hup.disabled) return;
+    const h = state.houseNext; // 값이 커서 한 번 더 물음 — 무엇이 생기는지 다시 보여 주고
+    if (h && await confirmBox({
+      title: t('{c}🪙으로 농가를 {n}단계로 증축할까요?', { c: fmt(h.cost), n: h.tier }),
+      body: `<p>${t('증축하면 생기는 것')}</p>${houseBenefitList(h)}<p class="muted">${t('가진 코인 {a}🪙 → {b}🪙', { a: fmt(Math.floor(state.coins)), b: fmt(Math.max(0, Math.floor(state.coins - h.cost))) })}</p>`,
+      buttons: [['go', `🏠 ${t('증축')}`, 'go'], ['cancel', t('취소'), 'alt']],
+    }) !== 'go') return;
     const r = await actResult({ type: 'upgradeHouse' });
     if (r?.ok) { closeWorkCard(); showVillageParty('done', r.tier, r.tier === state.guestTier ? guestRoomUnlock() : ''); } // 🛏️ 3단계: 다락 손님방 소식을 잔치 화면 안에 함께
     return;
@@ -1307,6 +1340,19 @@ const RARITY = { common: '일반', rare: '희귀', legend: '전설' };
 const cardOf = (id) => state?.tree?.cards?.find((c) => c.id === id);
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 let treeAt = 0; // state 를 받은 시각 (남은 시간을 초마다 줄여 보이게)
+// 🃏 전설 4종 (동물 둘은 세계수로 이사, 꾸미기 둘은 보관함으로): 모은 것은 또렷하게, 아직이면 흐리게
+const TREE_LEGEND_ART = { stag: 'pet-stag-face', owl: 'pet-owl-face', spring: 'dew-spring', sapling: 'world-sapling' };
+function treeLegendRow(T) {
+  const legends = (T.cards || []).filter((c) => c.pet || c.item);
+  if (!legends.length) return '';
+  const got = (c) => (c.pet ? (T.pets || []).includes(c.pet) : (T.items || []).includes(c.item));
+  const n = legends.filter(got).length;
+  const cells = legends.map((c) => {
+    const on = got(c), tip = `${t(c.name)} — ${on ? t(c.desc) : t('아직 만나지 못했어요')}`;
+    return `<span class="tc-leg ${on ? 'on' : ''}" title="${esc(tip)}"><img src="/assets/props/${TREE_LEGEND_ART[c.id] || 'world-tree'}.webp" alt=""><small>${on ? t(c.name) : '?'}</small></span>`;
+  }).join('');
+  return `<div class="tc-legends"><div class="tc-leg-head">✨ ${t('전설 카드')} <b>${n}/${legends.length}</b><span class="muted"> · ${t(n >= legends.length ? '다 모았어요 — 이제 전설은 세계수의 축복으로 나와요' : '전설을 뽑으면 아직 못 만난 것 중 하나가 와요')}</span></div><div class="tc-leg-row">${cells}</div></div>`;
+}
 function renderTreeCard(x, y) {
   const card = $('tree-card'), T = state?.tree, d = treeCard && state?.decor?.find((v) => v.uid === treeCard.uid);
   if (!d || !T) return closeTreeCard();
@@ -1316,6 +1362,7 @@ function renderTreeCard(x, y) {
     <div class="info"><b>${t('세계수')}</b><span>${ready ? t('✨ 잎 사이에서 카드 한 장이 반짝여요') : t('🌱 {m} 뒤에 새 카드가 열려요', { m: mmss(left) })}</span>
       <span class="muted">${t('{h}시간마다 한 장 · 지금까지 {n}장 뽑았어요', { h: Math.round(T.gapMs / 360_000) / 10, n: T.draws })}</span>
       ${buffs ? `<div class="tc-buffs">${buffs}</div>` : ''}
+      ${treeLegendRow(T)}
       <div class="wish-btns"><button class="pbtn" data-draw ${ready ? '' : 'disabled'}>🃏 ${t('카드 뽑기')}</button></div></div>
     <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
   card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closeTreeCard(); };
@@ -1736,7 +1783,7 @@ const scene = new Scene($('farm'), {
   onPlotMenu: (n, x, y) => openPlotMenu(n, x, y),
   onPlantField: (k) => plantFields([k]),
   onMerchantClick: () => openMerchantShop(),
-  onWellClick: (x, y) => { wishCardOpen = true; renderWishCard(x, y); },
+  onWellClick: (x, y) => { wishCardOpen = true; wishCardMode = 'well'; renderWishCard(x, y); },
   onBalloonClick: (d, x, y) => openBalloonCard(d, x, y),
   onFireworksClick: (d, x, y) => openFireworksCard(d, x, y),
   onTrainClick: () => { if (scene.followTrain()) toast(t('🎥 열차를 타고 둘러봐요 — 화면을 끌면 내려요')); },
@@ -1992,7 +2039,7 @@ function openRegulars() {
 function orderPrize(o, html = true) {
   const k = o.mult ?? 1 + (state.orderBonus || 0), G = GIFTS[o.kind];
   if (G) return `${html ? `<img class="o-gift" src="/assets/props/${G.img}.webp" alt="">` : ''}${t(G.name)} ${G.unit}+${fmt(Math.round(o.amount * k))}`;
-  return `${fmt(Math.round(o.coins * k))}🪙${o.fert ? ` +${o.fert}🧪` : ''}`;
+  return `${fmt(Math.round(o.coins * k))}🪙${o.fert ? ` +${o.fert}🧪` : ''}${o.ticket ? ' +🎫' : ''}`;
 }
 
 // ---------- 그림일기 그림 저장: 지금 농장 화면을 하루 한 장 서버에 남김 (같은 날은 덮어써서 그날의 마지막 낮 모습) ----------
@@ -2420,7 +2467,8 @@ function levelCard(u, got = false) {
     if (!d) return '';
     const perk = decorUse(d) || t('🔨 꾸미기에서 골라 놓아요');
     const th = decorThumb(d.id);
-    return card(img(th.src, th.filter), tr(d.name), t('새 꾸미기'), `${perk} <b class="lv-cost">${fmt(d.cost)}🪙</b>`);
+    const hl = lvHouseLock(u);
+    return card(img(th.src, th.filter), tr(d.name), t('새 꾸미기'), `${perk} <b class="lv-cost">${fmt(d.cost)}🪙</b>${hl ? lvLockNote(hl) : ''}`);
   }
   if (u.kind === 'field') return card(emo('🌾'), t('밭 구획 +1'), t('밭'), t('🔨 꾸미기에서 새 밭 구획(16칸)을 사서 놓을 수 있어요'));
   if (u.kind === 'auto') return card(emo('🤖'), t('알아서 심기'), t('밭'), t('밭을 우클릭해 켜 두면, 그때그때 가장 벌이가 좋은 작물을 알아서 골라 심어요'));
@@ -2433,8 +2481,10 @@ function levelCard(u, got = false) {
     const more = ds.map((d) => tr(d.name)).join(', ');
     // 특전이 있는 새 건물(⛲ 여신 조각상)은 무엇을 해 주는지 한 줄씩 — 이름만으론 지나치기 쉬움
     const perks = ds.filter((d) => d.perk).map((d) => `<br><b class="lv-perk">${d.id === 'goddess-statue' ? '⛲ ' : ''}${tr(d.name)}</b> — ${tr(d.perk)}`).join('');
+    // 🏠 증축 자체의 혜택(💰 판매가 · 🛏️ 손님방 …)도 증축 창과 같은 줄로
+    const tierPerks = ((s.houseTiers || []).find((h) => h.tier === u.tier)?.perks || []).map((x) => `<br>${t(x)}`).join('');
     return card(img(`/assets/buildings/house-farm-${u.tier}.webp`), t('농가 증축 {t}단계', { t: u.tier }), t('농가'),
-      t('농가를 눌러 {cost}🪙에 증축하면 모습이 바뀌어요', { cost: fmt(u.cost) }) + (more ? ` · ${t('새로 지을 수 있어요: {names}', { names: more })}` : '') + perks);
+      t('농가를 눌러 {cost}🪙에 증축하면 모습이 바뀌어요', { cost: fmt(u.cost) }) + (more ? ` · ${t('새로 지을 수 있어요: {names}', { names: more })}` : '') + perks + tierPerks);
   }
   if (u.kind === 'gift') return card(emo('🎁'), t('레벨업 선물'), t('선물'), t(got ? '{c}🪙 · 🧪{f} 받았어요' : '{c}🪙 · 🧪{f} — 레벨이 오르면 바로 받아요', { c: fmt(u.coins), f: u.fert }));
   return '';
@@ -2444,7 +2494,10 @@ function isMajorUnlock(u) {
   if (u.kind === 'decor') { const c = state.decorCatalog.find((x) => x.id === u.id)?.cat; return c === 'fx' || c === 'landmark'; }
   return ['field', 'house', 'monorail', 'frontier', 'ghMore'].includes(u.kind);
 }
-const lvGoKey = (u) => (u.kind === 'decor' ? `decor:${u.id}` : u.kind === 'ghMore' ? 'decor:greenhouse' : u.kind === 'frontier' ? `frontier:${u.id}` : u.kind);
+// 🏠 농가 증축이 모자란 건물이면 '지으러 가기' 대신 농가 증축 창으로
+const lvHouseLock = (u) => { const id = u.kind === 'decor' ? u.id : u.kind === 'ghMore' ? 'greenhouse' : null, d = id && state.decorCatalog.find((x) => x.id === id); return d && houseLocked(d) ? d.house : 0; };
+const lvLockNote = (n) => `<br><b class="lv-lock">🔒 ${t('🏠 농가 {n}단계로 증축하면 지을 수 있어요', { n })}</b>`;
+const lvGoKey = (u) => (lvHouseLock(u) ? 'house' : u.kind === 'decor' ? `decor:${u.id}` : u.kind === 'ghMore' ? 'decor:greenhouse' : u.kind === 'frontier' ? `frontier:${u.id}` : u.kind);
 function majorCard(u) {
   const s = state, go = (label) => `<button class="pbtn go lv-go" data-cf="go:${lvGoKey(u)}" data-lvgo="${lvGoKey(u)}">${label}</button>`;
   const card = (pic, name, tag, desc, cost, btn) => `<li class="lv-major"><span class="lv-pic">${pic}</span>
@@ -2456,10 +2509,11 @@ function majorCard(u) {
     if (!d) return '';
     const th = decorThumb(d.id);
     const story = d.id === 'dig-site' ? `<b>${t('마을 뒤편 땅속에서 옛 마을의 흔적이 나왔대요!')}</b><br>` : ''; // ⛏️ 이야기로 먼저
-    return card(img(th.src, th.filter), tr(d.name), t(d.cat === 'landmark' ? '명소' : '효과 건물'), story + (decorUse(d) || t('🔨 꾸미기에서 골라 놓아요')), `${fmt(d.cost)}🪙`, go(`🔨 ${t('지으러 가기')}`));
+    const hl = lvHouseLock(u);
+    return card(img(th.src, th.filter), tr(d.name), t(d.cat === 'landmark' ? '명소' : '효과 건물'), story + (decorUse(d) || t('🔨 꾸미기에서 골라 놓아요')) + (hl ? lvLockNote(hl) : ''), `${fmt(d.cost)}🪙`, go(hl ? `🏠 ${t('증축하러 가기')}` : `🔨 ${t('지으러 가기')}`));
   }
   if (u.kind === 'field') return card('<span class="lv-emo">🌾</span>', t('밭 구획 +1'), t('밭'), t('새 밭 구획(16칸)을 사서 원하는 곳에 놓아요 — 심을 칸이 늘어나요'), '', go(`🌾 ${t('밭 사러 가기')}`));
-  if (u.kind === 'ghMore') return card(img('/assets/props/greenhouse.webp'), t('사계절 온실텃밭 +{n}채', { n: u.n }), t('효과 건물'), t('밭 구획 {n}곳에 더 씌울 수 있어요 — 온실 안은 늘 제철이에요', { n: u.n }), `${fmt(u.cost)}🪙`, go(`🏡 ${t('씌우러 가기')}`));
+  if (u.kind === 'ghMore') return card(img('/assets/props/greenhouse.webp'), t('사계절 온실텃밭 +{n}채', { n: u.n }), t('효과 건물'), t('밭 구획 {n}곳에 더 씌울 수 있어요 — 온실 안은 늘 제철이에요', { n: u.n }) + (lvHouseLock(u) ? lvLockNote(lvHouseLock(u)) : ''), `${fmt(u.cost)}🪙`, go(lvHouseLock(u) ? `🏠 ${t('증축하러 가기')}` : `🏡 ${t('씌우러 가기')}`));
   if (u.kind === 'monorail') return card(img('/assets/props/rail-spring-car-a.webp'), t('모노레일'), t('명소'), t('열차를 들이고 기둥 위 선로를 깔면, 열차가 그 위를 달리며 농장을 구경시켜 줘요'), `${fmt(s.monorail?.train ?? 0)}🪙`, go(`🚝 ${t('선로 깔러 가기')}`));
   if (u.kind === 'frontier') return card(`<span class="lv-emo">${u.emoji}</span>`, t(u.name), t('개척지'), t('맵 끝 안개 너머 땅을 {h}시간 공사해서 넓혀요', { h: u.hours }), `${fmt(u.cost)}🪙`, go(`🚧 ${t('팻말 보러 가기')}`));
   if (u.kind === 'house') {
@@ -2516,7 +2570,7 @@ function fertPopHtml() {
         : li(`🐔 ${t('닭장')}`, '—', t('🔨 꾸미기에서 닭장({c}🪙)을 놓으면 {m}분마다 1개', { c: fmt(coopCost || 0), m: s.coopEvery / 60 }))}
       ${li(t('주문 보상 · 업적 · 레벨 선물'), t('가끔'))}</ul>
     <div class="sub">${t('한 번 주면')}</div>
-    <ul>${li(t('남은 성장을 앞당겨요'), `${Math.round((s.fertPower || 0.5) * 100)}%`, s.buildings?.barn ? t('창고 Lv.{n} · 창고를 올리면 더 많이', { n: barn?.level || 0 }) : t('창고를 지으면 더 많이'))}
+    <ul>${li(t('자라는 시간을 앞당겨요 (20분어치까지 · 한 작물에 한 번)'), `${Math.round((s.fertPower || 0.5) * 100)}%`, s.buildings?.barn ? t('창고 Lv.{n} · 창고를 올리면 더 많이', { n: barn?.level || 0 }) : t('창고를 지으면 더 많이'))}
       ${hedgehog ? li(`🦔 ${t('고슴도치 집 둘레 밭')}`, `+${Math.round((s.hedgehogFert || 0.1) * 100)}%`, t('고슴도치 하트 5개부터')) : ''}</ul>`;
 }
 // 🪙 코인 수입: 최근 1시간(켠 지 얼마 안 됐으면 그만큼) 레벨에 쌓인 코인을 시간당으로 · 어디서 벌었는지 갈래별로 (켠 지 5분은 지나야 셈 — 처음엔 들쭉날쭉)
@@ -2592,6 +2646,7 @@ function renderHud() {
   maybeLevelUp();
   maybeHouseParty();
   maybeGoddessIntro();
+  maybePremiumIntro();
   maybeGuestRoomIntro();
   maybeDigIntro();
   maybeWheelIntro();
@@ -2821,6 +2876,12 @@ function renderPlotMenu() {
     if (reserved) rows += `<button data-m="unreserve">↩️ ${t('이 칸 키울 작물 풀기')} <span class="muted">${auto ? t('(🤖 알아서)') : t('(다음에도 {emoji})', { emoji: cur.emoji })}</span></button>`;
   }
   if (fieldPinned) rows += `<button data-m="unreserve-field">↩️ ${t('이 밭 키울 작물 모두 풀기')}</button>`;
+  // ✨ 특등급 재배: 햇빛·물이 넘치게(PREMIUM_MIN) 쌓였거나 이미 켠 밭에서만 보임
+  const PR = state.premium, prOn = !!PR?.fields?.[field], prRes = Math.max(state.res.sun || 0, state.res.water || 0);
+  if (PR && (prOn || prRes >= PR.min)) {
+    const tip = t('켠 밭에 심을 때, 햇빛·물 중 더 많이 쌓인 쪽을 씨앗 값의 {c}배 더 써서 특등급으로 키워요 — 거두면 ✨ 특등급 작물로 창고에 (팔면 ×{m} · 🍽️ 미식가가 더 쳐줘요) · 그 자원이 {min}개 아래로는 안 써요', { c: PR.cost, m: PR.mult, min: fmt(PR.min) });
+    rows += `<div class="pm-sep"></div><button data-m="premium" data-on="${prOn ? 0 : 1}" title="${tip}">✨ ${t(prOn ? '이 밭 특등급 재배 끄기' : '이 밭 특등급 재배 켜기')} <span class="muted">${prOn ? t('(켜짐)') : t('넘치는 햇빛·물로 ✨ 특등급 작물')}</span></button>`;
+  }
   let more = '';
   // 자동 파종 멈춤: 이 칸 / 이 밭 구획(16칸) 전체. 멈춘 칸은 일꾼·파종기가 안 심음 (수확은 함)
   const hold = !!p.hold, fieldHold = fieldPlots.every((k) => state.plots[k].hold);
@@ -2893,6 +2954,11 @@ $('plot-menu').addEventListener('click', async (e) => {
     if (await act({ type: 'setPlotHold', plots, on })) toast(t(on ? '✋ 자동 파종 멈춤 — 수확만 하고, 빈 칸은 직접 심을 때까지 비워 둬요' : '🌱 자동 파종 다시 — 일꾼이 빈 칸에 심어요'));
   }
   else if (b.dataset.m === 'replow') act({ type: 'replow', plot: n, crop: b.dataset.crop });
+  else if (b.dataset.m === 'premium') {
+    const on = b.dataset.on === '1';
+    const r = await actResult({ type: 'setFieldPremium', field: Math.floor(n / 16), on });
+    if (r.ok) toast(on ? t('✨ 특등급 재배 켬 — 이 밭에 새로 심는 씨앗마다 넘치는 햇빛·물을 듬뿍 써요 · 거두면 ✨ 특등급 작물로 창고에 쌓여요') : t('✨ 특등급 재배 껐어요'));
+  }
   else if (b.dataset.m === 'feed') {
     const on = b.dataset.on === '1';
     const r = await actResult({ type: 'setFieldFeed', field: Math.floor(n / 16), on });
@@ -2944,19 +3010,20 @@ function renderBarn() {
       <div class="stock-sell"><button class="pbtn alt sell-all" ${total ? '' : 'disabled'} title="${t('창고의 작물을 전부 팔아요')}">${t('모두 팔기')}<small>+${fmt(value)}🪙</small></button>
       ${keepValue && sellable ? `<button class="pbtn alt sell-keep" title="${t('걸린 주문에 낼 것과 공방이 30분 동안 쓸 재료는 남기고 나머지를 팔아요')}">${t('몫 남기고 팔기')}<small>+${fmt(sellable)}🪙</small></button>` : ''}</div>
     ${pct >= 100 ? `<p class="muted stock-note">${t('창고가 가득 찼어요 — 새로 거둔 작물은 바로 팔려요')}</p>` : ''}
-    <div class="stock-items">${items.length ? items.map((c) => `<button class="stock-chip" data-sell="${c.id}" title="${t('{name} {n}개 — 클릭: 몇 개 팔지 고르기 · Shift+클릭: 전부 팔기 +{coins}🪙', { name: c.name, n: s.stock[c.id], coins: fmt(c.sell * s.stock[c.id]) })}${keepOf(c) ? `\n${t('주문·공방 몫 {k}개', { k: keepOf(c) })}` : ''}">
+    <div class="stock-items">${items.length ? items.map((c) => `<button class="stock-chip${c.premium ? ' prem' : ''}" data-sell="${c.id}" title="${t('{name} {n}개 — 클릭: 몇 개 팔지 고르기 · Shift+클릭: 전부 팔기 +{coins}🪙', { name: c.name, n: s.stock[c.id], coins: fmt(c.sell * s.stock[c.id]) })}${keepOf(c) ? `\n${t('주문·공방 몫 {k}개', { k: keepOf(c) })}` : ''}">
       <span>${c.emoji}</span><b>${fmt(s.stock[c.id])}</b></button>`).join('') : `<span class="muted">${t('비어 있어요 — 수확하면 여기에 쌓여요')}</span>`}</div>`);
   if (!s.hasBoard && !s.orders.length) {
     $('orders').innerHTML = `<h3>📋 ${t('주문')}</h3><p class="muted barn-empty">${t('🔨 꾸미기 › 🏗️ 건축물에서 <b>주문 게시판</b>을 원하는 곳에 놓으면 마을 사람들의 의뢰가 붙기 시작해요.')}</p>`;
     return;
   }
   const normal = s.orders.filter((o) => !o.special).length;
-  const orders = [...s.orders].sort((a, b) => !!b.special - !!a.special).map((o) => `<div class="order${o.ready ? ' ready' : ''}${o.special ? ' special' : ''}">
-      ${o.guest ? `<div class="o-special" title="${t('🛏️ 다락방에 묵는 손님의 부탁 — 손님이 떠나기 전까지 받아요')}"><span>🛏️ ${t('손님 부탁')}</span><span>✨ ${t('보상 두 배')}</span></div>`
+  const orders = [...s.orders].sort((a, b) => !!(b.special || b.gourmet) - !!(a.special || a.gourmet)).map((o) => `<div class="order${o.ready ? ' ready' : ''}${o.special || o.gourmet ? ' special' : ''}${o.gourmet ? ' gourmet' : ''}">
+      ${o.gourmet ? `<div class="o-special o-gourmet" title="${t('🍽️ 미식가는 특등급 작물만 받아요 — 밭을 우클릭해서 특등급 재배를 켜면 거둘 때 특등급으로 창고에 쌓여요')}"><span>🍽️ ${t('미식가 주문')}</span><span>✨ ${t('특등급만')}</span></div>`
+        : o.guest ? `<div class="o-special" title="${t('🛏️ 다락방에 묵는 손님의 부탁 — 손님이 떠나기 전까지 받아요')}"><span>🛏️ ${t('손님 부탁')}</span><span>✨ ${t('보상 두 배')}</span></div>`
         : o.special ? `<div class="o-special" title="${t('🎪 특급 주문: 단골이 가끔 내는 큰 주문 — 기한이 길고 보상이 커요 · 주문 자리와 따로 붙어요')}"><span>🎪 ${t('특급 주문')}</span><span>✨ ${t('보상 두 배')}</span></div>` : ''}<div class="o-head"><b>${o.from}</b>${regularHeartsHtml(o.regular)}<span class="${o.expiresIn < 10 * 60_000 && !o.ready ? 'o-soon' : 'muted'}"${o.expiresIn < 10 * 60_000 && !o.ready ? ` title="${t('곧 사라지는 주문이에요')}"` : ''}>⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="${t('주문 거절 (다음 주문이 조금 빨리 와요)')}">×</button></div>
       <div class="o-items">${Object.entries(o.items).map(([id, n]) => {
         const c = [...s.crops, ...(s.goods || [])].find((x) => x.id === id), have = s.stock[id] || 0;
-        return `<span class="o-item${have >= n ? ' ok' : ' pick'}" ${have >= n ? '' : `data-pick="${id}"`} title="${t('{name}: 창고 {have} / 필요 {n}', { name: c.name, have, n })}${have >= n ? '' : ` · ${t(cropOf(id) ? '누르면 이 씨앗을 골라요' : '누르면 어디서 나오는지 알려 줘요')}`}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
+        return `<span class="o-item${c.premium ? ' prem' : ''}${have >= n ? ' ok' : ' pick'}" ${have >= n ? '' : `data-pick="${id}"`} title="${t('{name}: 창고 {have} / 필요 {n}', { name: c.name, have, n })}${have >= n ? '' : ` · ${t(cropOf(id) ? '누르면 이 씨앗을 골라요' : '누르면 어디서 나오는지 알려 줘요')}`}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
       }).join('')}</div>
       <div class="o-foot"><span class="o-reward${GIFTS[o.kind] ? ` gift ${o.kind}` : ''}">${t('보상')} ${orderPrize(o)}${s.orderCard ? ` <small class="o-bonus" title="${t('📜 주문 대목 카드')}">📜×2</small>` : ''}${o.picks?.length ? ` <small class="o-bonus" title="${t('⛲ 여신 조각상: 납품할 때 보상을 원하는 자원으로 골라 받아요')}">⛲</small>` : ''}${s.orderPet ? ` <small class="o-bonus" title="${(s.orderPets || ['redpanda']).map((p) => t(p === 'parrot' ? '하트 5개 앵무새가 주문을 따라 외워요' : '하트 5개 레서판다가 손님을 반겨요')).join(' · ')}">${(s.orderPets || ['redpanda']).map((p) => (p === 'parrot' ? '🦜' : '🐾')).join('')}+${Math.round(s.orderPet * 100)}%</small>` : ''}</span>
         <button class="pbtn" data-deliver="${o.id}" ${o.ready ? '' : `disabled title="${t('창고에 작물이 모자라요')}"`}>${t('납품')}</button></div>
@@ -3062,7 +3129,11 @@ const VILLAGERS = {
   '축제 준비위원회': { img: 'festival', lines: ['와아! 이제 축제 준비 끝! 꼭 놀러 와요!', '덕분에 올해 축제는 최고가 될 거예요!', '깃발도 달고 음식도 준비됐어요. 고마워요!'] },
   '카페 주인': { img: 'cafe', lines: ['신선한 재료 덕분에 오늘 메뉴가 특별해졌어요.', '고마워요! 다음에 커피 한 잔 대접할게요.', '단골손님들이 좋아하겠어요~'] },
   '촌장 할아버지': { img: 'chief', lines: ['허허, 마을이 든든하구나. 고맙네.', '자네 같은 농부가 있어 마을이 산다네.', '이번에도 약속을 지켜 주었구먼. 고맙네.'] },
+  // 🍽️ 특등급만 찾는 미식가 (그림이 오기 전엔 face 이모지)
+  '미식가 루이': { img: null, face: '🧐', lines: ['음… 이 향! 햇볕을 듬뿍 먹고 자란 맛이 나는군요. 훌륭합니다.', '특등급이 아니면 제 식탁에 오를 수 없지요. 역시 당신 농장이군요.', '한 입에 계절이 느껴집니다. 다음 만찬도 부탁드리겠어요.'] },
 };
+// 이웃 얼굴: 초상화가 있으면 그림, 없으면 큰 이모지
+const villagerFace = (v, alt) => (v?.img ? `<img src="/assets/portraits/${v.img}.webp" alt="${alt}">` : `<div style="font-size:120px">${v?.face || '🧑‍🌾'}</div>`);
 let thanksTimer = 0;
 function closeThanks() {
   const el = $('thanks');
@@ -3077,17 +3148,17 @@ function showThanks(from, coins, fert, gift = null, opts = {}) {
   const v = VILLAGERS[from], el = $('thanks'), H = opts.heart, pickOf = (a) => a[Math.floor(Math.random() * a.length)];
   const pool = (H && HEART_LINES[from]?.[H.hearts - 1]) || (opts.special && SPECIAL_LINES[from]) || v?.lines; // 하트마다 그 단계 말
   const line = pool ? pickOf(pool) : '고마워요! 덕분에 살았어요.';
-  const heartRow = H ? `<div class="t-heart"><span class="t-hearts">${heartRow(H.hearts, true)}</span> ${t('단골 하트 {h}개 · 주문 보상 +{p}%', { h: H.hearts, p: Math.round(H.bonus * 100) })} · ${t('선물')} ${iconize(`${{ sun: '☀️', water: '💧', fert: '🧪' }[H.gift.kind]}+${fmt(H.gift.n)}`)}${H.special ? `<br><small>${t('이제 가끔 🎪 특급 주문을 내요')}</small>` : ''}</div>` : '';
+  const heartLine = H ? `<div class="t-heart"><span class="t-hearts">${heartRow(H.hearts, true)}</span> ${t('단골 하트 {h}개 · 주문 보상 +{p}%', { h: H.hearts, p: Math.round(H.bonus * 100) })} · ${t('선물')} ${iconize(`${{ sun: '☀️', water: '💧', fert: '🧪' }[H.gift.kind]}+${fmt(H.gift.n)}`)}${H.special ? `<br><small>${t('이제 가끔 🎪 특급 주문을 내요')}</small>` : ''}</div>` : '';
   const sparks = Array.from({ length: 8 }, (_, k) => {
     const a = (k / 8) * Math.PI * 2, d = 110 + Math.random() * 50;
     return `<span class="spark" style="--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d * 0.7}px;animation-delay:${0.15 + Math.random() * 0.15}s">✨</span>`;
   }).join('');
   el.innerHTML = `<div class="card" title="${t('클릭해서 닫기')}">${sparks}
-    <div class="person">${v ? `<img src="/assets/portraits/${v.img}.webp" alt="${tr(from)}">` : '<div style="font-size:120px">🧑‍🌾</div>'}</div>
+    <div class="person">${villagerFace(v, tr(from))}</div>
     <div class="body">
-      <div class="who">${tr(from)} · ${opts.special ? `🎪 ${t('특급 주문 납품 완료!')}` : `✔ ${t('납품 완료!')}`}</div>
-      <div class="say">${t(line)}</div>${heartRow}
-      <div class="reward">${gift ? `<img class="t-gift" src="/assets/props/${gift.img}.webp" alt="">${t(gift.name)} ${iconize(`${gift.unit}+${fmt(gift.n)}`)}` : `${iconize(`+${fmt(coins)}🪙`)}${fert ? `<small>${iconize(`+${fert}🧪`)}</small>` : ''}`}</div>
+      <div class="who">${tr(from)} · ${opts.gourmet ? `🍽️ ${t('특등급 납품 완료!')}` : opts.special ? `🎪 ${t('특급 주문 납품 완료!')}` : `✔ ${t('납품 완료!')}`}</div>
+      <div class="say">${t(line)}</div>${heartLine}
+      <div class="reward">${gift ? `<img class="t-gift" src="/assets/props/${gift.img}.webp" alt="">${t(gift.name)} ${iconize(`${gift.unit}+${fmt(gift.n)}`)}` : `${iconize(`+${fmt(coins)}🪙`)}${fert ? `<small>${iconize(`+${fert}🧪`)}</small>` : ''}`}${opts.ticket ? ` <span class="t-ticket">🎫 ${t('계절 티켓 +1')}</span>` : ''}</div>
     </div></div>`;
   clearTimeout(thanksTimer);
   el.classList.remove('out');
@@ -3315,6 +3386,40 @@ $('spread-undo').addEventListener('click', async (e) => {
   const r = await actResult({ type: 'undoPenSpread' });
   if (r?.ok) toast(t('↩ 원래 자리로 되돌렸어요'));
 });
+// ✨ 특등급 재배 안내: 햇빛이나 물이 처음 넘치게(premium.min) 쌓였을 때 한 번 — 안내를 본 적 없고 아직 아무 밭에도 안 켠 사람만
+const PREMIUM_SEEN = 'premiumIntro';
+function maybePremiumIntro() {
+  const s = state, P = s?.premium;
+  if (!P || localStorage.getItem(PREMIUM_SEEN)) return;
+  if (P.fields?.some(Boolean)) return void localStorage.setItem(PREMIUM_SEEN, '1'); // 이미 알고 켠 사람
+  if (Math.max(s.res.sun || 0, s.res.water || 0) < P.min) return;
+  if (performance.now() < 5000 || !introQuiet()) return; // 켜자마자 뜨는 다른 알림이 먼저
+  showPremiumIntro();
+}
+async function showPremiumIntro() {
+  const s = state, P = s.premium;
+  localStorage.setItem(PREMIUM_SEEN, '1');
+  const k = (s.res.sun || 0) >= (s.res.water || 0) ? 'sun' : 'water', icon = k === 'sun' ? '☀️' : '💧', name = t(k === 'sun' ? '햇빛' : '물');
+  const ex = (s.crops || []).filter((c) => !c.golden && c.cost?.[k] && (c.level || 1) <= s.level).at(-1); // 지금 심을 수 있는 가장 비싼 작물로 예를 듦
+  const body = `<div class="pr-intro">
+    <p>${t('{icon} {name}이 {n}개나 쌓였어요. 창고에 가만히 두기엔 아까운 양이에요 — 넘친 {name}을 듬뿍 먹여 ✨ 특등급 작물을 키워 볼까요?', { icon, name, n: fmt(s.res[k]) })}</p>
+    <ul class="hup-list">
+      <li>${t('🌾 밭을 우클릭해서 <b>✨ 이 밭 특등급 재배 켜기</b>를 누르면, 그 밭에 새로 심는 씨앗마다 특등급으로 키워요')}</li>
+      <li>${t('{icon} 햇빛·물 중 더 많이 쌓인 쪽을 씨앗 값의 {c}배 더 써요 — {min}개 아래로는 안 써서, 넘친 몫만 녹아요', { icon: '☀️💧', c: P.cost, min: fmt(P.min) })}</li>
+      <li>${t('✨ 거두면 특등급 작물로 창고에 따로 쌓여요 · 밭에선 금빛으로 반짝여요')}</li>
+      <li>${t('🪙 특등급은 팔면 보통의 ×{m} · 🍽️ 특등급만 찾는 미식가가 오면 그보다 더 쳐주고, 가끔 🎫 계절 티켓도 줘요', { m: P.mult })}</li>
+      ${ex ? `<li>${t('예: {emoji} {crop} 한 칸에 {icon} {n}개를 더 쓰면 ✨ 특등급 {crop} 하나 — 팔면 🪙 {c}', { emoji: ex.emoji, crop: tr(ex.name), icon, n: fmt(ex.cost[k] * P.cost), c: fmt(ex.sell * P.mult) })}</li>` : ''}
+    </ul></div>`;
+  const pick = await confirmBox({
+    title: t('✨ 특등급 재배에 도전해 볼까요?'),
+    body, wide: true,
+    buttons: [['go', `✨ ${t('첫 번째 밭에 켜 보기')}`, 'go'], ['later', t('나중에'), 'alt']],
+  });
+  if (pick === 'go') {
+    const r = await actResult({ type: 'setFieldPremium', field: 0, on: true });
+    if (r.ok) { const c = scene.plotCenter?.(5); if (c) scene.focusPoint(c.x, c.y); toast(t('✨ 첫 번째 밭 특등급 재배 켬 — 다른 밭은 밭을 우클릭해서 켜요')); }
+  } else toast(t('✨ 언제든 밭을 우클릭해서 특등급 재배를 켤 수 있어요'), 5000);
+}
 function maybeGoddessIntro() {
   const s = state, d = s.decorCatalog.find((x) => x.id === 'goddess-statue');
   goddessBootTier ??= s.houseTier || 1;
@@ -3351,7 +3456,7 @@ function showGuestHello(g) {
   const v = VILLAGERS[g.name], el = $('thanks'), pool = GUEST_LINES[g.name] || v?.lines;
   const line = pool ? pool[Math.floor(Math.random() * pool.length)] : '오늘은 다락 손님방에서 쉬어 갈게요.';
   el.innerHTML = `<div class="card special guest-hello" title="${t('클릭해서 닫기')}">
-    <div class="person">${v ? `<img src="/assets/portraits/${v.img}.webp" alt="${tr(g.name)}">` : '<div style="font-size:120px">🧑‍🌾</div>'}</div>
+    <div class="person">${villagerFace(v, tr(g.name))}</div>
     <div class="body">
       <div class="who">${tr(g.name)} · 🛏️ ${t('다락 손님방에 묵으러 왔어요')}</div>
       <div class="say">${t(line)}</div>
@@ -3665,6 +3770,14 @@ function renderMerchantShop() {
         ${tr.done ? `<span class="sold">${t('팔았어요')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('팔기')}</button>`}
       </div>`;
       }
+      if (tr.ticket) { // 🎫 계절 티켓: 받으면 상단 계절을 눌러 원할 때 씀
+        const want = Object.keys(tr.want).map((id) => `<span data-want="${id}"></span>`).join(' ');
+        return `<div class="mtrade ticket${tr.done ? ' done' : ''}">
+        <span class="thumb tk">🎫</span>
+        <div class="info"><b>✨ ${t('계절 티켓')}</b><small>${t('한 장 쓰면 1시간 동안 고른 계절이 와요 — 상단 계절을 눌러 원할 때 써요')}${state.wish?.tickets ? ` · ${t('가진 티켓 {n}장', { n: state.wish.tickets })}` : ''}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
+        ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('교환')}</button>`}
+      </div>`;
+      }
       const d = decorOf(tr.item);
       if (!d) return '';
       const th = decorThumb(d.id);
@@ -3709,6 +3822,7 @@ $('merchant-shop').addEventListener('click', async (e) => {
   if (!b || b.disabled) return;
   const r = await actResult({ type: 'merchantTrade', k: +b.dataset.trade });
   if (r.ok && r.buy) toast(t('🧺 웃돈 받고 넘겼어요 +{coins}🪙', { coins: fmt(r.coins) }));
+  else if (r.ok && r.ticket) toast(t('🎫 계절 티켓을 받았어요 (가진 티켓 {n}장) — 상단 계절을 눌러 써요', { n: r.n }));
   else if (r.ok && r.queen) { closeMerchantShop(); showQueen(); }
   else if (r.ok) toast(t('🛒 {name}! 🔨 꾸미기 보관함에 넣었어요', { name: decorOf(r.item)?.name || '' }));
 });
@@ -3734,7 +3848,7 @@ $('barn-panel').addEventListener('click', async (e) => {
       if (!o.picks.some((p) => p.id === pick)) return;
     }
     const r = await actResult({ type: 'deliverOrder', id: +b.dataset.deliver, pick });
-    if (r.ok) showThanks(o.fromKey || o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n }, { special: o.special, heart: r.heart });
+    if (r.ok) showThanks(o.fromKey || o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n }, { special: o.special, heart: r.heart, gourmet: r.gourmet, ticket: r.ticket });
   } else if (b.dataset.decline) {
     // 이미 모아 둔 재료가 있거나 납품할 수 있는 주문이면 한 번 묻기 (× 를 잘못 눌러 큰 주문을 날리지 않게)
     const o = state.orders.find((x) => x.id === +b.dataset.decline);
@@ -4080,7 +4194,8 @@ function renderDecor(force) {
     : [
     ...(cat === 'fx' ? [[nf, field, true], ...state.buildingCatalog.map((b, k) => [has(b.id), buildings[k], !!state.buildings[b.id] || has(b.id) > 0])] : []),
     // 상인 전용 희귀품은 가지고 있을 때만 (보관함에 있거나 놓여 있으면)
-    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || has(d.id) || state.decor.some((x) => x.id === d.id))).map((d) => [has(d.id), decorCell(d), got(d.id)]),
+    // 🏠 농가 증축 전엔 그 단계 건물을 안 보여 줌 (증축 창에서 미리 알려 줌)
+    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || has(d.id) || state.decor.some((x) => x.id === d.id)) && (!houseLocked(d) || got(d.id))).map((d) => [has(d.id), decorCell(d), got(d.id)]),
   ];
   const counts = Object.fromEntries(decorTabs().map((tb) => [tb.id, BRUSH_TABS.has(tb.id) ? 0 : cells(tb.id).reduce((a, [n]) => a + n, 0)]));
   queueMicrotask(fitDecorTabs);
@@ -4097,7 +4212,7 @@ function renderDecor(force) {
     const norm = (x) => String(x ?? '').toLowerCase().replace(/\s+/g, ''), q = norm(decorQuery);
     const hit = (...names) => names.some((x) => norm(x).includes(q));
     const found = [
-      ...state.decorCatalog.filter((d) => (!d.merchant || got(d.id)) && hit(d.name, tr(d.name), d.id)).map(decorCell),
+      ...state.decorCatalog.filter((d) => (!d.merchant || got(d.id)) && (!houseLocked(d) || got(d.id)) && hit(d.name, tr(d.name), d.id)).map(decorCell),
       ...state.buildingCatalog.flatMap((b, k) => (hit(b.name, tr(b.name), b.id) ? [buildings[k]] : [])),
       ...(hit('밭 구획', t('밭 구획')) ? [field] : []),
       ...BRUSHES.filter((b) => hit(b.name, tr(b.name), b.id)).map(brushCell),
@@ -4990,8 +5105,9 @@ function renderTooltip() {
     if (p.progress >= c.grow) html = `${t('{name} — 수확 가능!', { name: c.name })}<br><span class="muted">${t('클릭')}: ${c.golden ? t('☀️·💧·🧪 중 하나') : `+${c.sell}🪙`}</span>`;
     else {
       const pct = Math.floor((p.progress / c.grow) * 100);
-      html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br>${c.golden ? `<span class="muted">${t('🧪 비료가 안 들어요')}</span>` : `<span class="muted">${t('클릭: 비료 🧪{n} (+{p}%)', { n: c.fert, p: Math.round((state.fertPower || 0.5) * 100) })}</span>`}`;
+      html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br>${c.golden ? `<span class="muted">${t('🧪 비료가 안 들어요')}</span>` : (p.fed ? `<span class="muted">${t('🧪 비료를 줬어요 — 한 작물에 한 번')}</span>` : `<span class="muted">${t('클릭: 비료 🧪{n} (+{t} 앞당김)', { n: c.fert, t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)) })}</span>`)}`;
     }
+    if (p.crop && p.premium) html += `<br>✨ ${t('특등급 — 거두면 ✨ 특등급 {name}', { name: c.name })}`;
     const pa = p.auto && state.level >= state.autoPickLevel, nid = nextCropOf(p, pa), nx = nid && cropOf(nid);
     html += `${nx ? `<br>🔖 ${t('다음: {emoji} {name}', { emoji: nx.emoji, name: nx.name })}` : ''}`
       + (p.hold ? `<br><span class="muted">${t(pa ? '🤖 알아서 심기 — ✋ 멈춤 중이라 쉬어요' : '✋ 자동 파종 멈춤 — 거둔 뒤엔 비워 둬요')}</span>` : '')
@@ -5735,6 +5851,7 @@ document.addEventListener('click', (e) => {
     return void pulse($('seeds').querySelector(`[data-crop="${id}"]`) || $('seeds'));
   }
   const g = state.goods?.find((x) => x.id === id);
+  if (g?.premium) return void toast(t('✨ 특등급은 특등급 재배를 켠 밭에서 거둬요 — 밭을 우클릭해서 켜요'));
   if (g) toast(t('{emoji} {name|은} {from}에서 나와요', { emoji: g.emoji, name: tr(g.name), from: tr(decorName(g.from)) }));
 });
 function selectCrop(id) {
@@ -5881,8 +5998,8 @@ function renderSeason() {
   const wished = w?.season && w.season === s;
   $('season-btn').hidden = false;
   $('season-btn').innerHTML = `${info.icon}<span class="bt"> ${t(info.name)}</span>${wished ? `<small>${t('소원 {m}분', { m: minLeft(w.seasonLeftMs) })}</small>` : ''}`;
-  $('season-btn').title = wished ? t('계절: 소원 우물로 바꾼 계절이에요 (끝나면 날짜대로)') : t('계절: 날짜대로 바뀌어요 · 소원 우물에서 다른 계절을 빌 수 있어요');
-  $('season-btn').classList.toggle('clickable', !!state?.decor?.some((d) => d.id === 'wishing-well'));
+  $('season-btn').title = wished ? t('계절: 소원으로 바꾼 계절이에요 (끝나면 날짜대로)') : w?.tickets ? t('계절: 눌러서 🎫 계절 티켓을 써요') : t('계절: 날짜대로 바뀌어요 · 소원 우물에서 다른 계절을 빌 수 있어요');
+  $('season-btn').classList.toggle('clickable', hasWell() || !!w?.tickets);
   scene.setSeason(s);
   // 겨울이 오면 (겨울마다 한 번) 눈사람 만드는 법 알려 주기
   const winterKey = `ai-farm-snow-hint-${new Date().getFullYear() - (new Date().getMonth() < 2 ? 1 : 0)}`;
@@ -5892,10 +6009,11 @@ function renderSeason() {
   }
 }
 $('season-btn').addEventListener('click', (e) => {
-  if (!state?.decor?.some((d) => d.id === 'wishing-well')) return;
+  if (!hasWell() && !state?.wish?.tickets) return;
   e.stopPropagation();
   const r = $('season-btn').getBoundingClientRect();
   wishCardOpen = true;
+  wishCardMode = state?.wish?.tickets ? 'ticket' : 'well'; // 🎫 티켓이 있으면 티켓으로 바꾸기, 없으면 소원 우물
   renderWishCard(r.left - 14, r.bottom + 120);
 });
 setInterval(() => renderSeason(), 60_000); // 자정에 달이 바뀌면 계절도

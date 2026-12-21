@@ -308,6 +308,34 @@ const fenceCut = (i0, j0, i1, j1) => {
   if (i0 !== i1 && j0 !== j1) return (fenceBlocks(i0, j0, i1, j0) || fenceBlocks(i1, j0, i1, j1)) && (fenceBlocks(i0, j0, i0, j1) || fenceBlocks(i0, j1, i1, j1));
   return fenceBlocks(i0, j0, i1, j1);
 };
+// 두 점(칸 좌표) 사이 직선이 울타리를 넘는지 — 0.1칸 간격으로 지나가는 칸 경계마다 (동물이 직선으로 걸어가는 일에 씀)
+const fenceLine = (a, b) => {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.i - a.i, b.j - a.j) / 0.1));
+  for (let k = 1; k <= n; k++) {
+    const pi = a.i + (b.i - a.i) * (k - 1) / n, pj = a.j + (b.j - a.j) * (k - 1) / n, qi = a.i + (b.i - a.i) * k / n, qj = a.j + (b.j - a.j) * k / n;
+    if (fenceCut(Math.floor(pi), Math.floor(pj), Math.floor(qi), Math.floor(qj))) return true;
+  }
+  return false;
+};
+// 집(d, n×n 칸)에서 울타리(문은 지나감)를 넘지 않고 닿는 칸 ("i,j") — 둘레 r 칸 안. 울타리가 바뀌면(FENCES 가 새 객체) 다시 셈
+let denReachFences = null;
+const denReachCache = new Map();
+const denReach = (d, n, r = 3) => {
+  if (denReachFences !== FENCES) { denReachFences = FENCES; denReachCache.clear(); }
+  const ck = `${d.uid}|${d.i},${d.j},${n}`;
+  if (denReachCache.has(ck)) return denReachCache.get(ck);
+  const key = (i, j) => `${i},${j}`, seen = new Set(), q = [];
+  for (let i = d.i; i < d.i + n; i++) for (let j = d.j; j < d.j + n; j++) { seen.add(key(i, j)); q.push([i, j]); }
+  for (let h = 0; h < q.length; h++) {
+    const [i, j] = q[h];
+    for (const [a, c] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
+      if (seen.has(key(a, c)) || a < d.i - r || a >= d.i + n + r || c < d.j - r || c >= d.j + n + r || fenceBlocks(i, j, a, c)) continue;
+      seen.add(key(a, c)); q.push([a, c]);
+    }
+  }
+  denReachCache.set(ck, seen);
+  return seen;
+};
 const HOUSE_GEAR = new Set(['autoHarvest', 'autoPlant']); // 농가를 눌러 들이는 설비
 const HOUSE = { i: 8, j: 14, w: 2.8, d: 2.8 }; // 문: 왼쪽(앞) 벽 40% 지점 → 광장
 const HALL = { i: 23.6, j: 13.9, w: 2.4, d: 3.1 }; // 시계탑 마을회관. 문: 앞벽 42% 지점 → 아래 큰길 끝
@@ -694,7 +722,7 @@ const IMG_TREES = {
   'greenhouse-back': { src: '/assets/props/greenhouse-back.webp', ax: 385.2, ay: 775, crown: 0 }, // 🏡 뒷부분: 뒷벽·뒤 박공·뒤 받침 (안의 일꾼보다 뒤)
   'greenhouse-front': { src: '/assets/props/greenhouse-front.webp', ax: 385.2, ay: 775, crown: 0 }, // 🏡 앞부분: 앞벽·앞 박공(문간)·앞 지붕·앞 받침 (안의 일꾼보다 앞)
   'greenhouse-door': { src: '/assets/props/greenhouse-door.webp', ax: 0, ay: 0, crown: 0 }, // 🚪 온실 문짝 한 짝 (정면 그림 · 벽면에 비틀어 붙임)
-  'dig-site': { src: '/assets/props/dig-site.webp', ax: 320, ay: 252, crown: 0 }, // ⛏️ 3×3, 풀밭 왼·오른 끝 가운데 // 3×3, 돌 테두리 왼·오른 끝 가운데
+  'dig-site': { src: '/assets/props/dig-site.webp', ax: 320, ay: 221, crown: 0 }, // ⛏️ 4×4 · 석상 머리·돌 아치·기중기 (0.16.0 새 그림 — 바닥을 2:1 로 맞추려 세로 0.864배), 돌 단 밑선 왼·오른 끝 (윗면은 단 높이만큼 위로)
   'fireworks-hill': { src: '/assets/props/fireworks-hill.webp', ax: 280, ay: 222, crown: 0 }, // 2×2, 언덕 왼·오른 끝 가운데
   'balloon-port': { src: '/assets/props/balloon-port.webp', ax: 210, ay: 178, crown: 0 },
   // 🔭 별 관측소: 정지 그림(몸통 + 닫힌 돔 — 꾸미기·누르기 판정) · 몸통(바닥 타원 가운데) · 돔 부품(날개 여는 10칸 시트) · 망원경 8칸 시트 (drawObservatory)
@@ -773,11 +801,11 @@ const IMG_TREES = {
   // 주문 게시판. 앵커 = 두 기둥 밑동의 가운데. 판자 면은 오른쪽 아래를 봄 (뒤집기 R 로 왼쪽 아래)
   'order-board': { src: '/assets/props/order-board.webp', ax: 198, ay: 424, crown: 0 },
   // 반려동물 집: 강아지 집은 개집, 캣타워는 처음 캣타워와 같은 구도라 기준점이 같음
-  ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 249, crown: 0 }])),
+  ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle', 'doghouse-bichon'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 249, crown: 0 }])),
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
   // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
-  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'bear', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda', 'alpaca', 'penguin', 'hamster', 'polarbear', 'tit', 'parrot', 'otter', 'capybara', 'stag', 'owl', 'turtle']
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'dog-bichon', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'bear', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda', 'alpaca', 'penguin', 'hamster', 'polarbear', 'tit', 'parrot', 'otter', 'capybara', 'stag', 'owl', 'turtle']
     .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   // 해바라기 화단: 앵커 = 바닥 마름모 가운데 (왼쪽 끝 y≈206·오른쪽 끝 y≈193·앞 모서리 y≈291)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 200, crown: 0 },
@@ -889,7 +917,7 @@ const TREE_VARIANTS = {
   'lighthouse': { img: 'lighthouse', w: 60 },
   'seed-lab': { img: 'seed-lab', w: 60 },
   'onsen': { img: 'onsen', w: 98 },
-  'dig-site': { img: 'dig-site', w: 104 },
+  'dig-site': { img: 'dig-site', w: 128 }, // 4×4 칸 — 돌 테두리 바깥선이 칸 경계에 (DIG.w 와 같게)
   'greenhouse': { img: 'greenhouse', w: 132.5 },
   'waterwheel': { img: 'waterwheel', w: 72.46 },
   'greenhouse-back': { img: 'greenhouse-back', w: 132.5 },
@@ -949,7 +977,7 @@ const TREE_VARIANTS = {
   'reeds': { img: 'reeds', w: 24 },
   'doghouse': { img: 'doghouse', w: 22 },
   'order-board': { img: 'order-board', w: BOARD_W },
-  ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle'].map((n) => [n, { img: n, w: 22 }])),
+  ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle', 'doghouse-bichon'].map((n) => [n, { img: n, w: 22 }])),
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { img: n, w: 26 }])),
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { img: n, w: 32 }])),
   'sunflower-bed': { img: 'sunflower-bed', w: 28 },
@@ -1045,7 +1073,7 @@ const DECOR_ART = {
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar', greenhouse: 'greenhouse', waterwheel: 'waterwheel',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'sprinkler': 'sprinkler', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
-  'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle',
+  'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle', 'doghouse-bichon': 'doghouse-bichon',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
   'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'bear-den': 'bear-den', 'turtle-house': 'turtle-house', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'bubble-machine': 'bubble-machine', 'chestnut-brazier': 'chestnut-brazier', 'ice-fishing': 'ice-fishing', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock',
@@ -1080,8 +1108,9 @@ const artOf = (d) => {
 };
 // 인벤토리 칸에 쓸 그림: 원본 이미지 + 색조 필터
 export function decorThumb(id) {
-  const v = TREE_VARIANTS[DECOR_ART[id]];
-  return { src: IMG_TREES[v.img].icon || IMG_TREES[v.img].src, filter: v.filter || '' };
+  const v = TREE_VARIANTS[DECOR_ART[id]], im = v && IMG_TREES[v.img];
+  if (!im) return { src: '', filter: '' }; // 그림이 없는 칸(세계수 전설 동물 등) 하나 때문에 꾸미기 줄 전체가 멈추지 않게
+  return { src: im.icon || im.src, filter: v.filter || '' };
 }
 // 동물 동작 시트: 4열, 칸 cw×ch px, 칸 안 발 기준점 (ax, ay), s: 논리 px / 시트 px. 그림은 오른쪽을 봄
 // 1줄 걷기 0~3, 2줄 뛰기 4~7, 3줄 앉기 8 · 꼬리 흔들기 9·10 · 자기 11
@@ -1100,6 +1129,7 @@ const DEN_DOORS = {
   'doghouse': { L: 63, R: 114, T: 178, BL: 262, BR: 288 },
   'doghouse-corgi': { L: 70, R: 118, T: 178, BL: 262, BR: 282 },
   'doghouse-poodle': { L: 70, R: 117, T: 178, BL: 262, BR: 276 },
+  'doghouse-bichon': { L: 70, R: 117, T: 178, BL: 262, BR: 276 }, // 푸들 집과 같은 틀
   // 굴·통나무 구멍은 둥글어서 타원 [가운데 x, y, 가로 반지름, 세로 반지름] 으로 자름 (L·R·T·BL·BR 은 그 둘레)
   'fox-den': oval(121, 140, 30, 35),
   'raccoon-log': oval(69, 177, 46, 50),
@@ -1117,6 +1147,7 @@ const PETS = {
   'dog-brown': { cw: 135, ch: 119, ax: 74.1, ay: 115.5, s: 9 / 104.2 },
   'dog-corgi': { cw: 141, ch: 132, ax: 74.9, ay: 129.0, s: 9 / 117 },
   'dog-poodle': { cw: 137, ch: 120, ax: 73.2, ay: 116.5, s: 8.6 / 106.5 },
+  'dog-bichon': { cw: 133, ch: 116, ax: 66.5, ay: 113, s: 8.6 / 106.5 }, // 푸들과 같은 키 · 연한 외곽선을 두껍게 덧그림 · 걷기·뛰기 줄은 머리 자리를 맞춤
   'cat-orange': { cw: 188, ch: 157, ax: 86.0, ay: 154.0, s: 8.6 / 118.2, hunt: true },
   'cat-gray': { cw: 190, ch: 153, ax: 84.0, ay: 150.0, s: 8.6 / 121.5, hunt: true }, // 칸 크기 = 시트 760×612 ÷ 4
   'cat-calico': { cw: 185, ch: 155, ax: 82.5, ay: 152.0, s: 8.6 / 121.2, hunt: true },
@@ -1278,7 +1309,7 @@ const BROODS = { 2: [[0, ['y', 'y', 'y']]], 3: [[0, ['y', 'y', 's']], [2, ['s', 
 // 고양이 사냥 단계: [동작 칸, 길이(초)]
 // 고양이 지붕 낮잠: 올라가 눕는 자리(그림 px, 고양이 발 기준점) — 지붕 오른쪽 비탈 한가운데·캣타워 꼭대기 방석
 const ROOFS = {
-  'doghouse': [195, 100], 'doghouse-corgi': [195, 100], 'doghouse-poodle': [195, 100],
+  'doghouse': [195, 100], 'doghouse-corgi': [195, 100], 'doghouse-poodle': [195, 100], 'doghouse-bichon': [195, 100],
   'rabbit-hutch': [310, 115], 'rabbit-hutch-lop': [310, 115], 'chicken-coop': [220, 95],
   'chicken-coop-2': [222, 111], 'chicken-coop-3': [223, 111], // 단계 그림: 1단계 지붕 점을 기준점 차이만큼 옮김
   'red-panda-stump': [168, 84], // 위 단 낙엽 침대 (레서판다 잠자리)
@@ -1640,7 +1671,7 @@ const GLASS = { strip: 4, fp: 3.6, di: -0.15,
   hull: [[-57.6, -28.8], [-57.6, -70], [-28.8, -92], [28.8, -121], [57.6, -70], [57.6, -28.8], [0, 0]],
   roof: [[-28.8, -90.2], [28.8, -119], [57.6, -68.6], [0, -39.8]],
   front: [[-63, -29], [0, 3], [63, -29], [63, -71], [30, -140], [-28.8, -110], [-63, -71]] }; // 앞겹: 앞벽 두 면 + 앞 박공 + 앞 지붕면 (받침·처마·꼭대기 장식 여유)
-const DIG = { w: 104, ax: 320, ay: 252, relic: 24, shelf: [[444, 87], [475, 102], [444, 116], [475, 132], [444, 146], [475, 162]], spots: [[262, 272], [362, 262], [318, 304]], hole: [300, 255] };
+const DIG = { w: 128, ax: 320, ay: 221, relic: 24, shelf: [[448, 103], [472, 112], [448, 124], [472, 133], [448, 144], [472, 153]], spots: [[302, 232], [398, 251], [268, 275]], hole: [305, 226] };
 const SIGHTS = { 'world-tree': '🌳', observatory: '🔭', 'dig-site': '⛏️', lighthouse: '🗼', 'ferris-wheel': '🎡', onsen: '♨️', 'fireworks-hill': '🎆', 'goddess-statue': '⛲', windmill: '🌾', fountain: '⛲', 'wishing-well': '🪣', 'fairy-house-queen': '🧚', 'crystal-garden': '💎', 'dew-spring': '💧', 'cow-pen': '🐄', bakery: '🥐', 'jam-workshop': '🍓', 'cheese-workshop': '🧀', pond: '🪷' };
 const RIDE_Z = { near: 2.2, far: 1.15, train: 1.9 }; // 뜰 때·내릴 때 / 높이 떠서 둘러볼 때 / 🚝 열차
 // 🌑 바닥 판이 있어 땅에서 떠 보이는 장식: 발자국 밑에 옅은 그림자를 깔아 앉힘 (값 = 가운데 짙기). 필터 대신 그라데이션 (가볍게)
@@ -3213,7 +3244,7 @@ export class Scene {
   snowmanAt(tl) {
     return (this.state?.snowmen || []).find((m) => {
       if (m.melted) return false;
-      const x = iso.x(m.i + 0.5, m.j + 0.5), y = iso.y(m.i + 0.5, m.j + 0.5);
+      const x = iso.x(m.i + 0.5, m.j + 0.5), y = this.gy(m.i + 0.5, m.j + 0.5); // 🏞️ 언덕 위면 올라간 자리
       return (m.i === tl.i && m.j === tl.j) || (Math.abs(tl.x - x) < 7 && tl.y < y + 2 && tl.y > y - 27);
     }) || null;
   }
@@ -5628,7 +5659,7 @@ export class Scene {
     }
     if (d.id === 'balloon-port') return; // 열기구는 컬링 전에 따로 (balloonFx)
     if (d.id === 'world-tree') { draw.push({ base: iso.y(d.i + 3, d.j + 3) - 4 + 0.02, f: () => this.drawWorldTreeFx(d, x, y, seed, night) }); return; }
-    if (d.id === 'dig-site') { draw.push({ base: iso.y(d.i + 3, d.j + 3) - 4 + 0.02, f: () => this.drawDigFx(d, x, y) }); return; }
+    if (d.id === 'dig-site') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawDigFx(d, x, y) }); return; }
     if (d.id === 'dew-spring') { draw.push({ base: iso.y(d.i + 1, d.j + 1) - 4 + 0.02, f: () => this.drawDewFx(d, x, y, seed) }); return; }
     if (d.id === 'name-sign') {
       draw.push({ base: y + 0.01, f: () => this.drawSignText(d, x, y) });
@@ -5848,15 +5879,17 @@ export class Scene {
       const den = DEN_DOORS[d.id];
       // 2×2 집(n=2)이면 앞면이 두 칸 — 앞 왼쪽 면 [0, n], 앞 오른쪽 면 [n, 0] 부터
       const fn = footOf(d.id);
+      // 🪵 집 앞 자리는 울타리 안쪽에서만 (앞이 다른 집에 막혀 뒤·옆으로 갈 때 울타리 너머 칸을 고르면 거기서 나와 거기로 돌아감)
+      const pen = denReach(d, fn), inPen = (p) => pen.has(`${Math.floor(p.i)},${Math.floor(p.j)}`);
       let door = (den && d.flip ? [[fn, 0], [0, fn]] : [[0, fn], [fn, 0]]).concat([[fn - 1, fn], [fn, fn - 1], [-1, 0], [0, -1], [fn, fn], [-1, fn], [fn, -1], [-1, -1]])
-        .map(([a, b]) => ({ i: d.i + a + 0.5, j: d.j + b + 0.5 })).find((p) => free(p.i, p.j));
+        .map(([a, b]) => ({ i: d.i + a + 0.5, j: d.j + b + 0.5 })).find((p) => free(p.i, p.j) && inPen(p));
       for (let r = 2; !door && r <= 2; r++)
         for (let a = -r; a <= r && !door; a++) for (let b = -r; b <= r && !door; b++)
-          if (free(d.i + a + 0.5, d.j + b + 0.5)) door = { i: d.i + a + 0.5, j: d.j + b + 0.5 };
+          if (free(d.i + a + 0.5, d.j + b + 0.5) && inPen({ i: d.i + a + 0.5, j: d.j + b + 0.5 })) door = { i: d.i + a + 0.5, j: d.j + b + 0.5 };
       door ||= { i: d.i + 0.5, j: d.j + 1.5 };
       // 🌳 세계수 전설 동물: 나무 앞 왼쪽(수사슴)·오른쪽(부엉이)에서 나오고 잠
       const TD = { 'tree-stag': [2.1, 3.9], 'tree-owl': [3.9, 2.1] }[d.id];
-      if (TD) { const p = { i: d.i + (d.flip ? TD[1] : TD[0]), j: d.j + (d.flip ? TD[0] : TD[1]) }; if (free(p.i, p.j)) door = p; }
+      if (TD) { const p = { i: d.i + (d.flip ? TD[1] : TD[0]), j: d.j + (d.flip ? TD[0] : TD[1]) }; if (free(p.i, p.j) && inPen(p)) door = p; }
       // 🦌 수사슴 밤잠: 나무 앞에서 몇 걸음 더 들어가 세계수 그늘(나무 칸 안 앞쪽) 아래에서 잠. 자는 동안은 나무보다 앞에 그림
       // 🦌 아기 사슴 밤잠: 쉼터 둥지(풀 바구니) 한가운데로 들어가 엎드려 잠. [i, j, 발자국 칸 수]
       const SH = { 'tree-stag': [2.3, 2.75, 3], 'fawn-nest': [0.12, 0.12, 1] }[d.id];
@@ -5874,8 +5907,13 @@ export class Scene {
       if (g.bathing && this.bathStep(g, decor)) continue; // ♨️ 온천에 들어가 있는 동안은 온천이 그림
       const fe = fetches.get(d.uid);
       // 북극곰 눈사람: 눈사람 화면 왼쪽 1.2칸쯤으로 걸어가, 눈덩이를 오른쪽으로 밀며 굴리기 (actSeqs 0)
-      if (fe?.kind === 'snowman') { Object.assign(g, { tgt: { i: fe.i - 0.35, j: fe.j + 1.35 }, run: false, wait: 0, nextSeq: 0 }); g.hunt = null; }
-      else if (fe) { const q = plotIJ(fe.plot); g.fetch = { to: { i: q.i + 0.5, j: q.j + 0.5 }, back: door, emoji: fe.emoji, carry: false }; g.hunt = null; }
+      // 🪵 울타리를 넘는 직선이면 울타리를 돌아가는 길로, 그런 길도 없으면 가지 않음 (눈사람만 생김)
+      if (fe?.kind === 'snowman') {
+        const to = { i: fe.i - 0.35, j: fe.j + 1.35 }, p = fenceLine(g, to) ? this.tilePath(g, to, pass, 24) : null;
+        if (!fenceLine(g, to) || p) { Object.assign(g, { tgt: p ? Scene.leg(p) : to, run: false, wait: 0, nextSeq: 0 }); g.hunt = null; }
+      }
+      // 🐶 물어 오기: 밭까지 곧장 뛰어가는 길에 울타리가 있으면 안 감 (우리 안의 강아지가 울타리를 뚫고 나가지 않게)
+      else if (fe) { const q = plotIJ(fe.plot), to = { i: q.i + 0.5, j: q.j + 0.5 }; if (!fenceLine(g, to) && !fenceLine(to, door)) { g.fetch = { to, back: door, emoji: fe.emoji, carry: false }; g.hunt = null; } }
       if (g.chase && !g.hunt && !g.jump && (owl || !this.bubbleLive(g.chase))) { g.chase = null; g.chaseTries = 0; if (g.tgt) { g.tgt = null; rest(g); } } // 🫧 쫓던 비눗방울이 터졌으면 그만
       const B = !g.fetch && !g.hunt && !g.roof && !g.chase && !g.jump ? buddies.get(d.uid) : null;
       if (g.passenger && (owl || this.edit || fe || B)) this.piggyOff(g, free); // 🦫 태운 쪽에 다른 일이 생기면 먼저 내려 줌
@@ -6076,6 +6114,11 @@ export class Scene {
           else { if (g.passenger) this.piggyOff(g, free); Object.assign(g, door, { tgt: null, run: false, homeLeg: null, stolen: null, feast: null, fetch: null, chase: null, fishGo: null, drink: null, sip: false, bathGo: null, ride: null }); rest(g); S.n = 0; }
         } else S.n = 0;
         S.t = this.t; S.i = g.i; S.j = g.j;
+      }
+      // 🪵 울타리 너머에 나가 있으면(예전에 뚫고 나갔거나 울타리를 새로 둘렀을 때) 집 앞으로 — 걸어서 돌아올 길이 없으면 밖에서 계속 맴돌기만 함
+      if (!g.tgt && !g.mount && !g.passenger && !g.inside && !g.roof && !g.riding && !g.bathing && !B && this.t - (g.fenceChk || 0) > 5) {
+        g.fenceChk = this.t;
+        if (fenceLine(g, door) && !this.tilePath(g, door, pass, 40)) { Object.assign(g, door, { tgt: null, run: false }); rest(g); }
       }
       if (g.kind === 'deer' && g.hearts >= 5 && g.tgt) {
         g.flowerAcc = (g.flowerAcc || 0) + dt;
@@ -7044,7 +7087,10 @@ export class Scene {
     for (const f of rest) {
       const nap = this.state?.decor?.find((x) => x.uid === f.seat.uid)?.id === 'hammock';
       const piggy = new Set([...(this.pets?.values() || [])].filter((p) => p.mount || p.passenger).map((p) => p.uid)); // 🦫 업고 업힌 동안은 일꾼 옆으로 안 감
-    const near = homes.filter((d) => !used.has(d.uid) && !piggy.has(d.uid) && hearts(d.uid) >= 3 && !(owl && !PETS[this.petOf[d.id]]?.hunt) && Math.hypot(d.i - f.i, d.j - f.j) < 9)
+    // 🪵 일꾼 옆까지 곧장 가는 길에 울타리가 있으면 안 감 (우리 안에 사는 동물이 울타리를 뚫고 나가지 않게)
+    const pet = (d) => [...(this.pets?.values() || [])].find((p) => p.uid === d.uid);
+    const near = homes.filter((d) => !used.has(d.uid) && !piggy.has(d.uid) && hearts(d.uid) >= 3 && !(owl && !PETS[this.petOf[d.id]]?.hunt) && Math.hypot(d.i - f.i, d.j - f.j) < 9
+        && !fenceLine(pet(d) || { i: d.i + 0.5, j: d.j + 0.5 }, { i: f.i + 0.5, j: f.j + 0.5 }))
         .sort((a, b) => Math.hypot(a.i - f.i, a.j - f.j) - Math.hypot(b.i - f.i, b.j - f.j)).slice(0, 2);
       near.forEach((d, k) => { used.add(d.uid); out.set(d.uid, { i: f.i + SIDE[k][0], j: f.j + SIDE[k][1], wi: f.i, wj: f.j, nap }); });
     }
@@ -10080,6 +10126,25 @@ export class Scene {
   // 예약 팻말: 작은 말뚝에 작물 그림이 든 동그란 표
   // 알아서 심기 칸 표시: 땅에 놓인 작은 노란 동그라미 + 🤖
   // (자동 파종 멈춘 칸도 같은 모양에 ✋)
+  // ✨ 특등급 작물 반짝이: 칸마다 위상이 달라 밭 전체가 한꺼번에 깜빡이지 않음
+  drawPremium(x, y, n) {
+    const ctx = this.ctx, ph = n * 1.7;
+    ctx.save();
+    for (let k = 0; k < 3; k++) {
+      const a = this.t * 1.6 + ph + k * 2.1, tw = Math.max(0, Math.sin(this.t * 3 + ph + k * 2.4));
+      if (tw < 0.05) continue;
+      const sx = x + Math.cos(a) * 6.5, sy = y - 6 + Math.sin(a) * 2.6 - k * 2.5, r = 0.9 + tw * 1.5;
+      ctx.globalAlpha = tw;
+      ctx.fillStyle = '#fff3b0';
+      ctx.beginPath(); // 4갈래 별
+      ctx.moveTo(sx, sy - r * 2); ctx.lineTo(sx + r * 0.45, sy - r * 0.45); ctx.lineTo(sx + r * 2, sy); ctx.lineTo(sx + r * 0.45, sy + r * 0.45);
+      ctx.lineTo(sx, sy + r * 2); ctx.lineTo(sx - r * 0.45, sy + r * 0.45); ctx.lineTo(sx - r * 2, sy); ctx.lineTo(sx - r * 0.45, sy - r * 0.45); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffd34d'; ctx.globalAlpha = tw * 0.5;
+      ctx.beginPath(); ctx.arc(sx, sy, r * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
   drawAutoMark(x, y, icon = '🤖', fill = '#ffd36a', edge = '#8a5a12', alpha = 1) {
     const ctx = this.ctx;
     ctx.save();
@@ -10938,6 +11003,12 @@ export class Scene {
           // 자동 파종을 멈춘 칸이면 알아서 심기는 쉬는 중 → 흐리게
           if (inView(pc.x, pc.y)) draw.push({ base: pc.y + 5, f: () => this.drawAutoMark(pc.x - 9, pc.y + 2.5, '🤖', '#ffd36a', '#8a5a12', p.hold ? 0.35 : 1) });
         }
+        // ✨ 특등급 칸: 작물 둘레에 금빛 반짝이가 돌아가며 깜빡임
+        if (p.crop && p.premium) {
+          const pc = this.plotCenter(n);
+          const glass = (s.greenhouses || []).includes(Math.floor(n / FP)); // 🏡 온실 안이면 작물처럼 유리 뒤(맨 아래 겹)에
+          if (inView(pc.x, pc.y)) draw.push({ base: glass ? -1e6 + pc.y : pc.y + 7, f: () => this.drawPremium(pc.x, pc.y, n) });
+        }
         // 자동 파종 멈춘 칸: 칸 오른쪽 모서리에 작은 ✋ 표
         if (p.hold) {
           const pc = this.plotCenter(n);
@@ -11024,8 +11095,9 @@ export class Scene {
     }
     for (const tr of trees) draw.push({ base: tr.y + (tr.up || 0), f: () => this.drawSprite(tr.name, tr.x, tr.y) }); // 🏞️ 언덕 위 나무도 평지 자리 기준으로 앞뒤
     for (const m of s?.snowmen || []) {
-      const x = iso.x(m.i + 0.5, m.j + 0.5), y = iso.y(m.i + 0.5, m.j + 0.5);
-      if (inView(x, y)) draw.push({ base: m.melted ? -1e6 + y : y, f: () => this.drawSnowman(m, x, y) });
+      // 🏞️ 폭포 언덕(능선 뒤) 위 눈사람은 땅 높이만큼 올려 그림 · 앞뒤 순서는 언덕 위 나무처럼 평지 자리 기준
+      const x = iso.x(m.i + 0.5, m.j + 0.5), y0 = iso.y(m.i + 0.5, m.j + 0.5), y = this.gy(m.i + 0.5, m.j + 0.5);
+      if (inView(x, y)) draw.push({ base: m.melted ? -1e6 + y0 : y0, f: () => this.drawSnowman(m, x, y) });
     }
     // 누른 눈사람 머리 위에 이름표 (2.5초)
     {
@@ -11036,7 +11108,7 @@ export class Scene {
         else {
           const name = `⛄ ${tr(snowmanKind(m.look).name)}`;
           if (this.snowTag.textContent !== name) this.snowTag.textContent = name;
-          const p = this.screenPct(iso.x(m.i + 0.5, m.j + 0.5), iso.y(m.i + 0.5, m.j + 0.5) - 31);
+          const p = this.screenPct(iso.x(m.i + 0.5, m.j + 0.5), this.gy(m.i + 0.5, m.j + 0.5) - 31);
           this.snowTag.style.left = `${p.l}%`; this.snowTag.style.top = `${p.t}%`;
           this.snowTag.style.opacity = Math.min(1, (2.5 - (this.t - P.t)) * 3);
         }

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { shoreDist } from '../public/water.js';
 import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, BEAR_BERRY_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE, GOLDEN_CROP, GOLDEN_VALUE, GOLDEN_COST } from '../src/game.js';
 import { isLake, WATER_TILE_BONUS, RESERVOIR_TILES, START_WATER, shoreTiles } from '../public/water.js';
-import { Game, SEED_SAVE_STEP, SEED_SAVE_MAX, SEED_COST_FLOOR, masteryStar, masteryBonus, MASTERY_STEPS, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_SHARE, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
+import { Game, SEED_SAVE_STEP, SEED_SAVE_MAX, SEED_COST_FLOOR, masteryStar, masteryBonus, MASTERY_STEPS, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_H, GOODS_SPECIAL_H, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -1137,7 +1137,7 @@ test('떠돌이 상인: 레벨이 되면 곧 오고, 머물다 떠난 뒤 몇 �
   assert.equal(g.state.nextMerchantAt, t0 + MERCHANT_FIRST_S * 1000);
   g.advanceMerchant(t0 + MERCHANT_FIRST_S * 1000);
   const m = g.state.merchant;
-  assert.ok(m && m.trades.length === MERCHANT_TRADES);
+  assert.ok(m && m.trades.filter((x) => !x.ticket).length === MERCHANT_TRADES); // 🎫 계절 티켓은 가끔 한 자리 더
   const came = t0 + MERCHANT_FIRST_S * 1000;
   assert.equal(m.seen, null, '아직 아무도 못 봄');
   assert.equal(m.until, came + MERCHANT_WAIT_S * 1000, '볼 때까지 기다림');
@@ -1174,7 +1174,7 @@ test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보�
   for (const id of Object.keys(tr.want)) assert.equal(g.state.stock[id], 1);
   assert.equal(g.act({ type: 'merchantTrade', k: tr.k }).ok, false, '한 번만');
   // 상인 전용 반려동물 1마리, 코인으로 살 수 있는 물건은 안 내놓음
-  const items = g.state.merchant.trades.map((x) => DECOR.find((d) => d.id === x.item));
+  const items = g.state.merchant.trades.filter((x) => !x.ticket).map((x) => DECOR.find((d) => d.id === x.item)); // 🎫 티켓 자리는 빼고
   assert.equal(items.filter((d) => d.pet).length, 1);
   assert.ok(items.every((d) => d.merchant && d.cost == null));
   g.state.merchant.until = now - 1;
@@ -1190,7 +1190,7 @@ test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아
   assert.ok(rares.length >= 6);
   assert.deepEqual(pets.sort(), ['alpaca-barn', 'fawn-nest', 'fox-den', 'hedgehog-burrow', 'otter-holt', 'panda-house', 'raccoon-log', 'red-panda-stump']);
   for (let k = 0; k < 30; k++) {
-    const items = g.makeTrades().map((x) => x.item);
+    const items = g.makeTrades().filter((x) => !x.ticket).map((x) => x.item);
     assert.equal(items.length, MERCHANT_TRADES);
     assert.equal(items.filter((id) => rares.includes(id)).length, MERCHANT_RARES);
     assert.equal(items.filter((id) => pets.includes(id)).length, 1);
@@ -1261,6 +1261,48 @@ test('계절 소원: 날씨 소원의 3배 값으로 1시간 동안 그 계절, 
   assert.equal(g.wishView(now + SEASON_WISH_MS + 1).season, null);
   assert.equal(g.makeSeasonWish('summer', now + 2000).ok, false, '코인이 모자라면 못 빎');
   assert.equal(g.act({ type: 'seasonWish', season: 'summer' }).ok, false);
+});
+
+test('🎫 계절 티켓: 상인이 가끔 가져오고 (밭 1시간어치 작물) · 우물 없이 한 장에 1시간 · 같은 계절이면 1시간 늘림', async () => {
+  const { MERCHANT_TICKET_CHANCE, SEASON_TICKET_GROW_MIN, SEASON_WISH_MS } = await import('../src/game.js');
+  const g = barnGame(5, true);
+  g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
+  let n = 0;
+  const T = 2000;
+  for (let k = 0; k < T; k++) {
+    const ts = g.makeTrades(), tk = ts.filter((x) => x.ticket);
+    assert.ok(tk.length <= 1);
+    if (!tk.length) continue;
+    n++;
+    assert.equal(new Set(ts.map((x) => x.k)).size, ts.length, 'k 가 겹치지 않음');
+    const want = Object.entries(tk[0].want), kinds = want.length;
+    assert.ok(kinds >= 1 && kinds <= 2);
+    for (const [id, m] of want) assert.equal(m, Math.max(5, Math.min(Math.round(g.stockCap * 0.3), g.growDemand(CROPS.find((c) => c.id === id), SEASON_TICKET_GROW_MIN, kinds))), id);
+  }
+  assert.ok(Math.abs(n / T - MERCHANT_TICKET_CHANCE) < 0.06, `티켓 ${n}/${T}`);
+  // 교환하면 티켓 한 장
+  const now = Date.now();
+  g.state.merchant = { id: 1, arrived: now, seen: now, until: now + 60_000, trades: [{ k: 0, ticket: true, want: { carrot: 10 }, done: false }] };
+  g.state.stock.carrot = 10;
+  assert.ok(g.merchantTrade(0).ticket);
+  assert.equal(g.state.seasonTickets, 1);
+  assert.equal(g.state.stock.carrot || 0, 0);
+  // 쓰기: 우물 없이도 · 날짜대로인 지금 계절은 못 고름 · 없으면 못 씀
+  assert.ok(!g.state.decor.some((d) => d.id === 'wishing-well'));
+  const t0 = Date.UTC(2026, 6, 1, 3); // 7월: 여름
+  assert.equal(g.useSeasonTicket(g.seasonAt(t0), t0).ok, false);
+  assert.equal(g.useSeasonTicket('winter', t0).ok, true);
+  assert.equal(g.seasonAt(t0 + 1000), 'winter');
+  assert.equal(g.state.seasonTickets, 0);
+  assert.equal(g.useSeasonTicket('spring', t0).ok, false, '티켓이 없으면 못 씀');
+  // 같은 계절을 또 쓰면 1시간 늘림, 다른 계절이면 지금부터 1시간
+  g.state.seasonTickets = 2;
+  g.useSeasonTicket('winter', t0 + 1000);
+  assert.equal(g.state.seasonWish.until, t0 + 2 * SEASON_WISH_MS);
+  g.useSeasonTicket('autumn', t0 + 2000);
+  assert.deepEqual(g.state.seasonWish, { season: 'autumn', until: t0 + 2000 + SEASON_WISH_MS });
+  assert.equal(g.seasonAt(t0 + 2000 + SEASON_WISH_MS + 1), 'summer', '끝나면 날짜대로');
+  assert.equal(g.wishView(t0 + 3000).tickets, 0);
 });
 
 test('눈사람: 겨울에만 빈 땅에 만들고, 겨울이 끝나면 녹았다가 하루 뒤 사라짐', () => {
@@ -1407,20 +1449,32 @@ test('공방은 주문 게시판에 걸린 주문 몫은 남기고 그보다 많
   assert.equal(g.state.stock.milk || 0, 0, '주문이 없으면 다 씀');
 });
 
-test('주문의 우유는 기한 동안 목장이 만들 수 있는 양의 절반까지만', () => {
+test('주문의 우유는 목장이 1시간(특급 3시간) 동안 만드는 양까지만 — 우유 주문이 다 겹쳐도 기한 안에 채움', () => {
   const g = barnGame(5, true);
   g.state.lifetime.coins = LEVELS[14];
   g.state.decor.push({ uid: 9902, id: 'cow-pen', i: 40, j: 40 }, { uid: 9903, id: 'cow-pen', i: 44, j: 40 });
+  const perH = (g.decorSpeed('cow-pen') * 3600) / COW_EVERY_S;
+  assert.equal(g.milkOrderCap(GOODS_ORDER_H), Math.floor(perH * GOODS_ORDER_H));
   let seen = 0;
   for (let k = 0; k < 400; k++) {
     const o = g.makeOrder(), n = o.items.milk;
     if (!n) continue;
     seen++;
-    const lifeS = (o.expires - Date.now()) / 1000;
-    assert.ok(n <= Math.max(3, Math.ceil((2 * lifeS * GOODS_ORDER_SHARE) / COW_EVERY_S)), `우유 ${n}병, 기한 ${(lifeS / 3600).toFixed(1)}시간`);
+    assert.ok(n <= Math.max(3, Math.floor(perH * GOODS_ORDER_H)), `우유 ${n}병 (1시간 ${perH.toFixed(0)}병)`);
   }
   assert.ok(seen > 0);
-  assert.ok(g.stockCap * 0.3 > (2 * ORDER_LIFE_H[1] * 3600 * GOODS_ORDER_SHARE) / COW_EVERY_S, '창고 크기로만 정하면 넘쳤을 상황');
+  // 주문 자리가 모두 우유여도 합이 가장 짧은 기한 동안 만드는 양보다 적음
+  assert.ok(g.orderSlots * GOODS_ORDER_H < ORDER_LIFE_H[0] + 1.01, '자리 수 × 1시간 ≲ 가장 짧은 기한');
+  assert.ok(g.stockCap * 0.3 > perH * ORDER_LIFE_H[1], '창고 크기로만 정하면 넘쳤을 상황');
+  // 🎪 특급: 3시간어치까지
+  let sp = 0;
+  for (let k = 0; k < 400; k++) {
+    const o = g.makeSpecial(Math.random, { from: '촌장 할아버지', life: 18 }); const n = o?.items.milk;
+    if (!n) continue;
+    sp++;
+    assert.ok(n <= Math.max(3, Math.floor(perH * GOODS_SPECIAL_H)), `특급 우유 ${n}병 (3시간 ${(perH * 3).toFixed(0)}병)`);
+  }
+  assert.ok(sp > 0, '특급 주문에도 우유가 나옴');
 });
 
 test('길 칠하기: 낙엽도 칠하고 지울 수 있고, 모르는 종류는 무시', () => {
@@ -1846,7 +1900,7 @@ test('🏚️🧺 창고 수확 덤: 비료 100% 레벨(Lv.9) 다음부터 창�
   // 창고를 아주 키워도 요구량은 밭 생산(칸 × 성장 배율 × 20분 ÷ 자라는 시간)까지
   g.state.upgrades.barn = 20;
   const grown = g.state.plots.length * g.fieldGrow()[0];
-  for (let k = 0; k < 30; k++) for (const tr of g.makeTrades()) {
+  for (let k = 0; k < 30; k++) for (const tr of g.makeTrades().filter((x) => !x.ticket)) { // 🎫 계절 티켓은 따로 1시간 (아래 따로 시험)
     const kinds = Object.keys(tr.want).length;
     for (const [id, n] of Object.entries(tr.want)) assert.ok(n <= Math.max(5, Math.round((grown * 20 * 60) / CROPS.find((c) => c.id === id).grow / kinds)), `${id} ${n}`);
   }
@@ -2081,6 +2135,25 @@ test('⛲ 여신 조각상·🪧 이름팻말: 농가 2단계부터 · 보상 �
   g.act({ type: 'signText', uid: 9002, text: '   ' });
   assert.equal(g.state.decor.at(-1).text, undefined);
   assert.equal(g.act({ type: 'signText', uid: 9001, text: 'x' }).ok, false, '팻말이 아니면 안 됨');
+});
+
+test('🐻‍❄️🪵 울타리로 두른 눈굴: 눈사람은 울타리 안에만 (문은 지나감)', () => {
+  const { g, uid } = skillGame('polar-bear-den');
+  const home = g.state.decor.find((d) => d.uid === uid), F = (g.state.fences = {});
+  // 눈굴(2×2) 둘레 한 칸을 띄우고 4×4 우리: 칸 (i0..i0+3, j0..j0+3)
+  const i0 = home.i - 1, j0 = home.j - 1;
+  for (let k = 0; k < 4; k++) {
+    F[`${i0 - 1},${j0 + k},R`] = 'wood'; F[`${i0 + 3},${j0 + k},R`] = 'wood'; // 왼쪽·오른쪽 변
+    F[`${i0 + k},${j0 - 1},L`] = 'wood'; F[`${i0 + k},${j0 + 3},L`] = 'wood'; // 위·아래 변
+  }
+  const inside = (i, j) => i >= i0 && i < i0 + 4 && j >= j0 && j < j0 + 4;
+  const spots = g.snowSpots(home.i + 1, home.j + 1, home);
+  assert.ok(spots.length > 0, '우리 안 빈 칸이 있음');
+  assert.ok(spots.every(([i, j]) => inside(i, j)), JSON.stringify(spots));
+  assert.ok(g.snowSpots(home.i + 1, home.j + 1).some(([i, j]) => !inside(i, j)), '울타리를 안 보면 밖도 고름');
+  // 문을 달면 밖으로도 나감
+  F[`${i0 + 1},${j0 + 3},L`] = 'wood-gate';
+  assert.ok(g.snowSpots(home.i + 1, home.j + 1, home).some(([i, j]) => !inside(i, j)), '문으로 이어진 밖');
 });
 
 test('🐻‍❄️ 하트 5개 아기 북극곰: 겨울에 눈굴 둘레에 눈사람, 그 둘레 밭이 빨리 자람 (여름·하트 4개면 안 함)', () => {
@@ -2656,7 +2729,7 @@ test('떠돌이 상인: 물건을 다 모으면 빈자리 절반은 웃돈 매�
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
   // 이번 계절에 상인이 내놓을 수 있는 건 전부 보관함에 (여왕 요정의 집은 없음)
   for (const d of DECOR.filter((x) => x.merchant && !x.noTrade)) g.state.inventory[d.id] = 1;
-  const trades = g.makeTrades(() => 0.3);
+  const trades = g.makeTrades(() => 0.3).filter((x) => !x.ticket);
   const buys = trades.filter((x) => x.buy), items = trades.filter((x) => !x.buy);
   assert.equal(trades.length, TR);
   assert.equal(buys.length, Math.ceil(TR / 2));

@@ -9,7 +9,8 @@ import { Game, DECOR, levelNeed, GREENHOUSE, CROPS, ghCap, levelPreview } from '
 const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c]));
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-gh-')), 'save.json'));
 const WINTER = new Date(2026, 11, 20, 13).getTime();
-const lv29 = () => { const g = newGame(); g.state.lifetime.coins = (levelNeed(29) + levelNeed(30)) / 2; g.state.coins = GREENHOUSE.cost * 2; return g; };
+// 🏠 온실은 농가 3단계부터 (Lv.26 이후 건물)
+const lv29 = () => { const g = newGame(); g.state.lifetime.coins = (levelNeed(29) + levelNeed(30)) / 2; g.state.coins = GREENHOUSE.cost * 2; g.state.houseTier = 3; return g; };
 
 test('🏡 온실: Lv.29 한 채 · Lv.30 두 채 더 · 그림 있음 · 상점에선 안 삼', () => {
   const d = DECOR.find((x) => x.id === 'greenhouse');
@@ -53,7 +54,7 @@ test('🏡 효과: 제철 아닌 작물은 수확 ×1.5 · 제철 작물은 성�
 });
 
 test('🏡 Lv.30: 두 채 더 (한 채마다 값) · 네 번째는 안 됨 · 옮길 땐 빈 밭으로만', () => {
-  const g = newGame(); g.state.lifetime.coins = levelNeed(30); g.state.coins = GREENHOUSE.cost * 4;
+  const g = newGame(); g.state.lifetime.coins = levelNeed(30); g.state.coins = GREENHOUSE.cost * 4; g.state.houseTier = 3;
   for (let n = 0; n < 3; n++) g.state.fields.push({ i: 0, j: 6 * n });
   assert.ok(g.placeGreenhouse(0).ok); assert.ok(g.placeGreenhouse(1).ok); assert.ok(g.placeGreenhouse(2).ok);
   assert.equal(g.state.coins, GREENHOUSE.cost, '세 채 값');
@@ -81,4 +82,127 @@ test('🏡 벗기기: 보관함으로 (값은 안 돌려줌) · 다시 씌울 �
   g.state.fields[1].gh = false;
   assert.ok(g.placeGreenhouse(1).ok, '보관한 것 하나 → 씌움');
   assert.equal(g.placeGreenhouse(0).ok, false, 'Lv.29: 씌운 것 하나면 더는 안 됨');
+});
+
+test('🏠 Lv.26 이후 건물(별 관측소·발굴지·온실·물레방아)은 농가 3단계 증축이 돼야 지음 · 3단계 증축 창에 나옴', async () => {
+  const { HOUSE_TIERS, HOUSE_LATE_LEVEL, HOUSE_LATE_TIER } = await import('../src/game.js');
+  const late = DECOR.filter((d) => (d.level || 0) >= HOUSE_LATE_LEVEL && !d.merchant).map((d) => d.id).sort();
+  assert.deepEqual(late, ['dig-site', 'greenhouse', 'observatory', 'waterwheel']);
+  for (const id of late) assert.equal(DECOR.find((d) => d.id === id).house, HOUSE_LATE_TIER, id);
+  assert.deepEqual([...HOUSE_TIERS.find((h) => h.tier === HOUSE_LATE_TIER).unlocks].sort(), late);
+  assert.ok(!DECOR.some((d) => (d.level || 0) < HOUSE_LATE_LEVEL && d.house === HOUSE_LATE_TIER), 'Lv.26 전 건물은 그대로');
+  const g = newGame(); g.state.lifetime.coins = levelNeed(30); g.state.coins = 5e9; g.state.fields.push({ i: 0, j: 0 });
+  g.state.houseTier = 2;
+  for (const id of ['observatory', 'dig-site', 'waterwheel']) assert.equal(g.buyDecor(id).ok, false, `${id}: 2단계면 못 지음`);
+  assert.equal(g.placeGreenhouse(0).ok, false, '온실: 2단계면 못 씌움');
+  g.state.houseTier = 3;
+  for (const id of ['observatory', 'dig-site', 'waterwheel']) assert.ok(g.buyDecor(id).ok, `${id}: 3단계면 지음`);
+  assert.ok(g.placeGreenhouse(0).ok, '온실: 3단계면 씌움');
+});
+
+test('🏠💰 농가 3단계: 작물 판매 코인 +15% (농장 레벨 값은 그대로)', () => {
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'farm-')), 'save.json'));
+  const s = g.state;
+  const base = g.cropSell('carrot');
+  s.houseTier = 2;
+  assert.equal(g.cropPay('carrot'), base);
+  s.stock.carrot = 10;
+  const a = g.sellStock('carrot', 10);
+  assert.equal(a.coins, base * 10);
+  s.houseTier = 3;
+  assert.equal(g.cropPay('carrot'), Math.round(base * 1.15));
+  s.stock.carrot = 10;
+  const b = g.sellStock('carrot', 10);
+  assert.equal(b.coins, Math.round(base * 1.15) * 10);
+  // 레벨이 오르는 값(lifetime.coins)은 그대로: 판매는 lifetime 을 건드리지 않음
+  assert.equal(g.cropSell('carrot'), base);
+});
+
+test('🧪 비료: 효율 × min(자라는 시간, 20분) · 한 작물에 한 번 (손·물비료 같이)', () => {
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'farm-')), 'save.json'));
+  const s = g.state;
+  s.res.fert = 1000;
+  const grow = (id) => CROPS.find((c) => c.id === id).grow;
+  const plant = (i, id) => { s.plots[i] = { ...s.plots[i], crop: id, progress: 0 }; delete s.plots[i].fed; };
+  // 창고 없음: 효율 50%
+  plant(0, 'strawberry'); g.fertilize(0);
+  assert.equal(s.plots[0].progress, grow('strawberry') * 0.5); // 15분 × 50%
+  plant(1, 'grape'); g.fertilize(1);
+  assert.equal(s.plots[1].progress, 20 * 60 * 0.5); // 2시간이어도 20분어치 × 50% = 10분
+  // 한 작물에 한 번
+  const f = s.res.fert;
+  assert.equal(g.fertilize(1).ok, false);
+  assert.equal(s.res.fert, f);
+  // 창고 Lv.9+ (효율 100%): 15분 딸기는 바로 다 자라고, 포도는 20분만
+  s.buildings.barn = true; s.upgrades.barn = 11;
+  plant(2, 'strawberry'); g.fertilize(2);
+  assert.equal(s.plots[2].progress, grow('strawberry'));
+  plant(3, 'grape'); g.fertilize(3);
+  assert.equal(s.plots[3].progress, 20 * 60);
+});
+
+test('✨ 특등급 재배: 넘치는 자원(100만 위)만 10배 더 써서, 거두면 특등급 작물로 창고에 (팔면 ×3 · 레벨 값은 그대로)', () => {
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'farm-')), 'save.json'));
+  const s = g.state;
+  s.buildings.barn = true; s.upgrades.barn = 3;
+  s.res.sun = 500_000; s.res.water = 300_000;
+  assert.equal(g.setFieldPremium(0, true).ok, false); // 넘치지 않으면 못 켬
+  s.res.sun = 2_000_000;
+  assert.equal(g.setFieldPremium(0, true).ok, true);
+  const carrot = CROPS.find((c) => c.id === 'carrot');
+  s.plots[0] = { crop: null, progress: 0 };
+  const sun0 = s.res.sun, water0 = s.res.water;
+  assert.equal(g.plant(0, 'carrot').ok, true);
+  assert.equal(s.plots[0].premium, 'sun'); // 더 많이 쌓인 햇빛을 씀
+  assert.equal(sun0 - s.res.sun, carrot.cost.sun * 11); // 씨앗 값 + 10배
+  assert.equal(water0 - s.res.water, carrot.cost.water);
+  // 거두기: 보통 당근 대신 특등급 당근이 창고에. 레벨 값은 보통 당근 값
+  s.plots[0].progress = carrot.grow;
+  s.stock = {};
+  const l0 = s.lifetime.coins;
+  g.harvest(0);
+  assert.equal(s.stock['prem-carrot'], 1);
+  assert.ok(!s.stock.carrot);
+  assert.equal(s.lifetime.coins - l0 >= g.cropSell('carrot'), true);
+  assert.equal((s.lifetime.coins - l0) % g.cropSell('carrot'), 0);
+  // 팔면 ×3
+  const c0 = s.coins;
+  assert.equal(g.sellStock('prem-carrot', 1).coins, g.cropPay('carrot') * 3);
+  assert.equal(s.coins - c0, g.cropPay('carrot') * 3);
+  // 100만 아래로는 안 씀
+  s.res.sun = 1_000_010;
+  s.plots[1] = { crop: null, progress: 0 };
+  g.plant(1, 'tomato');
+  assert.ok(!s.plots[1].premium);
+  assert.equal(g.setFieldPremium(0, false).ok, true);
+  assert.ok(!s.fields[0].premium);
+});
+
+test('🍽️ 미식가: 특등급을 키우면 게시판에 따로 한 장 · 특등급만 받고 판매값 × 1.5 · 가끔 🎫', () => {
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'farm-')), 'save.json'));
+  const s = g.state;
+  const now = Date.now();
+  g.advanceGourmet(now, () => 0.5);
+  assert.equal(s.nextGourmetAt, null); // 특등급을 안 키우면 안 옴
+  s.stock['prem-strawberry'] = 3;
+  g.advanceGourmet(now, () => 0.5); // 시각을 정함
+  assert.ok(s.nextGourmetAt > now);
+  g.advanceGourmet(s.nextGourmetAt + 1, () => 0.1); // 붙음 (0.1 → 티켓 당첨, 한 가지)
+  const o = s.orders.find((x) => x.gourmet);
+  assert.ok(o);
+  assert.deepEqual(Object.keys(o.items), ['prem-strawberry']);
+  assert.equal(g.normalOrders.includes(o), false); // 주문 자리와 따로
+  assert.equal(o.ticket, true);
+  const n = o.items['prem-strawberry'];
+  assert.equal(o.coins, Math.round((n * g.premiumPay('strawberry') * 1.5) / 10) * 10);
+  // 보통 딸기로는 못 냄
+  s.stock = { strawberry: 99 };
+  assert.equal(g.deliverOrder(o.id).ok, false);
+  s.stock = { 'prem-strawberry': n };
+  const c0 = s.coins, t0 = s.seasonTickets || 0;
+  const r = g.deliverOrder(o.id);
+  assert.equal(r.ok, true);
+  assert.equal(s.coins - c0, o.coins);
+  assert.equal((s.seasonTickets || 0) - t0, 1);
+  assert.ok(!s.orders.some((x) => x.gourmet));
 });
