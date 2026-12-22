@@ -140,7 +140,9 @@ let BRIDGES = {};
 // h: 선로 윗면 높이 · speed: 칸/초 · cars: 칸 수(선로가 짧으면 줄임) · gap: 칸 사이 · len·wide·tall: 한 칸 길이·폭(칸)·높이(px) · dwell: 끝에서 서는 초
 const RAIL = { h: 26, speed: 1.15, cars: 3, gap: 1.12, len: 0.9, wide: 0.46, tall: 8, dwell: 2, ramp: 1.5 };
 // 🚝 지붕 넘기: 선로 아래 장식(목장·공방…)이 선로보다 높으면 그 칸 선로를 지붕 위 clear px 까지 올리고, 앞뒤 칸은 한 칸에 slope px 씩 경사로로
-const RAIL_OVER = { clear: 8, slope: 13 };
+const WT_DY = (1520.7 - 1428) * 230.6 / 1560; // 🌳 4×4 세계수: 줄기가 길어져 잎이 예전보다 위로 (화면 px)
+const CAR_SHEAR = 0.45, CAR_SHEAR_MAX = 0.22; // 비탈에서 열차 그림을 세로로 비트는 정도 (기울기 대비 · 최대)
+const RAIL_OVER = { clear: 8, slope: 8 }; // slope: 한 칸에 오르는 px (가파르면 열차가 툭 꺾여 보여 완만하게)
 const RAIL_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 let RAILS = {};
 // 🚝 계절 테마 색 (그림이 오기 전까지·그림이 없는 부분). 서버 state.railTheme: 'spring'…'winter' | 'auto'(농장 계절 따라)
@@ -737,7 +739,7 @@ const IMG_TREES = {
   'obs-scope': { src: '/assets/props/obs-scope.webp', ax: 0, ay: 0, crown: 0, raw: true },
   'balloon': { src: '/assets/props/balloon.webp', ax: 111, ay: 352, crown: 0 }, // 바구니 밑 (코드로 띄움)
   'balloon-port-front': { src: '/assets/props/balloon-port-front.webp', ax: 210, ay: 178, crown: 0 }, // 정류장에서 앞 기둥·밧줄·깃발만 외곽선 따라 오린 것 (열기구 위에 다시)
-  'world-tree': { src: '/assets/props/world-tree.webp', ax: 791, ay: 1428, crown: 0 }, // 0.17.0 새 그림: 뿌리·받침판은 3×3 그대로, 줄기 위로 갈수록 커져 꼭대기는 2.4배 (잎이 3칸 밖으로 크게 드리움)
+  'world-tree': { src: '/assets/props/world-tree.webp', ax: 791, ay: 1520.7, crown: 0 }, // 4×4: 잎은 예전 크기 그대로, 줄기 아래~받침만 4/3배로 넓힘 (잎이 받침보다 1.8배 — 위가 덜 무거워 보이게)
   'beehive': { src: '/assets/props/beehive.webp', ax: 100, ay: 221, crown: 0 },
   'chicken-coop': { src: '/assets/props/chicken-coop.webp', ax: 180, ay: 316, crown: 0 },
   'chicken-coop-2': { src: '/assets/props/chicken-coop-2.webp', ax: 182, ay: 332, crown: 0 },
@@ -929,7 +931,7 @@ const TREE_VARIANTS = {
   'balloon-port': { img: 'balloon-port', w: 60 },
   'observatory': { img: 'observatory', w: 55.6 }, // 몸통 폭 56 과 같은 배율 (정지 그림은 508px)
   'observatory-base': { img: 'observatory-base', w: 56 },
-  'world-tree': { img: 'world-tree', w: 230.6 }, // 받침판 폭이 예전(126 × 598/840)과 같게
+  'world-tree': { img: 'world-tree', w: 230.6 }, // 잎 폭은 0.17.0 처음 그대로 · 받침판은 4×4
   'beehive': { img: 'beehive', w: 22 },
   'chicken-coop': { img: 'chicken-coop', w: 44 },
   'chicken-coop-2': { img: 'chicken-coop-2', w: 44 * 362 / 360 },
@@ -1378,9 +1380,9 @@ const SEATS = {
   // 해먹: 누워서 잠 (lie: 몸 가운데 점, head: 머리 쪽 방향). 천과 함께 흔들리고, 천 앞자락이 몸 아래쪽을 덮음
   // 🌳 세계수: 뿌리에 걸터앉기 · 그늘 풀밭에서 낮잠. front: 걸어갈 칸 (장식 i, j 에서 — 그림 그대로일 때)
   'world-tree': [
-    { p: [898, 1422], dir: 'down', front: [3.4, 1.0] },
-    { p: [604, 1434], dir: 'right', front: [0.7, 3.4] },
-    { p: [962, 1462], dir: 'down', lie: true, head: [-0.88, -0.475], front: [3.4, 0.4] },
+    { p: [934, 1513], dir: 'down', front: [4.5, 1.3] },
+    { p: [542, 1529], dir: 'right', front: [0.9, 4.5] },
+    { p: [1019, 1566], dir: 'down', lie: true, head: [-0.88, -0.475], front: [4.5, 0.5] },
   ],
   // 🏮 등불 정자: 안쪽 벤치 오른쪽 끝에 앉음 (계단 쪽 칸에서 들어감). over: 앞 기둥 · 그 옆 처마 등불(타원)만 앉은 일꾼 앞을 가림 — 넓게 잡으면 뒤 난간까지 덮여 깨져 보임
   'lantern-pavilion': [{ p: [292, 350], dir: 'down', front: [2.5, 1.2], over: [[[233, 252], [256, 252], [256, 506], [233, 506]], [[289, 279], [288, 288], [283, 296], [277, 301], [270, 303], [263, 301], [257, 296], [252, 288], [251, 279], [252, 270], [257, 262], [263, 257], [270, 255], [277, 257], [283, 262], [288, 270]]] }],
@@ -3770,7 +3772,7 @@ export class Scene {
   drawCar(c, night) {
     const art = this.railArts?.[this.railThemeId()];
     if (art) return this.drawCarArt(c, art);
-    const up = this.railUp(c.i, c.j), k = this.carTilt(c);
+    const up = this.railUp(c.i, c.j), k = Math.max(-CAR_SHEAR_MAX, Math.min(CAR_SHEAR_MAX, this.carTilt(c) * CAR_SHEAR));
     if (up || k) {
       const x0 = iso.x(c.i, c.j);
       this.ctx.save(); this.ctx.translate(x0, -up); this.ctx.transform(1, k, 0, 1, 0, 0); this.ctx.translate(-x0, 0);
@@ -3828,16 +3830,10 @@ export class Scene {
   // b·c 그림이 없으면 car-a 를 폭만 좁혀 돎
   drawCarArt(c, A) {
     if (!A['car-a']) return;
-    // 🏞️ 비탈: 그림을 찌그러뜨리지 않고, 화면에서 선로가 향하는 방향과 같은 방향의 평지 그림을 고름
-    // (j 로 한 칸 갈 때 높이가 dh 오르면 화면 방향이 평지의 (ui - k·uj, uj - k·uj) 방향과 같음, k = dh/16)
-    const tilt = this.carTilt(c);
-    if (tilt && Math.abs(c.uj) >= Math.abs(c.ui)) {
-      const ei = c.ui - tilt * c.uj, ej = c.uj - tilt * c.uj, n = Math.hypot(ei, ej) || 1;
-      c = { ...c, ui: ei / n, uj: ej / n };
-    } else if (tilt) { // i 축 경사로: i 로 한 칸에 dh 오르면 화면 방향이 평지의 (ui(1 − k), −ui·k) 방향과 같음, k = dh/16 = −tilt
-      const k = -tilt, ei = c.ui * (1 - k), ej = -c.ui * k, n = Math.hypot(ei, ej) || 1;
-      c = { ...c, ui: ei / n, uj: ej / n };
-    }
+    // 🏞️ 비탈·지붕 넘기 경사로: 달리는 방향 그대로의 그림을 쓰고, 선로처럼 화면에서 세로로 기울임 (tilt = 화면 x 1px 당 y 변화).
+    // 기울어진 방향의 평지 그림을 고르면 가파른 곳에서 옆·앞모습 그림으로 바뀌어 차가 꺾이는 것처럼 보였음
+    // 그림은 기울기의 CAR_SHEAR 만큼만, 최대 CAR_SHEAR_MAX 까지만 비틂 — 오르내리는 느낌은 칸마다 다른 높이(railUp)로 충분하고, 다 비틀면 차가 찌그러져 보임
+    const tilt = Math.max(-CAR_SHEAR_MAX, Math.min(CAR_SHEAR_MAX, this.carTilt(c) * CAR_SHEAR));
     const z = RAIL.h - 2.5, box = (ui, uj) => {
       const K = this.carCorners({ i: c.i, j: c.j, ui, uj }), xs = K.map(([p, q]) => iso.x(p, q)), ys = K.map(([p, q]) => iso.y(p, q));
       const x0 = Math.min(...xs), x1 = Math.max(...xs);
@@ -3862,10 +3858,11 @@ export class Scene {
     const ctx = this.ctx, up = this.railUp(c.i, c.j); // 🏞️ 언덕 위·지붕 넘기 선로를 달릴 땐 그 높이만큼 위로
     ctx.save();
     ctx.translate(now.cx, now.bottom - z - up);
+    if (tilt) ctx.transform(1, tilt, 0, 1, 0, 0);
     if (mirror) ctx.scale(-1, 1);
     ctx.drawImage(S.c, -sx / 2, -sy, sx, sy);
     ctx.restore();
-    this.trainGlow?.push({ lit: A[`${name}-lit`], x: now.cx, y: now.bottom - z - up, mirror, sx, sy });
+    this.trainGlow?.push({ lit: A[`${name}-lit`], x: now.cx, y: now.bottom - z - up, mirror, sx, sy, tilt });
   }
   // 🚝 낮에 달리는 열차 뒤로 테마 따라 흩날리는 것: 봄 벚꽃잎 · 여름 나뭇잎 · 가을 단풍잎 · 겨울 눈꽃 (멈춰 있을 땐 안 날림)
   trainTrail(T, night) {
@@ -3895,6 +3892,7 @@ export class Scene {
       ctx.save();
       ctx.globalAlpha = 0.26 * night;
       ctx.translate(g.x, g.y);
+      if (g.tilt) ctx.transform(1, g.tilt, 0, 1, 0, 0);
       if (g.mirror) ctx.scale(-1, 1);
       ctx.drawImage(g.lit.c, -g.sx / 2, -g.sy, g.sx, g.sy);
       ctx.restore();
@@ -5511,7 +5509,7 @@ export class Scene {
     return (this.state?.decor || []).find((d) => {
       if (d.id !== 'world-tree') return false;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) - this.decorLift(d);
-      return Math.abs(p.x - x) < 95 && p.y > y - 215 && p.y < y + 6; // 커진 잎까지
+      return Math.abs(p.x - x) < 95 && p.y > y - 230 && p.y < y + 8; // 커진 잎까지
     }) || null;
   }
   balloonPortAt(e) {
@@ -5787,7 +5785,8 @@ export class Scene {
     return null;
   }
   drawWorldTreeFx(d, x, y, seed, night) {
-    const ctx = this.ctx, t = this.t, season = this.season || 'summer';
+    const ctx = this.ctx, t = this.t, season = this.season || 'summer', y0 = y;
+    y -= WT_DY; // 4×4 받침에 맞춰 줄기가 길어진 만큼 잎·카드가 바닥 가운데보다 위
     const COLS = { spring: ['168,214,96', '146,198,78', '190,226,120'], summer: ['112,176,64', '86,150,52', '140,196,80'], autumn: ['232,122,42', '204,72,42', '240,182,62'], winter: ['255,255,255', '232,242,255', '255,255,255'] };
     const cols = COLS[season] || COLS.summer, rnd = (k, n) => { const v = Math.sin(seed * 12.9 + k * 78.2 + n * 37.7) * 43758.5; return v - Math.floor(v); };
     ctx.save();
@@ -5795,7 +5794,7 @@ export class Scene {
       const per = 6 + rnd(k, 1) * 4, u = ((t + rnd(k, 2) * per) / per) % 1, cyc = Math.floor((t + rnd(k, 2) * per) / per);
       const r1 = rnd(k, 3 + cyc * 0.37), r2 = rnd(k, 5 + cyc * 0.71);
       const sx = x + (r1 - 0.5) * 200, sy = y - 72 - r2 * 100; // 잎 덩어리 아래쪽 어딘가에서 (0.17.0 커진 잎에 맞춤)
-      const drop = 52 + r2 * 70, px = sx + Math.sin(u * 6.3 + k) * 5 + u * (r1 - 0.5) * 18, py = sy + u * drop;
+      const drop = 52 + (y0 - y) + r2 * 70, px = sx + Math.sin(u * 6.3 + k) * 5 + u * (r1 - 0.5) * 18, py = sy + u * drop;
       const a = Math.min(1, u * 6, (1 - u) * 4) * 0.95;
       if (a <= 0) continue;
       ctx.globalAlpha = a;
@@ -5915,7 +5914,7 @@ export class Scene {
       return;
     }
     if (d.id === 'balloon-port') return; // 열기구는 컬링 전에 따로 (balloonFx)
-    if (d.id === 'world-tree') { draw.push({ base: iso.y(d.i + 3, d.j + 3) - 4 + 0.02, f: () => this.drawWorldTreeFx(d, x, y, seed, night) }); return; }
+    if (d.id === 'world-tree') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawWorldTreeFx(d, x, y, seed, night) }); return; }
     if (d.id === 'dig-site') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawDigFx(d, x, y) }); return; }
     if (d.id === 'dew-spring') { draw.push({ base: iso.y(d.i + 1, d.j + 1) - 4 + 0.02, f: () => this.drawDewFx(d, x, y, seed) }); return; }
     if (d.id === 'name-sign') {
@@ -6145,11 +6144,11 @@ export class Scene {
           if (free(d.i + a + 0.5, d.j + b + 0.5) && inPen({ i: d.i + a + 0.5, j: d.j + b + 0.5 })) door = { i: d.i + a + 0.5, j: d.j + b + 0.5 };
       door ||= { i: d.i + 0.5, j: d.j + 1.5 };
       // 🌳 세계수 전설 동물: 나무 앞 왼쪽(수사슴)·오른쪽(부엉이)에서 나오고 잠
-      const TD = { 'tree-stag': [2.1, 3.9], 'tree-owl': [3.9, 2.1] }[d.id];
+      const TD = { 'tree-stag': [2.1, 5.2], 'tree-owl': [5.2, 2.1] }[d.id];
       if (TD) { const p = { i: d.i + (d.flip ? TD[1] : TD[0]), j: d.j + (d.flip ? TD[0] : TD[1]) }; if (free(p.i, p.j) && inPen(p)) door = p; }
       // 🦌 수사슴 밤잠: 나무 앞에서 몇 걸음 더 들어가 세계수 그늘(나무 칸 안 앞쪽) 아래에서 잠. 자는 동안은 나무보다 앞에 그림
       // 🦌 아기 사슴 밤잠: 쉼터 둥지(풀 바구니) 한가운데로 들어가 엎드려 잠. [i, j, 발자국 칸 수]
-      const SH = { 'tree-stag': [2.3, 2.75, 3], 'fawn-nest': [0.12, 0.12, 1] }[d.id];
+      const SH = { 'tree-stag': [2.4, 3.0, 4], 'fawn-nest': [0.12, 0.12, 1] }[d.id];
       const shade = SH && { i: d.i + (d.flip ? SH[1] : SH[0]), j: d.j + (d.flip ? SH[0] : SH[1]), base: iso.y(d.i + SH[2], d.j + SH[2]) + 0.01 };
       if (!g) {
         g = { ...door, uid: d.uid, kind: petOf[d.id], tgt: null, wait: 1.5, dir: 1, fi: 0, fj: 1, pose: 'sit', run: false, hunt: null, ph: Math.random() };
@@ -6330,7 +6329,7 @@ export class Scene {
       else if (!g.tgt && ferris && !owl && Math.random() < RIDE.p && this.goRide(g, d, ferris, pass, free)) {} // 🎡 가끔 관람차 타러
       else if (!g.tgt && onsen && !owl && Math.random() < BATH.p && this.goBath(g, d, onsen, pass, free)) {} // ♨️ 가끔 온천에 몸 담그러
       else if (!g.tgt && worldTree && !owl && Math.random() < 0.1) { // 🌳 가끔 세계수 그늘로 놀러 감
-        const W = worldTree, side = Math.random() < 0.5, u = 0.3 + Math.random() * 2.4, v = 3.3 + Math.random() * 0.6;
+        const W = worldTree, side = Math.random() < 0.5, u = 0.4 + Math.random() * 3.2, v = 4.3 + Math.random() * 0.6;
         const p = this.tilePath(g, side ? { i: W.i + u, j: W.j + v } : { i: W.i + v, j: W.j + u }, pass);
         g.run = false; g.tgt = p ? Scene.leg(p) : spot(d, false, g); if (!g.tgt) rest(g);
       }
@@ -11617,7 +11616,7 @@ export class Scene {
       if (d.id === 'fireworks-hill') { fwHills.push({ d, x, y }); for (const p of FIREWORKS.lamps) warmLamps.push(fwPt(x, y, d.flip ? -1 : 1, p)); }
       if (d.id === 'observatory') { const m = d.flip ? -1 : 1, K = OBS.baseW / 512; for (const [px, py] of OBS.lamps) warmLamps.push({ x: x + m * (px - OBS.ax) * K, y: y + (py - OBS.ay) * K }); } // 🔭 문 옆 등불·창
       if (d.id === 'lighthouse') beacons.push({ x: x + (d.flip ? -1 : 1) * 0, y: y + (102 - 398) * (60 / 420), seed: (d.uid || 1) * 1.1 }); // 등실 가운데
-      if (d.id === 'world-tree') { const K = 230.6 / 1560, m = d.flip ? -1 : 1; treeLights.push({ x, y: y - 84, seed: (d.uid || 1) * 1.3, pts: [[958, 490], [1205, 563], [577, 840], [526, 1010], [1038, 1056]].map(([px, py]) => [x + m * (px - 791) * K, y + (py - 1428) * K]) }); }
+      if (d.id === 'world-tree') { const K = 230.6 / 1560, m = d.flip ? -1 : 1; treeLights.push({ x, y: y - 84 - WT_DY, seed: (d.uid || 1) * 1.3, pts: [[958, 490], [1205, 563], [577, 840], [526, 1010], [1046, 1057]].map(([px, py]) => [x + m * (px - 791) * K, y + (py - 1520.7) * K]) }); }
       if (d.id === 'dig-site') { const K = DIG.w / DIG.bw, m = d.flip ? -1 : 1; const at = ([px, py]) => [x + m * (px - DIG.ax) * K, y + (py - DIG.ay) * K]; for (const p of DIG.bulbs) digBulbs.push(at(p)); digTents.push(DIG.tent.map(at)); } // ⛏️ 전구 줄 · 천막 등불
       if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
       const ch = CHIMNEYS[d.id];

@@ -94,3 +94,17 @@ test('⛏️ 0.17.0 업데이트: 놓여 있던 발굴지(4×4)는 5×5 로 커�
   assert.equal(g.state.dig.got.keep, true);
   assert.ok(g.state.log.some((l) => /발굴지가 거대 석상이 선 5×5/.test(l.text)));
 });
+
+test('🌳 0.17.0 업데이트: 놓여 있던 세계수(3×3)는 4×4 로 커져 보관함으로 — 카드·전설 동물은 그대로', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'farm-'));
+  const old = JSON.parse(fs.readFileSync('test/fixtures/save-v42.json', 'utf8'));
+  old.decor = [...(old.decor || []).filter((d) => d.id !== 'world-tree'), { uid: 99998, id: 'world-tree', i: 30, j: 30 }];
+  old.inventory = { ...(old.inventory || {}), 'world-tree': 0 };
+  old.treeCard = { ...(old.treeCard || {}), pets: ['stag'], draws: 7 };
+  fs.writeFileSync(path.join(dir, 'save.json'), JSON.stringify(old));
+  const g = new Game(path.join(dir, 'save.json'));
+  assert.ok(!g.state.decor.some((d) => d.id === 'world-tree'));
+  assert.equal(g.state.inventory['world-tree'], 1);
+  assert.deepEqual(g.state.treeCard.pets, ['stag']); assert.equal(g.state.treeCard.draws, 7);
+  assert.ok(g.state.log.some((l) => /세계수가 4×4/.test(l.text)));
+});

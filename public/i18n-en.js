@@ -2815,6 +2815,7 @@ export const EN = {
   '{emoji} {name} 개척 공사 중 — 누르면 공사 현장으로 가요 (화면을 안 봐도, 서버가 꺼져 있어도 시간이 지나면 끝나요)': '{emoji} {name} under construction — tap to go to the site (it finishes on time even if you aren\'t watching or the server is off)',
   '맵 끝의 🚧 팻말을 눌러 {cost}🪙로 공사를 시작하면 {h}시간 뒤 맵이 넓어져요': 'Tap the 🚧 sign at the map edge to start construction for {cost}🪙 — the map grows {h} hours later',
   '⛏️ 고대 유적 발굴지가 거대 석상이 선 5×5 유적으로 커졌어요 — 보관함에 넣어 두었으니 꾸미기에서 다시 놓아 주세요 (모은 유물은 그대로예요)': '⛏️ The ancient dig site grew into a 5×5 ruin with a giant statue — it’s waiting in your storage, so place it again from Decorate (your relics are safe)',
+  '🌳 세계수가 4×4 로 뿌리를 넓혔어요 — 보관함에 넣어 두었으니 꾸미기에서 다시 놓아 주세요 (카드와 전설 동물은 그대로예요)': '🌳 The world tree spread its roots to 4×4 — it’s waiting in your storage, so place it again from Decorate (your cards and legendary animals are safe)',
   '⛏️ 고대 유적 발굴지가 4×4 로 커졌어요 — 보관함에 넣어 두었으니 꾸미기에서 다시 놓아 주세요 (모은 유물은 그대로예요)': '⛏️ The ancient dig site grew to 4×4 — it’s waiting in your storage, so place it again from Decorate (your relics are safe)',
   // ✨ 특등급 재배
   '✨ 햇빛이나 물이 {n}개 넘게 쌓이면 특등급을 키울 수 있어요': '✨ Premium crops unlock once you have over {n} sunlight or water',
