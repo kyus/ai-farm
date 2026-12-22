@@ -421,8 +421,13 @@ CROP.golden = GOLDEN_CROP;
 // 누적 판매 코인 기준 농장 레벨
 // 창고: 비료 효율 = 50% + Lv × 6%p (100% 면 20분어치 성장을 다 당김 — 그 위로는 안 오름)
 // 마을회관: 오프라인 성장 한도 = 12시간 + Lv × 6시간 (최대 72시간 — 며칠씩 꺼 둔 뒤 한꺼번에 쏟아지지 않게)
-// 🧪 비료 한 번 = 효율(fertPower) × min(자라는 시간, FERT_SPAN_S) 만큼 앞당김 · 한 작물에 한 번 (p.fed). 효율 100% 면 20분어치를 다 당김
-export const FERT_SPAN_S = 20 * 60;
+// 🧪 비료 한 번 = 효율(fertPower) × min(자라는 시간, FERT_SPAN_S) 만큼 앞당김. 효율 100% 면 20분어치를 다 당김.
+// 한 작물에 여러 번 줄 수 있지만 줄 때마다 비료가 FERT_REPEAT 배씩 더 듦 (p.fed = 준 횟수: 1번째 ×1, 2번째 ×3, 3번째 ×9 …)
+export const FERT_SPAN_S = 20 * 60, FERT_REPEAT = 3;
+export const fertCostAt = (c, fed) => c.fert * FERT_REPEAT ** (fed | 0);
+// ⚡ 밭 풀가동: 밭 구획 하나를 RUSH_MIN 분 동안 RUSH_MULT 배로 키움 (fields[k].rush = 끝나는 시각 ms). 끝나고 RUSH_REST_MIN 분 쉬어야 다시.
+// 값은 물·햇빛: 열린 작물 중 가장 비싼 씨앗 값 × 16칸 × RUSH_SEEDS — 레벨이 오르면 같이 오름 (넘치는 자원을 속도로 바꾸는 곳)
+export const RUSH_MIN = 30, RUSH_REST_MIN = 30, RUSH_MULT = 2, RUSH_SEEDS = 1;
 export const FERT_BASE = 0.5, BARN_FERT_PER_LV = 0.06, FERT_MAX = 1, HALL_HOURS_PER_LV = 6, OFFLINE_MAX_H = 72;
 // 창고 재고: 창고가 있으면 수확물이 바로 팔리지 않고 쌓임. 넘치면 넘친 만큼 바로 판매
 // 보관 한도는 레벨마다 크게 늘어남 (밭이 수십 칸으로 늘면 수확량도 커서). Lv.7 까지는 표, 그 위로는 레벨마다 1.5배
@@ -1489,6 +1494,28 @@ export class Game {
     if (this._wheelKey !== key) { this._wheel = wheelReach(s.ground, w, s.fields, FIELD_N); this._wheelKey = key; }
     return this._wheel;
   }
+  // ⚡ 밭 구획마다 풀가동 배율 (켜져 있으면 RUSH_MULT, 아니면 1)
+  fieldRush(now = Date.now()) {
+    return this.state.fields.map((f) => (f.rush > now ? RUSH_MULT : 1));
+  }
+  // ⚡ 풀가동 한 번 값: 열린 작물 중 가장 비싼 씨앗 × 16칸 × RUSH_SEEDS (물·햇빛)
+  get rushCost() {
+    const top = CROPS.filter((c) => !c.golden && c.level <= this.level && c.cost).reduce((a, c) => (c.cost.water > (a?.cost.water || 0) ? c : a), null) || CROPS[0];
+    return { water: top.cost.water * FIELD_PLOTS * RUSH_SEEDS, sun: top.cost.sun * FIELD_PLOTS * RUSH_SEEDS };
+  }
+  rushField(k, now = Date.now()) {
+    const s = this.state, f = s.fields?.[k];
+    if (!Number.isInteger(k) || !f) return fail('잘못된 요청');
+    if (f.rush > now) return fail('⚡ 이미 풀가동 중이에요');
+    const rest = (f.rush || 0) + RUSH_REST_MIN * 60_000;
+    if (rest > now) return fail('⚡ 밭이 숨을 고르는 중이에요 — {m}분 뒤에 다시', { m: Math.ceil((rest - now) / 60_000) });
+    const cost = this.rushCost;
+    if (s.res.water < cost.water || s.res.sun < cost.sun) return fail('⚡ 풀가동엔 💧{w} · ☀️{s} 필요', { w: cost.water, s: cost.sun });
+    for (const [r, v] of Object.entries(cost)) { s.res[r] -= v; this.flowAdd(r, 'Out', v); }
+    f.rush = now + RUSH_MIN * 60_000;
+    this.addLog('⚡ 밭 풀가동 — {m}분 동안 ×{x}로 자라요 (💧{w} · ☀️{s})', { m: RUSH_MIN, x: RUSH_MULT, w: cost.water, s: cost.sun });
+    return { ok: true, until: f.rush };
+  }
   // 밭 구획마다 성장 배율: 1 + 15% × 그 구획 가운데 스프링클러 레벨
   fieldGrow() {
     return this.state.fields.map((f) => 1 + SPRINKLER_GROW * (f.spr || 0));
@@ -1928,7 +1955,8 @@ export class Game {
       wait.set(k + i, at);
       return now - at >= MACHINE_HELP_MS;
     };
-    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow), fg = this.fieldGrow(); // 🌿 쑥쑥 자라라
+    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow), fg0 = this.fieldGrow(), rush = this.fieldRush(now); // 🌿 쑥쑥 자라라
+    const fg = fg0.map((v, k) => v * rush[k]); // ⚡ 풀가동 구획은 ×RUSH_MULT
     const hive = this.hiveBonus();
     const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => (this.petSkillNear('rabbit', i) ? RABBIT_GROW : 0)) : null;
     const bear = this.bearGrow();
@@ -3540,6 +3568,7 @@ export class Game {
       case 'harvest': return this.harvest(action.plot);
       case 'harvestAll': return this.harvestAll();
       case 'fertilize': return this.fertilize(action.plot);
+      case 'rushField': return this.rushField(action.field);
       case 'upgrade': return this.upgrade(action.id);
       case 'buyDecor': return this.buyDecor(action.id);
       case 'placeDecor': return this.placeDecor(action);
@@ -3803,21 +3832,21 @@ export class Game {
     const c = CROP[p.crop];
     if (p.progress >= c.grow) return fail('이미 다 자랐어요');
     if (c.golden) return fail('🌟 황금열매엔 비료가 안 들어요');
-    if (p.fed) return fail('🧪 이 작물엔 이미 비료를 줬어요 — 비료는 한 작물에 한 번');
-    if (s.res.fert < c.fert) return fail('🧪 비료 {n}개 필요', { n: c.fert });
+    const need = fertCostAt(c, p.fed);
+    if (s.res.fert < need) return fail(p.fed ? '🧪 {k}번째 비료는 {n}개 필요 (줄 때마다 {m}배)' : '🧪 비료 {n}개 필요', { n: need, k: (p.fed | 0) + 1, m: FERT_REPEAT });
     const r = this.applyFert(i);
-    this.addLog('🧪 {name}에 비료 (성장 +{p}%)', { name: c.name, p: Math.round(r * 100) });
-    return { ok: true };
+    this.addLog(p.fed > 1 ? '🧪 {name}에 {k}번째 비료 (성장 +{p}% · 비료 {n}개)' : '🧪 {name}에 비료 (성장 +{p}%)', { name: c.name, p: Math.round(r * 100), k: p.fed, n: need });
+    return { ok: true, fed: p.fed, spent: need };
   }
-  // 비료 한 번: 작물의 비료 수만큼 쓰고, 효율 fertPower(고슴도치 둘레면 더) × min(자라는 시간, 20분)만큼 앞당김 · 준 칸은 fed (거두면 새 칸).
-  // 앞당긴 비율(전체 성장 대비)을 돌려줌
+  // 비료 한 번: 작물의 비료 수 × FERT_REPEAT^(이미 준 횟수)만큼 쓰고, 효율 fertPower(고슴도치 둘레면 더) × min(자라는 시간, 20분)만큼 앞당김 ·
+  // 준 횟수는 fed (예전 저장의 true 는 1번으로 셈 · 거두면 새 칸). 앞당긴 비율(전체 성장 대비)을 돌려줌
   applyFert(i) {
     const s = this.state, p = s.plots[i], c = CROP[p.crop];
     if (c.golden) return 0; // 🌟 황금열매는 비료로 앞당기지 않음 (비료 즉시 수확 → 자원 무한 증식 방지)
-    s.res.fert -= c.fert;
+    s.res.fert -= fertCostAt(c, p.fed);
     const add = this.fertSkip(c, i);
     p.progress = Math.min(c.grow, p.progress + add);
-    p.fed = true;
+    p.fed = (p.fed | 0) + 1;
     return add / c.grow;
   }
   // 이 칸에 비료를 주면 앞당기는 성장(초)
@@ -4475,7 +4504,7 @@ export class Game {
       cleared: s.cleared,
       decorCatalog: DECOR,
       greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
-      fieldGrow: this.fieldGrow(), // 밭 구획마다 성장 배율 (스프링클러) — 남은 시간 계산
+      fieldGrow: this.fieldGrow().map((v, k) => v * this.fieldRush()[k]), // 밭 구획마다 성장 배율 (스프링클러 × ⚡ 풀가동) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,
       fieldSign: FIELD_SIGN_SPOTS.includes(s.fieldSign) ? s.fieldSign : FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
@@ -4487,7 +4516,8 @@ export class Game {
       convertNote: s.convertNote || null, // 저수지·스프링클러가 바뀐 안내 (한 번)
       decorCats: DECOR_CATS,
       buildingCatalog: BUILDINGS,
-      fertPower: this.fertPower, fertSpanS: FERT_SPAN_S,
+      fertPower: this.fertPower, fertSpanS: FERT_SPAN_S, fertRepeat: FERT_REPEAT,
+      rush: { until: s.fields.map((f) => f.rush || 0), rest: RUSH_REST_MIN * 60_000, min: RUSH_MIN, mult: RUSH_MULT, cost: this.rushCost }, // ⚡ 밭 풀가동
       fairy: this.fairyLog || [],
       lastDay: s.days[0] ? { day: s.days[0].day } : null, // 지난 하루 (자정이 지나면 화면이 하루 결산 카드를 한 번 띄움)
       goldenPops: this.goldenPops || [], // 🌟 황금열매를 거둔 밭과 나온 자원 (화면이 밭 위로 병을 띄움)

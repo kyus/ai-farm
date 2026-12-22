@@ -2883,6 +2883,18 @@ function renderPlotMenu() {
     const tip = t('켠 밭에 심을 때, 햇빛·물 중 더 많이 쌓인 쪽을 씨앗 값의 {c}배 더 써서 특등급으로 키워요 — 거두면 ✨ 특등급 작물로 창고에 (팔면 ×{m} · 🍽️ 미식가가 더 쳐줘요) · 그 자원이 {min}개 아래로는 안 써요', { c: PR.cost, m: PR.mult, min: fmt(PR.min) });
     rows += `<div class="pm-sep"></div><button data-m="premium" data-on="${prOn ? 0 : 1}" title="${tip}">✨ ${t(prOn ? '이 밭 특등급 재배 끄기' : '이 밭 특등급 재배 켜기')} <span class="muted">${prOn ? t('(켜짐)') : t('넘치는 햇빛·물로 ✨ 특등급 작물')}</span></button>`;
   }
+  // ⚡ 밭 풀가동: 넘치는 물·햇빛을 써서 이 밭을 잠깐 빨리 — 켜져 있으면 남은 시간, 쉬는 중이면 다시 켤 수 있는 때
+  const RU = state.rush;
+  if (RU) {
+    const until = RU.until[field] || 0, nowMs = Date.now(), rest = until + RU.rest, cost = RU.cost;
+    const short = (state.res.water || 0) < cost.water || (state.res.sun || 0) < cost.sun;
+    const label = `⚡ ${t('이 밭 풀가동')}`;
+    rows += `<div class="pm-sep"></div>` + (until > nowMs
+      ? `<button disabled>${label} <span class="muted">${t('×{x}로 자라는 중 · {m} 남음', { x: RU.mult, m: mins(until - nowMs) })}</span></button>`
+      : rest > nowMs
+        ? `<button disabled>${label} <span class="muted">${t('숨 고르는 중 · {m} 뒤에 다시', { m: mins(rest - nowMs) })}</span></button>`
+        : `<button data-m="rush" ${short ? `disabled title="${t('자원이 모자라요')}"` : ''} title="${t('{m}분 동안 이 밭 16칸이 ×{x}로 자라요 · 끝나면 {r}분 쉬어요', { m: RU.min, x: RU.mult, r: RU.rest / 60_000 })}">${label} <span class="muted">${t('{m}분 ×{x}', { m: RU.min, x: RU.mult })} · 💧${fmt(cost.water)} ☀️${fmt(cost.sun)}</span></button>`);
+  }
   let more = '';
   // 자동 파종 멈춤: 이 칸 / 이 밭 구획(16칸) 전체. 멈춘 칸은 일꾼·파종기가 안 심음 (수확은 함)
   const hold = !!p.hold, fieldHold = fieldPlots.every((k) => state.plots[k].hold);
@@ -2959,6 +2971,10 @@ $('plot-menu').addEventListener('click', async (e) => {
     const on = b.dataset.on === '1';
     const r = await actResult({ type: 'setFieldPremium', field: Math.floor(n / 16), on });
     if (r.ok) toast(on ? t('✨ 특등급 재배 켬 — 이 밭에 새로 심는 씨앗마다 넘치는 햇빛·물을 듬뿍 써요 · 거두면 ✨ 특등급 작물로 창고에 쌓여요') : t('✨ 특등급 재배 껐어요'));
+  }
+  else if (b.dataset.m === 'rush') {
+    const r = await actResult({ type: 'rushField', field: Math.floor(n / 16) });
+    if (r.ok) toast(t('⚡ 풀가동 — {m}분 동안 이 밭이 ×{x}로 자라요', { m: state.rush.min, x: state.rush.mult }));
   }
   else if (b.dataset.m === 'feed') {
     const on = b.dataset.on === '1';
@@ -5106,7 +5122,7 @@ function renderTooltip() {
     if (p.progress >= c.grow) html = `${t('{name} — 수확 가능!', { name: c.name })}<br><span class="muted">${t('클릭')}: ${c.golden ? t('☀️·💧·🧪 중 하나') : `+${c.sell}🪙`}</span>`;
     else {
       const pct = Math.floor((p.progress / c.grow) * 100);
-      html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br>${c.golden ? `<span class="muted">${t('🧪 비료가 안 들어요')}</span>` : (p.fed ? `<span class="muted">${t('🧪 비료를 줬어요 — 한 작물에 한 번')}</span>` : `<span class="muted">${t('클릭: 비료 🧪{n} (+{t} 앞당김)', { n: c.fert, t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)) })}</span>`)}`;
+      html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br>${c.golden ? `<span class="muted">${t('🧪 비료가 안 들어요')}</span>` : (p.fed ? `<span class="muted">${t('클릭: {k}번째 비료 🧪{n} (+{t} 앞당김 · 줄 때마다 {m}배)', { k: (p.fed | 0) + 1, n: fmt(c.fert * (state.fertRepeat || 3) ** (p.fed | 0)), t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)), m: state.fertRepeat || 3 })}</span>` : `<span class="muted">${t('클릭: 비료 🧪{n} (+{t} 앞당김)', { n: c.fert, t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)) })}</span>`)}`;
     }
     if (p.crop && p.premium) html += `<br>✨ ${t('특등급 — 거두면 ✨ 특등급 {name}', { name: c.name })}`;
     const pa = p.auto && state.level >= state.autoPickLevel, nid = nextCropOf(p, pa), nx = nid && cropOf(nid);

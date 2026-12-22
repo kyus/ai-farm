@@ -10421,6 +10421,26 @@ export class Scene {
   // 알아서 심기 칸 표시: 땅에 놓인 작은 노란 동그라미 + 🤖
   // (자동 파종 멈춘 칸도 같은 모양에 ✋)
   // ✨ 특등급 작물 반짝이: 칸마다 위상이 달라 밭 전체가 한꺼번에 깜빡이지 않음
+  // ⚡ 풀가동 칸: 금빛 불꽃 셋이 엇박으로 짧은 꼬리를 끌며 빠르게 솟음 + 칸 바닥이 따뜻하게 숨 쉬듯
+  // (물비료의 연두 거품과 헷갈리지 않게 금빛 · 눈·유리 같은 밝은 바탕에서도 보이게 보통 겹치기)
+  drawRush(x, y, n) {
+    const ctx = this.ctx, t = this.t;
+    ctx.save();
+    const br = 0.12 + 0.06 * Math.sin(t * 4 + n);
+    const g0 = ctx.createRadialGradient(x, y, 0, x, y, 12);
+    g0.addColorStop(0, `rgba(255,196,60,${br})`); g0.addColorStop(1, 'rgba(255,196,60,0)');
+    ctx.fillStyle = g0; ctx.beginPath(); ctx.ellipse(x, y, 13, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 3; k++) {
+      const u = (t * 1.3 + k / 3 + n * 0.137) % 1, ox = Math.sin(n * 7.3 + k * 2.1) * 8, a = Math.sin(u * Math.PI);
+      const px = x + ox, py = y + 1 - u * 20, len = 3.2;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = 'rgba(214,140,20,.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(px, py + len); ctx.lineTo(px, py); ctx.stroke();
+      ctx.strokeStyle = '#ffe58a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(px, py + len * 0.8); ctx.lineTo(px, py); ctx.stroke();
+      ctx.fillStyle = '#fffbe6'; ctx.beginPath(); ctx.arc(px, py, 0.75, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
   drawPremium(x, y, n) {
     const ctx = this.ctx, ph = n * 1.7;
     ctx.save();
@@ -11302,6 +11322,11 @@ export class Scene {
           const pc = this.plotCenter(n);
           const glass = (s.greenhouses || []).includes(Math.floor(n / FP)); // 🏡 온실 안이면 작물처럼 유리 뒤(맨 아래 겹)에
           if (inView(pc.x, pc.y)) draw.push({ base: glass ? -1e6 + pc.y : pc.y + 7, f: () => this.drawPremium(pc.x, pc.y, n) });
+        }
+        // ⚡ 풀가동 중인 밭: 자라는 칸마다 초록빛 알갱이가 솟아오름
+        if (p.crop && s.rush?.until?.[Math.floor(n / FP)] > Date.now() && p.progress < (s.crops.find((c) => c.id === p.crop)?.grow ?? 0)) {
+          const pc = this.plotCenter(n);
+          if (inView(pc.x, pc.y)) draw.push({ base: pc.y + 7.5, f: () => this.drawRush(pc.x, pc.y, n) });
         }
         // 자동 파종 멈춘 칸: 칸 오른쪽 모서리에 작은 ✋ 표
         if (p.hold) {
