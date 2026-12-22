@@ -8,6 +8,14 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.17.0 — 2026-12-22
+
+- ⛏️ The ancient dig site grew into a 5×5 ruin with a giant statue — a dig site you had placed is waiting in storage, so place it again (your relics are safe)
+- 🌳 The world tree has new art and stands far taller and grander
+- 🛤️ Paths can now be laid over floors like stone paving — erase the path and the floor underneath is still there
+- 🚝 The monorail now climbs over tall buildings like pens and workshops, running across their roofs
+- 🌱 Tap the empty-plot hint in your next goals to see which empty plots to plant
+
 ## 0.16.0 — 2026-12-21
 
 - 🎫 The traveling merchant sometimes brings a season ticket — trade crops for it, then click the season at the top to switch seasons for 1 hour per ticket, any time (no wishing well needed)
