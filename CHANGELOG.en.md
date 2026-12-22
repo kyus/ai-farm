@@ -12,7 +12,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 - ⛏️ The ancient dig site grew into a 5×5 ruin with a giant statue — a dig site you had placed is waiting in storage, so place it again (your relics are safe)
 - 🌳 The world tree has new art, stands far taller and grander, and spreads its roots to 4×4 — a placed world tree is waiting in your storage, so place it again (your cards and legendary animals are safe)
-- 🛤️ Paths can now be laid over floors like stone paving — erase the path and the floor underneath is still there
+- 🛤️ Paths can now be laid over floors — the path sits on top of the floor, whichever you paint first
 - 🚝 The monorail now climbs over tall buildings like pens and workshops, running across their roofs
 - 🌱 Tap the empty-plot hint in your next goals to see which empty plots to plant
 - 🧪 Growing crops can take fertilizer more than once — each extra dose costs 3× as much
