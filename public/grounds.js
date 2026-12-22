@@ -33,4 +33,16 @@ export const GROUND_BY_ID = Object.fromEntries([...GROUND_STYLES, ...BASE_STYLES
 // 처음부터 쓰는 바닥 (흙길·돌바닥·낙엽·징검돌 길·물길)
 export const BASE_GROUNDS = new Set(['path', 'stone', 'leaves', 'pebbles', 'water']);
 // 이 레벨에서 칠할 수 있는 바닥인가 (null = 지우기)
+// 🛤️ 길 칸 · 🧱 바닥 칸 (바닥 위에 길을 칠하면 밑의 바닥을 state.groundUnder 에 남겨 길 아래에 그대로 그림)
+export const isPathGround = (t) => t === 'path' || GROUND_BY_ID[t]?.kind === 'path';
+export const isFloorGround = (t) => t === 'stone' || GROUND_BY_ID[t]?.kind === 'floor';
+// 🛤️🧱 한 칸에 칠하기: 지금 칸(cur)·그 밑 바닥(under)에 kind 를 칠한 뒤의 { top, under } (top null = 맨땅)
+//   길을 바닥 위에 → 바닥은 밑으로 · 바닥을 길 칸에 → 길은 그대로 두고 밑 바닥만 바뀜 · 길을 다른 길로 → 밑 바닥 그대로
+//   지우기 → 길·밑 바닥 모두 지움 (맨땅) · 그 밖(물길·낙엽·징검돌)도 칸을 통째로 바꿈
+export function layGround(cur, under, kind) {
+  cur ??= null; under ??= null;
+  if (isPathGround(kind)) return { top: kind, under: isFloorGround(cur) ? cur : isPathGround(cur) ? under : null };
+  if (isFloorGround(kind) && isPathGround(cur)) return { top: cur, under: kind };
+  return { top: kind, under: null };
+}
 export const groundOpen = (kind, level) => kind === null || BASE_GROUNDS.has(kind) || (GROUND_BY_ID[kind]?.level != null && level >= GROUND_BY_ID[kind].level);

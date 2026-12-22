@@ -7,7 +7,7 @@ import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/sea
 import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
 import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
-import { groundOpen } from '../public/grounds.js';
+import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
@@ -20,7 +20,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 42;
+export const SAVE_VERSION = 43;
 // 🪧 구획 팻말 자리: 앞 모서리 · 입구 옆 · 꼭대기 꼭지점 (같은 작물만 심긴 구획에 그 작물 팻말)
 export const FIELD_SIGN_SPOTS = ['front', 'gate', 'top'];
 export const FIELD_SIGN_DEFAULT = 'top';
@@ -315,6 +315,26 @@ export const MIGRATIONS = {
       (s.log ||= []).unshift({ at: Date.now(), text: k, k });
     }
   },
+  // v42 → v43: 🛤️ 바닥 위에 깐 길 칸의 밑 바닥 (칸 → 바닥 종류). 예전 저장엔 없음
+  42(s) {
+    if (!s.groundUnder || typeof s.groundUnder !== 'object') s.groundUnder = {};
+    // ⛏️ 발굴지가 4×4 → 5×5 로 커짐 (거대 석상 새 그림): 놓여 있던 발굴지는 보관함으로 — 다시 놓게. 모은 유물·조각(dig)은 그대로
+    const digs = (s.decor || []).filter((d) => d.id === 'dig-site');
+    if (digs.length) {
+      s.decor = s.decor.filter((d) => d.id !== 'dig-site');
+      (s.inventory ||= {})['dig-site'] = (s.inventory['dig-site'] || 0) + digs.length;
+      const k = '⛏️ 고대 유적 발굴지가 거대 석상이 선 5×5 유적으로 커졌어요 — 보관함에 넣어 두었으니 꾸미기에서 다시 놓아 주세요 (모은 유물은 그대로예요)';
+      (s.log ||= []).unshift({ at: Date.now(), text: k, k });
+    }
+    // 🌳 세계수가 3×3 → 4×4 로 커짐: 놓여 있던 세계수는 보관함으로 — 다시 놓게. 카드·전설 동물·애정은 그대로
+    const trees = (s.decor || []).filter((d) => d.id === 'world-tree');
+    if (trees.length) {
+      s.decor = s.decor.filter((d) => d.id !== 'world-tree');
+      (s.inventory ||= {})['world-tree'] = (s.inventory['world-tree'] || 0) + trees.length;
+      const k = '🌳 세계수가 4×4 로 뿌리를 넓혔어요 — 보관함에 넣어 두었으니 꾸미기에서 다시 놓아 주세요 (카드와 전설 동물은 그대로예요)';
+      (s.log ||= []).unshift({ at: Date.now(), text: k, k });
+    }
+  },
 };
 // v2 까지의 시작 건물 (마이그레이션 1 전용 — 지금 시작 건물이 바뀌어도 이 값은 그대로)
 const V2_START_BUILDINGS = { house: { i: 8, j: 14 }, barn: { i: 14, j: 5.8 }, hall: { i: 23.6, j: 13.9 }, stall: { i: 12.4, j: 15.4 } };
@@ -409,8 +429,13 @@ CROP.golden = GOLDEN_CROP;
 // 누적 판매 코인 기준 농장 레벨
 // 창고: 비료 효율 = 50% + Lv × 6%p (100% 면 20분어치 성장을 다 당김 — 그 위로는 안 오름)
 // 마을회관: 오프라인 성장 한도 = 12시간 + Lv × 6시간 (최대 72시간 — 며칠씩 꺼 둔 뒤 한꺼번에 쏟아지지 않게)
-// 🧪 비료 한 번 = 효율(fertPower) × min(자라는 시간, FERT_SPAN_S) 만큼 앞당김 · 한 작물에 한 번 (p.fed). 효율 100% 면 20분어치를 다 당김
-export const FERT_SPAN_S = 20 * 60;
+// 🧪 비료 한 번 = 효율(fertPower) × min(자라는 시간, FERT_SPAN_S) 만큼 앞당김. 효율 100% 면 20분어치를 다 당김.
+// 한 작물에 여러 번 줄 수 있지만 줄 때마다 비료가 FERT_REPEAT 배씩 더 듦 (p.fed = 준 횟수: 1번째 ×1, 2번째 ×3, 3번째 ×9 …)
+export const FERT_SPAN_S = 20 * 60, FERT_REPEAT = 3;
+export const fertCostAt = (c, fed) => c.fert * FERT_REPEAT ** (fed | 0);
+// ⚡ 밭 풀가동: 밭 구획 하나를 RUSH_MIN 분 동안 RUSH_MULT 배로 키움 (fields[k].rush = 끝나는 시각 ms). 끝나고 RUSH_REST_MIN 분 쉬어야 다시.
+// 값은 물·햇빛: 열린 작물 중 가장 비싼 씨앗 값 × 16칸 × RUSH_SEEDS — 레벨이 오르면 같이 오름 (넘치는 자원을 속도로 바꾸는 곳)
+export const RUSH_MIN = 30, RUSH_REST_MIN = 30, RUSH_MULT = 2, RUSH_SEEDS = 1;
 export const FERT_BASE = 0.5, BARN_FERT_PER_LV = 0.06, FERT_MAX = 1, HALL_HOURS_PER_LV = 6, OFFLINE_MAX_H = 72;
 // 창고 재고: 창고가 있으면 수확물이 바로 팔리지 않고 쌓임. 넘치면 넘친 만큼 바로 판매
 // 보관 한도는 레벨마다 크게 늘어남 (밭이 수십 칸으로 늘면 수확량도 커서). Lv.7 까지는 표, 그 위로는 레벨마다 1.5배
@@ -728,10 +753,10 @@ export const DECOR = [
   { id: 'ferris-wheel', name: '관람차', cat: 'landmark', look: true, cost: 8_000_000, foot: 2, max: 1, perk: '🎡 커다란 바퀴가 천천히 돌고, 알록달록 곤돌라가 흔들흔들 매달려 있어요', short: '🎡 빙글빙글' },
   { id: 'lighthouse', name: '등대', cat: 'landmark', look: true, cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
   { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', look: true, cost: 15_000_000, foot: 2, max: 1, guest: true, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
-  { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복 · 🦌 은빛 수사슴 하트 5개면 2시간마다) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
+  { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 4, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복 · 🦌 은빛 수사슴 하트 5개면 2시간마다) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
-  { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 4, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
+  { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
   { id: 'name-sign', name: '이름팻말', cat: 'village', look: true, cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'nature', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
@@ -797,8 +822,8 @@ export const DECOR = [
   { id: 'blueberry-ufo', name: '블루베리 우주선', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'blueberry', max: 1, foot: 2, perk: '🫐 블루베리 명인만 가진 우주선 — 농장에 두면 블루베리 수확 +20% · 누르면 일꾼을 태워 하늘을 한 바퀴', short: '👑 명인 전용' },
   { id: 'grape-trampoline', name: '포도 젤리 트램펄린', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'grape', max: 1, foot: 2, perk: '🍇 포도 명인만 가진 트램펄린 — 농장에 두면 포도 수확 +20% · 누르면 일꾼들이 통통 튀어요', short: '👑 명인 전용' },
   { id: 'pineapple-stage', name: '파인애플 훌라 무대', cat: 'farm', cost: null, merchant: true, noTrade: true, master: 'pineapple', max: 1, foot: 2, perk: '🍍 파인애플 명인만 가진 무대 — 농장에 두면 파인애플 수확 +20% · 누르면 일꾼들이 훌라를 춰요', short: '👑 명인 전용' },
-  { id: 'tree-stag', name: '은빛 수사슴', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 3, pet: 'stag', petName: '은빛 수사슴', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦌 전설' },
-  { id: 'tree-owl', name: '세계수 부엉이', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 3, pet: 'owl', petName: '세계수 부엉이', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦉 전설' },
+  { id: 'tree-stag', name: '은빛 수사슴', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 4, pet: 'stag', petName: '은빛 수사슴', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦌 전설' },
+  { id: 'tree-owl', name: '세계수 부엉이', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 4, pet: 'owl', petName: '세계수 부엉이', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦉 전설' },
   // 💧 이슬 샘: 은빛 수사슴이 세계수로 올 때 함께 옴 (꾸미기 보관함). 놓으면 수사슴이 가끔 물을 마시러 감
   // 💧 이슬 샘 · 🌱 세계수 묘목: 세계수 카드 전설로만 얻는 꾸미기 (꾸미기 보관함). 샘을 세계수 10칸 안에 놓으면 은빛 수사슴이 가끔 물을 마시러 감
   { id: 'dew-spring', name: '이슬 샘', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, legend: true, perk: '🦌 세계수 가까이(10칸 안) 놓으면 은빛 수사슴이 가끔 물을 마시러 와요', short: '🦌 물 마시기' },
@@ -1153,6 +1178,7 @@ function freshState() {
     waterFree: 0,    // 🌊 무료로 칠할 물길 칸 (지운 물길을 돌려받은 것)
     waterPending: 0, // 예전 저수지에서 바뀐, 화면이 아직 깔지 않은 물길 칸 (깔기 전에도 보너스)
     groundVer: 1,
+    groundUnder: {}, // 🛤️ 바닥 위에 깐 길 칸 → 밑 바닥
     fences: {}, // 🪵 꾸미기 울타리 "i,j,L|R" → 종류 (문은 '-gate')
     bridges: {}, // 🌉 다리 "i,j" → "종류:축"
     rails: {}, // 🚝 모노레일 고가 선로 "i,j" → 1
@@ -1475,6 +1501,28 @@ export class Game {
     const key = `${s.groundVer}|${w ? `${w.i},${w.j},${w.flip ? 1 : 0}` : ''}|${s.fields.map((f) => `${f.i},${f.j}`).join(';')}`;
     if (this._wheelKey !== key) { this._wheel = wheelReach(s.ground, w, s.fields, FIELD_N); this._wheelKey = key; }
     return this._wheel;
+  }
+  // ⚡ 밭 구획마다 풀가동 배율 (켜져 있으면 RUSH_MULT, 아니면 1)
+  fieldRush(now = Date.now()) {
+    return this.state.fields.map((f) => (f.rush > now ? RUSH_MULT : 1));
+  }
+  // ⚡ 풀가동 한 번 값: 열린 작물 중 가장 비싼 씨앗 × 16칸 × RUSH_SEEDS (물·햇빛)
+  get rushCost() {
+    const top = CROPS.filter((c) => !c.golden && c.level <= this.level && c.cost).reduce((a, c) => (c.cost.water > (a?.cost.water || 0) ? c : a), null) || CROPS[0];
+    return { water: top.cost.water * FIELD_PLOTS * RUSH_SEEDS, sun: top.cost.sun * FIELD_PLOTS * RUSH_SEEDS };
+  }
+  rushField(k, now = Date.now()) {
+    const s = this.state, f = s.fields?.[k];
+    if (!Number.isInteger(k) || !f) return fail('잘못된 요청');
+    if (f.rush > now) return fail('⚡ 이미 풀가동 중이에요');
+    const rest = (f.rush || 0) + RUSH_REST_MIN * 60_000;
+    if (rest > now) return fail('⚡ 밭이 숨을 고르는 중이에요 — {m}분 뒤에 다시', { m: Math.ceil((rest - now) / 60_000) });
+    const cost = this.rushCost;
+    if (s.res.water < cost.water || s.res.sun < cost.sun) return fail('⚡ 풀가동엔 💧{w} · ☀️{s} 필요', { w: cost.water, s: cost.sun });
+    for (const [r, v] of Object.entries(cost)) { s.res[r] -= v; this.flowAdd(r, 'Out', v); }
+    f.rush = now + RUSH_MIN * 60_000;
+    this.addLog('⚡ 밭 풀가동 — {m}분 동안 ×{x}로 자라요 (💧{w} · ☀️{s})', { m: RUSH_MIN, x: RUSH_MULT, w: cost.water, s: cost.sun });
+    return { ok: true, until: f.rush };
   }
   // 밭 구획마다 성장 배율: 1 + 15% × 그 구획 가운데 스프링클러 레벨
   fieldGrow() {
@@ -1915,7 +1963,8 @@ export class Game {
       wait.set(k + i, at);
       return now - at >= MACHINE_HELP_MS;
     };
-    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow), fg = this.fieldGrow(); // 🌿 쑥쑥 자라라
+    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow), fg0 = this.fieldGrow(), rush = this.fieldRush(now); // 🌿 쑥쑥 자라라
+    const fg = fg0.map((v, k) => v * rush[k]); // ⚡ 풀가동 구획은 ×RUSH_MULT
     const hive = this.hiveBonus();
     const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => (this.petSkillNear('rabbit', i) ? RABBIT_GROW : 0)) : null;
     const bear = this.bearGrow();
@@ -3210,7 +3259,7 @@ export class Game {
     return {
       shards: g.shards.map((x, k) => ({ id: x.id, at: x.at ?? k })), got: { ...g.got }, antique: g.antique || 0,
       fx: this.relicFx, antiqueCoins: this.antiqueCoins, seasonFert: DIG_SEASON_FERT, pieces: RELIC_PIECES,
-      left: on && g.shards.length < DIG_MAX ? Math.max(0, Math.round(DIG_EVERY_S - g.acc)) : null, // 다음 조각까지 일할 초
+      left: on && g.shards.length < DIG_MAX ? Math.max(0, Math.round(DIG_EVERY_S - g.acc)) : null, every: DIG_EVERY_S, // 다음 조각까지 일할 초 · 조각 하나에 드는 초
       digging: on && this.boosted && g.shards.length < DIG_MAX,
     };
   }
@@ -3417,6 +3466,15 @@ export class Game {
     // (대신 심으면 자원이 빠듯할 때마다 싼 작물이 섞여 심기고, 고른 작물을 심을 자원이 영영 안 모임)
     return ok(want) ? want.id : null;
   }
+  // 손으로 심어야 할 빈 칸: 일꾼(Claude 작업 중)·자동 파종기가 곧 다시 심을 칸은 뺌.
+  // 둘 다 쉬면 빈 칸 모두 (✋ 멈춘 칸·알아서 심기 칸 빼고). 일꾼·파종기가 있는데도 빈 칸은 자원이 모자란 칸 → '쉬는 중' 안내가 맡음
+  handPlots() {
+    const s = this.state;
+    if (this.crewOut || s.upgrades.autoPlant) return [];
+    const out = [];
+    s.plots.forEach((p, i) => { if (p && !p.crop && !p.auto && !p.hold) out.push(i); });
+    return out;
+  }
   // 자원이 모자라 쉬는 빈 칸: 칸 수 + 무엇이 모자란지 (✋ 멈춘 칸은 빼고)
   waitingPlots() {
     const s = this.state, lack = new Set();
@@ -3518,6 +3576,8 @@ export class Game {
       case 'harvest': return this.harvest(action.plot);
       case 'harvestAll': return this.harvestAll();
       case 'fertilize': return this.fertilize(action.plot);
+      case 'fertilizeField': return this.fertilizeField(action.field);
+      case 'rushField': return this.rushField(action.field);
       case 'upgrade': return this.upgrade(action.id);
       case 'buyDecor': return this.buyDecor(action.id);
       case 'placeDecor': return this.placeDecor(action);
@@ -3781,21 +3841,41 @@ export class Game {
     const c = CROP[p.crop];
     if (p.progress >= c.grow) return fail('이미 다 자랐어요');
     if (c.golden) return fail('🌟 황금열매엔 비료가 안 들어요');
-    if (p.fed) return fail('🧪 이 작물엔 이미 비료를 줬어요 — 비료는 한 작물에 한 번');
-    if (s.res.fert < c.fert) return fail('🧪 비료 {n}개 필요', { n: c.fert });
+    const need = fertCostAt(c, p.fed);
+    if (s.res.fert < need) return fail(p.fed ? '🧪 {k}번째 비료는 {n}개 필요 (줄 때마다 {m}배)' : '🧪 비료 {n}개 필요', { n: need, k: (p.fed | 0) + 1, m: FERT_REPEAT });
     const r = this.applyFert(i);
-    this.addLog('🧪 {name}에 비료 (성장 +{p}%)', { name: c.name, p: Math.round(r * 100) });
-    return { ok: true };
+    this.addLog(p.fed > 1 ? '🧪 {name}에 {k}번째 비료 (성장 +{p}% · 비료 {n}개)' : '🧪 {name}에 비료 (성장 +{p}%)', { name: c.name, p: Math.round(r * 100), k: p.fed, n: need });
+    return { ok: true, fed: p.fed, spent: need };
   }
-  // 비료 한 번: 작물의 비료 수만큼 쓰고, 효율 fertPower(고슴도치 둘레면 더) × min(자라는 시간, 20분)만큼 앞당김 · 준 칸은 fed (거두면 새 칸).
-  // 앞당긴 비율(전체 성장 대비)을 돌려줌
+  // 🧪 밭 구획(16칸)의 자라는 칸마다 비료 한 번씩 — 칸 순서대로, 모자라면 줄 수 있는 칸까지만 (비싼 칸은 건너뛰고 싼 칸은 줌)
+  fertilizeField(k) {
+    const s = this.state;
+    if (!isIndex(k, s.fields)) return fail('없는 밭이에요');
+    const grow = [];
+    for (let i = k * FIELD_PLOTS; i < (k + 1) * FIELD_PLOTS && i < s.plots.length; i++) {
+      const p = s.plots[i], c = CROP[p?.crop];
+      if (c && !c.golden && p.progress < c.grow) grow.push(i);
+    }
+    if (!grow.length) return fail('🧪 이 밭엔 비료를 줄 자라는 작물이 없어요');
+    let n = 0, spent = 0;
+    for (const i of grow) {
+      const p = s.plots[i], need = fertCostAt(CROP[p.crop], p.fed);
+      if (s.res.fert < need) continue;
+      this.applyFert(i); n++; spent += need;
+    }
+    if (!n) return fail('🧪 비료가 모자라요');
+    this.addLog('🧪 {k}번째 밭 {n}칸에 비료 (비료 {c}개)', { k: k + 1, n, c: spent });
+    return { ok: true, n, spent, skipped: grow.length - n };
+  }
+  // 비료 한 번: 작물의 비료 수 × FERT_REPEAT^(이미 준 횟수)만큼 쓰고, 효율 fertPower(고슴도치 둘레면 더) × min(자라는 시간, 20분)만큼 앞당김 ·
+  // 준 횟수는 fed (예전 저장의 true 는 1번으로 셈 · 거두면 새 칸). 앞당긴 비율(전체 성장 대비)을 돌려줌
   applyFert(i) {
     const s = this.state, p = s.plots[i], c = CROP[p.crop];
     if (c.golden) return 0; // 🌟 황금열매는 비료로 앞당기지 않음 (비료 즉시 수확 → 자원 무한 증식 방지)
-    s.res.fert -= c.fert;
+    s.res.fert -= fertCostAt(c, p.fed);
     const add = this.fertSkip(c, i);
     p.progress = Math.min(c.grow, p.progress + add);
-    p.fed = true;
+    p.fed = (p.fed | 0) + 1;
     return add / c.grow;
   }
   // 이 칸에 비료를 주면 앞당기는 성장(초)
@@ -4158,7 +4238,7 @@ export class Game {
   // 화면에서 길·밭·건물을 걸러서 보냄. 서버는 범위·호수·장식 겹침만 확인. 물길을 지우거나 덮으면 무료 칸으로 돌려받음
   paintGround(tiles) {
     if (!Array.isArray(tiles) || tiles.length > 3000) return fail('잘못된 요청'); // 🖌️ 3×3 붓으로 길게 끌어도 한 번에 (되돌리기도 한 번)
-    const s = this.state, g = s.ground;
+    const s = this.state, g = s.ground, U = (s.groundUnder ||= {});
     let poor = false, spent = 0;
     const rec = []; // 되돌리기: 칸마다 전·후 바닥과 쓴 코인·무료 칸
     for (const t of tiles) {
@@ -4166,7 +4246,8 @@ export class Game {
       const [i, j, kind] = t, k = `${i},${j}`;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
       if (!groundOpen(kind, this.level)) continue; // 흙길·돌바닥·낙엽·징검돌·물길 + 레벨로 열린 🧱🛤️ 무늬 바닥·길 (public/grounds.js)
-      if (g[k] === kind || (kind === null && g[k] == null)) continue;
+      const under = U[k] ?? null, lay = layGround(g[k], under, kind);
+      if ((g[k] ?? null) === lay.top && under === lay.under) continue;
       const r = { k, prev: g[k] ?? null, next: kind, coin: 0, used: 0, got: 0 };
       if (kind === 'water') {
         if (isLake(i, j) || !this.freeTile(i, j)) continue;
@@ -4178,8 +4259,13 @@ export class Game {
         }
       }
       if (g[k] === 'water') { s.waterFree = (s.waterFree || 0) + 1; r.got = 1; }
-      if (kind) g[k] = kind;
+      // 🛤️ 길과 바닥은 겹침: 바닥 위에 길을 깔거나 길 칸에 바닥을 칠하면 바닥은 길 밑에 (public/grounds.js layGround)
+      const next = lay.top, nextUnder = lay.under;
+      if (next) g[k] = next;
       else delete g[k];
+      if (nextUnder) U[k] = nextUnder;
+      else delete U[k];
+      r.next = next; r.under = under; r.nextUnder = nextUnder;
       rec.push(r);
       // 물길이 없어지면 그 위 다리도 (코인은 돌려주고, 되돌리면 다시 놓임)
       const br = s.bridges?.[k];
@@ -4329,6 +4415,7 @@ export class Game {
       if ((g[r.k] ?? null) !== r.next) continue;
       if (r.prev) g[r.k] = r.prev;
       else delete g[r.k];
+      if ('under' in r) { const U = (s.groundUnder ||= {}); if (r.under) U[r.k] = r.under; else delete U[r.k]; } // 🛤️ 길 밑 바닥도 되돌림
       s.coins += r.coin; coins += r.coin;
       s.waterFree = Math.max(0, (s.waterFree || 0) + r.used - r.got);
       n++;
@@ -4434,6 +4521,7 @@ export class Game {
       penUndo: !!this.penUndo, // 🪄 한 번에 풀기를 ↩ 되돌릴 수 있나
       buildings: s.buildings,
       ground: s.ground,
+      groundUnder: s.groundUnder || {}, // 🛤️ 바닥 위에 깐 길 칸의 밑 바닥
       groundVer: s.groundVer,
       fences: s.fences || {},
       bridges: s.bridges || {},
@@ -4443,7 +4531,7 @@ export class Game {
       cleared: s.cleared,
       decorCatalog: DECOR,
       greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
-      fieldGrow: this.fieldGrow(), // 밭 구획마다 성장 배율 (스프링클러) — 남은 시간 계산
+      fieldGrow: this.fieldGrow().map((v, k) => v * this.fieldRush()[k]), // 밭 구획마다 성장 배율 (스프링클러 × ⚡ 풀가동) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,
       fieldSign: FIELD_SIGN_SPOTS.includes(s.fieldSign) ? s.fieldSign : FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
@@ -4455,7 +4543,8 @@ export class Game {
       convertNote: s.convertNote || null, // 저수지·스프링클러가 바뀐 안내 (한 번)
       decorCats: DECOR_CATS,
       buildingCatalog: BUILDINGS,
-      fertPower: this.fertPower, fertSpanS: FERT_SPAN_S,
+      fertPower: this.fertPower, fertSpanS: FERT_SPAN_S, fertRepeat: FERT_REPEAT,
+      rush: { until: s.fields.map((f) => f.rush || 0), rest: RUSH_REST_MIN * 60_000, min: RUSH_MIN, mult: RUSH_MULT, cost: this.rushCost }, // ⚡ 밭 풀가동
       fairy: this.fairyLog || [],
       lastDay: s.days[0] ? { day: s.days[0].day } : null, // 지난 하루 (자정이 지나면 화면이 하루 결산 카드를 한 번 띄움)
       goldenPops: this.goldenPops || [], // 🌟 황금열매를 거둔 밭과 나온 자원 (화면이 밭 위로 병을 띄움)
@@ -4479,6 +4568,7 @@ export class Game {
       cowPens: s.decor.filter((d) => d.id === 'cow-pen').length, cowEvery: COW_EVERY_S,
       coopEvery: COOP_FERT_EVERY_S,
       waiting: this.waitingPlots(), // 심을 작물의 자원이 모자라 비어 있는 칸 (대신 심지 않으므로 화면에 알림)
+      handPlots: this.handPlots(), // 손으로 심어야 할 빈 칸 번호 (다음 할 일 안내)
       // 증축: 목장·닭장마다 레벨·속도 배율·다음 레벨 값 (uid → …)
       decorUp: (() => {
         const effs = Object.fromEntries(Object.keys(DECOR_UPGRADES).map((id) => [id, this.crowdEffs(id)])), moods = this.penMoods();

@@ -8,6 +8,17 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.17.0 — 2026-12-22
+
+- ⛏️ The ancient dig site grew into a 5×5 ruin with a giant statue — a dig site you had placed is waiting in storage, so place it again (your relics are safe)
+- 🌳 The world tree has new art, stands far taller and grander, and spreads its roots to 4×4 — a placed world tree is waiting in your storage, so place it again (your cards and legendary animals are safe)
+- 🛤️ Paths can now be laid over floors — the path sits on top of the floor, whichever you paint first
+- 🚝 The monorail now climbs over tall buildings like pens and workshops, running across their roofs
+- 🌱 Tap the empty-plot hint in your next goals to see which empty plots to plant
+- 🧪 Growing crops can take fertilizer more than once — each extra dose costs 3× as much. Right-click a field to fertilize all of it at once
+- 📋 With several workers, click the summary line at the top left to fold or unfold the worker list
+- ⚡ Right-click a field and turn on full power: spend water and sunlight to make that field grow twice as fast for 30 minutes (then it rests 30 minutes)
+
 ## 0.16.0 — 2026-12-21
 
 - 🎫 The traveling merchant sometimes brings a season ticket — trade crops for it, then click the season at the top to switch seasons for 1 hour per ticket, any time (no wishing well needed)

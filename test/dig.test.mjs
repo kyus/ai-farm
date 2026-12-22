@@ -14,7 +14,7 @@ const working = (g, on) => { g.state.lastActivity = on ? Date.now() : 0; };
 
 test('⛏️ 발굴지: Lv.28 랜드마크 · 하나만 · 그림 있음', () => {
   const d = DECOR.find((x) => x.id === 'dig-site');
-  assert.equal(d.level, 28); assert.equal(d.cat, 'landmark'); assert.equal(d.max, 1); assert.equal(d.foot, 4); // 0.16.0: 3×3 → 4×4
+  assert.equal(d.level, 28); assert.equal(d.cat, 'landmark'); assert.equal(d.max, 1); assert.equal(d.foot, 5); // 0.16.0: 3×3 → 4×4 · 0.17.0: → 5×5
   assert.ok(fs.existsSync('public/assets/props/dig-site.webp'));
   for (const id of Object.keys(RELIC)) assert.ok(fs.existsSync(`public/assets/relics/${id}.webp`), id);
 });
@@ -79,4 +79,51 @@ test('⛏️ 0.16.0 업데이트: 놓여 있던 발굴지(3×3)는 보관함으�
   assert.equal(g.state.inventory['dig-site'], 1);
   assert.equal(g.state.dig.got.keep, true);
   assert.ok(g.state.log.some((l) => /발굴지가 4×4/.test(l.text)));
+});
+
+test('⛏️ 0.17.0 업데이트: 놓여 있던 발굴지(4×4)는 5×5 로 커져 보관함으로 — 모은 유물은 그대로', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'farm-'));
+  const old = JSON.parse(fs.readFileSync('test/fixtures/save-v42.json', 'utf8'));
+  old.decor = [...(old.decor || []).filter((d) => d.id !== 'dig-site'), { uid: 99999, id: 'dig-site', i: 30, j: 30 }];
+  old.inventory = { ...(old.inventory || {}), 'dig-site': 0 };
+  old.dig = { ...(old.dig || {}), got: { ...(old.dig?.got || {}), keep: true } };
+  fs.writeFileSync(path.join(dir, 'save.json'), JSON.stringify(old));
+  const g = new Game(path.join(dir, 'save.json'));
+  assert.ok(!g.state.decor.some((d) => d.id === 'dig-site'));
+  assert.equal(g.state.inventory['dig-site'], 1);
+  assert.equal(g.state.dig.got.keep, true);
+  assert.ok(g.state.log.some((l) => /발굴지가 거대 석상이 선 5×5/.test(l.text)));
+});
+
+test('🌳 0.17.0 업데이트: 놓여 있던 세계수(3×3)는 4×4 로 커져 보관함으로 — 카드·전설 동물은 그대로', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'farm-'));
+  const old = JSON.parse(fs.readFileSync('test/fixtures/save-v42.json', 'utf8'));
+  old.decor = [...(old.decor || []).filter((d) => d.id !== 'world-tree'), { uid: 99998, id: 'world-tree', i: 30, j: 30 }];
+  old.inventory = { ...(old.inventory || {}), 'world-tree': 0 };
+  old.treeCard = { ...(old.treeCard || {}), pets: ['stag'], draws: 7 };
+  fs.writeFileSync(path.join(dir, 'save.json'), JSON.stringify(old));
+  const g = new Game(path.join(dir, 'save.json'));
+  assert.ok(!g.state.decor.some((d) => d.id === 'world-tree'));
+  assert.equal(g.state.inventory['world-tree'], 1);
+  assert.deepEqual(g.state.treeCard.pets, ['stag']); assert.equal(g.state.treeCard.draws, 7);
+  assert.ok(g.state.log.some((l) => /세계수가 4×4/.test(l.text)));
+});
+
+test('🛤️🧱 길과 바닥은 겹침 — 바닥 위에 길, 길 칸에 바닥을 칠해도 둘 다 남음', async () => {
+  const { layGround } = await import('../public/grounds.js');
+  assert.deepEqual(layGround('checker', null, 'mulch'), { top: 'mulch', under: 'checker' }, '바닥 위에 길');
+  assert.deepEqual(layGround('mulch', null, 'checker'), { top: 'mulch', under: 'checker' }, '길 칸에 바닥 → 길 밑으로');
+  assert.deepEqual(layGround('mulch', 'checker', 'parquet'), { top: 'mulch', under: 'parquet' }, '밑 바닥만 바뀜');
+  assert.deepEqual(layGround('mulch', 'checker', 'cobble'), { top: 'cobble', under: 'checker' }, '길을 다른 길로');
+  assert.deepEqual(layGround('path', null, 'stone'), { top: 'path', under: 'stone' }, '흙길 칸에 돌바닥');
+  assert.deepEqual(layGround('mulch', 'checker', null), { top: null, under: null }, '지우기는 길·밑 바닥 모두');
+  assert.deepEqual(layGround('checker', null, null), { top: null, under: null });
+  assert.deepEqual(layGround('mulch', 'checker', 'water'), { top: 'water', under: null }, '물길은 통째로');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'farm-')), g = new Game(path.join(dir, 'save.json'));
+  g.state.levelFloor = 30; // 무늬 바닥·길 붓이 열리게
+  assert.ok(g.paintGround([[40, 40, 'mulch']]).ok);
+  g.paintGround([[40, 40, 'checker']]);
+  assert.equal(g.state.ground['40,40'], 'mulch'); assert.equal(g.state.groundUnder['40,40'], 'checker');
+  g.paintGround([[40, 40, null]]);
+  assert.ok(!g.state.ground['40,40']); assert.ok(!g.state.groundUnder['40,40']);
 });

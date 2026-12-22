@@ -118,7 +118,7 @@ test('🏠💰 농가 3단계: 작물 판매 코인 +15% (농장 레벨 값은 �
   assert.equal(g.cropSell('carrot'), base);
 });
 
-test('🧪 비료: 효율 × min(자라는 시간, 20분) · 한 작물에 한 번 (손·물비료 같이)', () => {
+test('🧪 비료: 효율 × min(자라는 시간, 20분) · 다시 줄 때마다 비료 3배', () => {
   const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'farm-')), 'save.json'));
   const s = g.state;
   s.res.fert = 1000;
@@ -129,10 +129,24 @@ test('🧪 비료: 효율 × min(자라는 시간, 20분) · 한 작물에 한 �
   assert.equal(s.plots[0].progress, grow('strawberry') * 0.5); // 15분 × 50%
   plant(1, 'grape'); g.fertilize(1);
   assert.equal(s.plots[1].progress, 20 * 60 * 0.5); // 2시간이어도 20분어치 × 50% = 10분
-  // 한 작물에 한 번
-  const f = s.res.fert;
+  // 두 번째는 비료 ×3, 세 번째는 ×9 — 줄 때마다 또 앞당김 (포도 비료 6 → 18 → 54)
+  let f = s.res.fert;
+  assert.equal(g.fertilize(1).ok, true);
+  assert.equal(f - s.res.fert, 6 * 3);
+  assert.equal(s.plots[1].fed, 2);
+  assert.equal(s.plots[1].progress, 20 * 60 * 0.5 * 2);
+  f = s.res.fert;
+  assert.equal(g.fertilize(1).ok, true);
+  assert.equal(f - s.res.fert, 6 * 9);
+  // 모자라면 안 줌 (네 번째 162개)
+  s.res.fert = 100; f = s.res.fert;
   assert.equal(g.fertilize(1).ok, false);
   assert.equal(s.res.fert, f);
+  // 예전 저장의 fed: true 는 한 번 준 것으로 (다음은 ×3)
+  s.res.fert = 1000; plant(4, 'grape'); s.plots[4].fed = true; f = s.res.fert;
+  assert.equal(g.fertilize(4).ok, true);
+  assert.equal(f - s.res.fert, 18);
+  assert.equal(s.plots[4].fed, 2);
   // 창고 Lv.9+ (효율 100%): 15분 딸기는 바로 다 자라고, 포도는 20분만
   s.buildings.barn = true; s.upgrades.barn = 11;
   plant(2, 'strawberry'); g.fertilize(2);
