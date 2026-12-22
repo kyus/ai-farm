@@ -2893,6 +2893,13 @@ function renderPlotMenu() {
     const tip = t('켠 밭에 심을 때, 햇빛·물 중 더 많이 쌓인 쪽을 씨앗 값의 {c}배 더 써서 특등급으로 키워요 — 거두면 ✨ 특등급 작물로 창고에 (팔면 ×{m} · 🍽️ 미식가가 더 쳐줘요) · 그 자원이 {min}개 아래로는 안 써요', { c: PR.cost, m: PR.mult, min: fmt(PR.min) });
     rows += `<div class="pm-sep"></div><button data-m="premium" data-on="${prOn ? 0 : 1}" title="${tip}">✨ ${t(prOn ? '이 밭 특등급 재배 끄기' : '이 밭 특등급 재배 켜기')} <span class="muted">${prOn ? t('(켜짐)') : t('넘치는 햇빛·물로 ✨ 특등급 작물')}</span></button>`;
   }
+  // 🧪 이 밭 전체에 비료 한 번씩: 자라는 칸마다 다음 비료 값 (줄 때마다 FERT_REPEAT 배)
+  const FG = fieldPlots.map((k) => [state.plots[k], cropOf(state.plots[k].crop)]).filter(([q, c]) => c && !c.golden && q.progress < c.grow);
+  if (FG.length) {
+    const need = FG.reduce((a, [q, c]) => a + c.fert * (state.fertRepeat || 3) ** (q.fed | 0), 0), have = state.res.fert || 0;
+    const cheap = Math.min(...FG.map(([q, c]) => c.fert * (state.fertRepeat || 3) ** (q.fed | 0)));
+    rows += `<div class="pm-sep"></div><button data-m="fert-field" ${have < cheap ? `disabled title="${t('자원이 모자라요')}"` : `title="${t('자라는 칸마다 비료를 한 번씩 줘요 — 모자라면 줄 수 있는 칸까지만')}"`}>🧪 ${t('이 밭에 비료 한 번씩')} <span class="muted">${t('{n}칸', { n: FG.length })} · 🧪${fmt(need)}</span></button>`;
+  }
   // ⚡ 밭 풀가동: 넘치는 물·햇빛을 써서 이 밭을 잠깐 빨리 — 켜져 있으면 남은 시간, 쉬는 중이면 다시 켤 수 있는 때
   const RU = state.rush;
   if (RU) {
@@ -2981,6 +2988,10 @@ $('plot-menu').addEventListener('click', async (e) => {
     const on = b.dataset.on === '1';
     const r = await actResult({ type: 'setFieldPremium', field: Math.floor(n / 16), on });
     if (r.ok) toast(on ? t('✨ 특등급 재배 켬 — 이 밭에 새로 심는 씨앗마다 넘치는 햇빛·물을 듬뿍 써요 · 거두면 ✨ 특등급 작물로 창고에 쌓여요') : t('✨ 특등급 재배 껐어요'));
+  }
+  else if (b.dataset.m === 'fert-field') {
+    const r = await actResult({ type: 'fertilizeField', field: Math.floor(n / 16) });
+    if (r.ok) toast(r.skipped ? t('🧪 {n}칸에 비료를 줬어요 (🧪{c}) — 비료가 모자라 {s}칸은 못 줬어요', { n: r.n, c: fmt(r.spent), s: r.skipped }) : t('🧪 {n}칸에 비료를 줬어요 (🧪{c})', { n: r.n, c: fmt(r.spent) }));
   }
   else if (b.dataset.m === 'rush') {
     const r = await actResult({ type: 'rushField', field: Math.floor(n / 16) });

@@ -3576,6 +3576,7 @@ export class Game {
       case 'harvest': return this.harvest(action.plot);
       case 'harvestAll': return this.harvestAll();
       case 'fertilize': return this.fertilize(action.plot);
+      case 'fertilizeField': return this.fertilizeField(action.field);
       case 'rushField': return this.rushField(action.field);
       case 'upgrade': return this.upgrade(action.id);
       case 'buyDecor': return this.buyDecor(action.id);
@@ -3845,6 +3846,26 @@ export class Game {
     const r = this.applyFert(i);
     this.addLog(p.fed > 1 ? '🧪 {name}에 {k}번째 비료 (성장 +{p}% · 비료 {n}개)' : '🧪 {name}에 비료 (성장 +{p}%)', { name: c.name, p: Math.round(r * 100), k: p.fed, n: need });
     return { ok: true, fed: p.fed, spent: need };
+  }
+  // 🧪 밭 구획(16칸)의 자라는 칸마다 비료 한 번씩 — 칸 순서대로, 모자라면 줄 수 있는 칸까지만 (비싼 칸은 건너뛰고 싼 칸은 줌)
+  fertilizeField(k) {
+    const s = this.state;
+    if (!isIndex(k, s.fields)) return fail('없는 밭이에요');
+    const grow = [];
+    for (let i = k * FIELD_PLOTS; i < (k + 1) * FIELD_PLOTS && i < s.plots.length; i++) {
+      const p = s.plots[i], c = CROP[p?.crop];
+      if (c && !c.golden && p.progress < c.grow) grow.push(i);
+    }
+    if (!grow.length) return fail('🧪 이 밭엔 비료를 줄 자라는 작물이 없어요');
+    let n = 0, spent = 0;
+    for (const i of grow) {
+      const p = s.plots[i], need = fertCostAt(CROP[p.crop], p.fed);
+      if (s.res.fert < need) continue;
+      this.applyFert(i); n++; spent += need;
+    }
+    if (!n) return fail('🧪 비료가 모자라요');
+    this.addLog('🧪 {k}번째 밭 {n}칸에 비료 (비료 {c}개)', { k: k + 1, n, c: spent });
+    return { ok: true, n, spent, skipped: grow.length - n };
   }
   // 비료 한 번: 작물의 비료 수 × FERT_REPEAT^(이미 준 횟수)만큼 쓰고, 효율 fertPower(고슴도치 둘레면 더) × min(자라는 시간, 20분)만큼 앞당김 ·
   // 준 횟수는 fed (예전 저장의 true 는 1번으로 셈 · 거두면 새 칸). 앞당긴 비율(전체 성장 대비)을 돌려줌

@@ -43,3 +43,16 @@ test('⚡ 풀가동 구획의 작물은 두 배로 자라고, 다른 구획은 �
   assert.equal(s.plots[0].progress, 2 * s.plots[16].progress);
   assert.ok(s.plots[16].progress > 0);
 });
+
+test('🧪 이 밭에 비료 한 번씩 — 자라는 칸마다, 모자라면 줄 수 있는 칸까지만', () => {
+  const g = fresh(), s = g.state, grape = CROPS.find((c) => c.id === 'grape');
+  for (let i = 0; i < 16; i++) s.plots[i] = i < 3 ? { crop: grape.id, progress: 0 } : i === 3 ? { crop: grape.id, progress: 0, fed: 1 } : { crop: null, progress: 0 };
+  s.res.fert = grape.fert * 3 + grape.fert * 3; // 처음 세 칸(1배씩) + 두 번째 비료 한 칸(3배)
+  const r = g.fertilizeField(0);
+  assert.ok(r.ok); assert.equal(r.n, 4); assert.equal(r.spent, grape.fert * 6); assert.equal(r.skipped, 0);
+  assert.deepEqual([0, 1, 2, 3].map((i) => s.plots[i].fed), [1, 1, 1, 2]);
+  s.res.fert = grape.fert * 3; // 두 번째 비료(3배) 한 칸 값만
+  const q = g.fertilizeField(0);
+  assert.equal(q.n, 1); assert.equal(q.skipped, 3);
+  assert.equal(g.fertilizeField(1).ok, false, '자라는 칸이 없는 밭');
+});
