@@ -915,7 +915,7 @@ export const EN = {
   '다 자랐네! 작물을 눌러 수확하면 판매대에서 🪙 코인이 된다네. 코인을 모으면 농장 레벨이 오르지': 'It\'s ripe! Click the crop to harvest it and it turns into 🪙 coins at the stall. Earning coins raises your farm level',
   '📋 납품할 수 있는 주문이 {n}개 있어요 · 주문 게시판을 눌러요': '📋 {n} orders are ready to deliver · click the order board',
   '🧺 다 자란 작물 {n}칸 · 수확 전부를 눌러요': '🧺 {n} plots are ripe · click Harvest all',
-  '🌱 빈 밭 {n}칸 · 씨앗을 골라 심어요': '🌱 {n} empty plots · pick a seed and plant',
+  '🌱 빈 밭 {n}칸 · 아래 씨앗을 고르고 빈 밭을 눌러 심어요': '🌱 {n} empty plots · pick a seed below, then tap an empty plot',
   '🛒 상점에서 {emoji} {name|을} 살 수 있어요 ({cost}🪙)': '🛒 You can buy {emoji} {name} in the shop ({cost}🪙)',
   '🎯 🪙 {n} 더 벌면 Lv.{lv}': '🎯 Earn 🪙 {n} more for Lv.{lv}',
   '🎉 첫 수확! 이제부터 씨앗 바 위에 다음 할 일을 알려 줄게요': '🎉 First harvest! From now on, your next goal shows above the seed bar',
@@ -2801,6 +2801,7 @@ export const EN = {
   '{emoji} {name|을} 개척할 수 있어요!': 'You can clear the {emoji} {name} now!',
   '{emoji} {name} 개척 공사 중 — 누르면 공사 현장으로 가요 (화면을 안 봐도, 서버가 꺼져 있어도 시간이 지나면 끝나요)': '{emoji} {name} under construction — tap to go to the site (it finishes on time even if you aren\'t watching or the server is off)',
   '맵 끝의 🚧 팻말을 눌러 {cost}🪙로 공사를 시작하면 {h}시간 뒤 맵이 넓어져요': 'Tap the 🚧 sign at the map edge to start construction for {cost}🪙 — the map grows {h} hours later',
+  '⛏️ 고대 유적 발굴지가 거대 석상이 선 5×5 유적으로 커졌어요 — 보관함에 넣어 두었으니 꾸미기에서 다시 놓아 주세요 (모은 유물은 그대로예요)': '⛏️ The ancient dig site grew into a 5×5 ruin with a giant statue — it’s waiting in your storage, so place it again from Decorate (your relics are safe)',
   '⛏️ 고대 유적 발굴지가 4×4 로 커졌어요 — 보관함에 넣어 두었으니 꾸미기에서 다시 놓아 주세요 (모은 유물은 그대로예요)': '⛏️ The ancient dig site grew to 4×4 — it’s waiting in your storage, so place it again from Decorate (your relics are safe)',
   // ✨ 특등급 재배
   '✨ 햇빛이나 물이 {n}개 넘게 쌓이면 특등급을 키울 수 있어요': '✨ Premium crops unlock once you have over {n} sunlight or water',

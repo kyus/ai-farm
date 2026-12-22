@@ -2213,8 +2213,9 @@ function nextGoal(s) {
     if (d && s.coins >= u.cost) return t('🔨 {name|을} 눌러 증축할 수 있어요 — Lv.3 이면 모습이 바뀌어요 ({cost}🪙)', { name: tr(s.decorCatalog.find((c) => c.id === d.id)?.name || ''), cost: fmt(u.cost) });
   }
   const seed = s.crops.filter((c) => c.level <= s.level && Object.entries(c.cost).every(([k, v]) => s.res[k] >= v));
-  const empty = s.plots.filter((p) => !p.crop && !p.auto && !p.hold).length;
-  if (empty && seed.length && (goalGo = { to: 'seeds' })) return t('🌱 빈 밭 {n}칸 · 씨앗을 골라 심어요', { n: empty });
+  // 손으로 심어야 할 빈 칸만 (일꾼·파종기가 곧 다시 심을 칸은 빼서, 저절로 채워질 칸 때문에 안내가 안 사라지는 일이 없게)
+  const hand = s.handPlots || [];
+  if (hand.length && seed.length && (goalGo = { to: 'seeds', plots: hand })) return t('🌱 빈 밭 {n}칸 · 아래 씨앗을 고르고 빈 밭을 눌러 심어요', { n: hand.length });
   // 🗺️ 열 수 있는 개척지 (레벨·코인 됨 · 다른 공사 없음) → 누르면 그쪽 🚧 팻말로 화면을 옮김
   const fz = (s.frontier || []).find((z) => z.st === 'ready' && s.coins >= z.cost);
   if (fz && (goalGo = { to: 'frontier', id: fz.id })) return t('🗺️ 개척지 {emoji} {name|을} 열 수 있어요 · 맵 끝 🚧 팻말을 눌러요', { emoji: fz.emoji, name: tr(fz.name) });
@@ -2331,7 +2332,7 @@ function goTo(go, at) {
   if (go.to === 'frontier') { scene.focusFrontier?.(go.id, true); return; }
   if (go.to === 'orders') boardClick(at.left + at.width / 2, at.top);
   else if (go.to === 'harvest') pulse($('harvest-all'));
-  else if (go.to === 'seeds') pulse($('seeds'));
+  else if (go.to === 'seeds') { pulse($('seeds')); scene.pingPlots?.(go.plots || []); } // 빈 밭으로 화면을 옮기고 반짝
   else if (go.to === 'house') { workCardId = 'bld:house'; workCardUid = null; renderWorkCard(at.left + at.width / 2, at.top - 8); }
   else if (go.to === 'tools') {
     if (!editing) setEditing(true);

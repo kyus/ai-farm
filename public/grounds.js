@@ -33,4 +33,7 @@ export const GROUND_BY_ID = Object.fromEntries([...GROUND_STYLES, ...BASE_STYLES
 // 처음부터 쓰는 바닥 (흙길·돌바닥·낙엽·징검돌 길·물길)
 export const BASE_GROUNDS = new Set(['path', 'stone', 'leaves', 'pebbles', 'water']);
 // 이 레벨에서 칠할 수 있는 바닥인가 (null = 지우기)
+// 🛤️ 길 칸 · 🧱 바닥 칸 (바닥 위에 길을 칠하면 밑의 바닥을 state.groundUnder 에 남겨 길 아래에 그대로 그림)
+export const isPathGround = (t) => t === 'path' || GROUND_BY_ID[t]?.kind === 'path';
+export const isFloorGround = (t) => t === 'stone' || GROUND_BY_ID[t]?.kind === 'floor';
 export const groundOpen = (kind, level) => kind === null || BASE_GROUNDS.has(kind) || (GROUND_BY_ID[kind]?.level != null && level >= GROUND_BY_ID[kind].level);

@@ -7,7 +7,7 @@ import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/sea
 import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
 import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
-import { groundOpen } from '../public/grounds.js';
+import { groundOpen, isPathGround, isFloorGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
@@ -20,7 +20,7 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 42;
+export const SAVE_VERSION = 43;
 // 🪧 구획 팻말 자리: 앞 모서리 · 입구 옆 · 꼭대기 꼭지점 (같은 작물만 심긴 구획에 그 작물 팻말)
 export const FIELD_SIGN_SPOTS = ['front', 'gate', 'top'];
 export const FIELD_SIGN_DEFAULT = 'top';
@@ -312,6 +312,18 @@ export const MIGRATIONS = {
       s.decor = s.decor.filter((d) => d.id !== 'dig-site');
       (s.inventory ||= {})['dig-site'] = (s.inventory['dig-site'] || 0) + digs.length;
       const k = '⛏️ 고대 유적 발굴지가 4×4 로 커졌어요 — 보관함에 넣어 두었으니 꾸미기에서 다시 놓아 주세요 (모은 유물은 그대로예요)';
+      (s.log ||= []).unshift({ at: Date.now(), text: k, k });
+    }
+  },
+  // v42 → v43: 🛤️ 바닥 위에 깐 길 칸의 밑 바닥 (칸 → 바닥 종류). 예전 저장엔 없음
+  42(s) {
+    if (!s.groundUnder || typeof s.groundUnder !== 'object') s.groundUnder = {};
+    // ⛏️ 발굴지가 4×4 → 5×5 로 커짐 (거대 석상 새 그림): 놓여 있던 발굴지는 보관함으로 — 다시 놓게. 모은 유물·조각(dig)은 그대로
+    const digs = (s.decor || []).filter((d) => d.id === 'dig-site');
+    if (digs.length) {
+      s.decor = s.decor.filter((d) => d.id !== 'dig-site');
+      (s.inventory ||= {})['dig-site'] = (s.inventory['dig-site'] || 0) + digs.length;
+      const k = '⛏️ 고대 유적 발굴지가 거대 석상이 선 5×5 유적으로 커졌어요 — 보관함에 넣어 두었으니 꾸미기에서 다시 놓아 주세요 (모은 유물은 그대로예요)';
       (s.log ||= []).unshift({ at: Date.now(), text: k, k });
     }
   },
@@ -731,7 +743,7 @@ export const DECOR = [
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 3, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복 · 🦌 은빛 수사슴 하트 5개면 2시간마다) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
-  { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 4, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
+  { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
   { id: 'name-sign', name: '이름팻말', cat: 'village', look: true, cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'nature', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
@@ -1153,6 +1165,7 @@ function freshState() {
     waterFree: 0,    // 🌊 무료로 칠할 물길 칸 (지운 물길을 돌려받은 것)
     waterPending: 0, // 예전 저수지에서 바뀐, 화면이 아직 깔지 않은 물길 칸 (깔기 전에도 보너스)
     groundVer: 1,
+    groundUnder: {}, // 🛤️ 바닥 위에 깐 길 칸 → 밑 바닥
     fences: {}, // 🪵 꾸미기 울타리 "i,j,L|R" → 종류 (문은 '-gate')
     bridges: {}, // 🌉 다리 "i,j" → "종류:축"
     rails: {}, // 🚝 모노레일 고가 선로 "i,j" → 1
@@ -3210,7 +3223,7 @@ export class Game {
     return {
       shards: g.shards.map((x, k) => ({ id: x.id, at: x.at ?? k })), got: { ...g.got }, antique: g.antique || 0,
       fx: this.relicFx, antiqueCoins: this.antiqueCoins, seasonFert: DIG_SEASON_FERT, pieces: RELIC_PIECES,
-      left: on && g.shards.length < DIG_MAX ? Math.max(0, Math.round(DIG_EVERY_S - g.acc)) : null, // 다음 조각까지 일할 초
+      left: on && g.shards.length < DIG_MAX ? Math.max(0, Math.round(DIG_EVERY_S - g.acc)) : null, every: DIG_EVERY_S, // 다음 조각까지 일할 초 · 조각 하나에 드는 초
       digging: on && this.boosted && g.shards.length < DIG_MAX,
     };
   }
@@ -3416,6 +3429,15 @@ export class Game {
     // 자원이 모자라면 다른 작물로 대신 심지 않고 자원이 모일 때까지 비워 둠 (예약·알아서·기억한 작물 모두)
     // (대신 심으면 자원이 빠듯할 때마다 싼 작물이 섞여 심기고, 고른 작물을 심을 자원이 영영 안 모임)
     return ok(want) ? want.id : null;
+  }
+  // 손으로 심어야 할 빈 칸: 일꾼(Claude 작업 중)·자동 파종기가 곧 다시 심을 칸은 뺌.
+  // 둘 다 쉬면 빈 칸 모두 (✋ 멈춘 칸·알아서 심기 칸 빼고). 일꾼·파종기가 있는데도 빈 칸은 자원이 모자란 칸 → '쉬는 중' 안내가 맡음
+  handPlots() {
+    const s = this.state;
+    if (this.crewOut || s.upgrades.autoPlant) return [];
+    const out = [];
+    s.plots.forEach((p, i) => { if (p && !p.crop && !p.auto && !p.hold) out.push(i); });
+    return out;
   }
   // 자원이 모자라 쉬는 빈 칸: 칸 수 + 무엇이 모자란지 (✋ 멈춘 칸은 빼고)
   waitingPlots() {
@@ -4158,7 +4180,7 @@ export class Game {
   // 화면에서 길·밭·건물을 걸러서 보냄. 서버는 범위·호수·장식 겹침만 확인. 물길을 지우거나 덮으면 무료 칸으로 돌려받음
   paintGround(tiles) {
     if (!Array.isArray(tiles) || tiles.length > 3000) return fail('잘못된 요청'); // 🖌️ 3×3 붓으로 길게 끌어도 한 번에 (되돌리기도 한 번)
-    const s = this.state, g = s.ground;
+    const s = this.state, g = s.ground, U = (s.groundUnder ||= {});
     let poor = false, spent = 0;
     const rec = []; // 되돌리기: 칸마다 전·후 바닥과 쓴 코인·무료 칸
     for (const t of tiles) {
@@ -4178,8 +4200,16 @@ export class Game {
         }
       }
       if (g[k] === 'water') { s.waterFree = (s.waterFree || 0) + 1; r.got = 1; }
-      if (kind) g[k] = kind;
+      // 🛤️ 바닥 위에 길: 밑 바닥을 남김 (길을 다른 길로 바꾸면 밑 바닥 그대로) · 그 길을 지우면 밑 바닥이 드러남 · 다른 걸 칠하면 밑 바닥도 없어짐
+      const under = U[k] ?? null;
+      let nextUnder = null, next = kind;
+      if (isPathGround(kind)) nextUnder = isFloorGround(g[k]) ? g[k] : isPathGround(g[k]) ? under : null;
+      else if (kind === null && under) next = under;
+      if (next) g[k] = next;
       else delete g[k];
+      if (nextUnder) U[k] = nextUnder;
+      else delete U[k];
+      r.next = next; r.under = under; r.nextUnder = nextUnder;
       rec.push(r);
       // 물길이 없어지면 그 위 다리도 (코인은 돌려주고, 되돌리면 다시 놓임)
       const br = s.bridges?.[k];
@@ -4329,6 +4359,7 @@ export class Game {
       if ((g[r.k] ?? null) !== r.next) continue;
       if (r.prev) g[r.k] = r.prev;
       else delete g[r.k];
+      if ('under' in r) { const U = (s.groundUnder ||= {}); if (r.under) U[r.k] = r.under; else delete U[r.k]; } // 🛤️ 길 밑 바닥도 되돌림
       s.coins += r.coin; coins += r.coin;
       s.waterFree = Math.max(0, (s.waterFree || 0) + r.used - r.got);
       n++;
@@ -4434,6 +4465,7 @@ export class Game {
       penUndo: !!this.penUndo, // 🪄 한 번에 풀기를 ↩ 되돌릴 수 있나
       buildings: s.buildings,
       ground: s.ground,
+      groundUnder: s.groundUnder || {}, // 🛤️ 바닥 위에 깐 길 칸의 밑 바닥
       groundVer: s.groundVer,
       fences: s.fences || {},
       bridges: s.bridges || {},
@@ -4479,6 +4511,7 @@ export class Game {
       cowPens: s.decor.filter((d) => d.id === 'cow-pen').length, cowEvery: COW_EVERY_S,
       coopEvery: COOP_FERT_EVERY_S,
       waiting: this.waitingPlots(), // 심을 작물의 자원이 모자라 비어 있는 칸 (대신 심지 않으므로 화면에 알림)
+      handPlots: this.handPlots(), // 손으로 심어야 할 빈 칸 번호 (다음 할 일 안내)
       // 증축: 목장·닭장마다 레벨·속도 배율·다음 레벨 값 (uid → …)
       decorUp: (() => {
         const effs = Object.fromEntries(Object.keys(DECOR_UPGRADES).map((id) => [id, this.crowdEffs(id)])), moods = this.penMoods();
