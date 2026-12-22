@@ -2931,6 +2931,8 @@ export const EN = {
   '🌙 일 마침': '🌙 Done',
   '🌙 일 마침 {n}': '🌙 Done {n}',
   '🏠 퇴근 중 {n}': '🏠 Heading home {n}',
+  '누르면 일꾼 목록을 접어요': 'Click to fold the worker list',
+  '누르면 일꾼 목록을 펼쳐요': 'Click to unfold the worker list',
   '🏠 퇴근하는 중 {n}명': '🏠 {n} heading home',
   '🏠 퇴근했어요': '🏠 Gone home',
   '{n}분 뒤 퇴근': 'home in {n} min',

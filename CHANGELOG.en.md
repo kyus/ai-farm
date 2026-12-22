@@ -16,6 +16,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🚝 The monorail now climbs over tall buildings like pens and workshops, running across their roofs
 - 🌱 Tap the empty-plot hint in your next goals to see which empty plots to plant
 - 🧪 Growing crops can take fertilizer more than once — each extra dose costs 3× as much
+- 📋 With several workers, click the summary line at the top left to fold or unfold the worker list
 - ⚡ Right-click a field and turn on full power: spend water and sunlight to make that field grow twice as fast for 30 minutes (then it rests 30 minutes)
 
 ## 0.16.0 — 2026-12-21

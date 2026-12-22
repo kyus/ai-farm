@@ -396,6 +396,7 @@ fitHud();
 // 이름 숨기기(화면 공유 모드): 화면 공유·스크린샷 때 세션 제목·요청·프로젝트 이름을 가림.
 // 일꾼은 'Claude 1' 처럼 번호로, 서랍·실시간 수집·농장 일지·하루 결산·그림일기에서도 이름을 뺌
 let hideNames = localStorage.getItem('hideSessionNames') === '1';
+let crewFold = localStorage.getItem('crewFold') === '1'; // 📋 일꾼 뱃지 접기 (#37 세션이 많으면 왼쪽 위를 다 가림) — 요약 줄을 누르면 접고 펼침
 const maskWorker = (w, k) => `${w.ai === 'codex' ? 'Codex' : 'Claude'} ${k + 1}`;
 // 🌙 Claude 일이 끝난 일꾼: 쉼터에서 놀다 퇴근하기까지 남은 시간
 const leaveText = (at) => { const m = Math.ceil((at - Date.now()) / 60_000); return at && m >= 1 ? t('{n}분 뒤 퇴근', { n: m }) : t('곧 퇴근'); };
@@ -408,8 +409,9 @@ function crewSummary(list) {
   const html = `<span class="on"><i class="cs"></i>${t('일하는 중 {n}', { n: on.length })}</span>${done.length ? `<span>${t('🌙 일 마침 {n}', { n: done.length })}</span>` : ''}${home.length ? `<span>${t('🏠 퇴근 중 {n}', { n: home.length })}</span>` : ''}`;
   const tip = [t('● Claude 가 일하는 세션 {n}개', { n: on.length }) + (on.length ? ` — ${t('밭일 하는 중 {a} · 밭일 기다리는 중 {b}', { a: on.length - wait, b: wait })}` : ''),
     ...(done.length ? [t('🌙 Claude 일을 마친 세션 {n}개 — 쉼터에서 놀다 퇴근해요', { n: done.length }), ...[...done].sort((a, b) => a.leaveAt - b.leaveAt).map((w) => `  · ${nameOf(w)} — ${leaveText(w.leaveAt)}`)] : []),
-    ...(home.length ? [t('🏠 퇴근하는 중 {n}명', { n: home.length })] : [])].join('\n');
-  return { html, tip };
+    ...(home.length ? [t('🏠 퇴근하는 중 {n}명', { n: home.length })] : []),
+    '', t(crewFold ? '누르면 일꾼 목록을 펼쳐요' : '누르면 일꾼 목록을 접어요')].join('\n');
+  return { html: `<span class="fold">${crewFold ? '▸' : '▾'}</span>${html}`, tip };
 }
 function renderCrew() {
   scene.hideNames = hideNames; // 머리 위 이름표도 같이 (scene 은 이 함수가 처음 불릴 때 이미 있음)
@@ -457,6 +459,7 @@ function renderCrew() {
     if (sum.title !== tip) sum.title = tip;
     if (box.firstElementChild !== sum) box.prepend(sum);
   } else sum?.remove();
+  box.classList.toggle('folded', crewFold && list.length >= 2); // 접으면 요약 줄·이름 숨기기 스위치만
   // 🚶 구경 온 손님: 일꾼 뱃지 아래 초록 뱃지 (누르면 그 손님에게 화면 이동·따라가기). 이름 숨기기 중엔 '손님 1'
   guests.forEach((g, k) => {
     let el = box.querySelector(`[data-key="${CSS.escape(g.key)}"]`);
@@ -485,6 +488,12 @@ function renderCrew() {
 }
 setInterval(() => { renderCrew(); if (session) placeDrawer(); }, 300); // 뱃지가 늘고 줄면 서랍 자리·꼬리도 따라감
 $('crew-badges').addEventListener('click', (e) => {
+  if (e.target.closest('.crew-sum')) {
+    crewFold = !crewFold;
+    localStorage.setItem('crewFold', crewFold ? '1' : '0');
+    renderCrew(); if (session) placeDrawer();
+    return;
+  }
   if (e.target.closest('.names-toggle')) {
     hideNames = !hideNames; scene.hideNames = hideNames;
     localStorage.setItem('hideSessionNames', hideNames ? '1' : '0');
@@ -520,7 +529,7 @@ function placeDrawer() {
   d.style.bottom = `${innerHeight - bottom - top < 260 ? 12 : bottom}px`;
   // 꼬리는 열린 일꾼 뱃지 높이에
   const b = session && [...$('crew-badges').children].find((el) => el.dataset.key === session.id);
-  const r = b?.getBoundingClientRect();
+  const r = b?.offsetParent ? b.getBoundingClientRect() : null; // 목록을 접어 뱃지가 안 보이면 꼬리 없이
   d.style.setProperty('--tail', r ? `${Math.max(10, Math.round(r.top + r.height / 2 - top - 7))}px` : '18px');
   d.classList.toggle('no-tail', !r);
 }
