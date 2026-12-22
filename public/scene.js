@@ -139,6 +139,8 @@ let BRIDGES = {};
 // 막다른 끝에선 잠깐 섰다가 되돌아옴. 갈림길은 지날 때마다 다른 갈래로
 // h: 선로 윗면 높이 · speed: 칸/초 · cars: 칸 수(선로가 짧으면 줄임) · gap: 칸 사이 · len·wide·tall: 한 칸 길이·폭(칸)·높이(px) · dwell: 끝에서 서는 초
 const RAIL = { h: 26, speed: 1.15, cars: 3, gap: 1.12, len: 0.9, wide: 0.46, tall: 8, dwell: 2, ramp: 1.5 };
+// 🚝 지붕 넘기: 선로 아래 장식(목장·공방…)이 선로보다 높으면 그 칸 선로를 지붕 위 clear px 까지 올리고, 앞뒤 칸은 한 칸에 slope px 씩 경사로로
+const RAIL_OVER = { clear: 8, slope: 13 };
 const RAIL_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 let RAILS = {};
 // 🚝 계절 테마 색 (그림이 오기 전까지·그림이 없는 부분). 서버 state.railTheme: 'spring'…'winter' | 'auto'(농장 계절 따라)
@@ -2327,7 +2329,7 @@ export class Scene {
       F.t += dt;
       const c = this.cam, k = 1 - Math.exp(-dt * (F.t < 1.5 ? 2.5 : 6));
       c.z += (Math.max(zMin(), Math.min(Z_MAX, RIDE_Z.train)) - c.z) * (1 - Math.exp(-dt * 1.5));
-      const x = iso.x(m.i, m.j), gy = iso.y(m.i, m.j) - this.liftAt(m.i, m.j), y = gy - RAIL.h; // 🏞️ 언덕 위 선로면 그 높이로
+      const x = iso.x(m.i, m.j), gy = iso.y(m.i, m.j) - this.liftAt(m.i, m.j), y = gy - RAIL.h - this.riseAt(m.i, m.j); // 🏞️ 언덕 위 선로면 그 높이로 · 지붕 넘기도
       this.rideSights(F, { fly: true, lift: 1, gx: x, gy });
       const cx = c.x + W / 2 / c.z, cy = c.y + H / 2 / c.z;
       c.x = cx + (x - cx) * k - W / 2 / c.z;
@@ -3453,9 +3455,9 @@ export class Scene {
     draw.push({ base: -1e9, f: () => this.drawRailShadows(keys) });
     for (const k of keys) {
       const [i, j] = k.split(',').map(Number), x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
-      const up = this.liftAt(i, j + 0.5); // 🏞️ 언덕 위 선로는 그 땅 높이만큼 올려 그림
+      const up = this.railUp(i + 0.5, j + 0.5); // 🏞️ 언덕 위 선로는 그 땅 높이만큼 · 높은 장식 위는 지붕 위로 올려 그림
       // 여러 칸 장식 바로 앞(옆) 칸이면 그 장식보다 나중에 — 정자 같은 큰 장식의 앞모서리 기준 때문에 옆 선로·기둥이 가려지지 않게 (일꾼과 같은 규칙)
-      if (inView(x, y - up)) draw.push({ base: this.bigDecorBase(i + 0.5, j + 0.5, y + 0.5), f: () => this.drawRailTileUp(i, j) });
+      if (inView(x, y - up)) draw.push({ base: this.railTileBase(i, j), f: () => this.drawRailTileUp(i, j) });
     }
     if (!this.state?.train) return;
     const T = trainCars(this.railNet, this.t);
@@ -3472,7 +3474,7 @@ export class Scene {
       // 열차는 선로 위에 앉아 있으므로, 칸 몸이 걸친 선로 칸(앞뒤로 조금 넉넉히)보다는 늘 나중에 그림 — 앞 칸 선로가 코를 덮지 않게
       for (const s of [-0.7, -0.35, 0, 0.35, 0.7]) {
         const ti = Math.floor(c.i + c.ui * s), tj = Math.floor(c.j + c.uj * s);
-        if (RAILS[`${ti},${tj}`]) base = Math.max(base, this.bigDecorBase(ti + 0.5, tj + 0.5, iso.y(ti + 0.5, tj + 0.5) + 0.5) + 0.2); // 선로 칸이 받은 깊이(큰 장식 옆이면 올라간 값)보다 늘 뒤
+        if (RAILS[`${ti},${tj}`]) base = Math.max(base, this.railTileBase(ti, tj) + 0.2); // 선로 칸이 받은 깊이(큰 장식 옆·지붕 위면 올라간 값)보다 늘 뒤
       }
       base = this.bigDecorBase(c.i, c.j, base) + 0.002; // 큰 장식 옆을 지날 땐 그 장식보다 앞 (선로보다도 살짝 뒤에 그려 코가 덮이지 않게)
       base += b0 * 1e-6; // 같은 칸에 걸친 칸끼리는 원래 앞뒤 순서대로
@@ -3499,20 +3501,25 @@ export class Scene {
     ctx.save();
     ctx.strokeStyle = 'rgba(30,40,20,.16)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
     for (const k of keys) {
-      const [i, j] = k.split(',').map(Number), up = this.railLiftT(i, j);
+      const [i, j] = k.split(',').map(Number), up = this.railLiftT(i, j, false); // 그림자는 땅에 (지붕 넘기 높이는 빼고)
       this.railStroke(this.railPieces(i, j).pieces, 0, 1.5, 3);
       if (up) ctx.restore();
     }
     ctx.restore();
   }
   // 🏞️ 언덕 위 선로 칸은 그 땅 높이만큼 올려 그림
+  // 🚝 지붕 넘기 칸: 기둥은 땅에서 올라간 선로 밑까지 길게 (장식 위 칸은 기둥 없이 건너감)
   drawRailTileUp(i, j) {
-    if (!this.railLiftT(i, j)) return this.drawRailTile(i, j);
-    this.drawRailTile(i, j); this.ctx.restore();
+    const r = this.riseAt(i + 0.5, j + 0.5);
+    this.railNoPillar = r > 0.5;
+    if (this.railNoPillar && !this.railOverAt(i, j)) this.drawRisePillar(i, j, r);
+    if (!this.railLiftT(i, j)) { this.drawRailTile(i, j); this.railNoPillar = false; return; }
+    this.drawRailTile(i, j); this.ctx.restore(); this.railNoPillar = false;
   }
   // 선로 칸을 땅 높이에 맞춰 올림 (ctx.save 후 변환, 올렸으면 true — 부른 쪽이 restore).
   // 비탈(칸 앞뒤 높이가 다름)에서 j 방향으로 놓인 칸은 화면 x 에 따라 기울여 매끈하게 오르내림 — 기둥은 세로 그대로
-  railLiftT(i, j) {
+  railLiftT(i, j, rise = true) {
+    if (rise && this.riseNear(i, j)) return this.railRiseT(i, j);
     const h0 = this.liftAt(i, j + 0.001), h1 = this.liftAt(i, j + 0.999), d = h1 - h0;
     if (!h0 && !h1) return false;
     const ctx = this.ctx;
@@ -3523,13 +3530,104 @@ export class Scene {
     ctx.transform(1, d / 16, 0, 1, 0, -h0 - d * (i + 0.5 - j) - (d * 214) / 16);
     return true;
   }
+  // 🚝 지붕 넘기 ------------------------------------------------------------
+  // 선로 칸마다 올릴 높이(지붕 위) 표: 선로 아래 장식의 높이(그림 기준점 위 높이 − 발자국 뒤쪽 깊이)가 선로보다 높으면
+  // 그 칸을 지붕 위 RAIL_OVER.clear px 까지, 이어진 칸으로는 한 칸에 RAIL_OVER.slope px 씩 내려가는 경사로.
+  // over: 장식 위 칸 → 그 장식 앞모서리 깊이 (그 장식보다 나중에 그림). 장식·선로·그림이 바뀔 때만 다시 셈
+  railRiseMap() {
+    const decor = this.state?.decor || [], nSp = Object.keys(this.sp || {}).length;
+    const M = this.riseCache;
+    if (M && M.decor === decor && M.rails === RAILS && M.nSp === nSp) return M;
+    const rise = {}, over = {};
+    if (Object.keys(RAILS).length) for (const d of decor) {
+      if (WALKABLE_DECOR.has(d.id) || RAIL_TALL.has(d.id)) continue;
+      const n = footOf(d.id), sp = this.sp[artOf(d)];
+      if (!sp) continue;
+      const need = sp.ay - n * 8 + RAIL_OVER.clear - RAIL.h;
+      if (need <= 0) continue;
+      const front = iso.y(d.i + n, d.j + n) - 4 + 0.02;
+      for (let a = d.i; a < d.i + n; a++) for (let b = d.j; b < d.j + n; b++) {
+        const k = `${a},${b}`;
+        if (!railHas(RAILS, a, b)) continue;
+        rise[k] = Math.max(rise[k] || 0, need);
+        over[k] = Math.max(over[k] ?? -Infinity, front);
+      }
+    }
+    // 장식 사이가 두 칸 이하면 내려갔다 오르지 않고 그 높이로 이어 건넘 (같은 줄로 곧게 이어진 선로만)
+    for (const k of Object.keys(RAILS)) {
+      const [i, j] = k.split(',').map(Number);
+      for (const [a, b] of [[1, 0], [0, 1]]) {
+        const side = (sg) => { let m = 0; for (let t = 1; t <= 3; t++) { const nk = `${i + a * t * sg},${j + b * t * sg}`; if (RAILS[nk] == null) break; if (over[nk] != null) { m = rise[nk]; break; } } return m; };
+        const fill = Math.min(side(1), side(-1));
+        if (fill > (rise[k] || 0)) rise[k] = fill;
+      }
+    }
+    // 경사로: 이어진 칸으로 퍼뜨림 (한 칸 갈 때마다 slope 씩 낮아짐)
+    let todo = Object.keys(rise);
+    while (todo.length) {
+      const next = [];
+      for (const k of todo) {
+        const [i, j] = k.split(',').map(Number), v = rise[k] - RAIL_OVER.slope;
+        if (v <= 0) continue;
+        for (const [a, b] of RAIL_DIRS) {
+          const nk = `${i + a},${j + b}`;
+          if (RAILS[nk] != null && (rise[nk] || 0) < v) { rise[nk] = v; next.push(nk); }
+        }
+      }
+      todo = next;
+    }
+    return (this.riseCache = { decor, rails: RAILS, nSp, rise, over });
+  }
+  // 선로 위 아무 점(i, j 실수)의 지붕 넘기 높이: 칸 가운데 값들 사이를 이어 매끈하게 (선로가 없는 칸은 그 점이 놓인 칸 값으로)
+  riseAt(fi, fj) {
+    const R = this.railRiseMap().rise;
+    const own = R[`${Math.floor(fi)},${Math.floor(fj)}`] || 0;
+    const i0 = Math.floor(fi - 0.5), j0 = Math.floor(fj - 0.5), u = fi - 0.5 - i0, v = fj - 0.5 - j0;
+    const at = (a, b) => (railHas(RAILS, a, b) ? R[`${a},${b}`] || 0 : own);
+    return (at(i0, j0) * (1 - u) + at(i0 + 1, j0) * u) * (1 - v) + (at(i0, j0 + 1) * (1 - u) + at(i0 + 1, j0 + 1) * u) * v;
+  }
+  riseNear(i, j) { const R = this.railRiseMap().rise; return [[0, 0], ...RAIL_DIRS].some(([a, b]) => R[`${i + a},${j + b}`] > 0); }
+  railOverAt(i, j) { return this.railRiseMap().over[`${i},${j}`]; }
+  // 선로가 달리는 높이 = 땅 높이(언덕) + 지붕 넘기
+  railUp(i, j) { return this.liftAt(i, j) + this.riseAt(i, j); }
+  // 선로 칸을 그릴 깊이: 큰 장식 옆이면 그 장식보다 뒤, 지붕 위 칸이면 그 장식보다 뒤 (지붕 위로 보이게)
+  railTileBase(i, j) {
+    const base = this.bigDecorBase(i + 0.5, j + 0.5, iso.y(i + 0.5, j + 0.5) + 0.5), o = this.railOverAt(i, j);
+    return o != null ? Math.max(base, o) : base;
+  }
+  // 지붕 넘기 칸을 선로 방향으로 기울여 올림 (railLiftT 와 같은 약속: save 후 변환, 부른 쪽이 restore)
+  railRiseT(i, j) {
+    const ctx = this.ctx, U = (a, b) => this.railUp(a, b);
+    const ni = railHas(RAILS, i - 1, j) || railHas(RAILS, i + 1, j), nj = railHas(RAILS, i, j - 1) || railHas(RAILS, i, j + 1);
+    ctx.save();
+    if (nj && !ni) { // j 로 놓인 칸: 화면 x 가 16 줄 때 j 가 1 늘어남
+      const h0 = U(i + 0.5, j + 0.001), d = U(i + 0.5, j + 0.999) - h0, xs = iso.x(i + 0.5, j);
+      ctx.transform(1, d / 16, 0, 1, 0, -h0 - (d * xs) / 16);
+    } else if (ni && !nj) { // i 로 놓인 칸: 화면 x 가 16 늘 때 i 가 1 늘어남
+      const h0 = U(i + 0.001, j + 0.5), d = U(i + 0.999, j + 0.5) - h0, xs = iso.x(i, j + 0.5);
+      ctx.transform(1, -d / 16, 0, 1, 0, -h0 + (d * xs) / 16);
+    } else ctx.translate(0, -U(i + 0.5, j + 0.5)); // 꺾임·갈림: 칸 가운데 높이로
+    return true;
+  }
+  // 경사로 칸의 긴 기둥: 땅(언덕이면 그 높이)에서 올라간 선로 밑까지. 곧은 선로는 한 칸 걸러 (보통 기둥과 같은 규칙)
+  drawRisePillar(i, j, r) {
+    const nb = railNb(RAILS, i, j), straight = nb.length === 2 && (nb[0] + 2) % 4 === nb[1];
+    if (straight && (i + j) % 2 !== 0) return;
+    const ctx = this.ctx, x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5) - this.liftAt(i, j + 0.5), A = this.railArts?.[this.railThemeId()], S = A?.pillar;
+    if (S) { const P = RAIL_PIECES.pillar; ctx.drawImage(S.c, x + P.x, y + P.y - r, P.w, P.h + r); return; }
+    const C = this.railPal(), h = RAIL.h + r;
+    ctx.fillStyle = 'rgba(40,40,30,.22)'; ctx.beginPath(); ctx.ellipse(x, y, 3.4, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = C.pillar[0]; ctx.fillRect(x - 1.9, y - h + 2, 1.9, h - 2);
+    ctx.fillStyle = C.pillar[1]; ctx.fillRect(x, y - h + 2, 1.9, h - 2);
+    ctx.fillStyle = C.pillar[2]; ctx.fillRect(x - 3, y - h + 1, 6, 2.2);
+  }
   drawRailTile(i, j) {
     const ctx = this.ctx, h = RAIL.h, { nb, pieces } = this.railPieces(i, j), C = this.railPal();
     const straight = nb.length === 2 && (nb[0] + 2) % 4 === nb[1];
     const art = this.railArts?.[this.railThemeId()];
     if (art) return this.drawRailArt(i, j, nb, straight, art, C);
     // 기둥: 곧은 선로는 한 칸 걸러, 꺾임·갈림·끝 칸엔 꼭
-    if (!straight || (i + j) % 2 === 0) {
+    if ((!straight || (i + j) % 2 === 0) && !this.railNoPillar) {
       const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
       ctx.fillStyle = 'rgba(40,40,30,.22)';
       ctx.beginPath(); ctx.ellipse(x, y, 3.4, 1.6, 0, 0, Math.PI * 2); ctx.fill();
@@ -3632,7 +3730,7 @@ export class Scene {
       ctx.drawImage(S.c, px, py, w, h);
       ctx.restore();
     };
-    if (!straight || (i + j) % 2 === 0) put('pillar');
+    if ((!straight || (i + j) % 2 === 0) && !this.railNoPillar) put('pillar'); // 지붕 넘기 칸은 drawRisePillar 가 긴 기둥을
     const has = (d) => nb.includes(d), key = nb.slice().sort().join('');
     if (key === '02') put('straight');
     else if (key === '13') put('straight', true);
@@ -3660,16 +3758,19 @@ export class Scene {
     return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => [c.i + c.ui * L * a + vi * w * b, c.j + c.uj * L * a + vj * w * b]);
   }
   // 🏞️ 비탈을 오르내리는 칸: 그 자리 비탈 기울기 (화면 x 1px 당 y 변화). j 축으로 달릴 때만, 세로선은 그대로 두고 몸만 비스듬히
+  // 🚝 지붕 넘기 경사로도: i 축으로 달릴 땐 i 로 한 칸 갈 때 오르는 만큼 (화면 x 가 16 늘 때 y 가 그만큼 위로 → 음수 기울기)
   carTilt(c) {
-    if (!this.liftAt(c.i, c.j) && !this.liftAt(c.i, c.j + 0.6)) return 0;
-    if (Math.abs(c.uj) < Math.abs(c.ui)) return 0;
+    const R = (a, b) => this.riseAt(a, b);
+    if (Math.abs(c.uj) < Math.abs(c.ui)) return -(R(c.i + 0.5, c.j) - R(c.i - 0.5, c.j)) / 16;
+    const rk = (R(c.i, c.j + 0.5) - R(c.i, c.j - 0.5)) / 16;
+    if (!this.liftAt(c.i, c.j) && !this.liftAt(c.i, c.j + 0.6)) return rk;
     const h = (j) => (isLakeOpen() && behindCliff(Math.floor(c.i), Math.floor(j)) ? this.cliffH(j) : 0);
-    return (h(c.j + 0.5) - h(c.j - 0.5)) / 16;
+    return (h(c.j + 0.5) - h(c.j - 0.5)) / 16 + rk;
   }
   drawCar(c, night) {
     const art = this.railArts?.[this.railThemeId()];
     if (art) return this.drawCarArt(c, art);
-    const up = this.liftAt(c.i, c.j), k = this.carTilt(c);
+    const up = this.railUp(c.i, c.j), k = this.carTilt(c);
     if (up || k) {
       const x0 = iso.x(c.i, c.j);
       this.ctx.save(); this.ctx.translate(x0, -up); this.ctx.transform(1, k, 0, 1, 0, 0); this.ctx.translate(-x0, 0);
@@ -3730,8 +3831,11 @@ export class Scene {
     // 🏞️ 비탈: 그림을 찌그러뜨리지 않고, 화면에서 선로가 향하는 방향과 같은 방향의 평지 그림을 고름
     // (j 로 한 칸 갈 때 높이가 dh 오르면 화면 방향이 평지의 (ui - k·uj, uj - k·uj) 방향과 같음, k = dh/16)
     const tilt = this.carTilt(c);
-    if (tilt) {
+    if (tilt && Math.abs(c.uj) >= Math.abs(c.ui)) {
       const ei = c.ui - tilt * c.uj, ej = c.uj - tilt * c.uj, n = Math.hypot(ei, ej) || 1;
+      c = { ...c, ui: ei / n, uj: ej / n };
+    } else if (tilt) { // i 축 경사로: i 로 한 칸에 dh 오르면 화면 방향이 평지의 (ui(1 − k), −ui·k) 방향과 같음, k = dh/16 = −tilt
+      const k = -tilt, ei = c.ui * (1 - k), ej = -c.ui * k, n = Math.hypot(ei, ej) || 1;
       c = { ...c, ui: ei / n, uj: ej / n };
     }
     const z = RAIL.h - 2.5, box = (ui, uj) => {
@@ -3755,7 +3859,7 @@ export class Scene {
       const ref = box(1, 0);
       mirror = f < 0; sx = ref.w * (0.4 + 0.6 * Math.abs(f)); sy = ref.w * S.a;
     }
-    const ctx = this.ctx, up = this.liftAt(c.i, c.j); // 🏞️ 언덕 위 선로를 달릴 땐 그 높이만큼 위로
+    const ctx = this.ctx, up = this.railUp(c.i, c.j); // 🏞️ 언덕 위·지붕 넘기 선로를 달릴 땐 그 높이만큼 위로
     ctx.save();
     ctx.translate(now.cx, now.bottom - z - up);
     if (mirror) ctx.scale(-1, 1);
@@ -3775,7 +3879,7 @@ export class Scene {
       if (Math.random() >= rate * dt) continue;
       const sx = (c.ui - c.uj) * 16, sy = (c.ui + c.uj) * 8, m = Math.hypot(sx, sy) || 1, back = 6 + Math.random() * 4;
       const along = (Math.random() - 0.5) * 0.7; // 칸 길이 어디쯤에서
-      const x = iso.x(c.i + c.ui * along, c.j + c.uj * along), y = iso.y(c.i + c.ui * along, c.j + c.uj * along) - RAIL.h - 4 - Math.random() * 5 - this.liftAt(c.i, c.j);
+      const x = iso.x(c.i + c.ui * along, c.j + c.uj * along), y = iso.y(c.i + c.ui * along, c.j + c.uj * along) - RAIL.h - 4 - Math.random() * 5 - this.railUp(c.i, c.j);
       this.particles.push({ k: 'trail', kind, x, y, vx: (-sx / m) * back + (Math.random() - 0.5) * 4, vy: (-sy / m) * back * 0.6 - 2 - Math.random() * 3,
         life: 2.0, max: 2.0, seed: Math.random() * 6, rot: Math.random() * 6, c: Math.floor(Math.random() * 3) });
     }
@@ -3802,7 +3906,7 @@ export class Scene {
       ctx.fillStyle = gr; ctx.fillRect(g.x - r, cy - r, r * 2, r * 2);
     }
     // 전조등: 맨 앞 칸 앞머리에서 나아가는 쪽으로 퍼지는 빛줄기 (멈춰 서 있을 땐 조금 약하게)
-    const h = T.cars[0], z = RAIL.h + 3 + this.liftAt(h.i, h.j), L = RAIL.len / 2;
+    const h = T.cars[0], z = RAIL.h + 3 + this.railUp(h.i, h.j), L = RAIL.len / 2;
     const at = (a, b) => [iso.x(a, b), iso.y(a, b) - z];
     const [lx, ly] = at(h.i + h.ui * L, h.j + h.uj * L), reach = 3.2, side = 1.1;
     const fi = h.i + h.ui * (L + reach), fj = h.j + h.uj * (L + reach), vi = -h.uj, vj = h.ui;
@@ -3820,7 +3924,7 @@ export class Scene {
   trainHit(e) {
     if (this.edit || !this.trainNow) return false;
     const p = this.toLocal(e);
-    return this.trainNow.cars.some((c) => Math.abs(p.x - iso.x(c.i, c.j)) < 15 && Math.abs(p.y - (iso.y(c.i, c.j) - RAIL.h - 5 - this.liftAt(c.i, c.j))) < 10);
+    return this.trainNow.cars.some((c) => Math.abs(p.x - iso.x(c.i, c.j)) < 15 && Math.abs(p.y - (iso.y(c.i, c.j) - RAIL.h - 5 - this.railUp(c.i, c.j))) < 10);
   }
   // 🎥 열차 타고 구경하기: 화면이 열차 가운데를 따라감 (화면을 끌면 내림)
   followTrain() {
