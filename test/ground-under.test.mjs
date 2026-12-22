@@ -7,7 +7,7 @@ import { Game } from '../src/game.js';
 
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-under-')), 'save.json'));
 
-test('🛤️ 바닥 위에 길: 밑 바닥이 남고, 길을 지우면 바닥이 드러나고, 되돌리기도 함께', () => {
+test('🛤️ 바닥 위에 길: 밑 바닥이 남고, 지우기는 길·바닥을 한꺼번에, 되돌리기도 함께', () => {
   const g = newGame(), s = g.state, k = '20,20', paint = (kind) => g.act({ type: 'paintGround', tiles: [[20, 20, kind]] });
   paint('stone');
   assert.equal(s.ground[k], 'stone');
@@ -15,7 +15,7 @@ test('🛤️ 바닥 위에 길: 밑 바닥이 남고, 길을 지우면 바닥�
   assert.equal(s.ground[k], 'path');
   assert.equal(s.groundUnder[k], 'stone', '돌바닥 위에 흙길 → 밑에 돌바닥');
   paint(null);
-  assert.equal(s.ground[k], 'stone', '길을 지우면 밑 바닥이 드러남');
+  assert.equal(s.ground[k], undefined, '지우기는 길과 밑 바닥을 한꺼번에');
   assert.equal(s.groundUnder[k], undefined);
   g.act({ type: 'undoPaint' });
   assert.equal(s.ground[k], 'path', '지우기를 되돌리면 길이 돌아옴');

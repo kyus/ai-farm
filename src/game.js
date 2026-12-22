@@ -7,7 +7,7 @@ import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/sea
 import { FISH_KINDS, FISH_BY_ID } from '../public/fish.js';
 import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
-import { groundOpen, isPathGround, isFloorGround } from '../public/grounds.js';
+import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
@@ -4225,7 +4225,8 @@ export class Game {
       const [i, j, kind] = t, k = `${i},${j}`;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
       if (!groundOpen(kind, this.level)) continue; // 흙길·돌바닥·낙엽·징검돌·물길 + 레벨로 열린 🧱🛤️ 무늬 바닥·길 (public/grounds.js)
-      if (g[k] === kind || (kind === null && g[k] == null)) continue;
+      const under = U[k] ?? null, lay = layGround(g[k], under, kind);
+      if ((g[k] ?? null) === lay.top && under === lay.under) continue;
       const r = { k, prev: g[k] ?? null, next: kind, coin: 0, used: 0, got: 0 };
       if (kind === 'water') {
         if (isLake(i, j) || !this.freeTile(i, j)) continue;
@@ -4237,11 +4238,8 @@ export class Game {
         }
       }
       if (g[k] === 'water') { s.waterFree = (s.waterFree || 0) + 1; r.got = 1; }
-      // 🛤️ 바닥 위에 길: 밑 바닥을 남김 (길을 다른 길로 바꾸면 밑 바닥 그대로) · 그 길을 지우면 밑 바닥이 드러남 · 다른 걸 칠하면 밑 바닥도 없어짐
-      const under = U[k] ?? null;
-      let nextUnder = null, next = kind;
-      if (isPathGround(kind)) nextUnder = isFloorGround(g[k]) ? g[k] : isPathGround(g[k]) ? under : null;
-      else if (kind === null && under) next = under;
+      // 🛤️ 길과 바닥은 겹침: 바닥 위에 길을 깔거나 길 칸에 바닥을 칠하면 바닥은 길 밑에 (public/grounds.js layGround)
+      const next = lay.top, nextUnder = lay.under;
       if (next) g[k] = next;
       else delete g[k];
       if (nextUnder) U[k] = nextUnder;

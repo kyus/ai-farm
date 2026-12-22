@@ -12,6 +12,7 @@ import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
 import { PEN_KINDS } from './pens.js';
+import { layGround } from './grounds.js';
 const sfx = new Sfx();
 import { Scene, WIDE_BRUSH, BRUSH_SIZES, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf } from './scene.js';
 
@@ -4665,7 +4666,8 @@ function paintTile(ti, tj, brush) {
   if (!scene.canPaint(ti, tj, brush)) return;
   const tile = { i: ti, j: tj };
   const kind = brush === 'erase' ? null : brush, key = `${tile.i},${tile.j}`;
-  if ((state.ground[key] ?? null) === kind) return;
+  const U = (state.groundUnder ||= {}), lay = layGround(state.ground[key], U[key], kind); // 🛤️🧱 길과 바닥은 겹침 (서버와 같은 규칙)
+  if ((state.ground[key] ?? null) === lay.top && (U[key] ?? null) === lay.under) return;
   // 🌊 물길: 무료 칸부터, 없으면 코인 (서버가 다시 셈 — 여기선 미리 보여 주기만). 물길을 덮거나 지우면 무료 칸으로
   const S = state.stream;
   if (kind === 'water' && S) {
@@ -4674,8 +4676,10 @@ function paintTile(ti, tj, brush) {
     else { if (!paintPoorToast) toast(t('🪙 코인이 부족해요 — 물길 한 칸 {c}🪙', { c: fmt(S.cost) })); paintPoorToast = true; return; }
   }
   if (state.ground[key] === 'water' && S) S.free++;
-  if (kind) state.ground[key] = kind;
+  if (lay.top) state.ground[key] = lay.top;
   else delete state.ground[key];
+  if (lay.under) U[key] = lay.under;
+  else delete U[key];
   pendingPaint.set(key, [tile.i, tile.j, kind]);
   scene.groundChanged();
 }

@@ -4483,7 +4483,9 @@ export class Scene {
   //   광장 옆을 나란히 지나는 길이 광장 쪽으로 칸을 꽉 채워 뭉툭해지지 않게 (#36). 대각선 바닥은 양옆 두 변이 이어졌을 때만
   groundUnderAt(i, j) { return this.state?.groundUnder?.[`${i},${j}`] || null; } // 🛤️ 바닥 위에 깐 길 칸의 밑 바닥
   trailKey(i, j) {
-    const kind = (a, c) => { const t = this.tileType(a, c); return !TRAIL_LINK(t) ? 0 : t === 'path' || GROUND_BY_ID[t]?.kind === 'path' ? 2 : 1; };
+    // 바닥 위에 깐 길은 둘레가 다 바닥이라 광장 잇기 규칙이 모든 칸에 걸려 꺾이는 칸이 T자·꽉 찬 칸이 됨 → 길끼리만 이음 (풀밭 위 길과 같은 모양)
+    const onFloor = !!this.groundUnderAt(i, j);
+    const kind = (a, c) => { const t = this.tileType(a, c); return !TRAIL_LINK(t) ? 0 : t === 'path' || GROUND_BY_ID[t]?.kind === 'path' ? 2 : onFloor ? 0 : 1; };
     const nA = kind(i - 1, j), nB = kind(i, j - 1), nC = kind(i + 1, j), nD = kind(i, j + 1);
     const A = nA === 2 || (nA === 1 && nC === 2), C = nC === 2 || (nC === 1 && nA === 2);
     const B = nB === 2 || (nB === 1 && nD === 2), D = nD === 2 || (nD === 1 && nB === 2);
@@ -4496,8 +4498,10 @@ export class Scene {
     if (!wide || !trail || !grass) return null;
     const c = document.createElement('canvas');
     c.width = grass.width; c.height = grass.height;
-    const g = c.getContext('2d'), k = this.tileK, P = this.tilePt();
-    g.drawImage(grass, 0, 0);
+    // 바닥 위에 깐 길: 길 조각만 따로 그려 눈을 덮고 그 바닥 위에 얹음 (바닥은 이미 눈이 덮인 그림이라 칸 전체에 또 덮으면 두 겹으로 하얘져 흐려 보임)
+    const L = under ? Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }) : c;
+    const g = L.getContext('2d'), k = this.tileK, P = this.tilePt();
+    if (!under) g.drawImage(grass, 0, 0);
     const [xl] = P(0, 1), [xr] = P(1, 0), [, yt] = P(0, 0), [, yb] = P(1, 1), cx = (xl + xr) / 2, cy = (yt + yb) / 2;
     const o = TILE_OVER, dx = (xr - xl) * o, dy = (yb - yt) * o; // 칸 밖으로 살짝 덮어 이웃과의 틈을 가림 (모든 땅 칸 같은 폭)
     const quad = (u0, u1, v0, v1) => { g.beginPath(); g.moveTo(...P(u0, v0)); g.lineTo(...P(u1, v0)); g.lineTo(...P(u1, v1)); g.lineTo(...P(u0, v1)); g.closePath(); g.clip(); };
@@ -4515,9 +4519,10 @@ export class Scene {
       [...key].forEach((st, q) => { g.save(); quad(...Q[q]); draw(TRAIL_QUARTER[st]); g.restore(); });
     }
     if (season === 'winter') {
-      snowTile(c, 'path', k, tileSnowTop(this.tileMeta));
+      snowTile(L, 'path', k, tileSnowTop(this.tileMeta));
     }
-    tileGridLine(g, P, k);
+    if (under) { const cg = c.getContext('2d'); cg.drawImage(grass, 0, 0); cg.drawImage(L, 0, 0); tileGridLine(cg, P, k); }
+    else tileGridLine(g, P, k);
     return c;
   }
   // 🪨 징검돌 길 칸: 그 계절 풀 칸 위에 납작한 돌 몇 개 (그림자 · 윗면 밝게 · 겨울엔 눈 모자)

@@ -108,3 +108,22 @@ test('🌳 0.17.0 업데이트: 놓여 있던 세계수(3×3)는 4×4 로 커져
   assert.deepEqual(g.state.treeCard.pets, ['stag']); assert.equal(g.state.treeCard.draws, 7);
   assert.ok(g.state.log.some((l) => /세계수가 4×4/.test(l.text)));
 });
+
+test('🛤️🧱 길과 바닥은 겹침 — 바닥 위에 길, 길 칸에 바닥을 칠해도 둘 다 남음', async () => {
+  const { layGround } = await import('../public/grounds.js');
+  assert.deepEqual(layGround('checker', null, 'mulch'), { top: 'mulch', under: 'checker' }, '바닥 위에 길');
+  assert.deepEqual(layGround('mulch', null, 'checker'), { top: 'mulch', under: 'checker' }, '길 칸에 바닥 → 길 밑으로');
+  assert.deepEqual(layGround('mulch', 'checker', 'parquet'), { top: 'mulch', under: 'parquet' }, '밑 바닥만 바뀜');
+  assert.deepEqual(layGround('mulch', 'checker', 'cobble'), { top: 'cobble', under: 'checker' }, '길을 다른 길로');
+  assert.deepEqual(layGround('path', null, 'stone'), { top: 'path', under: 'stone' }, '흙길 칸에 돌바닥');
+  assert.deepEqual(layGround('mulch', 'checker', null), { top: null, under: null }, '지우기는 길·밑 바닥 모두');
+  assert.deepEqual(layGround('checker', null, null), { top: null, under: null });
+  assert.deepEqual(layGround('mulch', 'checker', 'water'), { top: 'water', under: null }, '물길은 통째로');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'farm-')), g = new Game(path.join(dir, 'save.json'));
+  g.state.levelFloor = 30; // 무늬 바닥·길 붓이 열리게
+  assert.ok(g.paintGround([[40, 40, 'mulch']]).ok);
+  g.paintGround([[40, 40, 'checker']]);
+  assert.equal(g.state.ground['40,40'], 'mulch'); assert.equal(g.state.groundUnder['40,40'], 'checker');
+  g.paintGround([[40, 40, null]]);
+  assert.ok(!g.state.ground['40,40']); assert.ok(!g.state.groundUnder['40,40']);
+});
