@@ -3025,7 +3025,8 @@ export class Scene {
       const to = seatFront(d);
       const out = this.workersOut(), f = late ? null : out.filter((w) => !w.fall && !w.quilt && !(w.angler && this.t < w.angler.until && w.angler.uid !== d.uid)).sort((a, b) => Math.hypot(a.i - to.i, a.j - to.j) - Math.hypot(b.i - to.i, b.j - to.j))[0];
       // 나와 있는 일꾼이 없으면 바로 · 다들 바쁘면(낚시·놀이) 20초까지 기다렸다가 저절로
-      if (!f) { q.idle ??= this.t; if (late || !out.length || this.t - q.idle > 20) { q.anim = { t0: this.t, to: want }; q.job = null; q.idle = null; } continue; }
+      // 다른 이불을 걷는 일꾼이 있으면 그 일꾼이 끝내고 차례로 오게 더 기다림 (한 채를 걷는 사이 나머지가 저절로 접히지 않게)
+      if (!f) { q.idle ??= this.t; const wait = out.some((w) => w.quilt) ? 90 : 20; if (late || !out.length || this.t - q.idle > wait) { q.anim = { t0: this.t, to: want }; q.job = null; q.idle = null; } continue; }
       q.idle = null;
       f.seat = null; f.seatGoal = null; f.queue = []; f.path = []; f.tgt = null; f.wait = QUILT.work;
       f.quilt = { uid: d.uid, i: to.i, j: to.j };
