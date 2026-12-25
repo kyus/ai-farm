@@ -15,6 +15,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - ✨ Every theme set has 4 pieces you buy with premium crops (40 in all)
 - 🧺 New Quilt on the Line in Village (Lv.5)
 - 🏘️ New Knitting Basket, Old Suitcases, Newspaper Stand and Crock Terrace in Village (Lv.3–6)
+- 🏡 One more Four-Season Greenhouse at Lv.31 (four in all)
 - 📉 From Lv.24, harvesting too much of one crop floods the market and its price drops (see the price board) — auto-planting mixes crops to match
 - 🏡 The stats panel shows the day your farm opened and which day it is today
 - 🔢 Numbers past a billion are shortened with B (total tokens, coins, prices)

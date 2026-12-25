@@ -3454,7 +3454,7 @@ export const EN = {
   "🏡 온실 씌우기 · {c}🪙": "🏡 Cover with greenhouse · {c}🪙",
   "🏡 사계절 온실텃밭 +{n}채": "🏡 Four-Season Greenhouse +{n}",
   "🏡 옮길 온실이 없어요": "🏡 There's no greenhouse to move",
-  "🏡 농장 레벨 {n}부터 두 채 더 씌울 수 있어요": "🏡 Two more greenhouses unlock at farm level {n}",
+  "🏡 농장 레벨 {n}부터 {k}채 더 씌울 수 있어요": "🏡 {k} more greenhouse(s) unlock at farm level {n}",
   "🏡 온실은 {c}채까지예요": "🏡 You can have up to {c} greenhouses",
   "사계절 온실텃밭 +{n}채": "Four-Season Greenhouse +{n}",
   "🔨 꾸미기에서 밭 구획에 온실을 더 씌울 수 있어요 · 한 채마다 {c}🪙": "🔨 Cover more fields with greenhouses in Decorate · {c}🪙 each",
