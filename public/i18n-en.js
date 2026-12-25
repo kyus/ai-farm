@@ -1320,6 +1320,7 @@ export const EN = {
   '물과 땅 경계엔 놓을 수 없어요 — 네 칸 모두 얼음 위로': "You can't place it where the water meets the land — all four tiles must be on the ice",
   '얼음 낚시터는 물이 꽁꽁 언 겨울에만 놓을 수 있어요': 'The ice fishing spot can only be placed in winter, when the water is frozen solid',
   '얼음 낚시터는 꽁꽁 언 물길·호수 위에만 놓을 수 있어요': 'The ice fishing spot can only be placed on frozen streams or the lake',
+  '백조 보트 선착장은 물길·호수와 맞닿은 땅에만 놓을 수 있어요': 'The Swan Boat Dock can only be placed on land right next to a stream or the lake',
   '겨울 전용 — 꽁꽁 언 물길·호수 위에 놓아요': 'Winter only — place it on frozen streams or the lake',
   '🎣 겨울 전용 — 꽁꽁 언 물길·호수 위(네 칸 모두 얼음)에 놓아요. 의자에 앉아 쉬는 일꾼만 낚시하고 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 낚아요), 낚은 물고기는 일기장 물고기 도감에 모여요': '🎣 Winter only — place it on frozen streams or the lake (all four tiles on ice). Only a worker sitting on the stool fishes (click and the nearest worker drops what they are doing to come fish), and every catch goes into the fish collection in your diary',
   '🎣 얼음이 녹아서 저수지 위 얼음 낚시터를 꾸미기 창고에 넣어 뒀어요': '🎣 The ice melted, so the ice fishing spot on the pond went back into your decoration storage', // 예전 일지
@@ -1380,6 +1381,10 @@ export const EN = {
   '재밌었다!': 'That was fun!',
   '물바람 시원~': 'Cool breeze on the water~',
   '또 타야지!': 'Going again next time!',
+  '꽁꽁 얼었네…': 'Frozen solid…',
+  '겨울에는 운행 안 해요': 'No rides in winter',
+  '봄에 다시 타러 올게': "I'll come back for a ride in spring",
+  '백조도 겨울잠 자나 봐': 'Even the swan is hibernating',
   '햇볕 실컷 쬐렴~': 'Soak up the sun~',
   '바람 좋다~': 'Nice breeze~',
   '쉿… 물고기 도망가요!': "Shh… you'll scare the fish!",

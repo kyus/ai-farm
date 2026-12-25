@@ -950,6 +950,9 @@ for (const st of THEME_SETS) {
 // · 무엇이 올지는 모두 같은 확률 (이미 받은 것도 · 여러 개 둘 수 있음) · 안 바꾸고 보내도 다음에 따로 챙겨 오지 않음.
 // 값 = 특등급 작물만 (want: 특등급 작물 → 개수. masters: 명인 작물 중 그 수만큼 골라 각 개수)
 export const SPECIAL_CHANCE = 0.35, SPECIAL_CREW = 3;
+// 🦢 백조 보트 선착장: 네 옆 칸 중 하나가 물(물길·호수)이어야 놓임 — 화면(scene.canPlace)도 같은 규칙
+export const DOCK_NEEDS_WATER = '백조 보트 선착장은 물길·호수와 맞닿은 땅에만 놓을 수 있어요';
+export const dockWaterNear = (ground, i, j) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, c]) => isLake(i + a, j + c) || ground[`${i + a},${j + c}`] === 'water');
 export const SPECIALS = {
   'coffee-cart': { want: { blueberry: 30, strawberry: 30 } },
   'camp-tent': { want: { corn: 40, pumpkin: 30 } },
@@ -2236,7 +2239,7 @@ export class Game {
     if (!mv.size && !st.size) return fail('답답한 목장·닭장이 없어요');
     const keep = s.decor, after = keep.filter((d) => !st.has(d.uid)).map((d) => (mv.has(d.uid) ? { ...d, i: mv.get(d.uid).i, j: mv.get(d.uid).j } : d));
     s.decor = after; // 다 옮긴 배치에서 하나씩 겹침 확인
-    const bad = [...mv.values()].some((m) => { const d = after.find((x) => x.uid === m.uid), n = footOf(d.id); return !this.freeTile(m.i, m.j, d.uid, n, d.id) || this.iceProblem(d.id, m.i, m.j, n); });
+    const bad = [...mv.values()].some((m) => { const d = after.find((x) => x.uid === m.uid), n = footOf(d.id); return !this.freeTile(m.i, m.j, d.uid, n, d.id) || this.spotProblem(d.id, m.i, m.j, n); });
     s.decor = keep;
     if (bad) return fail('그사이 배치가 바뀌었어요 — 다시 눌러 주세요');
     const rate = (decor) => ({ milk: Math.round((this.decorSpeed('cow-pen', decor) * 3600) / COW_EVERY_S), fert: Math.round((this.decorSpeed('chicken-coop', decor) * 3600) / COOP_FERT_EVERY_S) });
@@ -2624,8 +2627,11 @@ export class Game {
     for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (isLake(a, c) || g[`${a},${c}`] === 'water') k++;
     return k;
   }
-  // 🎣 얼음 낚시터는 겨울에 꽁꽁 언 물 위(네 칸 모두 물길·호수)에만 · 다른 장식은 화면이 걸러 보냄 (예전 그대로)
-  iceProblem(id, i, j, n, now = Date.now()) {
+  // 놓을 자리에 따로 정한 조건 (못 놓는 이유, 괜찮으면 '') — 다른 장식은 화면이 걸러 보냄 (예전 그대로)
+  // · 🦢 백조 보트 선착장은 물길·호수와 맞닿은 칸에만 (보트를 띄울 물이 있어야 함)
+  // · 🎣 얼음 낚시터는 겨울에 꽁꽁 언 물 위(네 칸 모두 물길·호수)에만
+  spotProblem(id, i, j, n, now = Date.now()) {
+    if (id === 'swan-dock') return dockWaterNear(this.state.ground || {}, i, j) ? '' : DOCK_NEEDS_WATER;
     if (id !== 'ice-fishing') return '';
     if (this.seasonAt(now) !== 'winter') return '얼음 낚시터는 물이 꽁꽁 언 겨울에만 놓을 수 있어요';
     const k = this.iceTiles(i, j, n);
@@ -4222,7 +4228,7 @@ export class Game {
     if (!own(DECOR_BY_ID, id)) return fail('잘못된 장식');
     if (!(s.inventory[id] > 0)) return fail('가지고 있지 않아요 — 먼저 구매하세요');
     if (!this.freeTile(i, j, 0, footOf(id), id)) return fail('여기엔 놓을 수 없어요');
-    const ice = this.iceProblem(id, i, j, footOf(id));
+    const ice = this.spotProblem(id, i, j, footOf(id));
     if (ice) return fail(ice);
     s.inventory[id] -= 1;
     const d = { id, i, j, flip: !!flip, uid: s.nextUid++ };
@@ -4238,7 +4244,7 @@ export class Game {
   buyPlaceDecor(action) {
     if (!own(DECOR_BY_ID, action.id)) return fail('잘못된 장식');
     if (!this.freeTile(action.i, action.j, 0, footOf(action.id), action.id)) return fail('여기엔 놓을 수 없어요');
-    const ice = this.iceProblem(action.id, action.i, action.j, footOf(action.id));
+    const ice = this.spotProblem(action.id, action.i, action.j, footOf(action.id));
     if (ice) return fail(ice);
     const r = this.buyDecor(action.id);
     if (!r.ok) return r;
@@ -4249,7 +4255,7 @@ export class Game {
     const d = this.decorByUid(uid);
     if (!d) return fail('없는 장식이에요');
     if (!this.freeTile(i, j, uid, footOf(d.id), d.id)) return fail('여기엔 놓을 수 없어요');
-    const ice = this.iceProblem(d.id, i, j, footOf(d.id));
+    const ice = this.spotProblem(d.id, i, j, footOf(d.id));
     if (ice) return fail(ice);
     Object.assign(d, { i, j, flip: !!flip });
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size;
@@ -4280,7 +4286,7 @@ export class Game {
     if (!ds.length && !fs.length && !fields.length) return fail('고른 게 없어요');
     const keep = s.decor, moved = new Map(ds.map((d) => [d.uid, { ...d, i: d.i + di, j: d.j + dj }]));
     s.decor = keep.map((d) => moved.get(d.uid) || d); // 다 옮긴 배치에서 하나씩 겹침 확인
-    const bad = [...moved.values()].find((d) => { const n = footOf(d.id); return !this.freeTile(d.i, d.j, d.uid, n, d.id) || this.iceProblem(d.id, d.i, d.j, n); });
+    const bad = [...moved.values()].find((d) => { const n = footOf(d.id); return !this.freeTile(d.i, d.j, d.uid, n, d.id) || this.spotProblem(d.id, d.i, d.j, n); });
     s.decor = keep;
     if (bad) return fail(undo ? '그사이 배치가 바뀌어 되돌릴 수 없어요' : '여기엔 놓을 수 없어요');
     for (const d of ds) Object.assign(d, { i: d.i + di, j: d.j + dj });

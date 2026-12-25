@@ -4551,7 +4551,7 @@ async function onDecorTile(tile, e) {
     return ok;
   }
   if (!scene.canPlace(tile.i, tile.j, g.uid || 0, footOf(g.id), g.id, g.flip)) {
-    const why = scene.plateauProblem(tile.i, tile.j, footOf(g.id), g.id) || (g.id === 'stepping-stones' ? scene.stoneProblem(tile.i, tile.j, g.flip) : g.id === 'ice-fishing' ? scene.iceFishingProblem(tile.i, tile.j, footOf(g.id)) : ''); // 물 위 디딤돌·얼음 낚시터는 왜 안 되는지
+    const why = scene.plateauProblem(tile.i, tile.j, footOf(g.id), g.id) || (g.id === 'stepping-stones' ? scene.stoneProblem(tile.i, tile.j, g.flip) : g.id === 'ice-fishing' ? scene.iceFishingProblem(tile.i, tile.j, footOf(g.id)) : g.id === 'swan-dock' ? scene.dockProblem(tile.i, tile.j) : ''); // 물 위 디딤돌·얼음 낚시터·물가 선착장은 왜 안 되는지
     return toast(t(why || (PASS_UNDER.has(g.id) ? '여기엔 놓을 수 없어요 — 문 앞이면 R 로 방향을 돌려 보세요' : '여기엔 놓을 수 없어요')));
   }
   if (g.uid) {

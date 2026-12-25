@@ -111,3 +111,17 @@ test('보기에 묶음·특상품이 실림', () => {
   assert.equal(v.themeSets.length, THEME_SETS.length);
   assert.equal(v.specials['fountain-gazebo'].ready, true);
 });
+
+test('🦢 백조 보트 선착장은 물길·호수와 맞닿은 땅에만 놓고 옮김', () => {
+  const g = newGame(), s = g.state;
+  s.inventory['swan-dock'] = 2;
+  const far = g.placeDecor({ id: 'swan-dock', i: 40, j: 40 });
+  assert.equal(far.ok, false, '물이 없는 땅엔 못 놓음');
+  assert.match(far.error || far.msg || '', /물길·호수와 맞닿은/);
+  s.ground['41,40'] = 'water';
+  assert.ok(g.placeDecor({ id: 'swan-dock', i: 40, j: 40 }).ok, '옆 칸이 물길이면 놓임');
+  const d = s.decor.find((x) => x.id === 'swan-dock');
+  assert.equal(g.moveDecor({ uid: d.uid, i: 44, j: 44 }).ok, false, '물에서 먼 곳으로는 못 옮김');
+  s.ground['44,45'] = 'water';
+  assert.ok(g.moveDecor({ uid: d.uid, i: 44, j: 44 }).ok, '다른 물가로는 옮김');
+});
