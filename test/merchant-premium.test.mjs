@@ -43,21 +43,22 @@ test('✨ 특등급을 키울 수 없는 농장엔 안 나오고, 키울 수 있
   for (const [id, n] of want) { assert.ok(id.startsWith(PREMIUM_PREFIX)); assert.ok(n >= 5); }
 });
 
-test('✨ 특등급을 넘기면 보관함으로 · 못 바꾸고 떠나면 다음 방문에 같은 값으로 다시', () => {
+test('✨ 특등급을 넘기면 보관함으로 · 안 바꾸고 보내면 다음에 따로 챙겨 오지 않음', () => {
   const g = fresh(), s = g.state, now = Date.now(), item = PREMIUM_RARES[g.seasonAt()];
   s.res.sun = PREMIUM_MIN + 1;
   s.nextMerchantAt = now - 1;
   g.advanceMerchant(now, () => 0); // 늘 0 → 귀한 물건 자리가 생김
-  const r = s.merchant.trades.find((x) => x.premium);
-  assert.ok(r);
-  // 떠남 → 남겨 둠 → 다음 방문엔 확률과 상관없이 같은 값으로
+  assert.ok(s.merchant.trades.find((x) => x.premium));
+  // 떠남 → 다음 방문에 확률에 안 걸리면 안 옴 (일부러 넘긴 걸 다시 들이밀지 않음)
   g.advanceMerchant(s.merchant.until);
-  assert.deepEqual(s.merchantKeep, { item, want: r.want });
   s.nextMerchantAt = now + 1;
   g.advanceMerchant(now + 2, () => 0.99);
+  assert.equal(s.merchant.trades.find((x) => x.premium), undefined);
+  g.advanceMerchant(s.merchant.until);
+  s.nextMerchantAt = now + 3;
+  g.advanceMerchant(now + 4, () => 0);
   const again = s.merchant.trades.find((x) => x.premium);
-  assert.deepEqual(again.want, r.want);
-  assert.equal(s.merchantKeep, null);
+  assert.ok(again);
   // 모자라면 못 바꾸고, 채우면 보관함으로
   assert.equal(g.merchantTrade(again.k).ok, false);
   for (const [id, n] of Object.entries(again.want)) s.stock[id] = n;
@@ -74,7 +75,7 @@ test('✨ 그 계절 물건은 다섯 채까지 — 가진 수만큼 달라는 �
   const [r0] = rareRows(g.makeTrades(() => 0));
   assert.equal(r0.item, item); assert.equal(r0.nth, 1);
   for (let n = 1; n < SEASON_MAX; n++) {
-    s.inventory[item] = n; s.merchantKeep = null;
+    s.inventory[item] = n;
     const [r] = rareRows(g.makeTrades(() => 0));
     assert.equal(r.item, item); assert.equal(r.nth, n + 1);
     assert.ok(Math.abs(total(r) - total(r0) * SEASON_WANT_GROW ** n) <= Object.keys(r.want).length, `${n}채 가졌을 때 ${total(r)} ≈ ${total(r0)} × ${SEASON_WANT_GROW ** n}`);

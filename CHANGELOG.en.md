@@ -10,7 +10,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.18.0 — 2026-12-23
 
-- ✨ Now and then the traveling merchant brings a seasonal rare find that trades only for premium crops — Cherry Blossom Teahouse, Shaved Ice Stand, Wine Cellar, Fish Bun Stall. Miss it and they'll bring it again next time
+- ✨ Now and then the traveling merchant brings a seasonal rare find that trades only for premium crops — Cherry Blossom Teahouse, Shaved Ice Stand, Wine Cellar, Fish Bun Stall
 - 🎪 New Theme Sets tab in decor — ten sets from the Lv.7 kitchen garden to the Lv.30 master gardener
 - ✨ Every theme set has 4 pieces you buy with premium crops (40 in all)
 - 🧺 New Quilt on the Line in Village (Lv.5)

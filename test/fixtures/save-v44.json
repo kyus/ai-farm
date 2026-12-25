@@ -724,7 +724,6 @@
   "visited": {}
  },
  "buffs": {},
- "merchantKeep": null,
  "merchant": null,
  "nextMerchantAt": 0,
  "wish": null,

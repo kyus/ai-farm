@@ -338,10 +338,9 @@ export const MIGRATIONS = {
   // v43 → v44: 🏡 농장 연 날(startedAt). 예전 저장은 남아 있는 가장 이른 흔적(하루 기록·업적·소식)으로 한 번만 채움
   43(s) {
     s.startedAt ??= farmStartGuess(s);
-    s.merchantKeep ??= null; // ✨ 상인이 못 바꾸고 떠난 특등급 귀한 물건 (다음 방문에 다시)
     s.iceTreat ??= { next: 0, until: 0 }; // 🍧 빙수 한턱: 다시 낼 수 있는 때 · 효과가 끝나는 때
     s.market ??= { at: 0, g: {} }; // 📉 시장에 풀린 작물 (작물마다 코인어치, at 시각 기준)
-    s.special ??= { got: {}, keep: null, miss: 0 }; // ✨ 특상품
+    s.special ??= { got: {} }; // ✨ 특상품
     s.crewDays ??= { n: 0, last: null }; // 🍭 일꾼 여럿이 함께 일한 날
   },
 };
@@ -435,7 +434,7 @@ export const GOODS = [
 export const PREMIUM_PREFIX = 'prem-';
 export const PREMIUM_MIN = 1_000_000, PREMIUM_COST = 10, PREMIUM_MULT = 3; // PREMIUM_GOODS 의 sell(× 3)과 맞출 것
 // ✨🛒 특등급 귀한 물건: 특등급을 키울 수 있는 농장(gourmetOpen · 햇빛·물이 PREMIUM_MIN 넘음)이면 상인이 이 확률로
-// 그 계절 한정 물건(PREMIUM_RARES) 한 자리를 더 가져옴 — 값은 특등급 작물 1~2가지. 못 바꾸고 떠나면 다음 방문에 그대로 다시 가져옴(같은 계절일 때)
+// 그 계절 한정 물건(PREMIUM_RARES) 한 자리를 더 가져옴 — 값은 특등급 작물 1~2가지
 // 그 계절 물건을 이미 가졌으면 그 자리는 특등급 웃돈 매입 (특등급 판매값 × MERCHANT_BUY_MULT)
 export const PREMIUM_RARE_CHANCE = 0.3;
 export const PREMIUM_RARES = { spring: 'sakura-teahouse', summer: 'shaved-ice-stand', autumn: 'wine-cellar', winter: 'bungeoppang-stall' };
@@ -948,9 +947,9 @@ for (const st of THEME_SETS) {
   for (const [id, name, foot] of st.special) DECOR.push({ id, name, cat: 'sets', set: st.id, cost: null, merchant: true, noTrade: true, special: true, ...(foot > 1 ? { foot } : {}) });
 }
 // ✨ 특상품: 조건 없이 떠돌이 상인이 방문마다 SPECIAL_CHANCE 로 한 줄 더 가져옴 (늘 보이는 세 자리와 따로)
-// · SPECIAL_PITY 번 연달아 안 가져오면 다음엔 꼭 · 못 바꾸고 떠나면 다음에 그대로.
+// · 무엇이 올지는 모두 같은 확률 (이미 받은 것도 · 여러 개 둘 수 있음) · 안 바꾸고 보내도 다음에 따로 챙겨 오지 않음.
 // 값 = 특등급 작물만 (want: 특등급 작물 → 개수. masters: 명인 작물 중 그 수만큼 골라 각 개수)
-export const SPECIAL_CHANCE = 0.35, SPECIAL_PITY = 3, SPECIAL_CREW = 3, SPECIAL_AGAIN = 0.15; // 이미 받은 특상품은 방문마다 SPECIAL_AGAIN 확률로 또 (꼭 오는 건 없음)
+export const SPECIAL_CHANCE = 0.35, SPECIAL_CREW = 3;
 export const SPECIALS = {
   'coffee-cart': { want: { blueberry: 30, strawberry: 30 } },
   'camp-tent': { want: { corn: 40, pumpkin: 30 } },
@@ -1292,8 +1291,7 @@ function freshState() {
     frontier: {}, // 🗺️ 개척지 구역 id → { start, done, open }
     village: { guests: 0, visited: {} }, // 🏘️ 방명록 글을 받은 수 · 구경 간 이웃 농장
     buffs: {}, // 카드가 건 효과: { gain|seed|grow|sell: 끝나는 시각(ms) }
-    merchantKeep: null, // ✨ 상인이 못 바꾸고 떠난 특등급 귀한 물건 { item, want } — 다음 방문(같은 계절)에 그대로
-    special: { got: {}, keep: null, miss: 0 }, // ✨ 특상품: 받은 것 { id: 시각 } · 못 바꾸고 떠난 줄 · 자격이 있는데 연달아 안 가져온 방문 수
+    special: { got: {} }, // ✨ 특상품: 받은 것 { id: 시각 }
     crewDays: { n: 0, last: null }, // 🍭 일꾼 SPECIAL_CREW 명 넘게 함께 일한 날 수 · 마지막으로 센 날
     iceTreat: { next: 0, until: 0 }, // 🍧 빙수 한턱: 다시 낼 수 있는 때 · 효과가 끝나는 때 (ms)
     merchant: null, // 떠돌이 상인: { id, arrived, seen(처음 본 시각, 못 봤으면 null), until, trades: [{ k, item, want: { 작물: 개수 }, done }] } · 웃돈 매입은 item 대신 buy: true, coins (want 를 주면 coins)
@@ -2713,11 +2711,6 @@ export class Game {
     if (this.level < MERCHANT_LEVEL) return;
     const gap = () => (MERCHANT_GAP_S[0] + rand() * (MERCHANT_GAP_S[1] - MERCHANT_GAP_S[0])) * 1000 * (this.hasSkilledPet('fox') ? FOX_MERCHANT_GAP : 1) * (this.hasGoddess ? GODDESS_MERCHANT_GAP : 1);
     if (s.merchant && now >= s.merchant.until) {
-      // ✨ 못 바꾼 특등급 귀한 물건은 다음 방문에 그대로 (같은 계절일 때만 — makeTrades 에서 확인)
-      const keep = s.merchant.trades.find((x) => x.premium && !x.buy && !x.done);
-      s.merchantKeep = keep ? { item: keep.item, want: keep.want } : null;
-      const sk = s.merchant.trades.find((x) => x.special && !x.done); // ✨ 못 바꾼 특상품도 다음에 그대로
-      (s.special ||= { got: {}, keep: null, miss: 0 }).keep = sk ? { item: sk.item, want: sk.want } : null;
       s.merchant = null;
       s.nextMerchantAt = now + gap();
       this.addLog('🛒 떠돌이 상인이 다음 마을로 떠났어요');
@@ -2823,21 +2816,11 @@ export class Game {
   }
   specialReady() { return true; } // ✨ 특상품은 조건·레벨 없이 떠돌이 상인이 가끔 가져옴
   specialOwned(id) { return !!this.state.special?.got?.[id] || this.state.decor.some((d) => d.id === id) || this.state.inventory[id] > 0; }
-  // ✨ 상인이 가져올 특상품 줄: 지난번에 못 바꾼 것 → 아직 없는 것 중 SPECIAL_CHANCE (SPECIAL_PITY 번 연달아 안 오면 꼭)
-  //    → 다 받았으면 받은 것 중에서 SPECIAL_AGAIN 확률로 하나 더 (여러 개 둘 수 있음 · 꼭 오는 건 없음)
+  // ✨ 상인이 가져올 특상품 줄: 방문마다 SPECIAL_CHANCE 로 모든 특상품 중 하나 (같은 확률 · 이미 받은 것도 · 안 바꾼 것을 다시 챙겨 오지 않음)
   specialRow(rand = Math.random) {
-    const s = this.state, S = (s.special ||= { got: {}, keep: null, miss: 0 });
-    const able = Object.keys(SPECIALS).filter((id) => this.specialReady(id)), ready = able.filter((id) => !this.specialOwned(id));
-    const keep = S.keep; S.keep = null;
-    if (keep && able.includes(keep.item)) return { item: keep.item, want: keep.want, special: true, done: false };
-    let list = ready;
-    if (!ready.length) {
-      S.miss = 0;
-      if (!able.length || rand() >= SPECIAL_AGAIN) return null;
-      list = able;
-    } else if ((S.miss || 0) < SPECIAL_PITY && rand() >= SPECIAL_CHANCE) { S.miss = (S.miss || 0) + 1; return null; }
-    else S.miss = 0;
-    const item = list[Math.floor(rand() * list.length)], sp = SPECIALS[item];
+    const able = Object.keys(SPECIALS).filter((id) => this.specialReady(id));
+    if (!able.length || rand() >= SPECIAL_CHANCE) return null;
+    const item = able[Math.floor(rand() * able.length)], sp = SPECIALS[item];
     let want = sp.want;
     if (sp.masters) { // 💐 명인 작물 중 골라서
       const pool = this.masters.filter((c) => !CROP[c]?.golden), [k, n] = sp.masters;
@@ -2846,12 +2829,10 @@ export class Game {
     }
     return { item, want: Object.fromEntries(Object.entries(want).map(([c, n]) => [PREMIUM_PREFIX + c, n])), special: true, done: false };
   }
-  // ✨ 특등급 귀한 물건 자리: 지난번에 못 바꾼 게 있으면(같은 계절·아직 없음) 그대로, 아니면 PREMIUM_RARE_CHANCE 로 새로
+  // ✨ 특등급 귀한 물건 자리: 방문마다 PREMIUM_RARE_CHANCE 로 그 계절 물건
   premiumRareRow(rand, season, have) {
-    const s = this.state, item = PREMIUM_RARES[season], keep = s.merchantKeep;
-    s.merchantKeep = null;
-    const n = have(item); // 이미 가진 채 수 (맵 + 보관함)
-    if (keep && keep.item === item && n < SEASON_MAX) return { item, want: keep.want, premium: true, done: false, nth: n + 1 };
+    const s = this.state, item = PREMIUM_RARES[season];
+    const n = have(item); // 이미 가진 채 수 (맵 + 보관함) · 안 바꾸고 보내도 다음에 따로 챙겨 오지 않음 (방문마다 확률로만)
     if (!(this.gourmetOpen || Math.max(s.res.sun || 0, s.res.water || 0) >= PREMIUM_MIN) || rand() >= PREMIUM_RARE_CHANCE) return null;
     // 달라는 특등급: 창고에 있는 것·특등급 밭에서 자라는 것 (없으면 지금 키울 수 있는 비싼 작물 셋 중) 1~2가지
     const kinds = new Set();
@@ -2904,7 +2885,7 @@ export class Game {
     s.inventory[item] = (s.inventory[item] || 0) + 1;
     const d = DECOR_BY_ID[item];
     if (tr.special) {
-      (s.special ||= { got: {}, keep: null, miss: 0 }).got[item] = Date.now();
+      (s.special ||= { got: {} }).got[item] = Date.now();
       this.addLog('✨ 떠돌이 상인이 아껴 둔 특상품 {name|을} 내주었어요 → 🔨 꾸미기 보관함', { name: d.name });
       return { ok: true, item, special: true };
     }
