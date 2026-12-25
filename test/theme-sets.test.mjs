@@ -1,0 +1,108 @@
+// 🎪 테마 소품 묶음 · ✨ 특상품 테스트: `npm test`
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Game, DECOR, THEME_SETS, SPECIALS, SPECIAL_PITY, SPECIAL_CREW, levelNeed, MASTERY_STEPS } from '../src/game.js';
+
+function newGame(lv = 30) {
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json'));
+  g.state.lifetime.coins = levelNeed(lv);
+  return g;
+}
+const byId = Object.fromEntries(DECOR.map((d) => [d.id, d]));
+const place = (g, id, i = 30, j = 30) => g.state.decor.push({ id, i, j, flip: false, uid: g.state.nextUid++ });
+
+test('묶음마다 소품이 DECOR 에 있고 그림이 있음 · 특상품은 코인으로 못 삼', () => {
+  for (const st of THEME_SETS) {
+    for (const [id] of st.items) {
+      const d = byId[id];
+      assert.ok(d && d.cat === 'sets' && d.set === st.id && d.level === st.level && d.cost > 0, id);
+      assert.ok(fs.existsSync(`public/assets/props/${id}.webp`), id);
+    }
+    for (const [id] of st.special) {
+      const d = byId[id];
+      assert.ok(d && d.special && d.cost == null && d.noTrade && !d.max, id) // 여러 개 둘 수 있음;
+      assert.ok(SPECIALS[id], `${id} 특상품 규칙`);
+      assert.ok(fs.existsSync(`public/assets/props/${id}.webp`), id);
+    }
+  }
+  // 값은 레벨이 오를수록 비쌈
+  const first = THEME_SETS.map((st) => byId[st.items[0][0]].cost / (st.items[0][2] || 1));
+  assert.ok(first.every((v, k) => !k || v > first[k - 1]));
+});
+
+test('특상품: 조건·레벨 없이 상인이 가져올 수 있음', () => {
+  assert.equal(newGame().specialReady('camp-tent'), true);
+  assert.equal(newGame(12).specialReady('fountain-gazebo'), true, '정원 장인 묶음(Lv.30) 전이라도');
+});
+
+test('상인: 특상품을 맨 위에 한 줄 (확률 · 연달아 안 오면 꼭) → 못 바꾸면 다음에 그대로 → 교환하면 보관함', () => {
+  const g = newGame();
+  g.specialReady = (id) => id === 'camp-tent'; // 한 가지만 후보로 두고 흐름을 봄
+  // 확률에 안 걸리면 SPECIAL_PITY 번까지 안 옴, 그다음엔 꼭
+  for (let k = 0; k < SPECIAL_PITY; k++) assert.equal(g.specialRow(() => 0.99), null);
+  const row = g.specialRow(() => 0.99);
+  assert.equal(row.item, 'camp-tent');
+  assert.deepEqual(row.want, { 'prem-corn': 40, 'prem-pumpkin': 30 });
+  // makeTrades 에서는 맨 위
+  g.state.special.miss = SPECIAL_PITY;
+  const rows = g.makeTrades(() => 0.5);
+  assert.equal(rows[0].special, true);
+  assert.equal(rows[0].k, 0);
+  // 못 바꾸고 떠나면 다음 방문에 그대로
+  g.state.merchant = { trades: rows, until: Date.now() - 1, seen: Date.now() };
+  g.advanceMerchant(Date.now());
+  assert.equal(g.state.special.keep.item, 'camp-tent');
+  const again = g.specialRow(() => 0.99);
+  assert.equal(again.item, 'camp-tent');
+  // 교환
+  g.state.merchant = { trades: [{ ...again, k: 0 }], until: Date.now() + 60_000, seen: Date.now() };
+  assert.equal(g.merchantTrade(0).ok, false, '특등급이 모자람');
+  g.state.stock['prem-corn'] = 40; g.state.stock['prem-pumpkin'] = 30;
+  const r = g.merchantTrade(0);
+  assert.ok(r.ok && r.special);
+  assert.equal(g.state.inventory['camp-tent'], 1);
+  assert.ok(g.state.special.got['camp-tent']);
+  // 받은 뒤: 꼭 오는 건 없고 SPECIAL_AGAIN 확률로만 또 → 여러 개
+  for (let k = 0; k < SPECIAL_PITY + 2; k++) assert.equal(g.specialRow(() => 0.99), null, '받은 건 확률에 안 걸리면 안 옴 (꼭 오는 것 없음)');
+  const more = g.specialRow(() => 0);
+  assert.equal(more?.item, 'camp-tent');
+  g.state.merchant = { trades: [{ ...more, k: 0 }], until: Date.now() + 60_000, seen: Date.now() };
+  g.state.stock['prem-corn'] = 40; g.state.stock['prem-pumpkin'] = 30;
+  assert.ok(g.merchantTrade(0).ok);
+  assert.equal(g.state.inventory['camp-tent'], 2, '두 개째');
+});
+
+test('💐 꽃 수레는 명인 작물 중에서 달라고 함', () => {
+  const g = newGame();
+  const top = MASTERY_STEPS.at(-1);
+  g.state.mastery = { carrot: top, tomato: top, corn: top };
+  g.specialReady = (id) => id === 'flower-cart';
+  g.state.special.miss = SPECIAL_PITY;
+  const row = g.specialRow(() => 0);
+  assert.equal(row.item, 'flower-cart');
+  assert.equal(Object.keys(row.want).length, 2);
+  assert.ok(Object.keys(row.want).every((id) => ['prem-carrot', 'prem-tomato', 'prem-corn'].includes(id)));
+});
+
+test(`🍭 일꾼 ${SPECIAL_CREW}명 넘게 함께 일한 날은 하루 한 번만 셈`, () => {
+  const g = newGame();
+  const crew = Array.from({ length: SPECIAL_CREW }, (_, k) => ({ id: `s${k}`, project: 'a' }));
+  g.tick(crew);
+  g.tick(crew);
+  assert.equal(g.state.crewDays.n, 1, '같은 날 여러 번 일해도 하루');
+  g.state.crewDays.last = '1999-01-01'; // 다른 날이었던 셈
+  g.tick(crew.slice(0, SPECIAL_CREW - 1));
+  assert.equal(g.state.crewDays.n, 1, `${SPECIAL_CREW}명이 안 되면 안 셈`);
+  g.tick(crew);
+  assert.equal(g.state.crewDays.n, 2);
+});
+
+test('보기에 묶음·특상품이 실림', () => {
+  const g = newGame();
+  const v = g.view();
+  assert.equal(v.themeSets.length, THEME_SETS.length);
+  assert.equal(v.specials['fountain-gazebo'].ready, true);
+});

@@ -86,7 +86,7 @@ test('🏡 벗기기: 보관함으로 (값은 안 돌려줌) · 다시 씌울 �
 
 test('🏠 Lv.26 이후 건물(별 관측소·발굴지·온실·물레방아)은 농가 3단계 증축이 돼야 지음 · 3단계 증축 창에 나옴', async () => {
   const { HOUSE_TIERS, HOUSE_LATE_LEVEL, HOUSE_LATE_TIER } = await import('../src/game.js');
-  const late = DECOR.filter((d) => (d.level || 0) >= HOUSE_LATE_LEVEL && !d.merchant).map((d) => d.id).sort();
+  const late = DECOR.filter((d) => (d.level || 0) >= HOUSE_LATE_LEVEL && !d.merchant && d.cat !== 'sets').map((d) => d.id).sort();
   assert.deepEqual(late, ['dig-site', 'greenhouse', 'observatory', 'waterwheel']);
   for (const id of late) assert.equal(DECOR.find((d) => d.id === id).house, HOUSE_LATE_TIER, id);
   assert.deepEqual([...HOUSE_TIERS.find((h) => h.tier === HOUSE_LATE_TIER).unlocks].sort(), late);

@@ -1137,7 +1137,7 @@ test('떠돌이 상인: 레벨이 되면 곧 오고, 머물다 떠난 뒤 몇 �
   assert.equal(g.state.nextMerchantAt, t0 + MERCHANT_FIRST_S * 1000);
   g.advanceMerchant(t0 + MERCHANT_FIRST_S * 1000);
   const m = g.state.merchant;
-  assert.ok(m && m.trades.filter((x) => !x.ticket).length === MERCHANT_TRADES); // 🎫 계절 티켓은 가끔 한 자리 더
+  assert.ok(m && m.trades.filter((x) => !x.ticket && !x.premium && !x.special).length === MERCHANT_TRADES); // 🎫 계절 티켓·✨ 특등급 귀한 물건·특상품은 가끔 한 자리 더
   const came = t0 + MERCHANT_FIRST_S * 1000;
   assert.equal(m.seen, null, '아직 아무도 못 봄');
   assert.equal(m.until, came + MERCHANT_WAIT_S * 1000, '볼 때까지 기다림');
@@ -1157,6 +1157,7 @@ test('떠돌이 상인: 레벨이 되면 곧 오고, 머물다 떠난 뒤 몇 �
 
 test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보관함으로 받음 (코인은 그대로)', () => {
   const g = barnGame(5, true);
+  g.specialReady = () => false; // ✨ 특상품 줄은 따로 시험 (theme-sets) — 여기선 보통 교환 자리만 셈
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
   const now = Date.now();
   g.state.nextMerchantAt = now - 1;
@@ -1174,7 +1175,7 @@ test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보�
   for (const id of Object.keys(tr.want)) assert.equal(g.state.stock[id], 1);
   assert.equal(g.act({ type: 'merchantTrade', k: tr.k }).ok, false, '한 번만');
   // 상인 전용 반려동물 1마리, 코인으로 살 수 있는 물건은 안 내놓음
-  const items = g.state.merchant.trades.filter((x) => !x.ticket).map((x) => DECOR.find((d) => d.id === x.item)); // 🎫 티켓 자리는 빼고
+  const items = g.state.merchant.trades.filter((x) => !x.ticket && !x.premium).map((x) => DECOR.find((d) => d.id === x.item)); // 🎫 티켓 자리는 빼고
   assert.equal(items.filter((d) => d.pet).length, 1);
   assert.ok(items.every((d) => d.merchant && d.cost == null));
   g.state.merchant.until = now - 1;
@@ -1183,6 +1184,7 @@ test('떠돌이 상인: 창고 작물을 내고 꾸미기·반려동물을 보�
 
 test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아직 없는 것부터 (가끔·다 모았으면 늘 가진 동물 한 마리 더), 코인으로는 못 삼', () => {
   const g = barnGame(5, true);
+  g.specialReady = () => false; // ✨ 특상품 줄은 따로 시험 (theme-sets) — 여기선 보통 교환 자리만 셈
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
   const rares = DECOR.filter((d) => d.merchant && !d.noTrade && !d.pet).map((d) => d.id);
   g.seasonAt = () => 'summer'; // 여름: 계절 한정 가운데 아기 수달만
@@ -1891,6 +1893,7 @@ test('물비료: 스프링클러 Lv.10부터 켜고, 켠 밭에 새로 심은 �
 
 test('🏚️🧺 창고 수확 덤: 비료 100% 레벨(Lv.9) 다음부터 창고 레벨마다 모든 밭 +5% · 🛒📋 상인·주문 요구량은 밭이 20분에 길러 낼 양을 안 넘음', () => {
   const g = newGame();
+  g.specialReady = () => false; // ✨ 특상품 줄은 따로 시험 (theme-sets) — 여기선 보통 교환 자리만 셈
   g.state.buildings.barn ||= { i: 14, j: 5.8 };
   g.state.fields[0].spr = 2;
   g.state.upgrades.barn = 9;
@@ -2232,7 +2235,7 @@ test('🌳 세계수 카드: 세계수가 있어야 · 3시간마다 한 장 · 
   g.state.buffs.order = Date.now() + 60000;
   assert.equal(g.orderBonus, 1, '주문 대목: 보상 2배');
   assert.ok(g.view().orderCard);
-  assert.equal(g.cropSell('carrot'), Math.round(Object.getPrototypeOf(g).cropSell.call({ ...g, buffOn: () => false, inSeason: g.inSeason.bind(g) }, 'carrot') * (1 + BUFF_FX.sell)));
+  assert.equal(g.cropSell('carrot'), Math.round(Object.getPrototypeOf(g).cropSellRaw.call({ ...g, buffOn: () => false, inSeason: g.inSeason.bind(g) }, 'carrot') * (1 + BUFF_FX.sell)));
   // 🌿 성장 1.5배
   g.state.buffs = { grow: Date.now() + 60000 };
   g.state.plots[0] = { crop: 'pumpkin', progress: 0, last: 'pumpkin' };
@@ -2726,6 +2729,7 @@ test('👑 명인 전용 꾸미기: 맵에 놓아 두면 그 작물만 최종 �
 test('떠돌이 상인: 물건을 다 모으면 빈자리 절반은 웃돈 매입 · 여왕을 못 뽑았으면 요정의 집은 계속 내놓음', async () => {
   const { MERCHANT_BUY_MULT, MERCHANT_TRADES: TR } = await import('../src/game.js');
   const g = barnGame(5, true);
+  g.specialReady = () => false; // ✨ 특상품 줄은 따로 시험 (theme-sets) — 여기선 보통 교환 자리만 셈
   g.state.lifetime.coins = LEVELS[MERCHANT_LEVEL - 1];
   // 이번 계절에 상인이 내놓을 수 있는 건 전부 보관함에 (여왕 요정의 집은 없음)
   for (const d of DECOR.filter((x) => x.merchant && !x.noTrade)) g.state.inventory[d.id] = 1;

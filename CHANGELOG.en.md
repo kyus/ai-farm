@@ -8,6 +8,17 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.18.0 — 2026-12-23
+
+- ✨ Now and then the traveling merchant brings a seasonal rare find that trades only for premium crops — Cherry Blossom Teahouse, Shaved Ice Stand, Wine Cellar, Fish Bun Stall. Miss it and they'll bring it again next time
+- 🎪 New Theme Sets tab in decor — ten sets from the Lv.7 kitchen garden to the Lv.30 master gardener
+- ✨ Every theme set has 4 pieces you buy with premium crops (40 in all)
+- 🧺 New Quilt on the Line in Village (Lv.5)
+- 📉 From Lv.24, harvesting too much of one crop floods the market and its price drops (see the price board) — auto-planting mixes crops to match
+- 🏡 The stats panel shows the day your farm opened and which day it is today
+- 🔢 Numbers past a billion are shortened with B (total tokens, coins, prices)
+- 🌳 World tree timers show hours, minutes and seconds
+
 ## 0.17.0 — 2026-12-22
 
 - ⛏️ The ancient dig site grew into a 5×5 ruin with a giant statue — a dig site you had placed is waiting in storage, so place it again (your relics are safe)

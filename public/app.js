@@ -11,6 +11,15 @@ import { relicBookBody, relicFig, relicPips, fxText } from './relicbook.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
+import './click-rescue.js'; // 누르는 사이 다시 그려져 바뀐 단추도 클릭되게
+// 자주(약 1초) 다시 그리는 칸: 내용이 그대로면 새로 쓰지 않음 — 단추가 그대로 남아 마우스 올림 표시가 깜빡이지 않고 누르는 중에도 안 바뀜.
+// 다른 곳이 그 칸을 직접 고쳐 썼으면(첫 자식이 바뀜) 같은 내용이어도 다시 씀
+function paint(el, html) {
+  if (el._h === html && el._f === el.firstChild) return false;
+  el.innerHTML = html; // keep-scroll-ok: 스크롤 칸이 없는 줄·칩·창고 패널 (내용이 바뀔 때만 씀)
+  el._h = html; el._f = el.firstChild;
+  return true;
+}
 import { PEN_KINDS } from './pens.js';
 import { layGround } from './grounds.js';
 const sfx = new Sfx();
@@ -48,12 +57,13 @@ let hoverPos = [0, 0];
 // 큰 수 줄여 쓰기: 반올림하면 5,992,783 이 6.0M 으로 보여 6M 짜리를 살 수 있는 것처럼 보임 → 소수 첫째 자리에서 버림 (5.9M)
 const fmt = (n) => {
   n = Math.floor(n);
+  if (n >= 1e9) return (Math.floor(n / 1e8) / 10).toFixed(1) + 'B';
   if (n >= 1e6) return (Math.floor(n / 1e5) / 10).toFixed(1) + 'M';
   if (n >= 1e4) return (Math.floor(n / 1e2) / 10).toFixed(1) + 'k';
   return n.toLocaleString();
 };
 // 사기 버튼 값: 값은 딱 떨어지는 수라 '.0' 을 뺌 (200.0k → 200k — 좁은 버튼 밖으로 넘치지 않게)
-const fmtCost = (n) => fmt(n).replace(/\.0(?=[kM]$)/, '');
+const fmtCost = (n) => fmt(n).replace(/\.0(?=[kMB]$)/, '');
 const fmtTime = (s) => {
   s = Math.ceil(s);
   if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
@@ -1348,7 +1358,11 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && balloonCard) clos
 let treeCard = null, treeTick = 0;
 const RARITY = { common: '일반', rare: '희귀', legend: '전설' };
 const cardOf = (id) => state?.tree?.cards?.find((c) => c.id === id);
-const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+// 남은 시간 — 좁은 칩: 2:59:30 · 4:05 / 글로: 2시간 59분 30초 (180:00 처럼 분만 커지지 않게)
+const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), p = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${p(m)}:${p(s % 60)}` : `${m}:${p(s % 60)}`; };
+const hmsText = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return [h && t('{h}시간', { h }), (h || m) && t('{m}분', { m }), t('{s}초', { s: x })].filter(Boolean).join(' '); };
 let treeAt = 0; // state 를 받은 시각 (남은 시간을 초마다 줄여 보이게)
 // 🃏 전설 4종 (동물 둘은 세계수로 이사, 꾸미기 둘은 보관함으로): 모은 것은 또렷하게, 아직이면 흐리게
 const TREE_LEGEND_ART = { stag: 'pet-stag-face', owl: 'pet-owl-face', spring: 'dew-spring', sapling: 'world-sapling' };
@@ -1367,9 +1381,9 @@ function renderTreeCard(x, y) {
   const card = $('tree-card'), T = state?.tree, d = treeCard && state?.decor?.find((v) => v.uid === treeCard.uid);
   if (!d || !T) return closeTreeCard();
   const left = Math.max(0, T.readyIn - (Date.now() - treeAt)), ready = left <= 0;
-  const buffs = T.buffs.map((b) => { const c = cardOf(b.card); return c ? `<span class="tc-buff">${c.emoji} ${t(c.name)} <b>${mmss(b.leftMs - (Date.now() - treeAt))}</b></span>` : ''; }).join('');
+  const buffs = T.buffs.map((b) => { const c = cardOf(b.card); return c ? `<span class="tc-buff">${c.emoji} ${t(c.name)} <b>${hmsText(b.leftMs - (Date.now() - treeAt))}</b></span>` : ''; }).join('');
   card.innerHTML = iconize(`<img class="face" src="/assets/props/world-tree.webp" alt="">
-    <div class="info"><b>${t('세계수')}</b><span>${ready ? t('✨ 잎 사이에서 카드 한 장이 반짝여요') : t('🌱 {m} 뒤에 새 카드가 열려요', { m: mmss(left) })}</span>
+    <div class="info"><b>${t('세계수')}</b><span>${ready ? t('✨ 잎 사이에서 카드 한 장이 반짝여요') : t('🌱 {m} 뒤에 새 카드가 열려요', { m: hmsText(left) })}</span>
       <span class="muted">${t('{h}시간마다 한 장 · 지금까지 {n}장 뽑았어요', { h: Math.round(T.gapMs / 360_000) / 10, n: T.draws })}</span>
       ${buffs ? `<div class="tc-buffs">${buffs}</div>` : ''}
       ${treeLegendRow(T)}
@@ -1410,7 +1424,7 @@ function showCardDraw(res) {
     : c.item ? `<img class="cd-item" src="/assets/props/${c.item}.webp" alt="${c.emoji}">` : c.emoji;
   el.querySelector('.cd-name').textContent = t(c.name);
   el.querySelector('.cd-desc').innerHTML = iconize(t(c.desc));
-  el.querySelector('.cd-time').innerHTML = iconize(res.leftMs ? t('⏳ 남은 시간 {m}', { m: mmss(res.leftMs) })
+  el.querySelector('.cd-time').innerHTML = iconize(res.leftMs ? t('⏳ 남은 시간 {m}', { m: hmsText(res.leftMs) })
     : c.item ? t('🔨 꾸미기 보관함에 넣었어요 · 세계수 가까이 놓아 보세요')
     : c.pet ? t('🌳 세계수 둘레에서 만날 수 있어요 · 📖 펫 도감에 올라가요')
     : res.id === 'merchant' ? t('🛒 마차가 마을로 들어오고 있어요') : t('🧪 창고에 넣었어요'));
@@ -1458,8 +1472,10 @@ $('card-draw').addEventListener('click', (e) => {
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawing?.flipped) closeCardDraw(false); });
 
 // 상단 띠: 켜져 있는 카드 효과와 남은 시간 (누르면 무슨 효과인지)
+const iceBuff = () => { const I = state?.iceTreat, left = I ? I.leftMs - (Date.now() - treeAt) : 0; return left > 0 ? { c: { emoji: '🍧', name: '빙수 한턱', desc: t('작물이 {x}배로 자라요', { x: I.mult }) }, left } : null; };
 function renderBuffChip() {
   const chip = $('buff-chip'), list = (drawing && !drawing.flipped ? [] : state?.tree?.buffs || []) /* 뒤집기 전엔 결과를 감춤 */.map((b) => ({ c: cardOf(b.card), left: b.leftMs - (Date.now() - treeAt) })).filter((b) => b.c && b.left > 0);
+  const ice = iceBuff(); if (ice) list.push(ice); // 🍧 빙수 한턱
   chip.hidden = !list.length;
   if (!list.length) return;
   chip.innerHTML = list.map((b) => `${b.c.emoji}<small>${mmss(b.left)}</small>`).join(' ');
@@ -1506,7 +1522,7 @@ function renderFrontierHints() {
 setInterval(() => { if (state) renderFrontierHints(); }, 200);
 $('frontier-hints').addEventListener('click', (e) => { const b = e.target.closest('.frontier-hint'); if (b) scene.focusFrontier?.(b.dataset.id); });
 $('build-chip').addEventListener('click', (e) => scene.focusFrontier?.(e.currentTarget.dataset.id));
-$('buff-chip').addEventListener('click', () => toast(((state?.tree?.buffs || []).map((b) => cardOf(b.card)).filter(Boolean).map((c) => `${c.emoji} <b>${t(c.name)}</b> ${t(c.desc)}`).join('<br>')), 5000));
+$('buff-chip').addEventListener('click', () => toast(([...(state?.tree?.buffs || []).map((b) => cardOf(b.card)), iceBuff()?.c].filter(Boolean).map((c) => `${c.emoji} <b>${t(c.name)}</b> ${t(c.desc)}`).join('<br>')), 5000));
 
 // ---------- 🔆 햇빛 프리즘 · ☁️ 꼬마 구름 기계: 지금 일하는지(쉬면 왜), 창고 비율, 지금 맞추기 ----------
 let convCard = null, petBubbleDay = null;
@@ -1717,6 +1733,19 @@ const scene = new Scene($('farm'), {
       : r === 'coming' ? (g ? t('🍇 일꾼들이 트램펄린으로 달려가는 중이에요') : t('🍍 일꾼들이 무대로 달려가는 중이에요'))
       : r === 'busy' ? (g ? t('🍇 트램펄린이 꽉 찼어요 — 조금만 기다려 주세요') : t('🍍 무대가 꽉 찼어요 — 이번 춤이 끝날 때까지 기다려 주세요'))
       : g ? t('🍇 튀어 볼 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴') : t('🍍 춤출 일꾼이 아무도 없어요… 다들 집에서 뒹굴뒹굴 😴'), 3200);
+  },
+  async onIceClick(d) { // 🍧 빙수 노점: 빙수 한턱 (2시간에 한 번 · 5분 동안 작물이 6배로) + 근처 일꾼 여덟까지 우르르 줄 서서 한 그릇씩
+    const I = state.iceTreat;
+    if (!I) return;
+    const left = I.leftMs - (Date.now() - treeAt), wait = I.readyIn - (Date.now() - treeAt);
+    const pick = await confirmBox({ title: `🍧 ${t('빙수 노점')}`, body: `<p>${t('🍧 일꾼들에게 빙수를 한 그릇씩 돌리면 머리가 띵할 만큼 시원해져서, {m}분 동안 밭의 작물이 {x}배로 자라요', { m: I.min, x: I.mult })}</p>
+      <p class="muted">${left > 0 ? t('🌱 지금 쑥쑥 자라는 중 — {t} 남았어요', { t: mmss(left) }) : wait > 0 ? t('🧊 빙수 기계가 식는 중이에요 — {t} 뒤에 다시 낼 수 있어요', { t: mmss(wait) }) : t('얼음을 갈고 나면 {h}시간 동안 기계를 식혀야 해요', { h: I.gapH })}</p>`,
+      buttons: left > 0 || wait > 0 ? [] : [['go', `🍧 ${t('한턱 내기')}`, 'go']] });
+    if (pick !== 'go') return;
+    if (!(await act({ type: 'iceTreat' }))) return;
+    const r = scene.callGroup(d);
+    topNote(r === 'called' ? t('🍧 빙수 한턱! 근처 일꾼들이 노점으로 모이는 중 — {m}분 동안 작물이 {x}배로 자라요', { m: I.min, x: I.mult })
+      : t('🍧 빙수 한턱! {m}분 동안 작물이 {x}배로 자라요', { m: I.min, x: I.mult }), 3600);
   },
   async onMilkClick(d) { // 🍓 딸기우유 가판대: 설명 + 근처 일꾼 셋까지 불러 한 병씩
     const pick = await confirmBox({ title: `🍓 ${t('딸기 우유 가판대')}`, body: `<p>${t('👑 딸기 농사를 끝까지 파고든 명인에게만 주어지는 가판대예요')}</p>
@@ -2697,13 +2726,17 @@ function renderHud() {
   setText($('harvest-n'), nRipe > 999 ? '999+' : String(nRipe));
   updateTitle();
   const L = s.lifetime;
-  $('stats').innerHTML = `
+  // 🏡 농장 연 날 · 오늘이 며칠째 (달력 날짜로 셈 — 연 날이 1일째)
+  const st = s.startedAt && new Date(s.startedAt), day0 = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const nth = st && Math.round((day0(new Date()) - day0(st)) / 86_400_000) + 1;
+  paint($('stats'), `${st ? `
+    <div title="${st.toLocaleDateString()}">${t('농장 연 날')} <b>${st.getFullYear()}.${st.getMonth() + 1}.${st.getDate()} · ${t('{n}일째', { n: nth })}</b></div>` : ''}
     <div>${t('Claude 응답')} <b>${fmt(L.messages - (L.codexMessages || 0))}</b></div>
     <div>${t('누적 토큰')} <b>${fmt(L.tokens - (L.codexTokens || 0))}</b></div>${L.codexMessages ? `
     <div>${t('Codex 응답')} <b>${fmt(L.codexMessages)}</b></div>
     <div>${t('Codex 토큰')} <b>${fmt(L.codexTokens)}</b></div>` : ''}
     <div>${t('수확 횟수')} <b>${fmt(L.harvests)}</b></div>
-    <div>${t('누적 수익')} <b>${fmt(L.coins)}</b></div>`;
+    <div>${t('누적 수익')} <b>${fmt(L.coins)}</b></div>`);
 }
 
 // 그 밭에 심는 값: 하트 5개 햄스터 집 둘레 밭이면 할인 (서버 plantCost 와 같은 올림)
@@ -2790,11 +2823,11 @@ const seedKey = (c) => (c.golden ? 0 : seedBar().filter((x) => !x.golden).indexO
 function renderSeeds() {
   if (!state) return;
   const s = state, fp = seedFocus(), save = saveAt(fp);
-  const key = JSON.stringify([plantMode, s.level, save, !!s.seedSave, s.seedLab?.mult, s.crops.map((c) => { const k = costAt(c, fp); return [c.id, JSON.stringify(k), s.res.water >= k.water, s.res.sun >= k.sun, c.season, c.mastery?.star, Math.floor(masteryPct(c) / 5), c.value]; })]);
+  const key = JSON.stringify([plantMode, s.level, save, !!s.seedSave, s.seedLab?.mult, s.crops.map((c) => { const k = costAt(c, fp); return [c.id, JSON.stringify(k), s.res.water >= k.water, s.res.sun >= k.sun, c.season, c.mastery?.star, Math.floor(masteryPct(c) / 5), c.value, Math.round((c.market ?? 1) * 20)]; })]);
   if (masteryPopCrop) renderMasteryPop(); // 열린 숙련 카드만 새 숫자로 (내용이 같으면 안 그림)
   if (key === seedsKey) return; // 매초 다시 그리지 않도록
   seedsKey = key;
-  $('seeds').innerHTML = iconize(seedBar()
+  paint($('seeds'), iconize(seedBar()
     .map((c) => {
       const locked = c.level > s.level;
       const k = costAt(c, fp), noW = s.res.water < k.water, noS = s.res.sun < k.sun, poor = noW || noS;
@@ -2810,13 +2843,13 @@ function renderSeeds() {
         : t('{name} · {time} · 판매 {n}코인', { name: c.name, time: fmtTime(c.grow), n: c.sell });
       return `<button class="slot ${c.id === plantMode ? 'selected' : ''} ${locked ? 'locked' : ''} ${poor ? 'poor' : ''} ${c.season ? 'in-season' : ''} ${c.golden ? 'golden' : ''} ${m?.master ? 'master' : ''}"
         data-crop="${c.id}" data-lock="Lv.${c.level}" title="${what}${c.golden ? ` · ${t('명인 작물 {n}종 — 하나 늘 때마다 더 넉넉해져요 (별에 마우스를 올리면 자세히)', { n: c.masters })}` : ''}${c.golden ? ` · ${t('씨앗값은 그때 더 넉넉한 자원(💧 또는 ☀️)으로 받아요')} · ${t('🧪 비료가 안 들어요')}` : ''}${ripe}${ham}${mt}${lack}">
-        <span class="key">${seedKey(c)}</span>${c.season && !locked ? `<span class="season-tag">${t('제철')}</span>` : ''}
+        <span class="key">${seedKey(c)}</span>${c.season && !locked ? `<span class="season-tag">${t('제철')}</span>` : c.market < 1 && !locked ? `<span class="season-tag glut">📉${Math.round(c.market * 100)}%</span>` : ''}
         <img src="/assets/sprites/crop-${c.id}-4.svg" alt="${c.name}" />${m && !locked ? masteryStars(m) : ''}
         <span>${locked ? '???' : c.name}</span>${m?.master && !c.season && !c.golden ? '<span class="master-tag">👑</span>' : ''}${c.golden && c.masters ? `<span class="gold-masters">👑${c.masters}</span>` : ''}
         <span class="cost${save ? ' save' : ''}">${locked ? '&nbsp;' : [k.water != null && `<span class="${noW ? 'no' : ''}">💧${k.water}</span>`, k.sun != null && `<span class="${noS ? 'no' : ''}">☀️${k.sun}</span>`].filter(Boolean).join(' ')}</span>${save && !locked ? `<span class="save-tag">🐹 -${Math.round(s.seedSave.rate * 100)}%</span>` : ''}${m && !locked ? masteryTag(m, c) : ''}
       </button>`;
     })
-    .join(''));
+    .join('')));
   fitSlotText($('seeds'));
 }
 
@@ -3022,12 +3055,15 @@ addEventListener('pointerdown', (e) => { if (plotMenu && !$('plot-menu').contain
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && plotMenu) closePlotMenu(); });
 
 // ---------- 창고 · 주문 게시판 ----------
-const stockTotal = () => Object.values(state.stock || {}).reduce((a, b) => a + b, 0);
+const isPrem = (id) => id.startsWith('prem-');
+// 창고에 쌓인 개수 — 🍷 저장고가 있으면 특등급은 저장고 몫이라 뺌
+const stockTotal = () => Object.entries(state.stock || {}).reduce((a, [id, n]) => a + (state.cellarCap && isPrem(id) ? 0 : n), 0);
+const cellarTotal = () => Object.entries(state.stock || {}).reduce((a, [id, n]) => a + (isPrem(id) ? n : 0), 0);
 const mins = (ms) => (ms >= 3600_000 ? t('{h}시간 {m}분', { h: Math.floor(ms / 3600_000), m: Math.floor((ms % 3600_000) / 60_000) }) : t('{m}분', { m: Math.max(1, Math.ceil(ms / 60_000)) }));
 let barnKey = '';
 function renderBarn() {
   const s = state;
-  const key = JSON.stringify([s.hasBoard, s.stock, s.stockKeep, s.stockCap, s.orders.map((o) => [o.id, o.ready, Math.ceil(o.expiresIn / 60_000), o.mult]), s.orderSlots, s.regulars?.map((r) => r.n), Math.ceil((s.nextSpecialIn ?? -1) / 60_000), Math.ceil((s.nextOrderIn || 0) / 60), s.guest?.name, Math.ceil((s.guest?.leftIn ?? -1) / 60_000)]);
+  const key = JSON.stringify([s.hasBoard, s.stock, s.stockKeep, s.stockCap, s.cellarCap, s.orders.map((o) => [o.id, o.ready, Math.ceil(o.expiresIn / 60_000), o.mult]), s.orderSlots, s.regulars?.map((r) => r.n), Math.ceil((s.nextSpecialIn ?? -1) / 60_000), Math.ceil((s.nextOrderIn || 0) / 60), s.guest?.name, Math.ceil((s.guest?.leftIn ?? -1) / 60_000)]);
   if (key === barnKey) return;
   barnKey = key;
   if (!s.stockCap) {
@@ -3042,14 +3078,15 @@ function renderBarn() {
   const keepOf = (c) => Math.min(s.stock[c.id], s.stockKeep?.[c.id] || 0);
   const keepValue = items.reduce((a, c) => a + c.sell * keepOf(c), 0);
   const sellable = value - keepValue;
-  $('stock').innerHTML = iconize(`<div class="stock-head"><span>${t('창고')} <b>${fmt(total)}</b> / ${fmt(s.stockCap)}</span>
+  paint($('stock'), iconize(`<div class="stock-head"><span>${t('창고')} <b>${fmt(total)}</b> / ${fmt(s.stockCap)}</span>
       <div class="stock-bar${pct >= 100 ? ' full' : ''}"><i style="width:${pct}%"></i></div>
+      ${s.cellarCap ? `<span class="cellar-line" title="${t('특등급 작물은 포도주 저장고에 따로 보관해요 — 창고 자리를 차지하지 않아요')}">🍷 ${t('저장고')} <b>${fmt(cellarTotal())}</b> / ${fmt(s.cellarCap)}</span>` : ''}
       <button class="stock-price" data-prices title="${t('작물마다 판매값과 밭 한 칸이 1시간에 버는 코인')}">📈 ${t('시세표')}</button></div>
       <div class="stock-sell"><button class="pbtn alt sell-all" ${total ? '' : 'disabled'} title="${t('창고의 작물을 전부 팔아요')}">${t('모두 팔기')}<small>+${fmt(value)}🪙</small></button>
       ${keepValue && sellable ? `<button class="pbtn alt sell-keep" title="${t('걸린 주문에 낼 것과 공방이 30분 동안 쓸 재료는 남기고 나머지를 팔아요')}">${t('몫 남기고 팔기')}<small>+${fmt(sellable)}🪙</small></button>` : ''}</div>
     ${pct >= 100 ? `<p class="muted stock-note">${t('창고가 가득 찼어요 — 새로 거둔 작물은 바로 팔려요')}</p>` : ''}
     <div class="stock-items">${items.length ? items.map((c) => `<button class="stock-chip${c.premium ? ' prem' : ''}" data-sell="${c.id}" title="${t('{name} {n}개 — 클릭: 몇 개 팔지 고르기 · Shift+클릭: 전부 팔기 +{coins}🪙', { name: c.name, n: s.stock[c.id], coins: fmt(c.sell * s.stock[c.id]) })}${keepOf(c) ? `\n${t('주문·공방 몫 {k}개', { k: keepOf(c) })}` : ''}">
-      <span>${c.emoji}</span><b>${fmt(s.stock[c.id])}</b></button>`).join('') : `<span class="muted">${t('비어 있어요 — 수확하면 여기에 쌓여요')}</span>`}</div>`);
+      <span>${c.emoji}</span><b>${fmt(s.stock[c.id])}</b></button>`).join('') : `<span class="muted">${t('비어 있어요 — 수확하면 여기에 쌓여요')}</span>`}</div>`));
   if (!s.hasBoard && !s.orders.length) {
     $('orders').innerHTML = `<h3>📋 ${t('주문')}</h3><p class="muted barn-empty">${t('🔨 꾸미기 › 🏗️ 건축물에서 <b>주문 게시판</b>을 원하는 곳에 놓으면 마을 사람들의 의뢰가 붙기 시작해요.')}</p>`;
     return;
@@ -3079,23 +3116,47 @@ function renderBarn() {
   // 🛏️ 다락 손님방에 묵는 단골
   const guestLine = s.guest ? `<p class="stock-note guest-note">🛏️ ${t('{name|이} 다락방에 묵고 있어요 ({t} 뒤 떠나요) — 머무는 동안엔 납품할 때마다 두 배로 가까워져요', { name: esc(s.guest.name), t: mins(s.guest.leftIn) })}</p>` : '';
   const regLine = s.hasBoard && s.regulars ? `<p class="muted stock-note"><a class="gd-more" data-regulars>🤝 ${t('단골 손님')} ›</a> ${best?.hearts ? t('가장 친한 이웃: {name} {h}', { name: esc(best.name), h: heartRow(best.hearts) }) : t('같은 이웃에게 납품할수록 하트가 쌓이고 그 이웃 주문 보상이 커져요')}</p>` : '';
-  $('orders').innerHTML = iconize(`<h3>📋 ${t('주문')} ${normal}/${s.orderSlots || '-'}</h3>${guestLine}${orders.join('')}${regLine}${more}${goddessNote}`);
+  paint($('orders'), iconize(`<h3>📋 ${t('주문')} ${normal}/${s.orderSlots || '-'}</h3>${guestLine}${orders.join('')}${regLine}${more}${goddessNote}`));
 }
-// ---------- 📈 시세표: 열린 작물마다 자라는 시간 · 개당 판매값(제철이면 올린 값) · 밭 한 칸이 1시간에 버는 코인 ----------
+// ---------- 📈 시세표: 위엔 📉 요즘 마을 시장(최근 거둔 작물값이 작물마다 얼마씩인지 한 줄 막대 · Lv.24 부터), 아래엔 열린 작물마다
+// 자라는 시간 · 개당 판매값(제철·시세를 친 값) · ✨ 특등급 개당(키우거나 가진 농장만) · 밭 한 칸이 1시간에 버는 코인 ----------
 // 1시간 값 = 개당 × (1 + ⭐ 숙련 덤) × 1시간에 거두는 횟수 — 가장 많이 버는 작물에 표시. 축산물은 값만
+const CROP_HUE = { carrot: '#f08a3c', tomato: '#e0503c', corn: '#f2c94c', strawberry: '#e8577a', pumpkin: '#d9822b', watermelon: '#6bbf59', blueberry: '#5b7fd6', grape: '#9b5fc0', pineapple: '#e6b422' };
 function showPrices() {
   const s = state;
   const crops = s.crops.filter((c) => !c.golden && c.level <= s.level).map((c) => ({ c, hour: (c.sell * (1 + (c.mastery?.bonus || 0)) * 3600) / c.grow }));
   const best = Math.max(...crops.map((x) => x.hour));
+  const mk = s.market; // 📉 시장 시세 (Lv.24 부터)
+  const prem = Object.fromEntries((s.goods || []).filter((g) => g.premium).map((g) => [g.premium, g.sell]));
+  const premOn = (s.premium?.fields || []).some(Boolean) || Object.keys(s.stock || {}).some((id) => id.startsWith('prem-') && s.stock[id] > 0);
+  // 📉 요즘 마을 시장: 작물마다 띠 하나 (넓은 띠에만 이름) · 가운데 금 = 절반 · 넘친 작물이 있으면 그 까닭을 한 줄로
+  let market = '';
+  if (mk) {
+    const parts = crops.filter(({ c }) => c.share >= 0.005).sort((x, y) => y.c.share - x.c.share);
+    const over = parts.filter(({ c }) => c.market < 1);
+    const hue = (c) => CROP_HUE[c.id] || '#c9a46c';
+    const bar = parts.map(({ c }) => `<i style="width:${Math.min(100, c.share * 100).toFixed(1)}%;background:${hue(c)}"></i>`).join('');
+    const legend = parts.map(({ c }) => `<span${c.market < 1 ? ' class="over"' : ''}><i style="background:${hue(c)}"></i>${c.emoji} ${Math.max(1, Math.round(c.share * 100))}%</span>`).join('');
+    const msg = over.length
+      ? over.map(({ c }) => t('{e} {name} — 시장에 넘쳐 제값의 {p}%에 팔려요', { e: c.emoji, name: tr(c.name), p: Math.round(c.market * 100) })).join(' · ') + `<br><span class="muted">${t('다른 작물을 섞어 심으면 {h}시간마다 넘친 양이 반씩 빠지며 값이 돌아와요', { h: mk.halfH })}</span>`
+      : `<span class="muted">${t('막대가 넘치는 선을 넘은 작물은 값이 내려가요 (제값의 {f}%까지)', { f: Math.round(mk.floor * 100) })}</span>`;
+    market = `<div class="pr-mkt${over.length ? ' over' : ''}">
+      <div class="pr-mkt-head">🏪 ${t('요즘 마을 시장')} <span class="muted">${t('최근 몇 시간 동안 거둔 작물값')}</span></div>
+      <div class="pr-mkt-bar">${bar}<b class="half"></b><span class="half-lbl">${t('넘치는 선')}</span></div>
+      ${legend ? `<div class="pr-mkt-legend">${legend}</div>` : ''}
+      <div class="pr-mkt-msg">${msg}</div></div>`;
+  }
   const rows = crops.map(({ c, hour }) => `<tr${hour === best ? ' class="best"' : ''}>
-      <td>${c.emoji} ${tr(c.name)}${c.season ? ` <span class="pr-tag">${t('제철 ×{x}', { x: s.seasonMult })}</span>` : ''}${c.mastery?.star ? ` <span class="pr-star">${'⭐'.repeat(c.mastery.star)}</span>` : ''}</td>
-      <td>${fmtTime(c.grow)}</td><td>${fmt(c.sell)}🪙</td><td><b>${fmt(Math.round(hour))}🪙</b></td></tr>`).join('');
-  const goods = (s.goods || []).map((g) => `<span>${g.emoji} ${tr(g.name)} <b>${fmt(g.sell)}🪙</b></span>`).join(' · ');
+      <td>${c.emoji} ${tr(c.name)}${c.season ? ` <span class="pr-tag">${t('제철 ×{x}', { x: s.seasonMult })}</span>` : ''}${c.mastery?.star ? ` <span class="pr-star">⭐${c.mastery.star}</span>` : ''}</td>
+      <td>${fmtTime(c.grow)}</td>
+      <td${c.market < 1 ? ' class="down"' : ''}>${c.market < 1 ? `<small>▼${Math.round((1 - c.market) * 100)}%</small> ` : ''}${fmt(c.sell)}🪙</td>
+      ${premOn ? `<td class="prem">${prem[c.id] ? fmt(prem[c.id]) : '-'}</td>` : ''}
+      <td><b>${fmt(Math.round(hour))}🪙</b></td></tr>`).join('');
+  const goods = (s.goods || []).filter((g) => !g.premium).map((g) => `${g.emoji} ${tr(g.name)} <b>${fmt(g.sell)}🪙</b>`).join(' · ');
   confirmBox({
     title: `📈 ${t('시세표')}`,
-    body: `<table class="price-table"><thead><tr><th>${t('작물')}</th><th>${t('자라는 시간')}</th><th>${t('개당')}</th><th>${t('한 칸 1시간')}</th></tr></thead><tbody>${rows}</tbody></table>
-      ${goods ? `<p class="pr-goods">${goods}</p>` : ''}
-      <p class="muted pr-note">${t('한 칸 1시간: 밭 한 칸에 계속 심어 거둘 때 버는 코인이에요 (⭐ 숙련 덤만 넣었어요). 🧬 품종 개량·스프링클러·창고 덤, 👑 명인 꾸미기, 비료를 준 밭, 🏡 온실·🌊 물레방아 물이 닿은 밭은 이보다 더 벌어요')}</p>`,
+    body: `${market}<table class="price-table"><thead><tr><th>${t('작물')}</th><th>${t('자라는 시간')}</th><th>${t('개당')}</th>${premOn ? `<th class="prem">✨${t('특등급')}</th>` : ''}<th>${t('한 칸 1시간')}</th></tr></thead><tbody>${rows}</tbody></table>
+      ${goods ? `<p class="pr-goods">${goods}</p>` : ''}<p class="muted pr-note">${t('한 칸 1시간엔 ⭐ 숙련 덤만 넣었어요 — 다른 덤이 붙은 밭은 더 벌어요')}</p>`,
     buttons: [['ok', t('닫기'), 'go']],
   });
 }
@@ -3738,7 +3799,7 @@ function renderMerchant() {
   if (!chip.hidden) {
     const soon = m.leavesIn < 10 * 60000;
     chip.classList.toggle('soon', soon);
-    chip.innerHTML = `🛒<span class="bt"> ${t('떠돌이 상인')}</span><small>${soon ? t('곧 떠나요!') : t('{m} 남음', { m: leftMin(m.leavesIn) })}</small>`;
+    paint(chip, `🛒<span class="bt"> ${t('떠돌이 상인')}</span><small>${soon ? t('곧 떠나요!') : t('{m} 남음', { m: leftMin(m.leavesIn) })}</small>`);
     chip.title = t('떠돌이 상인이 와 있어요 · 눌러서 마차로 가기');
   }
   // 다른 탭을 보고 있어도 탭 줄에서 보이게
@@ -3802,8 +3863,8 @@ function renderMerchantShop() {
     const rows = m.trades.map((tr) => {
       if (tr.buy) { // 🧺 웃돈 매입: 이 작물을 넘기면 코인
         const [id] = Object.keys(tr.want), c = itemOf(id), x = state.merchantBuyMult || 2.5;
-        return `<div class="mtrade buy${tr.done ? ' done' : ''}">
-        <img class="thumb" src="/assets/sprites/crop-${id}-4.svg" alt="">
+        return `<div class="mtrade buy${tr.premium ? ' premium' : ''}${tr.done ? ' done' : ''}">
+        <img class="thumb" src="/assets/sprites/crop-${c?.premium || id}-4.svg" alt="">
         <div class="info"><b>🧺 ${t('{name} 웃돈 매입', { name: c ? `${c.emoji} ${trName(c.name)}` : id })}</b><small>${t('시세의 {x}배를 쳐 줄게요 — 받는 코인 {coins}🪙', { x, coins: fmt(tr.coins) })}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}"><span data-want="${id}"></span></div>`}</div>
         ${tr.done ? `<span class="sold">${t('팔았어요')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('팔기')}</button>`}
       </div>`;
@@ -3820,23 +3881,26 @@ function renderMerchantShop() {
       if (!d) return '';
       const th = decorThumb(d.id);
       const want = Object.entries(tr.want).map(([id]) => `<span data-want="${id}"></span>`).join(' ');
-      return `<div class="mtrade${tr.done ? ' done' : ''}">
+      const set = tr.special && state.themeSets?.find((x) => x.id === d.set); // ✨ 특상품: 어느 묶음의 것인지
+      return `<div class="mtrade${tr.premium ? ' premium' : ''}${tr.special ? ' special' : ''}${tr.done ? ' done' : ''}">
         <img class="thumb" src="${th.src}" style="filter:${th.filter}" alt="">
-        <div class="info"><b>${d.merchant ? '✨ ' : ''}${d.name}${d.season ? ` <span class="m-season ${d.season}">${t({ winter: '❄️ 겨울 한정', spring: '🌸 봄 한정', summer: '☀️ 여름 한정', autumn: '🍁 가을 한정' }[d.season])}</span>` : ''}</b><small>${d.perk || ''}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
+        <div class="info">${tr.special ? `<span class="m-rare">${t('✨ 아무한테나 안 꺼내는 특상품 — 특등급 작물하고만 바꿔요')}</span>` : ''}${tr.premium ? `<span class="m-rare">${t('✨ 특등급 작물하고만 바꾸는 귀한 물건')}${tr.nth > 1 ? ` · ${t('{n}채째 (최대 {max}채)', { n: tr.nth, max: 5 })}` : ''}</span>` : ''}<b>${d.merchant ? '✨ ' : ''}${d.name}${d.season ? ` <span class="m-season ${d.season}">${t({ winter: '❄️ 겨울 한정', spring: '🌸 봄 한정', summer: '☀️ 여름 한정', autumn: '🍁 가을 한정' }[d.season])}</span>` : ''}</b><small>${d.perk || (set ? `${set.emoji} ${trName(set.name)} · ${t('상인이 아껴 둔 물건')}` : '')}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
         ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('교환')}</button>`}
       </div>`;
     }).join('');
+    const spNow = m.trades.some((x) => x.special && !x.done); // ✨ 특상품을 가져왔으면 대사도
     setHtmlKeepScroll(el, `<div class="ms-card">
       <button class="close" title="${t('닫기')}">✕</button>
       <div class="ms-head"><img src="/assets/portraits/traveling-merchant.webp" alt=""><div>
         <b>🛒 ${t('떠돌이 상인')}</b>
-        <div class="say">${t('코인은 됐네, 자네 창고의 작물이면 충분하지. 마음에 드는 게 있나?')}</div>
+        <div class="say">${spNow ? t('이번엔 아껴 둔 물건을 하나 꺼내 왔네. 아무한테나 보여 주는 게 아니야 — 특등급 작물이면 넘겨 주지') : t('코인은 됐네, 자네 창고의 작물이면 충분하지. 마음에 드는 게 있나?')}</div>
         <small class="muted"><span class="ms-left"></span> · ${t('받은 물건은 🔨 꾸미기 보관함으로')}</small>
       </div></div>
       <div class="ms-list">${rows}</div></div>`, { reset: el.hidden }); // 교환해서 다시 그릴 땐 보던 자리 그대로
     el.hidden = false;
   }
   // 바뀌는 부분만
+  const nameOf = tr; // 아래 for 의 tr(교환)이 번역 함수 tr 을 가림
   el.querySelector('.ms-left').textContent = t('{m} 뒤에 떠나요', { m: leftMin(m.leavesIn) });
   for (const tr of m.trades) {
     if (tr.done) continue;
@@ -3846,9 +3910,11 @@ function renderMerchantShop() {
       const have = state.stock[id] || 0, c = itemOf(id);
       if (have < n) ready = false;
       if (!sp) continue;
-      const html = `${c ? c.emoji : ''}${fmt(Math.min(have, n))}/${fmt(n)}`;
+      // ✨ 특등급 작물은 이름까지 적고 창고·주문과 같은 금빛 칸으로 (보통 작물과 헷갈리지 않게)
+      const html = c?.premium ? `${c.emoji} ${nameOf(c.name)} ${fmt(Math.min(have, n))}/${fmt(n)}` : `${c ? c.emoji : ''}${fmt(Math.min(have, n))}/${fmt(n)}`;
       if (sp.innerHTML !== html) sp.innerHTML = html;
       sp.classList.toggle('ok', have >= n);
+      sp.classList.toggle('prem', !!c?.premium);
     }
     const btn = el.querySelector(`[data-trade="${tr.k}"]`);
     if (btn) btn.disabled = !ready;
@@ -4053,8 +4119,12 @@ window.addEventListener('resize', () => fitCamPad());
 fitCamPad();
 const decorName = (id) => state.decorCatalog.find((d) => d.id === id)?.name ?? id;
 // 지금 하나 더 살 수 있는 장식이면 그 항목 (상점가·레벨·개수 제한·코인)
+// ✨ 특등급 작물로 사는 테마 소품: 창고에 그만큼 있는지
+const premEnough = (d) => Object.entries(d.prem).every(([c, n]) => (state.stock?.[`prem-${c}`] || 0) >= n);
+const premPrice = (d) => Object.entries(d.prem).map(([c, n]) => `${state.crops.find((x) => x.id === c)?.emoji || ''}${n}`).join(' ');
 function buyableDecor(id) {
   const d = state?.decorCatalog.find((x) => x.id === id);
+  if (d?.prem) return (!d.level || state.level >= d.level) && premEnough(d) ? d : null;
   if (!d || d.cost == null || d.merchant || (d.level && state.level < d.level) || houseLocked(d) || state.coins < d.cost) return null;
   if (d.max && state.decor.filter((x) => x.id === id).length + (state.inventory[id] || 0) >= d.max) return null;
   return d;
@@ -4108,6 +4178,8 @@ const TOOL_VIEWS = [TOOLS_TAB, FLOOR_TAB, PATH_TAB, FENCE_TAB, BRIDGE_TAB, RAIL_
 const TOOLBOX_TAB = { id: 'toolbox', get name() { return t('🧰 도구'); }, get desc() { return t('길·물길 붓, 울타리, 다리, 모노레일 선로를 끌어서 칠해요'); } };
 const barTabs = () => [...(toPlaceCount() ? [PLACE_TAB] : []), TOOLBOX_TAB, ...(state?.decorCats ?? [])];
 let decorTab = localStorage.getItem('decorTab') || 'fx';
+let decorSet = localStorage.getItem('decorSet') || '';
+let slotsHtml = ''; // 꾸미기 줄에 마지막으로 넣은 내용 (같으면 다시 안 넣음) // 🎪 테마 소품 탭에서 보고 있는 묶음
 // 🔍 이름으로 찾기: 글자가 있으면 탭과 상관없이 이름(한국어·영어)에 맞는 것을 모두 보여 줌
 let decorQuery = '';
 // '안 가진 것만': 맵에 놓지도 보관함에 두지도 않은(지은 적 없는) 것만 — 새로 모을 것 찾기. 예전 '보유한 것만'(decorOwned)과 다른 기억 값
@@ -4176,23 +4248,28 @@ function renderDecor(force) {
     const tip = why || t('{name} Lv.{lv} 사기 — 사면 바로 손에 들려요', { name: tr(u.name), lv: u.level + 1 });
     return `<button class="pbtn buy${plus ? ' more' : ''}" data-ubuy="${id}" ${why ? 'disabled' : ''} title="${tip}">${plus ? '+' : `${fmt(u.cost)}🪙 ${t('사기')}`}</button>`;
   };
+  // ✨ 특상품 자격 한 줄 (조건 종류마다)
   const decorCell = (d) => {
     const n = state.inventory[d.id] || 0, th = decorThumb(d.id);
+    const sp = d.special && state.specials?.[d.id], spDark = sp && !sp.got; // ✨ 아직 못 얻은 특상품은 실루엣으로
     const sel = (g?.id === d.id && !g.uid) || (d.id === 'sprinkler' && g?.sprinkler) || (d.id === 'greenhouse' && g?.greenhouse);
     const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : t(d.cost == null ? (d.id === 'solar' ? '아래 버튼으로 사면 놓을 수 있어요 — 하나마다 ☀️ 수집 +20%' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
     // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
     const locked = (d.level && state.level < d.level) || houseLocked(d);
     const more = n && d.id === 'solar' ? ubuy('solar', true)
       : n && d.cost != null && !d.merchant && !locked
-      ? `<button class="pbtn buy more" data-buy-more="${d.id}" ${buyableDecor(d.id) ? '' : 'disabled'} title="${t('하나 더 사 두기 ({cost}🪙)', { cost: d.cost })}">+</button>` : '';
+      ? `<button class="pbtn buy more" data-buy-more="${d.id}" ${buyableDecor(d.id) ? '' : 'disabled'} title="${t('하나 더 사 두기 ({cost}🪙)', { cost: d.cost })}">+</button>`
+      : n && d.prem && !locked ? `<button class="pbtn buy more" data-buy-more="${d.id}" ${buyableDecor(d.id) ? '' : 'disabled'}>+</button>` : '';
     const buy = d.id === 'sprinkler' ? `<button class="pbtn buy" data-decor="sprinkler" title="${t('들고 밭 구획을 누르면 가운데에 서요 · 있으면 한 레벨 증축')}">🚿 ${t('밭에 설치')}</button>`
       : d.id === 'greenhouse' && !locked ? (state.ghStored > 0
         ? `<button class="pbtn place" data-decor="greenhouse" title="${t('보관한 온실 — 들고 밭 구획을 누르면 공짜로 씌워요')}">📍 ${t('놓기')}${state.ghStored > 1 ? ` ×${state.ghStored}` : ''}</button>`
         : ghCount() >= (state.ghCap || 1)
         ? `<button class="pbtn buy" data-decor="greenhouse" title="${t('씌운 온실을 누른 뒤 다른 밭 구획을 누르면 그리로 옮겨요 (공짜)')}">🏡 ${t('옮기기')}</button>`
         // 더 씌울 수 있으면 값 버튼은 늘 보이게 (돈이 모자라면 잠김 — 열렸다는 걸 알게) · 이미 씌운 게 있으면 옆에 옮기기(공짜)
-        : `<div class="pbtns"><button class="pbtn buy" data-decor="greenhouse" ${state.coins < d.cost ? 'disabled' : ''} title="${state.coins < d.cost ? t('🪙 코인이 부족해요') + ' · ' : ''}${t('들고 밭 구획을 누르면 씌워요')} · ${d.cost.toLocaleString()}🪙${(state.ghCap || 1) > 1 ? ` · ${ghCount()}/${state.ghCap}` : ''}">${fmtCost(d.cost)}🪙${ghCount() ? '' : ` ${t('밭에 씌우기')}`}</button>${ghCount() ? `<button class="pbtn buy more" data-gh-move title="${t('씌운 온실을 누른 뒤 다른 밭 구획을 누르면 그리로 옮겨요 (공짜)')}">🏡</button>` : ''}</div>`)
+        : `<div class="pbtns"><button class="pbtn buy" data-decor="greenhouse" ${state.coins < d.cost ? 'disabled' : ''} title="${state.coins < d.cost ? t('🪙 코인이 부족해요') + ' · ' : ''}${t('들고 밭 구획을 누르면 씌워요')} · ${d.cost.toLocaleString()}🪙${(state.ghCap || 1) > 1 ? ` · ${ghCount()}/${state.ghCap}` : ''}">${fmtCost(d.cost)}🪙${ghCount() ? '' : ` ${t('씌우기')}`}</button>${ghCount() ? `<button class="pbtn buy more" data-gh-move title="${t('씌운 온실을 누른 뒤 다른 밭 구획을 누르면 그리로 옮겨요 (공짜)')}">🏡</button>` : ''}</div>`)
       : n ? `<div class="pbtns"><button class="pbtn place" data-place-decor="${d.id}" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍${more && n > 1 ? '' : ` ${t('놓기')}`}${n > 1 ? ` ×${n}` : ''}</button>${more}</div>`
+      : spDark ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 챙겨 와요')}</span>`
+      : d.special ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 또 챙겨 와요')}</span>`
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
       : d.master ? `<span class="buy-none">${t('👑 숙련 5등급')}</span>`
       : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
@@ -4200,6 +4277,7 @@ function renderDecor(force) {
       // 하나(max 개)만 둘 수 있는 것(랜드마크 등)을 이미 맵에 놓았으면 사기 대신 '놓았어요' (서버도 더 못 사게 막음)
       : d.max && state.decor.filter((x) => x.id === d.id).length >= d.max
       ? `<span class="buy-none" title="${t('{name|은} {n}개까지만 놓을 수 있어요', { name: tr(d.name), n: d.max })}">✅ ${t('놓았어요')}</span>`
+      : d.prem ? (locked ? `<button class="pbtn buy" disabled>🔒 Lv.${d.level}</button>` : `<button class="pbtn buy prem" data-buy="${d.id}" ${premEnough(d) ? '' : 'disabled'}>✨${premPrice(d)}</button>`)
       : d.cost == null
       ? `<span class="buy-none">${t('1개뿐')}</span>`
       : houseLocked(d) ? `<button class="pbtn buy" disabled title="${t('🏠 농가 {n}단계부터 지을 수 있어요', { n: d.house })}">🔒 🏠${d.house}${t('단계')}</button>`
@@ -4212,10 +4290,10 @@ function renderDecor(force) {
     const face = d.pet ? `pet-${d.pet}-face` : FAIRY_FACE[d.id];
     // 효과 뱃지: 효과가 있는 것만 (반려동물 집은 얼굴 뱃지가 대신, 보는 재미뿐인 것은 없음). 개수는 아래 '📍 놓기 ×n' 에도 있어서 뱃지가 그 자리를 씀
     const badge = perk && !d.look && !face ? fxBadge(d.id === 'solar' ? '☀️' : d.short, cap && placed >= cap) : '';
-    return `<div class="dcell"><div class="slot ${perk && !d.look ? 'effect' : ''} ${cap && placed >= cap ? 'capped' : ''} ${sel ? 'selected' : ''} ${n ? '' : 'none'} ${d.id === 'fairy-house-queen' ? 'queen' : ''}" data-decor="${d.id}" data-tip="${tip}">
+    return `<div class="dcell${d.special ? ' special' : ''}"><div class="slot ${perk && !d.look ? 'effect' : ''} ${cap && placed >= cap ? 'capped' : ''} ${sel ? 'selected' : ''} ${n ? '' : 'none'} ${d.id === 'fairy-house-queen' ? 'queen' : ''}" data-decor="${d.id}" data-tip="${tip}">
         ${badge || `<span class="count">${n ? `×${n}` : ''}</span>`}${fresh.has(d.id) ? `<span class="new-tag">NEW</span>` : ''}${face ? `<img class="pet-badge" src="/assets/props/${face}.webp" alt="" />` : ''}
-        <img src="${th.src}" style="filter:${th.filter}" alt="${d.name}" />
-        <span>${d.name}</span>${perkLine(perk, d.look)}</div>${buy}</div>`;
+        <img src="${th.src}" style="filter:${spDark ? 'brightness(0) opacity(.35)' : th.filter}" alt="${d.name}" />
+        <span>${d.special ? '✨ ' : ''}${d.name}</span>${perkLine(perk, d.look)}</div>${buy}</div>`;
   };
   const nf = state.inventory.field || 0;
   const gap = fieldGap();
@@ -4226,9 +4304,11 @@ function renderDecor(force) {
   // 탭별 칸: [보유 개수, html, 가진 적 있음(놓았거나 보관함 · 지은 건물)]. 'fx' 탭엔 밭 구획·효과 건물이 앞에 옴
   const has = (id) => state.inventory[id] || 0;
   const got = (id) => has(id) > 0 || state.decor.some((x) => x.id === id) || (id === 'sprinkler' && (state.sprinklers || []).some((sp) => sp?.lv)) || (id === 'greenhouse' && (ghCount() > 0 || state.ghStored > 0));
-  const cells = (cat) => cat === PLACE_TAB.id
+  const cells = (cat, onlySet) => cat === PLACE_TAB.id
     ? decorTabs().filter((tb) => tb.id !== PLACE_TAB.id && tb.id !== BRIDGE_TAB.id && !BRUSH_TABS.has(tb.id)).flatMap((tb) => cells(tb.id)).filter(([n]) => n > 0) // 다리 탭은 다른 탭과 겹치니 빼고
     : cat === BRIDGE_TAB.id ? state.decorCatalog.filter((d) => BRIDGE_DECOR.has(d.id)).map((d) => [has(d.id), decorCell(d)])
+    // 🎪 테마 소품: 묶음별 기본 소품 + ✨ 특상품 (특상품은 못 얻었어도 실루엣으로) · 탭 안에선 왼쪽에서 고른 묶음만
+    : cat === 'sets' ? (state.themeSets || []).filter((st) => !onlySet || st.id === onlySet).flatMap((st) => [...st.items, ...(st.prem || []), ...st.special].map((id) => state.decorCatalog.find((d) => d.id === id)).filter(Boolean).map((d) => [has(d.id), decorCell(d), got(d.id)]))
     : [
     ...(cat === 'fx' ? [[nf, field, true], ...state.buildingCatalog.map((b, k) => [has(b.id), buildings[k], !!state.buildings[b.id] || has(b.id) > 0])] : []),
     // 상인 전용 희귀품은 가지고 있을 때만 (보관함에 있거나 놓여 있으면)
@@ -4237,14 +4317,24 @@ function renderDecor(force) {
   ];
   const counts = Object.fromEntries(decorTabs().map((tb) => [tb.id, BRUSH_TABS.has(tb.id) ? 0 : cells(tb.id).reduce((a, [n]) => a + n, 0)]));
   queueMicrotask(fitDecorTabs);
-  $('decor-tabs').innerHTML = barTabs().map((tb) => {
+  paint($('decor-tabs'), barTabs().map((tb) => {
     const on = !decorQuery && (tb.id === decorTab || (tb === TOOLBOX_TAB && TOOL_IDS.has(decorTab))), n = tb === TOOLBOX_TAB ? counts[BRIDGE_TAB.id] : counts[tb.id];
     return `<button class="dtab ${tb.id === 'fx' ? 'fx' : ''} ${tb.id === PLACE_TAB.id ? 'place' : ''} ${on ? 'on' : ''} ${state.decorCatalog.some((d) => d.cat === tb.id && fresh.has(d.id)) ? 'has-new' : ''}" data-tab="${tb.id}" title="${tb.desc}">${tb.name}${n ? `<b class="n">${n}</b>` : ''}</button>`;
-  }).join('');
+  }).join(''));
   $('decor-owned').classList.toggle('on', decorNew);
   $('decor-owned').hidden = !!decorQuery || TOOL_IDS.has(decorTab) || decorTab === PLACE_TAB.id;
   // 🧰 도구 탭 안: 왼쪽에 붓 묶음 고르는 작은 단추
   const toolSub = () => `<div class="tool-sub">${TOOL_VIEWS.map((v) => `<button class="${v.id === decorTab ? 'on' : ''}" data-subtab="${v.id}" title="${v.desc}">${v.name}${v === BRIDGE_TAB && counts[v.id] ? `<b class="n">${counts[v.id]}</b>` : ''}</button>`).join('')}</div>`;
+  // 🎪 테마 소품 탭 안: 왼쪽 작은 칸 — 위엔 보고 있는 묶음 이름, 아래엔 열 묶음 그림 단추 (안 열린 묶음은 흐리게)
+  const sets = state.themeSets || [];
+  if (!sets.some((st) => st.id === decorSet)) decorSet = [...sets].reverse().find((st) => state.level >= st.level)?.id || sets[0]?.id;
+  const setSub = () => {
+    const cur = sets.find((st) => st.id === decorSet), lock = state.level < cur.level;
+    return `<div class="set-pick"><div class="sp-cur"><b>${cur.emoji}</b><span>${tr(cur.name)}</span><small>${lock ? `🔒 Lv.${cur.level}` : `Lv.${cur.level}`}</small></div><div class="sp-grid">${sets.map((st) => {
+      const own = [...st.items, ...(st.prem || []), ...st.special].some((id) => got(id));
+      return `<button class="${st.id === decorSet ? 'on' : ''}${state.level < st.level ? ' locked' : ''}${own ? ' own' : ''}" data-setpick="${st.id}">${st.emoji}</button>`;
+    }).join('')}</div></div>`;
+  };
   let body;
   if (decorQuery) {
     const norm = (x) => String(x ?? '').toLowerCase().replace(/\s+/g, ''), q = norm(decorQuery);
@@ -4267,17 +4357,25 @@ function renderDecor(force) {
   else if (decorTab === 'floors' || decorTab === 'paths') body = toolSub() + brushes(decorTab);
   else if (decorTab === BRIDGE_TAB.id) body = toolSub() + brushes('bridges') + cells(BRIDGE_TAB.id).map(([, h]) => h).join('');
   else if (decorTab === RAIL_TAB.id) body = toolSub() + trainCell() + brushes('rails') + themeCells();
+  else if (decorTab === 'sets') {
+    const list = cells('sets', decorSet).filter(([, , own]) => !decorNew || !own).map(([, h]) => h);
+    body = setSub() + (list.join('') || `<div class="decor-empty">${t("이 묶음은 다 모았어요 — '안 가진 것만'을 끄면 모두 보여요")}</div>`);
+  }
   else {
     const list = cells(decorTab).filter(([, , own]) => !decorNew || !own || decorTab === PLACE_TAB.id).map(([, h]) => h);
     body = list.join('') || `<div class="decor-empty">${t("이 분류는 다 모았어요 — '안 가진 것만'을 끄면 모두 보여요")}</div>`;
   }
   const slots = $('decor-slots');
-  const view = decorQuery ? `?${decorQuery}` : decorTab, keep = slots.dataset.tab === view ? slots.scrollLeft : 0;
-  slots.innerHTML = iconize(body);
-  fitSlotText(slots);
-  slots.dataset.tab = view;
-  slots.scrollLeft = keep;
-  markSlotScroll();
+  const view = decorQuery ? `?${decorQuery}` : decorTab, keep = slots.dataset.tab === view ? slots.scrollLeft : 0, html = iconize(body);
+  // 내용이 그대로면 갈아 끼우지 않음 — 코인이 오를 때마다(약 1초) 단추를 새로 만들면, 누르는 사이 단추가 바뀐 클릭이 씹힘
+  if (html !== slotsHtml || slots.dataset.tab !== view) {
+    slotsHtml = html;
+    slots.innerHTML = html; // keep-scroll-ok: 옆 스크롤은 바로 아래에서 keep 으로 되돌림
+    fitSlotText(slots);
+    slots.dataset.tab = view;
+    slots.scrollLeft = keep;
+    markSlotScroll();
+  }
   refreshFxCard();
   $('decor-store').disabled = !g?.uid && !(!g && scene.sel?.decor.size) && !(g?.greenhouse && g.from != null);
   syncHeldTools();
@@ -5011,6 +5109,13 @@ $('decor-slots').addEventListener('wheel', (e) => {
 }, { passive: false });
 $('decor-slots').addEventListener('click', async (e) => {
   if (suppressSlotClick) return;
+  const pick = e.target.closest('[data-setpick]');
+  if (pick) {
+    decorSet = pick.dataset.setpick;
+    localStorage.setItem('decorSet', decorSet);
+    $('decor-slots').scrollLeft = 0;
+    return renderDecor(true);
+  }
   const sub = e.target.closest('[data-subtab]');
   if (sub) {
     decorTab = sub.dataset.subtab;
@@ -5094,9 +5199,11 @@ $('decor-slots').addEventListener('click', async (e) => {
   if (id === 'greenhouse') { const d = state.decorCatalog.find((x) => x.id === id), full = !state.ghStored && ghCount() >= (state.ghCap || 1); if (state.level < d.level || (!full && !state.ghStored && state.coins < d.cost)) return; return setGhost(scene.ghost?.greenhouse ? null : { greenhouse: true, move: full }); }
   if (!(state.inventory[id] > 0)) {
     const d = state.decorCatalog.find((x) => x.id === id);
-    return toast(d.cost == null
-      ? (id === 'solar' ? t('햇빛 온실: 칸 아래 버튼으로 사면 생겨요. 놓인 온실은 맵에서 클릭해서 옮기세요') : t('{name}: 맵에서 클릭해서 옮기세요', { name: d.name }))
-      : t("{name}: 칸 아래 '사기' 버튼으로 먼저 사세요", { name: d.name }));
+    // 보관함에 없는 칸을 누르면 사려는 것: 살 수 있는 건 '사기' 버튼처럼 사서 바로 손에 듦 (모자라면 서버가 알려 줌)
+    if (id === 'solar') return toast(t('햇빛 온실: 칸 아래 버튼으로 사면 생겨요. 놓인 온실은 맵에서 클릭해서 옮기세요'));
+    if (d.cost == null && !d.prem) return toast(t('{name}: 떠돌이 상인이 가끔 챙겨 와요', { name: d.name }));
+    if (await act({ type: 'buyDecor', id })) return setGhost({ id, flip: false, fresh: true, buy: true });
+    return renderDecor(true);
   }
   setGhost(scene.ghost?.id === id && !scene.ghost.uid ? null : { id, flip: false });
 });
@@ -5114,7 +5221,7 @@ function renderLog() {
   // 이름 숨기기: 커밋·푸시 기록의 프로젝트 이름은 📁 로
   // 프로젝트 이름은 폴더 이름 그대로라 '<' 같은 글자가 있을 수 있음 → 이스케이프 (log 는 innerHTML)
   const vars = (v) => (v?.project == null ? v : { ...v, project: hideNames ? '📁' : esc(v.project) });
-  $('log').innerHTML = iconize(state.log.map((l) => `<li><span class="t">${clock(l.at)}</span>${l.k ? t(l.k, vars(l.v)) : esc(tr(l.text))}</li>`).join(''));
+  paint($('log'), iconize(state.log.map((l) => `<li><span class="t">${clock(l.at)}</span>${l.k ? t(l.k, vars(l.v)) : esc(tr(l.text))}</li>`).join('')));
 }
 
 function renderTooltip() {
@@ -6038,7 +6145,7 @@ function renderSeason() {
   const s = currentSeason(state?.season), info = SEASON_INFO[s], w = state?.wish;
   const wished = w?.season && w.season === s;
   $('season-btn').hidden = false;
-  $('season-btn').innerHTML = `${info.icon}<span class="bt"> ${t(info.name)}</span>${wished ? `<small>${t('소원 {m}분', { m: minLeft(w.seasonLeftMs) })}</small>` : ''}`;
+  paint($('season-btn'), `${info.icon}<span class="bt"> ${t(info.name)}</span>${wished ? `<small>${t('소원 {m}분', { m: minLeft(w.seasonLeftMs) })}</small>` : ''}`);
   $('season-btn').title = wished ? t('계절: 소원으로 바꾼 계절이에요 (끝나면 날짜대로)') : w?.tickets ? t('계절: 눌러서 🎫 계절 티켓을 써요') : t('계절: 날짜대로 바뀌어요 · 소원 우물에서 다른 계절을 빌 수 있어요');
   $('season-btn').classList.toggle('clickable', hasWell() || !!w?.tickets);
   scene.setSeason(s);
