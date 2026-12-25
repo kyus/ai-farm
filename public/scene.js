@@ -875,6 +875,11 @@ const IMG_TREES = {
   'rose-arch': { src: '/assets/props/rose-arch.webp', ax: 148, ay: 272, crown: 0 },
   'lemonade-stand': { src: '/assets/props/lemonade-stand.webp', ax: 168, ay: 238, crown: 0 },
   'hammock': { src: '/assets/props/hammock.webp', ax: 152, ay: 252, crown: 0 },
+  // 🏘️ 마을 소품: 뜨개질 바구니 · 낡은 여행가방 · 신문 가판대 · 장독대 (기준점 = 바닥 발자국 가운데)
+  'knitting-basket': { src: '/assets/props/knitting-basket.webp', ax: 120, ay: 207, crown: 0 },
+  'old-suitcases': { src: '/assets/props/old-suitcases.webp', ax: 130, ay: 179, crown: 0 },
+  'newspaper-stand': { src: '/assets/props/newspaper-stand.webp', ax: 153, ay: 280, crown: 0 },
+  'jangdokdae': { src: '/assets/props/jangdokdae.webp', ax: 149, ay: 136, crown: 0 },
   // 🧺 이불 빨래: 이불 건 그림(꾸미기 칸·집기용) · 빈 건조대 · 이불만 · 이불 앞에 오는 틀(앞 다리·빨래집게) — 넷 다 같은 판(300×335), 앵커 = 네 발 가운데
   ...Object.fromEntries(['quilt-rack', 'quilt-rack-empty', 'quilt-rack-cloth', 'quilt-rack-over'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 142, ay: 265, crown: 0 }])),
   'merchant-wagon': { src: '/assets/props/merchant-wagon.webp', ax: 200, ay: 318, crown: 0 },
@@ -1124,6 +1129,8 @@ const TREE_VARIANTS = {
   'rose-arch': { img: 'rose-arch', w: 30 },
   'lemonade-stand': { img: 'lemonade-stand', w: 46 },
   'hammock': { img: 'hammock', w: 48 },
+  'knitting-basket': { img: 'knitting-basket', w: 14 }, 'old-suitcases': { img: 'old-suitcases', w: 17 },
+  'newspaper-stand': { img: 'newspaper-stand', w: 32 }, 'jangdokdae': { img: 'jangdokdae', w: 31 },
   ...Object.fromEntries(['quilt-rack', 'quilt-rack-empty', 'quilt-rack-cloth', 'quilt-rack-over'].map((n) => [n, { img: n, w: 25 }])), // 네 발이 한 칸 안에 (긴 쪽이 한 칸)
   'merchant-wagon': { img: 'merchant-wagon', w: 50 }, // 떠돌이 상인 마차 (장식 아님: 상인이 와 있을 때만)
   'fox-den': { img: 'fox-den', w: 32 },
@@ -1215,7 +1222,7 @@ const DECOR_ART = {
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle', 'doghouse-bichon': 'doghouse-bichon',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
   'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'bear-den': 'bear-den', 'turtle-house': 'turtle-house', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'sakura-teahouse': 'sakura-teahouse', 'shaved-ice-stand': 'shaved-ice-stand', 'wine-cellar': 'wine-cellar', 'bungeoppang-stall': 'bungeoppang-stall', 'bubble-machine': 'bubble-machine', 'chestnut-brazier': 'chestnut-brazier', 'ice-fishing': 'ice-fishing', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
-  'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock', 'quilt-rack': 'quilt-rack',
+  'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'knitting-basket': 'knitting-basket', 'old-suitcases': 'old-suitcases', 'newspaper-stand': 'newspaper-stand', 'jangdokdae': 'jangdokdae', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock', 'quilt-rack': 'quilt-rack',
 };
 for (const [id, w] of THEME_ART) { TREE_VARIANTS[id] = { img: id, w }; DECOR_ART[id] = id; } // 🎪 테마 소품
 IMG_TREES['swan-dock-winter'] = { ...IMG_TREES['swan-dock'], src: '/assets/props/swan-dock-winter.webp' }; TREE_VARIANTS['swan-dock-winter'] = { ...TREE_VARIANTS['swan-dock'], img: 'swan-dock-winter' }; // ❄️ 겨울 휴업한 선착장 (밧줄·팻말)

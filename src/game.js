@@ -820,6 +820,10 @@ export const DECOR = [
   { id: 'lemonade-stand', name: '레모네이드 노점', cat: 'village', cost: 220 },
   { id: 'hammock', name: '해먹', cat: 'village', cost: 150 },
   { id: 'quilt-rack', name: '이불 빨래', cat: 'village', cost: 170 },
+  { id: 'knitting-basket', name: '뜨개질 바구니', cat: 'village', cost: 90 },
+  { id: 'old-suitcases', name: '낡은 여행가방', cat: 'village', cost: 110 },
+  { id: 'newspaper-stand', name: '신문 가판대', cat: 'village', cost: 200 },
+  { id: 'jangdokdae', name: '장독대', cat: 'village', cost: 240 },
   { id: 'picnic', name: '피크닉 매트', cat: 'village', cost: 120, foot: 2 },
   { id: 'fountain', name: '분수', cat: 'village', cost: 1200, foot: 2 },
   // 반려동물 집: 놓을 때마다 그 집의 동물(pet: 화면의 동물 시트 이름)이 한 마리씩 입양됨
@@ -904,10 +908,10 @@ export const DECOR = [
 // 이미 산 것은 그대로 두고 놓기·옮기기도 그대로 — 사는 것만 막는다
 export const DECOR_LEVELS = {
   2: ['beehive', 'picnic', 'weathervane', 'cat-tower'],
-  3: ['chicken-coop', 'well', 'lamp-post', 'swing', 'sunflower-bed'],
-  4: ['rose-arch', 'hammock', 'parasol-table', 'lemonade-stand', 'doghouse-corgi', 'cat-tower-calico'],
-  5: ['order-board', 'pond', 'water-pump', 'rabbit-hutch', 'cat-tower-gray', 'quilt-rack'],
-  6: ['fountain', 'tree-apple', 'doghouse-poodle', 'doghouse-bichon', 'rabbit-hutch-lop'],
+  3: ['chicken-coop', 'well', 'lamp-post', 'swing', 'sunflower-bed', 'knitting-basket'],
+  4: ['rose-arch', 'hammock', 'parasol-table', 'lemonade-stand', 'doghouse-corgi', 'cat-tower-calico', 'old-suitcases'],
+  5: ['order-board', 'pond', 'water-pump', 'rabbit-hutch', 'cat-tower-gray', 'quilt-rack', 'newspaper-stand'],
+  6: ['fountain', 'tree-apple', 'doghouse-poodle', 'doghouse-bichon', 'rabbit-hutch-lop', 'jangdokdae'],
   7: ['windmill', 'tree-cherry', 'cat-tower-black'],
   8: ['cow-pen'],
   14: ['onsen'], // 중간 명소 (랜드마크 탭): 온천 → 불꽃놀이 언덕 → 관람차
