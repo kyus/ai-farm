@@ -9,8 +9,8 @@ PR 을 보내기 전에 `npm test` 가 통과하는지 확인해 주세요. 개�
 
 PR 로 코드·그림·글을 보내면 아래에 동의하는 것으로 봐요.
 
-1. **저장소 라이선스로 공개돼요.** 기여물은 이 저장소와 같은 라이선스를 따라요 — 코드는 [MIT](LICENSE), 그림은 [CC BY-NC 4.0](LICENSE-ASSETS.md).
-2. **원작자도 자유롭게 쓸 수 있어요.** 위와 별개로, 원작자(kyus)에게 기여물을 쓰고·고치고·다른 라이선스로 배포하고·유료판을 포함해 상업적으로 쓸 수 있는 권리를 줘요.
+1. **저장소 라이선스로 공개돼요.** 기여물은 이 저장소와 같은 라이선스를 따라요 — 코드는 [BSL 1.1](LICENSE), 그림은 [CC BY-NC 4.0](LICENSE-ASSETS.md).
+2. **원작자도 자유롭게 쓸 수 있어요.** 위와 별개로, 원작자(kyus)에게 기여물을 쓰고·고치고·다른 라이선스로 배포하고·유료판·클라우드 서비스를 포함해 상업적으로 쓸 수 있는 권리를 줘요.
    이 권리는 기한이 없고, 전 세계에서, 무료이며, 되돌릴 수 없어요. 독점은 아니어서 **기여물의 저작권은 그대로 기여자에게 남고**, 기여자도 다른 곳에서 자유롭게 쓸 수 있어요.
 3. **내놓을 권리가 있는 것만 보내 주세요.** 직접 만들었거나 위 조건으로 내놓을 수 있는 것이어야 해요.
    - 남의 코드·그림을 가져왔다면 출처와 라이선스를 PR 에 적어 주세요.
@@ -30,8 +30,8 @@ Please make sure `npm test` passes first. See the 'Structure' section of the [RE
 
 By sending code, art or text in a pull request, you agree to the following.
 
-1. **It's published under the repository's licenses.** Your contribution follows the same licenses as this repository — [MIT](LICENSE) for code, [CC BY-NC 4.0](LICENSE-ASSETS.md) for art.
-2. **The author may use it freely too.** Separately, you grant the original author (kyus) the right to use, modify, distribute under other licenses, and use commercially — including in paid editions — your contribution.
+1. **It's published under the repository's licenses.** Your contribution follows the same licenses as this repository — [BSL 1.1](LICENSE) for code, [CC BY-NC 4.0](LICENSE-ASSETS.md) for art.
+2. **The author may use it freely too.** Separately, you grant the original author (kyus) the right to use, modify, distribute under other licenses, and use commercially — including in paid editions and hosted cloud services — your contribution.
    This grant is perpetual, worldwide, royalty-free and irrevocable. It is non-exclusive: **you keep the copyright** to your contribution and may use it anywhere else.
 3. **Only send what you have the right to give.** It must be your own work, or something you are allowed to contribute on these terms.
    - If you include someone else's code or art, note its source and license in the pull request.

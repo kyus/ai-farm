@@ -311,7 +311,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
   // ---------- 하루 결산 카드 ----------
   // 자정이 지나 지난 하루가 그림일기로 넘어가면 한 번 띄움 (누를 때까지, 바깥·✕·Esc 로 닫힘)
   let recapOpen = false;
-  const big = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}k` : num(n));
+  const big = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}k` : num(n));
   async function showRecap(day) {
     await load();
     const at = data?.days.findIndex((x) => x.day === day) ?? -1;

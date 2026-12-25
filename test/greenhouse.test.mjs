@@ -12,11 +12,12 @@ const WINTER = new Date(2026, 11, 20, 13).getTime();
 // 🏠 온실은 농가 3단계부터 (Lv.26 이후 건물)
 const lv29 = () => { const g = newGame(); g.state.lifetime.coins = (levelNeed(29) + levelNeed(30)) / 2; g.state.coins = GREENHOUSE.cost * 2; g.state.houseTier = 3; return g; };
 
-test('🏡 온실: Lv.29 한 채 · Lv.30 두 채 더 · 그림 있음 · 상점에선 안 삼', () => {
+test('🏡 온실: Lv.29 한 채 · Lv.30 두 채 더 · Lv.31 한 채 더 · 그림 있음 · 상점에선 안 삼', () => {
   const d = DECOR.find((x) => x.id === 'greenhouse');
-  assert.equal(d.level, 29); assert.equal(d.max, 3);
-  assert.deepEqual([28, 29, 30, 35].map(ghCap), [0, 1, 3, 3]);
+  assert.equal(d.level, 29); assert.equal(d.max, 4);
+  assert.deepEqual([28, 29, 30, 31, 35].map(ghCap), [0, 1, 3, 4, 4]);
   assert.ok(levelPreview(30).some((u) => u.kind === 'ghMore' && u.n === 2));
+  assert.ok(levelPreview(31).some((u) => u.kind === 'ghMore' && u.n === 1), 'Lv.31 에 한 채 더');
   assert.ok(fs.existsSync('public/assets/props/greenhouse.webp'));
   for (const n of ['greenhouse-back', 'greenhouse-front', 'greenhouse-door']) assert.ok(fs.existsSync(`public/assets/props/${n}.webp`));
   assert.equal(lv29().buyDecor('greenhouse').ok, false);
@@ -58,11 +59,22 @@ test('🏡 Lv.30: 두 채 더 (한 채마다 값) · 네 번째는 안 됨 · �
   for (let n = 0; n < 3; n++) g.state.fields.push({ i: 0, j: 6 * n });
   assert.ok(g.placeGreenhouse(0).ok); assert.ok(g.placeGreenhouse(1).ok); assert.ok(g.placeGreenhouse(2).ok);
   assert.equal(g.state.coins, GREENHOUSE.cost, '세 채 값');
-  assert.equal(g.placeGreenhouse(3).ok, false, '네 번째는 안 됨');
+  const r = g.placeGreenhouse(3);
+  assert.equal(r.ok, false, '네 번째는 안 됨');
+  assert.match(r.error, /농장 레벨 31부터 1채 더/, 'Lv.31 에 한 채 더 열린다고 알려 줌');
   assert.equal(g.placeGreenhouse(1, 0).ok, false, '온실 있는 밭으로는 못 옮김');
   assert.ok(g.placeGreenhouse(3, 0).moved);
   assert.equal(g.state.coins, GREENHOUSE.cost);
   assert.deepEqual(g.state.fields.map((f) => !!f.gh), [false, true, true, true]);
+});
+
+test('🏡 Lv.31: 한 채 더 → 네 채 · 다섯 번째는 안 됨', () => {
+  const g = newGame(); g.state.lifetime.coins = levelNeed(31); g.state.coins = GREENHOUSE.cost * 5; g.state.houseTier = 3;
+  for (let n = 0; n < 4; n++) g.state.fields.push({ i: 0, j: 6 * n });
+  for (let k = 0; k < 4; k++) assert.ok(g.placeGreenhouse(k).ok, `${k + 1}번째`);
+  const r = g.placeGreenhouse(4);
+  assert.equal(r.ok, false, '다섯 번째는 안 됨');
+  assert.match(r.error, /채까지/);
 });
 
 test('🏡 벗기기: 보관함으로 (값은 안 돌려줌) · 다시 씌울 땐 공짜 · 보관한 것도 채 수에 셈', () => {
@@ -86,7 +98,7 @@ test('🏡 벗기기: 보관함으로 (값은 안 돌려줌) · 다시 씌울 �
 
 test('🏠 Lv.26 이후 건물(별 관측소·발굴지·온실·물레방아)은 농가 3단계 증축이 돼야 지음 · 3단계 증축 창에 나옴', async () => {
   const { HOUSE_TIERS, HOUSE_LATE_LEVEL, HOUSE_LATE_TIER } = await import('../src/game.js');
-  const late = DECOR.filter((d) => (d.level || 0) >= HOUSE_LATE_LEVEL && !d.merchant).map((d) => d.id).sort();
+  const late = DECOR.filter((d) => (d.level || 0) >= HOUSE_LATE_LEVEL && !d.merchant && d.cat !== 'sets').map((d) => d.id).sort();
   assert.deepEqual(late, ['dig-site', 'greenhouse', 'observatory', 'waterwheel']);
   for (const id of late) assert.equal(DECOR.find((d) => d.id === id).house, HOUSE_LATE_TIER, id);
   assert.deepEqual([...HOUSE_TIERS.find((h) => h.tier === HOUSE_LATE_TIER).unlocks].sort(), late);
