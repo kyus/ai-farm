@@ -158,7 +158,8 @@ The full design notes, game rules and code structure are in the [Korean README](
 
 ## License
 
-- **Code**: [MIT](LICENSE)
+- **Code**: [BSL 1.1](LICENSE) (Business Source License) — use, modify and redistribute it freely, including running it on your own machines or servers, personally or at work, and sharing one server among people you know (family, friends, coworkers). Offering it to the general public as a hosted service (paid or free), or as a commercial product or service with the same or similar functionality, is not permitted. Sharing a link to your own farm for visitors is fine, but not as a way to draw visitors in as users or members of a service. Each version becomes MIT four years after its release
+  - Versions up to 0.17.0 remain under the MIT license they were released with
 - **Art** (images in `public/assets/`, screenshots in `docs/`): [CC BY-NC 4.0](LICENSE-ASSETS.md) — free for non-commercial use with credit; ask for commercial use
 - **Fonts**: Jua and Pretendard (renamed Farm Sans) under the SIL OFL 1.1 ([LICENSE-ASSETS.md](LICENSE-ASSETS.md))
 
