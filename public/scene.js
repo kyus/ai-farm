@@ -575,6 +575,8 @@ const SAYINGS = {
   quiltOut: ['해 났다, 이불 널자~', '뽀송뽀송하게 말려야지!', '다시 널어 볼까~'],
   quiltTaken: ['영차, 걷었다!', '휴~ 안 젖었다!', '이불 무사!'],
   quiltHung: ['영차, 다 널었다!', '햇볕 실컷 쬐렴~', '바람 좋다~'],
+  swanBoard: ['백조야, 출발!', '노 저어 볼까~', '물놀이 가자!'], // 🦢 백조 보트에 올라탐
+  swanDone: ['재밌었다!', '물바람 시원~', '또 타야지!'], // 🦢 한 바퀴 돌고 내림
   fishCalled: ['낚시 한 판 해 볼까!', '오, 오늘 손맛 좀 볼까?', '얼음 낚시 좋지~'],
   slideCalled: ['미끄럼 타러 가요~!', '수박 미끄럼틀이다!', '딱 두 판만 타고 올게요!'],
   slideWhee: ['우와아아~!', '한 번 더!', '풍덩~!'],
@@ -875,6 +877,12 @@ const IMG_TREES = {
   // 🧺 이불 빨래: 이불 건 그림(꾸미기 칸·집기용) · 빈 건조대 · 이불만 · 이불 앞에 오는 틀(앞 다리·빨래집게) — 넷 다 같은 판(300×335), 앵커 = 네 발 가운데
   ...Object.fromEntries(['quilt-rack', 'quilt-rack-empty', 'quilt-rack-cloth', 'quilt-rack-over'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 142, ay: 265, crown: 0 }])),
   'merchant-wagon': { src: '/assets/props/merchant-wagon.webp', ax: 200, ay: 318, crown: 0 },
+  // 🦢 백조 보트 (선착장 특상품): 앞모습(머리 ↙ = +j 로 감) · 뒷모습(머리 ↗ = -j) — 뒤집으면 ↘ +i · ↖ -i. 기준점 = 배 바닥 가운데 (물에 잠기는 선)
+  // 🦢 블렌더 3D 모델(tools/render-swan-boat.py)을 밑그림으로 칠한 그림 · 기준점 = 물에 닿는 배 한가운데 · -over = 탄 일꾼 앞을 가리는 뱃전·등받이·날개 (같은 3D 모델에서 뽑은 윤곽)
+  'swan-boat-front': { src: '/assets/props/swan-boat-front.webp', ax: 174, ay: 242, crown: 0 },
+  'swan-boat-back': { src: '/assets/props/swan-boat-back.webp', ax: 160, ay: 328, crown: 0 },
+  'swan-boat-front-over': { src: '/assets/props/swan-boat-front-over.webp', ax: 174, ay: 242, crown: 0 },
+  'swan-boat-back-over': { src: '/assets/props/swan-boat-back-over.webp', ax: 160, ay: 328, crown: 0 },
   // 떠돌이 상인 전용 희귀품
   'fox-den': { src: '/assets/props/fox-den.webp', ax: 160, ay: 214, crown: 0 },
   'raccoon-log': { src: '/assets/props/raccoon-log.webp', ax: 150, ay: 250, crown: 0 },
@@ -965,19 +973,20 @@ const THEME_ART = [
   ['spice-stall', 30, 1, 330, 369], ['cheese-stack', 30, 1, 330, 253], ['bread-rack', 24, 1, 264, 361], ['pottery-stall', 30, 1, 352, 281],
   ['globe-stand', 18, 1, 260, 399], ['typewriter-desk', 28, 1, 308, 347], ['book-tower', 18, 1, 260, 447], ['free-library', 18, 1, 260, 449],
   ['glow-mushrooms', 18, 1, 260, 285], ['moon-swing', 30, 1, 330, 366], ['star-mobile', 16, 1, 260, 522], ['lantern-tree', 30, 1, 330, 344],
-  ['sundial', 30, 1, 330, 360], ['bird-bath', 18, 1, 260, 379], ['marble-bench', 28, 1, 330, 334], ['armillary', 18, 1, 260, 563],
+  ['swan-dock', 28, 1, 308, 295, 27], ['sundial', 30, 1, 330, 360], ['bird-bath', 18, 1, 260, 379], ['marble-bench', 28, 1, 330, 334], ['armillary', 18, 1, 260, 563],
 ];
 // 기준점 = 바닥 발자국(마름모)의 가운데: 그림 폭 전체가 발자국이면 가운데는 맨 아래에서 폭의 1/4 위 (2:1). dy: 그림마다 더 맞출 칸 px
-const themeAy = (W, H) => Math.round(H - W / 4);
-for (const [id, w, n, W, H] of THEME_ART) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: W / 2, ay: themeAy(W, H), crown: 0 };
+const themeAy = (W, H, dy = 0) => Math.round(H - W / 4 - dy); // dy(그림 px): 다리·말뚝이 발자국 밖으로 내려온 그림은 그만큼 기준점을 올려 그림을 내림
+for (const [id, w, n, W, H, dy] of THEME_ART) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: W / 2, ay: themeAy(W, H, dy), crown: 0 };
 // 🎪 밤에 켜지는 테마 소품: 그림 픽셀 자리 [x, y] (그림 원본 크기 기준) · r 빛 반경 · a 세기 · col 빛깔 · pulse 반딧불처럼 깜빡
-const THEME_DIM = Object.fromEntries(THEME_ART.map(([id, w, n, W, H]) => [id, { K: w / W, ax: W / 2, ay: themeAy(W, H) }]));
+const THEME_DIM = Object.fromEntries(THEME_ART.map(([id, w, n, W, H, dy]) => [id, { K: w / W, ax: W / 2, ay: themeAy(W, H, dy) }]));
 const THEME_LIGHTS = {
   'reading-lantern': { r: 15, a: 0.5, p: [[172, 275]] },
   'lantern-post': { r: 13, a: 0.5, p: [[45, 184], [216, 159]] },
   'dock-lamp': { r: 15, a: 0.5, p: [[56, 262]] },
   'typewriter-desk': { r: 12, a: 0.45, p: [[100, 42]] },
   'book-tower': { r: 13, a: 0.45, p: [[91, 62]] },
+  'swan-dock': { r: 12, a: 0.45, p: [[57, 81]] },
   'glow-mushrooms': { r: 9, a: 0.4, col: '140,240,235', pulse: true, p: [[95, 57], [56, 127], [196, 85]] },
   'star-mobile': { r: 6, a: 0.4, col: '255,235,160', p: [[127, 295]] },
   'lantern-tree': { r: 6, a: 0.5, col: '255,210,170', p: [[190, 155], [113, 235], [89, 131], [237, 120], [62, 230], [237, 243], [278, 221]] },
@@ -1096,6 +1105,9 @@ const TREE_VARIANTS = {
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { img: n, w: 32 }])),
   'sunflower-bed': { img: 'sunflower-bed', w: 28 },
   'woodpile': { img: 'woodpile', w: 23 },
+  // 그림 12px = 화면 1 (일꾼 모델과 같은 크기 기준) → 원래 크기 일꾼이 좌석에 꼭 맞음
+  'swan-boat-front': { img: 'swan-boat-front', w: 334 / 12 }, 'swan-boat-back': { img: 'swan-boat-back', w: 334 / 12 },
+  'swan-boat-front-over': { img: 'swan-boat-front-over', w: 334 / 12 }, 'swan-boat-back-over': { img: 'swan-boat-back-over', w: 334 / 12 },
   'watering-can': { img: 'watering-can', w: 12 },
   'milk-cans': { img: 'milk-cans', w: 16 },
   'veg-baskets': { img: 'veg-baskets', w: 24 },
@@ -1515,6 +1527,7 @@ const SEATS = {
   // 🌳 세계수: 뿌리에 걸터앉기 · 그늘 풀밭에서 낮잠. front: 걸어갈 칸 (장식 i, j 에서 — 그림 그대로일 때)
   // ⛺ 별빛 텐트: 입구로 들어가 발만 내놓고 잠 · 🔭 별보기 평상: 베개 쪽에 머리를 두고 누움
   'rocking-chair': [{ p: [100, 192], dir: 'down' }], // 🪑 방석 위에 앉아 까딱까딱
+  'swan-dock': [{ p: [235, 205], dir: 'right' }], // 🦢 선착장 물가 쪽 끝에 앉아 보트를 기다림 → 보트가 대 있으면 올라타 한 바퀴 (swanFx · swanRidePose)
   'camp-tent': [{ p: [150, 335], dir: 'down', lie: true, head: [0.88, -0.475], front: [0.5, 2.5] }],
   'star-daybed': [{ p: [175, 205], dir: 'down', lie: true, head: [0.88, -0.475] }],
   'world-tree': [
@@ -1859,6 +1872,9 @@ const MFX = {
   'watermelon-slide': { W: 420, ax: 210, ay: 289, w: 62, splash: [300, 290] },
   ...MFX_LATE, // 🍇 트램펄린 · 🍍 훌라 무대 (SEATS 가 먼저 씀)
 };
+// 🦢 백조 보트 좌석 (보트 그림 px): p 엉덩이 자리 · over 탄 일꾼 위에 다시 그리는 앞쪽 몸통 (좌석 아래 뱃전)
+// 🦢 탄 일꾼의 엉덩이 자리 (보트 그림 px · 3D 모델의 좌석 점)
+const SWAN_SEAT = { 'swan-boat-front': [203, 177.1], 'swan-boat-back': [131, 292] }; // 3D 모델의 좌석 점 · 뒷모습은 등받이가 일꾼보다 앞 → -over 에 등받이·양 날개
 // 🍅 투석기 (동작 그림 422px 기준): 던질 때 바가지 자리(3번 그림) · 한 바퀴 길이는 장식마다 11~15초
 // crate: 옆 토마토 상자 위 · fill: 담긴 토마토가 놓이는 자리(그림 px) = 가득 찬 그림(f1)의 토마토 열 알 자리, 바닥부터 차례로 → 다 담기면 f1 로 그대로 이어짐
 const CATAPULT = { cup: [183, 45], crate: [330, 300], fill: [[325, 93], [305, 88], [348, 85], [325, 73], [303, 72], [362, 68], [340, 57], [317, 50], [363, 52], [343, 40]], hop0: 3.0, hopGap: 0.16, hopDur: 0.42 };
@@ -5803,6 +5819,79 @@ export class Scene {
     while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (len[mid] < L) lo = mid; else hi = mid; }
     const f = (L - len[lo]) / Math.max(1e-6, len[hi] - len[lo]), a = r.samp[lo], b = r.samp[hi];
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  }
+  // 🦢 백조 보트: 선착장 앞 물 칸(그림 그대로면 오른쪽 아래 +i, 뒤집으면 +j 먼저)에서 쉬다가 이어진 물길·호수를 몇 칸 돌고 가장 짧은 길로 돌아옴.
+  // 다리·디딤돌 칸은 안 지나감 · 겨울엔 물이 얼어 선착장에 묶여 있음 · 물 칸이 안 닿으면 보트 없이 선착장만
+  swanWet(a, c) { const k = `${a},${c}`; return this.wetAt(a, c) && !BRIDGES[k] && !this.stoneAt?.has(k) && !this.swanBlock?.has(k); }
+  swanHome(d) {
+    const sides = d.flip ? [[0, 1], [1, 0], [0, -1], [-1, 0]] : [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    for (const [di, dj] of sides) if (this.swanWet(d.i + di, d.j + dj)) return { a: d.i + di, c: d.j + dj, di, dj };
+    return null;
+  }
+  swanRoute(h) {
+    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], pts = [];
+    let a = h.a, c = h.c, prev = null;
+    for (let k = 0, n = 6 + Math.floor(Math.random() * 11); k < n; k++) {
+      const opts = D.map(([x, y]) => [a + x, c + y]).filter(([x, y]) => this.swanWet(x, y) && !(prev && prev[0] === x && prev[1] === y));
+      const nx = opts.length ? opts[Math.floor(Math.random() * opts.length)] : prev; // 막다른 곳이면 되돌아감
+      if (!nx) break;
+      prev = [a, c]; [a, c] = nx; pts.push([a + 0.5, c + 0.5]);
+    }
+    if (!pts.length) return [];
+    // 돌아오는 길: 너비 우선으로 가장 짧게 (넓은 호수에서도 너무 멀리 찾지 않게 칸 수 제한)
+    const key = (x, y) => `${x},${y}`, from = new Map([[key(a, c), null]]), q = [[a, c]];
+    while (q.length && from.size < 3000) {
+      const [x, y] = q.shift();
+      if (x === h.a && y === h.c) break;
+      for (const [dx, dy] of D) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (!from.has(k) && this.swanWet(nx, ny)) { from.set(k, [x, y]); q.push([nx, ny]); } }
+    }
+    const back = [];
+    for (let s = from.get(key(h.a, h.c)) && [h.a, h.c]; s; s = from.get(key(s[0], s[1]))) back.unshift([s[0] + 0.5, s[1] + 0.5]);
+    if (!back.length && (a !== h.a || c !== h.c)) return [...pts, ...pts.slice(0, -1).reverse(), [h.a + 0.5, h.c + 0.5]]; // 못 찾으면 왔던 길로
+    return [...pts, ...back.slice(1)];
+  }
+  swanFx(d, draw) {
+    // 물레방아 바퀴가 잠긴 앞 칸은 피함 (바퀴 뒤로 들어가 보이지 않게)
+    this.swanBlock = new Set((this.state?.decor || []).filter((x) => x.id === 'waterwheel').flatMap((x) => wheelFront(x).map(([a, c]) => `${a},${c}`)));
+    const h = this.swanHome(d);
+    const st = (this.swanSt ||= {}), sitter = () => [...this.crew.values()].find((w) => w.seat?.uid === d.uid);
+    const getOff = (f, line) => { if (!f) return; f.seat = null; f.wait = 0.3; f.angler = null; if (line) this.say(pick(SAYINGS.swanDone), f); }; // 내려서 다시 쉬거나 일하러
+    if (!h) { if (st[d.uid]?.rider) getOff(sitter()); delete st[d.uid]; return; }
+    const home = `${h.a},${h.c}`, hi = h.a + 0.5 - h.di * 0.2, hj = h.c + 0.5 - h.dj * 0.2; // 쉴 땐 선착장 쪽으로 붙음
+    let b = st[d.uid];
+    if (!b || b.home !== home) { if (b?.rider) getOff(sitter()); b = st[d.uid] = { i: hi, j: hj, path: [], until: this.t + 5 + (d.uid % 9), hd: [h.di, h.dj], home, last: this.t, rider: null }; }
+    const dt = Math.min(0.1, Math.max(0, this.t - b.last));
+    b.last = this.t;
+    if (b.rider && sitter()?.key !== b.rider) b.rider = null; // 탄 일꾼이 집에 가는 등으로 사라짐 → 빈 배로 마저 돎
+    const route = () => { const r = this.swanRoute(h); r.push([hi, hj]); return r.length >= 2 ? r : []; };
+    if (this.season === 'winter') { if (b.rider) getOff(sitter()); b.rider = null; b.path = []; b.i = hi; b.j = hj; }
+    else if (!b.path.length) {
+      const f = sitter(); // 선착장에 앉아 기다리던 일꾼: 보트가 대 있으면 올라타 한 바퀴 (그동안 밭일은 안 받음 — 서버가 그대로)
+      if (f && !b.rider) { b.path = route(); if (b.path.length) { b.rider = f.key; f.wait = 999; f.angler = { uid: d.uid, until: this.t + 900 }; this.say(pick(SAYINGS.swanBoard), f); } }
+      else if (this.t >= b.until) { b.path = route(); if (!b.path.length) b.until = this.t + 30; }
+    } else {
+      const [ti, tj] = b.path[0], dx = ti - b.i, dy = tj - b.j, L = Math.hypot(dx, dy), v = 0.45 * dt;
+      if (L > 0.02) b.hd = [dx / L, dy / L];
+      if (L <= v) {
+        b.i = ti; b.j = tj; b.path.shift();
+        if (!b.path.length) { b.until = this.t + 25 + Math.random() * 35; if (b.rider) { getOff(sitter(), true); b.rider = null; } }
+      } else { b.i += (dx / L) * v; b.j += (dy / L) * v; }
+    }
+    const [di, dj] = b.hd, side = Math.abs(di) > Math.abs(dj);
+    const art = (side ? di : dj) > 0 ? 'swan-boat-front' : 'swan-boat-back', flip = side;
+    const x = iso.x(b.i, b.j), y0 = iso.y(b.i, b.j), ph = d.uid % 7;
+    const y = y0 + 5 + Math.sin(this.t * 1.7 + ph) * 0.6, tilt = b.rider ? 0 : Math.sin(this.t * 1.3 + ph) * 0.03; // 물 높이로 내려 둥실 · 빈 배는 살짝 기우뚱 (탄 일꾼과 어긋나지 않게 탔을 땐 바로)
+    b.view = { art, flip, x, y, base: y0 + 0.3, dir: side ? (di > 0 ? 'right' : 'up') : dj > 0 ? 'left' : 'up' }; // 탄 일꾼은 백조 머리 쪽을 봄 (뒷모습 배면 등을 보임)
+    draw.push({ base: y0 + 0.3, f: () => { const c = this.ctx; c.save(); c.translate(x, y); c.rotate(tilt); this.drawSprite(art, 0, 0, flip); c.restore(); } });
+  }
+  // 🦢 보트에 탄 일꾼: 좌석 점(보트 그림 px)에 앉아 가는 쪽을 봄 · 보트 앞쪽 몸통(좌석 아래)을 일꾼 위에 다시 그려 배 안에 앉은 듯이
+  swanRidePose(f, d) {
+    const b = this.swanSt?.[d.uid], v = b?.view;
+    if (!v || b.rider !== f.key) return null;
+    const p = SWAN_SEAT[v.art], s = this.sp[v.art], img = this.spriteImgs[`img-tree-${v.art}`];
+    if (!p || !s || !img) return null;
+    const r = s.w / img.width, m = v.flip ? -1 : 1;
+    return { x: v.x + m * (p[0] * r - s.ax), y: v.y + (p[1] * r - s.ay), a: 0, dir: v.dir, base: v.base + 0.001, over: () => this.drawSprite(`${v.art}-over`, v.x, v.y, v.flip), m, lie: null, ride: null };
   }
   balloonFx(d, x, y, draw, night) {
     const B = BALLOON, img = this.spriteImgs['img-tree-balloon'];
@@ -11397,6 +11486,7 @@ export class Scene {
   seatPose(f) {
     const d = this.state?.decor?.find((x) => x.uid === f.seat.uid), S = d && SEATS[d.id]?.[f.seat.k];
     if (!S) { f.seat = null; f.seatGoal = null; f.wait = Math.min(f.wait, 0.5); return null; } // 앉은 장식이 없어짐(창고로·겨울이 끝나 낚시터가 들어감 등): 바로 일어나 다른 데로
+    if (d.id === 'swan-dock') { const q = this.swanRidePose(f, d); if (q) return q; } // 🦢 보트에 탔으면 보트를 따라
     const art = d.id === 'lantern-pavilion' && this.daylight().night > 0.4 ? 'lantern-pavilion-lit' : artOf(d), s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`]; // 밤엔 등불 켠 그림으로 덮음
     if (!s || !img) return null;
     const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) + this.decorDip(d), m = d.flip ? -1 : 1, r = s.w / img.width;
@@ -11537,7 +11627,7 @@ export class Scene {
       // 레모네이드 노점 앞에서도 쉼
       ...dec.filter((d) => d.id === 'lemonade-stand').map((d) => ({ i: d.i + 0.5, j: d.j + 1.5, eat: true })),
       // 벤치·그네·파라솔 테이블 의자에는 앉고, 해먹에는 누워 잠 (앞 칸까지 걸어가서)
-      ...dec.filter((d) => SEATS[d.id]).flatMap((d) => SEATS[d.id].map((S, k) => ({ ...(S.front ? { i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip] } : seatFront(d)), seat: { uid: d.uid, k }, eat: d.id === 'parasol-table', callOnly: S.callOnly && SEAT_PIN !== d.id, dress: d.id === 'pumpkin-carriage' }))).filter((p) => !p.callOnly || (rest && Math.random() < ROCKET_REST_CHANCE)).filter((p) => !p.dress || this.wantsParty(who)), // 🥕 로켓은 주로 불렀을 때 · 쉬러 갈 때는 가끔만 후보에 (확인용 ?seat= 이면 늘 넣음)
+      ...dec.filter((d) => SEATS[d.id] && (d.id !== 'swan-dock' || (this.season !== 'winter' && this.swanHome(d)))).flatMap((d) => SEATS[d.id].map((S, k) => ({ ...(S.front ? { i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip] } : seatFront(d)), seat: { uid: d.uid, k }, eat: d.id === 'parasol-table', callOnly: S.callOnly && SEAT_PIN !== d.id, dress: d.id === 'pumpkin-carriage' }))).filter((p) => !p.callOnly || (rest && Math.random() < ROCKET_REST_CHANCE)).filter((p) => !p.dress || this.wantsParty(who)), // 🥕 로켓은 주로 불렀을 때 · 쉬러 갈 때는 가끔만 후보에 (확인용 ?seat= 이면 늘 넣음)
       // 🌳 세계수 그늘은 마을 쉼터: 자리를 한 번 더 넣어 더 자주 감
       ...dec.filter((d) => d.id === 'world-tree').flatMap((d) => SEATS[d.id].map((S, k) => ({ i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip], seat: { uid: d.uid, k } }))),
       ...this.poolRest(), { i: 13.5, j: 12.5 }, { i: door().i + 0.6, j: door().j + 0.8 },
@@ -11929,6 +12019,7 @@ export class Scene {
       if (this.edit && this.held(d.uid)) return;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) + this.decorDip(d);
       if (d.id === 'balloon-port') this.balloonFx(d, x, y, draw, night); // 🎈 정류장이 화면 밖이어도 나는 열기구는 보이게 (컬링 전에)
+      if (d.id === 'swan-dock') this.swanFx(d, draw); // 🦢 선착장이 화면 밖이어도 떠다니는 보트는 보이게
       // 아주 큰 나무는 밑동이 화면 밖이어도 가지가 화면에 걸칠 수 있음 → 그림 크기만큼 넓게 봄
       const big = this.sp[artOf(d)];
       if (big && big.w > 80 ? !(x > v.x - big.w && x < v.x + v.w + big.w && y > v.y - 10 && y < v.y + v.h + big.h) : !inView(x, y)) return;
