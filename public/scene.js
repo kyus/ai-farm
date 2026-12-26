@@ -3518,7 +3518,7 @@ export class Scene {
       // 호숫가(1.9) 는 장식 금지지만, 호수에서 흘러나가는 물길 칸의 디딤돌은 호수 안(1)만 아니면 됨 — 물길 첫머리에도 다리를 놓게
       const stoneOnWater = id === 'stepping-stones' && this.groundAt(a, c) === 'water';
       if (iceOnWater) { if (BRIDGES[`${a},${c}`]) return false; continue; } // 🎣 겨울 언 물 위 얼음 낚시터 (네 칸 모두 물길·호수)
-      if (wet || stoneOnWater ? shoreDist(a, c) < 1 : shoreDist(a, c) < 1.9) return false;
+      if (wet || stoneOnWater || id === 'swan-dock' ? shoreDist(a, c) < 1 : shoreDist(a, c) < 1.9) return false; // 🦢 선착장은 호숫가 모래에도 (호수 물과 맞닿아야 하므로)
       if (!wet && this.groundAt(a, c) === 'water' && id !== 'stepping-stones') return false; // 물길 위엔 디딤돌만 (다리)
       if (!wet && BRIDGES[`${a},${c}`]) return false; // 🌉 다리 놓인 칸엔 안 됨
       if (stoneOnWater && this.stoneProblem(a, c, flip)) return false; // 디딤돌: 한 칸 폭 물길을 맞는 방향으로만
