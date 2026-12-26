@@ -772,7 +772,9 @@ const IMG_TREES = {
   // 🏛️ 랜드마크: 받침판 마름모 가운데 (왼·오른 끝 높이)
   'lighthouse': { src: '/assets/props/lighthouse.webp', ax: 210, ay: 398, crown: 0 },
   'errand-center': { src: '/assets/props/errand-center.webp', ax: 236, ay: 356, crown: 0 }, // 📮 심부름센터: 3×3 칸 가운데 — 건물(2×2 크기)과 앞 자전거·상자·팻말을 함께 칸 안에 두려고 반 칸쯤 뒤로
-  'seed-lab': { src: '/assets/props/seed-lab.webp', ax: 190, ay: 268, crown: 0 }, // 🧬 종자 연구소: 2×2 칸 가운데 (앞 돌기둥 밑 모서리 190,380 · 오른쪽 벽 끝 417,270)
+  'seed-lab': { src: '/assets/props/seed-lab.webp', ax: 190, ay: 268, crown: 0 },
+  'seed-lab-2': { src: '/assets/props/seed-lab-2.webp', ax: 200, ay: 280, crown: 0 }, // 🏗️ 증축 1단계: 1단계보다 1.05배 크게 그려진 그림 — 돌기둥 밑동(197,394)·온실 벽 끝(438,278)을 1단계와 같은 칸에
+  'seed-lab-3': { src: '/assets/props/seed-lab-3.webp', ax: 198, ay: 362, crown: 0 }, // 🏗️ 증축 2단계 (탑·청록 지붕): 같은 1.05배 — 돌기둥 밑동(195,476)·온실 벽 끝(437,360) // 🧬 종자 연구소: 2×2 칸 가운데 (앞 돌기둥 밑 모서리 190,380 · 오른쪽 벽 끝 417,270)
   'onsen': { src: '/assets/props/onsen.webp', ax: 320, ay: 268, crown: 0 },
   'greenhouse': { src: '/assets/props/greenhouse.webp', ax: 385.2, ay: 775, crown: 0 }, // 🏡 3.6×3.6 칸 뼈대 전체 (꾸미기 칸·들고 있을 때). 기준점 = 받침 앞 아래 모서리
   'greenhouse-back': { src: '/assets/props/greenhouse-back.webp', ax: 385.2, ay: 775, crown: 0 }, // 🏡 뒷부분: 뒷벽·뒤 박공·뒤 받침 (안의 일꾼보다 뒤)
@@ -1063,6 +1065,8 @@ const TREE_VARIANTS = {
   'name-sign': { img: 'name-sign', w: 40 },
   'lighthouse': { img: 'lighthouse', w: 60 },
   'seed-lab': { img: 'seed-lab', w: 60 },
+  'seed-lab-2': { img: 'seed-lab-2', w: 60 },
+  'seed-lab-3': { img: 'seed-lab-3', w: 60 },
   'errand-center': { img: 'errand-center', w: 76 },
   'onsen': { img: 'onsen', w: 98 },
   'dig-site': { img: 'dig-site', w: 161.6 }, // 5×5 칸 — 돌 테두리 바깥선(그림 1024px)이 칸 경계 160 에 (DIG.w / DIG.bw)
@@ -1263,7 +1267,11 @@ const UP_BADGE_Y = { 'cow-pen': 50, 'chicken-coop': 46 }; // ⬆ 증축 표시 �
 // 🐄🐔 같은 건물이 많아 이만큼보다 덜 일하는 곳 (game.js crowdEff, 화면엔 decorUp[uid].eff)
 const TIRED_EFF = 0.7, LOW_EFF = 0.2; // 🔨 꾸미기에서 TIRED_EFF 보다 덜 일하는 목장·닭장 지붕 위에 일하는 몫(%) · LOW_EFF 미만은 빨간 알약
 export const decorTier = (d) => 1 + (DECOR_TIERS[d.id] || []).filter((n) => (d.lv || 0) >= n).length;
+// 🏗️ 종자 연구소 증축 단계 그림 (농장에 하나뿐이라 저장의 upgrades.seedLab 으로 고름 · 그림이 없는 단계는 가장 높은 그림)
+const LAB_ART = ['seed-lab', 'seed-lab-2', 'seed-lab-3'];
+let labStage = 0;
 const artOf = (d) => {
+  if (d.id === 'seed-lab') return LAB_ART[Math.min(labStage, LAB_ART.length - 1)];
   const v = DECOR_SIZES[d.id];
   if (v) return v[Number.isInteger(d.size) && d.size >= 0 && d.size < v.length ? d.size : SIZE_DEFAULT];
   if (d.id === 'solar' && d.uid) return `greenhouse-${1 + (d.uid % 3)}`; // 놓인 온실마다 세 모습 중 하나 (줄지어 놓아도 단조롭지 않게)
@@ -5304,6 +5312,7 @@ export class Scene {
       // 반려동물 집 → 그 집에 사는 동물 (꾸미기 목록의 pet)
       this.petOf = Object.fromEntries(s.decorCatalog.filter((d) => d.pet && PETS[d.pet]).map((d) => [d.id, d.pet]));
     }
+    labStage = s.upgrades?.find?.((u) => u.id === 'seedLab')?.level || 0;
     const prev = this.state;
     this.state = s;
     this.applyFrontier(s.frontierOpen || []); // 🗺️ 열린 개척지만큼 맵을 넓힘
@@ -12275,6 +12284,10 @@ export class Scene {
         draw.push({ base: 1e9, f: () => this.drawPill(x, y - UP_BADGE_Y[d.id] + 2, `${pc}%`, w > 1 ? 'good' : w < LOW_EFF, 10) });
       }
       else if (du && !this.edit && (du.care ?? 1) > 1) draw.push({ base: 1e9, f: () => this.drawCareBadge(x, y - UP_BADGE_Y[d.id] + 2, d.uid || 1) }); // 💚 일꾼이 돌봄
+      if (d.id === 'seed-lab' && !this.edit) { // 🏗️ 증축 공사 중: 건물 위에 남은 시간 (h:mm:ss)
+        const B = this.state?.upgrades?.find?.((u) => u.id === 'seedLab')?.build;
+        if (B) draw.push({ base: 1e9, f: () => { const t = Math.max(0, Math.ceil((B.doneAt - Date.now()) / 1000)); this.drawPill(x, y - 70, `🏗️ ${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, false, 11); } });
+      }
       if (d.id === 'errand-center' && this.state?.errand?.job && !this.edit) { // 🏃 심부름꾼이 다녀오는 동안 건물 위에 남은 시간
         const J = this.state.errand.job;
         draw.push({ base: 1e9, f: () => { const left = Math.max(0, J.doneAt - Date.now()); this.drawPill(x, y - 66, `🏃 ${Math.floor(Math.ceil(left / 1000) / 60)}:${String(Math.ceil(left / 1000) % 60).padStart(2, '0')}`, false, 11); } });

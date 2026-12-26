@@ -401,13 +401,21 @@ export const MASTER_DECOR_BONUS = 0.2;
 export const masteryStar = (n) => MASTERY_STEPS.filter((k) => (n || 0) >= k).length;
 export const masteryBonus = (n) => MASTERY_BONUS[masteryStar(n)];
 // 🧬 종자 연구소 (Lv.22 효과 건물, 하나만): 연구소를 누르고 코인으로 두 갈래를 연구
-//   🌱 씨앗 절약: 레벨마다 씨앗값 ×SEED_SAVE_STEP (곱하기, SEED_SAVE_MAX 레벨까지 → 약 −39%) — 같은 자원으로 더 심어 더 거둠 (정상 수확이라 레벨에도 셈)
+//   🌱 씨앗 절약: 레벨마다 씨앗값 ×SEED_SAVE_STEP (곱하기, SEED_SAVE_MAX 레벨까지 → 약 −39% · 연구소 증축으로 SEED_SAVE_MAXES 까지) — 같은 자원으로 더 심어 더 거둠 (정상 수확이라 레벨에도 셈)
 //   🧺 품종 개량: 레벨마다 수확 덤 +SEED_YIELD_PER (⭐ 숙련과 곱해짐: (1+숙련)×(1+개량)) — 이 덤은 농장 레벨에도 셈
 //   연구비: 두 갈래 모두 100만부터 레벨마다 ×1.2 (완만하게)
 //   씨앗값은 🐹 햄스터 할인과도 곱해지되 원래 값의 SEED_COST_FLOOR 아래로는 안 내려감
 export const SEED_LAB = 'seed-lab';
-export const SEED_SAVE_STEP = 0.96, SEED_SAVE_MAX = 12, SEED_YIELD_PER = 0.05, SEED_YIELD_MAX = 20, SEED_COST_FLOOR = 0.5;
-export const seedSaveMult = (lv) => SEED_SAVE_STEP ** Math.max(0, Math.min(SEED_SAVE_MAX, lv || 0));
+export const SEED_SAVE_STEP = 0.96, SEED_SAVE_MAX = 12, SEED_YIELD_PER = 0.05, SEED_YIELD_MAX = 20, SEED_COST_FLOOR = 0.4; // 하한 0.4: 증축 2단계 씨앗 절약 Lv.20(×0.44)까지 효과가 있게
+// 🏗️ 연구소 증축 (농장 Lv.SEED_LAB_LV 부터): 단계마다 품종 개량 한도 +SEED_LAB_YIELD_UP · 증축비 SEED_LAB_COSTS
+export const SEED_LAB_LV = 30, SEED_LAB_YIELD_UP = 5, SEED_LAB_COSTS = [300_000_000, 600_000_000];
+// 증축은 돈을 내면 공사가 시작되고 이만큼(시간) 뒤에 끝남 — 끝나야 한도·그림이 바뀜 (s.labBuild = { to, at, doneAt })
+export const SEED_LAB_BUILD_H = [5, 10];
+export const seedYieldMax = (lab) => SEED_YIELD_MAX + SEED_LAB_YIELD_UP * Math.min(lab || 0, SEED_LAB_COSTS.length);
+// 🌱 씨앗 절약 한도: 증축 단계마다 (0단계 SEED_SAVE_MAX · 1단계 15 · 2단계 20)
+export const SEED_SAVE_MAXES = [SEED_SAVE_MAX, 15, 20];
+export const seedSaveMax = (lab) => SEED_SAVE_MAXES[Math.min(lab || 0, SEED_SAVE_MAXES.length - 1)];
+export const seedSaveMult = (lv) => SEED_SAVE_STEP ** Math.max(0, Math.min(SEED_SAVE_MAXES.at(-1), lv || 0));
 // 제철 작물: 그 계절(소원 우물 계절 포함)엔 팔 때 SEASON_MULT 배 (수확해 바로 팔 때·창고에서 팔 때·판다 재롱 선물)
 export const SEASON_CROPS = { spring: ['strawberry', 'tomato'], summer: ['watermelon', 'blueberry', 'pineapple'], autumn: ['pumpkin', 'corn', 'grape'], winter: ['carrot', 'strawberry'] };
 export const SEASON_MULT = 1.5;
@@ -567,8 +575,9 @@ export const UPGRADES = [
   { id: 'field',       name: '새 밭 구획',    emoji: '🌾', desc: '4×4 밭 한 구획 — 🔨 꾸미기에서 놓기 (처음 밭 포함 최대 10구획)', max: FIELD_START + FIELD_UNLOCK.length, cost: (n) => FIELD_COSTS[Math.min(n, FIELD_COSTS.length - 1)] },
   { id: 'solar',       name: '햇빛 온실',     emoji: '🪴', desc: '☀️ 수집량 +20%',               max: Infinity, cost: costCurve(150, 1.9, 20, 1.5) },
   // 일꾼(일하는 Claude 세션)이 없을 때도 농장이 돌게 하는 장비. 일꾼이 있으면 일꾼이 직접 한다
-  { id: 'seedSave',    name: '씨앗 절약',     emoji: '🌱', desc: (lv) => msg('🌱 씨앗값 −{a}% → −{b}%', { a: Math.round((1 - seedSaveMult(lv)) * 100), b: Math.round((1 - seedSaveMult(lv + 1)) * 100) }), max: SEED_SAVE_MAX, cost: costCurve(1_000_000, 1.2, 99, 1.2) },
-  { id: 'seedYield',   name: '품종 개량',     emoji: '🧺', desc: (lv) => msg('🧺 모든 작물 수확 덤 +{a}% → +{b}%', { a: Math.round(lv * SEED_YIELD_PER * 100), b: Math.round((lv + 1) * SEED_YIELD_PER * 100) }), max: SEED_YIELD_MAX, cost: costCurve(1_000_000, 1.2, 99, 1.2) },
+  { id: 'seedSave',    name: '씨앗 절약',     emoji: '🌱', desc: (lv) => msg('🌱 씨앗값 −{a}% → −{b}%', { a: Math.round((1 - seedSaveMult(lv)) * 100), b: Math.round((1 - seedSaveMult(lv + 1)) * 100) }), max: SEED_SAVE_MAXES.at(-1), cost: costCurve(1_000_000, 1.2, 99, 1.2) }, // 지금 한도는 maxLevel (연구소 증축 단계)
+  { id: 'seedYield',   name: '품종 개량',     emoji: '🧺', desc: (lv) => msg('🧺 모든 작물 수확 덤 +{a}% → +{b}%', { a: Math.round(lv * SEED_YIELD_PER * 100), b: Math.round((lv + 1) * SEED_YIELD_PER * 100) }), max: seedYieldMax(SEED_LAB_COSTS.length), cost: costCurve(1_000_000, 1.2, 99, 1.2) }, // 지금 한도는 maxLevel (연구소 증축 단계)
+  { id: 'seedLab',     name: '연구소 증축',   emoji: '🏗️', desc: (lv) => msg('🌱 씨앗 절약 Lv.{c} → Lv.{d} · 🧺 품종 개량 Lv.{a} → Lv.{b}', { a: seedYieldMax(lv), b: seedYieldMax(lv + 1), c: seedSaveMax(lv), d: seedSaveMax(lv + 1) }), max: SEED_LAB_COSTS.length, cost: (n) => SEED_LAB_COSTS[Math.min(n, SEED_LAB_COSTS.length - 1)] },
   { id: 'autoHarvest', name: '자동 수확기',   emoji: '🤖', desc: '일꾼이 없어도 다 자란 작물을 바로 수확', max: 1,  cost: () => 600 },
   { id: 'autoPlant',   name: '자동 파종기',   emoji: '🌱', desc: '일꾼이 없어도 빈 밭에 바로 파종 (자원이 모이면 다시 시도)', max: 1,  cost: () => 1500 },
   // 효과 건물: 꾸미기에서 지으면 Lv.1, 상점에서 끝없이 (짓기 전엔 못 올림). 설명은 지금 → 다음 레벨 값만 (상점 줄이 넘치지 않게)
@@ -2946,6 +2955,7 @@ export class Game {
     const slots = this.orderSlots;
     this.advanceGuest(now);
     this.advanceErrand(now);
+    this.advanceLabBuild(now);
     if (!slots) return;
     this.advanceSpecial(now);
     this.advanceGourmet(now);
@@ -3118,6 +3128,14 @@ export class Game {
     return { ok: true, cost, doneAt: s.errandJob.doneAt };
   }
   // 🏃 다녀왔으면 결과를 내고 errandBack 에 남김 (화면이 한 번 보여 줌). 게시판에 이미 특등급이 붙었거나 손님이 없으면 보수를 돌려줌
+  // 🏗️ 연구소 증축 공사가 끝났으면 단계를 올림 (끝난 뒤 처음 도는 때 — 꺼 둔 사이에 끝났어도)
+  advanceLabBuild(now = Date.now()) {
+    const s = this.state, b = s.labBuild;
+    if (!b || b.doneAt > now) return;
+    s.upgrades.seedLab = Math.max(s.upgrades.seedLab || 0, b.to);
+    delete s.labBuild;
+    this.addLog('🏗️ 종자 연구소 {n}단계 증축이 끝났어요 — 🌱 씨앗 절약 Lv.{s} · 🧺 품종 개량 Lv.{m}까지 연구할 수 있어요', { n: b.to, s: seedSaveMax(b.to), m: seedYieldMax(b.to) });
+  }
   advanceErrand(now = Date.now(), rand = Math.random) {
     const s = this.state, j = s.errandJob;
     if (!j || j.doneAt > now) return;
@@ -4026,7 +4044,7 @@ export class Game {
   autoPremium(i) {
     const s = this.state, f = s.fields?.[Math.floor(i / FIELD_PLOTS)], p = s.plots[i], c = CROP[p?.crop];
     if (!c || c.golden || p.premium || !f?.premium) return false;
-    const k = (s.res.sun || 0) >= (s.res.water || 0) ? 'sun' : 'water', need = Math.ceil((c.cost[k] || 0) * this.premiumCost);
+    const k = (s.res.sun || 0) >= (s.res.water || 0) ? 'sun' : 'water', need = Math.ceil((c.cost[k] || 0) * this.premiumCost * Math.min(1, this.seedMult(i))); // 웃돈도 씨앗 절약·햄스터만큼 (하한 그대로)
     if (!need || s.res[k] - need < PREMIUM_MIN) return false;
     s.res[k] -= need; this.flowAdd(k, 'Out', need);
     p.premium = k;
@@ -4044,10 +4062,14 @@ export class Game {
 
   // 심는 값: 하트 5개 햄스터 집 둘레 밭이면 HAMSTER_SEED_SAVE 만큼 덜 듦 (올림 — 당근도 최소 1씩은 듦)
   // 🧬 종자 연구소 씨앗 절약과 곱하고, 원래 값의 SEED_COST_FLOOR 아래로는 안 내려감 (i 를 모르면 햄스터는 빼고)
+  // 씨앗값 배율: 🧬 씨앗 절약 × 🐹 햄스터 (원래 값의 SEED_COST_FLOOR 아래로는 안 감) — 보통 씨앗값과 ✨ 특등급 웃돈에 같이 씀
+  seedMult(i) {
+    const ham = i != null && this.hasSkilledPet('hamster') && this.petSkillNear('hamster', i) ? 1 - HAMSTER_SEED_SAVE : 1;
+    return Math.max(SEED_COST_FLOOR, ham * seedSaveMult(this.state.upgrades.seedSave));
+  }
   plantCost(cropId, i) {
     const cost = CROP[cropId].golden ? this.goldenCost() : CROP[cropId].cost;
-    const ham = i != null && this.hasSkilledPet('hamster') && this.petSkillNear('hamster', i) ? 1 - HAMSTER_SEED_SAVE : 1;
-    const m = Math.max(SEED_COST_FLOOR, ham * seedSaveMult(this.state.upgrades.seedSave));
+    const m = this.seedMult(i);
     if (m >= 1) return cost;
     return Object.fromEntries(Object.entries(cost).map(([k, v]) => [k, Math.max(1, Math.ceil(v * m))]));
   }
@@ -4278,7 +4300,7 @@ export class Game {
     return { ok: true, keep: v };
   }
 
-  upgrade(id) {
+  upgrade(id, now = Date.now()) {
     const s = this.state;
     const u = own(UPGRADE, id);
     if (!u) return fail('잘못된 업그레이드');
@@ -4286,9 +4308,16 @@ export class Game {
     if (lv >= this.maxLevel(id)) return fail(id === 'plots' ? '이 구획은 다 넓혔어요 — 🔨 꾸미기에서 새 밭 구획을 사세요' : '최대 레벨이에요');
     const need = this.upgradeNeed(id);
     if (need) return fail(need.k, need.v);
+    if (id === 'seedLab' && s.labBuild) return fail('🏗️ 연구소를 증축하는 중이에요');
     const cost = u.cost(lv);
     if (s.coins < cost) return fail('🪙 코인이 부족해요');
     s.coins -= cost;
+    if (id === 'seedLab') { // 🏗️ 공사 시작 — 끝나면 advanceLabBuild 가 단계를 올림
+      const h = SEED_LAB_BUILD_H[Math.min(lv, SEED_LAB_BUILD_H.length - 1)];
+      s.labBuild = { to: lv + 1, at: now, doneAt: now + h * 3600_000 };
+      this.addLog('🏗️ 종자 연구소 {n}단계 증축을 시작했어요 — {h}시간 뒤에 끝나요', { n: lv + 1, h });
+      return { ok: true, build: s.labBuild };
+    }
     s.upgrades[id] = lv + 1;
     if (id === 'plots') s.plots.push(emptyPlot(), emptyPlot());
     if (id === 'solar') s.inventory.solar = (s.inventory.solar || 0) + 1;
@@ -4482,6 +4511,8 @@ export class Game {
   maxLevel(id) {
     if (id === 'plots') return 6 * this.state.fields.length;
     if (id === 'field') return FIELD_START + FIELD_UNLOCK.filter((n) => this.level >= n).length;
+    if (id === 'seedYield') return seedYieldMax(this.state.upgrades.seedLab);
+    if (id === 'seedSave') return seedSaveMax(this.state.upgrades.seedLab);
     return UPGRADE[id].max;
   }
   // 🏠 농가 증축: 다음 단계 (없으면 null)
@@ -4519,7 +4550,8 @@ export class Game {
   upgradeNeed(id) {
     const s = this.state;
     if (BUILDING_BY_ID[id] && !s.buildings[id]) return msg('🔨 꾸미기에서 {name|을} 먼저 지어 주세요', { name: BUILDING_BY_ID[id].name });
-    if ((id === 'seedSave' || id === 'seedYield') && !s.decor.some((d) => d.id === SEED_LAB)) return msg('🔨 꾸미기에서 {name|을} 먼저 지어 주세요', { name: '종자 연구소' });
+    if ((id === 'seedSave' || id === 'seedYield' || id === 'seedLab') && !s.decor.some((d) => d.id === SEED_LAB)) return msg('🔨 꾸미기에서 {name|을} 먼저 지어 주세요', { name: '종자 연구소' });
+    if (id === 'seedLab' && this.level < SEED_LAB_LV) return msg('🔒 농장 Lv.{n}부터 증축할 수 있어요', { n: SEED_LAB_LV });
     if (id !== 'field') return null;
     if (s.inventory.field > 0) return msg('먼저 가지고 있는 밭 구획을 🔨 꾸미기에서 놓아 주세요');
     if (s.plots.length < FIELD_PLOTS * s.fields.length) return msg('지금 밭을 16칸까지 다 넓혀야 해요 (밭 확장)');
@@ -4850,7 +4882,9 @@ export class Game {
         const max = this.maxLevel(u.id), lv = s.upgrades[u.id];
         return {
           id: u.id, name: u.name, emoji: u.emoji, desc: typeof u.desc === 'function' ? u.desc(lv) : u.desc, level: lv,
-          max: Number.isFinite(UPGRADE[u.id].max) ? (u.id === 'plots' ? max : UPGRADE[u.id].max) : null, // 끝까지의 한도 (null = 끝없음)
+          max: Number.isFinite(UPGRADE[u.id].max) ? (['plots', 'seedYield', 'seedSave'].includes(u.id) ? max : UPGRADE[u.id].max) : null, // 끝까지의 한도 (null = 끝없음)
+          build: u.id === 'seedLab' && s.labBuild ? s.labBuild : undefined, // 🏗️ 증축 공사 중 { to, at, doneAt }
+          labMore: (u.id === 'seedYield' || u.id === 'seedSave') && lv >= max && max < UPGRADE[u.id].max || undefined, // 🏗️ 연구소를 증축하면 더 연구
           cost: lv < max ? u.cost(lv) : null,
           need: this.upgradeNeed(u.id),
           // 밭 확장이 이 구획에서 끝났지만 구획을 더 살 수 있으면 '새 구획' 안내

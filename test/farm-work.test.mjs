@@ -8,7 +8,7 @@ import path from 'node:path';
 import { shoreDist } from '../public/water.js';
 import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, BEAR_BERRY_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE, GOLDEN_CROP, GOLDEN_VALUE, GOLDEN_COST } from '../src/game.js';
 import { isLake, WATER_TILE_BONUS, RESERVOIR_TILES, START_WATER, shoreTiles } from '../public/water.js';
-import { Game, SEED_SAVE_STEP, SEED_SAVE_MAX, SEED_COST_FLOOR, masteryStar, masteryBonus, MASTERY_STEPS, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_H, GOODS_SPECIAL_H, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
+import { Game, SEED_YIELD_MAX, SEED_LAB_LV, SEED_LAB_YIELD_UP, SEED_LAB_COSTS, SEED_LAB_BUILD_H, SEED_SAVE_MAXES, SEED_SAVE_STEP, SEED_SAVE_MAX, SEED_COST_FLOOR, masteryStar, masteryBonus, MASTERY_STEPS, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_H, GOODS_SPECIAL_H, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
 const carrot = CROPS[0];
 function newGame() {
@@ -701,7 +701,10 @@ test('🧬 종자 연구소: 지어야 연구 · 씨앗 절약은 씨앗값 곱�
   assert.equal(b.state.upgrades.seedSave, SEED_SAVE_MAX, '한도까지만');
   assert.equal(b.plantCost('blueberry', 0).water, Math.ceil(bb.cost.water * SEED_SAVE_STEP ** SEED_SAVE_MAX));
   b.hasSkilledPet = () => true; b.petSkillNear = () => true; // 🐹 둘레 밭
-  assert.equal(b.plantCost('blueberry', 0).water, Math.ceil(bb.cost.water * SEED_COST_FLOOR), '햄스터와 곱해도 절반까지');
+  assert.equal(b.plantCost('blueberry', 0).water, Math.ceil(bb.cost.water * Math.max(SEED_COST_FLOOR, 0.8 * SEED_SAVE_STEP ** SEED_SAVE_MAX)), '햄스터와 곱함 (하한 아래로는 안 감)');
+  b.state.upgrades.seedSave = SEED_SAVE_MAXES.at(-1);
+  assert.equal(b.plantCost('blueberry', 0).water, Math.ceil(bb.cost.water * SEED_COST_FLOOR), '하한까지');
+  b.state.upgrades.seedSave = SEED_SAVE_MAX;
   assert.equal(b.view().seedLab.placed, true);
   // 품종 개량 Lv.4 (+20%) × 숙련 ⭐1 (+25%) = +50% → 25번에 덤 12개
   for (let k = 0; k < 4; k++) assert.equal(b.act({ type: 'upgrade', id: 'seedYield' }).ok, true);
@@ -2933,4 +2936,43 @@ test('🤝 단골 하트 대사: 이웃마다 하트 단계 수만큼 (하트가
     assert.equal(tiers.length, REGULAR_STEPS.length, `${name} 하트 대사 수`);
     for (const t of tiers) assert.ok(t.length >= 1 && t.every((x) => typeof x === 'string' && x.length > 0), name);
   }
+});
+
+test('🏗️ 연구소 증축: 연구소가 있고 농장 Lv.30 부터 · 공사 시간 뒤에 단계가 오름 · 단계마다 씨앗 절약·품종 개량 한도가 늘어남', () => {
+  const b = barnGame();
+  b.state.coins = 1e12;
+  b.state.decor.push({ id: 'seed-lab', i: 2, j: 2, flip: false, uid: b.state.nextUid++ });
+  for (let k = 0; k < SEED_YIELD_MAX + 3; k++) b.act({ type: 'upgrade', id: 'seedYield' });
+  for (let k = 0; k < 25; k++) b.act({ type: 'upgrade', id: 'seedSave' });
+  assert.equal(b.state.upgrades.seedYield, SEED_YIELD_MAX, '증축 전 한도');
+  assert.equal(b.state.upgrades.seedSave, SEED_SAVE_MAXES[0]);
+  b.state.lifetime.coins = levelNeed(SEED_LAB_LV - 1);
+  assert.equal(b.act({ type: 'upgrade', id: 'seedLab' }).ok, false, `Lv.${SEED_LAB_LV} 전엔 못 함`);
+  b.state.lifetime.coins = levelNeed(SEED_LAB_LV);
+  const c0 = b.state.coins, t0 = Date.now();
+  assert.equal(b.upgrade('seedLab', t0).ok, true);
+  assert.equal(b.state.coins, c0 - SEED_LAB_COSTS[0]);
+  assert.equal(b.state.upgrades.seedLab, 0, '공사 중엔 아직');
+  assert.equal(b.maxLevel('seedYield'), SEED_YIELD_MAX);
+  assert.ok(b.view().upgrades.find((u) => u.id === 'seedLab').build, '공사 중 표시');
+  assert.equal(b.upgrade('seedLab', t0 + 1000).ok, false, '공사 중엔 또 못 함');
+  b.advanceLabBuild(t0 + SEED_LAB_BUILD_H[0] * 3600_000 - 1000);
+  assert.equal(b.state.upgrades.seedLab, 0);
+  b.advanceLabBuild(t0 + SEED_LAB_BUILD_H[0] * 3600_000);
+  assert.equal(b.state.upgrades.seedLab, 1, '공사가 끝나면 1단계');
+  assert.equal(b.state.labBuild, undefined);
+  assert.equal(b.maxLevel('seedYield'), SEED_YIELD_MAX + SEED_LAB_YIELD_UP);
+  assert.equal(b.maxLevel('seedSave'), SEED_SAVE_MAXES[1]);
+  const v = b.view().upgrades.find((u) => u.id === 'seedYield');
+  assert.equal(v.max, SEED_YIELD_MAX + SEED_LAB_YIELD_UP); assert.ok(v.cost > 0);
+  for (let k = 0; k < 10; k++) b.act({ type: 'upgrade', id: 'seedYield' });
+  assert.equal(b.state.upgrades.seedYield, SEED_YIELD_MAX + SEED_LAB_YIELD_UP);
+  assert.ok(b.view().upgrades.find((u) => u.id === 'seedYield').labMore, '증축하면 더');
+  const t1 = t0 + 10 * 3600_000;
+  assert.equal(b.upgrade('seedLab', t1).ok, true);
+  b.advanceLabBuild(t1 + SEED_LAB_BUILD_H[1] * 3600_000);
+  assert.equal(b.state.upgrades.seedLab, 2);
+  assert.equal(b.act({ type: 'upgrade', id: 'seedLab' }).ok, false, '증축은 두 단계까지');
+  assert.equal(b.maxLevel('seedYield'), SEED_YIELD_MAX + 2 * SEED_LAB_YIELD_UP);
+  assert.equal(b.maxLevel('seedSave'), SEED_SAVE_MAXES[2]);
 });

@@ -1042,14 +1042,20 @@ function workCardHtml(id) {
     const row = (uid) => {
       const u = s.upgrades.find((x) => x.id === uid);
       if (!u) return '';
-      if (u.cost == null) return `<div class="up"><span><b>${u.emoji} ${tr(u.name)} <span class="muted">Lv.${u.level}</span></b><br><span class="muted">${t('연구를 모두 마쳤어요')}</span></span><span class="pbtn done">✔</span></div>`;
+      if (u.build) { // 🏗️ 증축 공사 중
+        const left = Math.max(0, Math.ceil((u.build.doneAt - Date.now()) / 1000)), pct = Math.min(100, 100 - (left * 1000 / Math.max(1, u.build.doneAt - u.build.at)) * 100);
+        const hms = `${Math.floor(left / 3600)}:${String(Math.floor(left / 60) % 60).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+        return `<div class="up"><span><b>${u.emoji} ${t('{n}단계 증축 중', { n: u.build.to })} <span class="muted lab-clock">${hms}</span></b><br><span class="lab-bar"><i style="width:${pct.toFixed(1)}%"></i></span></span><span class="pbtn done">🏗️</span></div>`;
+      }
+      if (u.cost == null) return `<div class="up"><span><b>${u.emoji} ${tr(u.name)} <span class="muted">Lv.${u.level}</span></b><br><span class="muted">${u.labMore ? t('🏗️ 증축하면 더 연구할 수 있어요') : t(uid === 'seedLab' ? '증축을 모두 마쳤어요' : '연구를 모두 마쳤어요')}</span></span><span class="pbtn done">${u.labMore ? '🔒' : '✔'}</span></div>`;
+      if (u.need) return `<div class="up"><span><b>${u.emoji} ${tr(u.name)} <span class="muted">Lv.${u.level}/${u.max}</span></b><br><span class="muted">${u.need}</span></span><span class="pbtn done">🔒</span></div>`;
       const short = s.coins < u.cost, lack = fmt(u.cost - Math.floor(s.coins));
       return `<div class="up"><span><b>${u.emoji} ${tr(u.name)} <span class="muted">Lv.${u.level}/${u.max}</span></b><br><span class="muted">${u.desc}</span></span>
-        <button class="pbtn" data-bup="${uid}" ${short ? `disabled title="${t('코인 {n} 부족', { n: lack })}"` : ''}>${fmt(u.cost)}🪙${short ? `<small>${t('{n} 부족', { n: lack })}</small>` : `<small>${t('연구')}</small>`}</button></div>`;
+        <button class="pbtn" data-bup="${uid}" ${short ? `disabled title="${t('코인 {n} 부족', { n: lack })}"` : ''}>${fmt(u.cost)}🪙${short ? `<small>${t('{n} 부족', { n: lack })}</small>` : `<small>${t(uid === 'seedLab' ? '증축' : '연구')}</small>`}</button></div>`;
     };
     return head(`<span class="recipe">${t('🌱 씨앗값 −{a}% · 🧺 수확 덤 +{b}%', { a: Math.round((1 - L.mult) * 100), b: Math.round(L.yield * 100) })}</span>
       <span class="muted">${t('씨앗값이 싸지면 같은 햇빛·물로 더 많이 심어요 · 수확 덤은 ⭐ 숙련과 곱해져요')}</span>
-      ${row('seedSave')}${row('seedYield')}</div>`);
+      ${row('seedSave')}${row('seedYield')}${row('seedLab')}</div>`);
   }
   // 📮 심부름센터: 의뢰서 한 장 — 할 일(특등급 손님 모셔 오기 · 동물 밥 주기) · 누구를 · 보수를 채우고 도장. 맡기면 심부름꾼이 자리를 비우고 다녀옴
   if (id === 'errand-center') {
@@ -1280,9 +1286,9 @@ $('work-card').addEventListener('click', async (e) => {
       return;
     }
     const id = bup.dataset.bup;
-    if (id === 'seedSave' || id === 'seedYield') { // 🧬 종자 연구소: 카드를 열어 둔 채 연달아 연구
+    if (id === 'seedSave' || id === 'seedYield' || id === 'seedLab') { // 🧬 종자 연구소: 카드를 열어 둔 채 연달아 연구 · 🏗️ 증축
       const u = state.upgrades.find((x) => x.id === id);
-      if (await act({ type: 'upgrade', id })) { toast(t('🧬 {name} Lv.{n} 연구 완료!', { name: tr(u.name), n: u.level + 1 })); sfx.tada?.(); renderWorkCard(); }
+      if (await act({ type: 'upgrade', id })) { toast(id === 'seedLab' ? t('🏗️ 종자 연구소 {n}단계 증축을 시작했어요', { n: u.level + 1 }) : t('🧬 {name} Lv.{n} 연구 완료!', { name: tr(u.name), n: u.level + 1 })); sfx.tada?.(); renderWorkCard(); }
       return;
     }
     if (!BUILDING_KO[id]) { // 🏠 농가 설비 (자동 수확기·파종기)
@@ -2917,7 +2923,7 @@ function renderSeeds() {
 
 const bldOf = (id) => state.buildingCatalog.find((b) => b.id === id);
 const seenSet = (k) => new Set(JSON.parse(localStorage.getItem(k) || '[]'));
-const OFF_SHOP = new Set(['field', 'solar', 'barn', 'hall', 'plots', 'seedSave', 'seedYield']); // 농가 설비 카드에 안 나오는 것 (꾸미기·맵에서 삼)
+const OFF_SHOP = new Set(['field', 'solar', 'barn', 'hall', 'plots', 'seedSave', 'seedYield', 'seedLab']); // 농가 설비 카드에 안 나오는 것 (꾸미기·맵에서 삼)
 
 // 받침에 맞는 조사: jo('딸기', '은', '는') → '딸기는'
 // ---------- 밭 메뉴 (우클릭): 다음 작물 예약 · 갈아엎기 ----------

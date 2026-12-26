@@ -2125,3 +2125,8 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .hup-list { margin: 4px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.45; color: #6b4a2b; }
 .hup-list li { margin: 1px 0; }
 .confirm-pop .hup-list, #confirm-pop .hup-list { text-align: left; }
+
+/* 🏗️ 종자 연구소 증축 공사 진행 막대 */
+.work-card .lab-bar { display: block; width: 100%; min-width: 180px; height: 7px; margin-top: 5px; border-radius: 999px; background: #efe2c8; overflow: hidden; }
+.work-card .lab-bar i { display: block; height: 100%; background: linear-gradient(90deg, #e9a13b, #d9822b); border-radius: 999px; }
+.work-card .lab-clock { font-variant-numeric: tabular-nums; }

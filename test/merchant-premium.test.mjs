@@ -189,3 +189,17 @@ test('✨🧪 특등급 칸은 비료도 PREMIUM_FERT 배 — 손으로·밭 전
   s.plots[2] = { crop: 'pumpkin', progress: 0, last: 'pumpkin', premium: 'water' };
   assert.ok(!g.fertilize(2).ok, '특등급 값만큼 없으면 못 줌');
 });
+
+test('✨🌱 특등급 웃돈에도 씨앗 절약이 들어감 (하한 아래로는 안 감)', () => {
+  const g = fresh(), s = g.state, corn = CROPS.find((c) => c.id === 'corn');
+  s.res.sun = 0; s.res.water = PREMIUM_MIN * 10;
+  s.fields[0].premium = true;
+  const spent = (lv) => {
+    s.upgrades.seedSave = lv;
+    s.plots[0] = { crop: 'corn', progress: 0, last: 'corn' };
+    const w0 = s.res.water; g.autoPremium(0); return w0 - s.res.water;
+  };
+  assert.equal(spent(0), Math.ceil(corn.cost.water * g.premiumCost));
+  assert.equal(spent(10), Math.ceil(corn.cost.water * g.premiumCost * 0.96 ** 10));
+  assert.equal(spent(20), Math.ceil(corn.cost.water * g.premiumCost * 0.96 ** 20), 'Lv.20 (×0.44)은 하한 0.4 위');
+});
