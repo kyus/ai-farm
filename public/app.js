@@ -72,6 +72,8 @@ const fmtTime = (s) => {
 };
 const clock = (at) => new Date(at).toLocaleTimeString(getLang() === 'ko' ? 'ko-KR' : 'en-US', { hour12: false });
 const cropOf = (id) => state.crops.find((c) => c.id === id);
+// 🧪 이 칸에 다음 비료 한 번 값 (줄 때마다 fertRepeat 배 · ✨ 특등급 칸은 premiumFert 배) — 서버 fertCostAt 과 같음
+const fertNeed = (p, c) => c.fert * (state.fertRepeat || 3) ** (p.fed | 0) * (p.premium ? state.premiumFert || 10 : 1);
 
 // 이모지 대신 상단 바와 같은 아이콘 이미지로 (코인·햇빛·물·비료)
 const ICON_OF = { '🪙': 'coin', '☀': 'sun', '💧': 'water', '🧪': 'fert' };
@@ -893,6 +895,7 @@ function renderWishCard(x, y) {
   card.style.top = `${Math.max(8, y - 110)}px`;
 }
 // ---------- 공방·소 목장: 누르면 무엇으로 무엇을 만드는지, 지금 일하는지, 재료가 창고에 얼마나 있는지 ----------
+let errandPick = '', errandKind = null, errandUnfold = false, errandSayK = 0; // 📮 심부름센터: 연 봉투(할 일 · null = 봉투 고르기) · 고른 이웃('' = 🎲 아무나) · 막 열었는지
 let workCardId = null, workCardUid = null; // 목장·닭장은 누른 그 건물(uid)
 const perHour = (every, n) => Math.round((3600 / every) * n);
 const fmtMin = (sec) => Math.round((sec / 60) * 10) / 10;
@@ -1039,14 +1042,54 @@ function workCardHtml(id) {
     const row = (uid) => {
       const u = s.upgrades.find((x) => x.id === uid);
       if (!u) return '';
-      if (u.cost == null) return `<div class="up"><span><b>${u.emoji} ${tr(u.name)} <span class="muted">Lv.${u.level}</span></b><br><span class="muted">${t('연구를 모두 마쳤어요')}</span></span><span class="pbtn done">✔</span></div>`;
+      if (u.build) { // 🏗️ 증축 공사 중
+        const left = Math.max(0, Math.ceil((u.build.doneAt - Date.now()) / 1000)), pct = Math.min(100, 100 - (left * 1000 / Math.max(1, u.build.doneAt - u.build.at)) * 100);
+        const hms = `${Math.floor(left / 3600)}:${String(Math.floor(left / 60) % 60).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+        return `<div class="up"><span><b>${u.emoji} ${t('{n}단계 증축 중', { n: u.build.to })} <span class="muted lab-clock">${hms}</span></b><br><span class="lab-bar"><i style="width:${pct.toFixed(1)}%"></i></span></span><span class="pbtn done">🏗️</span></div>`;
+      }
+      if (u.cost == null) return `<div class="up"><span><b>${u.emoji} ${tr(u.name)} <span class="muted">Lv.${u.level}</span></b><br><span class="muted">${u.labMore ? t('🏗️ 증축하면 더 연구할 수 있어요') : t(uid === 'seedLab' ? '증축을 모두 마쳤어요' : '연구를 모두 마쳤어요')}</span></span><span class="pbtn done">${u.labMore ? '🔒' : '✔'}</span></div>`;
+      if (u.need) return `<div class="up"><span><b>${u.emoji} ${tr(u.name)} <span class="muted">Lv.${u.level}/${u.max}</span></b><br><span class="muted">${u.need}</span></span><span class="pbtn done">🔒</span></div>`;
       const short = s.coins < u.cost, lack = fmt(u.cost - Math.floor(s.coins));
       return `<div class="up"><span><b>${u.emoji} ${tr(u.name)} <span class="muted">Lv.${u.level}/${u.max}</span></b><br><span class="muted">${u.desc}</span></span>
-        <button class="pbtn" data-bup="${uid}" ${short ? `disabled title="${t('코인 {n} 부족', { n: lack })}"` : ''}>${fmt(u.cost)}🪙${short ? `<small>${t('{n} 부족', { n: lack })}</small>` : `<small>${t('연구')}</small>`}</button></div>`;
+        <button class="pbtn" data-bup="${uid}" ${short ? `disabled title="${t('코인 {n} 부족', { n: lack })}"` : ''}>${fmt(u.cost)}🪙${short ? `<small>${t('{n} 부족', { n: lack })}</small>` : `<small>${t(uid === 'seedLab' ? '증축' : '연구')}</small>`}</button></div>`;
     };
     return head(`<span class="recipe">${t('🌱 씨앗값 −{a}% · 🧺 수확 덤 +{b}%', { a: Math.round((1 - L.mult) * 100), b: Math.round(L.yield * 100) })}</span>
       <span class="muted">${t('씨앗값이 싸지면 같은 햇빛·물로 더 많이 심어요 · 수확 덤은 ⭐ 숙련과 곱해져요')}</span>
-      ${row('seedSave')}${row('seedYield')}</div>`);
+      ${row('seedSave')}${row('seedYield')}${row('seedLab')}</div>`);
+  }
+  // 📮 심부름센터: 의뢰서 한 장 — 할 일(특등급 손님 모셔 오기 · 동물 밥 주기) · 누구를 · 보수를 채우고 도장. 맡기면 심부름꾼이 자리를 비우고 다녀옴
+  if (id === 'errand-center') {
+    const E = s.errand || {}, P = E.pet, J = E.job, who = (s.kitchenBoxes || []).filter((b) => b.open), lack = (c) => s.coins < c;
+    const face = (b) => (VILLAGERS[b.from]?.img ? `<img src="/assets/portraits/${VILLAGERS[b.from].img}.webp" alt="">` : `<i>${VILLAGERS[b.from]?.face || b.emoji}</i>`);
+    const crop = (b) => s.crops.find((x) => x.id === b.likes);
+    // 골라 부르기: 코인 + 그 이웃이 좋아하는 특등급 작물 E.gift 개
+    const want = (b) => ({ emoji: crop(b)?.emoji || '✨', ok: (s.stock?.[`prem-${b.likes}`] || 0) >= E.gift });
+    const top = (line, gone = false) => `<img class="face er-face${gone ? ' er-gone' : ''}" src="/assets/portraits/errand.webp" alt=""><div class="info"><b>${name}</b><p class="er-say${gone ? ' muted' : ''}">${line}</p>`;
+    if (J) { // 🏃 다녀오는 중
+      const left = Math.max(0, J.doneAt - Date.now()), pct = Math.min(100, 100 - (left / Math.max(1, J.doneAt - J.at)) * 100), bx = J.pick && (s.kitchenBoxes || []).find((b) => b.id === J.pick);
+      const where = J.kind === 'pet' ? t('🍖 동물들 밥 주러 갔어요') : bx ? t('📮 {from}께 갔어요', { from: tr(bx.from) }) : t('📮 특등급 손님을 찾으러 갔어요');
+      return `${top(where, true)}</div><div class="er-paper er-away"><div class="er-bar"><i style="width:${pct.toFixed(1)}%"></i></div><b class="er-clock">🏃 ${Math.floor(Math.ceil(left / 1000) / 60)}:${String(Math.ceil(left / 1000) % 60).padStart(2, '0')}</b></div>`;
+    }
+    const can = E.open && !E.busy, kind = errandKind === 'pet' && P ? 'pet' : errandKind === 'guest' ? 'guest' : null;
+    if (!kind) { // ✉️ 먼저 봉투 고르기: 의뢰마다 편지 한 통
+      const env = (k, seal, title, sub, off) => `<button type="button" class="er-env${off ? ' off' : ''}" data-errand-kind="${k}"><span class="er-flap"></span><b class="er-seal">${seal}</b><span class="er-env-t">${title}</span><small>${sub}</small></button>`;
+      const gSub = !E.open ? t('특등급 밭이 열리면') : E.busy ? t('게시판에 이미 있어요') : `${fmt(E.cost)}🪙${E.today ? ` ×${2 ** E.today}` : ''}`;
+      return `${top(t('무슨 일을 맡기실래요?'))}</div><div class="er-envs">${env('guest', '📮', t('특등급 손님 모셔 오기'), gSub, !can)}${P ? env('pet', '🍖', t('동물 밥 주기'), P.done ? t('오늘은 배불러요') : `🐾${P.hungry} · ${fmt(P.cost)}🪙${P.today ? ` ×${2 ** P.today}` : ''}`, P.done || !P.n) : ''}</div>`;
+    }
+    const pick = who.find((b) => b.id === errandPick && want(b).ok);
+    if (!pick) errandPick = '';
+    const line = kind === 'pet' ? (P.done ? t('동물들은 오늘 벌써 배불러요. 내일 또 갈게요!') : P.today ? t('간식 바구니 다시 채워서 한 바퀴 더 돌고 올게요!') : t('간식 바구니 챙겨서 한 바퀴 돌고 올게요!'))
+      : !E.open ? t('특등급 밭이 열리면 모셔 올 분이 생겨요.') : E.busy ? t('게시판에 특등급 주문이 벌써 붙어 있어요.')
+      : pick ? t(ERRAND_SAY.pick[errandSayK % ERRAND_SAY.pick.length], { from: tr(pick.from), crop: tr(crop(pick)?.name || '') }) : t(ERRAND_SAY.any[errandSayK % ERRAND_SAY.any.length]);
+    const tile = (k, inner, ok, title) => `<button type="button" data-errand-pick="${k}" class="${errandPick === k ? 'on' : ''}" title="${title}" ${ok ? '' : 'disabled'}>${inner}</button>`;
+    const cost = kind === 'pet' ? P.cost : E.cost, w = kind === 'guest' && pick && want(pick);
+    const ok = kind === 'pet' ? !P.done && P.n > 0 && !lack(cost) : can && !lack(cost);
+    const times = kind === 'pet' ? P.today : E.today, up = times ? ` <em class="er-up">×${2 ** times}</em>` : '';
+    const rows = [`<div class="er-head"><button type="button" class="er-back" data-errand-kind="">‹ ${t('다른 의뢰')}</button><b>${kind === 'pet' ? `🍖 ${t('동물 밥 주기')} <small>🐾${P.hungry}</small>` : `📮 ${t('특등급 손님 모셔 오기')}`}</b></div>`];
+    if (kind === 'guest') rows.push(`<div class="er-line er-tall"><span class="er-k">${t('누구를')}</span><div class="errand-who">${tile('', `<b class="bp-face"><i>🎲</i></b><span>${t('아무나')}</span>`, can, t('아무나'))}${who.map((b) => { const x = want(b); return tile(b.id, `<b class="bp-face">${face(b)}</b><span>${tr(b.from)}</span><small class="${x.ok ? '' : 'short'}">✨${x.emoji}×${E.gift}</small>`, can && x.ok, tr(b.from)); }).join('')}</div></div>`);
+    rows.push(`<div class="er-line er-pay"><span class="er-k">${t('보수')}</span><b class="${lack(cost) ? 'short' : ''}">${fmt(cost)}🪙${up}${w ? ` · ✨${w.emoji}×${E.gift}` : ''}</b><button type="button" class="er-stamp" data-errand-go ${ok ? '' : 'disabled'}>${t('맡기기')}</button></div>`);
+    const unfold = errandUnfold; errandUnfold = false; // 봉투를 막 열었을 때만 펼쳐지는 움직임 (1초마다 다시 그려도 되풀이하지 않게)
+    return `${top(line)}</div><div class="er-paper${unfold ? ' er-unfold' : ''}">${rows.join('')}</div>`;
   }
   if (id === 'goddess-statue') {
     return head(`<span class="recipe">${t('🛒 떠돌이 상인이 더 자주 찾아와요 (간격 ×{x})', { x: 0.7 })}</span>
@@ -1188,7 +1231,7 @@ function nudgeOrders() {
 }
 let lastDown = { x: 0, y: 0 }; // 마지막으로 누른 화면 자리 (맵 클릭으로 여는 카드 위치)
 addEventListener('pointerdown', (e) => { lastDown = { x: e.clientX, y: e.clientY }; }, true);
-function closeWorkCard() { workCardId = null; workCardUid = null; $('work-card').hidden = true; scene.signPreview = null; }
+function closeWorkCard() { errandKind = null; workCardId = null; workCardUid = null; $('work-card').hidden = true; scene.signPreview = null; }
 // ⏸ 잠깐 멈추기 / ▶ 다시 만들기 (카드는 1초마다 다시 그려지므로 카드에 한 번만 걸어 둠)
 $('work-card').addEventListener('pointerover', (e) => {
   const spot = e.target.closest('[data-fsign]')?.dataset.fsign || null;
@@ -1213,6 +1256,28 @@ $('work-card').addEventListener('click', async (e) => {
     if (r?.ok) { closeWorkCard(); showVillageParty('done', r.tier, r.tier === state.guestTier ? guestRoomUnlock() : ''); } // 🛏️ 3단계: 다락 손님방 소식을 잔치 화면 안에 함께
     return;
   }
+  const ep = e.target.closest('[data-errand-pick], [data-errand-kind]');
+  if (ep) {
+    e.stopPropagation();
+    if (ep.disabled) return;
+    if (ep.dataset.errandKind != null) { errandKind = ep.dataset.errandKind || null; errandUnfold = !!errandKind; } else errandPick = ep.dataset.errandPick;
+    errandSayK = Math.floor(Math.random() * 1e6);
+    renderWorkCard(); return;
+  }
+  const eg = e.target.closest('[data-errand-go]');
+  if (eg) {
+    e.stopPropagation();
+    if (eg.disabled) return;
+    const pet = errandKind === 'pet' && state.errand?.pet, rc = eg.getBoundingClientRect();
+    if (pet && pet.hungry < pet.n && (await confirmBox({ // 🍖 오늘 배부른 동물이 섞여 있으면 한 번 물음
+      title: t('🐾{n}마리는 오늘 배불러요', { n: pet.n - pet.hungry }),
+      body: `<p>${t('🍖 {n}마리만 간식을 받아요', { n: pet.hungry })}</p>`,
+      buttons: [['go', t('맡기기'), 'go'], ['cancel', t('취소'), 'alt']],
+    })) !== 'go') return;
+    const r = await actResult(pet ? { type: 'petErrand' } : { type: 'callErrand', pick: errandPick || null });
+    if (r?.ok) { errandStamp(rc); errandKind = null; renderWorkCard(); }
+    return;
+  }
   const bup = e.target.closest('[data-bup]');
   if (bup) {
     e.stopPropagation();
@@ -1221,9 +1286,9 @@ $('work-card').addEventListener('click', async (e) => {
       return;
     }
     const id = bup.dataset.bup;
-    if (id === 'seedSave' || id === 'seedYield') { // 🧬 종자 연구소: 카드를 열어 둔 채 연달아 연구
+    if (id === 'seedSave' || id === 'seedYield' || id === 'seedLab') { // 🧬 종자 연구소: 카드를 열어 둔 채 연달아 연구 · 🏗️ 증축
       const u = state.upgrades.find((x) => x.id === id);
-      if (await act({ type: 'upgrade', id })) { toast(t('🧬 {name} Lv.{n} 연구 완료!', { name: tr(u.name), n: u.level + 1 })); sfx.tada?.(); renderWorkCard(); }
+      if (await act({ type: 'upgrade', id })) { toast(id === 'seedLab' ? t('🏗️ 종자 연구소 {n}단계 증축을 시작했어요', { n: u.level + 1 }) : t('🧬 {name} Lv.{n} 연구 완료!', { name: tr(u.name), n: u.level + 1 })); sfx.tada?.(); renderWorkCard(); }
       return;
     }
     if (!BUILDING_KO[id]) { // 🏠 농가 설비 (자동 수확기·파종기)
@@ -2078,7 +2143,8 @@ function openRegulars() {
 function orderPrize(o, html = true) {
   const k = o.mult ?? 1 + (state.orderBonus || 0), G = GIFTS[o.kind];
   if (G) return `${html ? `<img class="o-gift" src="/assets/props/${G.img}.webp" alt="">` : ''}${t(G.name)} ${G.unit}+${fmt(Math.round(o.amount * k))}`;
-  return `${fmt(Math.round(o.coins * k))}🪙${o.fert ? ` +${o.fert}🧪` : ''}${o.ticket ? ' +🎫' : ''}`;
+  const bx = o.box && t('🎁 {from}의 꾸러미', { from: tr(o.from) }); // 🍽️ 특등급 주문의 꾸러미 (무엇이 들었는지는 납품할 때)
+  return `${fmt(Math.round(o.coins * k))}🪙${o.fert ? ` +${o.fert}🧪` : ''}${o.ticket ? ' +🎫' : ''}${bx && !html ? ` +🎁` : ''}`; // 🎁 꾸러미는 카드에선 따로 큰 줄(.o-box)로
 }
 
 // ---------- 그림일기 그림 저장: 지금 농장 화면을 하루 한 장 서버에 남김 (같은 날은 덮어써서 그날의 마지막 낮 모습) ----------
@@ -2690,6 +2756,8 @@ function renderHud() {
   maybeGuestRoomIntro();
   maybeDigIntro();
   maybeWheelIntro();
+  maybeErrandIntro();
+  maybeErrandBack();
   scene.digHint = state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '';
   maybeGuestHello();
   maybePenStress();
@@ -2855,7 +2923,7 @@ function renderSeeds() {
 
 const bldOf = (id) => state.buildingCatalog.find((b) => b.id === id);
 const seenSet = (k) => new Set(JSON.parse(localStorage.getItem(k) || '[]'));
-const OFF_SHOP = new Set(['field', 'solar', 'barn', 'hall', 'plots', 'seedSave', 'seedYield']); // 농가 설비 카드에 안 나오는 것 (꾸미기·맵에서 삼)
+const OFF_SHOP = new Set(['field', 'solar', 'barn', 'hall', 'plots', 'seedSave', 'seedYield', 'seedLab']); // 농가 설비 카드에 안 나오는 것 (꾸미기·맵에서 삼)
 
 // 받침에 맞는 조사: jo('딸기', '은', '는') → '딸기는'
 // ---------- 밭 메뉴 (우클릭): 다음 작물 예약 · 갈아엎기 ----------
@@ -2929,8 +2997,8 @@ function renderPlotMenu() {
   // 🧪 이 밭 전체에 비료 한 번씩: 자라는 칸마다 다음 비료 값 (줄 때마다 FERT_REPEAT 배)
   const FG = fieldPlots.map((k) => [state.plots[k], cropOf(state.plots[k].crop)]).filter(([q, c]) => c && !c.golden && q.progress < c.grow);
   if (FG.length) {
-    const need = FG.reduce((a, [q, c]) => a + c.fert * (state.fertRepeat || 3) ** (q.fed | 0), 0), have = state.res.fert || 0;
-    const cheap = Math.min(...FG.map(([q, c]) => c.fert * (state.fertRepeat || 3) ** (q.fed | 0)));
+    const need = FG.reduce((a, [q, c]) => a + fertNeed(q, c), 0), have = state.res.fert || 0;
+    const cheap = Math.min(...FG.map(([q, c]) => fertNeed(q, c)));
     rows += `<div class="pm-sep"></div><button data-m="fert-field" ${have < cheap ? `disabled title="${t('자원이 모자라요')}"` : `title="${t('자라는 칸마다 비료를 한 번씩 줘요 — 모자라면 줄 수 있는 칸까지만')}"`}>🧪 ${t('이 밭에 비료 한 번씩')} <span class="muted">${t('{n}칸', { n: FG.length })} · 🧪${fmt(need)}</span></button>`;
   }
   // ⚡ 밭 풀가동: 넘치는 물·햇빛을 써서 이 밭을 잠깐 빨리 — 켜져 있으면 남은 시간, 쉬는 중이면 다시 켤 수 있는 때
@@ -3093,13 +3161,13 @@ function renderBarn() {
   }
   const normal = s.orders.filter((o) => !o.special).length;
   const orders = [...s.orders].sort((a, b) => !!(b.special || b.gourmet) - !!(a.special || a.gourmet)).map((o) => `<div class="order${o.ready ? ' ready' : ''}${o.special || o.gourmet ? ' special' : ''}${o.gourmet ? ' gourmet' : ''}">
-      ${o.gourmet ? `<div class="o-special o-gourmet" title="${t('🍽️ 미식가는 특등급 작물만 받아요 — 밭을 우클릭해서 특등급 재배를 켜면 거둘 때 특등급으로 창고에 쌓여요')}"><span>🍽️ ${t('미식가 주문')}</span><span>✨ ${t('특등급만')}</span></div>`
+      ${o.gourmet ? `<div class="o-special o-gourmet" title="${t('🍽️ 특등급 작물만 받아요 — 밭을 우클릭해서 특등급 재배를 켜면 거둘 때 특등급으로 창고에 쌓여요')}"><span>🍽️ ${t(o.from === '미식가 루이' ? '미식가 주문' : '특등급 부탁')}</span><span>✨ ${t('특등급만')}</span></div>`
         : o.guest ? `<div class="o-special" title="${t('🛏️ 다락방에 묵는 손님의 부탁 — 손님이 떠나기 전까지 받아요')}"><span>🛏️ ${t('손님 부탁')}</span><span>✨ ${t('보상 두 배')}</span></div>`
         : o.special ? `<div class="o-special" title="${t('🎪 특급 주문: 단골이 가끔 내는 큰 주문 — 기한이 길고 보상이 커요 · 주문 자리와 따로 붙어요')}"><span>🎪 ${t('특급 주문')}</span><span>✨ ${t('보상 두 배')}</span></div>` : ''}<div class="o-head"><b>${o.from}</b>${regularHeartsHtml(o.regular)}<span class="${o.expiresIn < 10 * 60_000 && !o.ready ? 'o-soon' : 'muted'}"${o.expiresIn < 10 * 60_000 && !o.ready ? ` title="${t('곧 사라지는 주문이에요')}"` : ''}>⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="${t('주문 거절 (다음 주문이 조금 빨리 와요)')}">×</button></div>
       <div class="o-items">${Object.entries(o.items).map(([id, n]) => {
         const c = [...s.crops, ...(s.goods || [])].find((x) => x.id === id), have = s.stock[id] || 0;
         return `<span class="o-item${c.premium ? ' prem' : ''}${have >= n ? ' ok' : ' pick'}" ${have >= n ? '' : `data-pick="${id}"`} title="${t('{name}: 창고 {have} / 필요 {n}', { name: c.name, have, n })}${have >= n ? '' : ` · ${t(cropOf(id) ? '누르면 이 씨앗을 골라요' : '누르면 어디서 나오는지 알려 줘요')}`}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
-      }).join('')}</div>
+      }).join('')}</div>${o.box ? `<div class="o-box"><span class="o-box-ic">🎁</span>${t('{from}의 꾸러미', { from: tr(o.from) })}</div>` : ''}
       <div class="o-foot"><span class="o-reward${GIFTS[o.kind] ? ` gift ${o.kind}` : ''}">${t('보상')} ${orderPrize(o)}${s.orderCard ? ` <small class="o-bonus" title="${t('📜 주문 대목 카드')}">📜×2</small>` : ''}${o.picks?.length ? ` <small class="o-bonus" title="${t('⛲ 여신 조각상: 납품할 때 보상을 원하는 자원으로 골라 받아요')}">⛲</small>` : ''}${s.orderPet ? ` <small class="o-bonus" title="${(s.orderPets || ['redpanda']).map((p) => t(p === 'parrot' ? '하트 5개 앵무새가 주문을 따라 외워요' : '하트 5개 레서판다가 손님을 반겨요')).join(' · ')}">${(s.orderPets || ['redpanda']).map((p) => (p === 'parrot' ? '🦜' : '🐾')).join('')}+${Math.round(s.orderPet * 100)}%</small>` : ''}</span>
         <button class="pbtn" data-deliver="${o.id}" ${o.ready ? '' : `disabled title="${t('창고에 작물이 모자라요')}"`}>${t('납품')}</button></div>
     </div>`);
@@ -3228,8 +3296,9 @@ const VILLAGERS = {
   '축제 준비위원회': { img: 'festival', lines: ['와아! 이제 축제 준비 끝! 꼭 놀러 와요!', '덕분에 올해 축제는 최고가 될 거예요!', '깃발도 달고 음식도 준비됐어요. 고마워요!'] },
   '카페 주인': { img: 'cafe', lines: ['신선한 재료 덕분에 오늘 메뉴가 특별해졌어요.', '고마워요! 다음에 커피 한 잔 대접할게요.', '단골손님들이 좋아하겠어요~'] },
   '촌장 할아버지': { img: 'chief', lines: ['허허, 마을이 든든하구나. 고맙네.', '자네 같은 농부가 있어 마을이 산다네.', '이번에도 약속을 지켜 주었구먼. 고맙네.'] },
-  // 🍽️ 특등급만 찾는 미식가 (그림이 오기 전엔 face 이모지)
-  '미식가 루이': { img: null, face: '🧐', lines: ['음… 이 향! 햇볕을 듬뿍 먹고 자란 맛이 나는군요. 훌륭합니다.', '특등급이 아니면 제 식탁에 오를 수 없지요. 역시 당신 농장이군요.', '한 입에 계절이 느껴집니다. 다음 만찬도 부탁드리겠어요.'] },
+  // 🍽️ 특등급만 찾는 미식가
+  '심부름꾼': { img: 'errand', face: '🏃' }, // 📮 심부름센터
+  '미식가 루이': { img: 'gourmet', face: '🧐', lines: ['음… 이 향! 햇볕을 듬뿍 먹고 자란 맛이 나는군요. 훌륭합니다.', '특등급이 아니면 제 식탁에 오를 수 없지요. 역시 당신 농장이군요.', '한 입에 계절이 느껴집니다. 다음 만찬도 부탁드리겠어요.'] },
 };
 // 이웃 얼굴: 초상화가 있으면 그림, 없으면 큰 이모지
 const villagerFace = (v, alt) => (v?.img ? `<img src="/assets/portraits/${v.img}.webp" alt="${alt}">` : `<div style="font-size:120px">${v?.face || '🧑‍🌾'}</div>`);
@@ -3257,13 +3326,91 @@ function showThanks(from, coins, fert, gift = null, opts = {}) {
     <div class="body">
       <div class="who">${tr(from)} · ${opts.gourmet ? `🍽️ ${t('특등급 납품 완료!')}` : opts.special ? `🎪 ${t('특급 주문 납품 완료!')}` : `✔ ${t('납품 완료!')}`}</div>
       <div class="say">${t(line)}</div>${heartLine}
-      <div class="reward">${gift ? `<img class="t-gift" src="/assets/props/${gift.img}.webp" alt="">${t(gift.name)} ${iconize(`${gift.unit}+${fmt(gift.n)}`)}` : `${iconize(`+${fmt(coins)}🪙`)}${fert ? `<small>${iconize(`+${fert}🧪`)}</small>` : ''}`}${opts.ticket ? ` <span class="t-ticket">🎫 ${t('계절 티켓 +1')}</span>` : ''}</div>
+      <div class="reward">${gift ? `<img class="t-gift" src="/assets/props/${gift.img}.webp" alt="">${t(gift.name)} ${iconize(`${gift.unit}+${fmt(gift.n)}`)}` : `${iconize(`+${fmt(coins)}🪙`)}${fert ? `<small>${iconize(`+${fert}🧪`)}</small>` : ''}`}${opts.ticket ? ` <span class="t-ticket">🎫 ${t('계절 티켓 +1')}</span>` : ''}</div>${opts.boxItem ? `<div class="t-box"><span class="t-box-lid">🎁</span><span class="t-box-item"><img src="${decorThumb(opts.boxItem).src}" alt="">${tr(state.decorCatalog.find((d) => d.id === opts.boxItem)?.name || '')}</span></div>` : ''}
     </div></div>`;
   clearTimeout(thanksTimer);
   el.classList.remove('out');
   el.hidden = false;
   el.querySelector('.card').classList.toggle('special', !!opts.special);
-  thanksTimer = setTimeout(closeThanks, H ? 7000 : opts.special ? 5500 : 4200);
+  thanksTimer = setTimeout(closeThanks, H ? 7000 : opts.special || opts.boxItem ? 6000 : 4200); // 🎁 꾸러미가 열리는 걸 볼 시간
+}
+// 📮 심부름꾼이 이웃을 데려왔을 때: 감사 카드 자리에 심부름꾼 얼굴과 한마디 (골라 보냈으면 그 이웃 이야기)
+const ERRAND_LINES = {
+  any: ['한 바퀴 돌았더니 마침 특등급을 찾는 분이 있었어요!', '헉헉… 바로 따라오신대요. 주문서는 게시판에 붙였어요!', '동네방네 물어봤더니 이분이 손을 번쩍 드셨어요.', '골목을 세 바퀴나 돌았지만 결국 찾았어요!', '특등급 얘기만 꺼냈는데 여기저기서 손이 올라가더라고요.', '소문이 벌써 났더라고요. 기다리던 분이 계셨어요.', '자전거 바구니에 주문서 싣고 쌩 돌아왔어요!'],
+  louis: ['특등급 딸기를 보여 드렸더니 루이 씨가 모노클을 고쳐 쓰고 따라나섰어요.', '루이 씨가 딸기 향을 맡더니 "음, 이건 맛봐야겠군" 하고 바로 일어나셨어요.', '루이 씨는 냅킨부터 챙기시더라고요. 식탁에 앉을 준비는 끝났대요!'],
+  fire: ['식당 주인께 특등급 토마토를 드렸더니 소스 끓일 생각에 앞치마도 안 벗고 오셨어요.', '토마토를 한 입 베어 무시더니 오늘 저녁 특선이 정해졌대요.', '불 앞에 계시던 사장님이 국자를 든 채로 따라 나오셨어요!'],
+  yard: ['이웃 농부께 특등급 옥수수를 드렸더니 장작 패다 말고 오셨어요.', '옥수수 알을 들여다보시더니 "우리 밭 것보다 낫네" 하셨어요.', '트랙터 시동만 끄고 바로 오셨대요!'],
+  dough: ['빵집 할머니께 특등급 호박을 드렸더니 반죽 묻은 손으로 오셨어요.', '할머니께서 호박을 쓰다듬으시며 파이 생각에 빙그레 웃으셨어요.', '오븐 타이머만 맞춰 두고 오셨대요. 천천히 걸어오고 계세요!'],
+  sweet: ['잼 가게에 특등급 블루베리를 맡겼더니 냄비 불을 끄고 달려오셨어요.', '블루베리를 보시자마자 빈 병부터 세기 시작하셨어요.', '"올해 첫 특등급이네!" 하시고는 앞치마를 매셨어요.'],
+  lunch: ['급식실에 특등급 당근을 갖다 드렸더니 내일 메뉴가 정해졌대요!', '당근 빛깔을 보시고는 아이들 줄 생각에 신나셨어요.', '점심 종 치기 전에 다녀가신대요. 주문서는 게시판에 붙였어요!'],
+  inn: ['여관 주인께 특등급 포도를 드렸더니 손님방 열쇠를 쥔 채로 오셨어요.', '포도 한 송이로 오늘 손님상 디저트가 정해졌대요.', '방 청소하다 말고 오셨어요. 열쇠 꾸러미가 짤랑짤랑해요.'],
+  market: ['시장에 특등급 수박을 들고 갔더니 좌판을 접고 따라오셨어요.', '수박을 통통 두드려 보시더니 "소리 좋다!" 하고 따라오셨어요.', '새벽 장을 정리하고 손수레까지 끌고 오셨어요!'],
+  feast: ['축제 준비위원회에 특등급 딸기를 드렸더니 케이크 회의를 하다 말고 오셨어요.', '위원장님이 딸기를 보시고 축제 케이크 맨 위에 올리자고 하셨어요.', '깃발 달다 말고 우르르 오셨어요. 회의는 나중에 한대요!'],
+  brew: ['카페 주인께 특등급 블루베리를 드렸더니 새 와플 메뉴가 떠올랐대요.', '블루베리 라테가 떠오르셨대요. 로스터를 끄고 바로 오셨어요.', '커피 한 잔 사 주신대요… 일단 주문서부터 붙였어요!'],
+  elder: ['촌장 할아버지께 특등급 호박을 드렸더니 지팡이도 잊고 오셨어요.', '할아버지께서 호박을 보시고 "옛날 생각 나는구먼" 하셨어요.', '마실 가시던 길에 바로 방향을 트셨어요.'],
+};
+// 맡길 때 심부름꾼 한마디 (고를 때 하나 뽑아 둠 — 1초마다 다시 그려도 그대로)
+const ERRAND_SAY = { any: ['특등급 찾는 분을 아무나 모셔 올게요!', '동네 한 바퀴 돌면서 특등급 찾는 분을 수소문해 볼게요.', '누가 걸릴지는 가 봐야 알아요. 다녀올게요!'], pick: ['{from}께 특등급 {crop} 들고 다녀올게요!', '{from} 댁이요? 특등급 {crop} 챙겨서 금방 다녀올게요.', '특등급 {crop}만 보여 드리면 {from}께서 바로 따라오실 거예요!'] };
+const pickOf = (a) => (Array.isArray(a) ? a[Math.floor(Math.random() * a.length)] : a);
+// 🍖 동물 돌봄 심부름: 컷신 한 장(그림이 없으면 건너뜀) → 닫히면 돌봄 받은 동물마다 하트 반응 + 심부름꾼 한마디
+const PET_ERRAND_LINES = ['한 집도 빠짐없이 돌았어요. 다들 꼬리를 흔들어요!', '간식 바구니가 텅 비었어요. 다들 잘 먹더라고요!', '고양이가 제 모자를 물어 가려고 했어요… 그래도 다 먹였어요!', '오늘은 배부르게 먹고 푹 잘 거예요.'];
+const PET_ERRAND_ART = '/assets/cutscenes/errand-pets.webp';
+// 🔴 도장 쾅: 맡기기 버튼 자리에 '맡김' 도장이 찍혔다 사라짐 (카드는 곧 다시 그려지니 따로 띄움)
+function errandStamp(rc) {
+  const el = document.createElement('div');
+  el.className = 'er-stampmark';
+  el.textContent = t('맡김');
+  el.style.left = `${rc.left + rc.width / 2}px`; el.style.top = `${rc.top + rc.height / 2}px`;
+  document.body.appendChild(el);
+  sfx.tada?.();
+  setTimeout(() => el.remove(), 1400);
+}
+// 🏃 심부름꾼이 돌아오면 한 번: 손님(게시판) · 동물 돌봄(컷신 → 하트) · 헛걸음(보수 돌려줌)
+const ERRAND_BACK_SEEN = 'ai-farm-errand-back';
+function maybeErrandBack() {
+  const b = state?.errand?.back;
+  if (!b) return;
+  const seen = +localStorage.getItem(ERRAND_BACK_SEEN) || 0;
+  if (b.id <= seen) return;
+  localStorage.setItem(ERRAND_BACK_SEEN, String(b.id));
+  if (Date.now() - b.at > 10 * 60_000) return; // 오래전에 돌아온 것 (화면을 닫아 둔 사이)
+  if (b.kind === 'pet') return showPetErrand(b);
+  sfx.tada?.();
+  if (b.refund) return showErrand({ tag: '📮', line: '헛걸음했어요… 게시판에 벌써 특등급 주문이 있더라고요. 보수는 돌려드릴게요.' });
+  showErrand(b); nudgeOrders();
+}
+function showPetErrand(r) {
+  const line = PET_ERRAND_LINES[Math.floor(Math.random() * PET_ERRAND_LINES.length)];
+  const after = () => {
+    (r.fed || []).forEach((uid, k) => setTimeout(() => scene.petReact(uid, 'treat'), 120 * k));
+    showErrand({ tag: `🍖 ${t('동물 {n}마리', { n: r.n })}`, line });
+  };
+  const img = new Image();
+  img.onerror = after;
+  img.onload = () => {
+    const el = document.createElement('div');
+    el.className = 'cutscene';
+    el.innerHTML = `<figure><img src="${PET_ERRAND_ART}" alt=""><figcaption>${t(line)}</figcaption></figure>`;
+    document.body.appendChild(el);
+    let done = false;
+    const close = () => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => { el.remove(); after(); }, 400); };
+    el.addEventListener('click', close);
+    setTimeout(close, 4200);
+  };
+  img.src = PET_ERRAND_ART;
+}
+function showErrand(r) {
+  const el = $('thanks'), pool = ERRAND_LINES.any, line = r.line || (r.pick && pickOf(ERRAND_LINES[r.pick])) || pickOf(pool);
+  el.innerHTML = `<div class="card" title="${t('클릭해서 닫기')}">
+    <div class="person">${villagerFace(VILLAGERS['심부름꾼'], tr('심부름꾼'))}</div>
+    <div class="body">
+      <div class="who">${tr('심부름꾼')} · ${r.tag || `📮 ${tr(r.from)}`}</div>
+      <div class="say">${t(line)}</div>
+    </div></div>`;
+  clearTimeout(thanksTimer);
+  el.classList.remove('out');
+  el.hidden = false;
+  thanksTimer = setTimeout(closeThanks, 5000);
 }
 // 여왕 요정의 집을 받았을 때: 감사 카드처럼 화면 가운데에 크게 (반짝이 더 많이, 누를 때까지)
 function showQueen() {
@@ -3602,6 +3749,47 @@ function maybeWheelIntro() {
       </ol></div>`,
     buttons: [['brush', `🌊 ${t('물길 칠하러 가기')}`, ''], ['ok', t('좋아요'), 'go']],
   }).then((v) => { if (v === 'brush') { goTo({ to: 'tools' }, {}); setGhost({ brush: 'water' }); } });
+}
+// 📮 심부름센터 안내 (촌장 할아버지): ① 짓기 — Lv.18 이상이고 특등급 주문을 받아 본 적 있으며 지금 게시판에 특등급 주문이 없을 때
+// (업데이트한 사람은 바로, 새로 하는 사람은 Lv.18 뒤 첫 특등급 주문을 납품하고 다음 손님을 기다릴 때) ② 쓰기 — 처음 지은 뒤(편집을 마친 뒤)
+const ERRAND_BUILD_SEEN = 'ai-farm-errand-build-seen', ERRAND_USE_SEEN = 'ai-farm-errand-use-seen';
+function maybeErrandIntro() {
+  const s = state, E = s?.errand, d = s?.decorCatalog?.find((x) => x.id === 'errand-center');
+  if (!E || !d || !introQuiet() || performance.now() < 5000) return;
+  const built = s.decor.some((x) => x.id === 'errand-center');
+  const step = (pic, head, line) => `<li><span class="di-pic">${pic}</span><span><b>${head}</b><br><span class="muted">${line}</span></span></li>`;
+  const chief = (line) => `<p class="guest-intro">${t(line)} <span class="muted">— ${t('촌장 할아버지')}</span></p>`;
+  if (built) {
+    if (localStorage.getItem(ERRAND_USE_SEEN)) return;
+    localStorage.setItem(ERRAND_USE_SEEN, '1'); localStorage.setItem(ERRAND_BUILD_SEEN, '1');
+    const louis = VILLAGERS['미식가 루이']?.img;
+    return void confirmBox({
+      title: t('📮 심부름센터를 지었어요!'),
+      body: `<div class="dig-intro"><img class="di-site er-pic" src="/assets/portraits/errand.webp" alt="">
+        ${chief('저 녀석이 동네를 훤히 꿰고 있지. 누굴 데려올지만 정하게나.')}
+        <ol class="di-steps">
+          ${step('🎲', t('아무나 부르기'), t('코인을 내면 특등급 주문을 낼 이웃이 바로 와요'))}
+          ${step(louis ? `<img src="/assets/portraits/${louis}.webp" alt="">` : '🧐', t('골라 부르기'), t('그 이웃이 좋아하는 특등급 작물 {n}개를 함께 보내요', { n: E.gift }))}
+          ${step('🍖', t('동물 돌봄'), t('하루 한 번 동물들에게 간식을 돌려요'))}
+        </ol></div>`,
+      buttons: [['open', `📮 ${t('심부름센터 열기')}`, ''], ['ok', t('좋아요'), 'go']],
+    }).then((v) => {
+      const c = v === 'open' && state.decor.find((x) => x.id === 'errand-center');
+      if (c) { workCardId = 'errand-center'; workCardUid = c.uid; renderWorkCard(innerWidth / 2 - 160, innerHeight / 2 - 100); }
+    });
+  }
+  if (localStorage.getItem(ERRAND_BUILD_SEEN) || s.level < (d.level || 0) || !E.seen || E.busy) return;
+  localStorage.setItem(ERRAND_BUILD_SEEN, '1');
+  confirmBox({
+    title: t('📮 마을에 심부름센터가 생겼어요!'),
+    body: `<div class="dig-intro"><img class="di-site er-pic" src="/assets/props/errand-center.webp" alt="">
+      ${chief('발 빠른 심부름꾼이 마을에 왔다네. 특등급 손님을 기다리기 지루하면 부탁해 보게.')}
+      <ol class="di-steps">
+        ${step('🔨', t('꾸미기 건축물 탭에서 지어요'), t('{c}🪙 · 3×3 칸', { c: fmt(d.cost) }))}
+        ${step('📮', t('건물을 누르면 손님을 불러와요'), t('특등급 주문을 낼 이웃이 바로 게시판에 와요'))}
+      </ol></div>`,
+    buttons: [['go', `🔨 ${t('지으러 가기')}`, 'go'], ['later', t('나중에'), 'alt']],
+  }).then((v) => { if (v === 'go') goTo({ to: 'decor', id: 'errand-center' }); });
 }
 // 🏡 사계절 온실텃밭을 처음 씌웠을 때: 무엇이 좋은지 지금 계절 작물로 보여 줌 (옮길 때는 토스트만)
 const ghCount = () => (state.greenhouses || []).length;
@@ -3952,7 +4140,7 @@ $('barn-panel').addEventListener('click', async (e) => {
       if (!o.picks.some((p) => p.id === pick)) return;
     }
     const r = await actResult({ type: 'deliverOrder', id: +b.dataset.deliver, pick });
-    if (r.ok) showThanks(o.fromKey || o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n }, { special: o.special, heart: r.heart, gourmet: r.gourmet, ticket: r.ticket });
+    if (r.ok) showThanks(o.fromKey || o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n }, { special: o.special, heart: r.heart, gourmet: r.gourmet, ticket: r.ticket, boxItem: r.gift });
   } else if (b.dataset.decline) {
     // 이미 모아 둔 재료가 있거나 납품할 수 있는 주문이면 한 번 묻기 (× 를 잘못 눌러 큰 주문을 날리지 않게)
     const o = state.orders.find((x) => x.id === +b.dataset.decline);
@@ -4179,6 +4367,7 @@ const TOOLBOX_TAB = { id: 'toolbox', get name() { return t('🧰 도구'); }, ge
 const barTabs = () => [...(toPlaceCount() ? [PLACE_TAB] : []), TOOLBOX_TAB, ...(state?.decorCats ?? [])];
 let decorTab = localStorage.getItem('decorTab') || 'fx';
 let decorSet = localStorage.getItem('decorSet') || '';
+let decorBox = localStorage.getItem('decorBox') || ''; // 🎁 이웃 꾸러미 탭에서 보고 있는 사람의 꾸러미
 let slotsHtml = ''; // 꾸미기 줄에 마지막으로 넣은 내용 (같으면 다시 안 넣음) // 🎪 테마 소품 탭에서 보고 있는 묶음
 // 🔍 이름으로 찾기: 글자가 있으면 탭과 상관없이 이름(한국어·영어)에 맞는 것을 모두 보여 줌
 let decorQuery = '';
@@ -4251,9 +4440,9 @@ function renderDecor(force) {
   // ✨ 특상품 자격 한 줄 (조건 종류마다)
   const decorCell = (d) => {
     const n = state.inventory[d.id] || 0, th = decorThumb(d.id);
-    const sp = d.special && state.specials?.[d.id], spDark = sp && !sp.got; // ✨ 아직 못 얻은 특상품은 실루엣으로
+    const sp = d.special && state.specials?.[d.id], spDark = (sp && !sp.got) || (d.box && !n && !state.decor.some((x) => x.id === d.id)); // ✨ 아직 못 얻은 특상품·🎁 이웃 꾸러미 것은 실루엣으로
     const sel = (g?.id === d.id && !g.uid) || (d.id === 'sprinkler' && g?.sprinkler) || (d.id === 'greenhouse' && g?.greenhouse);
-    const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : t(d.cost == null ? (d.id === 'solar' ? '아래 버튼으로 사면 놓을 수 있어요 — 하나마다 ☀️ 수집 +20%' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
+    const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : d.box && spDark ? t('{name}: {from}의 꾸러미에서 나와요', { name: tr(d.name), from: tr(d.boxFrom) }) : t(d.cost == null ? (d.id === 'solar' ? '아래 버튼으로 사면 놓을 수 있어요 — 하나마다 ☀️ 수집 +20%' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
     // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
     const locked = (d.level && state.level < d.level) || houseLocked(d);
     const more = n && d.id === 'solar' ? ubuy('solar', true)
@@ -4268,6 +4457,7 @@ function renderDecor(force) {
         // 더 씌울 수 있으면 값 버튼은 늘 보이게 (돈이 모자라면 잠김 — 열렸다는 걸 알게) · 이미 씌운 게 있으면 옆에 옮기기(공짜)
         : `<div class="pbtns"><button class="pbtn buy" data-decor="greenhouse" ${state.coins < d.cost ? 'disabled' : ''} title="${state.coins < d.cost ? t('🪙 코인이 부족해요') + ' · ' : ''}${t('들고 밭 구획을 누르면 씌워요')} · ${d.cost.toLocaleString()}🪙${(state.ghCap || 1) > 1 ? ` · ${ghCount()}/${state.ghCap}` : ''}">${fmtCost(d.cost)}🪙${ghCount() ? '' : ` ${t('씌우기')}`}</button>${ghCount() ? `<button class="pbtn buy more" data-gh-move title="${t('씌운 온실을 누른 뒤 다른 밭 구획을 누르면 그리로 옮겨요 (공짜)')}">🏡</button>` : ''}</div>`)
       : n ? `<div class="pbtns"><button class="pbtn place" data-place-decor="${d.id}" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍${more && n > 1 ? '' : ` ${t('놓기')}`}${n > 1 ? ` ×${n}` : ''}</button>${more}</div>`
+      : d.box ? `<span class="buy-none sp-need">🎁 ${tr(d.boxFrom)}</span>`
       : spDark ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 챙겨 와요')}</span>`
       : d.special ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 또 챙겨 와요')}</span>`
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
@@ -4308,12 +4498,14 @@ function renderDecor(force) {
     ? decorTabs().filter((tb) => tb.id !== PLACE_TAB.id && tb.id !== BRIDGE_TAB.id && !BRUSH_TABS.has(tb.id)).flatMap((tb) => cells(tb.id)).filter(([n]) => n > 0) // 다리 탭은 다른 탭과 겹치니 빼고
     : cat === BRIDGE_TAB.id ? state.decorCatalog.filter((d) => BRIDGE_DECOR.has(d.id)).map((d) => [has(d.id), decorCell(d)])
     // 🎪 테마 소품: 묶음별 기본 소품 + ✨ 특상품 (특상품은 못 얻었어도 실루엣으로) · 탭 안에선 왼쪽에서 고른 묶음만
+    // 🎁 이웃 꾸러미: 고른 사람의 꾸러미만
+    : cat === 'gourmet' && onlySet ? (state.kitchenBoxes || []).filter((b) => b.id === onlySet).flatMap((b) => b.items.map((id) => state.decorCatalog.find((d) => d.id === id)).filter(Boolean).map((d) => [has(d.id), decorCell(d), got(d.id)]))
     : cat === 'sets' ? (state.themeSets || []).filter((st) => !onlySet || st.id === onlySet).flatMap((st) => [...st.items, ...(st.prem || []), ...st.special].map((id) => state.decorCatalog.find((d) => d.id === id)).filter(Boolean).map((d) => [has(d.id), decorCell(d), got(d.id)]))
     : [
     ...(cat === 'fx' ? [[nf, field, true], ...state.buildingCatalog.map((b, k) => [has(b.id), buildings[k], !!state.buildings[b.id] || has(b.id) > 0])] : []),
     // 상인 전용 희귀품은 가지고 있을 때만 (보관함에 있거나 놓여 있으면)
     // 🏠 농가 증축 전엔 그 단계 건물을 안 보여 줌 (증축 창에서 미리 알려 줌)
-    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || has(d.id) || state.decor.some((x) => x.id === d.id)) && (!houseLocked(d) || got(d.id))).map((d) => [has(d.id), decorCell(d), got(d.id)]),
+    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || d.box || has(d.id) || state.decor.some((x) => x.id === d.id)) && (!houseLocked(d) || got(d.id))).map((d) => [has(d.id), decorCell(d), got(d.id)]), // 🎁 이웃 꾸러미는 못 받았어도 실루엣으로 다 보임
   ];
   const counts = Object.fromEntries(decorTabs().map((tb) => [tb.id, BRUSH_TABS.has(tb.id) ? 0 : cells(tb.id).reduce((a, [n]) => a + n, 0)]));
   queueMicrotask(fitDecorTabs);
@@ -4333,6 +4525,17 @@ function renderDecor(force) {
     return `<div class="set-pick"><div class="sp-cur"><b>${cur.emoji}</b><span>${tr(cur.name)}</span><small>${lock ? `🔒 Lv.${cur.level}` : `Lv.${cur.level}`}</small></div><div class="sp-grid">${sets.map((st) => {
       const own = [...st.items, ...(st.prem || []), ...st.special].some((id) => got(id));
       return `<button class="${st.id === decorSet ? 'on' : ''}${state.level < st.level ? ' locked' : ''}${own ? ' own' : ''}" data-setpick="${st.id}">${st.emoji}</button>`;
+    }).join('')}</div></div>`;
+  };
+  // 🎁 이웃 꾸러미 탭 안: 왼쪽 작은 칸 — 위엔 보고 있는 사람과 모은 수, 아래엔 사람별 단추 (아직 특등급 주문을 안 내는 단골은 흐리게)
+  const boxes = state.kitchenBoxes || [];
+  if (!boxes.some((b) => b.id === decorBox)) decorBox = boxes[0]?.id;
+  const boxSub = () => {
+    const cur = boxes.find((b) => b.id === decorBox), n = cur.items.filter((id) => got(id)).length;
+    const face = (b) => (VILLAGERS[b.from]?.img ? `<img src="/assets/portraits/${VILLAGERS[b.from].img}.webp" alt="">` : `<i>${VILLAGERS[b.from]?.face || b.emoji}</i>`); // 이웃 초상화의 얼굴 (없으면 이모지)
+    return `<div class="set-pick box-pick"><div class="sp-cur"><b class="bp-face">${face(cur)}</b><span>${tr(cur.from)}</span><small>${cur.open ? `${n}/${cur.items.length}` : `🔒 💛${state.boxHearts}`}</small></div><div class="sp-grid">${boxes.map((b) => {
+      const own = b.items.some((id) => got(id));
+      return `<button class="${b.id === decorBox ? 'on' : ''}${b.open ? '' : ' locked'}${own ? ' own' : ''}" data-boxpick="${b.id}" title="${tr(b.from)}">${face(b)}</button>`;
     }).join('')}</div></div>`;
   };
   let body;
@@ -4357,6 +4560,12 @@ function renderDecor(force) {
   else if (decorTab === 'floors' || decorTab === 'paths') body = toolSub() + brushes(decorTab);
   else if (decorTab === BRIDGE_TAB.id) body = toolSub() + brushes('bridges') + cells(BRIDGE_TAB.id).map(([, h]) => h).join('');
   else if (decorTab === RAIL_TAB.id) body = toolSub() + trainCell() + brushes('rails') + themeCells();
+  else if (decorTab === 'gourmet' && boxes.length) {
+    const list = cells('gourmet', decorBox).filter(([, , own]) => !decorNew || !own).map(([, h]) => h);
+    const cur = boxes.find((b) => b.id === decorBox); // 🔒 아직 특등급 주문을 안 내는 이웃의 꾸러미: 흐리게 하고 그 위에 한마디 (하트 조건은 왼쪽 칸에)
+    body = boxSub() + (cur && !cur.open ? `<div class="box-locked"><div class="box-dim">${list.join('')}</div><span class="box-lock-tag">🔒 ${t('단골이 되면 꺼내 줄게요')}</span></div>`
+      : (list.join('') || `<div class="decor-empty">${t("이 꾸러미는 다 모았어요 — '안 가진 것만'을 끄면 모두 보여요")}</div>`) + `<div class="box-note">🎁 ${t('특등급 의뢰를 납품하면 가끔 나와요')}</div>`);
+  }
   else if (decorTab === 'sets') {
     const list = cells('sets', decorSet).filter(([, , own]) => !decorNew || !own).map(([, h]) => h);
     body = setSub() + (list.join('') || `<div class="decor-empty">${t("이 묶음은 다 모았어요 — '안 가진 것만'을 끄면 모두 보여요")}</div>`);
@@ -5109,6 +5318,13 @@ $('decor-slots').addEventListener('wheel', (e) => {
 }, { passive: false });
 $('decor-slots').addEventListener('click', async (e) => {
   if (suppressSlotClick) return;
+  const bpick = e.target.closest('[data-boxpick]');
+  if (bpick) {
+    decorBox = bpick.dataset.boxpick;
+    localStorage.setItem('decorBox', decorBox);
+    $('decor-slots').scrollLeft = 0;
+    return renderDecor(true);
+  }
   const pick = e.target.closest('[data-setpick]');
   if (pick) {
     decorSet = pick.dataset.setpick;
@@ -5201,6 +5417,7 @@ $('decor-slots').addEventListener('click', async (e) => {
     const d = state.decorCatalog.find((x) => x.id === id);
     // 보관함에 없는 칸을 누르면 사려는 것: 살 수 있는 건 '사기' 버튼처럼 사서 바로 손에 듦 (모자라면 서버가 알려 줌)
     if (id === 'solar') return toast(t('햇빛 온실: 칸 아래 버튼으로 사면 생겨요. 놓인 온실은 맵에서 클릭해서 옮기세요'));
+    if (d.box) return toast(t('{name}: {from}의 꾸러미에서 나와요', { name: tr(d.name), from: tr(d.boxFrom) })); // 🎁 이웃 꾸러미
     if (d.cost == null && !d.prem) return toast(t('{name}: 떠돌이 상인이 가끔 챙겨 와요', { name: d.name }));
     if (await act({ type: 'buyDecor', id })) return setGhost({ id, flip: false, fresh: true, buy: true });
     return renderDecor(true);
@@ -5253,7 +5470,7 @@ function renderTooltip() {
     if (p.progress >= c.grow) html = `${t('{name} — 수확 가능!', { name: c.name })}<br><span class="muted">${t('클릭')}: ${c.golden ? t('☀️·💧·🧪 중 하나') : `+${c.sell}🪙`}</span>`;
     else {
       const pct = Math.floor((p.progress / c.grow) * 100);
-      html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br>${c.golden ? `<span class="muted">${t('🧪 비료가 안 들어요')}</span>` : (p.fed ? `<span class="muted">${t('클릭: {k}번째 비료 🧪{n} (+{t} 앞당김 · 줄 때마다 {m}배)', { k: (p.fed | 0) + 1, n: fmt(c.fert * (state.fertRepeat || 3) ** (p.fed | 0)), t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)), m: state.fertRepeat || 3 })}</span>` : `<span class="muted">${t('클릭: 비료 🧪{n} (+{t} 앞당김)', { n: c.fert, t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)) })}</span>`)}`;
+      html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br>${c.golden ? `<span class="muted">${t('🧪 비료가 안 들어요')}</span>` : (p.fed ? `<span class="muted">${t('클릭: {k}번째 비료 🧪{n} (+{t} 앞당김 · 줄 때마다 {m}배)', { k: (p.fed | 0) + 1, n: fmt(fertNeed(p, c)), t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)), m: state.fertRepeat || 3 })}</span>` : `<span class="muted">${t('클릭: 비료 🧪{n} (+{t} 앞당김)', { n: fertNeed(p, c), t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)) })}</span>`)}`;
     }
     if (p.crop && p.premium) html += `<br>✨ ${t('특등급 — 거두면 ✨ 특등급 {name}', { name: c.name })}`;
     const pa = p.auto && state.level >= state.autoPickLevel, nid = nextCropOf(p, pa), nx = nid && cropOf(nid);
@@ -5802,7 +6019,7 @@ function renderShowcase() {
       <ul>${F.lines.map((l) => `<li>${scLine(l)}</li>`).join('')}</ul>
     </div>`;
     const d = cat.find((x) => x.id === id) || {}, lock = !d.merchant && d.level && state && state.level < d.level, n = d.foot || 1;
-    const meta = d.merchant ? `🛒 ${t('떠돌이 상인')}${d.season === 'winter' ? ` · <span class="sc-season">❄️ ${t('겨울 특선')}</span>` : ''} · ${n}×${n}` : `${d.level ? `Lv.${d.level} · ` : ''}${fmt(d.cost || 0)}🪙 · ${n}×${n}`;
+    const meta = d.box ? `🎁 ${tr(d.boxFrom)} · ${n}×${n}` : d.merchant ? `🛒 ${t('떠돌이 상인')}${d.season === 'winter' ? ` · <span class="sc-season">❄️ ${t('겨울 특선')}</span>` : ''} · ${n}×${n}` : `${d.level ? `Lv.${d.level} · ` : ''}${fmt(d.cost || 0)}🪙 · ${n}×${n}`;
     return `<div class="sc-col">
       <canvas data-sc="${id}"></canvas>
       <div class="sc-name"><b>${SHOWCASE_ICON[id]} ${tr(d.name || id)}</b><span class="sc-meta">${meta}</span></div>

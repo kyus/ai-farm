@@ -625,10 +625,25 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .order.special.ready { border-color: #6aa84f; background: linear-gradient(160deg, #eaffd6, #fff3c8 60%, #fff8e4); }
 .order.special::after { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .55), transparent); transform: skewX(-18deg); animation: special-shine 4.5s ease-in-out infinite; pointer-events: none; }
 .o-special { display: flex; justify-content: space-between; align-items: center; margin: 0 -9px 6px; padding: 3px 10px; background: linear-gradient(90deg, #d8771f, #eea416 50%, #d8771f);
+  color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .3px; text-shadow: 0 1px 0 rgba(110, 50, 0, .55); }
 .order.gourmet { border-color: #9a6bc8; background: linear-gradient(160deg, #f6eeff, #ecdcff 50%, #fbf5ff); }
 .o-special.o-gourmet { background: linear-gradient(90deg, #6d3fa0, #9a6bc8 50%, #6d3fa0); }
+/* 🎁 이웃 꾸러미: 주문 카드의 큰 줄 · 감사 창에서 흔들리다 열림 */
+.o-box { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; padding: 4px 10px; border-radius: 10px; background: linear-gradient(90deg, #fff1c2, #ffe08a 50%, #fff1c2); border: 2px solid #e0a82e; color: #7a4a06; font-weight: 800; font-size: 14px; }
+.o-box-ic { font-size: 22px; line-height: 1; display: inline-block; transform-origin: 50% 90%; animation: box-wiggle 2.6s ease-in-out infinite; }
+@keyframes box-wiggle { 0%, 70%, 100% { transform: rotate(0); } 75% { transform: rotate(-14deg); } 80% { transform: rotate(12deg); } 85% { transform: rotate(-9deg); } 90% { transform: rotate(6deg); } 95% { transform: rotate(-3deg); } }
+.t-box { position: relative; display: flex; justify-content: center; align-items: center; min-height: 120px; margin: 6px 0 0 10px; }
+.t-box-lid { position: absolute; font-size: 56px; line-height: 1; transform-origin: 50% 90%; animation: box-shake 1.3s ease-in-out forwards; }
+@keyframes box-shake {
+  0% { transform: scale(.6); opacity: 0; } 10% { transform: scale(1); opacity: 1; }
+  20% { transform: rotate(-12deg); } 30% { transform: rotate(12deg); } 40% { transform: rotate(-16deg); } 50% { transform: rotate(16deg); }
+  60% { transform: rotate(-20deg) scale(1.05); } 70% { transform: rotate(20deg) scale(1.1); } 80% { transform: rotate(0) scale(1.25); opacity: 1; }
+  100% { transform: scale(1.9); opacity: 0; } }
+.t-box-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 16px 8px; border-radius: 16px; background: rgba(255, 253, 246, .97); border: 3px solid #e0a82e; box-shadow: 0 0 0 4px rgba(255, 224, 138, .55), 0 6px 18px rgba(30, 16, 4, .35); font: 400 18px/1.2 var(--game); color: #4a2c14; opacity: 0; transform: scale(.2) translateY(20px); animation: box-pop .6s cubic-bezier(.2, 1.6, .4, 1) 1.15s forwards; }
+.t-box-item img { height: 64px; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .25)); }
+@keyframes box-pop { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .o-box-ic, .t-box-lid { animation: none; } .t-box-lid { display: none; } .t-box-item { animation: none; opacity: 1; transform: none; } }
 .t-ticket { margin-left: 6px; font-size: .85em; padding: 1px 7px; border-radius: 999px; background: #fff1c2; border: 1px solid #e0b03a; }
-  color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .3px; text-shadow: 0 1px 0 rgba(110, 50, 0, .55); }
 .order.special .o-reward { font-size: 15px; font-weight: 800; color: #8a4500; }
 .order.special .o-head b { color: #6b3200; }
 @keyframes special-glow { 50% { box-shadow: 0 0 0 4px rgba(245, 180, 40, .5), 0 4px 18px rgba(225, 150, 20, .5); } }
@@ -932,6 +947,85 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 #decorbar .set-pick .sp-grid button:hover:not(.on) { background: rgba(50, 26, 8, .55); transform: translateY(-1px); }
 #decorbar .set-pick .sp-grid button.on { background: linear-gradient(#fffaf0, #f1e0b8); border-color: var(--edge); }
 #decorbar .set-pick .sp-grid button.locked:not(.on) { filter: grayscale(1); opacity: .45; }
+/* 🎁 이웃 꾸러미: 사람 단추는 초상화 얼굴 */
+#decorbar .box-pick .sp-grid button { height: 32px; overflow: hidden; }
+#decorbar .box-pick .sp-grid button img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 0; }
+#decorbar .box-pick .sp-grid button i { font-style: normal; font-size: 20px; }
+#decorbar .box-pick .bp-face { width: 26px; height: 26px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: #fff8e8; border: 1.5px solid var(--edge); }
+#decorbar .box-pick .bp-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 0; }
+#decorbar .box-pick .bp-face i { font-style: normal; font-size: 16px; }
+/* 🔒 아직 못 받는 이웃 꾸러미: 칸을 흐리게 하고 가운데에 한마디 */
+#decorbar .box-locked { position: relative; flex-shrink: 0; display: flex; }
+#decorbar .box-note { flex-shrink: 0; align-self: center; padding: 0 10px; color: #fff6e2; font-size: 12.5px; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+#decorbar .box-lock-tag { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 6px 14px; border-radius: 999px; background: rgba(40, 22, 10, .72); color: #fff6e2; font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); pointer-events: none; }
+#decorbar .box-dim { display: flex; gap: 6px; flex-shrink: 0; opacity: .45; filter: grayscale(.6); pointer-events: none; }
+/* 📮 심부름센터 카드: 골라 부를 이웃 얼굴 */
+.work-card .errand-who { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.work-card .errand-who button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 1.5px solid var(--edge); border-radius: 8px; background: #fff8e8; cursor: pointer; font: inherit; font-size: 10.5px; line-height: 1.15; }
+.work-card .errand-who button:hover:not(:disabled) { background: #ffe9b8; }
+.work-card .errand-who button:disabled { opacity: .45; cursor: default; }
+.work-card .errand-who .bp-face { width: 30px; height: 30px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #fff; border: 1.5px solid var(--edge); }
+.work-card .errand-who .bp-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 0; }
+.work-card .errand-who .bp-face i { font-style: normal; font-size: 18px; }
+.work-card .errand-who small { font-size: 10px; opacity: .85; }
+.work-card .errand-who small.short { color: #b0432c; opacity: 1; }
+.work-card .face.er-face { object-fit: cover; object-position: 50% 6%; border-radius: 10px; background: #fff3dc; width: 52px; height: 52px; }
+.work-card:has(.er-paper), .work-card:has(.er-envs) { flex-wrap: wrap; width: 380px; max-width: 380px; box-sizing: border-box; }
+.work-card .er-say { min-height: 1.35em; }
+.work-card .er-clock { font-variant-numeric: tabular-nums; }
+/* ✉️ 의뢰 봉투: 덮개(삼각) + 밀랍 도장 + 제목 */
+.work-card .er-envs { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 10px; }
+.work-card .er-env { position: relative; height: 112px; padding: 50px 8px 8px; border: 1.5px solid #cdb48a; border-radius: 6px; background: linear-gradient(#fbf1dc, #f4e3c0); box-shadow: 2px 3px 0 rgba(120, 80, 30, .15); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; cursor: pointer; overflow: hidden; transition: transform .15s, box-shadow .15s; }
+.work-card .er-env:hover { transform: translateY(-3px) rotate(-1deg); box-shadow: 3px 6px 0 rgba(120, 80, 30, .18); }
+.work-card .er-flap { position: absolute; left: 0; right: 0; top: 0; height: 56px; background: #efd9ae; clip-path: polygon(0 0, 100% 0, 50% 100%); border-bottom: 1px solid #cdb48a; }
+.work-card .er-seal { position: absolute; left: 50%; top: 38px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #e0584a, #a8281d); box-shadow: 0 2px 0 rgba(80, 20, 10, .35), inset 0 0 0 3px rgba(255, 255, 255, .15); display: grid; place-items: center; font-size: 16px; }
+.work-card .er-env-t { font-weight: 800; font-size: 12.5px; color: #4a2e1c; text-align: center; line-height: 1.2; }
+.work-card .er-env small { font-size: 11px; color: #8a6a3e; }
+.work-card .er-env.off { filter: grayscale(.6); opacity: .65; }
+/* 봉투를 열면 편지가 펼쳐짐 */
+.work-card .er-paper.er-unfold { transform-origin: 50% 0; animation: er-unfold .45s cubic-bezier(.2, 1.2, .4, 1); }
+@keyframes er-unfold { 0% { transform: scaleY(.15) translateY(-10px); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
+.work-card .er-head { display: flex; align-items: center; gap: 8px; padding-bottom: 4px; border-bottom: 1.5px solid #e6d3ad; }
+.work-card .er-head b { font-size: 13px; }
+.work-card .er-back { padding: 2px 6px; border: 0; background: none; color: #8a6a3e; font-size: 11.5px; cursor: pointer; }
+.work-card .er-back:hover { color: #4a2e1c; text-decoration: underline; }
+.work-card .er-paper { flex-basis: 100%; }
+.work-card .er-paper .errand-who { flex: 1; }
+.work-card .er-paper .errand-who button span { max-width: 100%; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work-card .er-face.er-gone { filter: grayscale(.8); opacity: .45; }
+.work-card .er-say { margin: 4px 0 0; padding: 5px 9px; background: #fff; border: 1.5px solid var(--edge); border-radius: 10px 10px 10px 2px; font-size: 12.5px; line-height: 1.35; }
+.work-card .er-say.muted { background: transparent; border-style: dashed; }
+/* 📝 의뢰서: 줄 쳐진 종이 */
+.work-card .er-paper { position: relative; margin-top: 8px; padding: 8px 10px 10px; background: #fffdf4 repeating-linear-gradient(transparent 0 27px, #efe2c8 27px 28px); border: 1.5px solid #d9c3a0; border-radius: 4px; box-shadow: 2px 3px 0 rgba(120, 80, 30, .12); display: flex; flex-direction: column; gap: 7px; }
+.work-card .er-line { display: flex; align-items: center; gap: 8px; }
+.work-card .er-line.er-tall { align-items: flex-start; }
+.work-card .er-k { flex: none; width: 40px; font-size: 11px; font-weight: 800; color: #9a7a4e; letter-spacing: .02em; }
+.work-card .er-kinds { display: flex; flex-wrap: wrap; gap: 4px; }
+.work-card .er-kinds button { padding: 3px 8px; border: 1.5px solid var(--edge); border-radius: 999px; background: #fff; font-size: 12px; cursor: pointer; }
+.work-card .er-kinds button.on { border-color: #e08a2c; background: #ffe2a8; font-weight: 700; }
+.work-card .er-pay b { flex: 1; font-size: 13px; }
+.work-card .er-pay b.short { color: #b0432c; }
+.work-card .er-up { font-style: normal; color: #b0432c; font-weight: 800; margin-left: 2px; }
+.work-card .er-stamp { flex: none; width: 58px; height: 58px; border-radius: 50%; border: 3px double #c23a2b; background: rgba(255, 240, 236, .7); color: #c23a2b; font-weight: 900; font-size: 13px; transform: rotate(-10deg); cursor: pointer; transition: transform .12s; }
+.work-card .er-stamp:hover:not(:disabled) { transform: rotate(-10deg) scale(1.08); background: #ffe4de; }
+.work-card .er-stamp:disabled { opacity: .35; cursor: default; }
+.work-card .er-away { align-items: center; gap: 0; padding: 0 10px; } /* 다녀오는 중: 막대 한 칸 · 남은 시간 한 칸 — 종이 줄(28px)에 맞춤 */
+.work-card .er-away .er-bar { margin: 10px 0; }
+.work-card .er-away .er-clock { display: block; height: 28px; line-height: 27px; }
+.work-card .er-bar { width: 100%; height: 8px; border-radius: 999px; background: #efe2c8; overflow: hidden; }
+.work-card .er-bar i { display: block; height: 100%; background: #e08a2c; border-radius: 999px; transition: width 1s linear; }
+.er-stampmark { position: fixed; z-index: 95; width: 84px; height: 84px; margin: -42px 0 0 -42px; display: grid; place-items: center; border: 4px double #c23a2b; border-radius: 50%; color: #c23a2b; font-weight: 900; font-size: 20px; background: rgba(255, 236, 230, .55); pointer-events: none; animation: er-slam 1.4s ease-out forwards; }
+@keyframes er-slam { 0% { transform: scale(2.4) rotate(-24deg); opacity: 0; } 18% { transform: scale(.92) rotate(-12deg); opacity: 1; } 28% { transform: scale(1) rotate(-12deg); } 75% { opacity: 1; } 100% { transform: scale(1) rotate(-12deg); opacity: 0; } }
+.work-card .errand-who button.on { border-color: #e08a2c; background: #ffe2a8; box-shadow: 0 0 0 2px rgba(224, 138, 44, .35); }
+/* 🎬 컷신 한 장: 어둡게 깔고 가운데 그림 + 한마디 (누르면 닫힘) */
+.cutscene { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(20, 14, 8, .55); animation: cs-in .35s ease-out; cursor: pointer; }
+.cutscene.out { animation: cs-out .4s ease-in forwards; }
+.cutscene figure { margin: 0; max-width: min(860px, 88vw); border: 4px solid #2a1a12; border-radius: 18px; overflow: hidden; background: #fff7e6; box-shadow: 0 18px 50px rgba(0, 0, 0, .4); animation: cs-pop .5s cubic-bezier(.2, 1.4, .4, 1); }
+.cutscene img { display: block; width: 100%; height: auto; }
+.cutscene figcaption { padding: 10px 16px 12px; font-weight: 700; font-size: 15px; color: #4a2e1c; text-align: center; }
+@keyframes cs-in { from { opacity: 0; } }
+@keyframes cs-out { to { opacity: 0; } }
+@keyframes cs-pop { from { transform: scale(.9) translateY(12px); opacity: 0; } }
 #decorbar .set-pick .sp-grid button.own::after { content: ''; position: absolute; right: 2px; bottom: 2px; width: 6px; height: 6px; border-radius: 50%; background: #7fd35a; box-shadow: 0 0 0 1px #2d5a1a; } /* 가진 소품이 있는 묶음 */
 /* ✨ 특상품 칸: 금빛 테두리 */
 .dcell.special .slot { border-color: #d9a030; box-shadow: 0 0 0 2px rgba(240, 180, 60, .55) inset, 0 0 10px rgba(255, 200, 80, .45); background: linear-gradient(160deg, #fff6d8, #ffe9b8); }
@@ -2023,6 +2117,7 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .diary-relics .rl-fig { width: 60px; height: 60px; }
 @media (max-width: 760px) { .diary-relics .rb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .gh-pic { width: min(260px, 60vw); }
+.er-pic { width: auto; height: min(190px, 26vh); }
 /* 🎫 계절 티켓: 상인 교환 줄 · 우물 없이 여는 티켓 카드 */
 .mtrade .thumb.tk, .wish-card .face.tk { display: grid; place-items: center; font-size: 34px; line-height: 1; }
 .wish-card .face.tk { background: #fff4d6; }
@@ -2030,3 +2125,8 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .hup-list { margin: 4px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.45; color: #6b4a2b; }
 .hup-list li { margin: 1px 0; }
 .confirm-pop .hup-list, #confirm-pop .hup-list { text-align: left; }
+
+/* 🏗️ 종자 연구소 증축 공사 진행 막대 */
+.work-card .lab-bar { display: block; width: 100%; min-width: 180px; height: 7px; margin-top: 5px; border-radius: 999px; background: #efe2c8; overflow: hidden; }
+.work-card .lab-bar i { display: block; height: 100%; background: linear-gradient(90deg, #e9a13b, #d9822b); border-radius: 999px; }
+.work-card .lab-clock { font-variant-numeric: tabular-nums; }
