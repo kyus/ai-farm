@@ -796,7 +796,7 @@ export const DECOR = [
   { id: 'lighthouse', name: '등대', cat: 'landmark', look: true, cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
   { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', look: true, cost: 15_000_000, foot: 2, max: 1, guest: true, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 4, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복 · 🦌 은빛 수사슴 하트 5개면 2시간마다) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
-  { id: 'errand-center', name: '심부름센터', cat: 'fx', cost: 3_000_000, foot: 3, max: 1, perk: '📮 코인을 내면 특등급 주문을 낼 이웃을 바로 불러와요 (하나만)', short: '📮 바로 부르기' },
+  { id: 'errand-center', name: '심부름센터', cat: 'fx', cost: 3_000_000, foot: 3, max: 1, perk: '📮 특등급 주문을 낼 이웃을 바로 불러와요 (하나만)', short: '📮 바로 부르기' },
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
   { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
@@ -1066,17 +1066,17 @@ for (const h of HOUSE_TIERS) h.unlocks = [...new Set([...h.unlocks, ...DECOR.fil
 // 납품하면 꾸러미 안 넷 중 하나 (모두 같은 확률 · 겹쳐도 또 나옴). 루이 말고는 하트 BOX_HEARTS 개(💛) 단골이 되어야 특등급 주문을 냄
 export const BOX_HEARTS = 11;
 export const KITCHEN_BOXES = [
-  { id: 'louis', emoji: '🍽️', from: '미식가 루이', name: '미식가의 식탁', items: [['gourmet-table', '미식가의 야외 식탁'], ['tasting-cart', '시식 마차'], ['dessert-stand', '3단 디저트 탁자'], ['barrel-table', '오크통 시음대']] },
-  { id: 'fire', emoji: '🔥', from: '식당 주인', name: '불 맛', items: [['stone-oven', '돌 화덕'], ['bbq-grill', '바비큐 그릴'], ['spit-roast', '통구이 화로'], ['smokehouse', '훈연 상자']] },
-  { id: 'yard', emoji: '🌾', from: '이웃 농부', name: '시골 마당', items: [['chopping-stump', '장작 패는 그루터기'], ['chili-mat', '고추 말리는 멍석'], ['gotgam-rack', '곶감 걸이'], ['kimchi-tub', '김장 대야']] },
-  { id: 'dough', emoji: '🥖', from: '빵집 할머니', name: '반죽 살림', items: [['bread-table', '빵 바구니 탁자'], ['tea-table', '찻잔 티테이블'], ['tteok-mortar', '떡메와 절구'], ['noodle-rack', '국수 건조대']] },
-  { id: 'sweet', emoji: '🫙', from: '잼 가게', name: '달콤한 저장고', items: [['preserves-shelf', '병조림 선반'], ['herb-ladder', '허브 사다리 화단'], ['ice-cream-churn', '아이스크림 통'], ['gamasot', '가마솥 아궁이']] },
-  { id: 'lunch', emoji: '🍱', from: '학교 급식실', name: '급식 시간', items: [['serving-counter', '급식 배식대'], ['stock-pot', '대형 국솥'], ['tray-rack', '식판 선반'], ['milk-crate', '우유 상자']] },
-  { id: 'inn', emoji: '🍲', from: '여관 주인', name: '여관 부엌', items: [['iron-stove', '무쇠 장작 스토브'], ['cider-barrels', '사과주스 통 거치대'], ['lunch-bench', '여행자 도시락 벤치'], ['soup-sign', '수프 그릇 간판']] },
-  { id: 'market', emoji: '🐟', from: '시장 상인', name: '새벽 장터', items: [['fish-ice-stall', '생선 얼음 좌판'], ['dried-fish-rack', '건어물 걸이'], ['grain-stall', '잡곡 됫박 좌판'], ['egg-crates', '달걀 궤짝 더미']] },
-  { id: 'feast', emoji: '🏮', from: '축제 준비위원회', name: '잔치 음식', items: [['skewer-cart', '꼬치구이 수레'], ['hwachae-table', '수박 화채 탁자'], ['festival-cake-cart', '축제 케이크 수레'], ['candy-jars', '사탕 단지 진열대']] },
-  { id: 'brew', emoji: '☕', from: '카페 주인', name: '카페 주방', items: [['bean-roaster', '원두 로스터'], ['pour-over-cart', '핸드드립 수레'], ['waffle-table', '와플 탁자'], ['iced-drink-table', '아이스 음료 탁자']] },
-  { id: 'elder', emoji: '🍵', from: '촌장 할아버지', name: '촌장댁 곳간', items: [['sikhye-crock', '식혜 항아리'], ['snack-soban', '다과 소반'], ['rice-sacks', '쌀가마니 더미'], ['meju-rack', '메주 걸이']] },
+  { id: 'louis', emoji: '🍽️', from: '미식가 루이', name: '미식가의 식탁', likes: 'strawberry', items: [['gourmet-table', '미식가의 야외 식탁'], ['tasting-cart', '시식 마차'], ['dessert-stand', '3단 디저트 탁자'], ['barrel-table', '오크통 시음대']] },
+  { id: 'fire', emoji: '🔥', from: '식당 주인', name: '불 맛', likes: 'tomato', items: [['stone-oven', '돌 화덕'], ['bbq-grill', '바비큐 그릴'], ['spit-roast', '통구이 화로'], ['smokehouse', '훈연 상자']] },
+  { id: 'yard', emoji: '🌾', from: '이웃 농부', name: '시골 마당', likes: 'corn', items: [['chopping-stump', '장작 패는 그루터기'], ['chili-mat', '고추 말리는 멍석'], ['gotgam-rack', '곶감 걸이'], ['kimchi-tub', '김장 대야']] },
+  { id: 'dough', emoji: '🥖', from: '빵집 할머니', name: '반죽 살림', likes: 'pumpkin', items: [['bread-table', '빵 바구니 탁자'], ['tea-table', '찻잔 티테이블'], ['tteok-mortar', '떡메와 절구'], ['noodle-rack', '국수 건조대']] },
+  { id: 'sweet', emoji: '🫙', from: '잼 가게', name: '달콤한 저장고', likes: 'blueberry', items: [['preserves-shelf', '병조림 선반'], ['herb-ladder', '허브 사다리 화단'], ['ice-cream-churn', '아이스크림 통'], ['gamasot', '가마솥 아궁이']] },
+  { id: 'lunch', emoji: '🍱', from: '학교 급식실', name: '급식 시간', likes: 'carrot', items: [['serving-counter', '급식 배식대'], ['stock-pot', '대형 국솥'], ['tray-rack', '식판 선반'], ['milk-crate', '우유 상자']] },
+  { id: 'inn', emoji: '🍲', from: '여관 주인', name: '여관 부엌', likes: 'grape', items: [['iron-stove', '무쇠 장작 스토브'], ['cider-barrels', '사과주스 통 거치대'], ['lunch-bench', '여행자 도시락 벤치'], ['soup-sign', '수프 그릇 간판']] },
+  { id: 'market', emoji: '🐟', from: '시장 상인', name: '새벽 장터', likes: 'watermelon', items: [['fish-ice-stall', '생선 얼음 좌판'], ['dried-fish-rack', '건어물 걸이'], ['grain-stall', '잡곡 됫박 좌판'], ['egg-crates', '달걀 궤짝 더미']] },
+  { id: 'feast', emoji: '🏮', from: '축제 준비위원회', name: '잔치 음식', likes: 'strawberry', items: [['skewer-cart', '꼬치구이 수레'], ['hwachae-table', '수박 화채 탁자'], ['festival-cake-cart', '축제 케이크 수레'], ['candy-jars', '사탕 단지 진열대']] },
+  { id: 'brew', emoji: '☕', from: '카페 주인', name: '카페 주방', likes: 'blueberry', items: [['bean-roaster', '원두 로스터'], ['pour-over-cart', '핸드드립 수레'], ['waffle-table', '와플 탁자'], ['iced-drink-table', '아이스 음료 탁자']] },
+  { id: 'elder', emoji: '🍵', from: '촌장 할아버지', name: '촌장댁 곳간', likes: 'pumpkin', items: [['sikhye-crock', '식혜 항아리'], ['snack-soban', '다과 소반'], ['rice-sacks', '쌀가마니 더미'], ['meju-rack', '메주 걸이']] },
 ];
 export const BOX_BY_ID = Object.fromEntries(KITCHEN_BOXES.map((b) => [b.id, b]));
 for (const b of KITCHEN_BOXES) for (const [id, name] of b.items) DECOR.push({ id, name, cat: 'gourmet', cost: null, merchant: true, noTrade: true, box: b.id, boxFrom: b.from });
@@ -1206,8 +1206,8 @@ export const SPRINKLER_YIELD = 0.02;
 // 보상 = 특등급 판매 코인 × GOURMET_PAY · GOURMET_TICKET 확률로 🎫 계절 티켓 한 장 덤 · GOURMET_GIFT 확률로 낸 사람의 🎁 꾸러미 (KITCHEN_BOXES)
 // 루이 혼자가 아니라 하트 BOX_HEARTS 개 단골(꾸러미가 있는 이웃)도 이 자리에서 돌아가며 냄
 export const GOURMET_NAME = '미식가 루이', GOURMET_GAP_H = [3, 5], GOURMET_FIRST_H = [0.2, 0.5], GOURMET_LIFE_H = 10, GOURMET_PAY = 1.5, GOURMET_TICKET = 0.3, GOURMET_GIFT = 0.5;
-// 📮 심부름센터: 코인을 내면 특등급 주문을 바로 한 장. 값 = 지금 레벨(ERRAND_LV 아래면 ERRAND_LV) 요구치 × ERRAND_PRICE · 그날 부른 횟수만큼 × ERRAND_DAY 거듭 · 사람을 고르면 × ERRAND_PICK
-export const ERRAND = 'errand-center', ERRAND_LV = 18, ERRAND_PRICE = 0.001, ERRAND_DAY = 2, ERRAND_PICK = 1.5;
+// 📮 심부름센터: 코인을 내면 특등급 주문을 바로 한 장. 값 = 지금 레벨(ERRAND_LV 아래면 ERRAND_LV) 요구치 × ERRAND_PRICE · 그날 부른 횟수만큼 × ERRAND_DAY 거듭 · 사람을 골라 부르면 코인에 더해 그 이웃이 좋아하는 특등급 작물(likes) ERRAND_GIFT 개를 들려 보냄
+export const ERRAND = 'errand-center', ERRAND_LV = 18, ERRAND_PRICE = 0.001, ERRAND_DAY = 2, ERRAND_GIFT = 5;
 // 🚿🧪 물비료: 스프링클러 FEED_SPR_LV 부터 그 밭 구획에 켤 수 있음. 켠 밭에 새로 심은 씨앗마다 한 번 비료를 줌 (손으로 줄 때와 같은 세기).
 // 비료가 feedKeep(남겨 둘 수, 메뉴에서 바꿈) 아래로 내려가게 되면 주지 않음
 export const FEED_SPR_LV = 10, FEED_KEEP = 100, FEED_KEEP_MAX = 1_000_000;
@@ -3065,10 +3065,10 @@ export class Game {
     if (rand() < GOURMET_GIFT) o.box = box.id; // 🎁 꾸러미 (주문서엔 꾸러미만 · 무엇이 들었는지는 납품할 때)
     return o;
   }
-  // 📮 심부름센터 값: 오늘 부른 횟수 n 이면 기본값 × ERRAND_DAY^n (고르면 × ERRAND_PICK)
-  errandCost(pick = false, now = Date.now()) {
+  // 📮 심부름센터 값: 오늘 부른 횟수 n 이면 기본값 × ERRAND_DAY^n
+  errandCost(now = Date.now()) {
     const e = this.state.errand, n = e?.day === localDay(now) ? e.n : 0;
-    return Math.round(sig2(levelNeed(Math.max(this.level, ERRAND_LV)) * ERRAND_PRICE) * ERRAND_DAY ** n * (pick ? ERRAND_PICK : 1));
+    return Math.round(sig2(levelNeed(Math.max(this.level, ERRAND_LV)) * ERRAND_PRICE) * ERRAND_DAY ** n);
   }
   callErrand(pick = null, now = Date.now(), rand = Math.random) {
     const s = this.state;
@@ -3076,17 +3076,20 @@ export class Game {
     if (!this.orderSlots) return fail('📋 주문 게시판이 있어야 주문을 받아요');
     if (!this.gourmetOpen) return fail('✨ 특등급 밭을 켜거나 창고에 특등급 작물이 있어야 불러올 수 있어요');
     if (s.orders.some((o) => o.gourmet)) return fail('게시판에 특등급 주문이 이미 붙어 있어요');
-    if (pick && !this.premiumAskers().some((b) => b.id === pick)) return fail('아직 특등급 주문을 내지 않는 이웃이에요');
-    const cost = this.errandCost(!!pick, now);
+    const bx = pick && this.premiumAskers().find((b) => b.id === pick);
+    if (pick && !bx) return fail('아직 특등급 주문을 내지 않는 이웃이에요');
+    const cost = this.errandCost(now), gift = bx && PREMIUM_PREFIX + bx.likes;
     if (s.coins < cost) return fail('코인 {n} 부족', { n: Math.ceil(cost - s.coins).toLocaleString() });
+    if (gift && (s.stock[gift] || 0) < ERRAND_GIFT) return fail('{item} {n}개가 창고에 있어야 해요', { item: ITEM[gift].name, n: ERRAND_GIFT });
     const o = this.makeGourmet(rand, now, pick);
     if (!o) return fail('지금은 불러올 이웃이 없어요');
     s.coins -= cost;
+    if (gift) { s.stock[gift] -= ERRAND_GIFT; if (!s.stock[gift]) delete s.stock[gift]; }
     const day = localDay(now);
     s.errand = { day, n: s.errand?.day === day ? s.errand.n + 1 : 1 };
     s.orders.push(o); s.nextGourmetAt = null; s.gourmetSeen = true;
     this.addLog('📮 심부름꾼이 {from}을 불러왔어요: {items} — 특등급만 받아요', { from: o.from, items: orderText(o.items) });
-    return { ok: true, from: o.from, cost };
+    return { ok: true, from: o.from, cost, pick: bx ? bx.id : null };
   }
   // 🍽️ 특등급 주문을 낼 수 있는 사람의 꾸러미: 루이 + 하트 BOX_HEARTS 개 단골
   premiumAskers() {
@@ -4839,8 +4842,8 @@ export class Game {
       houseTier: s.houseTier || 1, houseNext: this.houseNext(), houseTiers: HOUSE_TIERS, // 🏠 농가 증축 // 울타리 한 토막·다리 한 칸 값 (종류별)
       cleared: s.cleared,
       decorCatalog: DECOR,
-      kitchenBoxes: KITCHEN_BOXES.map((b) => ({ id: b.id, emoji: b.emoji, from: b.from, items: b.items.map(([id]) => id), open: this.premiumAskers().includes(b) })), boxHearts: BOX_HEARTS, // 🎁 이웃 꾸러미 탭: 사람별로 나눠 봄
-      errand: { cost: this.errandCost(false), pickCost: this.errandCost(true), today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen }, // 📮 심부름센터
+      kitchenBoxes: KITCHEN_BOXES.map((b) => ({ id: b.id, emoji: b.emoji, from: b.from, likes: b.likes, items: b.items.map(([id]) => id), open: this.premiumAskers().includes(b) })), boxHearts: BOX_HEARTS, // 🎁 이웃 꾸러미 탭: 사람별로 나눠 봄
+      errand: { cost: this.errandCost(), gift: ERRAND_GIFT, today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen }, // 📮 심부름센터
       greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
       fieldGrow: this.fieldGrow().map((v, k) => v * this.fieldRush()[k]), // 밭 구획마다 성장 배율 (스프링클러 × ⚡ 풀가동) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값

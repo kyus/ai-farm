@@ -1054,13 +1054,15 @@ function workCardHtml(id) {
     const face = (b) => (VILLAGERS[b.from]?.img ? `<img src="/assets/portraits/${VILLAGERS[b.from].img}.webp" alt="">` : `<i>${VILLAGERS[b.from]?.face || b.emoji}</i>`);
     const can = E.open && !E.busy, lack = (c) => s.coins < c;
     const btn = (pick, c, inner, cls = '') => `<button type="button" class="pbtn ${cls}" data-errand="${pick}" ${!can || lack(c) ? 'disabled' : ''}>${inner}<small>${fmt(c)}🪙</small></button>`;
+    // 골라 부르기: 코인 + 그 이웃이 좋아하는 특등급 작물 E.gift 개
+    const want = (b) => { const c = s.crops.find((x) => x.id === b.likes), have = s.stock?.[`prem-${b.likes}`] || 0; return { emoji: c?.emoji || '✨', ok: have >= E.gift }; };
     const note = !E.open ? `<span class="state warn">${t('✨ 특등급 밭을 켜면 불러올 수 있어요')}</span>`
       : E.busy ? `<span class="state">${t('📋 게시판에 특등급 주문이 붙어 있어요')}</span>` : '';
     return head(`<span class="recipe">${t('📮 특등급 주문을 낼 이웃을 바로 불러와요')}</span>${note}
       ${E.today ? `<span class="muted">${t('오늘 {n}번 불렀어요', { n: E.today })}</span>` : ''}
       <div class="up"><span><b>🎲 ${t('아무나 부르기')}</b></span>${btn('', E.cost, '📮')}</div>
-      <div class="errand-who">${who.map((b) => `<button type="button" data-errand="${b.id}" title="${tr(b.from)}" ${!can || lack(E.pickCost) ? 'disabled' : ''}><b class="bp-face">${face(b)}</b><span>${tr(b.from)}</span></button>`).join('')}</div>
-      <span class="muted">${t('골라 부르기 {c}🪙', { c: fmt(E.pickCost) })}</span></div>`);
+      <div class="errand-who">${who.map((b) => { const w = want(b); return `<button type="button" data-errand="${b.id}" title="${tr(b.from)}" ${!can || lack(E.cost) || !w.ok ? 'disabled' : ''}><b class="bp-face">${face(b)}</b><span>${tr(b.from)}</span><small class="${w.ok ? '' : 'short'}">✨${w.emoji}×${E.gift}</small></button>`; }).join('')}</div>
+      <span class="muted">${t('골라 부르기 {c}🪙', { c: fmt(E.cost) })}</span></div>`);
   }
   if (id === 'goddess-statue') {
     return head(`<span class="recipe">${t('🛒 떠돌이 상인이 더 자주 찾아와요 (간격 ×{x})', { x: 0.7 })}</span>
@@ -1232,7 +1234,7 @@ $('work-card').addEventListener('click', async (e) => {
     e.stopPropagation();
     if (er.disabled) return;
     const r = await actResult({ type: 'callErrand', pick: er.dataset.errand || null });
-    if (r?.ok) { closeWorkCard(); sfx.tada?.(); toast(t('📮 {from}이 게시판에 특등급 주문을 붙였어요', { from: tr(r.from) })); nudgeOrders(); }
+    if (r?.ok) { closeWorkCard(); sfx.tada?.(); showErrand(r); nudgeOrders(); }
     return;
   }
   const bup = e.target.closest('[data-bup]');
@@ -3252,6 +3254,7 @@ const VILLAGERS = {
   '카페 주인': { img: 'cafe', lines: ['신선한 재료 덕분에 오늘 메뉴가 특별해졌어요.', '고마워요! 다음에 커피 한 잔 대접할게요.', '단골손님들이 좋아하겠어요~'] },
   '촌장 할아버지': { img: 'chief', lines: ['허허, 마을이 든든하구나. 고맙네.', '자네 같은 농부가 있어 마을이 산다네.', '이번에도 약속을 지켜 주었구먼. 고맙네.'] },
   // 🍽️ 특등급만 찾는 미식가
+  '심부름꾼': { img: 'errand', face: '🏃' }, // 📮 심부름센터
   '미식가 루이': { img: 'gourmet', face: '🧐', lines: ['음… 이 향! 햇볕을 듬뿍 먹고 자란 맛이 나는군요. 훌륭합니다.', '특등급이 아니면 제 식탁에 오를 수 없지요. 역시 당신 농장이군요.', '한 입에 계절이 느껴집니다. 다음 만찬도 부탁드리겠어요.'] },
 };
 // 이웃 얼굴: 초상화가 있으면 그림, 없으면 큰 이모지
@@ -3287,6 +3290,34 @@ function showThanks(from, coins, fert, gift = null, opts = {}) {
   el.hidden = false;
   el.querySelector('.card').classList.toggle('special', !!opts.special);
   thanksTimer = setTimeout(closeThanks, H ? 7000 : opts.special || opts.boxItem ? 6000 : 4200); // 🎁 꾸러미가 열리는 걸 볼 시간
+}
+// 📮 심부름꾼이 이웃을 데려왔을 때: 감사 카드 자리에 심부름꾼 얼굴과 한마디 (골라 보냈으면 그 이웃 이야기)
+const ERRAND_LINES = {
+  any: ['한 바퀴 돌았더니 마침 특등급을 찾는 분이 있었어요!', '헉헉… 바로 따라오신대요. 주문서는 게시판에 붙였어요!', '동네방네 물어봤더니 이분이 손을 번쩍 드셨어요.'],
+  louis: '특등급 딸기를 보여 드렸더니 루이 씨가 모노클을 고쳐 쓰고 따라나섰어요.',
+  fire: '식당 주인께 특등급 토마토를 드렸더니 소스 끓일 생각에 앞치마도 안 벗고 오셨어요.',
+  yard: '이웃 농부께 특등급 옥수수를 드렸더니 장작 패다 말고 오셨어요.',
+  dough: '빵집 할머니께 특등급 호박을 드렸더니 반죽 묻은 손으로 오셨어요.',
+  sweet: '잼 가게에 특등급 블루베리를 맡겼더니 냄비 불을 끄고 달려오셨어요.',
+  lunch: '급식실에 특등급 당근을 갖다 드렸더니 내일 메뉴가 정해졌대요!',
+  inn: '여관 주인께 특등급 포도를 드렸더니 손님방 열쇠를 쥔 채로 오셨어요.',
+  market: '시장에 특등급 수박을 들고 갔더니 좌판을 접고 따라오셨어요.',
+  feast: '축제 준비위원회에 특등급 딸기를 드렸더니 케이크 회의를 하다 말고 오셨어요.',
+  brew: '카페 주인께 특등급 블루베리를 드렸더니 새 와플 메뉴가 떠올랐대요.',
+  elder: '촌장 할아버지께 특등급 호박을 드렸더니 지팡이도 잊고 오셨어요.',
+};
+function showErrand(r) {
+  const el = $('thanks'), pool = ERRAND_LINES.any, line = (r.pick && ERRAND_LINES[r.pick]) || pool[Math.floor(Math.random() * pool.length)];
+  el.innerHTML = `<div class="card" title="${t('클릭해서 닫기')}">
+    <div class="person">${villagerFace(VILLAGERS['심부름꾼'], tr('심부름꾼'))}</div>
+    <div class="body">
+      <div class="who">${tr('심부름꾼')} · 📮 ${tr(r.from)}</div>
+      <div class="say">${t(line)}</div>
+    </div></div>`;
+  clearTimeout(thanksTimer);
+  el.classList.remove('out');
+  el.hidden = false;
+  thanksTimer = setTimeout(closeThanks, 5000);
 }
 // 여왕 요정의 집을 받았을 때: 감사 카드처럼 화면 가운데에 크게 (반짝이 더 많이, 누를 때까지)
 function showQueen() {
@@ -4398,7 +4429,8 @@ function renderDecor(force) {
   else if (decorTab === 'gourmet' && boxes.length) {
     const list = cells('gourmet', decorBox).filter(([, , own]) => !decorNew || !own).map(([, h]) => h);
     const cur = boxes.find((b) => b.id === decorBox); // 🔒 아직 특등급 주문을 안 내는 이웃의 꾸러미: 흐리게 하고 그 위에 한마디 (하트 조건은 왼쪽 칸에)
-    body = boxSub() + (cur && !cur.open ? `<div class="box-locked"><div class="box-dim">${list.join('')}</div><span class="box-lock-tag">🔒 ${t('단골이 되면 꺼내 줄게요')}</span></div>` : list.join('') || `<div class="decor-empty">${t("이 꾸러미는 다 모았어요 — '안 가진 것만'을 끄면 모두 보여요")}</div>`);
+    body = boxSub() + (cur && !cur.open ? `<div class="box-locked"><div class="box-dim">${list.join('')}</div><span class="box-lock-tag">🔒 ${t('단골이 되면 꺼내 줄게요')}</span></div>`
+      : (list.join('') || `<div class="decor-empty">${t("이 꾸러미는 다 모았어요 — '안 가진 것만'을 끄면 모두 보여요")}</div>`) + `<div class="box-note">🎁 ${t('특등급 의뢰를 납품하면 가끔 나와요')}</div>`);
   }
   else if (decorTab === 'sets') {
     const list = cells('sets', decorSet).filter(([, , own]) => !decorNew || !own).map(([, h]) => h);

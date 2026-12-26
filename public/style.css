@@ -956,6 +956,7 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 #decorbar .box-pick .bp-face i { font-style: normal; font-size: 16px; }
 /* 🔒 아직 못 받는 이웃 꾸러미: 칸을 흐리게 하고 가운데에 한마디 */
 #decorbar .box-locked { position: relative; flex-shrink: 0; display: flex; }
+#decorbar .box-note { flex-shrink: 0; align-self: center; padding: 0 10px; color: #fff6e2; font-size: 12.5px; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
 #decorbar .box-lock-tag { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 6px 14px; border-radius: 999px; background: rgba(40, 22, 10, .72); color: #fff6e2; font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); pointer-events: none; }
 #decorbar .box-dim { display: flex; gap: 6px; flex-shrink: 0; opacity: .45; filter: grayscale(.6); pointer-events: none; }
 /* 📮 심부름센터 카드: 골라 부를 이웃 얼굴 */
@@ -966,6 +967,8 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .work-card .errand-who .bp-face { width: 30px; height: 30px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #fff; border: 1.5px solid var(--edge); }
 .work-card .errand-who .bp-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 0; }
 .work-card .errand-who .bp-face i { font-style: normal; font-size: 18px; }
+.work-card .errand-who small { font-size: 10px; opacity: .85; }
+.work-card .errand-who small.short { color: #b0432c; opacity: 1; }
 #decorbar .set-pick .sp-grid button.own::after { content: ''; position: absolute; right: 2px; bottom: 2px; width: 6px; height: 6px; border-radius: 50%; background: #7fd35a; box-shadow: 0 0 0 1px #2d5a1a; } /* 가진 소품이 있는 묶음 */
 /* ✨ 특상품 칸: 금빛 테두리 */
 .dcell.special .slot { border-color: #d9a030; box-shadow: 0 0 0 2px rgba(240, 180, 60, .55) inset, 0 0 10px rgba(255, 200, 80, .45); background: linear-gradient(160deg, #fff6d8, #ffe9b8); }
