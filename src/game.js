@@ -754,6 +754,7 @@ export const DECOR_CATS = [
   { id: 'village', name: '🪑 마을·쉼터', desc: '벤치·우물·모닥불·가로등 같은 마을 시설' },
   { id: 'sets',    name: '🎪 테마 소품', desc: '주제별로 모으는 꾸미기 — 묶음마다 떠돌이 상인이 아껴 둔 ✨ 특상품이 있어요' },
   { id: 'landmark', name: '🏛️ 랜드마크', desc: '높은 레벨에 열리는 커다란 명소 — 종류마다 하나씩, 농장의 얼굴이 돼요' },
+  { id: 'gourmet', name: '🍽️ 마을 부엌', desc: '이웃들이 특등급 답례로 건네는 요리 살림' },
 ];
 export const DECOR = [
   { id: 'bush',        name: '덤불', cat: 'nature',       cost: 20 },
@@ -1059,6 +1060,18 @@ export function levelPreview(n) {
 export const HOUSE_LATE_LEVEL = 26, HOUSE_LATE_TIER = 3;
 for (const d of DECOR) if ((d.level || 0) >= HOUSE_LATE_LEVEL && !d.merchant && d.cat !== 'sets') d.house = Math.max(d.house || 0, HOUSE_LATE_TIER);
 for (const h of HOUSE_TIERS) h.unlocks = [...new Set([...h.unlocks, ...DECOR.filter((d) => d.house === h.tier).map((d) => d.id)])];
+// 🍽️ 마을 부엌 꾸러미: 코인·상인으로는 못 얻고 특등급 주문을 납품할 때만. 주문을 낸 사람의 꾸러미가 GOURMET_GIFT 확률로 붙고,
+// 납품하면 꾸러미 안 넷 중 하나 (모두 같은 확률 · 겹쳐도 또 나옴). 루이 말고는 하트 BOX_HEARTS 개(💛) 단골이 되어야 특등급 주문을 냄
+export const BOX_HEARTS = 11;
+export const KITCHEN_BOXES = [
+  { id: 'louis', from: '미식가 루이', name: '미식가의 식탁', items: [['gourmet-table', '미식가의 야외 식탁'], ['tasting-cart', '시식 마차'], ['dessert-stand', '3단 디저트 탁자'], ['barrel-table', '오크통 시음대']] },
+  { id: 'fire', from: '식당 주인', name: '불 맛', items: [['stone-oven', '돌 화덕'], ['bbq-grill', '바비큐 그릴'], ['spit-roast', '통구이 화로'], ['smokehouse', '훈연 상자']] },
+  { id: 'yard', from: '이웃 농부', name: '시골 마당', items: [['chopping-stump', '장작 패는 그루터기'], ['chili-mat', '고추 말리는 멍석'], ['gotgam-rack', '곶감 걸이'], ['kimchi-tub', '김장 대야']] },
+  { id: 'dough', from: '빵집 할머니', name: '반죽 살림', items: [['bread-table', '빵 바구니 탁자'], ['tea-table', '찻잔 티테이블'], ['tteok-mortar', '떡메와 절구'], ['noodle-rack', '국수 건조대']] },
+  { id: 'sweet', from: '잼 가게', name: '달콤한 저장고', items: [['preserves-shelf', '병조림 선반'], ['herb-ladder', '허브 사다리 화단'], ['ice-cream-churn', '아이스크림 통'], ['gamasot', '가마솥 아궁이']] },
+];
+export const BOX_BY_ID = Object.fromEntries(KITCHEN_BOXES.map((b) => [b.id, b]));
+for (const b of KITCHEN_BOXES) for (const [id, name] of b.items) DECOR.push({ id, name, cat: 'gourmet', cost: null, merchant: true, noTrade: true, box: b.id, boxFrom: b.from });
 const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
 
 // ---- 반려동물: 쓰다듬기·간식으로 애정이 쌓이고, 하트가 있으면 가끔 선물을 물어 옴 ----
@@ -1182,8 +1195,9 @@ export const SPRINKLER_YIELD = 0.02;
 // 넘치는 자원을 쓰는 곳 — PREMIUM_MIN 아래로는 안 씀 (넘친 몫만 녹임)
 // (PREMIUM_MIN·COST·MULT 는 위 PREMIUM_PREFIX 옆에 — 꾸미기 설명(DECOR)에서도 씀)
 // 🍽️ 미식가: 특등급만 찾는 이웃. 특등급 밭을 켰거나 창고에 특등급이 있으면 GOURMET_GAP_H 마다 게시판에 한 장 (주문 자리와 따로).
-// 보상 = 특등급 판매 코인 × GOURMET_PAY · GOURMET_TICKET 확률로 🎫 계절 티켓 한 장 덤
-export const GOURMET_NAME = '미식가 루이', GOURMET_GAP_H = [3, 5], GOURMET_FIRST_H = [0.2, 0.5], GOURMET_LIFE_H = 10, GOURMET_PAY = 1.5, GOURMET_TICKET = 0.3;
+// 보상 = 특등급 판매 코인 × GOURMET_PAY · GOURMET_TICKET 확률로 🎫 계절 티켓 한 장 덤 · GOURMET_GIFT 확률로 낸 사람의 🎁 꾸러미 (KITCHEN_BOXES)
+// 루이 혼자가 아니라 하트 BOX_HEARTS 개 단골(꾸러미가 있는 이웃)도 이 자리에서 돌아가며 냄
+export const GOURMET_NAME = '미식가 루이', GOURMET_GAP_H = [3, 5], GOURMET_FIRST_H = [0.2, 0.5], GOURMET_LIFE_H = 10, GOURMET_PAY = 1.5, GOURMET_TICKET = 0.3, GOURMET_GIFT = 0.5;
 // 🚿🧪 물비료: 스프링클러 FEED_SPR_LV 부터 그 밭 구획에 켤 수 있음. 켠 밭에 새로 심은 씨앗마다 한 번 비료를 줌 (손으로 줄 때와 같은 세기).
 // 비료가 feedKeep(남겨 둘 수, 메뉴에서 바꿈) 아래로 내려가게 되면 주지 않음
 export const FEED_SPR_LV = 10, FEED_KEEP = 100, FEED_KEEP_MAX = 1_000_000;
@@ -2956,8 +2970,11 @@ export class Game {
       this.earn('order', o.coins - value);
       s.lifetime.orders = (s.lifetime.orders || 0) + 1;
       if (o.ticket) s.seasonTickets = (s.seasonTickets || 0) + 1;
+      const bx = BOX_BY_ID[o.box], gift = bx ? bx.items[Math.floor(Math.random() * bx.items.length)][0] : null; // 🎁 꾸러미를 열어 보관함으로
+      if (gift) s.inventory[gift] = (s.inventory[gift] || 0) + 1;
       this.addLog(o.ticket ? '🍽️ {from}에게 특등급 납품! +{coins}🪙 · 🎫 계절 티켓 한 장' : '🍽️ {from}에게 특등급 납품! +{coins}🪙', { from: o.from, coins: o.coins });
-      return { ok: true, kind: 'coins', coins: o.coins, fert: 0, ticket: !!o.ticket, gourmet: true };
+      if (gift) this.addLog('🎁 {from}의 꾸러미에서 {name|이} 나왔어요 → 🔨 꾸미기 보관함', { from: o.from, name: DECOR_BY_ID[gift].name });
+      return { ok: true, kind: 'coins', coins: o.coins, fert: 0, ticket: !!o.ticket, gourmet: true, ...(gift ? { gift } : {}) };
     }
     const mult = this.orderMultOf(o), heart = this.addRegular(o.from, (o.special ? REGULAR_SPECIAL_COUNT : 1) * (this.guestOf(o.from) ? GUEST_HEART_MULT : 1)); // 보상은 하트가 오르기 전 배율로 · 🛏️ 묵는 손님은 두 배
     const coins = Math.round(o.coins * mult); // 🐾 펫·📜 대목 카드 × 🤝 단골
@@ -3033,7 +3050,15 @@ export class Game {
       items[PREMIUM_PREFIX + id] = n;
       coins += n * this.premiumPay(id, now) * GOURMET_PAY;
     }
-    return { id: s.nextOrder++, from: GOURMET_NAME, items, coins: Math.round(coins / 10) * 10, fert: 0, ticket: rand() < GOURMET_TICKET, expires: now + GOURMET_LIFE_H * 3600_000, kind: 'coins', gourmet: true };
+    const who = this.premiumAskers(), box = who[Math.floor(rand() * who.length)];
+    const o = { id: s.nextOrder++, from: box.from, items, coins: Math.round(coins / 10) * 10, fert: 0, ticket: rand() < GOURMET_TICKET, expires: now + GOURMET_LIFE_H * 3600_000, kind: 'coins', gourmet: true };
+    if (rand() < GOURMET_GIFT) o.box = box.id; // 🎁 꾸러미 (주문서엔 꾸러미만 · 무엇이 들었는지는 납품할 때)
+    return o;
+  }
+  // 🍽️ 특등급 주문을 낼 수 있는 사람의 꾸러미: 루이 + 하트 BOX_HEARTS 개 단골
+  premiumAskers() {
+    const r = this.state.regulars || {};
+    return KITCHEN_BOXES.filter((b) => b.from === GOURMET_NAME || regularHearts(r[b.from]) >= BOX_HEARTS);
   }
   // 🎪 특급 주문 차례: 하트 SPECIAL_HEARTS 개 단골이 있고 게시판에 특급이 없으면 시각을 정해 두었다가 붙임
   advanceSpecial(now = Date.now(), rand = Math.random) {

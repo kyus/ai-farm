@@ -983,6 +983,12 @@ const THEME_ART = [
   ['globe-stand', 18, 1, 260, 399], ['typewriter-desk', 28, 1, 308, 347], ['book-tower', 18, 1, 260, 447], ['free-library', 18, 1, 260, 449],
   ['glow-mushrooms', 18, 1, 260, 285], ['moon-swing', 30, 1, 330, 366], ['star-mobile', 16, 1, 260, 522], ['lantern-tree', 30, 1, 330, 344],
   ['swan-dock', 28, 1, 308, 295, 27], ['sundial', 30, 1, 330, 360], ['bird-bath', 18, 1, 260, 379], ['marble-bench', 28, 1, 330, 334], ['armillary', 18, 1, 260, 563],
+  // 🍽️ 마을 부엌 꾸러미 (특등급 주문의 답례)
+  ['gourmet-table', 34, 1, 374, 313], ['tasting-cart', 34, 1, 374, 425], ['tea-table', 28, 1, 308, 266], ['dessert-stand', 18, 1, 260, 413],
+  ['stone-oven', 32, 1, 352, 335], ['bbq-grill', 26, 1, 286, 352], ['spit-roast', 32, 1, 352, 298], ['smokehouse', 28, 1, 308, 371],
+  ['gamasot', 32, 1, 352, 285], ['tteok-mortar', 30, 1, 330, 275], ['kimchi-tub', 30, 1, 330, 234], ['chili-mat', 32, 1, 352, 258],
+  ['gotgam-rack', 28, 1, 308, 349], ['noodle-rack', 30, 1, 330, 306], ['preserves-shelf', 26, 1, 286, 337], ['herb-ladder', 24, 1, 264, 364],
+  ['bread-table', 30, 1, 330, 342], ['ice-cream-churn', 22, 1, 260, 273], ['barrel-table', 26, 1, 286, 367], ['chopping-stump', 28, 1, 308, 278],
 ];
 // 기준점 = 바닥 발자국(마름모)의 가운데: 그림 폭 전체가 발자국이면 가운데는 맨 아래에서 폭의 1/4 위 (2:1). dy: 그림마다 더 맞출 칸 px
 const themeAy = (W, H, dy = 0) => Math.round(H - W / 4 - dy); // dy(그림 px): 다리·말뚝이 발자국 밖으로 내려온 그림은 그만큼 기준점을 올려 그림을 내림
