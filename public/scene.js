@@ -12275,6 +12275,10 @@ export class Scene {
         draw.push({ base: 1e9, f: () => this.drawPill(x, y - UP_BADGE_Y[d.id] + 2, `${pc}%`, w > 1 ? 'good' : w < LOW_EFF, 10) });
       }
       else if (du && !this.edit && (du.care ?? 1) > 1) draw.push({ base: 1e9, f: () => this.drawCareBadge(x, y - UP_BADGE_Y[d.id] + 2, d.uid || 1) }); // 💚 일꾼이 돌봄
+      if (d.id === 'errand-center' && this.state?.errand?.job && !this.edit) { // 🏃 심부름꾼이 다녀오는 동안 건물 위에 남은 시간
+        const J = this.state.errand.job;
+        draw.push({ base: 1e9, f: () => { const left = Math.max(0, J.doneAt - Date.now()); this.drawPill(x, y - 66, `🏃 ${Math.floor(Math.ceil(left / 1000) / 60)}:${String(Math.ceil(left / 1000) % 60).padStart(2, '0')}`, false, 11); } });
+      }
       if (d.id === 'campfire') {
         fires.push({ x, y });
         if (fire > 0.03) draw.push({ base: y + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) });

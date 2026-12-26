@@ -796,7 +796,7 @@ export const DECOR = [
   { id: 'lighthouse', name: '등대', cat: 'landmark', look: true, cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
   { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', look: true, cost: 15_000_000, foot: 2, max: 1, guest: true, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 4, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복 · 🦌 은빛 수사슴 하트 5개면 2시간마다) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
-  { id: 'errand-center', name: '심부름센터', cat: 'fx', cost: 3_000_000, foot: 3, max: 1, perk: '📮 특등급 주문을 낼 이웃을 바로 불러와요 (하나만)', short: '📮 바로 부르기' },
+  { id: 'errand-center', name: '심부름센터', cat: 'fx', cost: 3_000_000, foot: 3, max: 1, perk: '📮 특등급 주문을 낼 이웃을 바로 불러오고, 🍖 동물들도 돌봐 줘요 (하나만)', short: '📮 바로 부르기' },
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
   { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
@@ -1208,6 +1208,9 @@ export const SPRINKLER_YIELD = 0.02;
 export const GOURMET_NAME = '미식가 루이', GOURMET_GAP_H = [3, 5], GOURMET_FIRST_H = [0.2, 0.5], GOURMET_LIFE_H = 10, GOURMET_PAY = 1.5, GOURMET_TICKET = 0.3, GOURMET_GIFT = 0.5;
 // 📮 심부름센터: 코인을 내면 특등급 주문을 바로 한 장. 값 = 지금 레벨(ERRAND_LV 아래면 ERRAND_LV) 요구치 × ERRAND_PRICE · 그날 부른 횟수만큼 × ERRAND_DAY 거듭 · 사람을 골라 부르면 코인에 더해 그 이웃이 좋아하는 특등급 작물(likes) ERRAND_GIFT 개를 들려 보냄
 export const ERRAND = 'errand-center', ERRAND_LV = 18, ERRAND_PRICE = 0.001, ERRAND_DAY = 2, ERRAND_GIFT = 5;
+// 🍖 동물 돌봄 심부름: 하루 한 번, 손님 부르기 기본값의 PET_ERRAND_SHARE. 오늘 애정이 더 오를 수 있는 동물마다 간식 하나(애정 PET_TREAT_LOVE) · 모두 돌본 것으로 침(애정이 줄지 않게)
+export const PET_ERRAND_SHARE = 0.2;
+export const ERRAND_TRIP_S = { guest: 60, pet: 120 }; // 🏃 맡긴 뒤 다녀오는 시간
 // 🚿🧪 물비료: 스프링클러 FEED_SPR_LV 부터 그 밭 구획에 켤 수 있음. 켠 밭에 새로 심은 씨앗마다 한 번 비료를 줌 (손으로 줄 때와 같은 세기).
 // 비료가 feedKeep(남겨 둘 수, 메뉴에서 바꿈) 아래로 내려가게 되면 주지 않음
 export const FEED_SPR_LV = 10, FEED_KEEP = 100, FEED_KEEP_MAX = 1_000_000;
@@ -2940,6 +2943,7 @@ export class Game {
     }
     const slots = this.orderSlots;
     this.advanceGuest(now);
+    this.advanceErrand(now);
     if (!slots) return;
     this.advanceSpecial(now);
     this.advanceGourmet(now);
@@ -3035,7 +3039,7 @@ export class Game {
   // 🍽️ 미식가 주문 차례: 게시판에 미식가 주문이 없으면 시각을 정해 두었다가 한 장 (주문 자리와 따로)
   advanceGourmet(now = Date.now(), rand = Math.random) {
     const s = this.state;
-    if (s.orders.some((o) => o.gourmet) || !this.gourmetOpen) return;
+    if (s.orders.some((o) => o.gourmet) || !this.gourmetOpen || s.errandJob?.kind === 'guest') return; // 심부름꾼이 모시러 간 동안은 쉼
     const h = (r) => (r[0] + rand() * (r[1] - r[0])) * 3600_000;
     if (s.nextGourmetAt == null) { s.nextGourmetAt = now + h(s.gourmetSeen ? GOURMET_GAP_H : GOURMET_FIRST_H); return; }
     if (now < s.nextGourmetAt) return;
@@ -3070,9 +3074,11 @@ export class Game {
     const e = this.state.errand, n = e?.day === localDay(now) ? e.n : 0;
     return Math.round(sig2(levelNeed(Math.max(this.level, ERRAND_LV)) * ERRAND_PRICE) * ERRAND_DAY ** n);
   }
-  callErrand(pick = null, now = Date.now(), rand = Math.random) {
+  // 맡기면 심부름꾼이 다녀옴(ERRAND_TRIP_S): 보수는 맡길 때 내고, 결과(손님·돌봄)는 돌아왔을 때 — advanceErrand
+  callErrand(pick = null, now = Date.now()) {
     const s = this.state;
     if (!s.decor.some((d) => d.id === ERRAND)) return fail('🔨 꾸미기에서 {name|을} 먼저 지어 주세요', { name: '심부름센터' });
+    if (s.errandJob) return fail('🏃 심부름꾼이 아직 다녀오는 중이에요');
     if (!this.orderSlots) return fail('📋 주문 게시판이 있어야 주문을 받아요');
     if (!this.gourmetOpen) return fail('✨ 특등급 밭을 켜거나 창고에 특등급 작물이 있어야 불러올 수 있어요');
     if (s.orders.some((o) => o.gourmet)) return fail('게시판에 특등급 주문이 이미 붙어 있어요');
@@ -3081,15 +3087,59 @@ export class Game {
     const cost = this.errandCost(now), gift = bx && PREMIUM_PREFIX + bx.likes;
     if (s.coins < cost) return fail('코인 {n} 부족', { n: Math.ceil(cost - s.coins).toLocaleString() });
     if (gift && (s.stock[gift] || 0) < ERRAND_GIFT) return fail('{item} {n}개가 창고에 있어야 해요', { item: ITEM[gift].name, n: ERRAND_GIFT });
-    const o = this.makeGourmet(rand, now, pick);
-    if (!o) return fail('지금은 불러올 이웃이 없어요');
     s.coins -= cost;
     if (gift) { s.stock[gift] -= ERRAND_GIFT; if (!s.stock[gift]) delete s.stock[gift]; }
     const day = localDay(now);
     s.errand = { day, n: s.errand?.day === day ? s.errand.n + 1 : 1 };
-    s.orders.push(o); s.nextGourmetAt = null; s.gourmetSeen = true;
-    this.addLog('📮 심부름꾼이 {from}을 불러왔어요: {items} — 특등급만 받아요', { from: o.from, items: orderText(o.items) });
-    return { ok: true, from: o.from, cost, pick: bx ? bx.id : null };
+    s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'guest', pick: bx ? bx.id : null, cost, gift: gift || null, at: now, doneAt: now + ERRAND_TRIP_S.guest * 1000 };
+    s.nextGourmetAt = null; // 다녀오는 동안 저절로 특등급 손님이 오지 않게 (돌아오면 다시 정함)
+    return { ok: true, cost, pick: s.errandJob.pick, doneAt: s.errandJob.doneAt };
+  }
+  petErrandCost() { return Math.round(sig2(levelNeed(Math.max(this.level, ERRAND_LV)) * ERRAND_PRICE * PET_ERRAND_SHARE)); }
+  petErrand(now = Date.now()) {
+    const s = this.state;
+    if (!s.decor.some((d) => d.id === ERRAND)) return fail('🔨 꾸미기에서 {name|을} 먼저 지어 주세요', { name: '심부름센터' });
+    if (s.errandJob) return fail('🏃 심부름꾼이 아직 다녀오는 중이에요');
+    if (!this.petHomes().length) return fail('돌볼 동물이 없어요');
+    if (s.petErrand?.day === localDay(now)) return fail('오늘은 벌써 돌봤어요');
+    const cost = this.petErrandCost();
+    if (s.coins < cost) return fail('코인 {n} 부족', { n: Math.ceil(cost - s.coins).toLocaleString() });
+    s.coins -= cost;
+    s.petErrand = { day: localDay(now) };
+    s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'pet', cost, at: now, doneAt: now + ERRAND_TRIP_S.pet * 1000 };
+    return { ok: true, cost, doneAt: s.errandJob.doneAt };
+  }
+  // 🏃 다녀왔으면 결과를 내고 errandBack 에 남김 (화면이 한 번 보여 줌). 게시판에 이미 특등급이 붙었거나 손님이 없으면 보수를 돌려줌
+  advanceErrand(now = Date.now(), rand = Math.random) {
+    const s = this.state, j = s.errandJob;
+    if (!j || j.doneAt > now) return;
+    s.errandJob = null;
+    const back = { id: j.id, kind: j.kind, pick: j.pick || null, at: now };
+    if (j.kind === 'guest') {
+      const o = this.orderSlots && !s.orders.some((x) => x.gourmet) && this.premiumAskers().length ? this.makeGourmet(rand, now, j.pick) : null;
+      if (o) {
+        s.orders.push(o); s.gourmetSeen = true;
+        back.from = o.from;
+        this.addLog('📮 심부름꾼이 {from}을 모셔 왔어요: {items} — 특등급만 받아요', { from: o.from, items: orderText(o.items) });
+      } else {
+        s.coins += j.cost;
+        if (j.gift) s.stock[j.gift] = (s.stock[j.gift] || 0) + ERRAND_GIFT;
+        back.refund = true;
+        this.addLog('📮 심부름꾼이 빈손으로 돌아와 보수를 돌려줬어요');
+      }
+    } else {
+      const homes = this.petHomes(), fed = [];
+      for (const h of homes) {
+        const r = this.petRecord(h.d.uid), before = petHearts(r.love);
+        const gained = r.love < PET_LOVE_MAX && this.loveRoom(r, now) ? this.addLove(r, PET_TREAT_LOVE, now) : 0;
+        r.careAt = now;
+        if (gained) { r.treatAt = now; fed.push(h.d.uid); }
+        this.heartLog(h, before, r);
+      }
+      back.n = homes.length; back.fed = fed;
+      this.addLog('📮 심부름꾼이 동물 {n}마리를 돌봤어요', { n: homes.length });
+    }
+    s.errandBack = back;
   }
   // 🍽️ 특등급 주문을 낼 수 있는 사람의 꾸러미: 루이 + 하트 BOX_HEARTS 개 단골
   premiumAskers() {
@@ -3907,6 +3957,7 @@ export class Game {
       case 'replow': return this.replow(action.plot, action.crop);
       case 'deliverOrder': return this.deliverOrder(action.id, action.pick);
       case 'callErrand': return this.callErrand(action.pick || null);
+      case 'petErrand': return this.petErrand();
       case 'signText': return this.signText(action.uid, action.text);
       case 'merchantTrade': return this.merchantTrade(action.k);
       case 'iceTreat': return this.iceTreat();
@@ -4843,7 +4894,7 @@ export class Game {
       cleared: s.cleared,
       decorCatalog: DECOR,
       kitchenBoxes: KITCHEN_BOXES.map((b) => ({ id: b.id, emoji: b.emoji, from: b.from, likes: b.likes, items: b.items.map(([id]) => id), open: this.premiumAskers().includes(b) })), boxHearts: BOX_HEARTS, // 🎁 이웃 꾸러미 탭: 사람별로 나눠 봄
-      errand: { cost: this.errandCost(), gift: ERRAND_GIFT, today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen, seen: !!s.gourmetSeen }, // 📮 심부름센터 (seen: 특등급 주문을 받아 본 적 있음 — 짓기 안내 때)
+      errand: { pet: { cost: this.petErrandCost(), done: s.petErrand?.day === localDay(), n: this.petHomes().length }, job: s.errandJob ? { kind: s.errandJob.kind, pick: s.errandJob.pick || null, at: s.errandJob.at, doneAt: s.errandJob.doneAt } : null, back: s.errandBack || null, cost: this.errandCost(), gift: ERRAND_GIFT, today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen, seen: !!s.gourmetSeen }, // 📮 심부름센터 (seen: 특등급 주문을 받아 본 적 있음 — 짓기 안내 때)
       greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
       fieldGrow: this.fieldGrow().map((v, k) => v * this.fieldRush()[k]), // 밭 구획마다 성장 배율 (스프링클러 × ⚡ 풀가동) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
