@@ -72,6 +72,8 @@ const fmtTime = (s) => {
 };
 const clock = (at) => new Date(at).toLocaleTimeString(getLang() === 'ko' ? 'ko-KR' : 'en-US', { hour12: false });
 const cropOf = (id) => state.crops.find((c) => c.id === id);
+// 🧪 이 칸에 다음 비료 한 번 값 (줄 때마다 fertRepeat 배 · ✨ 특등급 칸은 premiumFert 배) — 서버 fertCostAt 과 같음
+const fertNeed = (p, c) => c.fert * (state.fertRepeat || 3) ** (p.fed | 0) * (p.premium ? state.premiumFert || 10 : 1);
 
 // 이모지 대신 상단 바와 같은 아이콘 이미지로 (코인·햇빛·물·비료)
 const ICON_OF = { '🪙': 'coin', '☀': 'sun', '💧': 'water', '🧪': 'fert' };
@@ -1066,18 +1068,18 @@ function workCardHtml(id) {
     if (!kind) { // ✉️ 먼저 봉투 고르기: 의뢰마다 편지 한 통
       const env = (k, seal, title, sub, off) => `<button type="button" class="er-env${off ? ' off' : ''}" data-errand-kind="${k}"><span class="er-flap"></span><b class="er-seal">${seal}</b><span class="er-env-t">${title}</span><small>${sub}</small></button>`;
       const gSub = !E.open ? t('특등급 밭이 열리면') : E.busy ? t('게시판에 이미 있어요') : `${fmt(E.cost)}🪙${E.today ? ` ×${2 ** E.today}` : ''}`;
-      return `${top(t('무슨 일을 맡기실래요?'))}</div><div class="er-envs">${env('guest', '📮', t('특등급 손님 모셔 오기'), gSub, !can)}${P ? env('pet', '🍖', t('동물 밥 주기'), P.done ? t('오늘은 배불러요') : `🐾${P.n} · ${fmt(P.cost)}🪙`, P.done || !P.n) : ''}</div>`;
+      return `${top(t('무슨 일을 맡기실래요?'))}</div><div class="er-envs">${env('guest', '📮', t('특등급 손님 모셔 오기'), gSub, !can)}${P ? env('pet', '🍖', t('동물 밥 주기'), P.done ? t('오늘은 배불러요') : `🐾${P.hungry} · ${fmt(P.cost)}🪙${P.today ? ` ×${2 ** P.today}` : ''}`, P.done || !P.n) : ''}</div>`;
     }
     const pick = who.find((b) => b.id === errandPick && want(b).ok);
     if (!pick) errandPick = '';
-    const line = kind === 'pet' ? (P.done ? t('동물들은 오늘 벌써 배불러요. 내일 또 갈게요!') : t('간식 바구니 챙겨서 한 바퀴 돌고 올게요!'))
+    const line = kind === 'pet' ? (P.done ? t('동물들은 오늘 벌써 배불러요. 내일 또 갈게요!') : P.today ? t('간식 바구니 다시 채워서 한 바퀴 더 돌고 올게요!') : t('간식 바구니 챙겨서 한 바퀴 돌고 올게요!'))
       : !E.open ? t('특등급 밭이 열리면 모셔 올 분이 생겨요.') : E.busy ? t('게시판에 특등급 주문이 벌써 붙어 있어요.')
       : pick ? t(ERRAND_SAY.pick[errandSayK % ERRAND_SAY.pick.length], { from: tr(pick.from), crop: tr(crop(pick)?.name || '') }) : t(ERRAND_SAY.any[errandSayK % ERRAND_SAY.any.length]);
     const tile = (k, inner, ok, title) => `<button type="button" data-errand-pick="${k}" class="${errandPick === k ? 'on' : ''}" title="${title}" ${ok ? '' : 'disabled'}>${inner}</button>`;
     const cost = kind === 'pet' ? P.cost : E.cost, w = kind === 'guest' && pick && want(pick);
     const ok = kind === 'pet' ? !P.done && P.n > 0 && !lack(cost) : can && !lack(cost);
-    const up = kind === 'guest' && E.today ? ` <em class="er-up">×${2 ** E.today}</em>` : '';
-    const rows = [`<div class="er-head"><button type="button" class="er-back" data-errand-kind="">‹ ${t('다른 의뢰')}</button><b>${kind === 'pet' ? `🍖 ${t('동물 밥 주기')} <small>🐾${P.n}</small>` : `📮 ${t('특등급 손님 모셔 오기')}`}</b></div>`];
+    const times = kind === 'pet' ? P.today : E.today, up = times ? ` <em class="er-up">×${2 ** times}</em>` : '';
+    const rows = [`<div class="er-head"><button type="button" class="er-back" data-errand-kind="">‹ ${t('다른 의뢰')}</button><b>${kind === 'pet' ? `🍖 ${t('동물 밥 주기')} <small>🐾${P.hungry}</small>` : `📮 ${t('특등급 손님 모셔 오기')}`}</b></div>`];
     if (kind === 'guest') rows.push(`<div class="er-line er-tall"><span class="er-k">${t('누구를')}</span><div class="errand-who">${tile('', `<b class="bp-face"><i>🎲</i></b><span>${t('아무나')}</span>`, can, t('아무나'))}${who.map((b) => { const x = want(b); return tile(b.id, `<b class="bp-face">${face(b)}</b><span>${tr(b.from)}</span><small class="${x.ok ? '' : 'short'}">✨${x.emoji}×${E.gift}</small>`, can && x.ok, tr(b.from)); }).join('')}</div></div>`);
     rows.push(`<div class="er-line er-pay"><span class="er-k">${t('보수')}</span><b class="${lack(cost) ? 'short' : ''}">${fmt(cost)}🪙${up}${w ? ` · ✨${w.emoji}×${E.gift}` : ''}</b><button type="button" class="er-stamp" data-errand-go ${ok ? '' : 'disabled'}>${t('맡기기')}</button></div>`);
     const unfold = errandUnfold; errandUnfold = false; // 봉투를 막 열었을 때만 펼쳐지는 움직임 (1초마다 다시 그려도 되풀이하지 않게)
@@ -1261,6 +1263,11 @@ $('work-card').addEventListener('click', async (e) => {
     e.stopPropagation();
     if (eg.disabled) return;
     const pet = errandKind === 'pet' && state.errand?.pet, rc = eg.getBoundingClientRect();
+    if (pet && pet.hungry < pet.n && (await confirmBox({ // 🍖 오늘 배부른 동물이 섞여 있으면 한 번 물음
+      title: t('🐾{n}마리는 오늘 배불러요', { n: pet.n - pet.hungry }),
+      body: `<p>${t('🍖 {n}마리만 간식을 받아요', { n: pet.hungry })}</p>`,
+      buttons: [['go', t('맡기기'), 'go'], ['cancel', t('취소'), 'alt']],
+    })) !== 'go') return;
     const r = await actResult(pet ? { type: 'petErrand' } : { type: 'callErrand', pick: errandPick || null });
     if (r?.ok) { errandStamp(rc); errandKind = null; renderWorkCard(); }
     return;
@@ -2984,8 +2991,8 @@ function renderPlotMenu() {
   // 🧪 이 밭 전체에 비료 한 번씩: 자라는 칸마다 다음 비료 값 (줄 때마다 FERT_REPEAT 배)
   const FG = fieldPlots.map((k) => [state.plots[k], cropOf(state.plots[k].crop)]).filter(([q, c]) => c && !c.golden && q.progress < c.grow);
   if (FG.length) {
-    const need = FG.reduce((a, [q, c]) => a + c.fert * (state.fertRepeat || 3) ** (q.fed | 0), 0), have = state.res.fert || 0;
-    const cheap = Math.min(...FG.map(([q, c]) => c.fert * (state.fertRepeat || 3) ** (q.fed | 0)));
+    const need = FG.reduce((a, [q, c]) => a + fertNeed(q, c), 0), have = state.res.fert || 0;
+    const cheap = Math.min(...FG.map(([q, c]) => fertNeed(q, c)));
     rows += `<div class="pm-sep"></div><button data-m="fert-field" ${have < cheap ? `disabled title="${t('자원이 모자라요')}"` : `title="${t('자라는 칸마다 비료를 한 번씩 줘요 — 모자라면 줄 수 있는 칸까지만')}"`}>🧪 ${t('이 밭에 비료 한 번씩')} <span class="muted">${t('{n}칸', { n: FG.length })} · 🧪${fmt(need)}</span></button>`;
   }
   // ⚡ 밭 풀가동: 넘치는 물·햇빛을 써서 이 밭을 잠깐 빨리 — 켜져 있으면 남은 시간, 쉬는 중이면 다시 켤 수 있는 때
@@ -5457,7 +5464,7 @@ function renderTooltip() {
     if (p.progress >= c.grow) html = `${t('{name} — 수확 가능!', { name: c.name })}<br><span class="muted">${t('클릭')}: ${c.golden ? t('☀️·💧·🧪 중 하나') : `+${c.sell}🪙`}</span>`;
     else {
       const pct = Math.floor((p.progress / c.grow) * 100);
-      html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br>${c.golden ? `<span class="muted">${t('🧪 비료가 안 들어요')}</span>` : (p.fed ? `<span class="muted">${t('클릭: {k}번째 비료 🧪{n} (+{t} 앞당김 · 줄 때마다 {m}배)', { k: (p.fed | 0) + 1, n: fmt(c.fert * (state.fertRepeat || 3) ** (p.fed | 0)), t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)), m: state.fertRepeat || 3 })}</span>` : `<span class="muted">${t('클릭: 비료 🧪{n} (+{t} 앞당김)', { n: c.fert, t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)) })}</span>`)}`;
+      html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br>${c.golden ? `<span class="muted">${t('🧪 비료가 안 들어요')}</span>` : (p.fed ? `<span class="muted">${t('클릭: {k}번째 비료 🧪{n} (+{t} 앞당김 · 줄 때마다 {m}배)', { k: (p.fed | 0) + 1, n: fmt(fertNeed(p, c)), t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)), m: state.fertRepeat || 3 })}</span>` : `<span class="muted">${t('클릭: 비료 🧪{n} (+{t} 앞당김)', { n: fertNeed(p, c), t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)) })}</span>`)}`;
     }
     if (p.crop && p.premium) html += `<br>✨ ${t('특등급 — 거두면 ✨ 특등급 {name}', { name: c.name })}`;
     const pa = p.auto && state.level >= state.autoPickLevel, nid = nextCropOf(p, pa), nx = nid && cropOf(nid);

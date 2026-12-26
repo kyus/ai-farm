@@ -74,7 +74,7 @@ test('📮 다녀오는 사이 특등급 주문이 붙으면 빈손으로 돌아
   assert.ok(g.state.errandBack.refund); assert.equal(g.state.coins, c0); assert.equal(g.state.stock['prem-tomato'], ERRAND_GIFT);
 });
 
-test('🍖 동물 돌봄 심부름: 하루 한 번 · 오늘 애정이 남은 동물마다 간식 하나 · 모두 돌본 것으로 침', () => {
+test('🍖 동물 돌봄 심부름: 그날 맡길수록 두 배 · 오늘 애정이 남은 동물마다 간식 하나 · 모두 돌본 것으로 침 · 다 배부르면 못 맡김', () => {
   const home = DECOR.find((d) => d.pet);
   assert.ok(home, '동물 집');
   const g0 = farm(false); g0.state.decor.push({ uid: 9101, id: home.id, i: 40, j: 40 });
@@ -96,8 +96,17 @@ test('🍖 동물 돌봄 심부름: 하루 한 번 · 오늘 애정이 남은 �
   assert.equal(P[9102].love, PET_LOVE_MAX, '다 찬 동물은 그대로');
   assert.deepEqual(b.fed, [9101], '애정이 오른 동물만 하트 반응');
   for (const k of [9101, 9102, 9103]) assert.equal(P[k].careAt, day + ERRAND_TRIP_S.pet * 1000, '모두 돌본 것으로 (애정이 줄지 않게)');
-  assert.ok(!g.petErrand(day + 1000).ok, '하루 한 번');
+  assert.equal(g.petHungry(day + 1000), 1, '오늘 애정이 남은 동물은 9101 하나');
+  assert.equal(g.petErrandCost(day + 1000), cost * 2, '같은 날 또 맡기면 두 배');
+  assert.ok(g.petErrand(day + 1000).ok, '같은 날 또 맡김');
+  g.advanceErrand(day + 1000 + ERRAND_TRIP_S.pet * 1000);
+  assert.equal(P[9101].love, 10 + 2 * PET_TREAT_LOVE);
+  assert.equal(g.petErrandCost(day + 2000), cost * 4);
+  P[9101].loveToday = PET_LOVE_PER_DAY;
+  assert.equal(g.petHungry(day + 2000), 0);
+  assert.ok(!g.petErrand(day + 2000).ok, '다 배부르면 못 맡김');
   const next = day + 86400_000;
+  assert.equal(g.petErrandCost(next), cost, '다음 날 처음 값');
   assert.ok(g.petErrand(next).ok, '다음 날 다시');
   g.advanceErrand(next + ERRAND_TRIP_S.pet * 1000);
   g.state.coins = 0; g.state.petErrand = null;

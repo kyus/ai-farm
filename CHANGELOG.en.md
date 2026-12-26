@@ -12,9 +12,9 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 - 🎁 New Neighbor Bundles decor tab — each of eleven neighbors has a bundle of food-themed props to give (44 in all)
 - ✨ Premium orders can come with the asker's bundle — Louis asks from the start, other neighbors once they reach 💛 11 hearts
-- 📮 New Lv.18 Errand Center — pay coins to fetch a neighbor with a premium order right away, or have your animals looked after once a day
+- 📮 New Lv.18 Errand Center — pay coins to fetch a neighbor with a premium order right away, or have treats taken round to your animals
 - 🧐 Louis the Gourmet now has a portrait
-- 🦢 The swan boat dock can now sit on the waterfall lake shore
+- 🦢 Decor can now go on the sandy shore of the waterfall lake
 
 ## 0.18.0 — 2026-12-23
 

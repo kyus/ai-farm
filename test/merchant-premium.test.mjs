@@ -7,6 +7,7 @@ import path from 'node:path';
 import {
   Game, DECOR, LEVELS, MERCHANT_LEVEL, PREMIUM_MIN, PREMIUM_COST, PREMIUM_RARES, PREMIUM_PREFIX,
   TEAHOUSE_PREMIUM_COST, CELLAR_SHARE, ICE_TREAT, BUNGEO_PREMIUM_EXTRA, MERCHANT_BUY_MULT, MERCHANT_TRADES, SEASON_MAX, SEASON_WANT_GROW, seasonStack,
+  PREMIUM_FERT, FERT_REPEAT, CROPS,
 } from '../src/game.js';
 
 const fresh = () => {
@@ -174,4 +175,17 @@ test('✨ 귀한 물건은 따로 한 줄 더 붙지 않고 보통 교환 세 �
     if (rows.some((x) => x.premium)) seen++;
   }
   assert.ok(seen > 20 && seen < 120, `가끔만 나옴 (${seen}/200)`);
+});
+
+test('✨🧪 특등급 칸은 비료도 PREMIUM_FERT 배 — 손으로·밭 전체·물비료 모두', () => {
+  const g = fresh(), s = g.state, pumpkin = CROPS.find((c) => c.id === 'pumpkin');
+  s.res.fert = 10_000;
+  s.plots[0] = { crop: 'pumpkin', progress: 0, last: 'pumpkin', premium: 'water' };
+  s.plots[1] = { crop: 'pumpkin', progress: 0, last: 'pumpkin' };
+  let r = g.fertilize(0); assert.ok(r.ok, r.error); assert.equal(r.spent, pumpkin.fert * PREMIUM_FERT);
+  r = g.fertilize(0); assert.equal(r.spent, pumpkin.fert * FERT_REPEAT * PREMIUM_FERT, '두 번째도 ×3 × 특등급');
+  r = g.fertilize(1); assert.equal(r.spent, pumpkin.fert, '보통 칸은 그대로');
+  s.res.fert = pumpkin.fert * PREMIUM_FERT - 1;
+  s.plots[2] = { crop: 'pumpkin', progress: 0, last: 'pumpkin', premium: 'water' };
+  assert.ok(!g.fertilize(2).ok, '특등급 값만큼 없으면 못 줌');
 });

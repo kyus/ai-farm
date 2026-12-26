@@ -472,7 +472,9 @@ export const marketMul = (share) => (share <= MARKET_SHARE ? 1 : Math.max(MARKET
 // 🧪 비료 한 번 = 효율(fertPower) × min(자라는 시간, FERT_SPAN_S) 만큼 앞당김. 효율 100% 면 20분어치를 다 당김.
 // 한 작물에 여러 번 줄 수 있지만 줄 때마다 비료가 FERT_REPEAT 배씩 더 듦 (p.fed = 준 횟수: 1번째 ×1, 2번째 ×3, 3번째 ×9 …)
 export const FERT_SPAN_S = 20 * 60, FERT_REPEAT = 3;
-export const fertCostAt = (c, fed) => c.fert * FERT_REPEAT ** (fed | 0);
+// ✨ 특등급 칸은 비료도 PREMIUM_FERT 배 (씨앗값처럼 — 비료로 금세 뽑아내지 못하게)
+export const PREMIUM_FERT = 10;
+export const fertCostAt = (c, fed, premium = false) => c.fert * FERT_REPEAT ** (fed | 0) * (premium ? PREMIUM_FERT : 1);
 // ⚡ 밭 풀가동: 밭 구획 하나를 RUSH_MIN 분 동안 RUSH_MULT 배로 키움 (fields[k].rush = 끝나는 시각 ms). 끝나고 RUSH_REST_MIN 분 쉬어야 다시.
 // 값은 물·햇빛: 열린 작물 중 가장 비싼 씨앗 값 × 16칸 × RUSH_SEEDS — 레벨이 오르면 같이 오름 (넘치는 자원을 속도로 바꾸는 곳)
 export const RUSH_MIN = 30, RUSH_REST_MIN = 30, RUSH_MULT = 2, RUSH_SEEDS = 1;
@@ -1207,8 +1209,8 @@ export const SPRINKLER_YIELD = 0.02;
 // 루이 혼자가 아니라 하트 BOX_HEARTS 개 단골(꾸러미가 있는 이웃)도 이 자리에서 돌아가며 냄
 export const GOURMET_NAME = '미식가 루이', GOURMET_GAP_H = [3, 5], GOURMET_FIRST_H = [0.2, 0.5], GOURMET_LIFE_H = 10, GOURMET_PAY = 1.5, GOURMET_TICKET = 0.3, GOURMET_GIFT = 0.5;
 // 📮 심부름센터: 코인을 내면 특등급 주문을 바로 한 장. 값 = 지금 레벨(ERRAND_LV 아래면 ERRAND_LV) 요구치 × ERRAND_PRICE · 그날 부른 횟수만큼 × ERRAND_DAY 거듭 · 사람을 골라 부르면 코인에 더해 그 이웃이 좋아하는 특등급 작물(likes) ERRAND_GIFT 개를 들려 보냄
-export const ERRAND = 'errand-center', ERRAND_LV = 18, ERRAND_PRICE = 0.001, ERRAND_DAY = 2, ERRAND_GIFT = 5;
-// 🍖 동물 돌봄 심부름: 하루 한 번, 손님 부르기 기본값의 PET_ERRAND_SHARE. 오늘 애정이 더 오를 수 있는 동물마다 간식 하나(애정 PET_TREAT_LOVE) · 모두 돌본 것으로 침(애정이 줄지 않게)
+export const ERRAND = 'errand-center', ERRAND_LV = 18, ERRAND_PRICE = 0.01, ERRAND_DAY = 2, ERRAND_GIFT = 5;
+// 🍖 동물 돌봄 심부름: 손님 부르기 기본값의 PET_ERRAND_SHARE (그날 맡길수록 ERRAND_DAY 배 · 오늘 애정이 더 오를 동물이 없으면 못 맡김). 오늘 애정이 더 오를 수 있는 동물마다 간식 하나(애정 PET_TREAT_LOVE) · 모두 돌본 것으로 침(애정이 줄지 않게)
 export const PET_ERRAND_SHARE = 0.2;
 export const ERRAND_TRIP_S = { guest: 60, pet: 120 }; // 🏃 맡긴 뒤 다녀오는 시간
 // 🚿🧪 물비료: 스프링클러 FEED_SPR_LV 부터 그 밭 구획에 켤 수 있음. 켠 밭에 새로 심은 씨앗마다 한 번 비료를 줌 (손으로 줄 때와 같은 세기).
@@ -3095,17 +3097,23 @@ export class Game {
     s.nextGourmetAt = null; // 다녀오는 동안 저절로 특등급 손님이 오지 않게 (돌아오면 다시 정함)
     return { ok: true, cost, pick: s.errandJob.pick, doneAt: s.errandJob.doneAt };
   }
-  petErrandCost() { return Math.round(sig2(levelNeed(Math.max(this.level, ERRAND_LV)) * ERRAND_PRICE * PET_ERRAND_SHARE)); }
+  petErrandToday(now = Date.now()) { const e = this.state.petErrand; return e?.day === localDay(now) ? e.n || 1 : 0; } // 예전 저장 { day } 는 한 번으로 침
+  petErrandCost(now = Date.now()) { return Math.round(sig2(levelNeed(Math.max(this.level, ERRAND_LV)) * ERRAND_PRICE * PET_ERRAND_SHARE) * ERRAND_DAY ** this.petErrandToday(now)); }
+  // 오늘 애정이 더 오를 수 있는 동물 수 (기록을 새로 만들거나 고치지 않고 봄 — 1초마다 보내는 상태용)
+  petHungry(now = Date.now()) {
+    const day = localDay(now);
+    return this.petHomes().filter((h) => { const r = this.state.pets[h.d.uid]; return !r || (r.love < PET_LOVE_MAX && (r.loveDay === day ? PET_LOVE_PER_DAY - (r.loveToday || 0) : PET_LOVE_PER_DAY) > 0); }).length;
+  }
   petErrand(now = Date.now()) {
     const s = this.state;
     if (!s.decor.some((d) => d.id === ERRAND)) return fail('🔨 꾸미기에서 {name|을} 먼저 지어 주세요', { name: '심부름센터' });
     if (s.errandJob) return fail('🏃 심부름꾼이 아직 다녀오는 중이에요');
     if (!this.petHomes().length) return fail('돌볼 동물이 없어요');
-    if (s.petErrand?.day === localDay(now)) return fail('오늘은 벌써 돌봤어요');
-    const cost = this.petErrandCost();
+    if (!this.petHungry(now)) return fail('동물들은 오늘 다 배불러요');
+    const cost = this.petErrandCost(now);
     if (s.coins < cost) return fail('코인 {n} 부족', { n: Math.ceil(cost - s.coins).toLocaleString() });
     s.coins -= cost;
-    s.petErrand = { day: localDay(now) };
+    s.petErrand = { day: localDay(now), n: this.petErrandToday(now) + 1 };
     s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'pet', cost, at: now, doneAt: now + ERRAND_TRIP_S.pet * 1000 };
     return { ok: true, cost, doneAt: s.errandJob.doneAt };
   }
@@ -4010,8 +4018,8 @@ export class Game {
     if (p.auto) s.plots[i].auto = true;
     if (p.hold) s.plots[i].hold = true;
     if (!silent) { s.seed = cropId; this.addLog('{emoji} {name} 심음', { emoji: c.emoji, name: c.name }); } // 직접 심은 씨앗 = 일꾼이 새 칸에 심을 씨앗
+    this.autoPremium(i); // 특등급이 먼저 정해져야 물비료가 특등급 비료값으로 들어감
     this.autoFeed(i);
-    this.autoPremium(i);
     return { ok: true };
   }
   // ✨ 특등급: 켠 구획이고 더 많이 쌓인 자원(햇빛·물)이 넘쳐 있으면, 그 자원을 씨앗 값의 PREMIUM_COST 배 더 써서 특등급으로
@@ -4187,7 +4195,7 @@ export class Game {
     const c = CROP[p.crop];
     if (p.progress >= c.grow) return fail('이미 다 자랐어요');
     if (c.golden) return fail('🌟 황금열매엔 비료가 안 들어요');
-    const need = fertCostAt(c, p.fed);
+    const need = fertCostAt(c, p.fed, !!p.premium);
     if (s.res.fert < need) return fail(p.fed ? '🧪 {k}번째 비료는 {n}개 필요 (줄 때마다 {m}배)' : '🧪 비료 {n}개 필요', { n: need, k: (p.fed | 0) + 1, m: FERT_REPEAT });
     const r = this.applyFert(i);
     this.addLog(p.fed > 1 ? '🧪 {name}에 {k}번째 비료 (성장 +{p}% · 비료 {n}개)' : '🧪 {name}에 비료 (성장 +{p}%)', { name: c.name, p: Math.round(r * 100), k: p.fed, n: need });
@@ -4205,7 +4213,7 @@ export class Game {
     if (!grow.length) return fail('🧪 이 밭엔 비료를 줄 자라는 작물이 없어요');
     let n = 0, spent = 0;
     for (const i of grow) {
-      const p = s.plots[i], need = fertCostAt(CROP[p.crop], p.fed);
+      const p = s.plots[i], need = fertCostAt(CROP[p.crop], p.fed, !!p.premium);
       if (s.res.fert < need) continue;
       this.applyFert(i); n++; spent += need;
     }
@@ -4218,7 +4226,7 @@ export class Game {
   applyFert(i) {
     const s = this.state, p = s.plots[i], c = CROP[p.crop];
     if (c.golden) return 0; // 🌟 황금열매는 비료로 앞당기지 않음 (비료 즉시 수확 → 자원 무한 증식 방지)
-    s.res.fert -= fertCostAt(c, p.fed);
+    s.res.fert -= fertCostAt(c, p.fed, !!p.premium);
     const add = this.fertSkip(c, i);
     p.progress = Math.min(c.grow, p.progress + add);
     p.fed = (p.fed | 0) + 1;
@@ -4230,7 +4238,7 @@ export class Game {
   // 거두거나 갈아엎으면 새 칸이라 표시도 사라짐. 남겨 둘 수 아래로는 안 씀. 일지는 tick 에서 밭마다 묶어서. 줬으면 true
   autoFeed(i) {
     const s = this.state, k = Math.floor(i / FIELD_PLOTS), f = s.fields?.[k], p = s.plots[i], c = CROP[p?.crop];
-    if (!c || c.golden || p.fed || p.progress >= c.grow || !f?.feed || (f.spr || 0) < FEED_SPR_LV || s.res.fert - c.fert < (s.feedKeep ?? FEED_KEEP)) return false;
+    if (!c || c.golden || p.fed || p.progress >= c.grow || !f?.feed || (f.spr || 0) < FEED_SPR_LV || s.res.fert - fertCostAt(c, 0, !!p.premium) < (s.feedKeep ?? FEED_KEEP)) return false;
     this.applyFert(i); // 준 칸은 fed — 손으로도 다시 못 줌
     (this.fedLog ||= {})[k] = (this.fedLog[k] || 0) + 1;
     return true;
@@ -4894,7 +4902,7 @@ export class Game {
       cleared: s.cleared,
       decorCatalog: DECOR,
       kitchenBoxes: KITCHEN_BOXES.map((b) => ({ id: b.id, emoji: b.emoji, from: b.from, likes: b.likes, items: b.items.map(([id]) => id), open: this.premiumAskers().includes(b) })), boxHearts: BOX_HEARTS, // 🎁 이웃 꾸러미 탭: 사람별로 나눠 봄
-      errand: { pet: { cost: this.petErrandCost(), done: s.petErrand?.day === localDay(), n: this.petHomes().length }, job: s.errandJob ? { kind: s.errandJob.kind, pick: s.errandJob.pick || null, at: s.errandJob.at, doneAt: s.errandJob.doneAt } : null, back: s.errandBack || null, cost: this.errandCost(), gift: ERRAND_GIFT, today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen, seen: !!s.gourmetSeen }, // 📮 심부름센터 (seen: 특등급 주문을 받아 본 적 있음 — 짓기 안내 때)
+      errand: { pet: (() => { const hungry = this.petHungry(); return { cost: this.petErrandCost(), today: this.petErrandToday(), n: this.petHomes().length, hungry, done: !hungry }; })(), job: s.errandJob ? { kind: s.errandJob.kind, pick: s.errandJob.pick || null, at: s.errandJob.at, doneAt: s.errandJob.doneAt } : null, back: s.errandBack || null, cost: this.errandCost(), gift: ERRAND_GIFT, today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen, seen: !!s.gourmetSeen }, // 📮 심부름센터 (seen: 특등급 주문을 받아 본 적 있음 — 짓기 안내 때)
       greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
       fieldGrow: this.fieldGrow().map((v, k) => v * this.fieldRush()[k]), // 밭 구획마다 성장 배율 (스프링클러 × ⚡ 풀가동) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
@@ -4908,7 +4916,7 @@ export class Game {
       convertNote: s.convertNote || null, // 저수지·스프링클러가 바뀐 안내 (한 번)
       decorCats: DECOR_CATS,
       buildingCatalog: BUILDINGS,
-      fertPower: this.fertPower, fertSpanS: FERT_SPAN_S, fertRepeat: FERT_REPEAT,
+      fertPower: this.fertPower, fertSpanS: FERT_SPAN_S, fertRepeat: FERT_REPEAT, premiumFert: PREMIUM_FERT,
       rush: { until: s.fields.map((f) => f.rush || 0), rest: RUSH_REST_MIN * 60_000, min: RUSH_MIN, mult: RUSH_MULT, cost: this.rushCost }, // ⚡ 밭 풀가동
       fairy: this.fairyLog || [],
       lastDay: s.days[0] ? { day: s.days[0].day } : null, // 지난 하루 (자정이 지나면 화면이 하루 결산 카드를 한 번 띄움)
