@@ -997,7 +997,7 @@ const THEME_ART = [
   ['honey-stall', 30, 1, 330, 365, -2, -3], ['toy-stall', 30, 1, 330, 385, -9], ['yarn-stall', 28, 1, 308, 339, -4, -2], ['chicken-crates', 26, 1, 286, 340, -4],
   ['book-cart', 32, 1, 352, 268, -30, -6], ['postcard-spinner', 12, 1, 260, 677, -44], ['owl-statue', 18, 1, 260, 511, -22], ['cushion-bench', 30, 1, 330, 315, 4, -10],
   ['small-telescope', 24, 1, 264, 365, -44, -8], ['moonflower-bed', 28, 1, 308, 266, -10], ['star-chime', 18, 1, 260, 512, -12, -42], ['candle-steps', 28, 1, 308, 285, 2],
-  ['column-ruin', 26, 1, 286, 390, -9], ['bronze-lion', 30, 1, 330, 343, -2, -5], ['spiral-topiary', 26, 1, 286, 399, -2, -4], ['gilded-birdcage', 16, 1, 260, 546, -40, 10],
+  ['column-ruin', 21, 1, 286, 390, -9], ['bronze-lion', 30, 1, 330, 343, -2, -5], ['spiral-topiary', 26, 1, 286, 399, -2, -4], ['gilded-birdcage', 16, 1, 260, 546, -40, 10],
   // 🎁 이웃 꾸러미 (특등급 주문의 답례)
   ['gourmet-table', 34, 1, 374, 313], ['tasting-cart', 34, 1, 374, 425], ['tea-table', 28, 1, 308, 266], ['dessert-stand', 18, 1, 260, 413],
   ['stone-oven', 32, 1, 352, 335], ['bbq-grill', 26, 1, 286, 349], ['spit-roast', 32, 1, 352, 298], ['smokehouse', 28, 1, 308, 367],
