@@ -2976,3 +2976,15 @@ test('🏗️ 연구소 증축: 연구소가 있고 농장 Lv.30 부터 · 공�
   assert.equal(b.maxLevel('seedYield'), SEED_YIELD_MAX + 2 * SEED_LAB_YIELD_UP);
   assert.equal(b.maxLevel('seedSave'), SEED_SAVE_MAXES[2]);
 });
+
+test('🧺 칸마다 거둔 횟수(hv): 거둘 때마다 +1 · 다시 심어도 이어감 (화면 수확 연출 신호)', () => {
+  const b = barnGame();
+  b.state.res.water = 1e9; b.state.res.sun = 1e9;
+  assert.equal(b.act({ type: 'plant', plot: 0, crop: 'carrot' }).ok, true);
+  ripe(b, 0); b.act({ type: 'harvest', plot: 0 });
+  assert.equal(b.state.plots[0].hv, 1);
+  assert.equal(b.act({ type: 'plant', plot: 0, crop: 'carrot' }).ok, true);
+  assert.equal(b.state.plots[0].hv, 1, '다시 심어도 이어감');
+  b.state.plots[0].progress = 1e9; b.act({ type: 'harvest', plot: 0 });
+  assert.equal(b.state.plots[0].hv, 2);
+});

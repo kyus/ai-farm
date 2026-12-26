@@ -5369,11 +5369,15 @@ export class Scene {
     const stored = total(s) > total(prev);
     // 일꾼이 맡아서 걸어간 칸은 이미 그 일꾼이 와 있으니 다른 사람을 또 보내지 않음
     const crewDid = new Set((prev.jobs || []).map((j) => j.plot));
+    const seen = (this.hvSeen ||= []);
     s.plots.forEach((p, n) => {
       const q = prev.plots[n];
       if (!q) return;
-      const crop = q.crop && s.crops.find((c) => c.id === q.crop);
-      const harvested = crop && q.progress >= crop.grow && (!p.crop || p.progress < q.progress);
+      const hvUp = (p.hv | 0) > (seen[n] ?? (q.hv | 0)), cid = q.crop || (hvUp ? p.last || p.crop : null); // 이전 상태에 없던 작물(심고 바로 거둠)이면 그 칸의 원래 작물
+      const crop = cid && s.crops.find((c) => c.id === cid);
+      // 🧺 거둔 횟수(hv)가 처음 보는 값으로 늘었으면 수확 — 거두자마자 다시 심고 물비료로 다 자라 같은 모습이어도 (늦게 온 예전 상태로 두 번 뜨지 않게 본 최댓값을 기억)
+      const hv = p.hv | 0, harvested = crop && hvUp;
+      seen[n] = Math.max(seen[n] ?? 0, hv, q.hv | 0);
       if (harvested) this.harvestFx(n, crop, !crewDid.has(n), stored);
       else if (p.crop && !q.crop) this.plantFx(n, !crewDid.has(n));
       else if (crop && p.crop === q.crop && p.progress - q.progress > crop.grow * 0.3) this.fertFx(n);

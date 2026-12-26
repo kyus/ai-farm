@@ -3809,6 +3809,7 @@ export class Game {
     if (!this.canAfford(cropId)) return fail('자원이 모자라서 새로 심을 수 없어요');
     const old = CROP[p.crop];
     s.plots[i] = emptyPlot(cropId, null, p.auto, p.hold);
+    if (p.hv) s.plots[i].hv = p.hv;
     this.plant(i, cropId, true);
     this.addLog('⛏️ {e1} {n1} 갈아엎고 {e2} {n2} 심음', { e1: old.emoji, n1: old.name, e2: c.emoji, n2: c.name });
     return { ok: true };
@@ -4032,6 +4033,7 @@ export class Game {
     }
     for (const [k, v] of Object.entries(cost)) { s.res[k] -= v; this.flowAdd(k, 'Out', v); }
     s.plots[i] = { crop: cropId, progress: 0, last: keepLast || cropId };
+    if (p.hv) s.plots[i].hv = p.hv; // 거둔 횟수는 다시 심어도 이어감
     if (p.pin && p.pin !== cropId) s.plots[i].pin = p.pin; // 예약한 작물을 심을 때까지 예약은 남김
     if (p.auto) s.plots[i].auto = true;
     if (p.hold) s.plots[i].hold = true;
@@ -4156,6 +4158,7 @@ export class Game {
     for (let n = 0; n < extra; n++) { t.crops[c.id] += 1; if (!(this.storeCrop(c.id) > 0)) { s.coins += price; soldExtra++; } }
     this.marketAdd(c.id, 1 + bn + extra); // 📉 거둔 만큼 시장에 풀림
     s.plots[i] = emptyPlot(p.last || c.id, p.pin, p.auto, p.hold); // 대신 심었던 작물이어도 그 칸의 원래 작물·예약·알아서·파종 멈춤을 기억
+    s.plots[i].hv = ((p.hv | 0) + 1) % 1e6; // 🧺 이 칸을 거둔 횟수: 화면이 수확 연출을 띄우는 신호 (거두자마자 다시 심고 물비료로 다 자라 같은 모습이 돼도 알 수 있게)
     this.addLog(extra ? (stored ? '{who}{emoji} {name} 수확 → 📦 창고 · 🧺 덤 +{n}' : '{who}{emoji} {name} 수확 +{coins}🪙 · 🧺 덤 +{n}') : stored ? '{who}{emoji} {name} 수확 → 📦 창고' : '{who}{emoji} {name} 수확 +{coins}🪙', { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', emoji: c.emoji, name: c.name, coins: price * (1 + soldExtra), n: extra });
     if (star > was && star >= MASTERY_STEPS.length) this.becomeMaster(c);
     if (star > was) this.addLog(star >= MASTERY_STEPS.length ? '⭐ {emoji} {name} 숙련 {n}등급 — 최고! 수확 ×3' : '⭐ {emoji} {name} 숙련 {n}등급 — 수확 +{p}%', { emoji: c.emoji, name: c.name, n: star, p: Math.round(MASTERY_BONUS[star] * 100) });
@@ -4178,6 +4181,7 @@ export class Game {
     s.res[kind] += n;
     s.lifetime.harvests += 1;
     s.plots[i] = emptyPlot(p.last || p.crop, p.pin, p.auto, p.hold);
+    s.plots[i].hv = ((p.hv | 0) + 1) % 1e6;
     this.goldenPops = [...(this.goldenPops || []).slice(-7), { n: (this.goldenSeq = (this.goldenSeq || 0) + 1), plot: i, kind, amount: n }]; // 화면: 밭 위로 떠오르는 병 (scene)
     if (star > was) this.addLog(star >= MASTERY_STEPS.length ? '⭐ {emoji} {name} 숙련 {n}등급 — 최고! 수확 ×3' : '⭐ {emoji} {name} 숙련 {n}등급 — 수확 +{p}%', { emoji: GOLDEN_CROP.emoji, name: GOLDEN_CROP.name, n: star, p: Math.round(MASTERY_BONUS[star] * 100) });
     this.addLog({ sun: '{who}🌟 황금열매 수확 → 아침햇볕 ☀️+{n}', water: '{who}🌟 황금열매 수확 → 진짜이슬 💧+{n}', fert: '{who}🌟 황금열매 수확 → 비타600 🧪+{n}' }[kind], { who: auto === 'crew' ? '🧑‍🌾 ' : auto ? '🤖 ' : '', n: n.toLocaleString() });
