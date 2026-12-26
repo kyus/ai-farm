@@ -988,6 +988,16 @@ const THEME_ART = [
   ['globe-stand', 18, 1, 260, 399], ['typewriter-desk', 28, 1, 308, 347], ['book-tower', 18, 1, 260, 447], ['free-library', 18, 1, 260, 449],
   ['glow-mushrooms', 18, 1, 260, 285], ['moon-swing', 30, 1, 330, 366], ['star-mobile', 16, 1, 260, 522], ['lantern-tree', 30, 1, 330, 344],
   ['swan-dock', 28, 1, 308, 295, 27], ['sundial', 30, 1, 330, 360], ['bird-bath', 18, 1, 260, 379], ['marble-bench', 28, 1, 330, 334], ['armillary', 18, 1, 260, 563],
+  ['cucumber-trellis', 30, 1, 330, 334, -2], ['pot-tower', 18, 1, 260, 504, -44, 2], ['bird-feeder', 18, 1, 260, 541, -14, -2], ['hoop-tunnel', 32, 1, 330, 258, -10, -14],
+  ['egg-chair', 20, 1, 264, 459, -23, -10], ['lemon-tree', 20, 1, 260, 360, -40, -2], ['planter-screen', 24, 1, 330, 432, -5, 6], ['gramophone-table', 20, 1, 260, 493, -13],
+  ['trail-board', 26, 1, 286, 312, -14], ['sleeping-bags', 24, 1, 264, 252, -19], ['mushroom-stump', 22, 1, 260, 237, -22], ['firewood-jige', 24, 1, 264, 304, -11, 10],
+  ['wrap-counter', 28, 1, 308, 327, -6], ['hydrangea-urn', 20, 1, 260, 310, -45, -4], ['basket-post', 20, 1, 260, 386, -34, -2], ['flower-sign', 20, 1, 260, 372, -45, 73],
+  ['rod-rack', 26, 1, 286, 403, -12], ['life-ring', 18, 1, 260, 417, -43, 4], ['stone-cairn', 20, 1, 260, 261, -21], ['kingfisher-house', 16, 1, 260, 519, -46],
+  ['goldfish-tub', 30, 1, 330, 307, -13], ['photo-board', 26, 1, 286, 354, -6], ['pinwheel-stand', 26, 1, 286, 343, -5], ['high-striker', 22, 1, 260, 460, -15, -25],
+  ['honey-stall', 30, 1, 330, 365, -2, -3], ['toy-stall', 30, 1, 330, 385, -9], ['yarn-stall', 28, 1, 308, 339, -4, -2], ['chicken-crates', 26, 1, 286, 340, -4],
+  ['book-cart', 32, 1, 352, 268, -30, -6], ['postcard-spinner', 12, 1, 260, 677, -44], ['owl-statue', 18, 1, 260, 511, -22], ['cushion-bench', 30, 1, 330, 315, 4, -10],
+  ['small-telescope', 24, 1, 264, 365, -44, -8], ['moonflower-bed', 28, 1, 308, 266, -10], ['star-chime', 18, 1, 260, 512, -12, -42], ['candle-steps', 28, 1, 308, 285, 2],
+  ['column-ruin', 26, 1, 286, 390, -9], ['bronze-lion', 30, 1, 330, 343, -2, -5], ['spiral-topiary', 26, 1, 286, 399, -2, -4], ['gilded-birdcage', 16, 1, 260, 546, -40, 10],
   // 🎁 이웃 꾸러미 (특등급 주문의 답례)
   ['gourmet-table', 34, 1, 374, 313], ['tasting-cart', 34, 1, 374, 425], ['tea-table', 28, 1, 308, 266], ['dessert-stand', 18, 1, 260, 413],
   ['stone-oven', 32, 1, 352, 335], ['bbq-grill', 26, 1, 286, 349], ['spit-roast', 32, 1, 352, 298], ['smokehouse', 28, 1, 308, 367],
@@ -1003,9 +1013,9 @@ const THEME_ART = [
 ];
 // 기준점 = 바닥 발자국(마름모)의 가운데: 그림 폭 전체가 발자국이면 가운데는 맨 아래에서 폭의 1/4 위 (2:1). dy: 그림마다 더 맞출 칸 px
 const themeAy = (W, H, dy = 0) => Math.round(H - W / 4 - dy); // dy(그림 px): 다리·말뚝이 발자국 밖으로 내려온 그림은 그만큼 기준점을 올려 그림을 내림
-for (const [id, w, n, W, H, dy] of THEME_ART) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: W / 2, ay: themeAy(W, H, dy), crown: 0 };
+for (const [id, w, n, W, H, dy, dx = 0] of THEME_ART) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: W / 2 + dx, ay: themeAy(W, H, dy), crown: 0 }; // dx(그림 px): 바닥 가운데가 그림 가운데에서 비낀 만큼
 // 🎪 밤에 켜지는 테마 소품: 그림 픽셀 자리 [x, y] (그림 원본 크기 기준) · r 빛 반경 · a 세기 · col 빛깔 · pulse 반딧불처럼 깜빡
-const THEME_DIM = Object.fromEntries(THEME_ART.map(([id, w, n, W, H, dy]) => [id, { K: w / W, ax: W / 2, ay: themeAy(W, H, dy) }]));
+const THEME_DIM = Object.fromEntries(THEME_ART.map(([id, w, n, W, H, dy, dx = 0]) => [id, { K: w / W, ax: W / 2 + dx, ay: themeAy(W, H, dy) }]));
 const THEME_LIGHTS = {
   'reading-lantern': { r: 15, a: 0.5, p: [[172, 275]] },
   'lantern-post': { r: 13, a: 0.5, p: [[45, 184], [216, 159]] },
