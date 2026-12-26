@@ -66,3 +66,21 @@ test('🍽️ 꾸러미 없는 특등급 주문(예전 것 포함)도 그대로 
   const r = g.deliverOrder(7);
   assert.ok(r.ok); assert.equal(r.gift, undefined);
 });
+
+test('🍽️ 특등급 주문 개수: 파인애플 평균 100개 · 짧게 자라는 작물일수록 더 많이 · 창고 한도의 절반까지', async () => {
+  const { CROPS, GOURMET_QTY, GOURMET_REF_GROW, GOURMET_CAP_SHARE } = await import('../src/game.js');
+  const want = (crop, barn = 20) => {
+    const g = newGame(), s = g.state;
+    s.buildings.barn ||= { i: 14, j: 6 }; s.upgrades.barn = barn;
+    s.stock = { ['prem-' + crop]: 1 };
+    let k = 0;
+    const o = g.makeGourmet(() => (++k === 1 ? 0.9 : 0.5)); // 첫 굴림 0.9 → 한 종류 · 개수 굴림 0.5 → 예전 12개
+    return [o.items['prem-' + crop], g.stockCap];
+  };
+  assert.equal(want('pineapple')[0], 100);
+  const c = CROPS.find((x) => x.id === 'carrot');
+  assert.equal(want('carrot')[0], Math.round(12 * GOURMET_QTY * Math.sqrt(GOURMET_REF_GROW / c.grow)));
+  assert.ok(want('carrot')[0] > want('strawberry')[0] && want('strawberry')[0] > want('pineapple')[0]);
+  const [n, cap] = want('carrot', 1);
+  assert.equal(n, Math.floor(cap * GOURMET_CAP_SHARE), '작은 창고: 한도의 절반');
+});

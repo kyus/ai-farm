@@ -1216,6 +1216,9 @@ export const SPRINKLER_YIELD = 0.02;
 // 🍽️ 미식가: 특등급만 찾는 이웃. 특등급 밭을 켰거나 창고에 특등급이 있으면 GOURMET_GAP_H 마다 게시판에 한 장 (주문 자리와 따로).
 // 보상 = 특등급 판매 코인 × GOURMET_PAY · GOURMET_TICKET 확률로 🎫 계절 티켓 한 장 덤 · GOURMET_GIFT 확률로 낸 사람의 🎁 꾸러미 (KITCHEN_BOXES)
 // 루이 혼자가 아니라 하트 BOX_HEARTS 개 단골(꾸러미가 있는 이웃)도 이 자리에서 돌아가며 냄
+// 요구 개수: 예전 개수(한 종류 8~16) × GOURMET_QTY × √(GOURMET_REF_GROW / 그 작물 성장) — 파인애플 평균 100개, 짧게 자라는 작물일수록 더 많이 (당근 약 1,200)
+// 창고 한도의 GOURMET_CAP_SHARE 를 넘게는 안 요구함 (창고가 작을 때 못 채우는 주문 방지 · 그래도 예전 개수보다 적게는 안 함)
+export const GOURMET_QTY = 100 / 12, GOURMET_REF_GROW = 9000, GOURMET_CAP_SHARE = 0.5;
 export const GOURMET_NAME = '미식가 루이', GOURMET_GAP_H = [3, 5], GOURMET_FIRST_H = [0.2, 0.5], GOURMET_LIFE_H = 10, GOURMET_PAY = 1.5, GOURMET_TICKET = 0.3, GOURMET_GIFT = 0.5;
 // 📮 심부름센터: 코인을 내면 특등급 주문을 바로 한 장. 값 = 지금 레벨(ERRAND_LV 아래면 ERRAND_LV) 요구치 × ERRAND_PRICE · 그날 부른 횟수만큼 × ERRAND_DAY 거듭 · 사람을 골라 부르면 코인에 더해 그 이웃이 좋아하는 특등급 작물(likes) ERRAND_GIFT 개를 들려 보냄
 export const ERRAND = 'errand-center', ERRAND_LV = 18, ERRAND_PRICE = 0.01, ERRAND_DAY = 2, ERRAND_GIFT = 5;
@@ -3072,7 +3075,8 @@ export class Game {
     const items = {};
     let coins = 0;
     for (const id of picked) {
-      const n = Math.round((6 + rand() * 8) / picked.length) + 2;
+      const b = Math.round((6 + rand() * 8) / picked.length) + 2, scaled = Math.round(b * GOURMET_QTY * Math.sqrt(GOURMET_REF_GROW / CROP[id].grow));
+      const n = Math.max(b, Math.min(scaled, Math.floor((this.stockCap * GOURMET_CAP_SHARE) / picked.length)));
       items[PREMIUM_PREFIX + id] = n;
       coins += n * this.premiumPay(id, now) * GOURMET_PAY;
     }
