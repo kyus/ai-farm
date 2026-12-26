@@ -3229,8 +3229,8 @@ const VILLAGERS = {
   '축제 준비위원회': { img: 'festival', lines: ['와아! 이제 축제 준비 끝! 꼭 놀러 와요!', '덕분에 올해 축제는 최고가 될 거예요!', '깃발도 달고 음식도 준비됐어요. 고마워요!'] },
   '카페 주인': { img: 'cafe', lines: ['신선한 재료 덕분에 오늘 메뉴가 특별해졌어요.', '고마워요! 다음에 커피 한 잔 대접할게요.', '단골손님들이 좋아하겠어요~'] },
   '촌장 할아버지': { img: 'chief', lines: ['허허, 마을이 든든하구나. 고맙네.', '자네 같은 농부가 있어 마을이 산다네.', '이번에도 약속을 지켜 주었구먼. 고맙네.'] },
-  // 🍽️ 특등급만 찾는 미식가 (그림이 오기 전엔 face 이모지)
-  '미식가 루이': { img: null, face: '🧐', lines: ['음… 이 향! 햇볕을 듬뿍 먹고 자란 맛이 나는군요. 훌륭합니다.', '특등급이 아니면 제 식탁에 오를 수 없지요. 역시 당신 농장이군요.', '한 입에 계절이 느껴집니다. 다음 만찬도 부탁드리겠어요.'] },
+  // 🍽️ 특등급만 찾는 미식가
+  '미식가 루이': { img: 'gourmet', face: '🧐', lines: ['음… 이 향! 햇볕을 듬뿍 먹고 자란 맛이 나는군요. 훌륭합니다.', '특등급이 아니면 제 식탁에 오를 수 없지요. 역시 당신 농장이군요.', '한 입에 계절이 느껴집니다. 다음 만찬도 부탁드리겠어요.'] },
 };
 // 이웃 얼굴: 초상화가 있으면 그림, 없으면 큰 이모지
 const villagerFace = (v, alt) => (v?.img ? `<img src="/assets/portraits/${v.img}.webp" alt="${alt}">` : `<div style="font-size:120px">${v?.face || '🧑‍🌾'}</div>`);
@@ -4180,6 +4180,7 @@ const TOOLBOX_TAB = { id: 'toolbox', get name() { return t('🧰 도구'); }, ge
 const barTabs = () => [...(toPlaceCount() ? [PLACE_TAB] : []), TOOLBOX_TAB, ...(state?.decorCats ?? [])];
 let decorTab = localStorage.getItem('decorTab') || 'fx';
 let decorSet = localStorage.getItem('decorSet') || '';
+let decorBox = localStorage.getItem('decorBox') || ''; // 🍽️ 마을 부엌 탭에서 보고 있는 사람의 꾸러미
 let slotsHtml = ''; // 꾸미기 줄에 마지막으로 넣은 내용 (같으면 다시 안 넣음) // 🎪 테마 소품 탭에서 보고 있는 묶음
 // 🔍 이름으로 찾기: 글자가 있으면 탭과 상관없이 이름(한국어·영어)에 맞는 것을 모두 보여 줌
 let decorQuery = '';
@@ -4310,6 +4311,8 @@ function renderDecor(force) {
     ? decorTabs().filter((tb) => tb.id !== PLACE_TAB.id && tb.id !== BRIDGE_TAB.id && !BRUSH_TABS.has(tb.id)).flatMap((tb) => cells(tb.id)).filter(([n]) => n > 0) // 다리 탭은 다른 탭과 겹치니 빼고
     : cat === BRIDGE_TAB.id ? state.decorCatalog.filter((d) => BRIDGE_DECOR.has(d.id)).map((d) => [has(d.id), decorCell(d)])
     // 🎪 테마 소품: 묶음별 기본 소품 + ✨ 특상품 (특상품은 못 얻었어도 실루엣으로) · 탭 안에선 왼쪽에서 고른 묶음만
+    // 🍽️ 마을 부엌: 고른 사람의 꾸러미만
+    : cat === 'gourmet' && onlySet ? (state.kitchenBoxes || []).filter((b) => b.id === onlySet).flatMap((b) => b.items.map((id) => state.decorCatalog.find((d) => d.id === id)).filter(Boolean).map((d) => [has(d.id), decorCell(d), got(d.id)]))
     : cat === 'sets' ? (state.themeSets || []).filter((st) => !onlySet || st.id === onlySet).flatMap((st) => [...st.items, ...(st.prem || []), ...st.special].map((id) => state.decorCatalog.find((d) => d.id === id)).filter(Boolean).map((d) => [has(d.id), decorCell(d), got(d.id)]))
     : [
     ...(cat === 'fx' ? [[nf, field, true], ...state.buildingCatalog.map((b, k) => [has(b.id), buildings[k], !!state.buildings[b.id] || has(b.id) > 0])] : []),
@@ -4337,6 +4340,17 @@ function renderDecor(force) {
       return `<button class="${st.id === decorSet ? 'on' : ''}${state.level < st.level ? ' locked' : ''}${own ? ' own' : ''}" data-setpick="${st.id}">${st.emoji}</button>`;
     }).join('')}</div></div>`;
   };
+  // 🍽️ 마을 부엌 탭 안: 왼쪽 작은 칸 — 위엔 보고 있는 사람과 모은 수, 아래엔 사람별 단추 (아직 특등급 주문을 안 내는 단골은 흐리게)
+  const boxes = state.kitchenBoxes || [];
+  if (!boxes.some((b) => b.id === decorBox)) decorBox = boxes[0]?.id;
+  const boxSub = () => {
+    const cur = boxes.find((b) => b.id === decorBox), n = cur.items.filter((id) => got(id)).length;
+    const face = (b) => (VILLAGERS[b.from]?.img ? `<img src="/assets/portraits/${VILLAGERS[b.from].img}.webp" alt="">` : `<i>${VILLAGERS[b.from]?.face || b.emoji}</i>`); // 이웃 초상화의 얼굴 (없으면 이모지)
+    return `<div class="set-pick box-pick"><div class="sp-cur"><b class="bp-face">${face(cur)}</b><span>${tr(cur.from)}</span><small>${cur.open ? `${n}/${cur.items.length}` : `🔒 💛${state.boxHearts}`}</small></div><div class="sp-grid">${boxes.map((b) => {
+      const own = b.items.some((id) => got(id));
+      return `<button class="${b.id === decorBox ? 'on' : ''}${b.open ? '' : ' locked'}${own ? ' own' : ''}" data-boxpick="${b.id}" title="${tr(b.from)}">${face(b)}</button>`;
+    }).join('')}</div></div>`;
+  };
   let body;
   if (decorQuery) {
     const norm = (x) => String(x ?? '').toLowerCase().replace(/\s+/g, ''), q = norm(decorQuery);
@@ -4359,6 +4373,10 @@ function renderDecor(force) {
   else if (decorTab === 'floors' || decorTab === 'paths') body = toolSub() + brushes(decorTab);
   else if (decorTab === BRIDGE_TAB.id) body = toolSub() + brushes('bridges') + cells(BRIDGE_TAB.id).map(([, h]) => h).join('');
   else if (decorTab === RAIL_TAB.id) body = toolSub() + trainCell() + brushes('rails') + themeCells();
+  else if (decorTab === 'gourmet' && boxes.length) {
+    const list = cells('gourmet', decorBox).filter(([, , own]) => !decorNew || !own).map(([, h]) => h);
+    body = boxSub() + (list.join('') || `<div class="decor-empty">${t("이 꾸러미는 다 모았어요 — '안 가진 것만'을 끄면 모두 보여요")}</div>`);
+  }
   else if (decorTab === 'sets') {
     const list = cells('sets', decorSet).filter(([, , own]) => !decorNew || !own).map(([, h]) => h);
     body = setSub() + (list.join('') || `<div class="decor-empty">${t("이 묶음은 다 모았어요 — '안 가진 것만'을 끄면 모두 보여요")}</div>`);
@@ -5111,6 +5129,13 @@ $('decor-slots').addEventListener('wheel', (e) => {
 }, { passive: false });
 $('decor-slots').addEventListener('click', async (e) => {
   if (suppressSlotClick) return;
+  const bpick = e.target.closest('[data-boxpick]');
+  if (bpick) {
+    decorBox = bpick.dataset.boxpick;
+    localStorage.setItem('decorBox', decorBox);
+    $('decor-slots').scrollLeft = 0;
+    return renderDecor(true);
+  }
   const pick = e.target.closest('[data-setpick]');
   if (pick) {
     decorSet = pick.dataset.setpick;

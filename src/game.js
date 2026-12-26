@@ -1064,11 +1064,17 @@ for (const h of HOUSE_TIERS) h.unlocks = [...new Set([...h.unlocks, ...DECOR.fil
 // 납품하면 꾸러미 안 넷 중 하나 (모두 같은 확률 · 겹쳐도 또 나옴). 루이 말고는 하트 BOX_HEARTS 개(💛) 단골이 되어야 특등급 주문을 냄
 export const BOX_HEARTS = 11;
 export const KITCHEN_BOXES = [
-  { id: 'louis', from: '미식가 루이', name: '미식가의 식탁', items: [['gourmet-table', '미식가의 야외 식탁'], ['tasting-cart', '시식 마차'], ['dessert-stand', '3단 디저트 탁자'], ['barrel-table', '오크통 시음대']] },
-  { id: 'fire', from: '식당 주인', name: '불 맛', items: [['stone-oven', '돌 화덕'], ['bbq-grill', '바비큐 그릴'], ['spit-roast', '통구이 화로'], ['smokehouse', '훈연 상자']] },
-  { id: 'yard', from: '이웃 농부', name: '시골 마당', items: [['chopping-stump', '장작 패는 그루터기'], ['chili-mat', '고추 말리는 멍석'], ['gotgam-rack', '곶감 걸이'], ['kimchi-tub', '김장 대야']] },
-  { id: 'dough', from: '빵집 할머니', name: '반죽 살림', items: [['bread-table', '빵 바구니 탁자'], ['tea-table', '찻잔 티테이블'], ['tteok-mortar', '떡메와 절구'], ['noodle-rack', '국수 건조대']] },
-  { id: 'sweet', from: '잼 가게', name: '달콤한 저장고', items: [['preserves-shelf', '병조림 선반'], ['herb-ladder', '허브 사다리 화단'], ['ice-cream-churn', '아이스크림 통'], ['gamasot', '가마솥 아궁이']] },
+  { id: 'louis', emoji: '🍽️', from: '미식가 루이', name: '미식가의 식탁', items: [['gourmet-table', '미식가의 야외 식탁'], ['tasting-cart', '시식 마차'], ['dessert-stand', '3단 디저트 탁자'], ['barrel-table', '오크통 시음대']] },
+  { id: 'fire', emoji: '🔥', from: '식당 주인', name: '불 맛', items: [['stone-oven', '돌 화덕'], ['bbq-grill', '바비큐 그릴'], ['spit-roast', '통구이 화로'], ['smokehouse', '훈연 상자']] },
+  { id: 'yard', emoji: '🌾', from: '이웃 농부', name: '시골 마당', items: [['chopping-stump', '장작 패는 그루터기'], ['chili-mat', '고추 말리는 멍석'], ['gotgam-rack', '곶감 걸이'], ['kimchi-tub', '김장 대야']] },
+  { id: 'dough', emoji: '🥖', from: '빵집 할머니', name: '반죽 살림', items: [['bread-table', '빵 바구니 탁자'], ['tea-table', '찻잔 티테이블'], ['tteok-mortar', '떡메와 절구'], ['noodle-rack', '국수 건조대']] },
+  { id: 'sweet', emoji: '🫙', from: '잼 가게', name: '달콤한 저장고', items: [['preserves-shelf', '병조림 선반'], ['herb-ladder', '허브 사다리 화단'], ['ice-cream-churn', '아이스크림 통'], ['gamasot', '가마솥 아궁이']] },
+  { id: 'lunch', emoji: '🍱', from: '학교 급식실', name: '급식 시간', items: [['serving-counter', '급식 배식대'], ['stock-pot', '대형 국솥'], ['tray-rack', '식판 선반'], ['milk-crate', '우유 상자']] },
+  { id: 'inn', emoji: '🍲', from: '여관 주인', name: '여관 부엌', items: [['iron-stove', '무쇠 장작 스토브'], ['cider-barrels', '사과주스 통 거치대'], ['lunch-bench', '여행자 도시락 벤치'], ['soup-sign', '수프 그릇 간판']] },
+  { id: 'market', emoji: '🐟', from: '시장 상인', name: '새벽 장터', items: [['fish-ice-stall', '생선 얼음 좌판'], ['dried-fish-rack', '건어물 걸이'], ['grain-stall', '잡곡 됫박 좌판'], ['egg-crates', '달걀 궤짝 더미']] },
+  { id: 'feast', emoji: '🏮', from: '축제 준비위원회', name: '잔치 음식', items: [['skewer-cart', '꼬치구이 수레'], ['hwachae-table', '수박 화채 탁자'], ['festival-cake-cart', '축제 케이크 수레'], ['candy-jars', '사탕 단지 진열대']] },
+  { id: 'brew', emoji: '☕', from: '카페 주인', name: '카페 주방', items: [['bean-roaster', '원두 로스터'], ['pour-over-cart', '핸드드립 수레'], ['waffle-table', '와플 탁자'], ['iced-drink-table', '아이스 음료 탁자']] },
+  { id: 'elder', emoji: '🍵', from: '촌장 할아버지', name: '촌장댁 곳간', items: [['sikhye-crock', '식혜 항아리'], ['snack-soban', '다과 소반'], ['rice-sacks', '쌀가마니 더미'], ['meju-rack', '메주 걸이']] },
 ];
 export const BOX_BY_ID = Object.fromEntries(KITCHEN_BOXES.map((b) => [b.id, b]));
 for (const b of KITCHEN_BOXES) for (const [id, name] of b.items) DECOR.push({ id, name, cat: 'gourmet', cost: null, merchant: true, noTrade: true, box: b.id, boxFrom: b.from });
@@ -4805,6 +4811,7 @@ export class Game {
       houseTier: s.houseTier || 1, houseNext: this.houseNext(), houseTiers: HOUSE_TIERS, // 🏠 농가 증축 // 울타리 한 토막·다리 한 칸 값 (종류별)
       cleared: s.cleared,
       decorCatalog: DECOR,
+      kitchenBoxes: KITCHEN_BOXES.map((b) => ({ id: b.id, emoji: b.emoji, from: b.from, items: b.items.map(([id]) => id), open: this.premiumAskers().includes(b) })), boxHearts: BOX_HEARTS, // 🍽️ 마을 부엌 탭: 사람별로 나눠 봄
       greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
       fieldGrow: this.fieldGrow().map((v, k) => v * this.fieldRush()[k]), // 밭 구획마다 성장 배율 (스프링클러 × ⚡ 풀가동) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값

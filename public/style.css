@@ -947,6 +947,13 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 #decorbar .set-pick .sp-grid button:hover:not(.on) { background: rgba(50, 26, 8, .55); transform: translateY(-1px); }
 #decorbar .set-pick .sp-grid button.on { background: linear-gradient(#fffaf0, #f1e0b8); border-color: var(--edge); }
 #decorbar .set-pick .sp-grid button.locked:not(.on) { filter: grayscale(1); opacity: .45; }
+/* 🍽️ 마을 부엌: 사람 단추는 초상화 얼굴 */
+#decorbar .box-pick .sp-grid button { height: 32px; overflow: hidden; }
+#decorbar .box-pick .sp-grid button img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 0; }
+#decorbar .box-pick .sp-grid button i { font-style: normal; font-size: 20px; }
+#decorbar .box-pick .bp-face { width: 26px; height: 26px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: #fff8e8; border: 1.5px solid var(--edge); }
+#decorbar .box-pick .bp-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 0; }
+#decorbar .box-pick .bp-face i { font-style: normal; font-size: 16px; }
 #decorbar .set-pick .sp-grid button.own::after { content: ''; position: absolute; right: 2px; bottom: 2px; width: 6px; height: 6px; border-radius: 50%; background: #7fd35a; box-shadow: 0 0 0 1px #2d5a1a; } /* 가진 소품이 있는 묶음 */
 /* ✨ 특상품 칸: 금빛 테두리 */
 .dcell.special .slot { border-color: #d9a030; box-shadow: 0 0 0 2px rgba(240, 180, 60, .55) inset, 0 0 10px rgba(255, 200, 80, .45); background: linear-gradient(160deg, #fff6d8, #ffe9b8); }

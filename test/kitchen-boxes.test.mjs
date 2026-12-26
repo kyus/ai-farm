@@ -17,9 +17,10 @@ const ask = (g, who, roll) => {
   return g.makeGourmet(() => { k++; return k === calls - 2 ? who : k === calls ? roll : 0.5; });
 };
 
-test('🍽️ 마을 부엌: 꾸러미 다섯 · 넷씩 20가지 · 자기 탭 · 코인·상인으로는 못 얻음', () => {
-  assert.equal(KITCHEN_BOXES.length, 5);
+test('🍽️ 마을 부엌: 사람마다 꾸러미 하나 · 넷씩 · 자기 탭 · 코인·상인으로는 못 얻음', () => {
+  assert.ok(KITCHEN_BOXES.length >= 5);
   assert.ok(KITCHEN_BOXES.every((b) => b.items.length === 4));
+  assert.equal(new Set(KITCHEN_BOXES.map((b) => b.from)).size, KITCHEN_BOXES.length, '한 사람에 꾸러미 하나');
   assert.equal(KITCHEN_BOXES[0].from, GOURMET_NAME);
   assert.ok(DECOR_CATS.some((c) => c.id === 'gourmet'));
   assert.equal(new Set(DECOR.map((d) => d.id)).size, DECOR.length, 'id 겹침 없음');
@@ -37,7 +38,7 @@ test('🍽️ 특등급 주문: 처음엔 루이만 · 하트 💛(11개) 단골
   g.state.regulars = { '식당 주인': REGULAR_STEPS[BOX_HEARTS - 2] }; // 하트 10개
   assert.deepEqual(g.premiumAskers().map((b) => b.from), [GOURMET_NAME], '보라 하트까진 아직');
   g.state.regulars['식당 주인'] = REGULAR_STEPS[BOX_HEARTS - 1]; // 하트 11개
-  g.state.regulars['카페 주인'] = 999; // 꾸러미가 없는 이웃은 안 냄
+  g.state.regulars['지나가던 손님'] = 999; // 꾸러미가 없는 사람은 안 냄
   assert.deepEqual(g.premiumAskers().map((b) => b.from), [GOURMET_NAME, '식당 주인']);
   const o = ask(g, 0.99, 0);
   assert.equal(o.from, '식당 주인'); assert.ok(o.gourmet); assert.equal(o.box, 'fire');
