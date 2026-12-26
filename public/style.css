@@ -954,6 +954,10 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 #decorbar .box-pick .bp-face { width: 26px; height: 26px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: #fff8e8; border: 1.5px solid var(--edge); }
 #decorbar .box-pick .bp-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 0; }
 #decorbar .box-pick .bp-face i { font-style: normal; font-size: 16px; }
+/* 🔒 아직 못 받는 이웃 꾸러미: 칸을 흐리게 하고 가운데에 한마디 */
+#decorbar .box-locked { position: relative; flex-shrink: 0; display: flex; }
+#decorbar .box-lock-tag { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: 6px 14px; border-radius: 999px; background: rgba(40, 22, 10, .72); color: #fff6e2; font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); pointer-events: none; }
+#decorbar .box-dim { display: flex; gap: 6px; flex-shrink: 0; opacity: .45; filter: grayscale(.6); pointer-events: none; }
 /* 📮 심부름센터 카드: 골라 부를 이웃 얼굴 */
 .work-card .errand-who { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; }
 .work-card .errand-who button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 1.5px solid var(--edge); border-radius: 8px; background: #fff8e8; cursor: pointer; font: inherit; font-size: 10.5px; line-height: 1.15; }

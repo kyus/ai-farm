@@ -4397,7 +4397,8 @@ function renderDecor(force) {
   else if (decorTab === RAIL_TAB.id) body = toolSub() + trainCell() + brushes('rails') + themeCells();
   else if (decorTab === 'gourmet' && boxes.length) {
     const list = cells('gourmet', decorBox).filter(([, , own]) => !decorNew || !own).map(([, h]) => h);
-    body = boxSub() + (list.join('') || `<div class="decor-empty">${t("이 꾸러미는 다 모았어요 — '안 가진 것만'을 끄면 모두 보여요")}</div>`);
+    const cur = boxes.find((b) => b.id === decorBox); // 🔒 아직 특등급 주문을 안 내는 이웃의 꾸러미: 흐리게 하고 그 위에 한마디 (하트 조건은 왼쪽 칸에)
+    body = boxSub() + (cur && !cur.open ? `<div class="box-locked"><div class="box-dim">${list.join('')}</div><span class="box-lock-tag">🔒 ${t('단골이 되면 꺼내 줄게요')}</span></div>` : list.join('') || `<div class="decor-empty">${t("이 꾸러미는 다 모았어요 — '안 가진 것만'을 끄면 모두 보여요")}</div>`);
   }
   else if (decorTab === 'sets') {
     const list = cells('sets', decorSet).filter(([, , own]) => !decorNew || !own).map(([, h]) => h);

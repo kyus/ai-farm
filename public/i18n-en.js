@@ -514,6 +514,7 @@ export const EN = {
   '✨ 특등급 밭을 켜면 불러올 수 있어요': '✨ Turn on a premium field to fetch someone',
   '📋 게시판에 특등급 주문이 붙어 있어요': '📋 A premium order is already on the board',
   '오늘 {n}번 불렀어요': 'Fetched {n} times today',
+  '단골이 되면 꺼내 줄게요': "I'll bring it out once you're a regular",
   '아무나 부르기': 'Fetch anyone',
   '골라 부르기 {c}🪙': 'Pick someone: {c}🪙',
   '📮 {from}이 게시판에 특등급 주문을 붙였어요': '📮 {from} pinned a premium order on the board',
