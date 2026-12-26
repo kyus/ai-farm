@@ -8,6 +8,14 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.19.0 — 2026-12-26
+
+- 🎁 New Neighbor Bundles decor tab — each of eleven neighbors has a bundle of food-themed props to give (44 in all)
+- ✨ Premium orders can come with the asker's bundle — Louis asks from the start, other neighbors once they reach 💛 11 hearts
+- 📮 New Lv.18 Errand Center — pay coins to fetch a neighbor with a premium order right away
+- 🧐 Louis the Gourmet now has a portrait
+- 🦢 The swan boat dock can now sit on the waterfall lake shore
+
 ## 0.18.0 — 2026-12-23
 
 - ✨ Now and then the traveling merchant brings a seasonal rare find that trades only for premium crops — Cherry Blossom Teahouse, Shaved Ice Stand, Wine Cellar, Fish Bun Stall
