@@ -719,6 +719,8 @@ const BLD_TIER = {}; // 지금 단계 (setState 에서 업그레이드 레벨로
 const growOf = (name) => BLD_GROW[BLD_TIER[name] > 1 ? `${name}-${BLD_TIER[name]}` : name] || 1;
 
 // 일러스트 나무: 이미지 + 밑동 앵커(px). 변형마다 폭(논리 px)·좌우반전·색조를 달리해 한 장으로 여러 그루를 만든다
+// 🏮 등불 정자 그림(400px)을 2×2 칸에 얹는 값: 바닥 단 앞뒤·계단·화분이 모두 칸 안에 들게 (w: 세상 너비, ax·ay: 칸 가운데에 오는 그림 점)
+const PAV = { w: 86, ax: 200, ay: 405 };
 const IMG_TREES = {
   round: { src: '/assets/nature/tree-round.webp', ax: 540, ay: 1117, crown: 0.36 }, // 큰 나무(6배)도 선명하게 원본 3배 해상도
   pine: { src: '/assets/nature/tree-pine.webp', ax: 456, ay: 1231, crown: 0.3 },
@@ -928,8 +930,8 @@ const IMG_TREES = {
   'shaved-ice-stand': { src: '/assets/props/shaved-ice-stand.webp', ax: 320, ay: 421, crown: 0 }, // 🍧 3×3 정원 — 돌 테두리 마름모 가운데 · 받은 그림 바닥이 0.525 로 조금 가팔라 세로 ×0.95
   'wine-cellar': { src: '/assets/props/wine-cellar.webp', ax: 321, ay: 410, crown: 0 }, // 🍷 3×3 정원 — 돌 테두리 마름모 가운데 · 받은 그림 바닥이 0.525 로 조금 가팔라 세로 ×0.95
   'bungeoppang-stall': { src: '/assets/props/bungeoppang-stall.webp', ax: 319, ay: 404, crown: 0 }, // 🐟 3×3 정원 — 돌 테두리 마름모 가운데 · 마젠타 배경을 지움 · 받은 그림 바닥이 0.525 로 조금 가팔라 세로 ×0.95
-  'lantern-pavilion': { src: '/assets/props/lantern-pavilion.webp', ax: 200, ay: 384, crown: 0 }, // 🏮 2×2 칸 — 바닥 단 가운데
-  'lantern-pavilion-lit': { src: '/assets/props/lantern-pavilion-lit.webp', ax: 200, ay: 384, crown: 0 }, // 밤: 등불이 켜진 같은 정자
+  'lantern-pavilion': { src: '/assets/props/lantern-pavilion.webp', ax: PAV.ax, ay: PAV.ay, crown: 0 }, // 🏮 2×2 칸 — 계단·화분까지 칸 안에
+  'lantern-pavilion-lit': { src: '/assets/props/lantern-pavilion-lit.webp', ax: PAV.ax, ay: PAV.ay, crown: 0 }, // 밤: 등불이 켜진 같은 정자
   'sky-lantern': { src: '/assets/props/sky-lantern.webp', ax: 50, ay: 120, crown: 0 }, // 떠오르는 풍등 (밑 가운데)
   'cloud-machine': { src: '/assets/props/cloud-machine.webp', ax: 125, ay: 280, crown: 0 }, // ☁️ 화덕 바닥 가운데. 굴뚝 입 (125, 40) · 거울 (220, 75)
   'rain-cloud': { src: '/assets/props/rain-cloud.webp', ax: 80, ay: 49, crown: 0 }, // 떠다니는 꼬마 구름 (가운데)
@@ -1178,8 +1180,8 @@ const TREE_VARIANTS = {
   'shaved-ice-stand': { img: 'shaved-ice-stand', w: 97 }, // 돌 테두리 폭 635px = 3칸 96
   'wine-cellar': { img: 'wine-cellar', w: 97 }, // 돌 테두리 폭 635px = 3칸 96
   'bungeoppang-stall': { img: 'bungeoppang-stall', w: 97 }, // 돌 테두리 폭 637px = 3칸 96
-  'lantern-pavilion': { img: 'lantern-pavilion', w: 86 },
-  'lantern-pavilion-lit': { img: 'lantern-pavilion-lit', w: 86 },
+  'lantern-pavilion': { img: 'lantern-pavilion', w: PAV.w },
+  'lantern-pavilion-lit': { img: 'lantern-pavilion-lit', w: PAV.w },
   'sky-lantern': { img: 'sky-lantern', w: 9 },
   'chestnut-brazier': { img: 'chestnut-brazier', w: 45 },
   'chestnut-crank': { img: 'chestnut-crank', w: 3.4 },
@@ -7351,7 +7353,7 @@ export class Scene {
       M.b = this.bubbles; M.n = this.bubbleNext; M.p = this.bubblePops;
     } else if (id === 'lantern-pavilion') { // 🏮 일꾼이 벤치에 앉아 쉼 · 12초마다 해가 지면 등불이 켜지고 풍등이 떠오름
       const u = t % 12, nightK = u < 5 ? 0 : u < 6 ? u - 5 : u < 11 ? 1 : 12 - u, lit = nightK > 0.4, art = lit ? 'lantern-pavilion-lit' : 'lantern-pavilion';
-      const s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`], SE = SEATS['lantern-pavilion'][0], K = 86 / 400;
+      const s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`], SE = SEATS['lantern-pavilion'][0], K = PAV.w / 400;
       if (!s || !img) return;
       const r = s.w / img.width, f = (M.f ||= { ai: 'claude' });
       this.drawSprite(art, x, y);
@@ -7361,14 +7363,14 @@ export class Scene {
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(14,18,52,${0.5 * nightK})`; ctx.fillRect(0, 0, W, H); ctx.restore();
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         for (const [px, py] of [[45, 243], [130, 278], [270, 278], [354, 243]]) {
-          const lx = x + (px - 200) * K, ly = y + (py - 384) * K, fl = 1 + Math.sin(t * 5 + lx) * 0.06, g = ctx.createRadialGradient(lx, ly, 0.5, lx, ly, 9 * fl);
+          const lx = x + (px - PAV.ax) * K, ly = y + (py - PAV.ay) * K, fl = 1 + Math.sin(t * 5 + lx) * 0.06, g = ctx.createRadialGradient(lx, ly, 0.5, lx, ly, 9 * fl);
           g.addColorStop(0, `rgba(255,200,110,${0.75 * nightK})`); g.addColorStop(1, 'rgba(255,160,60,0)');
           ctx.fillStyle = g; ctx.fillRect(lx - 10, ly - 10, 20, 20);
         }
         ctx.restore();
       }
       this.skyLanterns = M.sl; this.lanternNext = M.ln;
-      this.drawSkyLanterns(dt, nightK > 0.5 ? [{ x, y: y + (150 - 384) * K, uid: -9 }] : [], nightK);
+      this.drawSkyLanterns(dt, nightK > 0.5 ? [{ x: x + (200 - PAV.ax) * K, y: y + (150 - PAV.ay) * K, uid: -9 }] : [], nightK);
       M.sl = this.skyLanterns; M.ln = this.lanternNext;
     } else if (id === 'snow-tree') { // 🎄 낮엔 트리 밑에 선물 상자 · 12초마다 해가 지면 전구가 제 빛깔로 깜빡이고 꼭대기 별이 반짝
       const u = t % 12, nightK = u < 5 ? 0 : u < 6 ? u - 5 : u < 11 ? 1 : 12 - u, K = 40 / 320;
@@ -12223,9 +12225,9 @@ export class Scene {
       }
       if (d.id === 'bubble-machine') { const m = d.flip ? -1 : 1, K = 34 / 300; bubblers.push({ x: x + m * (258 - 120) * K, y: y + (110 - 300) * K, gy: y, m, uid: d.uid || 1 }); }
       if (d.id === 'lantern-pavilion') { // 🏮 처마 등불 넷(그림 400px 기준)은 밤에 어둠 위에서 빛나고, 지붕 꼭대기 위로 풍등이 떠오름
-        const m = d.flip ? -1 : 1, K = 86 / 400;
-        for (const [px, py] of [[45, 243], [130, 278], [270, 278], [354, 243]]) warmLamps.push({ x: x + m * (px - 200) * K, y: y + (py - 384) * K, base });
-        if (night) pavilions.push({ x: x + m * (200 - 200) * K, y: y + (150 - 384) * K, uid: d.uid || 1 });
+        const m = d.flip ? -1 : 1, K = PAV.w / 400;
+        for (const [px, py] of [[45, 243], [130, 278], [270, 278], [354, 243]]) warmLamps.push({ x: x + m * (px - PAV.ax) * K, y: y + (py - PAV.ay) * K, base });
+        if (night) pavilions.push({ x: x + m * (200 - PAV.ax) * K, y: y + (150 - PAV.ay) * K, uid: d.uid || 1 });
       }
       if (d.id === 'snow-tree') { // 🎄 전구 자리(그림 기준)를 화면 좌표로 — 밤엔 어둠 위에서 반짝임. 선물 상자는 트리 앞 오른쪽에
         const m = d.flip ? -1 : 1, K = 40 / 320;
