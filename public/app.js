@@ -2715,6 +2715,7 @@ function renderHud() {
   maybeGuestRoomIntro();
   maybeDigIntro();
   maybeWheelIntro();
+  maybeErrandIntro();
   scene.digHint = state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '';
   maybeGuestHello();
   maybePenStress();
@@ -3656,6 +3657,47 @@ function maybeWheelIntro() {
       </ol></div>`,
     buttons: [['brush', `🌊 ${t('물길 칠하러 가기')}`, ''], ['ok', t('좋아요'), 'go']],
   }).then((v) => { if (v === 'brush') { goTo({ to: 'tools' }, {}); setGhost({ brush: 'water' }); } });
+}
+// 📮 심부름센터 안내 (촌장 할아버지): ① 짓기 — Lv.18 이상이고 특등급 주문을 받아 본 적 있으며 지금 게시판에 특등급 주문이 없을 때
+// (업데이트한 사람은 바로, 새로 하는 사람은 Lv.18 뒤 첫 특등급 주문을 납품하고 다음 손님을 기다릴 때) ② 쓰기 — 처음 지은 뒤(편집을 마친 뒤)
+const ERRAND_BUILD_SEEN = 'ai-farm-errand-build-seen', ERRAND_USE_SEEN = 'ai-farm-errand-use-seen';
+function maybeErrandIntro() {
+  const s = state, E = s?.errand, d = s?.decorCatalog?.find((x) => x.id === 'errand-center');
+  if (!E || !d || !introQuiet() || performance.now() < 5000) return;
+  const built = s.decor.some((x) => x.id === 'errand-center');
+  const step = (pic, head, line) => `<li><span class="di-pic">${pic}</span><span><b>${head}</b><br><span class="muted">${line}</span></span></li>`;
+  const chief = (line) => `<p class="guest-intro">${t(line)} <span class="muted">— ${t('촌장 할아버지')}</span></p>`;
+  if (built) {
+    if (localStorage.getItem(ERRAND_USE_SEEN)) return;
+    localStorage.setItem(ERRAND_USE_SEEN, '1'); localStorage.setItem(ERRAND_BUILD_SEEN, '1');
+    const louis = VILLAGERS['미식가 루이']?.img;
+    return void confirmBox({
+      title: t('📮 심부름센터를 지었어요!'),
+      body: `<div class="dig-intro"><img class="di-site er-pic" src="/assets/portraits/errand.webp" alt="">
+        ${chief('저 녀석이 동네를 훤히 꿰고 있지. 누굴 데려올지만 정하게나.')}
+        <ol class="di-steps">
+          ${step('🎲', t('아무나 부르기'), t('코인을 내면 특등급 주문을 낼 이웃이 바로 와요'))}
+          ${step(louis ? `<img src="/assets/portraits/${louis}.webp" alt="">` : '🧐', t('골라 부르기'), t('그 이웃이 좋아하는 특등급 작물 {n}개를 함께 보내요', { n: E.gift }))}
+          ${step('📅', t('같은 날 또 부르면 값이 두 배'), t('다음 날엔 처음 값으로 돌아가요'))}
+        </ol></div>`,
+      buttons: [['open', `📮 ${t('심부름센터 열기')}`, ''], ['ok', t('좋아요'), 'go']],
+    }).then((v) => {
+      const c = v === 'open' && state.decor.find((x) => x.id === 'errand-center');
+      if (c) { workCardId = 'errand-center'; workCardUid = c.uid; renderWorkCard(innerWidth / 2 - 160, innerHeight / 2 - 100); }
+    });
+  }
+  if (localStorage.getItem(ERRAND_BUILD_SEEN) || s.level < (d.level || 0) || !E.seen || E.busy) return;
+  localStorage.setItem(ERRAND_BUILD_SEEN, '1');
+  confirmBox({
+    title: t('📮 마을에 심부름센터가 생겼어요!'),
+    body: `<div class="dig-intro"><img class="di-site er-pic" src="/assets/props/errand-center.webp" alt="">
+      ${chief('발 빠른 심부름꾼이 마을에 왔다네. 특등급 손님을 기다리기 지루하면 부탁해 보게.')}
+      <ol class="di-steps">
+        ${step('🔨', t('꾸미기 건축물 탭에서 지어요'), t('{c}🪙 · 3×3 칸', { c: fmt(d.cost) }))}
+        ${step('📮', t('건물을 누르면 손님을 불러와요'), t('특등급 주문을 낼 이웃이 바로 게시판에 와요'))}
+      </ol></div>`,
+    buttons: [['go', `🔨 ${t('지으러 가기')}`, 'go'], ['later', t('나중에'), 'alt']],
+  }).then((v) => { if (v === 'go') goTo({ to: 'decor', id: 'errand-center' }); });
 }
 // 🏡 사계절 온실텃밭을 처음 씌웠을 때: 무엇이 좋은지 지금 계절 작물로 보여 줌 (옮길 때는 토스트만)
 const ghCount = () => (state.greenhouses || []).length;

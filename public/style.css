@@ -2060,6 +2060,7 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .diary-relics .rl-fig { width: 60px; height: 60px; }
 @media (max-width: 760px) { .diary-relics .rb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .gh-pic { width: min(260px, 60vw); }
+.er-pic { width: auto; height: min(190px, 26vh); }
 /* 🎫 계절 티켓: 상인 교환 줄 · 우물 없이 여는 티켓 카드 */
 .mtrade .thumb.tk, .wish-card .face.tk { display: grid; place-items: center; font-size: 34px; line-height: 1; }
 .wish-card .face.tk { background: #fff4d6; }
