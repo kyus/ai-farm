@@ -628,7 +628,7 @@ aside { display: flex; flex-direction: column; gap: 16px; }
   color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .3px; text-shadow: 0 1px 0 rgba(110, 50, 0, .55); }
 .order.gourmet { border-color: #9a6bc8; background: linear-gradient(160deg, #f6eeff, #ecdcff 50%, #fbf5ff); }
 .o-special.o-gourmet { background: linear-gradient(90deg, #6d3fa0, #9a6bc8 50%, #6d3fa0); }
-/* 🎁 마을 부엌 꾸러미: 주문 카드의 큰 줄 · 감사 창에서 흔들리다 열림 */
+/* 🎁 이웃 꾸러미: 주문 카드의 큰 줄 · 감사 창에서 흔들리다 열림 */
 .o-box { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; padding: 4px 10px; border-radius: 10px; background: linear-gradient(90deg, #fff1c2, #ffe08a 50%, #fff1c2); border: 2px solid #e0a82e; color: #7a4a06; font-weight: 800; font-size: 14px; }
 .o-box-ic { font-size: 22px; line-height: 1; display: inline-block; transform-origin: 50% 90%; animation: box-wiggle 2.6s ease-in-out infinite; }
 @keyframes box-wiggle { 0%, 70%, 100% { transform: rotate(0); } 75% { transform: rotate(-14deg); } 80% { transform: rotate(12deg); } 85% { transform: rotate(-9deg); } 90% { transform: rotate(6deg); } 95% { transform: rotate(-3deg); } }
@@ -947,13 +947,21 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 #decorbar .set-pick .sp-grid button:hover:not(.on) { background: rgba(50, 26, 8, .55); transform: translateY(-1px); }
 #decorbar .set-pick .sp-grid button.on { background: linear-gradient(#fffaf0, #f1e0b8); border-color: var(--edge); }
 #decorbar .set-pick .sp-grid button.locked:not(.on) { filter: grayscale(1); opacity: .45; }
-/* 🍽️ 마을 부엌: 사람 단추는 초상화 얼굴 */
+/* 🎁 이웃 꾸러미: 사람 단추는 초상화 얼굴 */
 #decorbar .box-pick .sp-grid button { height: 32px; overflow: hidden; }
 #decorbar .box-pick .sp-grid button img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 0; }
 #decorbar .box-pick .sp-grid button i { font-style: normal; font-size: 20px; }
 #decorbar .box-pick .bp-face { width: 26px; height: 26px; border-radius: 50%; overflow: hidden; flex: none; display: grid; place-items: center; background: #fff8e8; border: 1.5px solid var(--edge); }
 #decorbar .box-pick .bp-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 0; }
 #decorbar .box-pick .bp-face i { font-style: normal; font-size: 16px; }
+/* 📮 심부름센터 카드: 골라 부를 이웃 얼굴 */
+.work-card .errand-who { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; }
+.work-card .errand-who button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; border: 1.5px solid var(--edge); border-radius: 8px; background: #fff8e8; cursor: pointer; font: inherit; font-size: 10.5px; line-height: 1.15; }
+.work-card .errand-who button:hover:not(:disabled) { background: #ffe9b8; }
+.work-card .errand-who button:disabled { opacity: .45; cursor: default; }
+.work-card .errand-who .bp-face { width: 30px; height: 30px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #fff; border: 1.5px solid var(--edge); }
+.work-card .errand-who .bp-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 6%; transform: scale(1.5); transform-origin: 50% 0; }
+.work-card .errand-who .bp-face i { font-style: normal; font-size: 18px; }
 #decorbar .set-pick .sp-grid button.own::after { content: ''; position: absolute; right: 2px; bottom: 2px; width: 6px; height: 6px; border-radius: 50%; background: #7fd35a; box-shadow: 0 0 0 1px #2d5a1a; } /* 가진 소품이 있는 묶음 */
 /* ✨ 특상품 칸: 금빛 테두리 */
 .dcell.special .slot { border-color: #d9a030; box-shadow: 0 0 0 2px rgba(240, 180, 60, .55) inset, 0 0 10px rgba(255, 200, 80, .45); background: linear-gradient(160deg, #fff6d8, #ffe9b8); }

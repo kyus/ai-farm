@@ -754,7 +754,7 @@ export const DECOR_CATS = [
   { id: 'village', name: '🪑 마을·쉼터', desc: '벤치·우물·모닥불·가로등 같은 마을 시설' },
   { id: 'sets',    name: '🎪 테마 소품', desc: '주제별로 모으는 꾸미기 — 묶음마다 떠돌이 상인이 아껴 둔 ✨ 특상품이 있어요' },
   { id: 'landmark', name: '🏛️ 랜드마크', desc: '높은 레벨에 열리는 커다란 명소 — 종류마다 하나씩, 농장의 얼굴이 돼요' },
-  { id: 'gourmet', name: '🍽️ 마을 부엌', desc: '이웃들이 특등급 답례로 건네는 요리 살림' },
+  { id: 'gourmet', name: '🎁 이웃 꾸러미', desc: '이웃들이 특등급 답례로 건네는 살림' },
 ];
 export const DECOR = [
   { id: 'bush',        name: '덤불', cat: 'nature',       cost: 20 },
@@ -796,6 +796,7 @@ export const DECOR = [
   { id: 'lighthouse', name: '등대', cat: 'landmark', look: true, cost: 10_000_000, foot: 2, max: 1, perk: '🗼 밤이 되면 꼭대기 불빛이 빙글빙글 돌며 농장을 비춰요', short: '🗼 밤 불빛' },
   { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', look: true, cost: 15_000_000, foot: 2, max: 1, guest: true, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 4, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복 · 🦌 은빛 수사슴 하트 5개면 2시간마다) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
+  { id: 'errand-center', name: '심부름센터', cat: 'fx', cost: 3_000_000, foot: 3, max: 1, perk: '📮 코인을 내면 특등급 주문을 낼 이웃을 바로 불러와요 (하나만)', short: '📮 바로 부르기' },
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
   { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
@@ -919,6 +920,7 @@ export const DECOR_LEVELS = {
   14: ['onsen'], // 중간 명소 (랜드마크 탭): 온천 → 불꽃놀이 언덕 → 관람차
   16: ['fireworks-hill'],
   17: ['ferris-wheel'],
+  18: ['errand-center'], // 📮 특등급 주문을 바로 불러오는 심부름센터
   20: ['lighthouse'],
   21: ['balloon-port'],
   22: ['seed-lab'], // 🧬 종자 연구소 (모노레일과 같은 레벨)
@@ -1060,7 +1062,7 @@ export function levelPreview(n) {
 export const HOUSE_LATE_LEVEL = 26, HOUSE_LATE_TIER = 3;
 for (const d of DECOR) if ((d.level || 0) >= HOUSE_LATE_LEVEL && !d.merchant && d.cat !== 'sets') d.house = Math.max(d.house || 0, HOUSE_LATE_TIER);
 for (const h of HOUSE_TIERS) h.unlocks = [...new Set([...h.unlocks, ...DECOR.filter((d) => d.house === h.tier).map((d) => d.id)])];
-// 🍽️ 마을 부엌 꾸러미: 코인·상인으로는 못 얻고 특등급 주문을 납품할 때만. 주문을 낸 사람의 꾸러미가 GOURMET_GIFT 확률로 붙고,
+// 🎁 이웃 꾸러미: 코인·상인으로는 못 얻고 특등급 주문을 납품할 때만. 주문을 낸 사람의 꾸러미가 GOURMET_GIFT 확률로 붙고,
 // 납품하면 꾸러미 안 넷 중 하나 (모두 같은 확률 · 겹쳐도 또 나옴). 루이 말고는 하트 BOX_HEARTS 개(💛) 단골이 되어야 특등급 주문을 냄
 export const BOX_HEARTS = 11;
 export const KITCHEN_BOXES = [
@@ -1204,6 +1206,8 @@ export const SPRINKLER_YIELD = 0.02;
 // 보상 = 특등급 판매 코인 × GOURMET_PAY · GOURMET_TICKET 확률로 🎫 계절 티켓 한 장 덤 · GOURMET_GIFT 확률로 낸 사람의 🎁 꾸러미 (KITCHEN_BOXES)
 // 루이 혼자가 아니라 하트 BOX_HEARTS 개 단골(꾸러미가 있는 이웃)도 이 자리에서 돌아가며 냄
 export const GOURMET_NAME = '미식가 루이', GOURMET_GAP_H = [3, 5], GOURMET_FIRST_H = [0.2, 0.5], GOURMET_LIFE_H = 10, GOURMET_PAY = 1.5, GOURMET_TICKET = 0.3, GOURMET_GIFT = 0.5;
+// 📮 심부름센터: 코인을 내면 특등급 주문을 바로 한 장. 값 = 지금 레벨(ERRAND_LV 아래면 ERRAND_LV) 요구치 × ERRAND_PRICE · 그날 부른 횟수만큼 × ERRAND_DAY 거듭 · 사람을 고르면 × ERRAND_PICK
+export const ERRAND = 'errand-center', ERRAND_LV = 18, ERRAND_PRICE = 0.001, ERRAND_DAY = 2, ERRAND_PICK = 1.5;
 // 🚿🧪 물비료: 스프링클러 FEED_SPR_LV 부터 그 밭 구획에 켤 수 있음. 켠 밭에 새로 심은 씨앗마다 한 번 비료를 줌 (손으로 줄 때와 같은 세기).
 // 비료가 feedKeep(남겨 둘 수, 메뉴에서 바꿈) 아래로 내려가게 되면 주지 않음
 export const FEED_SPR_LV = 10, FEED_KEEP = 100, FEED_KEEP_MAX = 1_000_000;
@@ -3041,7 +3045,7 @@ export class Game {
     this.addLog('🍽️ {from}의 주문: {items} — 특등급만 받아요', { from: o.from, items: orderText(o.items) });
   }
   // 미식가 주문: 특등급 1~2가지 — 창고에 있는 것·특등급 밭에서 자라는 것 중에서. 양은 특등급 밭 반 구획(8칸)어치 안팎
-  makeGourmet(rand = Math.random, now = Date.now()) {
+  makeGourmet(rand = Math.random, now = Date.now(), pick = null) {
     const s = this.state, lv = this.level, kinds = new Set();
     for (const g of PREMIUM_GOODS) if (s.stock?.[g.id] > 0) kinds.add(g.premium);
     for (const p of s.plots) if (p?.premium && p.crop) kinds.add(p.crop);
@@ -3056,10 +3060,33 @@ export class Game {
       items[PREMIUM_PREFIX + id] = n;
       coins += n * this.premiumPay(id, now) * GOURMET_PAY;
     }
-    const who = this.premiumAskers(), box = who[Math.floor(rand() * who.length)];
+    const who = this.premiumAskers(), r = rand(), box = (pick && who.find((b) => b.id === pick)) || who[Math.floor(r * who.length)];
     const o = { id: s.nextOrder++, from: box.from, items, coins: Math.round(coins / 10) * 10, fert: 0, ticket: rand() < GOURMET_TICKET, expires: now + GOURMET_LIFE_H * 3600_000, kind: 'coins', gourmet: true };
     if (rand() < GOURMET_GIFT) o.box = box.id; // 🎁 꾸러미 (주문서엔 꾸러미만 · 무엇이 들었는지는 납품할 때)
     return o;
+  }
+  // 📮 심부름센터 값: 오늘 부른 횟수 n 이면 기본값 × ERRAND_DAY^n (고르면 × ERRAND_PICK)
+  errandCost(pick = false, now = Date.now()) {
+    const e = this.state.errand, n = e?.day === localDay(now) ? e.n : 0;
+    return Math.round(sig2(levelNeed(Math.max(this.level, ERRAND_LV)) * ERRAND_PRICE) * ERRAND_DAY ** n * (pick ? ERRAND_PICK : 1));
+  }
+  callErrand(pick = null, now = Date.now(), rand = Math.random) {
+    const s = this.state;
+    if (!s.decor.some((d) => d.id === ERRAND)) return fail('🔨 꾸미기에서 {name|을} 먼저 지어 주세요', { name: '심부름센터' });
+    if (!this.orderSlots) return fail('📋 주문 게시판이 있어야 주문을 받아요');
+    if (!this.gourmetOpen) return fail('✨ 특등급 밭을 켜거나 창고에 특등급 작물이 있어야 불러올 수 있어요');
+    if (s.orders.some((o) => o.gourmet)) return fail('게시판에 특등급 주문이 이미 붙어 있어요');
+    if (pick && !this.premiumAskers().some((b) => b.id === pick)) return fail('아직 특등급 주문을 내지 않는 이웃이에요');
+    const cost = this.errandCost(!!pick, now);
+    if (s.coins < cost) return fail('코인 {n} 부족', { n: Math.ceil(cost - s.coins).toLocaleString() });
+    const o = this.makeGourmet(rand, now, pick);
+    if (!o) return fail('지금은 불러올 이웃이 없어요');
+    s.coins -= cost;
+    const day = localDay(now);
+    s.errand = { day, n: s.errand?.day === day ? s.errand.n + 1 : 1 };
+    s.orders.push(o); s.nextGourmetAt = null; s.gourmetSeen = true;
+    this.addLog('📮 심부름꾼이 {from}을 불러왔어요: {items} — 특등급만 받아요', { from: o.from, items: orderText(o.items) });
+    return { ok: true, from: o.from, cost };
   }
   // 🍽️ 특등급 주문을 낼 수 있는 사람의 꾸러미: 루이 + 하트 BOX_HEARTS 개 단골
   premiumAskers() {
@@ -3876,6 +3903,7 @@ export class Game {
       case 'upgradeDecorAll': return this.upgradeDecorAll(action.id);
       case 'replow': return this.replow(action.plot, action.crop);
       case 'deliverOrder': return this.deliverOrder(action.id, action.pick);
+      case 'callErrand': return this.callErrand(action.pick || null);
       case 'signText': return this.signText(action.uid, action.text);
       case 'merchantTrade': return this.merchantTrade(action.k);
       case 'iceTreat': return this.iceTreat();
@@ -4811,7 +4839,8 @@ export class Game {
       houseTier: s.houseTier || 1, houseNext: this.houseNext(), houseTiers: HOUSE_TIERS, // 🏠 농가 증축 // 울타리 한 토막·다리 한 칸 값 (종류별)
       cleared: s.cleared,
       decorCatalog: DECOR,
-      kitchenBoxes: KITCHEN_BOXES.map((b) => ({ id: b.id, emoji: b.emoji, from: b.from, items: b.items.map(([id]) => id), open: this.premiumAskers().includes(b) })), boxHearts: BOX_HEARTS, // 🍽️ 마을 부엌 탭: 사람별로 나눠 봄
+      kitchenBoxes: KITCHEN_BOXES.map((b) => ({ id: b.id, emoji: b.emoji, from: b.from, items: b.items.map(([id]) => id), open: this.premiumAskers().includes(b) })), boxHearts: BOX_HEARTS, // 🎁 이웃 꾸러미 탭: 사람별로 나눠 봄
+      errand: { cost: this.errandCost(false), pickCost: this.errandCost(true), today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen }, // 📮 심부름센터
       greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
       fieldGrow: this.fieldGrow().map((v, k) => v * this.fieldRush()[k]), // 밭 구획마다 성장 배율 (스프링클러 × ⚡ 풀가동) — 남은 시간 계산
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값

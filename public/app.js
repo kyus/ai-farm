@@ -1048,6 +1048,20 @@ function workCardHtml(id) {
       <span class="muted">${t('씨앗값이 싸지면 같은 햇빛·물로 더 많이 심어요 · 수확 덤은 ⭐ 숙련과 곱해져요')}</span>
       ${row('seedSave')}${row('seedYield')}</div>`);
   }
+  // 📮 심부름센터: 코인을 내고 특등급 주문을 낼 이웃을 바로 불러옴 — 아무나, 또는 골라서 (더 비쌈)
+  if (id === 'errand-center') {
+    const E = s.errand || {}, who = (s.kitchenBoxes || []).filter((b) => b.open);
+    const face = (b) => (VILLAGERS[b.from]?.img ? `<img src="/assets/portraits/${VILLAGERS[b.from].img}.webp" alt="">` : `<i>${VILLAGERS[b.from]?.face || b.emoji}</i>`);
+    const can = E.open && !E.busy, lack = (c) => s.coins < c;
+    const btn = (pick, c, inner, cls = '') => `<button type="button" class="pbtn ${cls}" data-errand="${pick}" ${!can || lack(c) ? 'disabled' : ''}>${inner}<small>${fmt(c)}🪙</small></button>`;
+    const note = !E.open ? `<span class="state warn">${t('✨ 특등급 밭을 켜면 불러올 수 있어요')}</span>`
+      : E.busy ? `<span class="state">${t('📋 게시판에 특등급 주문이 붙어 있어요')}</span>` : '';
+    return head(`<span class="recipe">${t('📮 특등급 주문을 낼 이웃을 바로 불러와요')}</span>${note}
+      ${E.today ? `<span class="muted">${t('오늘 {n}번 불렀어요', { n: E.today })}</span>` : ''}
+      <div class="up"><span><b>🎲 ${t('아무나 부르기')}</b></span>${btn('', E.cost, '📮')}</div>
+      <div class="errand-who">${who.map((b) => `<button type="button" data-errand="${b.id}" title="${tr(b.from)}" ${!can || lack(E.pickCost) ? 'disabled' : ''}><b class="bp-face">${face(b)}</b><span>${tr(b.from)}</span></button>`).join('')}</div>
+      <span class="muted">${t('골라 부르기 {c}🪙', { c: fmt(E.pickCost) })}</span></div>`);
+  }
   if (id === 'goddess-statue') {
     return head(`<span class="recipe">${t('🛒 떠돌이 상인이 더 자주 찾아와요 (간격 ×{x})', { x: 0.7 })}</span>
       <span class="recipe">${t('📋 의뢰를 납품할 때 보상을 원하는 자원으로 골라 받아요')}</span>
@@ -1211,6 +1225,14 @@ $('work-card').addEventListener('click', async (e) => {
     }) !== 'go') return;
     const r = await actResult({ type: 'upgradeHouse' });
     if (r?.ok) { closeWorkCard(); showVillageParty('done', r.tier, r.tier === state.guestTier ? guestRoomUnlock() : ''); } // 🛏️ 3단계: 다락 손님방 소식을 잔치 화면 안에 함께
+    return;
+  }
+  const er = e.target.closest('[data-errand]');
+  if (er) {
+    e.stopPropagation();
+    if (er.disabled) return;
+    const r = await actResult({ type: 'callErrand', pick: er.dataset.errand || null });
+    if (r?.ok) { closeWorkCard(); sfx.tada?.(); toast(t('📮 {from}이 게시판에 특등급 주문을 붙였어요', { from: tr(r.from) })); nudgeOrders(); }
     return;
   }
   const bup = e.target.closest('[data-bup]');
@@ -4180,7 +4202,7 @@ const TOOLBOX_TAB = { id: 'toolbox', get name() { return t('🧰 도구'); }, ge
 const barTabs = () => [...(toPlaceCount() ? [PLACE_TAB] : []), TOOLBOX_TAB, ...(state?.decorCats ?? [])];
 let decorTab = localStorage.getItem('decorTab') || 'fx';
 let decorSet = localStorage.getItem('decorSet') || '';
-let decorBox = localStorage.getItem('decorBox') || ''; // 🍽️ 마을 부엌 탭에서 보고 있는 사람의 꾸러미
+let decorBox = localStorage.getItem('decorBox') || ''; // 🎁 이웃 꾸러미 탭에서 보고 있는 사람의 꾸러미
 let slotsHtml = ''; // 꾸미기 줄에 마지막으로 넣은 내용 (같으면 다시 안 넣음) // 🎪 테마 소품 탭에서 보고 있는 묶음
 // 🔍 이름으로 찾기: 글자가 있으면 탭과 상관없이 이름(한국어·영어)에 맞는 것을 모두 보여 줌
 let decorQuery = '';
@@ -4253,9 +4275,9 @@ function renderDecor(force) {
   // ✨ 특상품 자격 한 줄 (조건 종류마다)
   const decorCell = (d) => {
     const n = state.inventory[d.id] || 0, th = decorThumb(d.id);
-    const sp = d.special && state.specials?.[d.id], spDark = (sp && !sp.got) || (d.box && !n && !state.decor.some((x) => x.id === d.id)); // ✨ 아직 못 얻은 특상품·🍽️ 마을 부엌 꾸러미 것은 실루엣으로
+    const sp = d.special && state.specials?.[d.id], spDark = (sp && !sp.got) || (d.box && !n && !state.decor.some((x) => x.id === d.id)); // ✨ 아직 못 얻은 특상품·🎁 이웃 꾸러미 것은 실루엣으로
     const sel = (g?.id === d.id && !g.uid) || (d.id === 'sprinkler' && g?.sprinkler) || (d.id === 'greenhouse' && g?.greenhouse);
-    const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : t(d.cost == null ? (d.id === 'solar' ? '아래 버튼으로 사면 놓을 수 있어요 — 하나마다 ☀️ 수집 +20%' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
+    const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : d.box && spDark ? t('{name}: {from}의 꾸러미에서 나와요', { name: tr(d.name), from: tr(d.boxFrom) }) : t(d.cost == null ? (d.id === 'solar' ? '아래 버튼으로 사면 놓을 수 있어요 — 하나마다 ☀️ 수집 +20%' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
     // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
     const locked = (d.level && state.level < d.level) || houseLocked(d);
     const more = n && d.id === 'solar' ? ubuy('solar', true)
@@ -4311,14 +4333,14 @@ function renderDecor(force) {
     ? decorTabs().filter((tb) => tb.id !== PLACE_TAB.id && tb.id !== BRIDGE_TAB.id && !BRUSH_TABS.has(tb.id)).flatMap((tb) => cells(tb.id)).filter(([n]) => n > 0) // 다리 탭은 다른 탭과 겹치니 빼고
     : cat === BRIDGE_TAB.id ? state.decorCatalog.filter((d) => BRIDGE_DECOR.has(d.id)).map((d) => [has(d.id), decorCell(d)])
     // 🎪 테마 소품: 묶음별 기본 소품 + ✨ 특상품 (특상품은 못 얻었어도 실루엣으로) · 탭 안에선 왼쪽에서 고른 묶음만
-    // 🍽️ 마을 부엌: 고른 사람의 꾸러미만
+    // 🎁 이웃 꾸러미: 고른 사람의 꾸러미만
     : cat === 'gourmet' && onlySet ? (state.kitchenBoxes || []).filter((b) => b.id === onlySet).flatMap((b) => b.items.map((id) => state.decorCatalog.find((d) => d.id === id)).filter(Boolean).map((d) => [has(d.id), decorCell(d), got(d.id)]))
     : cat === 'sets' ? (state.themeSets || []).filter((st) => !onlySet || st.id === onlySet).flatMap((st) => [...st.items, ...(st.prem || []), ...st.special].map((id) => state.decorCatalog.find((d) => d.id === id)).filter(Boolean).map((d) => [has(d.id), decorCell(d), got(d.id)]))
     : [
     ...(cat === 'fx' ? [[nf, field, true], ...state.buildingCatalog.map((b, k) => [has(b.id), buildings[k], !!state.buildings[b.id] || has(b.id) > 0])] : []),
     // 상인 전용 희귀품은 가지고 있을 때만 (보관함에 있거나 놓여 있으면)
     // 🏠 농가 증축 전엔 그 단계 건물을 안 보여 줌 (증축 창에서 미리 알려 줌)
-    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || d.box || has(d.id) || state.decor.some((x) => x.id === d.id)) && (!houseLocked(d) || got(d.id))).map((d) => [has(d.id), decorCell(d), got(d.id)]), // 🍽️ 마을 부엌은 못 받았어도 실루엣으로 다 보임
+    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || d.box || has(d.id) || state.decor.some((x) => x.id === d.id)) && (!houseLocked(d) || got(d.id))).map((d) => [has(d.id), decorCell(d), got(d.id)]), // 🎁 이웃 꾸러미는 못 받았어도 실루엣으로 다 보임
   ];
   const counts = Object.fromEntries(decorTabs().map((tb) => [tb.id, BRUSH_TABS.has(tb.id) ? 0 : cells(tb.id).reduce((a, [n]) => a + n, 0)]));
   queueMicrotask(fitDecorTabs);
@@ -4340,7 +4362,7 @@ function renderDecor(force) {
       return `<button class="${st.id === decorSet ? 'on' : ''}${state.level < st.level ? ' locked' : ''}${own ? ' own' : ''}" data-setpick="${st.id}">${st.emoji}</button>`;
     }).join('')}</div></div>`;
   };
-  // 🍽️ 마을 부엌 탭 안: 왼쪽 작은 칸 — 위엔 보고 있는 사람과 모은 수, 아래엔 사람별 단추 (아직 특등급 주문을 안 내는 단골은 흐리게)
+  // 🎁 이웃 꾸러미 탭 안: 왼쪽 작은 칸 — 위엔 보고 있는 사람과 모은 수, 아래엔 사람별 단추 (아직 특등급 주문을 안 내는 단골은 흐리게)
   const boxes = state.kitchenBoxes || [];
   if (!boxes.some((b) => b.id === decorBox)) decorBox = boxes[0]?.id;
   const boxSub = () => {
@@ -5228,6 +5250,7 @@ $('decor-slots').addEventListener('click', async (e) => {
     const d = state.decorCatalog.find((x) => x.id === id);
     // 보관함에 없는 칸을 누르면 사려는 것: 살 수 있는 건 '사기' 버튼처럼 사서 바로 손에 듦 (모자라면 서버가 알려 줌)
     if (id === 'solar') return toast(t('햇빛 온실: 칸 아래 버튼으로 사면 생겨요. 놓인 온실은 맵에서 클릭해서 옮기세요'));
+    if (d.box) return toast(t('{name}: {from}의 꾸러미에서 나와요', { name: tr(d.name), from: tr(d.boxFrom) })); // 🎁 이웃 꾸러미
     if (d.cost == null && !d.prem) return toast(t('{name}: 떠돌이 상인이 가끔 챙겨 와요', { name: d.name }));
     if (await act({ type: 'buyDecor', id })) return setGhost({ id, flip: false, fresh: true, buy: true });
     return renderDecor(true);

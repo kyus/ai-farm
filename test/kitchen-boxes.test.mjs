@@ -1,4 +1,4 @@
-// 🍽️ 마을 부엌 꾸러미 (특등급 주문의 답례): `npm test`
+// 🎁 이웃 꾸러미 (특등급 주문의 답례): `npm test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ const ask = (g, who, roll) => {
   return g.makeGourmet(() => { k++; return k === calls - 2 ? who : k === calls ? roll : 0.5; });
 };
 
-test('🍽️ 마을 부엌: 사람마다 꾸러미 하나 · 넷씩 · 자기 탭 · 코인·상인으로는 못 얻음', () => {
+test('🎁 이웃 꾸러미: 사람마다 꾸러미 하나 · 넷씩 · 자기 탭 · 코인·상인으로는 못 얻음', () => {
   assert.ok(KITCHEN_BOXES.length >= 5);
   assert.ok(KITCHEN_BOXES.every((b) => b.items.length === 4));
   assert.equal(new Set(KITCHEN_BOXES.map((b) => b.from)).size, KITCHEN_BOXES.length, '한 사람에 꾸러미 하나');
