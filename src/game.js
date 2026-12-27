@@ -1013,7 +1013,7 @@ export const TREE_CARDS = [
   { id: 'merchant', emoji: '🛒', name: '떠돌이 상인 소환', desc: '떠돌이 상인이 지금 바로 찾아와요', rarity: 'rare', w: 10 },
   // 🌠 별폭풍: 관측소·밤이 아니어도 5분 동안 STORM_EVERY_S 마다 유성이 하늘을 지나감 (화면이 띄움) — 잡으면 ✨ 별가루 (별 관측소 미리 맛보기)
   { id: 'starstorm', emoji: '🌠', name: '별폭풍', desc: '5분 동안 15초마다 하늘에 유성이 지나가요 — 눌러 잡으면 ✨ 별가루 조금(🪙·☀️)', rarity: 'rare', w: 10, buff: 'storm', dur: 5 },
-  { id: 'treasure', emoji: '🗺️', name: '고대 보물지도', desc: '펫들과 원정을 떠날 지도 한 장', rarity: 'rare', w: 3 }, // 발굴지가 있어야 나옴
+  { id: 'treasure', emoji: '🗺️', name: '고대 보물지도', desc: '펫들과 원정을 떠날 지도 한 장', rarity: 'rare', w: 3 }, // 레벨 MAP_LV 부터 (또는 발굴지가 있으면)
   // 전설: 아직 안 모은 전설 4종(TREE_LEGENDS: 동물 둘은 세계수로 이사, 꾸미기 둘은 보관함으로) 중 하나, 다 모았으면 2시간 동안 효과 넷이 한꺼번에
   { id: 'blessing', emoji: '✨', name: '세계수의 축복', desc: '2시간 동안 수집·주문·성장·판매 효과가 한꺼번에 켜져요', rarity: 'legend', w: 4, all: true, dur: 120 },
   { id: 'stag', emoji: '🦌', name: '은빛 수사슴', desc: '은빛 수사슴이 세계수에 살러 왔어요', rarity: 'legend', w: 0, pet: 'stag' },
@@ -1246,6 +1246,7 @@ export const ERRAND = 'errand-center', ERRAND_LV = 18, ERRAND_PRICE = 0.01, ERRA
 // 🍖 동물 돌봄 심부름: 손님 부르기 기본값의 PET_ERRAND_SHARE (그날 맡길수록 ERRAND_DAY 배 · 오늘 애정이 더 오를 동물이 없으면 못 맡김). 오늘 애정이 더 오를 수 있는 동물마다 간식 하나(애정 PET_TREAT_LOVE) · 모두 돌본 것으로 침(애정이 줄지 않게)
 export const PET_ERRAND_SHARE = 0.2;
 // 🗺️ 보물지도 소문: 하루 한 번, RUMOR_S 뒤에 지도 한 장(별·스테이지는 무작위)을 꼭 가져옴 — 발굴이 안 터진 날에도 원정 한 번은 떠나게. 소문만 내 두고 돌아오므로 그동안 다른 심부름은 그대로 맡김
+export const MAP_LV = 24; // 세계수가 열리는 레벨 — 발굴지(28)를 짓기 전부터 지도를 모아 둘 수 있게 (소문 의뢰는 발굴지를 지은 뒤에)
 export const RUMOR_PRICE = 0.02, RUMOR_S = 5 * 3600;
 export const ERRAND_TRIP_S = { guest: 60, pet: 120 }; // 🏃 맡긴 뒤 다녀오는 시간
 // 🚿🧪 물비료: 스프링클러 FEED_SPR_LV 부터 그 밭 구획에 켤 수 있음. 켠 밭에 새로 심은 씨앗마다 한 번 비료를 줌 (손으로 줄 때와 같은 세기).
@@ -2753,6 +2754,9 @@ export class Game {
 
   // ---- 🌳 세계수 카드 ----
   buffOn(k, now = Date.now()) { return (this.state.buffs?.[k] || 0) > now; }
+  // 🗺️ 보물지도가 나올 때: 발굴지를 지었거나 레벨 MAP_LV 부터 (세계수 카드·떠돌이 상인). 발굴지가 없으면 모아 두기만 하고, 별은 처음 하는 사람 몫(대개 ★1)으로
+  get mapsOut() { return this.hasDigSite || this.level >= MAP_LV; }
+  luckyStar(rand = Math.random) { return this.hasDigSite ? 3 : rollStar(this.state.expBest, rand); }
   get hasDigSite() { return this.state.decor.some((d) => d.id === 'dig-site'); }
   get hasWorldTree() { return this.state.decor.some((d) => d.id === 'world-tree'); }
   get treeCardGapS() { return TREE_CARD_GAP_S * (this.hasSkilledPet('stag') ? boosted(STAG_CARD_GAP, this.petBoost('stag')) : 1); }
@@ -2765,7 +2769,7 @@ export class Game {
     const s = this.state, c = (s.treeCard ||= { next: 0, draws: 0 });
     if (!this.hasWorldTree) return fail('세계수가 있어야 카드를 뽑을 수 있어요');
     if (now < (c.next || 0)) return fail('세계수가 아직 기운을 모으는 중이에요');
-    const pool = TREE_CARDS.filter((x) => x.w > 0 && (x.id !== 'merchant' || (!s.merchant && this.level >= MERCHANT_LEVEL)) && (x.id !== 'treasure' || this.hasDigSite));
+    const pool = TREE_CARDS.filter((x) => x.w > 0 && (x.id !== 'merchant' || (!s.merchant && this.level >= MERCHANT_LEVEL)) && (x.id !== 'treasure' || this.mapsOut));
     let r = rand() * pool.reduce((a, x) => a + x.w, 0), card = pool[pool.length - 1];
     for (const x of pool) { if ((r -= x.w) < 0) { card = x; break; } }
     if (card.id === 'merchant') {
@@ -2789,7 +2793,7 @@ export class Game {
       out.leftMs = card.dur * 60 * 1000;
     }
     if (card.buff) { s.buffs ||= {}; s.buffs[card.buff] = Math.max(now, s.buffs[card.buff] || 0) + (card.dur ? card.dur * 60 : BUFF_S) * 1000; out.leftMs = s.buffs[card.buff] - now; }
-    if (card.id === 'treasure') { const m = this.addMap(rand, 3); out.star = m.star; out.theme = m.theme; }
+    if (card.id === 'treasure') { const m = this.addMap(rand, this.luckyStar(rand)); out.star = m.star; out.theme = m.theme; }
     if (card.id === 'fertbag') { s.res.fert += TREE_CARD_FERT; s.lifetime.fert += TREE_CARD_FERT; }
     c.next = now + this.treeCardGapS * 1000; c.draws = (c.draws || 0) + 1;
     this.addLog('🌳 세계수 카드: {emoji} {name}', { emoji: card.emoji, name: card.name });
@@ -2906,9 +2910,9 @@ export class Game {
   }
   specialReady() { return true; } // ✨ 특상품은 조건·레벨 없이 떠돌이 상인이 가끔 가져옴
   specialOwned(id) { return !!this.state.special?.got?.[id] || this.state.decor.some((d) => d.id === id) || this.state.inventory[id] > 0; }
-  // ✨ 상인이 가져올 특상품 줄: 방문마다 SPECIAL_CHANCE 로 모든 특상품(발굴지가 있으면 🗺️ 보물지도까지) 중 하나 (같은 확률 · 이미 받은 것도 · 안 바꾼 것을 다시 챙겨 오지 않음)
+  // ✨ 상인이 가져올 특상품 줄: 방문마다 SPECIAL_CHANCE 로 모든 특상품(mapsOut 이면 🗺️ 보물지도까지) 중 하나 (같은 확률 · 이미 받은 것도 · 안 바꾼 것을 다시 챙겨 오지 않음)
   specialRow(rand = Math.random) {
-    const able = Object.keys(SPECIALS).filter((id) => this.specialReady(id)); if (this.hasDigSite) able.push('map');
+    const able = Object.keys(SPECIALS).filter((id) => this.specialReady(id)); if (this.mapsOut) able.push('map');
     if (!able.length || rand() >= SPECIAL_CHANCE) return null;
     const item = able[Math.floor(rand() * able.length)], sp = SPECIALS[item];
     if (item === 'map') return this.mapRow(rand);
@@ -2920,13 +2924,13 @@ export class Game {
     }
     return { item, want: Object.fromEntries(Object.entries(want).map(([c, n]) => [PREMIUM_PREFIX + c, n])), special: true, done: false };
   }
-  // 🗺️ 특상품으로 가져온 보물지도: 늘 ★3 · 특징은 가져올 때 정해지고, 값은 강화 한 번 몫(EXP_PLUS_STEP)만큼 창고에 있거나 키우는 특등급 1~2가지 (없으면 지금 키울 수 있는 비싼 셋 중)
+  // 🗺️ 특상품으로 가져온 보물지도: 발굴지가 있으면 늘 ★3 (없으면 luckyStar, 값도 별만큼 ÷3) · 특징은 가져올 때 정해지고, 값은 강화 한 번 몫(EXP_PLUS_STEP)만큼 창고에 있거나 키우는 특등급 1~2가지 (없으면 지금 키울 수 있는 비싼 셋 중)
   mapRow(rand = Math.random) {
-    const s = this.state, trait = rollTrait(rand), price = Object.fromEntries(EXP_PLUS_STEP.filter((x) => x.crop).map((x) => [x.crop, x.n]));
+    const s = this.state, star = this.luckyStar(rand), trait = rollTrait(rand), price = Object.fromEntries(EXP_PLUS_STEP.filter((x) => x.crop).map((x) => [x.crop, x.n]));
     const near = Object.keys(price).filter((c) => s.stock?.[PREMIUM_PREFIX + c] > 0 || s.plots.some((p) => p?.premium && p.crop === c)), pool = near.length ? near : CROPS.filter((c) => price[c.id] && c.level <= this.level).slice(-3).map((c) => c.id);
     const kinds = Math.min(pool.length, 1 + Math.floor(rand() * 2)), want = {};
-    for (let n = 0; n < kinds; n++) { const [c] = pool.splice(Math.floor(rand() * pool.length), 1); want[PREMIUM_PREFIX + c] = Math.round(price[c] / kinds); }
-    return { map: 3, trait, theme: rollTheme(this.seasonAt(Date.now()), rand), want, special: true, done: false };
+    for (let n = 0; n < kinds; n++) { const [c] = pool.splice(Math.floor(rand() * pool.length), 1); want[PREMIUM_PREFIX + c] = Math.round(price[c] * star / 3 / kinds); }
+    return { map: star, trait, theme: rollTheme(this.seasonAt(Date.now()), rand), want, special: true, done: false };
   }
   // ✨ 특등급 귀한 물건 자리: 방문마다 PREMIUM_RARE_CHANCE 로 그 계절 물건
   premiumRareRow(rand, season, have) {
@@ -4027,7 +4031,7 @@ export class Game {
   }
   // 화면용: 정찰이 없으면 두 칸 너머 방은 '?' · 숨은 방은 정찰·강아지가 있어야
   expView(now = Date.now()) {
-    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, roster: this.expRoster(now), shy: this.expShy(), trophy: Object.keys(s.expTrophy || {}), bead: !!s.foxBead?.got, gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, bell: s.expBag?.bell || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
+    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, early: !s.expGuided && !this.hasDigSite, roster: this.expRoster(now), shy: this.expShy(), trophy: Object.keys(s.expTrophy || {}), bead: !!s.foxBead?.got, gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, bell: s.expBag?.bell || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
     if (!e) return base;
     if (e.phase === 'party' && !e.star) base.roster = [...this.expLent(base.roster), ...base.roster];
     const { scout, far, nose } = this.expSees(e), at = e.pos == null ? -1 : e.nodes[e.pos].L, next = e.phase === 'run' ? this.expNext(e) : [];

@@ -14,7 +14,7 @@ import { setHtmlKeepScroll } from './keep-scroll.js';
 import { TOOLS, TOOL, toolLock, toolMark, toolAllCost, fieldPlots as plotsOfField, fertPlan } from './field-tools.js';
 import { createExpedition } from './exp-ui.js';
 import { THEMES as EXP_STAGES } from './expedition.js';
-import { chiefInvite } from './chief-map.js';
+import { chiefInvite, chiefKeep } from './chief-map.js';
 import './click-rescue.js'; // 누르는 사이 다시 그려져 바뀐 단추도 클릭되게
 // 자주(약 1초) 다시 그리는 칸: 내용이 그대로면 새로 쓰지 않음 — 단추가 그대로 남아 마우스 올림 표시가 깜빡이지 않고 누르는 중에도 안 바뀜.
 // 다른 곳이 그 칸을 직접 고쳐 썼으면(첫 자식이 바뀜) 같은 내용이어도 다시 씀
@@ -1580,6 +1580,7 @@ addEventListener('pointerdown', (e) => { if (treeCard && !$('tree-card').contain
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && treeCard) closeTreeCard(); });
 
 // 카드 뒤집기 연출: 뒷면이 떠오름 → 누르면 빙글 뒤집히며 빛이 터짐 → 앞면(등급 색·그림·효과)
+const gotMap = () => (state.expedition?.early ? '🗺️ {n} 보물지도를 받았어요' : '🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요'); // 발굴지가 없으면 아직 못 펼침
 let drawing = null;
 function showCardDraw(res) {
   const c = cardOf(res.id), el = $('card-draw');
@@ -1595,7 +1596,7 @@ function showCardDraw(res) {
   el.querySelector('.cd-time').innerHTML = iconize(res.leftMs ? t('⏳ 남은 시간 {m}', { m: hmsText(res.leftMs) })
     : c.item ? t('🔨 꾸미기 보관함에 넣었어요 · 세계수 가까이 놓아 보세요')
     : c.pet ? t('🌳 세계수 둘레에서 만날 수 있어요 · 📖 펫 도감에 올라가요')
-    : res.star ? t('🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요', { n: '★'.repeat(res.star) + mapPlace(res.theme) })
+    : res.star ? t(gotMap(), { n: '★'.repeat(res.star) + mapPlace(res.theme) })
     : res.id === 'merchant' ? t('🛒 마차가 마을로 들어오고 있어요') : t('🧪 창고에 넣었어요'));
   el.querySelector('.cd-hint').textContent = t('카드를 눌러 뒤집어요');
   const ok = el.querySelector('.cd-ok');
@@ -2730,7 +2731,7 @@ function majorCard(u) {
     const d = s.decorCatalog.find((x) => x.id === u.id);
     if (!d) return '';
     const th = decorThumb(d.id);
-    const story = d.id === 'dig-site' ? `<b>${t('마을 뒤편 땅속에서 옛 마을의 흔적이 나왔대요!')}</b><br>` : ''; // ⛏️ 이야기로 먼저
+    const story = d.id === 'dig-site' ? `<b>${t('마을 뒤편 땅속에서 옛 마을의 흔적이 나왔대요!')}</b><br>${s.expedition?.early && s.expedition.maps ? `<b>🗺️ ${t('모아 둔 보물지도 {n}장', { n: s.expedition.maps })}</b><br>` : ''}` : ''; // ⛏️ 이야기로 먼저
     const hl = lvHouseLock(u);
     return card(img(th.src, th.filter), tr(d.name), t(d.cat === 'landmark' ? '명소' : '효과 건물'), story + (decorUse(d) || t('🔨 꾸미기에서 골라 놓아요')) + (hl ? lvLockNote(hl) : ''), `${fmt(d.cost)}🪙`, go(hl ? `🏠 ${t('증축하러 가기')}` : `🔨 ${t('지으러 가기')}`));
   }
@@ -2871,7 +2872,7 @@ function renderHud() {
   maybePremiumIntro();
   maybeGuestRoomIntro();
   maybeDigIntro();
-  maybeMapIntro();
+  maybeMapIntro(); maybeMapKeep();
   maybeWheelIntro();
   maybeErrandIntro();
   maybeErrandBack(); maybeRumorBack();
@@ -3833,15 +3834,23 @@ function maybeDigIntro() {
     buttons: [['book', `📖 ${t('유물 도감 보기')}`, ''], ['ok', t('좋아요'), 'go']],
   }).then((v) => { if (v === 'book') openRelicBook(); });
 }
-// 🗺️ 보물지도 안내: 유물 조각을 하나라도 주운 뒤, 촌장 할아버지가 찾아와 낡은 지도를 건넴 (미루면 유물 도감에서 언제든)
+// 🗺️ 발굴지를 짓기 전에 지도를 얻으면(레벨 24부터) 촌장 할아버지가 나와 잘 모아 두라고 한마디 — 얻을 때마다, 인사를 들은 장수까지는 다시 안 함
+const MAP_KEEP_SEEN = 'ai-farm-map-keep';
+function maybeMapKeep() {
+  const X = state.expedition, n = X?.maps || 0, seen = +localStorage.getItem(MAP_KEEP_SEEN) || 0;
+  if (!X?.early || n <= seen || document.visibilityState !== 'visible' || performance.now() < 5000 || !introQuiet() || !$('card-draw').hidden || !$('merchant-shop').hidden) return;
+  const lv = decorOf('dig-site')?.level || 28; localStorage.setItem(MAP_KEEP_SEEN, String(n)); clearTimeout(thanksTimer); sfx.tada?.();
+  chiefKeep($('thanks'), { n, first: !seen, lv, ready: state.level >= lv, close: closeThanks, tap: () => sfx.plant?.() });
+}
+// 🗺️ 보물지도 안내: 유물 조각을 하나라도 주웠거나 모아 둔 지도가 있으면, 촌장 할아버지가 찾아와 낡은 지도를 건넴 (미루면 유물 도감에서 언제든)
 // 대답을 들어야 '봤음'으로 적음: 뒤에 있던 탭에서 떴거나 대답 전에 새로고침해도 다음에 다시 찾아옴
 const MAP_INTRO_SEEN = 'ai-farm-chief-map-answered';
 let mapIntroShown = false;
 function maybeMapIntro() {
-  if (mapIntroShown || document.visibilityState !== 'visible' || localStorage.getItem(MAP_INTRO_SEEN) || !state.expedition?.guide || state.expedition.run || !Object.keys(state.dig?.got || {}).length || expUi.open || relicBook || performance.now() < 5000 || !introQuiet()) return;
+  if (mapIntroShown || document.visibilityState !== 'visible' || localStorage.getItem(MAP_INTRO_SEEN) || !state.expedition?.guide || state.expedition.run || !(Object.keys(state.dig?.got || {}).length || state.expedition.maps) || expUi.open || relicBook || performance.now() < 5000 || !introQuiet()) return;
   mapIntroShown = true; clearTimeout(thanksTimer);
   const answered = (f) => () => { localStorage.setItem(MAP_INTRO_SEEN, '1'); f(); };
-  chiefInvite($('thanks'), { close: closeThanks, tap: () => sfx.plant?.(), go: answered(() => expUi.start(true)), later: answered(() => toast(t('🗺️ 지도는 유물 도감에 끼워 두겠네. 마음이 내키면 펼쳐 보게!'), 5000)) });
+  chiefInvite($('thanks'), { maps: state.expedition.maps, close: closeThanks, tap: () => sfx.plant?.(), go: answered(() => expUi.start(true)), later: answered(() => toast(t('🗺️ 지도는 유물 도감에 끼워 두겠네. 마음이 내키면 펼쳐 보게!'), 5000)) });
 }
 // 🌊 물레방아를 처음 세웠을 때(편집을 마친 뒤): 바퀴 앞에 물길 → 밭 울타리까지. 물길 붓으로 바로
 const WHEEL_INTRO_SEEN = 'ai-farm-wheel-intro-seen';
@@ -4180,7 +4189,7 @@ function renderMerchantShop() {
         const want = Object.keys(tr.want).map((id) => `<span data-want="${id}"></span>`).join(' ');
         return `<div class="mtrade special${tr.done ? ' done' : ''}">
         <img class="thumb" src="/assets/sprites/treasure-map.svg" alt="">
-        <div class="info"><span class="m-rare">${t('✨ 아무한테나 안 꺼내는 특상품 — 특등급 작물하고만 바꿔요')}</span><b>✨ ${t('고대 보물지도')} ${'★'.repeat(tr.map)}${mapPlace(tr.theme)}</b><small>${t('펫들과 원정을 떠날 지도 한 장')}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
+        <div class="info"><span class="m-rare">${t('✨ 아무한테나 안 꺼내는 특상품 — 특등급 작물하고만 바꿔요')}</span><b>✨ ${t('고대 보물지도')} ${'★'.repeat(tr.map)}${mapPlace(tr.theme)}</b><small>${state.expedition?.early && state.level < (decorOf('dig-site')?.level || 28) ? t('레벨 {n}에 발굴지를 지으면 펫들과 떠날 수 있어요', { n: decorOf('dig-site')?.level || 28 }) : t('펫들과 원정을 떠날 지도 한 장')}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
         ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('교환')}</button>`}
       </div>`;
       }
@@ -4234,7 +4243,7 @@ $('merchant-shop').addEventListener('click', async (e) => {
   const r = await actResult({ type: 'merchantTrade', k: +b.dataset.trade });
   if (r.ok && r.buy) toast(t('🧺 웃돈 받고 넘겼어요 +{coins}🪙', { coins: fmt(r.coins) }));
   else if (r.ok && r.ticket) toast(t('🎫 계절 티켓을 받았어요 (가진 티켓 {n}장) — 상단 계절을 눌러 써요', { n: r.n }));
-  else if (r.ok && r.map) toast(t('🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요', { n: '★'.repeat(r.map) }));
+  else if (r.ok && r.map) toast(t(gotMap(), { n: '★'.repeat(r.map) }));
   else if (r.ok && r.queen) { closeMerchantShop(); showQueen(); }
   else if (r.ok) toast(t('🛒 {name}! 🔨 꾸미기 보관함에 넣었어요', { name: decorOf(r.item)?.name || '' }));
 });
@@ -4503,7 +4512,7 @@ function renderDecor(force) {
   const g = scene.ghost;
   if (!decorTabs().some((tb) => tb.id === decorTab)) decorTab = 'fx'; // 예전에 기억한 탭이 없어졌으면
   syncSelMode();
-  const key = JSON.stringify([decorTab, scene.brushSize, decorQuery, decorNew, state.train, state.railTheme, state.railThemes, state.inventory, Math.floor(state.coins), state.stream, g?.id, g?.uid, g?.brush, g?.sprinkler, g?.building, g?.field, g?.newField, state.sprinklers, Object.keys(state.buildings), state.level, state.houseTier, localStorage.getItem(SEEN_DECOR), state.upgrades.map((u) => [u.level, u.cost, u.need, u.nextAt])]);
+  const key = JSON.stringify([decorTab, scene.brushSize, decorQuery, decorNew, state.train, state.railTheme, state.railThemes, state.inventory, Math.floor(state.coins), state.stream, state.expedition?.maps, g?.id, g?.uid, g?.brush, g?.sprinkler, g?.building, g?.field, g?.newField, state.sprinklers, Object.keys(state.buildings), state.level, state.houseTier, localStorage.getItem(SEEN_DECOR), state.upgrades.map((u) => [u.level, u.cost, u.need, u.nextAt])]);
   if (key === decorKey && !force) return;
   decorKey = key;
   const brushes = (tab) => BRUSHES.filter((b) => (b.tex ? (b.kind === 'floor' ? 'floors' : 'paths') : EDGE_BRUSH.has(b.id) ? 'fences' : BRIDGE_BRUSH.has(b.id) ? 'bridges' : RAIL_BRUSH.has(b.id) ? 'rails' : 'tools') === tab).map(brushCell).join('');
@@ -4604,7 +4613,7 @@ function renderDecor(force) {
     // 효과 뱃지: 효과가 있는 것만 (반려동물 집은 얼굴 뱃지가 대신, 보는 재미뿐인 것은 없음). 개수는 아래 '📍 놓기 ×n' 에도 있어서 뱃지가 그 자리를 씀
     const badge = perk && !d.look && !face ? fxBadge(d.id === 'solar' ? '☀️' : d.short, cap && placed >= cap) : '';
     return `<div class="dcell${d.special ? ' special' : ''}"><div class="slot ${perk && !d.look ? 'effect' : ''} ${cap && placed >= cap ? 'capped' : ''} ${sel ? 'selected' : ''} ${n ? '' : 'none'} ${d.id === 'fairy-house-queen' ? 'queen' : ''}" data-decor="${d.id}" data-tip="${tip}">
-        ${badge || `<span class="count">${n ? `×${n}` : ''}</span>`}${fresh.has(d.id) ? `<span class="new-tag">NEW</span>` : ''}${face ? `<img class="pet-badge" src="/assets/props/${face}.webp" alt="" />` : ''}
+        ${badge || `<span class="count">${n ? `×${n}` : ''}</span>`}${fresh.has(d.id) ? `<span class="new-tag">NEW</span>` : ''}${face ? `<img class="pet-badge" src="/assets/props/${face}.webp" alt="" />` : ''}${d.id === 'dig-site' && state.expedition?.early && state.expedition.maps ? `<span class="map-keep">🗺️ ${t('지도 {n}장', { n: state.expedition.maps })}</span>` : ''}
         <img src="${th.src}" style="filter:${spDark ? 'brightness(0) opacity(.35)' : th.filter}" alt="${d.name}" />
         <span>${d.special ? '✨ ' : ''}${d.name}</span>${perkLine(perk, d.look)}</div>${buy}</div>`;
   };

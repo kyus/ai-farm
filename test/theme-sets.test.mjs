@@ -75,9 +75,9 @@ test('상인: 특상품을 맨 위에 한 줄 (방문마다 같은 확률) → �
 });
 
 test('상인: 특상품은 받았든 안 받았든 모두 같은 확률로 고름', () => {
-  const g = newGame(), ids = Object.keys(SPECIALS);
+  const g = newGame(), ids = [...Object.keys(SPECIALS), ...(g.mapsOut ? ['map'] : [])]; // 레벨 24부터는 보물지도도
   g.state.inventory['camp-tent'] = 1; // 하나는 이미 가짐
-  const seen = ids.map((_, k) => { let n = 0; return g.specialRow(() => (n++ ? (k + 0.5) / ids.length : 0)).item; });
+  const seen = ids.map((_, k) => { let n = 0; const r = g.specialRow(() => (n++ ? (k + 0.5) / ids.length : 0)); return r.item || (r.map && 'map'); });
   assert.deepEqual(seen, ids, '받은 것(camp-tent)도 다른 것과 똑같이 뽑힘');
 });
 

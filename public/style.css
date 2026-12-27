@@ -521,7 +521,7 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 /* 아직 안 산 칸은 흐리고 잿빛, 가진 칸(놓을 것)은 또렷하게 + 초록 테 → 사면 확 티가 남 */
 .decorbar .slot.none { background: #efe6d4; border-color: #d8c8a8; box-shadow: none; }
 .decorbar .slot.none img { opacity: .38; filter: grayscale(.75) !important; }
-.decorbar .slot.none > span:not(.count):not(.new-tag):not(.fx-badge) { opacity: .6; }
+.decorbar .slot.none > span:not(.count):not(.new-tag):not(.fx-badge):not(.map-keep) { opacity: .6; }
 .decorbar .slot.none .perk { opacity: .55; }
 .decorbar .slot.capped .perk { color: #8a7f70; } /* 효과 한도를 다 채움: 더 놓아도 장식으로만 */
 .decorbar .slot:not(.none):not(.brush) { border-color: #6fb04a; box-shadow: 0 0 0 2px rgba(111, 176, 74, .35), 0 3px 8px rgba(60, 35, 15, .18); }
@@ -961,6 +961,8 @@ body:not(.panel-off) .farmer-say.right { padding-right: 340px; }
 @media (prefers-reduced-motion: reduce) { .thanks .party .guest img { animation: none; } .thanks .party .cheer { animation: none; opacity: 1; } }
 /* 상인 도착 알림의 '구경하러 가기' 버튼 */
 .thanks .go { align-self: flex-start; margin-left: 6px; font-size: 15px; padding: 6px 16px; }
+/* 🗺️ 발굴지를 짓기 전에 모아 둔 지도 수 (꾸미기의 발굴지 칸) */
+.dcell .slot .map-keep { position: absolute; left: 50%; top: 32px; transform: translateX(-50%); z-index: 2; padding: 1px 6px; border-radius: 8px; white-space: nowrap; font: 700 10.5px/1.4 var(--sans); color: #fff6d8; background: #7a4a22; border: 1px solid #4b2a10; }
 /* 👴 보물지도를 건네는 촌장: 한마디씩 넘기고 마지막에 지도를 내밂 */
 .thanks .chief-map .body { max-width: 420px; }
 .thanks .chief-map .say { font-size: 21px; word-break: keep-all; }

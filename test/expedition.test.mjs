@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { GUMIHO_STONE_P, Game, CROPS, DECOR, levelNeed, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
+import { GUMIHO_STONE_P, Game, CROPS, DECOR, levelNeed, MAP_LV, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
 import { EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
 
 const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
@@ -393,12 +393,20 @@ test('🗺️ 떠돌이 상인: 발굴지가 있으면 특상품 가운데 하�
   let n = 0; for (let k = 0; k < 20000; k++) if (g.specialRow()?.map) n++; assert.ok(Math.abs(n / 20000 - SPECIAL_CHANCE / (Object.keys(SPECIALS).length + 1)) < 0.006, String(n / 20000));
   s.merchant = { id: 1, arrived: Date.now(), until: Date.now() + 9e5, trades: [{ ...row, k: 0 }] }; const before = g.mapStars[2]; assert.deepEqual(g.merchantTrade(0), { ok: true, map: 3 }); assert.equal(g.mapBag.at(-1).trait, row.trait); assert.equal(g.mapStars[2], before + 1); assert.equal(s.stock['prem-grape'], 375); assert.equal(g.merchantTrade(0).ok, false, '한 번만'); assert.equal(g.mapStars[2], before + 1);
   s.stock = {}; for (let k = 0; k < 200; k++) { const w = Object.entries(g.mapRow().want); assert.ok(w.length && w.every(([id, x]) => id.startsWith('prem-') && CROPS.some((c) => `prem-${c.id}` === id) && Number.isInteger(x) && x > 0)); }
-  s.decor = s.decor.filter((d) => d.id !== 'dig-site'); for (let k = 0; k < 3000; k++) assert.ok(!g.specialRow()?.map, '발굴지가 없으면 안 가져옴');
+  s.decor = s.decor.filter((d) => d.id !== 'dig-site'); s.lifetime.coins = levelNeed(MAP_LV) - 1; assert.equal(g.level, MAP_LV - 1); for (let k = 0; k < 3000; k++) assert.ok(!g.specialRow()?.map, '레벨 24 전엔 발굴지가 없으면 안 가져옴');
 });
 
 test('🗺️ 세계수 카드: 발굴지가 있을 때만 드물게 지도', () => {
   const g = withChief(), s = g.state; s.decor.push({ id: 'world-tree', i: 1, j: 1, uid: 99001 }); const run = () => { let n = 0; for (let k = 0; k < 6000; k++) { s.treeCard.next = 0; s.merchant = null; const was = g.mapBag.length, c = g.drawTreeCard().card; if (c.id === 'treasure') { n++; assert.equal(c.star, 3); assert.ok(MAP_TRAITS[g.mapBag.at(-1).trait]); assert.equal(g.mapBag.at(-1).star, 3); assert.equal(g.mapBag.length, was + 1); } else assert.equal(g.mapBag.length, was); } return n / 6000; };
-  s.treeCard = { next: 0, draws: 0 }; const p = run(); assert.ok(p > 0.017 && p < 0.037, String(p)); s.decor = s.decor.filter((d) => d.id !== 'dig-site'); assert.equal(run(), 0);
+  s.treeCard = { next: 0, draws: 0 }; const p = run(); assert.ok(p > 0.017 && p < 0.037, String(p)); s.decor = s.decor.filter((d) => d.id !== 'dig-site'); s.lifetime.coins = levelNeed(MAP_LV) - 1; assert.equal(run(), 0);
+});
+
+test('🗺️ 레벨 24부터는 발굴지가 없어도 지도를 모아 둠: 대개 ★1 · 값도 별만큼 · 소문은 아직', () => {
+  const g = withChief(), s = g.state; s.decor = s.decor.filter((d) => d.id !== 'dig-site'); s.lifetime.coins = levelNeed(MAP_LV); s.decor.push({ id: 'world-tree', i: 1, j: 1, uid: 99001 }); s.treeCard = { next: 0, draws: 0 }; assert.equal(g.level, MAP_LV); assert.ok(g.mapsOut && !g.hasDigSite);
+  const own = g.mapBag.length; let cards = 0, rows = 0; const stars = [0, 0, 0, 0]; for (let k = 0; k < 8000; k++) { s.treeCard.next = 0; s.merchant = null; const c = g.drawTreeCard().card; if (c.id === 'treasure') { cards++; stars[c.star]++; assert.equal(g.mapBag.at(-1).star, c.star); } } assert.ok(cards / 8000 > 0.017 && cards / 8000 < 0.037, String(cards)); assert.ok(stars[1] / cards > 0.65 && stars[1] / cards < 0.93, String(stars));
+  s.stock = { 'prem-grape': 500 }; for (let k = 0; k < 6000; k++) { const r = g.specialRow(); if (!r?.map) continue; rows++; assert.equal(r.want['prem-grape'], Math.round((125 * r.map) / 3)); } assert.ok(rows > 100, String(rows));
+  assert.ok(g.expView().early && !g.expView().guide); assert.equal(g.expView().maps, own + cards); assert.equal(g.rumorView, null); assert.equal(g.callRumor().ok, false);
+  const had = g.mapBag.length; s.decor.push({ id: 'dig-site', uid: 8900, i: 50, j: 40 }); assert.ok(!g.expView().early && g.expView().guide, '발굴지를 지으면 촌장의 지도부터'); assert.equal(g.mapBag.length, had, '모아 둔 지도는 그대로'); s.expGuided = 1; s.decor = s.decor.filter((d) => d.id !== 'dig-site'); assert.ok(!g.expView().early, '원정을 아는 사람에겐 다시 안 함');
 });
 
 // 🧭 지도마다 하나인 특징
