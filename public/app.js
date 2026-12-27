@@ -660,35 +660,91 @@ function showStarPop(r) {
 $('star-pop').addEventListener('click', () => { $('star-pop').classList.remove('show'); $('star-pop').hidden = true; openStarBook(); });
 // ⛏️ 발굴지 조각 줍기: 누르면 바로 사라지고(두 번 눌러도 한 번), 위쪽에 유물 카드 — 맞춘 만큼 색이 차오름. 다 맞추면 금빛 + 효과
 async function onShardClick(sh) {
+  if (!$('dig-brush').hidden) return;
   localStorage.setItem(DIG_SHARD_SEEN, '1'); scene.digHint = '';
   if (state?.dig) state.dig.shards = state.dig.shards.filter((x) => x.id !== sh.id);
+  const brush = digBrush(); // 흙덩이부터 띄우고, 그 사이에 서버가 무엇이 나왔는지 정함
+  const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'collectShard', id: sh.id }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+  if (r.state) update(r.state);
+  if (!r.ok) return brush.close();
+  await brush.reveal(r);
   sfx.starPick?.();
-  const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'collectShard', id: sh.id }) }).then((x) => x.json());
-  update(r.state);
-  if (!r.ok) return;
   const gain = r.antique && `${{ coins: '🪙', sun: '☀️', water: '💧', fert: '🧪' }[r.kind]}+${fmtCost(r.n)}`;
-  scene.starFx(sh.x, sh.y, r.antique ? gain : '+1 🏺');
-  if (r.done) sfx.tada?.();
+  scene.starFx(sh.x, sh.y, r.antique ? gain : r.gilt ? '+1 ✨' : r.gold ? '+2 🏺' : '+1 🏺');
+  if (r.done || r.giltDone || r.map) sfx.tada?.();
   showDigPop(r);
   if (relicBook) renderRelicBook();
 }
+// ⛏️ 붓질: 흙덩이를 문질러 털면 속에 든 것이 드러남. 바깥을 누르거나 Esc 면 바로 드러남
+function digBrush() {
+  const el = $('dig-brush'), S = 360;
+  el.innerHTML = `<div class="db-card"><div class="db-pit"><div class="db-under"></div><canvas width="${S}" height="${S}"></canvas></div><small>🖌️ ${t('문질러서 흙 털기')}</small></div>`;
+  el.hidden = false; el.classList.remove('open'); void el.offsetWidth; el.classList.add('open');
+  const cv = el.querySelector('canvas'), ctx = cv.getContext('2d'), under = el.querySelector('.db-under');
+  // 흙덩이: 겹친 둥근 덩어리 + 알갱이 + 돌멩이 (조각마다 모양이 조금씩 다름)
+  const R = Math.random, blobs = Array.from({ length: 22 }, (_, k) => { const a = k * 2.4 + R() * 0.6, d = k < 3 ? R() * 30 : 40 + R() * 62; return [S / 2 + Math.cos(a) * d, S / 2 + Math.sin(a) * d * 0.88, (k < 3 ? 90 : 44) + R() * 30]; }).sort((p, q) => q[2] - p[2]);
+  ctx.fillStyle = '#86592f'; for (const [x, y, r] of blobs) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalCompositeOperation = 'source-atop'; // 한 덩어리로 빛을 받게: 왼쪽 위 밝게, 아래 어둡게
+  const lit = ctx.createRadialGradient(S * 0.38, S * 0.3, S * 0.05, S / 2, S / 2, S * 0.55); lit.addColorStop(0, '#b0845a'); lit.addColorStop(0.55, '#8a5c32'); lit.addColorStop(1, '#5e3b1d'); ctx.fillStyle = lit; ctx.fillRect(0, 0, S, S);
+  for (const [x, y, r] of blobs) { ctx.fillStyle = 'rgba(255,225,180,.07)'; ctx.beginPath(); ctx.arc(x - r * 0.25, y - r * 0.3, r * 0.6, 0, Math.PI * 2); ctx.fill(); } // 혹마다 살짝 볼록
+  for (let k = 0; k < 420; k++) { ctx.fillStyle = R() < 0.5 ? 'rgba(60,34,14,.35)' : 'rgba(214,170,118,.3)'; ctx.beginPath(); ctx.arc(R() * S, R() * S, 1 + R() * 3, 0, Math.PI * 2); ctx.fill(); }
+  for (let k = 0; k < 9; k++) { const x = S * (0.2 + R() * 0.6), y = S * (0.2 + R() * 0.6), r = 6 + R() * 9; ctx.fillStyle = '#9a917f'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.7, R() * 3, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.3, r * 0.35, r * 0.2, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.globalCompositeOperation = 'destination-out';
+  const solid = () => { const d = ctx.getImageData(0, 0, S, S).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 7) if (d[i] > 60) n++; return n; };
+  const full = solid();
+  let res = null, done = false, last = null, wake, checkAt = 0;
+  const ready = new Promise((ok) => { wake = ok; });
+  const finish = () => { if (done) return; done = true; cv.classList.add('gone'); el.querySelector('.db-card').classList.add('shown'); setTimeout(wake, 900); };
+  const scrub = (e) => {
+    const b = cv.getBoundingClientRect(), x = ((e.clientX - b.left) / b.width) * S, y = ((e.clientY - b.top) / b.height) * S;
+    const from = last || [x, y], steps = Math.max(1, Math.ceil(Math.hypot(x - from[0], y - from[1]) / 8));
+    for (let k = 1; k <= steps; k++) { const px = from[0] + ((x - from[0]) * k) / steps, py = from[1] + ((y - from[1]) * k) / steps, g = ctx.createRadialGradient(px, py, 0, px, py, 34); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(px - 34, py - 34, 68, 68); }
+    last = [x, y];
+    if (performance.now() > checkAt) { checkAt = performance.now() + 120; if (res && solid() < full * 0.4) finish(); }
+  };
+  cv.addEventListener('pointerdown', (e) => { e.preventDefault(); cv.setPointerCapture(e.pointerId); last = null; scrub(e); });
+  cv.addEventListener('pointermove', (e) => { if (e.buttons) scrub(e); });
+  cv.addEventListener('pointerup', () => { last = null; if (res && solid() < full * 0.4) finish(); });
+  el.onclick = (e) => { if (!e.target.closest('.db-card') && res) finish(); };
+  const onKey = (e) => { if (e.key === 'Escape' && !el.hidden) { e.stopPropagation(); if (res) finish(); } };
+  addEventListener('keydown', onKey, true);
+  const close = () => { removeEventListener('keydown', onKey, true); el.classList.remove('open'); el.hidden = true; el.innerHTML = ''; el.onclick = null; };
+  return {
+    close,
+    async reveal(r) {
+      res = r;
+      const c = r.relic && RELIC[r.relic];
+      under.className = `db-under${r.gold || r.gilt ? ' gold' : ''}`;
+      under.innerHTML = (c ? `<img src="/assets/relics/${c.id}.webp" alt="">` : '<i>🏺</i>') + (r.map ? '<b class="db-map">🗺️</b>' : '');
+      if (solid() < full * 0.4) finish();
+      await ready;
+      close();
+    },
+  };
+}
 function showDigPop(r) {
   const el = $('dig-pop'), c = r.relic && RELIC[r.relic];
-  const first = r.done && !localStorage.getItem(DIG_RELIC_SEEN); // 처음 복원: 어디서 보는지 한 줄
-  if (first) localStorage.setItem(DIG_RELIC_SEEN, '1');
-  const html = c ? `<div class="sp-card${r.done ? ' done' : ''}">
+  const map = r.map ? `<span class="sp-season">🗺️ ${t('고대 보물지도를 찾았어요')}</span>` : '';
+  const stand = r.stand ? `<small class="dp-first">🏛️ ${t('받침대에 올려 꾸미기 보관함에 넣었어요')}</small>` : '';
+  const html = c && r.gilt ? `<div class="sp-card${r.giltDone ? ' done' : ''}">
+      ${relicFig(c, r.k, 'new gilt')}
+      <div class="sp-txt">
+        <b>✨ ${t(c.name)} <i class="dp-gold">${t('금빛 조각')}</i></b>
+        ${r.giltDone ? `<span class="sp-cnt">✨ ${t('금빛 복원!')}</span><span class="sp-gain">${fxText(c, state?.dig?.giltFx || 1.5)}</span>${stand}` : `${relicPips(r.gk, 'gold')}<small>${t('금빛 조각 {n}개 더 찾으면 금빛 복원', { n: (state?.dig?.pieces || 5) - r.gk })}</small>`}${map}
+      </div></div>`
+    : c ? `<div class="sp-card${r.done ? ' done' : ''}">
       ${relicFig(c, r.k, 'new')}
       <div class="sp-txt">
-        <b>🏺 ${t(c.name)}</b>
-        ${r.done ? `<span class="sp-cnt">✨ ${t('복원!')}</span><span class="sp-gain">${fxText(c)}</span><small>${t(c.story)}</small>${first ? `<small class="dp-first">🗄️ ${t('발굴지 진열대에 올려 두었어요 — 발굴지를 누르면 유물 도감')}</small>` : ''}` : `${relicPips(r.k)}<small>${t('조각 {n}개 더 찾으면 복원', { n: (state?.dig?.pieces || 5) - r.k })}</small>`}
-        ${r.seasonDone ? `<span class="sp-season">⛏️ ${t('이번 계절 지층의 유물을 모두 찾았어요!')} 🧪+${r.fert}</span>` : ''}
+        <b>🏺 ${t(c.name)}${r.gold ? ` <i class="dp-gold">✨ ${t('금빛 조각')}</i>` : ''}</b>
+        ${r.done ? `<span class="sp-cnt">✨ ${t('복원!')}</span><span class="sp-gain">${fxText(c)}</span><small>${t(c.story)}</small>${stand}` : `${relicPips(r.k)}<small>${t('조각 {n}개 더 찾으면 복원', { n: (state?.dig?.pieces || 5) - r.k })}</small>`}
+        ${r.seasonDone ? `<span class="sp-season">⛏️ ${t('이번 계절 지층의 유물을 모두 찾았어요!')} 🧪+${r.fert}</span>` : ''}${map}
       </div></div>`
-    : `<div class="sp-card"><div class="sp-dust">🏺</div><div class="sp-txt"><b>${t('골동품')}</b><span class="sp-gain">${{ coins: '🪙', sun: '☀️', water: '💧', fert: '🧪' }[r.kind]}+${fmtCost(r.n)}</span><small>${t('이번 계절 유물을 다 맞춰서, 조각은 골동품 가게에 넘겼어요')}</small></div></div>`;
+    : `<div class="sp-card"><div class="sp-dust">🏺</div><div class="sp-txt"><b>${t('골동품')}</b><span class="sp-gain">${{ coins: '🪙', sun: '☀️', water: '💧', fert: '🧪' }[r.kind]}+${fmtCost(r.n)}</span><small>${t('이번 계절 유물을 다 맞춰서, 조각은 골동품 가게에 넘겼어요')}</small>${map}</div></div>`;
   el.innerHTML = iconize(html);
   el.hidden = false;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   clearTimeout(showDigPop.t);
-  showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, r.done ? 5200 : 3200);
+  showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, r.done || r.giltDone || r.map ? 5200 : 3200);
 }
 $('dig-pop').addEventListener('click', () => { $('dig-pop').classList.remove('show'); $('dig-pop').hidden = true; openRelicBook(); });
 // ⛏️ 유물 도감 (발굴지를 누름): 계절마다 6개, 맞춘 조각만큼 색이 차오름
@@ -3714,7 +3770,7 @@ function showGuestHello(g) {
   thanksTimer = setTimeout(closeThanks, 9000);
 }
 // ⛏️ 발굴지 안내: 처음 놓았을 때(편집을 마친 뒤) 촌장 할아버지가 세 장면으로 · 첫 조각엔 구덩이 위 말풍선(scene.digHint) · 첫 복원엔 카드에 한 줄
-const DIG_INTRO_SEEN = 'ai-farm-dig-intro-seen', DIG_SHARD_SEEN = 'ai-farm-dig-shard-seen', DIG_RELIC_SEEN = 'ai-farm-dig-relic-seen';
+const DIG_INTRO_SEEN = 'ai-farm-dig-intro-seen', DIG_SHARD_SEEN = 'ai-farm-dig-shard-seen';
 function maybeDigIntro() {
   if (localStorage.getItem(DIG_INTRO_SEEN) || !state.decor?.some((d) => d.id === 'dig-site') || !introQuiet()) return;
   localStorage.setItem(DIG_INTRO_SEEN, '1');
@@ -4458,6 +4514,7 @@ function renderDecor(force) {
         : `<div class="pbtns"><button class="pbtn buy" data-decor="greenhouse" ${state.coins < d.cost ? 'disabled' : ''} title="${state.coins < d.cost ? t('🪙 코인이 부족해요') + ' · ' : ''}${t('들고 밭 구획을 누르면 씌워요')} · ${d.cost.toLocaleString()}🪙${(state.ghCap || 1) > 1 ? ` · ${ghCount()}/${state.ghCap}` : ''}">${fmtCost(d.cost)}🪙${ghCount() ? '' : ` ${t('씌우기')}`}</button>${ghCount() ? `<button class="pbtn buy more" data-gh-move title="${t('씌운 온실을 누른 뒤 다른 밭 구획을 누르면 그리로 옮겨요 (공짜)')}">🏡</button>` : ''}</div>`)
       : n ? `<div class="pbtns"><button class="pbtn place" data-place-decor="${d.id}" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍${more && n > 1 ? '' : ` ${t('놓기')}`}${n > 1 ? ` ×${n}` : ''}</button>${more}</div>`
       : d.box ? `<span class="buy-none sp-need">🎁 ${tr(d.boxFrom)}</span>`
+      : d.relic ? `<span class="buy-none sp-need">⛏️ ${t('발굴')}</span>`
       : spDark ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 챙겨 와요')}</span>`
       : d.special ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 또 챙겨 와요')}</span>`
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
