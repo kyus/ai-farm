@@ -3585,7 +3585,6 @@ export const EN = {
   '골동품 {n}': 'Antiques {n}',
   '지금 파는 지층이에요': 'The layer you\'re digging now',
   '보물지도 {n}': 'Treasure maps {n}',
-  '문질러서 흙 털기': 'Rub to brush off the dirt',
   "분": "m",
   "🗺️ 보물지도를 펼쳤어요 → {e} {name} ★{n}": "🗺️ You unfolded a treasure map → {e} {name} ★{n}",
   "🗺️ 원정 성공! 보스를 물리쳤어요 → +{c}🪙": "🗺️ Expedition cleared! The boss is down → +{c}🪙",

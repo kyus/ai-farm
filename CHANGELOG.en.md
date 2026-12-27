@@ -17,7 +17,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🔮 Find the fox bead somewhere in the Mossy Forest and a legendary pet, the baby gumiho, comes to your farm
 - 🛒 From level 24, treasure maps come from the traveling merchant and World Tree cards — save them up, then set off once you build the dig site at level 28, where they also turn up underground
 - 📮 Once a day, ask the errand runner to chase a treasure map rumor — five hours later they bring you a map
-- 🖌️ Rub away the dirt at the dig site to find relic shards
+- ✨ The dig site sometimes turns up a golden shard, worth two ordinary ones
 - 🏺 Restored relics can stand on a pedestal on your farm, and once a season is complete you can restore them in gold
 - 🧰 New tool row above the seeds — hold fertilizer, sprinklers, overdrive or replant and click a field to tend all of it
 - 🪧 Premium growing, fertigation, auto-plant and pause sowing are now signs: plant one in a field to turn it on, pull it out to turn it off

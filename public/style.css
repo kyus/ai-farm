@@ -2258,23 +2258,16 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .work-card .lab-bar i { display: block; height: 100%; background: linear-gradient(90deg, #e9a13b, #d9822b); border-radius: 999px; }
 .work-card .lab-clock { font-variant-numeric: tabular-nums; }
 
-/* ⛏️ 붓질로 조각 드러내기 */
-#dig-brush { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: center; background: rgba(30,18,6,0); transition: background .25s; }
-#dig-brush[hidden] { display: none; }
-#dig-brush.open { background: rgba(30,18,6,.28); }
-.db-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 16px 10px; border-radius: 18px; background: linear-gradient(135deg, #4a2c14, #7a4a22); border: 2px solid #c08a4a; box-shadow: 0 10px 30px rgba(30,15,0,.5); transform: scale(.85); opacity: 0; transition: transform .3s cubic-bezier(.2,1.4,.4,1), opacity .2s; }
-#dig-brush.open .db-card { transform: scale(1); opacity: 1; }
-.db-card small { color: #f0d9b0; font-size: 12px; }
-.db-pit { position: relative; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #5a3a1c, #3a2410 70%); box-shadow: inset 0 6px 14px rgba(0,0,0,.45); }
-.db-pit canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; transition: opacity .45s; }
-.db-pit canvas.gone { opacity: 0; pointer-events: none; }
-.db-under { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; }
-.db-under img { width: 112px; height: 112px; object-fit: contain; filter: drop-shadow(0 3px 3px rgba(0,0,0,.4)); }
-.db-under i { font-style: normal; font-size: 72px; }
-.db-under.gold img { filter: sepia(1) saturate(3.2) hue-rotate(-12deg) brightness(1.15) drop-shadow(0 0 10px rgba(255,214,110,.95)); }
-.db-map { position: absolute; right: 18px; bottom: 16px; font-size: 40px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
-.db-card.shown .db-under { animation: db-pop .7s ease-out; }
-@keyframes db-pop { 0% { transform: scale(.9); filter: brightness(1.8); } 60% { transform: scale(1.08); } 100% { transform: scale(1); filter: none; } }
+/* ⛏️ 주운 조각: 카드 그림을 흙덩이가 덮고 있다가 한 번 흔들리고 둘로 툭 갈라짐 */
+#dig-pop .dirt { position: relative; flex: none; }
+#dig-pop .dirt::before, #dig-pop .dirt::after { content: ''; position: absolute; inset: -14px; z-index: 1; background: var(--dirt) center / contain no-repeat; pointer-events: none; }
+#dig-pop .dirt::before { clip-path: polygon(0 0, 54% 0, 43% 26%, 57% 50%, 42% 74%, 52% 100%, 0 100%); --dx: -26px; --dr: -28deg; }
+#dig-pop .dirt::after { clip-path: polygon(54% 0, 100% 0, 100% 100%, 52% 100%, 42% 74%, 57% 50%, 43% 26%); --dx: 26px; --dr: 28deg; }
+#dig-pop.show .dirt::before, #dig-pop.show .dirt::after { animation: dirt-split .95s ease-in both; }
+#dig-pop.show .dirt + .sp-txt { animation: dirt-text .3s .5s ease-out both; }
+#dig-pop.show .dirt .rl-fig.new .rl-fill { animation-delay: .5s; animation-fill-mode: both; }
+@keyframes dirt-split { 0%, 18% { transform: none; } 26%, 42% { transform: translateX(-2px) rotate(-3deg); } 34%, 48% { transform: translateX(2px) rotate(3deg); } 52% { transform: none; opacity: 1; } 100% { transform: translate(var(--dx), 34px) rotate(var(--dr)); opacity: 0; } }
+@keyframes dirt-text { from { opacity: 0; transform: translateX(-6px); } }
 .dp-gold { font-style: normal; font-size: 12px; color: #ffe08a; margin-left: 4px; }
 
 /* ✨ 금빛 복원 */
