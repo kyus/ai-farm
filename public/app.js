@@ -12,7 +12,7 @@ import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
 import { createExpedition } from './exp-ui.js';
-import { MAP_TRAITS } from './expedition.js';
+import { MAP_TRAITS, THEMES as EXP_STAGES } from './expedition.js';
 import { chiefInvite } from './chief-map.js';
 import './click-rescue.js'; // 누르는 사이 다시 그려져 바뀐 단추도 클릭되게
 // 자주(약 1초) 다시 그리는 칸: 내용이 그대로면 새로 쓰지 않음 — 단추가 그대로 남아 마우스 올림 표시가 깜빡이지 않고 누르는 중에도 안 바뀜.
@@ -727,32 +727,50 @@ function digBrush() {
     },
   };
 }
-const mapTraitText = (id) => (MAP_TRAITS[id] ? ` · ${t(MAP_TRAITS[id].name)}` : ''); // 🧭 지도의 특징
+const mapTraitText = (id, theme) => [EXP_STAGES[theme], MAP_TRAITS[id]].filter(Boolean).map((x) => ` · ${t(x.name)}`).join(''); // 🧭 지도의 스테이지와 특징
 function showDigPop(r) {
   const el = $('dig-pop'), c = r.relic && RELIC[r.relic];
-  const map = r.map ? `<span class="sp-season">🗺️ ${t('고대 보물지도를 찾았어요')} ${'★'.repeat(r.mapStar || 1)}${mapTraitText(r.mapTrait)}</span>` : '';
+  const map = r.map ? `<span class="sp-season">🗺️ ${t('고대 보물지도를 찾았어요')} ${'★'.repeat(r.mapStar || 1)}${mapTraitText(r.mapTrait, r.mapTheme)}</span>` : '', stone = r.stone ? `<span class="sp-season">🌙 ${t('구미호가 강화 원석을 찾아냈어요')} +${r.stone}</span>` : '';
   const stand = r.stand ? `<small class="dp-first">🏛️ ${t('받침대에 올려 꾸미기 보관함에 넣었어요')}</small>` : '';
   const html = c && r.gilt ? `<div class="sp-card${r.giltDone ? ' done' : ''}">
       ${relicFig(c, r.k, 'new gilt')}
       <div class="sp-txt">
         <b>✨ ${t(c.name)} <i class="dp-gold">${t('금빛 조각')}</i></b>
-        ${r.giltDone ? `<span class="sp-cnt">✨ ${t('금빛 복원!')}</span><span class="sp-gain">${fxText(c, state?.dig?.giltFx || 1.5)}</span>${stand}` : `${relicPips(r.gk, 'gold')}<small>${t('금빛 조각 {n}개 더 찾으면 금빛 복원', { n: (state?.dig?.pieces || 5) - r.gk })}</small>`}${map}
+        ${r.giltDone ? `<span class="sp-cnt">✨ ${t('금빛 복원!')}</span><span class="sp-gain">${fxText(c, state?.dig?.giltFx || 1.5)}</span>${stand}` : `${relicPips(r.gk, 'gold')}<small>${t('금빛 조각 {n}개 더 찾으면 금빛 복원', { n: (state?.dig?.pieces || 5) - r.gk })}</small>`}${map}${stone}
       </div></div>`
     : c ? `<div class="sp-card${r.done ? ' done' : ''}">
       ${relicFig(c, r.k, 'new')}
       <div class="sp-txt">
         <b>🏺 ${t(c.name)}${r.gold ? ` <i class="dp-gold">✨ ${t('금빛 조각')}</i>` : ''}</b>
         ${r.done ? `<span class="sp-cnt">✨ ${t('복원!')}</span><span class="sp-gain">${fxText(c)}</span><small>${t(c.story)}</small>${stand}` : `${relicPips(r.k)}<small>${t('조각 {n}개 더 찾으면 복원', { n: (state?.dig?.pieces || 5) - r.k })}</small>`}
-        ${r.seasonDone ? `<span class="sp-season">⛏️ ${t('이번 계절 지층의 유물을 모두 찾았어요!')} 🧪+${r.fert}</span>` : ''}${map}
+        ${r.seasonDone ? `<span class="sp-season">⛏️ ${t('이번 계절 지층의 유물을 모두 찾았어요!')} 🧪+${r.fert}</span>` : ''}${map}${stone}
       </div></div>`
-    : `<div class="sp-card"><div class="sp-dust">🏺</div><div class="sp-txt"><b>${t('골동품')}</b><span class="sp-gain">${{ coins: '🪙', sun: '☀️', water: '💧', fert: '🧪' }[r.kind]}+${fmtCost(r.n)}</span><small>${t('이번 계절 유물을 다 맞춰서, 조각은 골동품 가게에 넘겼어요')}</small>${map}</div></div>`;
-  el.innerHTML = iconize(html);
+    : `<div class="sp-card"><div class="sp-dust">🏺</div><div class="sp-txt"><b>${t('골동품')}</b><span class="sp-gain">${{ coins: '🪙', sun: '☀️', water: '💧', fert: '🧪' }[r.kind]}+${fmtCost(r.n)}</span><small>${t('이번 계절 유물을 다 맞춰서, 조각은 골동품 가게에 넘겼어요')}</small>${map}${stone}</div></div>`;
+  el.innerHTML = iconize(html); delete el.dataset.pet;
   el.hidden = false;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   clearTimeout(showDigPop.t);
   showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, r.done || r.giltDone || r.map ? 5200 : 3200);
 }
-$('dig-pop').addEventListener('click', () => { $('dig-pop').classList.remove('show'); $('dig-pop').hidden = true; openRelicBook(); });
+// 🌙 아기 구미호가 긴 잠에서 깨는 순간 (이 브라우저에서 한 번): 방석을 비추고, 구슬을 뱉고 노는 장면 뒤에 카드 하나. 볼 때까지는 방석에서 계속 잠 (scene.foxHold)
+function greetFoxBead() {
+  const at = state?.foxBead?.at, d = at && state.decor.find((x) => x.id === 'fox-bead'), p = d && petInfo(d.uid), seen = localStorage.getItem('ai-farm-fox-bead') === String(at);
+  if (!greetFoxBead.on) scene.foxHold = !!p && !seen;
+  if (!p || seen || greetFoxBead.on || document.hidden || scene.paused || editing || $('loading') || diary.open || diary.recapOpen || recapBusy || recapDue() || !$('thanks').hidden || showcase) return; // 다른 창이 떠 있으면 닫힌 뒤에
+  greetFoxBead.on = true; scene.focusPet(d.uid);
+  setTimeout(() => {
+    const s = scene.wakeFox(d.uid); if (!s) { greetFoxBead.on = false; return; } // 방석을 막 치웠으면 다음에
+    localStorage.setItem('ai-farm-fox-bead', at);
+    setTimeout(() => {
+      greetFoxBead.on = false; sfx.tada?.();
+      const el = $('dig-pop'); el.dataset.pet = d.uid; el.hidden = false;
+      el.innerHTML = `<div class="sp-card done"><img class="sp-pet" src="/assets/props/pet-gumiho-face.webp" alt=""><div class="sp-txt"><b>${t(p.kind)}</b><span class="sp-gain">${t('긴 잠에서 깨어났어요')}</span><small>${t('하아암… 잘 잤다!')}</small></div></div>`;
+      el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(showDigPop.t);
+      showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, 7000);
+    }, s * 1000 + 900);
+  }, 1500); // 카메라가 방석에 닿은 뒤에
+}
+$('dig-pop').addEventListener('click', () => { const el = $('dig-pop'); el.classList.remove('show'); el.hidden = true; if (el.dataset.pet) scene.focusPet(+el.dataset.pet); else openRelicBook(); });
 // ⛏️ 유물 도감 (발굴지를 누름): 계절마다 6개, 맞춘 조각만큼 색이 차오름
 let relicBook = null;
 // 🗺️ 보물지도 원정 (유물 도감의 '지도 펼치기'로 들어감)
@@ -1569,7 +1587,7 @@ function showCardDraw(res) {
   el.querySelector('.cd-time').innerHTML = iconize(res.leftMs ? t('⏳ 남은 시간 {m}', { m: hmsText(res.leftMs) })
     : c.item ? t('🔨 꾸미기 보관함에 넣었어요 · 세계수 가까이 놓아 보세요')
     : c.pet ? t('🌳 세계수 둘레에서 만날 수 있어요 · 📖 펫 도감에 올라가요')
-    : res.star ? t('🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요', { n: '★'.repeat(res.star) + (MAP_TRAITS[res.trait] ? ` ${t(MAP_TRAITS[res.trait].name)}` : '') })
+    : res.star ? t('🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요', { n: '★'.repeat(res.star) + mapTraitText(res.trait, res.theme) })
     : res.id === 'merchant' ? t('🛒 마차가 마을로 들어오고 있어요') : t('🧪 창고에 넣었어요'));
   el.querySelector('.cd-hint').textContent = t('카드를 눌러 뒤집어요');
   const ok = el.querySelector('.cd-ok');
@@ -2333,6 +2351,7 @@ function update(s) {
   maybeConvertNote();
   renderVillageBadge();
   renderPetsBtn();
+  greetFoxBead();
   if (state.achPending?.length) $('diary-btn').classList.add('new'); // 받을 보상이 있으면 🏆 버튼에 표시
 }
 // 하루 결산: 자정이 지나 지난 하루가 생기면(켜 둔 채 넘겨도, 다음 날 처음 열어도) 한 번 띄움. 본 날은 브라우저에 기억
@@ -4167,7 +4186,7 @@ function renderMerchantShop() {
         const want = Object.keys(tr.want).map((id) => `<span data-want="${id}"></span>`).join(' ');
         return `<div class="mtrade special${tr.done ? ' done' : ''}">
         <img class="thumb" src="/assets/sprites/treasure-map.svg" alt="">
-        <div class="info"><span class="m-rare">${t('✨ 아무한테나 안 꺼내는 특상품 — 특등급 작물하고만 바꿔요')}</span><b>✨ ${t('고대 보물지도')} ${'★'.repeat(tr.map)}${mapTraitText(tr.trait)}</b><small>${MAP_TRAITS[tr.trait] ? `${t(MAP_TRAITS[tr.trait].good)} · ${t(MAP_TRAITS[tr.trait].bad)}` : t('펫들과 원정을 떠날 지도 한 장')}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
+        <div class="info"><span class="m-rare">${t('✨ 아무한테나 안 꺼내는 특상품 — 특등급 작물하고만 바꿔요')}</span><b>✨ ${t('고대 보물지도')} ${'★'.repeat(tr.map)}${mapTraitText(tr.trait, tr.theme)}</b><small>${MAP_TRAITS[tr.trait] ? `${t(MAP_TRAITS[tr.trait].good)} · ${t(MAP_TRAITS[tr.trait].bad)}` : t('펫들과 원정을 떠날 지도 한 장')}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
         ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('교환')}</button>`}
       </div>`;
       }
@@ -4569,6 +4588,7 @@ function renderDecor(force) {
       : d.trophy ? `<span class="buy-none sp-need">🗿 ${t('★{n} 보스', { n: d.trophy })}</span>`
       : spDark ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 챙겨 와요')}</span>`
       : d.special ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 또 챙겨 와요')}</span>`
+      : d.bead ? `<span class="buy-none sp-need">🗿 ${t('이끼 숲 보스')}</span>`
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
       : d.master ? `<span class="buy-none">${t('👑 숙련 5등급')}</span>`
       : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`

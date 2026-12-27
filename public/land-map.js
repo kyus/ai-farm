@@ -1,13 +1,13 @@
-// 🧩 새 땅의 지도: 여덟 조각으로 찢긴 이끼 숲 지도. 모은 만큼 제자리에 끼워지고, 못 모은 자리는 어두운 빈칸
+// 🧩 새 땅의 지도: 열여섯 조각으로 찢긴 이끼 숲 지도. 모은 만큼 제자리에 끼워지고, 못 모은 자리는 어두운 빈칸
 import { TAU, INK, clamp } from './stage-kit.js';
 import { EXP_PIECES, rng } from './expedition.js';
 
-const w = 640, h = 360, NX = 4, NY = 2; // 지도 그림의 크기 · 가로 넷 세로 둘
-const ORDER = [5, 2, 0, 7, 3, 6, 1, 4]; // 얻는 차례대로 끼워질 자리
+const w = 640, h = 360, NX = 4, NY = 4; // 지도 그림의 크기 · 가로 넷 세로 넷 (곱이 EXP_PIECES)
+const ORDER = [9, 2, 12, 7, 0, 14, 5, 11, 3, 8, 6, 13, 1, 15, 4, 10]; // 얻는 차례대로 끼워질 자리
 const r = rng(4242), jit = (k) => (r() - .5) * k;
-const P = Array.from({ length: NY + 1 }, (_, j) => Array.from({ length: NX + 1 }, (_, i) => [i * w / NX + (i && i < NX ? jit(44) : 0), j * h / NY + (j && j < NY ? jit(40) : 0)]));
+const P = Array.from({ length: NY + 1 }, (_, j) => Array.from({ length: NX + 1 }, (_, i) => [i * w / NX + (i && i < NX ? jit(44) : 0), j * h / NY + (j && j < NY ? jit(26) : 0)]));
 const torn = ([ax, ay], [bx, by], k) => Array.from({ length: 9 }, (_, i) => { const q = i / 8, d = i && i < 8 ? jit(k) : 0, L = Math.hypot(bx - ax, by - ay); return [ax + (bx - ax) * q - (by - ay) / L * d, ay + (by - ay) * q + (bx - ax) / L * d]; }); // 찢긴 가장자리
-const HZ = P.map((row, j) => row.slice(1).map((b, i) => torn(row[i], b, j && j < NY ? 24 : 9))), VT = P.slice(1).map((row, j) => row.map((b, i) => torn(P[j][i], b, i && i < NX ? 24 : 9)));
+const HZ = P.map((row, j) => row.slice(1).map((b, i) => torn(row[i], b, j && j < NY ? 18 : 9))), VT = P.slice(1).map((row, j) => row.map((b, i) => torn(P[j][i], b, i && i < NX ? 18 : 9)));
 const SHAPE = Array.from({ length: EXP_PIECES }, (_, n) => { const i = n % NX, j = Math.floor(n / NX), pts = [...HZ[j][i], ...VT[j][i + 1], ...[...HZ[j + 1][i]].reverse(), ...[...VT[j][i]].reverse()]; return { pts, x: pts.reduce((a, p) => a + p[0], 0) / pts.length, y: pts.reduce((a, p) => a + p[1], 0) / pts.length }; });
 
 function paint() { // 다 맞춘 그림: 밤에 버섯이 빛나는 이끼 숲
@@ -41,7 +41,7 @@ export const slotOf = (nth) => { const s = SHAPE[ORDER[nth - 1]]; return [(s.x -
 export function landBoard(c, x, y, size, n, { glow = 0, t = 0 } = {}) { // 조각을 끼우는 판 (n: 모은 수 · glow: 방금 끼운 조각의 빛)
   const k = size / w; c.save(); c.translate(x, y); c.scale(k, k); c.translate(-w / 2, -h / 2); c.lineJoin = 'round'; c.fillStyle = 'rgba(8,6,2,.45)'; c.beginPath(); c.roundRect(-24, -14, w + 48, h + 48, 26); c.fill();
   const wd = c.createLinearGradient(0, -24, 0, h + 24); wd.addColorStop(0, '#b9773a'); wd.addColorStop(1, '#75451f'); c.fillStyle = wd; c.strokeStyle = INK; c.lineWidth = 11; c.beginPath(); c.roundRect(-26, -26, w + 52, h + 52, 26); c.stroke(); c.fill(); c.fillStyle = '#2b190b'; c.beginPath(); c.roundRect(-9, -9, w + 18, h + 18, 12); c.fill();
-  const got = ORDER.slice(0, n); SHAPE.forEach((s, i) => { if (got.includes(i)) return; c.save(); trace(c, i); c.fillStyle = 'rgba(255,224,160,.055)'; c.fill(); c.strokeStyle = 'rgba(255,224,160,.3)'; c.lineWidth = 3; c.setLineDash([10, 11]); c.stroke(); c.setLineDash([]); c.fillStyle = `rgba(255,224,160,${.26 + Math.sin(t / 700 + i) * .07})`; c.font = "64px 'Jua'"; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', s.x, s.y + 4); c.restore(); });
+  const got = ORDER.slice(0, n); SHAPE.forEach((s, i) => { if (got.includes(i)) return; c.save(); trace(c, i); c.fillStyle = 'rgba(255,224,160,.055)'; c.fill(); c.strokeStyle = 'rgba(255,224,160,.3)'; c.lineWidth = 3; c.setLineDash([10, 11]); c.stroke(); c.setLineDash([]); c.fillStyle = `rgba(255,224,160,${.26 + Math.sin(t / 700 + i) * .07})`; c.font = "46px 'Jua'"; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', s.x, s.y + 4); c.restore(); });
   got.forEach((i, m) => cut(c, i, m === n - 1 ? clamp(glow, 0, 1) : 0)); c.restore();
 }
 export function landPiece(c, nth, x, y, size, rot = 0, glow = 0) { // 떨어져 나온 조각 하나 (size: 온 지도의 너비로)

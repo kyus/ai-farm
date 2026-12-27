@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, CROPS, DECOR, levelNeed, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
-import { makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, guideFoes, EXP_BREW } from '../public/expedition.js';
+import { GUMIHO_STONE_P, Game, CROPS, DECOR, levelNeed, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
+import { makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW } from '../public/expedition.js';
 
 const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
@@ -369,23 +369,23 @@ test('👴 촌장의 지도: 어떤 펫을 데려가도 넉넉히 이김', () =>
 });
 
 // 🧩 새 땅의 지도 조각
-const beat = (g, star, seed) => { g.state.exp = { ...g.freshExp(star, seed), phase: 'run', party: [], xp: 0 }; g.state.exp.loot.stone = 0; const r = g.expFinish('clear').result; g.expClose(); return r; };
+const beat = (g, star, seed, theme) => { g.state.exp = { ...g.freshExp(star, seed, undefined, theme), phase: 'run', party: [], xp: 0 }; g.state.exp.loot.stone = 0; const r = g.expFinish('clear').result; g.expClose(); return r; };
 test('🧩 지도 조각: 촌장의 지도를 처음 깨면 하나 · 물러나거나 쓰러지면 없음', () => {
   const g = withChief(); g.expOpen(0); g.expStart([8800, 8801], { carrot: 2000 }); assert.equal(g.expRetreat().result.piece, undefined); g.expClose(); assert.equal(g.view().expedition.pieces, 0);
   g.expOpen(0); g.expStart([8800, 8801, 8802, 8803], { carrot: 2000 }); const r = walk(g); assert.equal(r.how, 'clear'); assert.equal(r.piece, 1); assert.equal(g.view().expedition.pieces, 1);
 });
 
-test('🧩 지도 조각: ★1 은 안 줌 · ★2 는 드물게(열 번째엔 꼭) · ★3 은 절반(세 번째엔 꼭) · 여덟이면 끝', () => {
+test('🧩 지도 조각: ★1 은 안 줌 · ★2 는 드물게(열 번째엔 꼭) · ★3 은 절반(세 번째엔 꼭) · 다 모으면 끝', () => {
   const g = withParty(); for (let k = 0; k < 20; k++) assert.equal(beat(g, 1, 500 + k).piece, undefined); assert.equal(g.state.expPieces, undefined);
   for (const [star, most, lo, hi] of [[2, 10, 0.11, 0.21], [3, 3, 0.5, 0.65]]) { let miss = 0, got = 0; for (let k = 0; k < 1200; k++) { g.state.expPieces = 0; if (beat(g, star, 9000 + k * 13).piece) { got++; miss = 0; } else assert.ok(++miss < most, `★${star} ${most} 번 안에 꼭`); } assert.ok(got / 1200 > lo && got / 1200 < hi, `★${star} ${got / 1200}`); delete g.state.expPieceMiss; }
-  g.state.expPieces = 0; let was = 0; for (let k = 0; k < 24; k++) { const n = beat(g, 3, 70 + k).piece; if (n) assert.equal(n, ++was, '늘 새 조각'); } assert.equal(was, EXP_PIECES); assert.equal(beat(g, 3, 99).piece, undefined); assert.equal(g.view().expedition.pieces, EXP_PIECES);
+  g.state.expPieces = 0; let was = 0; for (let k = 0; k < EXP_PIECES * 3; k++) { const n = beat(g, 3, 70 + k).piece; if (n) assert.equal(n, ++was, '늘 새 조각'); } assert.equal(was, EXP_PIECES); assert.equal(beat(g, 3, 99).piece, undefined); assert.equal(g.view().expedition.pieces, EXP_PIECES);
   const h = withParty(); h.state.exp = { ...h.freshExp(3, 5), phase: 'run', party: [], xp: 0 }; assert.equal(h.expFinish('wipe').result.piece, undefined);
 });
 
 // 🗺️ 보물지도가 들어오는 길
 test('🗺️ 촌장의 지도를 깨면 ★1 한 장 · 물러나거나 쓰러지면 없음', () => {
   const g = withChief(), n0 = g.view().expedition.maps; for (const how of ['retreat', 'wipe']) { g.state.exp = { ...g.freshExp(0, 1), phase: 'run', party: [], xp: 0 }; assert.equal(g.expFinish(how).result.maps, 0); g.expClose(); } assert.equal(g.view().expedition.maps, n0);
-  const r = beat(g, 0, 1); assert.deepEqual([r.maps, r.mapStars, r.mapTraits], [1, [1], ['dew']], '처음엔 쉬운 이슬 굴'); assert.equal(g.view().expedition.maps, n0 + 1);
+  const r = beat(g, 0, 1); assert.deepEqual([r.maps, r.mapStars, r.mapTraits], [1, [1], ['dew']], '처음엔 쉬운 이슬 길'); assert.equal(g.view().expedition.maps, n0 + 1);
 });
 
 test('🗺️ 떠돌이 상인: 발굴지가 있으면 특상품 가운데 하나로 지도 · 특등급을 받고 그 별의 지도를 줌', () => {
@@ -404,7 +404,7 @@ test('🗺️ 세계수 카드: 발굴지가 있을 때만 드물게 지도', ()
 // 🧭 지도마다 하나인 특징
 test('🧭 지도의 특징: 얻을 때 고르게 정해지고 접었다 펴도 그대로 · 별과 특징으로 골라 펼침', () => {
   const g = withParty(), n = {}; g.state.dig.maps = []; for (let k = 0; k < 6000; k++) { const x = rollTrait(); n[x] = (n[x] || 0) + 1; } for (const id in MAP_TRAITS) assert.ok(Math.abs(n[id] / 6000 - 1 / Object.keys(MAP_TRAITS).length) < 0.03, id);
-  g.state.dig.maps = [{ star: 1, seed: 11, trait: 'gem' }, { star: 1, seed: 12, trait: 'dark' }, { star: 1, seed: 13, trait: 'dark' }, { star: 2, seed: 14 }]; assert.deepEqual(g.view().expedition.mapKinds, [{ star: 1, trait: 'gem', n: 1 }, { star: 1, trait: 'dark', n: 2 }, { star: 2, trait: undefined, n: 1 }]);
+  g.state.dig.maps = [{ star: 1, seed: 11, trait: 'gem' }, { star: 1, seed: 12, trait: 'dark' }, { star: 1, seed: 13, trait: 'dark' }, { star: 2, seed: 14 }]; assert.deepEqual(g.view().expedition.mapKinds, [{ star: 1, theme: 'moss', trait: 'gem', n: 1 }, { star: 1, theme: 'moss', trait: 'dark', n: 2 }, { star: 2, theme: 'moss', trait: undefined, n: 1 }]);
   assert.ok(g.act({ type: 'expOpen', star: 1, trait: 'dark' }).ok); assert.deepEqual([g.state.exp.seed, g.view().expedition.run.trait], [12, 'dark']); assert.equal(g.act({ type: 'expOpen', star: 2, trait: 'dark' }).ok, false, '없는 특징'); assert.equal(g.state.exp.seed, 12);
   assert.ok(g.act({ type: 'expOpen', star: 1, trait: 'gem' }).ok); assert.equal(g.state.dig.maps.filter((m) => m.trait === 'dark').length, 2, '바꿔 펴면 특징도 함께 돌아감'); g.expClose(); assert.equal(g.state.dig.maps.length, 4); assert.ok(g.state.dig.maps.some((m) => m.seed === 11 && m.trait === 'gem'));
   assert.ok(g.act({ type: 'expOpen', star: 2, trait: '' }).ok, '특징 없는 예전 지도'); for (const bad of ['constructor', '__proto__', 'toString']) assert.equal(g.act({ type: 'expOpen', star: 1, trait: bad }).ok, false);
@@ -421,15 +421,73 @@ test('🧭 지도의 특징: 방의 수 · 보물 · 경험치 · 앞길 · 보�
   const g = withParty(); let plain = 0, rage = 0; for (let k = 0; k < 1500; k++) { delete g.state.expTrophy; const go = (t) => { g.state.exp = { ...g.freshExp(1, 300 + k * 19, t), phase: 'run', party: [], xp: 0 }; const r = g.expFinish('clear').result; g.expClose(); return !!r.gift; }; plain += go(undefined); rage += go('rage'); } assert.ok(Math.abs(rage / plain - 2) < 0.3, `${rage} ${plain}`);
 });
 
+// ❄️ 스테이지와 몬스터의 재주
+test('❄️ 스테이지: 이끼 숲은 늘, 계절 스테이지는 그 계절에 얻는 지도의 절반 · 접었다 펴도 그대로 · 예전 지도는 이끼 숲', () => {
+  const share = (season) => { const n = {}, r = rng(3); for (let k = 0; k < 3000; k++) { const x = rollTheme(season, r); n[x] = (n[x] || 0) + 1; } return n; };
+  assert.deepEqual(share('spring'), { moss: 3000 }); assert.ok(Math.abs(share('winter').ice / 3000 - 0.5) < 0.04); assert.deepEqual(Object.keys(share('summer')), ['moss']);
+  const g = withParty(), s = g.state; s.dig.maps = []; g.seasonAt = () => 'winter'; for (let k = 0; k < 40; k++) g.addMap(); assert.ok(new Set(s.dig.maps.map((m) => m.theme)).size === 2); g.seasonAt = () => 'spring'; assert.equal(g.addMap().theme, 'moss');
+  s.dig.maps = [{ star: 1, seed: 5 }, { star: 1, seed: 6, trait: 'gem', theme: 'ice' }, { star: 1, seed: 7, trait: 'gem', theme: 'moss' }];
+  assert.ok(g.act({ type: 'expOpen', star: 1, trait: 'gem', theme: 'ice' }).ok); assert.deepEqual([s.exp.seed, s.exp.theme, g.view().expedition.run.theme], [6, 'ice', 'ice']); assert.equal(g.act({ type: 'expOpen', star: 1, trait: '', theme: 'ice' }).ok, false);
+  g.expClose(); assert.deepEqual(s.dig.maps[0], { star: 1, seed: 6, trait: 'gem', theme: 'ice' }); assert.ok(g.act({ type: 'expOpen', star: 1, trait: '' }).ok); assert.equal(s.exp.theme, 'moss');
+  for (const [id, T] of Object.entries(THEMES)) { assert.ok(fs.existsSync(`public/assets/stages/${id}.webp`)); assert.equal(T.foes.length, 4); for (const f of [...T.foes, T.boss]) { assert.ok(fs.existsSync(`public/assets/props/foe-${f.id}.webp`), f.id); assert.ok(f.skill ? TRICKS[f.skill] : f.armor, `${f.id} 재주`); } }
+});
+
+const foe = (skill, more = {}) => ({ key: 'e0', id: 'x', skill, hp: 4000, max: 4000, atk: 40, agi: 5, ...more }), hero = (key, pet, more = {}) => ({ key, pet, role: roleOf(pet), hp: 5000, max: 5000, atk: 60, agi: 9, front: key < 'p2', ...more });
+test('👾 몬스터의 재주: 하나씩 제대로 · 얼면 한 차례 쉬고 치유가 녹임 · 추위에 사는 펫은 안 얾', () => {
+  const all = (evs, id) => evs.flatMap((e) => blows(e)).filter((x) => x.id === id), run = (party, foes, seed = 7) => fight(party, foes, rng(seed));
+  let o = run([hero('p0', 'cat')], [foe('soft')]); assert.ok(all(o.events, 'soft').length > 3); assert.ok(o.events.every((e) => !(e.a === 'p0' && e.crit)), '급소가 안 통함');
+  o = run([hero('p0', 'bear')], [foe('drain')]); assert.ok(all(o.events, 'drain').length > 3 && all(o.events, 'drain').every((x) => x.heal > 0 && x.t === 'e0'));
+  o = run([hero('p0', 'bear')], [foe('sneeze')]); assert.ok(all(o.events, 'sneeze').length > 1);
+  o = run([hero('p0', 'bear'), hero('p1', 'dog'), hero('p2', 'rabbit'), hero('p3', 'owl')], [foe('back')]); assert.ok(o.events.filter((e) => e.a === 'e0' && e.t).every((e) => e.t > 'p1'), '뒷줄만 노림');
+  o = run([hero('p0', 'bear')], [foe('back', { hp: 300 })]); assert.ok(o.events.some((e) => e.a === 'e0' && e.t === 'p0'), '뒷줄이 없으면 앞줄');
+  const two = () => [foe(null, { hp: 9000, max: 9000, atk: 5 }), foe('cover', { key: 'e1', atk: 5 })]; o = run([hero('p0', 'dog')], two()); assert.ok(all(o.events, 'cover').length > 3 && all(o.events, 'cover').every((x) => x.k === 'e1' && x.from === 'e0')); assert.equal(all(run([hero('p0', 'raccoon')], two()).events, 'cover').length, 0, '날쌘 펫은 돌아서 감');
+  o = run([hero('p0', 'dog')], [foe('freeze')]); const ice = all(o.events, 'freeze').length; assert.ok(ice > 2); assert.ok(Math.abs(o.events.filter((e) => e.skip === 'cold').length - ice) <= 1, '언 만큼 쉼'); for (const pet of ['polarbear', 'penguin']) assert.equal(all(run([hero('p0', pet)], [foe('freeze')]).events, 'freeze').length, 0, pet);
+  let thaw = 0; for (let k = 0; k < 20; k++) thaw += run([hero('p0', 'dog'), hero('p2', 'rabbit')], [foe('freeze')], k).events.filter((e) => e.thaw && e.a === 'p2' && e.heal >= 0).length; assert.ok(thaw > 5, '치유가 녹임');
+  o = run([hero('p0', 'bear'), hero('p1', 'dog'), hero('p2', 'owl')], [foe('gust', { hp: 9000, max: 9000 })]); const mine = o.events.filter((e) => e.a === 'e0' && !e.skip); mine.forEach((e, i) => assert.equal(!!e.gust, (i + 1) % TRICKS.gust.every === 0, `${i}`)); const g3 = mine.find((e) => e.gust); assert.deepEqual([g3.t, ...g3.gust.map((x) => x.t)].sort(), ['p0', 'p1', 'p2']); assert.equal(g3.fx.filter((x) => x.id === 'freeze').length, 1);
+  o = run([hero('p0', 'dog', { atk: 900 })], [foe('split', { hp: 500, max: 500 })]); const kids = kidsIn(o.events); assert.deepEqual(kids.map((k) => [k.key, k.from, k.hp]), [['e0a', 'e0', 175], ['e0b', 'e0', 175]]); assert.ok(o.win && kids.every((k) => !k.skill), '작은 눈뭉치는 더 안 갈라짐');
+  assert.ok([0, 3, 4].every((L) => guideFoes('moss', L, [hero('p0', 'dog')]).every((f) => !f.skill)), '촌장의 지도에선 재주를 안 부림');
+});
+
+test('👾 화면이 이벤트만 따라가도 끝난 체력이 서버와 같음 (얼음 신전 · 이끼 숲)', () => {
+  for (const theme in THEMES) for (let k = 0; k < 120; k++) {
+    const r = rng(k * 31 + 1), party = ['bear', 'dog', 'rabbit', 'cat'].map((p, i) => hero(`p${i}`, p, { hp: 900, max: 900, atk: 120 })), foes = makeFoes(theme, 1 + k % 3, k % 12, ['battle', 'elite', 'boss'][k % 3], r), hp = Object.fromEntries([...party, ...foes].map((x) => [x.key, x.hp])), o = fight(party, foes, r);
+    for (const q of kidsIn(o.events)) hp[q.key] = q.hp; for (const e of o.events) for (const f of blows(e)) hp[f.t] = Math.max(0, hp[f.t] + (f.heal || 0) - (f.dmg || 0)); assert.deepEqual(hp, Object.fromEntries([...party, ...foes].map((x) => [x.key, x.hp])), `${theme} ${k}`);
+  }
+});
+
 // 🍀 행운의 네잎클로버
 test('🎁 보스 상자의 특별한 것: 이겼을 때만 별마다 정한 확률로 하나 · 촌장의 지도에서는 안 나옴', () => {
-  const g = withParty(); for (const star of [1, 2, 3]) { const n = { luck: 0, ward: 0, trophy: 0 }; for (let k = 0; k < 1500; k++) { delete g.state.expTrophy; const x = beat(g, star, 40000 + k * 17).gift; if (x) n[x.startsWith('trophy') ? 'trophy' : x]++; } for (const k in n) assert.ok(Math.abs(n[k] / 1500 - EXP_GIFT_P[star][k]) < 0.035, `★${star} ${k} ${n[k] / 1500}`); }
+  const g = withParty(); g.state.foxBead = { got: 1 }; for (const star of [1, 2, 3]) { const n = { luck: 0, ward: 0, trophy: 0 }; for (let k = 0; k < 1500; k++) { delete g.state.expTrophy; const x = beat(g, star, 40000 + k * 17).gift; if (x) n[x.startsWith('trophy') ? 'trophy' : x]++; } for (const k in n) assert.ok(Math.abs(n[k] / 1500 - EXP_GIFT_P[star][k]) < 0.035, `★${star} ${k} ${n[k] / 1500}`); }
   const { luck, ward } = g.view().expedition.bag; assert.ok(luck > 0 && ward > 0); for (let k = 0; k < 200; k++) { delete g.state.expGuided; assert.equal(beat(g, 0, 900 + k).gift, undefined); }
   for (const how of ['wipe', 'retreat']) for (let k = 0; k < 60; k++) { g.state.exp = { ...g.freshExp(3, 40000 + k * 17), phase: 'run', party: [], xp: 0 }; assert.equal(g.expFinish(how).result.gift, undefined); g.expClose(); } assert.deepEqual([g.view().expedition.bag.luck, g.view().expedition.bag.ward], [luck, ward]);
 });
 
+test('🔮 여우구슬: 이끼 숲 보스에서 한 번만 · ★1 은 안 줌 · 열다섯 번째 이긴 날엔 꼭', () => {
+  const bead = withParty(), n = { 1: 0, 2: 0, 3: 0 }; for (const star of [1, 2, 3]) for (let k = 0; k < 1500; k++) { delete bead.state.foxBead; if (beat(bead, star, 40000 + k * 17).gift === EXP_BEAD.id) n[star]++; }
+  assert.equal(n[1], 0); for (const star of [2, 3]) assert.ok(Math.abs(n[star] / 1500 - EXP_BEAD.p[star]) < 0.03, `★${star} ${n[star] / 1500}`);
+  const g = withParty(); let at = 0; for (let k = 1; k <= 40; k++) if (beat(g, 1, 7000 + k * 13).gift === EXP_BEAD.id) { assert.equal(at, 0, '두 번 나오면 안 됨'); at = k; } assert.equal(at, EXP_BEAD.sure); assert.equal(g.state.inventory[EXP_BEAD.id], 1);
+  const ice = withParty(); for (let k = 0; k < 40; k++) assert.notEqual(beat(ice, 3, 7000 + k * 13, 'ice').gift, EXP_BEAD.id); assert.equal(ice.state.foxBead, undefined);
+});
+
+test('🌙 아기 구미호: 구슬을 놓고 Claude 가 열두 시간 일하면 깨어남 · 구슬을 치웠다 놓아도 그대로', () => {
+  const g = withParty(), d = { id: EXP_BEAD.id, i: 3, j: 3, flip: false, uid: 7777 }, here = () => g.petHomes().some((h) => h.pet === 'gumiho'); g.state.foxBead = { got: 1 };
+  Object.defineProperty(g, 'boosted', { get: () => work, configurable: true }); let work = true;
+  g.advanceBead(EXP_BEAD.wait * 2, true); assert.ok(!here(), '놓기 전엔 안 옴'); assert.equal(g.view().foxBead, null); g.state.decor.push(d); assert.ok(!here());
+  work = false; g.advanceBead(EXP_BEAD.wait * 2, true); assert.ok(!here(), '쉬는 시간은 세지 않음'); work = true; g.advanceBead(EXP_BEAD.wait - 60, true); assert.ok(!here()); assert.deepEqual(g.view().foxBead, { left: 60 }, '방석에서 자는 동안 남은 초'); assert.equal(g.view().pets[7777], undefined);
+  g.advanceBead(61, true); assert.ok(here()); assert.ok(g.view().foxBead.at > 0); assert.equal(g.view().pets[7777].hearts, 0);
+  g.petRecord(7777).love = 1e6; g.keepPet(d); g.state.decor.pop(); assert.ok(!here()); const d2 = { ...d, uid: 7778 }; g.state.decor.push(d2); g.returnPet(d2); assert.ok(here()); assert.equal(g.state.pets[7778].love, 1e6);
+  let stone = 0; for (let k = 0; k < 600; k++) { g.state.dig.shards = [{ id: 1, at: 0 }]; stone += g.collectShard(1).stone || 0; } assert.ok(Math.abs(stone / 600 - GUMIHO_STONE_P) < 0.07, String(stone / 600));
+});
+
+test('🌙 꼬리 방패: 쓰러질 한 방을 싸움마다 두 번, 다치지 않고 대신 막음 · 제 몫은 안 막음', () => {
+  const mk = (pet, k, hp) => { const s = petStats(pet, 12); return { key: `p${k}`, pet, role: roleOf(pet), ...s, atk: 1, hp, max: 200, front: k < 2 }; };
+  const party = [mk('fox', 0, 1), mk('cat', 1, 1), mk('dog', 2, 1), mk('gumiho', 3, 200)], foe = { id: 'slime', key: 'e0', hp: 9e4, max: 9e4, atk: 40, agi: 99 }, o = fight(party, [foe], rng(5));
+  const saves = o.events.filter((e) => e.save); assert.equal(saves.length, GIFT.gumiho); for (const e of saves) { assert.equal(e.t, 'p3'); assert.notEqual(e.save, 'p3'); assert.equal(e.dmg, 0); assert.ok(!e.ko); assert.ok(e.fx.some((x) => x.id === 'gumiho')); }
+  assert.equal(o.events.filter((e) => e.ko && e.t !== 'p3').length, 3, '두 번 뒤에는 막지 못함'); for (const f of ['pet-gumiho', 'pet-gumiho-l', 'pet-gumiho-face', 'fox-bead', 'fox-cushion', 'fox-orb']) assert.ok(fs.existsSync(`public/assets/props/${f}.webp`), f);
+});
+
 test('🗿 보스 전리품: 별마다 한 번만 · 보관함으로 · 치워도 다시 안 줌 · 그림이 있음', () => {
-  const g = withParty(); for (const star of [1, 2, 3]) for (let k = 0; k < 300; k++) beat(g, star, 40000 + k * 17); for (const x of TROPHIES) { const d = DECOR.find((q) => q.id === x.id); assert.ok(d && d.cost == null && d.noTrade && d.trophy === x.star); assert.equal(g.state.inventory[x.id], 1, x.id); assert.ok(fs.existsSync(`public/assets/props/${x.id}.webp`)); }
+  const g = withParty(); for (const theme in THEMES) for (const star of [1, 2, 3]) for (let k = 0; k < 300; k++) beat(g, star, 40000 + k * 17, theme); assert.equal(TROPHIES.length, Object.keys(THEMES).length * 3); for (const x of TROPHIES) { const d = DECOR.find((q) => q.id === x.id); assert.ok(d && d.cost == null && d.noTrade && d.trophy === x.star); assert.equal(g.state.inventory[x.id], 1, x.id); assert.ok(fs.existsSync(`public/assets/props/${x.id}.webp`)); }
   g.state.inventory[TROPHIES[2].id] = 0; let none = 0; for (let k = 0; k < 1500; k++) { const x = beat(g, 3, 40000 + k * 17).gift; assert.ok(!x?.startsWith('trophy')); if (!x) none++; } assert.ok(Math.abs(none / 1500 - 0.4) < 0.04, '이미 얻은 전리품의 몫은 네잎클로버로'); assert.equal(g.state.inventory[TROPHIES[2].id], 0);
 });
 

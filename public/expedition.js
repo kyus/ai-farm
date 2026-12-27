@@ -10,7 +10,7 @@ export const ROLES = {
   healer:  { emoji: '💚', name: '치유', hp: 0.9, atk: 0.6, agi: 1.0 },
 };
 export const SPECIES_ROLE = {
-  bear: 'guard', polarbear: 'guard', panda: 'guard', alpaca: 'guard', turtle: 'guard', capybara: 'guard',
+  bear: 'guard', polarbear: 'guard', panda: 'guard', alpaca: 'guard', turtle: 'guard', capybara: 'guard', gumiho: 'guard',
   dog: 'striker', fox: 'striker', redpanda: 'striker', otter: 'striker', penguin: 'striker',
   cat: 'nimble', raccoon: 'nimble', hedgehog: 'nimble',
   parrot: 'scout', tit: 'scout', owl: 'scout',
@@ -25,16 +25,17 @@ export const GIFTS = {
   cat: { name: '사냥 본능', say: '급소를 더 자주 노려요' }, raccoon: { name: '날랜 손', say: '덫을 다 풀고 원석을 챙겨요' }, hedgehog: { name: '따끔 가시', say: '앞에 서면 때린 적도 아파요' },
   parrot: { name: '응원 노래', say: '모두 조금 더 세져요' }, tit: { name: '쏙 피하기', say: '앞에 서도 잘 안 맞아요' }, owl: { name: '밤눈', say: '세 칸 앞 방까지 봐요' },
   rabbit: { name: '포근한 낮잠', say: '쉼터에서 더 많이 나아요' }, deer: { name: '풀잎 간호', say: '싸움이 끝나면 모두 나아요' }, hamster: { name: '볼주머니', say: '코인을 더 챙겨 와요' }, stag: { name: '숲의 숨결', say: '쓰러진 친구를 한 번 일으켜요' },
+  gumiho: { name: '꼬리 방패', say: '쓰러질 친구를 두 번 지켜요' },
 };
 export const speciesOf = (pet) => pet.split('-')[0];
 // 재주의 세기 (몫·확률)
-export const GIFT = { bear: 1.8, bearAt: 0.6, polarbear: 0.2, polarbearBoss: 0.12, panda: 0.02, alpaca: 0.94, turtle: 0.1, penguin: 1.5, capybara: 0.07, fox: 0.85, cat: 0.36, hedgehog: 0.4, parrot: 1.05, tit: 0.15, rabbit: 0.6, deer: 0.05, hamster: 1.1, stag: 0.1 };
-// 🏅 등급: 얻기 어려운 만큼 능력치 배율 (일반 = 싼 집 · 고급 = 비싼 집 · 희귀 = 떠돌이 상인 · 영웅 = 상인의 계절 한정 · 전설 = 세계수)
+export const GIFT = { bear: 1.8, bearAt: 0.6, polarbear: 0.2, polarbearBoss: 0.12, panda: 0.02, alpaca: 0.94, turtle: 0.1, penguin: 1.5, capybara: 0.07, fox: 0.85, cat: 0.36, hedgehog: 0.4, parrot: 1.05, tit: 0.15, rabbit: 0.6, deer: 0.05, hamster: 1.1, stag: 0.1, gumiho: 2 };
+// 🏅 등급: 얻기 어려운 만큼 능력치 배율 (일반 = 싼 집 · 고급 = 비싼 집 · 희귀 = 떠돌이 상인 · 영웅 = 상인의 계절 한정 · 전설 = 세계수 · 보스)
 export const GRADES = { common: { name: '일반', k: 1 }, fine: { name: '고급', k: 1.015 }, rare: { name: '희귀', k: 1.03 }, epic: { name: '영웅', k: 1.045 }, legend: { name: '전설', k: 1.05 } };
 export const SPECIES_GRADE = {
   dog: 'common', cat: 'common', rabbit: 'common', turtle: 'fine', parrot: 'fine', bear: 'fine',
   fox: 'rare', raccoon: 'rare', hedgehog: 'rare', deer: 'rare', redpanda: 'rare', panda: 'rare', alpaca: 'rare',
-  penguin: 'epic', polarbear: 'epic', tit: 'epic', otter: 'epic', capybara: 'epic', hamster: 'epic', stag: 'legend', owl: 'legend',
+  penguin: 'epic', polarbear: 'epic', tit: 'epic', otter: 'epic', capybara: 'epic', hamster: 'epic', stag: 'legend', owl: 'legend', gumiho: 'legend',
 };
 export const gradeOf = (pet) => SPECIES_GRADE[speciesOf(pet)] || 'common';
 export const EXP_PARTY = 4;            // 원정대 (앞줄 2 · 뒷줄 2)
@@ -52,7 +53,7 @@ export const EXP_FOOD = {
   turtle: ['tomato', 200], parrot: ['corn', 80], bear: ['strawberry', 35],
   fox: ['strawberry', 120], hedgehog: ['strawberry', 120], deer: ['pumpkin', 55], alpaca: ['pumpkin', 55], raccoon: ['watermelon', 25], panda: ['watermelon', 25], redpanda: ['blueberry', 12],
   polarbear: BERRY, tit: BERRY, capybara: ['watermelon', 80], hamster: ['grape', 18], otter: ['fish', 1, BERRY], penguin: ['fish', 1, BERRY],
-  stag: ['grape', 50], owl: ['pineapple', 25],
+  stag: ['grape', 50], owl: ['pineapple', 25], gumiho: ['blueberry', 120],
 };
 export const mealXp = (lv) => 100 + 25 * lv; // 하루 세 끼면 한 레벨쯤
 export const EXP_REST_MS = 60 * 60_000; // 쓰러진 펫은 1시간 쉼 (원정만 못 감)
@@ -64,7 +65,7 @@ export const EXP_WARN = 0.9; // 원정대 힘이 추천의 이만큼도 안 되�
 export const rollStar = (best, rand = Math.random) => { let x = rand(); const P = EXP_STAR_P[Math.min(3, best || 0)]; for (let k = 0; k < 3; k++) if ((x -= P[k]) < 0) return k + 1; return 3; };
 // 👴 촌장의 낡은 지도 (별 0): 처음 한 번 해 보는 얕은 굴. 싸움 → 샘물/보물 → 덫/상자 → 싸움 → 꼬마 골렘. 어느 길로 가도 원석 다섯 개는 넘게 모여 강화제 하나를 만들어 볼 수 있음
 // pay: 코인·경험치가 별 하나짜리의 이만큼 · pack: 촌장이 챙겨 준 도시락거리 (내 창고는 안 줄어듦) · lend: 데려갈 펫이 둘도 안 되면 빌려주는 길동무
-export const EXP_GUIDE = { layers: 4, pay: 0.3, map: { star: 1, trait: 'dew' }, pack: { carrot: 3000 }, name: '이끼 숲 어귀', boss: '꼬마 이끼 골렘', small: 0.62, stone: { battle: 1, chest: 1, event: 1, boss: 3 }, foes: { 0: [['slime', 'slime'], 2, 0.24], 3: [['shroom', 'bat'], 2.4, 0.22], 4: [['boss'], 3, 0.26] },
+export const EXP_GUIDE = { layers: 4, pay: 0.3, map: { star: 1, trait: 'dew', theme: 'moss' }, pack: { carrot: 3000 }, name: '이끼 숲 어귀', boss: '꼬마 이끼 골렘', small: 0.62, stone: { battle: 1, chest: 1, event: 1, boss: 3 }, foes: { 0: [['slime', 'slime'], 2, 0.24], 3: [['shroom', 'bat'], 2.4, 0.22], 4: [['boss'], 3, 0.26] },
   lend: [{ uid: 'chief-0', pet: 'dog-corgi', name: '촌장네 코기' }, { uid: 'chief-1', pet: 'rabbit-lop', name: '촌장네 토끼' }] };
 export const layersOf = (star) => (star ? EXP_LAYERS : EXP_GUIDE.layers); // 보스가 있는 칸
 export const EXP_TRAP = { 0: 0.1, 1: 0.12, 2: 0.24, 3: 0.3 }; // 덫: 최대 체력의 몫
@@ -75,19 +76,19 @@ export const EXP_BOSS_MAP_P = 0.1;     // 보스를 깨면 이 확률로 지도 
 // 🧭 지도마다 하나인 특징: 좋은 점(good)과 곤란한 점(bad)이 하나씩 → 데려갈 펫이 달라짐. 지도를 얻을 때 정해짐 (촌장의 지도엔 없음)
 //   rooms: 방이 나올 비중 배수 · stone·coins·xp: 받는 양 배수 · box: 보물 방·숨은 방·사건 상자의 코인과 원석 배수 · boss: 보스 체력·힘 배수 · prize: 지도 조각과 특별한 것이 나올 확률 배수 · dark: 한 칸 덜 보임
 export const MAP_TRAITS = {
-  gem: { name: '원석 굴', good: '원석이 두 배로 나와요', bad: '코인은 없어요', stone: 2, coins: 0 },
-  dew: { name: '이슬 굴', good: '샘물이 많아요', bad: '원석과 코인이 적어요', rooms: { spring: 3, trap: 0.4 }, stone: 0.6, coins: 0.6 },
-  trap: { name: '덫투성이 굴', good: '보물 상자가 많아요', bad: '덫도 많아요', rooms: { chest: 2.2, trap: 2.6 } },
-  crowd: { name: '북적이는 굴', good: '경험치가 두 배예요', bad: '싸움이 많아요', rooms: { battle: 2.2, trap: 0.5, chest: 0.8 }, xp: 2 },
-  dark: { name: '캄캄한 굴', good: '상자 속 보물이 두 배예요', bad: '앞길이 잘 안 보여요', box: 2, dark: 1 },
-  rage: { name: '성난 골렘 굴', good: '보스 상자에서 귀한 것이 잘 나와요', bad: '보스가 더 세요', boss: 1.07, prize: 2 },
+  gem: { name: '원석 길', good: '원석이 두 배로 나와요', bad: '코인은 없어요', stone: 2, coins: 0 },
+  dew: { name: '이슬 길', good: '샘물이 많아요', bad: '원석과 코인이 적어요', rooms: { spring: 3, trap: 0.4 }, stone: 0.6, coins: 0.6 },
+  trap: { name: '덫투성이 길', good: '보물 상자가 많아요', bad: '덫도 많아요', rooms: { chest: 2.2, trap: 2.6 } },
+  crowd: { name: '북적이는 길', good: '경험치가 두 배예요', bad: '싸움이 많아요', rooms: { battle: 2.2, trap: 0.5, chest: 0.8 }, xp: 2 },
+  dark: { name: '캄캄한 길', good: '상자 속 보물이 두 배예요', bad: '앞길이 잘 안 보여요', box: 2, dark: 1 },
+  rage: { name: '성난 보스 길', good: '보스 상자에서 귀한 것이 잘 나와요', bad: '보스가 더 세요', boss: 1.07, prize: 2 },
 };
 export const traitOf = (id) => (Object.hasOwn(MAP_TRAITS, id ?? '') ? MAP_TRAITS[id] : {});
 export const rollTrait = (rand = Math.random) => { const k = Object.keys(MAP_TRAITS); return k[Math.min(k.length - 1, Math.floor(rand() * k.length))]; };
 // 💎 강화 원석 (별을 곱함) → 🧪 강화제 · 강화제 + 그 단계의 특등급 작물 → 펫 +1, +2 … (끝없이)
-// 🧩 새 땅의 지도 조각: 여덟을 다 모으면 새 땅으로 가는 길. 촌장의 지도(별 0)를 처음 깨면 하나 · ★3 보스는 절반 · ★2 보스는 드물게 · ★1 은 안 줌
+// 🧩 새 땅의 지도 조각: EXP_PIECES 개를 다 모으면 새 땅으로 가는 길. 촌장의 지도(별 0)를 처음 깨면 하나 · ★3 보스는 절반 · ★2 보스는 드물게 · ★1 은 안 줌
 // 안 나올 때마다 EXP_PIECE_MISS 만큼 쌓여, 이번 몫까지 EXP_PIECE_PITY 가 되면 꼭 나옴 (★3 은 세 번째 · ★2 는 열 번째)
-export const EXP_PIECES = 8, EXP_PIECE_P = { 0: 1, 2: 0.1, 3: 0.5 }, EXP_PIECE_MISS = { 0: 0, 2: 1, 3: 4 }, EXP_PIECE_PITY = 10;
+export const EXP_PIECES = 16, EXP_PIECE_P = { 0: 1, 2: 0.1, 3: 0.5 }, EXP_PIECE_MISS = { 0: 0, 2: 1, 3: 4 }, EXP_PIECE_PITY = 10;
 export const EXP_STONE = { battle: 1, elite: 3, chest: 2, hidden: 4, event: 2, boss: 10 };
 export const EXP_BREW = { stone: 5 };
 export const EXP_PLUS_SAFE = 10, EXP_PLUS = 0.04; // 한 단계마다 능력치 +4% (끝이 없음) · +10 부터는 실패하면 내려갈 수 있음
@@ -107,7 +108,9 @@ export const EXP_LUCK = 0.05;
 // 🎁 보스 상자의 특별한 것: 별마다 이 확률로, 상자 하나에 셋 중 하나만 (전리품은 별마다 한 번 · 이미 얻었으면 그 몫은 네잎클로버로)
 //   luck 🍀 네잎클로버 · ward 🛡️ 이끼 부적: +10 부터 실패해 내려갈 것을 한 번 막고 부서짐 (막지 않았으면 그대로) · trophy 🗿 보스 전리품: 농장에 놓는 꾸미기
 export const EXP_GIFT_P = { 1: { luck: 0.1, ward: 0.04, trophy: 0.1 }, 2: { luck: 0.15, ward: 0.08, trophy: 0.15 }, 3: { luck: 0.25, ward: 0.15, trophy: 0.2 } };
-export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }];
+// 🔮 여우구슬: 이끼 숲 보스가 품은 전설 펫의 구슬 (한 번뿐). 별마다 이 확률로, 이끼 숲을 sure 번째 이기면(별은 상관없이) 꼭 나옴. 농장에 놓고 Claude 가 wait 초 일하면 방석에서 자던 주인(아기 구미호)이 깨어남
+export const EXP_BEAD = { id: 'fox-bead', name: '여우구슬', theme: 'moss', p: { 2: 0.05, 3: 0.12 }, sure: 15, wait: 12 * 3600 };
+export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }, { id: 'trophy-mammoth-1', boss: 'mammoth', star: 1, name: '혼쭐난 서리 매머드' }, { id: 'trophy-mammoth-2', boss: 'mammoth', star: 2, name: '은빛 서리 매머드' }, { id: 'trophy-mammoth-3', boss: 'mammoth', star: 3, name: '금빛 서리 매머드' }];
 export const luckChance = (chance, n) => Math.min(1, pct(chance + n * EXP_LUCK));
 export const luckMax = (chance) => Math.max(0, Math.ceil(pct(1 - chance) / EXP_LUCK - 1e-9)); // 100% 까지 드는 개수
 
@@ -123,18 +126,45 @@ export const powerOf = (st) => Math.round(st.hp / 4 + st.atk * 2 + st.agi);
 export const EXP_REC = { 0: 100, 1: 900, 2: 1130, 3: 1620 }; // 별마다 추천 전력 (원정대 넷의 합) — 이만하면 절반쯤 깸
 
 // 🌸 이끼 숲 동굴 (샘플 테마 하나)
+// 👾 몬스터의 재주 (skill): 하나씩. 화면이 name 을 그 몬스터 머리 위에 띄움 (fx.id 가 재주 이름)
+export const TRICKS = {
+  soft: { name: '말랑말랑' }, // 급소가 안 통함
+  drain: { name: '쪽쪽', k: 0.6 }, // 문 만큼의 몫을 제 체력으로
+  sneeze: { name: '에취!', p: 0.3, k: 0.6 }, // 홀씨를 마신 펫은 다음 한 대가 약해짐
+  split: { name: '데굴데굴', n: 2, hp: 0.35, atk: 0.6, small: 0.66 }, // 쓰러지면 작은 둘로
+  back: { name: '슈웅' }, // 앞줄을 넘어 뒷줄을 노림
+  cover: { name: '내가 막을게!', p: 0.45, k: 0.8 }, // 옆 친구 대신 맞음 (날쌘 펫은 돌아서 감)
+  freeze: { name: '꽁꽁!', p: 0.25 }, // 얼면 한 차례 쉼 · 치유 펫이 돌보면 녹음 · 추위에 사는 펫(COLDPROOF)은 안 얾
+  gust: { name: '눈보라!', every: 3, k: 0.48 }, // every 번째 차례마다 모두를 때리고 하나를 얼림
+};
+export const COLDPROOF = ['polarbear', 'penguin'];
+export const kidsIn = (events) => (events || []).flatMap((e) => blows(e).flatMap((b) => b.kids || [])); // 싸우다 갈라져 나온 적들
+export const blows = (e) => [e, ...(e.fx || []), ...(e.gust || []).flatMap(blows)]; // 한 차례에 일어난 일을 납작하게 (t · dmg · heal)
+// 스테이지: season 이 있으면 그 계절에 얻는 지도에만 (없으면 늘) — rollTheme
 export const THEMES = {
   moss: {
     name: '이끼 숲 동굴', emoji: '🌿', cover: '이끼가 길을 덮었어요', // cover: 다녀온 길이 사라지는 까닭 (땅마다 — 눈·모래 …)
     foes: [
-      { id: 'slime', name: '이끼 슬라임', emoji: '🟢', hp: 34, atk: 7, agi: 5 },
-      { id: 'bat', name: '동굴 박쥐', emoji: '🦇', hp: 22, atk: 9, agi: 16 },
-      { id: 'shroom', name: '버섯 도깨비', emoji: '🍄', hp: 48, atk: 10, agi: 7 },
+      { id: 'slime', name: '이끼 슬라임', emoji: '🟢', hp: 34, atk: 7, agi: 5, skill: 'soft' },
+      { id: 'bat', name: '동굴 박쥐', emoji: '🦇', hp: 22, atk: 9, agi: 16, skill: 'drain' },
+      { id: 'shroom', name: '버섯 도깨비', emoji: '🍄', hp: 48, atk: 10, agi: 7, skill: 'sneeze' },
       { id: 'rockturtle', name: '바위 거북', emoji: '🪨', hp: 80, atk: 8, agi: 3, armor: true }, // 단단함: 돌격이 아니면 피해 ×0.6
     ],
     boss: { id: 'golem', name: '이끼 골렘', angry: '성난 이끼 골렘', emoji: '🗿', hp: 180, atk: 32, agi: 6, armor: true, boss: true },
   },
+  ice: {
+    name: '얼음 신전', emoji: '❄️', season: 'winter', cover: '눈이 길을 덮었어요',
+    foes: [
+      { id: 'puff', name: '눈뭉치 요정', emoji: '⚪', hp: 36, atk: 7, agi: 6, skill: 'split' },
+      { id: 'icebat', name: '고드름 박쥐', emoji: '🦇', hp: 24, atk: 9, agi: 16, skill: 'back' },
+      { id: 'snowman', name: '눈사람 병정', emoji: '⛄', hp: 68, atk: 8, agi: 4, skill: 'cover' },
+      { id: 'frostfox', name: '서리 여우불', emoji: '🦊', hp: 42, atk: 9, agi: 11, skill: 'freeze' },
+    ],
+    boss: { id: 'mammoth', name: '서리 매머드', angry: '성난 서리 매머드', emoji: '🦣', hp: 188, atk: 34, agi: 6, skill: 'gust', boss: true },
+  },
 };
+export const themeOf = (id) => (Object.hasOwn(THEMES, id ?? '') ? id : 'moss'); // 예전 지도엔 스테이지가 안 적혀 있음 → 이끼 숲
+export const rollTheme = (season, rand = Math.random) => { const k = Object.keys(THEMES).filter((x) => !THEMES[x].season || THEMES[x].season === season); return k[Math.min(k.length - 1, Math.floor(rand() * k.length))]; };
 
 // 씨앗 있는 난수 (mulberry32)
 export function rng(seed) {
@@ -199,7 +229,7 @@ export function makeFoes(theme, star, L, kind, r, trait) {
 // 촌장의 지도에 나오는 적: 데려온 원정대에 맞춰 세기를 정함 (누가 가도 몇 바퀴 안에 이기고, 조금은 다쳐서 샘물이 반가움). EXP_GUIDE.foes: 칸 → [적 번호들, 버티는 바퀴, 원정대 체력을 깎는 몫]
 export function guideFoes(theme, L, party) {
   const T = THEMES[theme], [ids, rounds, share] = EXP_GUIDE.foes[L], up = party.filter((p) => p.hp > 0), sum = (k) => up.reduce((a, p) => a + p[k], 0), n = ids.length;
-  return ids.map((id, i) => { const f = id === 'boss' ? { ...T.boss, name: EXP_GUIDE.boss, small: EXP_GUIDE.small } : T.foes.find((x) => x.id === id), hp = Math.max(8, Math.round(sum('atk') * rounds / n)); return { ...f, key: `e${i}`, hp, max: hp, atk: Math.max(1, Math.round(sum('hp') * share / rounds / n)) }; });
+  return ids.map((id, i) => { const f = id === 'boss' ? { ...T.boss, name: EXP_GUIDE.boss, small: EXP_GUIDE.small } : T.foes.find((x) => x.id === id), hp = Math.max(8, Math.round(sum('atk') * rounds / n)); return { ...f, skill: undefined, key: `e${i}`, hp, max: hp, atk: Math.max(1, Math.round(sum('hp') * share / rounds / n)) }; }); // 처음 배우는 굴의 적은 재주를 안 부림
 }
 const scaleFoe = (f, k, i) => ({ ...f, key: `e${i}`, hp: Math.round(f.hp * k), max: Math.round(f.hp * k), atk: Math.round(f.atk * Math.sqrt(k) * 1.05), agi: f.agi });
 
@@ -219,11 +249,12 @@ export function eatLunch(l, meals) { // 먹다 만 것부터, 그다음 싼 작�
 
 // 자동 전투: 재주 순서로 한 번씩, 어느 한쪽이 다 쓰러질 때까지. party: [{ key, pet, role, hp, max, atk, agi, front }] (쓰러짐 hp 0)
 // 돌려줌 { win, events: [{ a, t, dmg?, heal?, miss?, crit?, ko?, skip?, fx? }], open } — party·foes 의 hp 를 그 자리에서 깎음
+// 몬스터의 재주도 fx 에 실림 (id 는 TRICKS): kids 갈라져 나온 적들 · from 대신 맞아 준 친구 · gust 눈보라에 함께 맞은 나머지 [{ a, t, dmg… }]
 // 고유 재주: fx·open = [{ k: 펫 key, id: 동물, t: 받는 쪽 key, heal?, dmg?, ko? }] (화면이 재주 이름을 띄움) · skip: 'cold'|'scare'|'hungry' 차례를 놓침 · food: 그 펫이 먹고 남은 식량
 export function fight(party, foes, r, { revive = true, food, eat = 1 } = {}) { // food: 바구니의 식량 · eat: 한 차례에 먹는 양 (모자라면 있는 만큼만 먹고 움직임 · food 가 없으면 먹지 않아도 됨 — 바구니가 생기기 전에 떠난 원정)
   // revive: 은빛 수사슴이 아직 아무도 안 일으켰음 (원정에 한 번)
   const events = [], open = [], alive = (xs) => xs.filter((x) => x.hp > 0);
-  const is = (x, sp) => !!x.pet && speciesOf(x.pet) === sp, stun = new Map(), weak = new Set(), shell = new Set(alive(party).filter((p) => is(p, 'turtle')).map((p) => p.key));
+  let saves = GIFT.gumiho; const is = (x, sp) => !!x.pet && speciesOf(x.pet) === sp, stun = new Map(), weak = new Set(), sneezy = new Set(), turns = new Map(), shell = new Set(alive(party).filter((p) => is(p, 'turtle')).map((p) => p.key));
   for (const p of alive(party)) {
     if (is(p, 'parrot') && !open.some((o) => o.id === 'parrot')) open.push({ k: p.key, id: 'parrot', t: p.key });
     if (is(p, 'redpanda')) { const f = alive(foes).filter((x) => !stun.has(x.key)).sort((a, b) => b.atk - a.atk)[0]; if (f) { stun.set(f.key, 'scare'); open.push({ k: p.key, id: 'redpanda', t: f.key }); } }
@@ -244,14 +275,17 @@ export function fight(party, foes, r, { revive = true, food, eat = 1 } = {}) { /
   function act(x, isPet) { // 한 차례
     if (isPet && x.role === 'healer') {
       const low = alive(party).sort((a, b) => a.hp / a.max - b.hp / b.max)[0];
-      if (low.hp / low.max < 0.6) { const h = Math.min(low.max - low.hp, Math.round(x.atk * 2.2 + 6)); low.hp += h; events.push({ a: x.key, t: low.key, heal: h }); return; }
+      const cold = low.hp / low.max < 0.6 ? null : alive(party).find((p) => stun.get(p.key) === 'cold'), to = cold || low;
+      if (cold || low.hp / low.max < 0.6) { const h = Math.min(to.max - to.hp, Math.round(x.atk * 2.2 + 6)), thaw = stun.get(to.key) === 'cold' && stun.delete(to.key); to.hp += h; events.push({ a: x.key, t: to.key, heal: h, thaw: thaw || undefined }); return; } // 언 친구는 돌보면 녹음
     }
     let t;
     if (isPet) {
       const fs = alive(foes);
       t = is(x, 'penguin') ? fs.sort((a, b) => a.hp - b.hp)[0] : x.role === 'striker' ? fs.sort((a, b) => b.hp - a.hp)[0] : fs[Math.floor(r() * fs.length)];
-    } else {
-      const front = alive(party).filter((p) => p.front), pool = front.length ? front : alive(party);
+      const man = x.role !== 'nimble' && fs.find((f) => f.skill === 'cover' && f !== t); if (man && r() < TRICKS.cover.p) { hit(x, man, true, TRICKS.cover.k, [{ k: man.key, id: 'cover', t: man.key, from: t.key }]); return; }
+    } else if (x.skill === 'gust' && turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key) % TRICKS.gust.every === 0) return gust(x);
+    else {
+      const row = alive(party).filter((p) => !!p.front === (x.skill !== 'back')), pool = row.length ? row : alive(party);
       const guards = pool.filter((p) => p.role === 'guard');
       t = guards.length && r() < 0.65 ? guards[Math.floor(r() * guards.length)] : pool[Math.floor(r() * pool.length)];
     }
@@ -259,21 +293,34 @@ export function fight(party, foes, r, { revive = true, food, eat = 1 } = {}) { /
     if (ko && isPet && is(x, 'penguin') && alive(foes).length) { events.at(-1).fx = [{ k: x.key, id: 'penguin', t: x.key }]; hit(x, alive(foes).sort((a, b) => a.hp - b.hp)[0], true, GIFT.penguin); } // 한 차례에 한 번만 더
   }
 
-  function hit(x, t, isPet, k = 1) { // 한 대. 쓰러뜨렸으면 true
+  function gust(x) { // 눈보라: 모두를 한 번에 때리고 하나를 얼림 (한 차례의 일이라 이벤트 하나로)
+    const at = events.length; for (const p of alive(party)) hit(x, p, false, TRICKS.gust.k); const [first, ...rest] = events.splice(at); events.push({ ...first, gust: rest });
+    const p = alive(party).filter((q) => canFreeze(q)); if (p.length) freeze(x, p[Math.floor(r() * p.length)], (events.at(-1).fx ||= []));
+  }
+  function canFreeze(p) { return !stun.has(p.key) && !COLDPROOF.includes(speciesOf(p.pet)); }
+  function freeze(x, p, fx) { stun.set(p.key, 'cold'); fx.push({ k: x.key, id: 'freeze', t: p.key }); }
+  function hit(x, t, isPet, k = 1, was = []) { // 한 대. 쓰러뜨렸으면 true · was: 맞기 전에 일어난 재주
     const miss = r() < Math.max(0.03, Math.min(0.3, (t.agi - x.agi) / 120 + 0.06)) + (is(t, 'tit') ? GIFT.tit : 0);
-    if (miss) { events.push({ a: x.key, t: t.key, miss: true }); return false; }
-    const fx = [], gift = (p, to, more) => fx.push({ k: p.key, id: speciesOf(p.pet), t: to.key, ...more });
-    const crit = isPet && x.role === 'nimble' && r() < (is(x, 'cat') ? GIFT.cat : 0.28);
+    if (miss) { events.push({ a: x.key, t: t.key, miss: true, fx: was.length ? was : undefined }); return false; }
+    const fx = [...was], trick = (id, f, to, more) => fx.push({ k: f.key, id, t: to.key, ...more }), gift = (p, to, more) => fx.push({ k: p.key, id: speciesOf(p.pet), t: to.key, ...more });
+    let crit = isPet && x.role === 'nimble' && r() < (is(x, 'cat') ? GIFT.cat : 0.28); if (crit && t.skill === 'soft') { crit = false; trick('soft', t, t); }
     let dmg = x.atk * (0.85 + r() * 0.3) * (crit ? 1.8 : 1) * k;
     if (!isPet && t.role === 'guard') dmg *= 0.7;
     if (isPet && t.armor && x.role !== 'striker') dmg *= 0.75;
     if (isPet && alive(party).some((p) => is(p, 'parrot'))) dmg *= GIFT.parrot;
     if (is(x, 'bear') && x.hp < x.max * GIFT.bearAt) { dmg *= GIFT.bear; gift(x, x); }
     if (weak.has(x.key)) dmg *= GIFT.alpaca;
+    if (isPet && sneezy.delete(x.key)) dmg *= TRICKS.sneeze.k;
     if (shell.delete(t.key)) { dmg *= GIFT.turtle; gift(t, t); }
     dmg = Math.max(1, Math.round(dmg));
+    const tail = !isPet && saves > 0 && dmg >= t.hp && !is(t, 'gumiho') && alive(party).find((p) => is(p, 'gumiho') && !stun.has(p.key));
+    if (tail) { saves--; gift(tail, tail); events.push({ a: x.key, t: tail.key, dmg: 0, save: t.key, fx }); return false; } // 구미호가 뛰어들어 꼬리로 다 막음
     t.hp = Math.max(0, t.hp - dmg);
     const ev = { a: x.key, t: t.key, dmg, crit: crit || undefined, ko: t.hp === 0 || undefined }; events.push(ev);
+    if (x.skill === 'drain' && x.hp > 0 && x.hp < x.max) { const h = Math.min(x.max - x.hp, Math.max(1, Math.round(dmg * TRICKS.drain.k))); x.hp += h; trick('drain', x, x, { heal: h }); }
+    if (x.skill === 'sneeze' && t.hp > 0 && !sneezy.has(t.key) && r() < TRICKS.sneeze.p) { sneezy.add(t.key); trick('sneeze', x, t); }
+    if (x.skill === 'freeze' && t.hp > 0 && canFreeze(t) && r() < TRICKS.freeze.p) freeze(x, t, fx);
+    if (t.skill === 'split' && t.hp === 0) { const S = TRICKS.split, kids = Array.from({ length: S.n }, (_, i) => { const hp = Math.max(1, Math.round(t.max * S.hp)); return { ...t, skill: undefined, elite: undefined, key: `${t.key}${'ab'[i]}`, from: t.key, hp, max: hp, atk: Math.max(1, Math.round(t.atk * S.atk)), small: (t.small || 1) * S.small }; }); foes.push(...kids); trick('split', t, t, { kids: kids.map((q) => ({ ...q })) }); }
     if (is(x, 'polarbear') && t.hp > 0 && !stun.has(t.key) && r() < (t.boss ? GIFT.polarbearBoss : GIFT.polarbear)) { stun.set(t.key, 'cold'); gift(x, t); }
     if (is(x, 'alpaca') && t.hp > 0 && !weak.has(t.key)) { weak.add(t.key); gift(x, t); }
     if (is(x, 'panda') && x.hp < x.max) { const h = Math.min(x.max - x.hp, Math.round(x.max * GIFT.panda)); x.hp += h; gift(x, x, { heal: h }); }
