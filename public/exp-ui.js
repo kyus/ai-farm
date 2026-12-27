@@ -5,7 +5,7 @@ import { createAdventure } from './adventure.js';
 export function createExpedition({ actResult, getState, fmtCost, sfx, toggleSfx, music, pets, onTrip }) {
   const view = () => getState()?.expedition || { roster: [] };
   const trip = createAdventure({ pets, sfx, toggleSfx, music, fmtCost, onEnter: () => onTrip(true), onLeave: () => onTrip(false), api: {
-    view, working: () => !!getState()?.boosted, run: () => view().run, open: (star) => actResult({ type: 'expOpen', star }), start: (party, lunch) => actResult({ type: 'expStart', party, lunch }), move: (id) => actResult({ type: 'expMove', id }), event: (choice) => actResult({ type: 'expEvent', choice }),
+    view, working: () => !!getState()?.boosted, run: () => view().run, open: (star, trait) => actResult({ type: 'expOpen', star, trait }), start: (party, lunch) => actResult({ type: 'expStart', party, lunch }), move: (id) => actResult({ type: 'expMove', id }), event: (choice) => actResult({ type: 'expEvent', choice }),
     retreat: () => actResult({ type: 'expRetreat' }), close: () => actResult({ type: 'expClose' }),
     train: (uid) => actResult({ type: 'expTrain', uid }), meal: (uid) => actResult({ type: 'expMeal', uid }),
     brew: () => actResult({ type: 'expBrew' }), enhance: (uid, luck, ward) => actResult({ type: 'expEnhance', uid, luck, ward }),

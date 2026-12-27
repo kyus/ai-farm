@@ -59,20 +59,31 @@ export const EXP_REST_MS = 60 * 60_000; // 쓰러진 펫은 1시간 쉼 (원정�
 export const EXP_WIPE_KEEP = 1 / 3;    // 전멸하면 모은 보물의 몫
 export const EXP_LAYERS = 12;          // 3층 × 4칸 (+ 마지막 보스)
 // 별은 지도를 캐는 순간 정해짐: 지금까지 깬 가장 높은 별(expBest)이 높을수록 어려운 지도가 자주 나옴 · 어느 지도로 떠날지는 고름
-export const EXP_STAR_P = { 0: [0.8, 0.16, 0.04], 1: [0.3, 0.52, 0.18], 2: [0.06, 0.36, 0.58], 3: [0.03, 0.15, 0.82] };
+export const EXP_STAR_P = { 0: [0.8, 0.16, 0.04], 1: [0.6, 0.32, 0.08], 2: [0.5, 0.35, 0.15], 3: [0.45, 0.35, 0.2] };
 export const EXP_WARN = 0.9; // 원정대 힘이 추천의 이만큼도 안 되면 떠나기 전에 한 번 물어봄 (이쯤이면 열에 한 번도 깨기 어려움)
 export const rollStar = (best, rand = Math.random) => { let x = rand(); const P = EXP_STAR_P[Math.min(3, best || 0)]; for (let k = 0; k < 3; k++) if ((x -= P[k]) < 0) return k + 1; return 3; };
 // 👴 촌장의 낡은 지도 (별 0): 처음 한 번 해 보는 얕은 굴. 싸움 → 샘물/보물 → 덫/상자 → 싸움 → 꼬마 골렘. 어느 길로 가도 원석 다섯 개는 넘게 모여 강화제 하나를 만들어 볼 수 있음
 // pay: 코인·경험치가 별 하나짜리의 이만큼 · pack: 촌장이 챙겨 준 도시락거리 (내 창고는 안 줄어듦) · lend: 데려갈 펫이 둘도 안 되면 빌려주는 길동무
-export const EXP_GUIDE = { layers: 4, pay: 0.3, map: 1, pack: { carrot: 3000 }, name: '이끼 숲 어귀', boss: '꼬마 이끼 골렘', small: 0.62, stone: { battle: 1, chest: 1, event: 1, boss: 3 }, foes: { 0: [['slime', 'slime'], 2, 0.24], 3: [['shroom', 'bat'], 2.4, 0.22], 4: [['boss'], 3, 0.26] },
+export const EXP_GUIDE = { layers: 4, pay: 0.3, map: { star: 1, trait: 'dew' }, pack: { carrot: 3000 }, name: '이끼 숲 어귀', boss: '꼬마 이끼 골렘', small: 0.62, stone: { battle: 1, chest: 1, event: 1, boss: 3 }, foes: { 0: [['slime', 'slime'], 2, 0.24], 3: [['shroom', 'bat'], 2.4, 0.22], 4: [['boss'], 3, 0.26] },
   lend: [{ uid: 'chief-0', pet: 'dog-corgi', name: '촌장네 코기' }, { uid: 'chief-1', pet: 'rabbit-lop', name: '촌장네 토끼' }] };
 export const layersOf = (star) => (star ? EXP_LAYERS : EXP_GUIDE.layers); // 보스가 있는 칸
 export const EXP_TRAP = { 0: 0.1, 1: 0.12, 2: 0.24, 3: 0.3 }; // 덫: 최대 체력의 몫
 // 보물 (레벨 구간 rewardGap 의 비율 · 별을 곱함). 코인은 덤: ★3 을 깨도 그 무렵 하루 벌이의 15% 안팎
 export const EXP_LOOT = { battle: 0.001, elite: 0.0027, chest: 0.0033, hidden: 0.0067, boss: 0.02, event: 0.005 };
-// 🗺️ 지도가 들어오는 길 넷: 발굴(DIG_MAP_P) · 떠돌이 상인의 특상품 · 세계수 카드 · 보스 상자. 하루 다섯 시간 일하면 다 합쳐 이틀에 한 장쯤이 되게 맞춤 (하나를 올리면 다른 쪽을 내릴 것)
+// 🗺️ 지도가 들어오는 길 넷: 발굴(DIG_MAP_P) · 떠돌이 상인의 특상품 · 세계수 카드 · 보스 상자. 하루 다섯 시간 일하면 다 합쳐 여덟 시간 일한 날 두 장쯤이 되게 맞춤 (하나를 올리면 다른 쪽을 내릴 것 · 상인과 세계수는 늘 ★3)
 export const EXP_BOSS_MAP_P = 0.1;     // 보스를 깨면 이 확률로 지도 한 장 (촌장의 지도는 처음 깰 때 꼭 ★1 한 장 — EXP_GUIDE.map)
-export const EXP_MAP_PRICE = { 1: 0.4, 2: 0.7, 3: 1 }; // 상인이 지도 값으로 받는 특등급: 그 작물이 드는 강화 한 번 몫(EXP_PLUS_STEP)의 이만큼
+// 🧭 지도마다 하나인 특징: 좋은 점(good)과 곤란한 점(bad)이 하나씩 → 데려갈 펫이 달라짐. 지도를 얻을 때 정해짐 (촌장의 지도엔 없음)
+//   rooms: 방이 나올 비중 배수 · stone·coins·xp: 받는 양 배수 · box: 보물 방·숨은 방·사건 상자의 코인과 원석 배수 · boss: 보스 체력·힘 배수 · prize: 지도 조각과 특별한 것이 나올 확률 배수 · dark: 한 칸 덜 보임
+export const MAP_TRAITS = {
+  gem: { name: '원석 굴', good: '원석이 두 배로 나와요', bad: '코인은 없어요', stone: 2, coins: 0 },
+  dew: { name: '이슬 굴', good: '샘물이 많아요', bad: '원석과 코인이 적어요', rooms: { spring: 3, trap: 0.4 }, stone: 0.6, coins: 0.6 },
+  trap: { name: '덫투성이 굴', good: '보물 상자가 많아요', bad: '덫도 많아요', rooms: { chest: 2.2, trap: 2.6 } },
+  crowd: { name: '북적이는 굴', good: '경험치가 두 배예요', bad: '싸움이 많아요', rooms: { battle: 2.2, trap: 0.5, chest: 0.8 }, xp: 2 },
+  dark: { name: '캄캄한 굴', good: '상자 속 보물이 두 배예요', bad: '앞길이 잘 안 보여요', box: 2, dark: 1 },
+  rage: { name: '성난 골렘 굴', good: '보스 상자에서 귀한 것이 잘 나와요', bad: '보스가 더 세요', boss: 1.07, prize: 2 },
+};
+export const traitOf = (id) => (Object.hasOwn(MAP_TRAITS, id ?? '') ? MAP_TRAITS[id] : {});
+export const rollTrait = (rand = Math.random) => { const k = Object.keys(MAP_TRAITS); return k[Math.min(k.length - 1, Math.floor(rand() * k.length))]; };
 // 💎 강화 원석 (별을 곱함) → 🧪 강화제 · 강화제 + 그 단계의 특등급 작물 → 펫 +1, +2 … (끝없이)
 // 🧩 새 땅의 지도 조각: 여덟을 다 모으면 새 땅으로 가는 길. 촌장의 지도(별 0)를 처음 깨면 하나 · ★3 보스는 절반 · ★2 보스는 드물게 · ★1 은 안 줌
 // 안 나올 때마다 EXP_PIECE_MISS 만큼 쌓여, 이번 몫까지 EXP_PIECE_PITY 가 되면 꼭 나옴 (★3 은 세 번째 · ★2 는 열 번째)
@@ -121,7 +132,7 @@ export const THEMES = {
       { id: 'shroom', name: '버섯 도깨비', emoji: '🍄', hp: 48, atk: 10, agi: 7 },
       { id: 'rockturtle', name: '바위 거북', emoji: '🪨', hp: 80, atk: 8, agi: 3, armor: true }, // 단단함: 돌격이 아니면 피해 ×0.6
     ],
-    boss: { id: 'golem', name: '이끼 골렘', emoji: '🗿', hp: 180, atk: 32, agi: 6, armor: true, boss: true },
+    boss: { id: 'golem', name: '이끼 골렘', angry: '성난 이끼 골렘', emoji: '🗿', hp: 180, atk: 32, agi: 6, armor: true, boss: true },
   },
 };
 
@@ -133,17 +144,17 @@ export function rng(seed) {
 const pickW = (r, table) => { let x = r() * table.reduce((a, [, w]) => a + w, 0); for (const [v, w] of table) { if ((x -= w) < 0) return v; } return table[table.length - 1][0]; };
 
 // 갈림길 지도: 칸(L)마다 방 2~3개, 다음 칸의 가까운 방 1~2개로 이어짐 · 0칸은 전투 · 마지막은 보스 하나
-export function makeDungeon(seed, star = 1) {
+export function makeDungeon(seed, star = 1, trait) {
   if (!star) { // 촌장의 낡은 지도: 늘 같은 굴
     const rooms = [[0, 0, 1, 'battle', [1, 2]], [1, 0, 2, 'spring', [3, 4]], [1, 1, 2, 'chest', [3, 4]], [2, 0, 2, 'trap', [5]], [2, 1, 2, 'event', [5]], [3, 0, 1, 'battle', [6]], [4, 0, 1, 'boss', []]];
     return { seed, star, nodes: rooms.map(([L, k, n, type, next], id) => ({ id, L, k, n, type, next, hidden: false })) };
   }
-  const r = rng(seed), nodes = [];
+  const r = rng(seed), nodes = [], { rooms = {} } = traitOf(trait), many = (list) => list.map(([k, w]) => [k, w * (rooms[k] ?? 1)]);
   const layers = [];
   for (let L = 0; L < EXP_LAYERS; L++) {
     const n = L === 0 ? 2 : 2 + (r() < 0.55 ? 1 : 0), row = [];
     for (let k = 0; k < n; k++) {
-      const type = L === 0 ? 'battle' : pickW(r, [['battle', 44], ['elite', L >= 3 ? 11 : 0], ['trap', 12], ['spring', L % 4 === 3 ? 22 : 8], ['chest', 14], ['event', 10]]);
+      const type = L === 0 ? 'battle' : pickW(r, many([['battle', 44], ['elite', L >= 3 ? 11 : 0], ['trap', 12], ['spring', L % 4 === 3 ? 22 : 8], ['chest', 14], ['event', 10]]));
       const node = { id: nodes.length, L, k, n, type, next: [], hidden: false };
       nodes.push(node); row.push(node);
     }
@@ -175,9 +186,9 @@ export function makeDungeon(seed, star = 1) {
 // 🔥 세기 (2026-12-27 다시 잡음): 처음 세 판은 거의 지고, 키우며 다니는 60판 전체로도 클리어율이 절반 아래. 바꾸면 '키우는 흐름'으로 다시 재기 — 한 레벨의 승률만 보면 실제보다 어렵게 보임
 export const EXP_FOE_K = { 1: 17, 2: 21.5, 3: 32 }, EXP_FOE_DEPTH = 0.1;
 export const EXP_BOSS_K = { 1: { hp: 8.6, atk: 7.4 }, 2: { hp: 9.4, atk: 10.2 }, 3: { hp: 13, atk: 17.6 } }; // 보스는 체력이 적고 힘이 셈: 길게 끌지 않고 40번 안팎에 끝남
-export function makeFoes(theme, star, L, kind, r) {
+export function makeFoes(theme, star, L, kind, r, trait) {
   const T = THEMES[theme], k = EXP_FOE_K[star] * (1 + EXP_FOE_DEPTH * L);
-  if (kind === 'boss') { const b = EXP_BOSS_K[star], hp = Math.round(T.boss.hp * b.hp); return [{ ...T.boss, key: 'e0', hp, max: hp, atk: Math.round(T.boss.atk * b.atk) }]; }
+  if (kind === 'boss') { const b = EXP_BOSS_K[star], m = traitOf(trait).boss || 1, hp = Math.round(T.boss.hp * b.hp * m); return [{ ...T.boss, ...(m > 1 && { name: T.boss.angry }), key: 'e0', hp, max: hp, atk: Math.round(T.boss.atk * b.atk * m) }]; }
   const n = kind === 'elite' ? 2 : 2 + (r() < 0.45 || star >= 3 ? 1 : 0), out = []; // ★3 부터는 늘 셋
   for (let i = 0; i < n; i++) {
     const f = T.foes[Math.floor(r() * T.foes.length)];

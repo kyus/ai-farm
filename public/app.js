@@ -12,6 +12,7 @@ import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
 import { createExpedition } from './exp-ui.js';
+import { MAP_TRAITS } from './expedition.js';
 import { chiefInvite } from './chief-map.js';
 import './click-rescue.js'; // 누르는 사이 다시 그려져 바뀐 단추도 클릭되게
 // 자주(약 1초) 다시 그리는 칸: 내용이 그대로면 새로 쓰지 않음 — 단추가 그대로 남아 마우스 올림 표시가 깜빡이지 않고 누르는 중에도 안 바뀜.
@@ -726,9 +727,10 @@ function digBrush() {
     },
   };
 }
+const mapTraitText = (id) => (MAP_TRAITS[id] ? ` · ${t(MAP_TRAITS[id].name)}` : ''); // 🧭 지도의 특징
 function showDigPop(r) {
   const el = $('dig-pop'), c = r.relic && RELIC[r.relic];
-  const map = r.map ? `<span class="sp-season">🗺️ ${t('고대 보물지도를 찾았어요')} ${'★'.repeat(r.mapStar || 1)}</span>` : '';
+  const map = r.map ? `<span class="sp-season">🗺️ ${t('고대 보물지도를 찾았어요')} ${'★'.repeat(r.mapStar || 1)}${mapTraitText(r.mapTrait)}</span>` : '';
   const stand = r.stand ? `<small class="dp-first">🏛️ ${t('받침대에 올려 꾸미기 보관함에 넣었어요')}</small>` : '';
   const html = c && r.gilt ? `<div class="sp-card${r.giltDone ? ' done' : ''}">
       ${relicFig(c, r.k, 'new gilt')}
@@ -1567,7 +1569,7 @@ function showCardDraw(res) {
   el.querySelector('.cd-time').innerHTML = iconize(res.leftMs ? t('⏳ 남은 시간 {m}', { m: hmsText(res.leftMs) })
     : c.item ? t('🔨 꾸미기 보관함에 넣었어요 · 세계수 가까이 놓아 보세요')
     : c.pet ? t('🌳 세계수 둘레에서 만날 수 있어요 · 📖 펫 도감에 올라가요')
-    : res.star ? t('🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요', { n: '★'.repeat(res.star) })
+    : res.star ? t('🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요', { n: '★'.repeat(res.star) + (MAP_TRAITS[res.trait] ? ` ${t(MAP_TRAITS[res.trait].name)}` : '') })
     : res.id === 'merchant' ? t('🛒 마차가 마을로 들어오고 있어요') : t('🧪 창고에 넣었어요'));
   el.querySelector('.cd-hint').textContent = t('카드를 눌러 뒤집어요');
   const ok = el.querySelector('.cd-ok');
@@ -4165,7 +4167,7 @@ function renderMerchantShop() {
         const want = Object.keys(tr.want).map((id) => `<span data-want="${id}"></span>`).join(' ');
         return `<div class="mtrade special${tr.done ? ' done' : ''}">
         <img class="thumb" src="/assets/sprites/treasure-map.svg" alt="">
-        <div class="info"><span class="m-rare">${t('✨ 아무한테나 안 꺼내는 특상품 — 특등급 작물하고만 바꿔요')}</span><b>✨ ${t('고대 보물지도')} ${'★'.repeat(tr.map)}</b><small>${t('펫들과 원정을 떠날 지도 한 장')}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
+        <div class="info"><span class="m-rare">${t('✨ 아무한테나 안 꺼내는 특상품 — 특등급 작물하고만 바꿔요')}</span><b>✨ ${t('고대 보물지도')} ${'★'.repeat(tr.map)}${mapTraitText(tr.trait)}</b><small>${MAP_TRAITS[tr.trait] ? `${t(MAP_TRAITS[tr.trait].good)} · ${t(MAP_TRAITS[tr.trait].bad)}` : t('펫들과 원정을 떠날 지도 한 장')}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
         ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('교환')}</button>`}
       </div>`;
       }

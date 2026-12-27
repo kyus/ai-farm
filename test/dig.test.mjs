@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, DECOR, levelNeed, DIG_EVERY_S, DIG_MAX, DIG_SEASON_FERT, DIG_GOLD_P, DIG_MAP_P, DIG_GILT_P, DIG_GILT_FX, relicStandId, relicGiltId } from '../src/game.js';
+import { Game, DECOR, levelNeed, DIG_EVERY_S, DIG_MAX, DIG_SEASON_FERT, DIG_GOLD_P, DIG_MAP_P, DIG_MAP_SURE, DIG_GILT_P, DIG_GILT_FX, relicStandId, relicGiltId } from '../src/game.js';
 import { RELICS, RELIC, RELIC_PIECES } from '../public/relics.js';
 
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-dig-')), 'save.json'));
@@ -183,4 +183,10 @@ test('✨ 금빛 복원: 계절을 다 복원한 뒤 조각은 금빛 조각(확
   const g2 = withDig(); g2.state.dig.shards.push({ id: 1 }); const b = g2.collectShard(1, WINTER, () => DIG_GILT_P / 2);
   assert.ok(!b.gilt && b.relic);
   for (const r of Object.values(RELIC)) { const d = DECOR.find((x) => x.id === relicGiltId(r.id)); assert.ok(d && d.gilt && d.noTrade && d.cost == null, r.id); assert.ok(fs.existsSync(`public/assets/props/${relicGiltId(r.id)}.webp`), r.id); }
+});
+
+test('🗺️ 유물 조각에서 지도: 안 나온 조각이 이어지면 정한 개수째엔 꼭 · 나오면 다시 처음부터', () => {
+  const g = withDig(); let id = 1; const dig = (roll) => { g.state.dig.shards.push({ id }); return g.collectShard(id++, WINTER, () => roll); };
+  for (let round = 0; round < 2; round++) { for (let k = 1; k < DIG_MAP_SURE; k++) assert.equal(dig(0.9).map, false, `${k}개째`); const r = dig(0.9); assert.equal(r.map, true); assert.ok(r.mapStar >= 1 && r.mapTrait); assert.equal(g.state.dig.mapMiss, undefined); }
+  dig(0.9); dig(0.9); assert.equal(dig(DIG_MAP_P / 2).map, true); assert.equal(g.state.dig.mapMiss, undefined, '운 좋게 나와도 처음부터');
 });
