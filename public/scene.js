@@ -9,6 +9,7 @@ import { GROUND_STYLES, GROUND_BY_ID, BASE_STYLES, BASE_STYLE_OF } from './groun
 import { RELICS, RELIC_PIECES } from './relics.js';
 import { TROPHIES } from './expedition.js';
 import { tintHat } from './hat-tint.js';
+import { GIRL, girlAt, girlSoak, girlSpan, girlStones, drawFoxGirl } from './fox-girl.js';
 import { PEARL_SEQ, PEARL_LEN, PEARL_FLY, PEARL_R, drawPearl, drawOrb, drawOrbGlow } from './fox-pearl.js';
 import { SNOWMAN_KINDS, snowmanKind, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
@@ -863,6 +864,7 @@ const IMG_TREES = {
   // 반려동물 집: 강아지 집은 개집, 캣타워는 처음 캣타워와 같은 구도라 기준점이 같음
   ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle', 'doghouse-bichon'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 249, crown: 0 }])),
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
+  'gumiho-bath': { src: '/assets/props/gumiho-bath.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 🦊♨️ 온천에서 변신한 구미호 (fox-girl.js)
   // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
   ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'dog-bichon', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'bear', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda', 'alpaca', 'penguin', 'hamster', 'polarbear', 'tit', 'parrot', 'otter', 'capybara', 'stag', 'owl', 'turtle', 'gumiho']
@@ -1787,6 +1789,7 @@ const PIGGY = { every: 8, again: 30, near: 3.5, ride: [14, 26], hop: 0.5, go: 8,
   big: new Set(['panda', 'alpaca', 'turtle', 'bear']), // 거북이는 작아도 등딱지에 카피바라가 올라타 느릿느릿 가는 게 귀여워서 이쪽 · 아기 곰은 카피바라보다 커서 등에 태움
   seat: { capybara: [0.08, 0.57], panda: [0.24, 0.6], alpaca: [0.12, 0.5], turtle: [0.05, 0.75], bear: [0.16, 0.74] }, sit: { capybara: 9 }, front: new Set(['turtle', 'panda']),
   stand: { bear: 0 } }; // stand: 등에 태우고 멈춰 설 때 칸 (앉기 8 이 똑바로 앉은 자세라 등이 없는 동물) — 등 자리도 이 칸으로 잼
+const ONSEN_FAST = typeof location !== 'undefined' && new URLSearchParams(location.search).get('onsen') === 'fast'; // 개발용: 구미호가 쉴 때마다 온천으로
 const BATH = { near: 12, path: 30, max: 4, p: 0.05, hop: 0.5, soak: [60, 120], again: 240, sink: 0.42 };
 // 🎆 불꽃놀이 언덕 그림(560×348) 기준: tubes = 통 입구 4개(빨·파·노·초), lamps = 등롱 2개. show: 밤 쇼 시각 [시작, 끝) · every 초마다 len 초 동안 · 누르면 click 초 동안
 const FIREWORKS = { K: 66 / 560, ax: 280, ay: 222, tubes: [[228, 40], [255, 30], [278, 20], [303, 10]], hues: [350, 210, 45, 135, 290, 20, 185, 320], lamps: [[120, 71], [452, 63]], show: [19, 24], every: 150, len: 16, click: 8 };
@@ -6920,7 +6923,7 @@ export class Scene {
       else if (!g.tgt && PETS[g.kind].lazy && Math.random() < PETS[g.kind].lazy) rest(g);
       else if (!g.tgt && PETS[g.kind].drinkSeq != null && !owl && Math.random() < 0.18 && this.goDrink(g, d, decor, pass)) {} // 🦌 이슬 샘에 물 마시러
       else if (!g.tgt && ferris && !owl && Math.random() < RIDE.p && this.goRide(g, d, ferris, pass, free)) {} // 🎡 가끔 관람차 타러
-      else if (!g.tgt && onsen && !owl && Math.random() < BATH.p && this.goBath(g, d, onsen, pass, free)) {} // ♨️ 가끔 온천에 몸 담그러
+      else if (!g.tgt && onsen && !owl && Math.random() < (g.kind !== 'gumiho' ? BATH.p : ONSEN_FAST ? 1 : GIRL.p) && this.goBath(g, d, onsen, pass, free)) {} // ♨️ 가끔 온천에 몸 담그러
       else if (!g.tgt && worldTree && !owl && Math.random() < 0.1) { // 🌳 가끔 세계수 그늘로 놀러 감
         const W = worldTree, side = Math.random() < 0.5, u = 0.4 + Math.random() * 3.2, v = 4.3 + Math.random() * 0.6;
         const p = this.tilePath(g, side ? { i: W.i + u, j: W.j + v } : { i: W.i + v, j: W.j + u }, pass);
@@ -6991,6 +6994,9 @@ export class Scene {
     const spots = [0.5, 1.5, 2.5].flatMap((k) => [[n + 0.45, k], [k, n + 0.45]])
       .map(([a, b]) => ({ i: W.i + a, j: W.j + b })).filter((p) => free(p.i, p.j) && !others.some((o) => Math.hypot(o.i - p.i, o.j - p.j) < 0.5))
       .sort((a, b) => Math.hypot(a.i - g.i, a.j - g.j) - Math.hypot(b.i - g.i, b.j - g.j));
+    if (g.kind === 'gumiho') { // 🦊 뛰어오를 바위에서 가까운 자리부터
+      const q = onsenPt(iso.x(c.i, c.j), this.gy(c.i, c.j), W.flip ? -1 : 1, GIRL.rock), far = (p) => Math.hypot(iso.x(p.i, p.j) - q.x, this.gy(p.i, p.j) - q.y); spots.sort((a, b) => far(a) - far(b));
+    }
     for (const at of spots) {
       const p = this.tilePath(g, at, pass, BATH.path);
       if (!p && Math.hypot(at.i - g.i, at.j - g.j) > 0.5) continue;
@@ -7007,6 +7013,10 @@ export class Scene {
     if (!W || this.edit || Math.hypot(R.at.i - g.i, R.at.j - g.j) > 0.3) return false;
     const bathers = (this.bathers ||= new Map()), m = W.flip ? -1 : 1, c = centerOf(W), cx = iso.x(c.i, c.j), cy = this.gy(c.i, c.j);
     const gx = iso.x(R.at.i, R.at.j), gy = this.gy(R.at.i, R.at.j);
+    if (g.kind === 'gumiho' && this.spriteImgs['img-tree-gumiho-bath'] && !bathers.has('girl')) { // 🦊 구미호는 여자아이로 변신해 바위에 앉아 족욕
+      const way = girlStones(ONSEN.ax + (iso.x(R.at.i, R.at.j) - cx) * m / ONSEN.K, ONSEN.ay + (this.gy(R.at.i, R.at.j) - cy) / ONSEN.K);
+      g.bathing = { uid: W.uid, k: 'girl', girl: true, t0: this.t, dur: girlSoak(), at: R.at, way, hops: way.length + 1 }; bathers.set('girl', g); g.tgt = null; g.pose = 'sit'; g.wait = 0; g.dir = m; return true;
+    }
     const free = ONSEN.seats.map((p, k) => ({ k, p: onsenPt(cx, cy, m, p) })).filter(({ k }) => bathers.get(k)?.bathing?.k !== k)
       .sort((a, b) => Math.hypot(a.p.x - gx, a.p.y - gy) - Math.hypot(b.p.x - gx, b.p.y - gy));
     if (!free.length) return false;
@@ -7019,9 +7029,9 @@ export class Scene {
   // 목욕 중: 뛰어들기(hop) → 담그기(dur) → 뛰어나오기(hop). 그동안 땅에선 안 보이고 온천이 그림. 온천을 치우거나 꾸미기를 켜면 바로 나옴
   bathStep(g, decor) {
     const B = g.bathing, u = this.t - B.t0, gone = this.edit || !decor.some((x) => x.uid === B.uid);
-    if (!gone && u < B.dur + BATH.hop * 2) { g.i = B.at.i; g.j = B.at.j; return 'bath'; }
+    if (!gone && u < (B.girl ? girlSpan(B.dur, B.hops) : B.dur + BATH.hop * 2)) { g.i = B.at.i; g.j = B.at.j; return 'bath'; }
     this.bathers?.delete(B.k);
-    g.bathing = null; g.bathAgain = this.t + BATH.again;
+    g.bathing = null; g.bathAgain = this.t + (ONSEN_FAST ? 6 : BATH.again);
     Object.assign(g, B.at, { tgt: null, hunt: null, lift: 0, run: false, pose: 'wag', wait: 2.5 });
     if (!gone) g.react = { kind: 'pat', t: this.t }; // 개운해서 하트 퐁퐁
     return false;
@@ -7029,9 +7039,12 @@ export class Scene {
   // ♨️ 온천: 담근 펫(물 위로 위쪽만, 둘레에 물결) · 뛰어들고 나오는 펫 · 모락모락 김 (겨울·밤엔 더 짙게)
   drawOnsen(d, x, y) {
     const ctx = this.ctx, t = this.t, m = d.flip ? -1 : 1;
+    const fg = this.bathers?.get('girl'), FB = fg?.bathing?.uid === d.uid && fg.bathing, FS = FB && girlAt(t - FB.t0, FB.dur, FB.hops); // 🦊 바위 위면 물속 펫들보다 먼저, 땅·공중이면 맨 나중에
+    const girl = () => drawFoxGirl(ctx, this.spriteImgs['img-tree-gumiho-bath'], FS, { gx: iso.x(FB.at.i, FB.at.j), gy: this.gy(FB.at.i, FB.at.j), P: onsenPt(x, y, m, GIRL.seat), R: onsenPt(x, y, m, GIRL.rock), way: FB.way.map((p) => onsenPt(x, y, m, p)), m, t, fox: (a, b, f, dir) => this.drawRider({ kind: fg.kind, dir }, a, b, 1, f) });
+    const onRock = FS && ['rock', 'down', 'seat', 'up'].includes(FS.at); if (onRock) girl();
     for (const [k, g] of this.bathers || []) {
       const B = g.bathing;
-      if (!B || B.k !== k || B.uid !== d.uid) continue;
+      if (!B || B.girl || B.k !== k || B.uid !== d.uid) continue;
       const u = t - B.t0, sp = onsenPt(x, y, m, ONSEN.seats[k]), box = this.sitBox(g.kind), dip = box.h * BATH.sink;
       const ox = sp.x - (g.dir < 0 ? -box.cx : box.cx);
       const hop = u < BATH.hop ? u / BATH.hop : u > B.dur + BATH.hop ? 1 - (u - B.dur - BATH.hop) / BATH.hop : null;
@@ -7075,6 +7088,7 @@ export class Scene {
       }
       ctx.restore();
     }
+    if (FS && !onRock) girl();
     // 김: 물 위 아무 데서나 피어올라 커지며 흩어짐
     const [wx, wy, rx, ry] = ONSEN.water, c = onsenPt(x, y, m, [wx, wy]), K = ONSEN.K, winter = this.season === 'winter';
     const N = winter ? 16 : 10;
