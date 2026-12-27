@@ -1,7 +1,7 @@
 // 🏕️ 원정대 야영지: 떠나기 전에 함께 갈 펫을 고르는 화면. 선반의 얼굴패를 누르면 그 펫이 모닥불 곁 제자리로 뛰어나옴.
 // 화면·시간·손은 adventure.js 것을 빌려 씀 (env). 여기선 고르기와 그리기만.
 import { t, tr } from './i18n.js';
-import { ROLES, GIFTS, EXP_GUIDE, GRADES, gradeOf, speciesOf, THEMES, EXP_PARTY, EXP_BREW, EXP_PLUS, EXP_PLUS_SAFE, plusStep, plusDrop, EXP_LUCK, luckChance, luckMax, EXP_WARN, EXP_GYM, EXP_GYM_K, EXP_TRAIN_XP_H, EXP_MEAL, mealXp, EXP_MAX_LV, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, EXP_LUNCH_FILL, EXP_LUNCH_EAT, EXP_FEAST, lunchMeals, lunchTurns, petStats, plusChance, EXP_PIECES, MAP_TRAITS, traitOf, TROPHIES, EXP_BEAD, EXP_BOSS_MAP_P, richOf, giftOdds, pieceOdds, beadOdds, recOf } from './expedition.js';
+import { roleOf, EXP_HEARTS, ROLES, GIFTS, EXP_GUIDE, GRADES, gradeOf, speciesOf, THEMES, EXP_PARTY, EXP_BREW, EXP_PLUS, EXP_PLUS_SAFE, plusStep, plusDrop, EXP_LUCK, luckChance, luckMax, EXP_WARN, EXP_GYM, EXP_GYM_K, EXP_TRAIN_XP_H, EXP_MEAL, mealXp, EXP_MAX_LV, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, EXP_LUNCH_FILL, EXP_LUNCH_EAT, EXP_FEAST, lunchMeals, lunchTurns, petStats, plusChance, EXP_PIECES, TROPHIES, EXP_BEAD, EXP_BOSS_MAP_P, richOf, giftOdds, pieceOdds, beadOdds, recOf } from './expedition.js';
 import { landBoard, landPiece } from './land-map.js';
 import { MOOD } from './battle.js';
 import { W, H, TAU, INK, ROLE_COLOR, clamp, lerp, rnd, E, load, stageSrc, petSrc, cropSrc as crop } from './stage-kit.js';
@@ -26,6 +26,9 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   const pet = (uid) => (hold && String(hold.uid) === uid ? hold : view().roster.find((p) => String(p.uid) === uid));
   const list = () => order.map(pet).filter((p) => p && (!tab || p.role === tab) && !(p.lent && (gym || bench))); // 빌린 길동무는 키우지 못함
   const team = () => pick.map(pet).filter(Boolean);
+  // 하트가 덜 찬 펫: 목록 끝에 흐리게 (왜 안 보이는지 알 수 있게) · 누르면 몇 개가 모자란지
+  let shyTold = null;
+  const shyOnes = () => (view().shy || []).map((p) => ({ ...p, shy: true, role: roleOf(p.pet) })).filter((p) => !tab || p.role === tab);
 
   // ── 고르기
   function settle() { // 순서가 바뀌면 제자리로 옮겨 섬
@@ -50,9 +53,11 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   }
   function press(k) { // 'pet:<uid>' · 'tab:<역할>' · 'page:<±1>'
     const [kind, v] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
-    if (kind === 'can' || kind === 'tip' || kind === 'land') return; if (kind === 'help') return help(v); if (kind === 'luck') return addLuck(1); if (kind === 'unluck') return addLuck(-1); if (kind === 'ward') return wear(); if (kind === 'pack') return openPack(!pack); if (kind === 'put') return put(v); if (kind === 'take') return take(v); if (kind === 'fill') return fill(); if (kind === 'empty') { if (!lunchMeals(packed())) return sfx.boing(); sfx.whoosh(); lunch = {}; return; } if (kind === 'brew') return brew(); if (kind === 'feed') return feed(); if (kind === 'bench') { sfx.paper(!bench); bench = !bench; bag = gym = pack = false; return; } if (kind === 'bag') { sfx.paper(!bag); bag = !bag; bench = gym = pack = false; return; } if (kind === 'gym') { sfx.paper(!gym); gym = !gym; bag = bench = pack = false; return; } if (kind === 'meal') return meal(v); if (kind === 'post') return v.length > 1 ? train(v) : nope([POST[v], 160], t('펫을 눌러 세워요')); if (kind === 'map') return flip(Number(v)); if (kind === 'theme') return turn(v); if (kind === 'kind') return unfold(Number(v[0]), v.slice(2)); if (kind === 'item') return;
+    if (kind === 'can' || kind === 'tip' || kind === 'land') return; if (kind === 'help') return help(v); if (kind === 'luck') return addLuck(1); if (kind === 'unluck') return addLuck(-1); if (kind === 'ward') return wear(); if (kind === 'pack') return openPack(!pack); if (kind === 'put') return put(v); if (kind === 'take') return take(v); if (kind === 'fill') return fill(); if (kind === 'empty') { if (!lunchMeals(packed())) return sfx.boing(); sfx.whoosh(); lunch = {}; return; } if (kind === 'brew') return brew(); if (kind === 'feed') return feed(); if (kind === 'bench') { sfx.paper(!bench); bench = !bench; bag = gym = pack = false; return; } if (kind === 'bag') { sfx.paper(!bag); bag = !bag; bench = gym = pack = false; return; } if (kind === 'gym') { sfx.paper(!gym); gym = !gym; bag = bench = pack = false; return; } if (kind === 'meal') return meal(v); if (kind === 'post') return v.length > 1 ? train(v) : nope([POST[v], 160], t('펫을 눌러 세워요')); if (kind === 'map') return flip(Number(v)); if (kind === 'theme') return turn(v); if (kind === 'item') return;
     if (kind === 'tab') { sfx.tap(); tab = tab === v ? '' : v; page = 0; return; } if (kind === 'page') { sfx.paper(); page += Number(v); return; }
-    const p = pet(v); if (!p) return; if (gym) { shown = v; return train(v); } if (bench && shown !== v) { shown = v; sfx.tap(); return; } shown = v; if (run.phase !== 'party') return; if (pick.includes(v)) return quit(v);
+    const p = pet(v), far = !p && (view().shy || []).find((q) => String(q.uid) === v);
+    if (far) { sfx.boing(); shyTold = { uid: v, at: now() }; return; }
+    if (!p) return; if (gym) { shown = v; return train(v); } if (bench && shown !== v) { shown = v; sfx.tap(); return; } shown = v; if (run.phase !== 'party') return; if (pick.includes(v)) return quit(v);
     if (p.rest || pick.length >= EXP_PARTY) { sfx.boing(); const s = seat[v]; if (s) pop(s[0], s[1] - 44, p.rest ? t('쉬는 중') : t('자리가 꽉 찼어요'), undefined, 26); return; } join(p, v);
   }
 
@@ -86,22 +91,23 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
 
   // ── 탐험 가방: 캔 지도를 별마다 · 어느 지도로 떠날지 고름
   const owned = () => view().mapStars.map((n, i) => n + (run.phase === 'party' && run.star === i + 1 ? 1 : 0)); // 펼쳐 둔 지도도 셈
-  // 별 하나를 고르고 스테이지 이름표를 고르면, 그 지도가 특징마다 한 칸씩 펼쳐짐 (나무판 둘째 줄)
-  const open1 = (star, trait, th = where) => run.phase === 'party' && run.star === star && run.theme === th && (run.trait || '') === trait, kinds = (star, th = where) => { const by = {}; for (const k of view().mapKinds || []) if (k.star === star && k.theme === th) by[k.trait || ''] = k.n; if (run.phase === 'party' && run.star === star && run.theme === th) by[run.trait || ''] = (by[run.trait || ''] || 0) + 1; return by; };
-  const STAGES = Object.keys(THEMES), count = (star, th) => Object.values(kinds(star, th)).reduce((a, n) => a + n, 0), sorts = (star) => STAGES.flatMap((th) => Object.keys(kinds(star, th)).map((id) => [th, id]));
-  const allKinds = () => [1, 2, 3].reduce((a, n) => a + sorts(n).length, 0); let where = run.phase === 'party' && run.star ? run.theme : 'moss'; let bag = !gym && run.phase === 'party' && run.star && allKinds() > 1, tier = run.phase === 'party' && run.star || owned().findLastIndex(Boolean) + 1 || 1; const MAPX = [466, 568, 670], KINDY = 346;
-  if (!count(tier, where)) where = STAGES.find((th) => count(tier, th)) || where;
-  const cells = () => { const by = kinds(tier), ids = [...Object.keys(MAP_TRAITS), ...(by[''] ? [''] : [])], gap = 516 / ids.length; return ids.map((id, i) => ({ id, n: by[id] || 0, x: 410 + gap * (i + .5), gap })); };
-  function flip(star) { // 별을 누르면 그 별의 지도들로 · 한 가지뿐이면 바로 펼침
-    if (busy) return; if (!owned()[star - 1]) { sfx.boing(); return pop(MAPX[star - 1], 116, t('아직 못 찾은 지도예요'), undefined, 25); } const all = sorts(star); if (tier !== star) sfx.paper(true); else sfx.tap(); tier = star; if (!count(star, where)) where = all[0][0]; if (all.length === 1) unfold(star, all[0][1]);
+  // 고르는 건 별과 스테이지까지. 길의 특징(MAP_TRAITS)은 떠난 뒤 동굴에 들어설 때 처음 밝혀짐 (adventure.js trail)
+  const STAGES = Object.keys(THEMES), opened = (star, th = where) => run.phase === 'party' && run.star === star && run.theme === th;
+  const count = (star, th = where) => (view().mapKinds || []).reduce((a, k) => a + (k.star === star && k.theme === th ? k.n : 0), opened(star, th) ? 1 : 0), stagesOf = (star) => STAGES.filter((th) => count(star, th));
+  let where = run.phase === 'party' && run.star ? run.theme : 'moss', tier = run.phase === 'party' && run.star || owned().findLastIndex(Boolean) + 1 || 1; const MAPX = [466, 568, 670];
+  let bag = !gym && run.phase === 'party' && run.star && [1, 2, 3].reduce((a, n) => a + stagesOf(n).length, 0) > 1;
+  if (!count(tier)) where = stagesOf(tier)[0] || where;
+  const none = (x, y) => { sfx.boing(); pop(x, y, t('지금은 없는 지도예요'), undefined, 25); };
+  function flip(star) { // 별을 누르면 그 별의 지도를 펼침 (보던 스테이지 것이 없으면 있는 스테이지로)
+    if (busy) return; const has = stagesOf(star); if (!has.length) return none(MAPX[star - 1], 116); tier = star; if (!has.includes(where)) where = has[0]; unfold(MAPX[star - 1], 172);
   }
   const stageTabs = () => STAGES.map((th, i) => ({ th, n: count(tier, th), x: 424 + 122 + i * 248, w: 236 }));
-  function turn(th) { // 스테이지 이름표를 누르면 그 스테이지의 지도들로
-    if (busy) return; const q = stageTabs().find((x) => x.th === th); if (!q?.n) { sfx.boing(); return pop(q?.x ?? 668, 250, t('아직 못 찾은 지도예요'), undefined, 25); } const ids = Object.keys(kinds(tier, th)); if (where !== th) sfx.paper(true); else sfx.tap(); where = th; if (ids.length === 1) unfold(tier, ids[0]);
+  function turn(th) { // 스테이지 이름표를 누르면 같은 별의 그 스테이지 지도를 펼침
+    if (busy) return; const q = stageTabs().find((x) => x.th === th); if (!q?.n) return none(q?.x ?? 668, 250); where = th; unfold(q.x, 284);
   }
-  async function unfold(star, trait) {
-    if (busy) return; if (open1(star, trait)) return sfx.tap(); const at = cells().find((q) => q.id === trait)?.x ?? 668; if (!kinds(star)[trait]) { sfx.boing(); return pop(at, KINDY - 46, t('아직 못 찾은 지도예요'), undefined, 25); }
-    busy = true; const r = await api.open(star, trait, where), e = api.run(); if (r?.ok && e) { const src = stageSrc(e.theme, e.star); art[src] ||= await load(src); Object.assign(run, { trait: undefined }, e); sfx.paper(true); sparkle(at, KINDY, 12, '#ffd65a', 44); } busy = false;
+  async function unfold(x, y) {
+    if (opened(tier)) return sfx.tap();
+    busy = true; const r = await api.open(tier, where), e = api.run(); if (r?.ok && e) { const src = stageSrc(e.theme, e.star); art[src] ||= await load(src); Object.assign(run, e); sfx.paper(true); sparkle(x, y, 12, '#ffd65a', 44); } busy = false;
   }
   const target = () => pet(shown) || list()[0], fmt = (n) => (n > 9999 ? `${Math.floor(n / 1000)}k` : String(n));
   if (run.phase === 'camp') order.slice(0, 4).map(pet).filter((p) => p && !p.rest).forEach(async (p, k) => { const src = petSrc(p.pet), u = Object.assign(unit(p, ...SPOT[k]), { uid: String(p.uid) }); art[src] ||= await load(src); units.push(u); }); // 들르기만 하면 힘센 펫들이 모닥불 곁에서 쉬고 있음
@@ -167,15 +173,24 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     c.strokeStyle = 'rgba(56,30,10,.4)'; c.lineWidth = 2; for (let i = 1; i < 8; i++) { const Y = y + (h / 8) * i; c.beginPath(); c.moveTo(x + 14, Y); c.bezierCurveTo(x + w * .3, Y - 5, x + w * .7, Y + 6, x + w - 14, Y - 1); c.stroke(); } c.strokeStyle = 'rgba(255,221,160,.35)'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + 18, y + 5); c.lineTo(x + w - 18, y + 5); c.stroke(); c.fillStyle = '#3f2510'; for (const X of [x + 16, x + w - 16]) for (const Y of [y + 18, y + h - 16]) { c.beginPath(); c.arc(X, Y, 4.5, 0, TAU); c.fill(); }
   }
   function shelf() {
-    board(22, 552, 908, 158); const all = list(), pages = Math.max(1, Math.ceil(all.length / PAGE)); page = clamp(page, 0, pages - 1); for (const k in seat) delete seat[k];
+    board(22, 552, 908, 158); const mine = list(), all = [...mine, ...shyOnes()], pages = Math.max(1, Math.ceil(all.length / PAGE)); page = clamp(page, 0, pages - 1); for (const k in seat) delete seat[k];
     const at = who(); TABS.forEach((r, i) => { const x = 70 + i * 54, on = tab === r, hot = hover() === `lb:tab:${r}`, y = on || hot ? 544 : 550; if (r) { c.save(); if (tab && !on && !hot) c.globalAlpha = .55; kit.roleIcon(r, x, y, on ? 20 : 17); c.restore(); } else { kit.wood(x, y, 17, on ? '#ffe08a' : ''); c.fillStyle = '#4b2f16'; c.beginPath(); c.ellipse(x, y + 4, 6.5, 5, 0, 0, TAU); c.fill(); for (const [a, b] of [[-8, -2], [-3, -7], [3, -7], [8, -2]]) { c.beginPath(); c.arc(x + a, y + b, 2.6, 0, TAU); c.fill(); } } spots().push({ k: `lb:tab:${r}`, x, y, r: 25 }); if (hot) kit.text(r ? `${t(ROLES[r].name)} · ${t(TRAIT[r])}` : t('모두'), x - 18, y - 36, 22, { align: 'left' }); });
-    if (!all.length) kit.text(view().roster.length ? t('이 역할의 펫이 없어요') : t('하트 5개 펫이 있어야 떠날 수 있어요'), 476, 636, 27, { fill: '#ffe9bd' });
+    if (!all.length) kit.text(t(view().roster.length ? '이 역할의 펫이 없어요' : '하트 5개 펫이 있어야 떠날 수 있어요'), 476, 636, 27, { fill: '#ffe9bd' });
     all.slice(page * PAGE, (page + 1) * PAGE).forEach((p, i) => {
       const uid = String(p.uid), x = 98 + (i % COLS) * 84, y = 604 + Math.floor(i / COLS) * 70, k = pick.indexOf(uid), hot = hover() === `lb:pet:${uid}`, r = 27; seat[uid] = [x, y]; spots().push({ k: `lb:pet:${uid}`, x, y, r: 36 }); c.save(); c.translate(x, y - (hot && k < 0 ? 5 : 0)); if (hot) c.scale(1.1, 1.1);
       if (k >= 0 && !gym) { c.fillStyle = '#2c1809'; c.beginPath(); c.arc(0, 0, r + 4, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,214,120,.75)'; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, r + 4, 0, TAU); c.stroke(); kit.text(String(k + 1), 0, 1, 31, { fill: '#ffd65a' }); c.restore(); return; } // 뛰어나가 빈 자리
+      if (p.shy) { // 아직 낯가리는 펫
+        kit.wood(0, 0, r + 3, '#8d8272'); c.fillStyle = '#4a4640'; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.save(); c.globalAlpha = hot ? .6 : .38; kit.faceDisc(art[face(p.pet)], 0, 0, r); c.restore();
+        kit.text(`♥${p.hearts}/${EXP_HEARTS}`, 6, 23, 18, { fill: '#ffb3c4' }); c.restore(); return;
+      }
       kit.wood(0, 0, r + 3, hot ? '#ffe08a' : ''); c.fillStyle = p.rest ? '#4a4640' : '#6f9a4c'; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); if (p.rest) c.globalAlpha = .4; kit.faceDisc(art[face(p.pet)], 0, 0, r); const gr = gradeOf(p.pet); if (gr !== 'common') { c.strokeStyle = GRADE_COLOR[gr]; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, r - 1, 0, TAU); c.stroke(); } c.globalAlpha = 1; if (bench && target() === p) { c.strokeStyle = '#ffe08a'; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, r + 4, 0, TAU); c.stroke(); } if (at.includes(uid)) { c.strokeStyle = '#ff9d3c'; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, r + 3, 0, TAU); c.stroke(); } kit.roleIcon(p.role, -23, 20, 8.5);
       if (p.rest) { kit.text('z', 12, -14 + Math.sin(now() / 400) * 3, 20, { fill: '#cfe0ff' }); kit.text('z', 23, -26 + Math.sin(now() / 400 + 1) * 3, 15, { fill: '#cfe0ff' }); kit.text(`${Math.ceil(p.rest / 60000)}${t('분')}`, 15, 23, 17, { fill: '#cfe0ff' }); } else kit.text(String(p.lv), 21, 22, 20); if (p.plus) kit.text(`+${p.plus}`, 20, -20, 17, { fill: p.plus >= 10 ? '#ffd65a' : '#dcb2ff' }); if (at.includes(uid)) dumbbell(-21, -21, .8); c.restore();
     });
+    const told = all.find((p) => p.shy && (hover() === `lb:pet:${p.uid}` || shyTold?.uid === String(p.uid) && now() - shyTold.at < 1900)), at0 = told && seat[String(told.uid)];
+    if (at0) { // 얼굴 위 이름표: 하트가 몇 개 모자란지
+      const line = t('하트를 {n}개 더 채우면 함께 가요', { n: EXP_HEARTS - told.hearts }), shake = shyTold?.uid === String(told.uid) ? Math.sin((now() - shyTold.at) / 28) * 7 * Math.max(0, 1 - (now() - shyTold.at) / 320) : 0; c.save(); c.font = "22px 'Jua'"; const w = c.measureText(line).width + 34, x = clamp(at0[0], 30 + w / 2, 922 - w / 2) + shake, y = at0[1] - 48;
+      c.fillStyle = 'rgba(34,20,8,.94)'; c.strokeStyle = '#ff9db4'; c.lineWidth = 2.5; c.beginPath(); c.roundRect(x - w / 2, y - 18, w, 34, 13); c.fill(); c.stroke(); c.beginPath(); c.moveTo(at0[0] - 8, y + 16); c.lineTo(at0[0], y + 25); c.lineTo(at0[0] + 8, y + 16); c.fillStyle = '#ff9db4'; c.fill(); kit.text(line, x, y, 22, { fill: '#ffe3ea' }); c.restore();
+    }
     if (pages > 1) for (const d of [-1, 1]) { const x = d < 0 ? 46 : 906, y = 638, can = page + d >= 0 && page + d < pages, hot = hover() === `lb:page:${d}`; c.save(); c.globalAlpha = can ? 1 : .25; c.translate(x + (hot ? d * 3 : 0), y); c.fillStyle = hot ? '#fff1b8' : '#f0c878'; c.strokeStyle = INK; c.lineWidth = 6; c.lineJoin = 'round'; c.beginPath(); c.moveTo(d * 10, 0); c.lineTo(-d * 7, -18); c.lineTo(-d * 7, 18); c.closePath(); c.stroke(); c.fill(); c.restore(); if (can) spots().push({ k: `lb:page:${d}`, x, y, w: 22, h: 60 }); }
   }
   function sheet() { // 양피지: 보고 있는 펫의 됨됨이
@@ -254,12 +269,8 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     else { line(max ? t('다 컸어요') : t('먹으면 바로 경험치 +{n}', { n: mealXp(p.lv) }), x, 418, 21, '#2f7a3a'); line(p.meals ? t('오늘 {n}끼 더 먹을 수 있어요', { n: p.meals }) : t('오늘은 배불러요. 내일 또 먹어요'), x, 445); line(t('한 끼 {n}개 · 가진 것 {m}개', { n: f.n, m: fmt(f.have) }), x, 472, 19, f.have >= f.n ? '#8a5a26' : '#b8402c'); } c.restore();
   }
   function landNote() { // 지도 조각 쪽지: 지금까지 맞춘 지도 · 이 별의 보스 상자에서 나올 확률
-    if (noteK !== 'land') { noteK = 'land'; noteP = 0; } noteP = Math.min(1, noteP + .09); const o = loot().find((q) => q.k === 'piece'); c.save(); const x = sheetlet(lootX(5), 330, 186, 526, 384, 948); landBoard(c, x, 602, 208, view().pieces, { t: now() });
-    const s = o.had ? t('이미 얻었어요') : o.p ? `${t('지도 조각')} · ${t('보스 상자에서 {n}%', { n: Math.round(o.p * 100) })}` : t('별 둘 이상 지도의 보스가 품고 있어요'); kit.text(s, x, 694, fit(s, 20, 300), { ...INKY, fill: o.p ? '#2f7a3a' : '#b8402c' }); c.restore();
-  }
-  function kindNote(id) { // 지도 쪽지: 이 굴의 좋은 점과 곤란한 점
-    if (noteK !== `kind:${id}`) { noteK = `kind:${id}`; noteP = 0; } noteP = Math.min(1, noteP + .09); const T = MAP_TRAITS[id], q = cells().find((x) => x.id === id), line = (text, x, y, size, col) => kit.text(text, x, y, fit(text, size, 330), { ...INKY, fill: col }); if (!T || !q) return;
-    c.save(); const x = sheetlet(q.x, 380, 116, 416); line(`${t(T.name)}${q.n ? '' : `  ·  ${t('아직 못 찾은 지도예요')}`}`, x, 448, 26, '#4a2b12'); line(t(T.good), x, 480, 21, '#2f7a3a'); line(t(T.bad), x, 508, 21, '#b8402c'); c.restore();
+    if (noteK !== 'land') { noteK = 'land'; noteP = 0; } noteP = Math.min(1, noteP + .09); const o = loot().find((q) => q.k === 'piece'); c.save(); const x = sheetlet(lootX(5), 330, 186, LOOT_Y + 60, 384, 948); landBoard(c, x, LOOT_Y + 136, 208, view().pieces, { t: now() });
+    const s = o.had ? t('이미 얻었어요') : o.p ? `${t('지도 조각')} · ${t('보스 상자에서 {n}%', { n: Math.round(o.p * 100) })}` : t('별 둘 이상 지도의 보스가 품고 있어요'); kit.text(s, x, LOOT_Y + 228, fit(s, 20, 300), { ...INKY, fill: o.p ? '#2f7a3a' : '#b8402c' }); c.restore();
   }
   const ABOUT = { gym: ['훈련하기', '세워 두면 Claude 가 일하는 동안 저절로 커요', '먹이를 주면 바로 커요'], bench: ['강화하기', '한 단계마다 모든 능력이 4%씩 올라요', '원석은 보물지도 원정에서 얻어요'] };
   function plankNote(id) { // 훈련하기·강화하기 단추 쪽지: 눌러 보기 전에 무슨 일인지
@@ -267,7 +278,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   }
   function note() {
     const about = { 'lb:gym:': !gym && 'gym', 'lb:bench:': !bench && 'bench' }[hover()]; if (about && !ui.ask) return plankNote(about);
-    if (hover() === 'lb:land:' && bag && !ui.ask) return landNote(); if (hover().startsWith('lb:loot:') && bag && !ui.ask) return lootNote(hover().slice(8)); if (hover().startsWith('lb:kind:') && bag && !ui.ask) return kindNote(hover().slice(10)); const hv = hover(), gk = gym && !ui.ask && /^lb:(post|meal):(.+)$/.exec(hv), gp = gk && who().includes(gk[2]) && pet(gk[2]); if (gp) return gymNote(gk[1], gp); if (hv.startsWith('lb:can:') && !ui.ask) return skill(hv.slice(7)); if (hv.startsWith('lb:put:') && pack && !ui.ask) return crate(hv.slice(7)); const id = !bench || busy || ui.ask ? '' : hv.startsWith('lb:tip:') ? hv.slice(7) : /^lb:(un)?luck:$/.test(hv) ? 'luck' : hv === 'lb:ward:' ? 'ward' : hv === 'lb:brew:' ? 'potion' : hv === 'lb:feed:' ? 'chance' : ''; if (id !== noteK) { noteK = id; noteP = 0; } if (!id) return; noteP = Math.min(1, noteP + .09);
+    if (hover() === 'lb:land:' && bag && !ui.ask) return landNote(); if (hover().startsWith('lb:loot:') && bag && !ui.ask) return lootNote(hover().slice(8)); const hv = hover(), gk = gym && !ui.ask && /^lb:(post|meal):(.+)$/.exec(hv), gp = gk && who().includes(gk[2]) && pet(gk[2]); if (gp) return gymNote(gk[1], gp); if (hv.startsWith('lb:can:') && !ui.ask) return skill(hv.slice(7)); if (hv.startsWith('lb:put:') && pack && !ui.ask) return crate(hv.slice(7)); const id = !bench || busy || ui.ask ? '' : hv.startsWith('lb:tip:') ? hv.slice(7) : /^lb:(un)?luck:$/.test(hv) ? 'luck' : hv === 'lb:ward:' ? 'ward' : hv === 'lb:brew:' ? 'potion' : hv === 'lb:feed:' ? 'chance' : ''; if (id !== noteK) { noteK = id; noteP = 0; } if (!id) return; noteP = Math.min(1, noteP + .09);
     const p = target(), k = recipe(p), at = { ...Object.fromEntries(Object.entries(SLOT).map(([a, b]) => [a, b[0]])), chance: 779, luck: CLOVER[0], ward: WARD[0] }[id], line = (text, x, y, w, size = 21, col = '#4a2b12') => kit.text(text, x, y, fit(text, size, w), { ...INKY, fill: col }); c.save();
     if (id === 'stone') { const x = sheetlet(at, 340, 116); line(t('강화 원석'), x, 346, 300, 27); line(t('보물지도 원정에서 모아요'), x, 380, 310); line(t('별이 많은 지도일수록 많이 나와요'), x, 408, 310); }
     else if (id === 'potion') { const x = sheetlet(at, 340, k ? 116 : 88); line(t('강화제'), x, 346, 300, 27); line(t('원석 {n}개로 하나를 만들어요', { n: EXP_BREW.stone }), x, 380, 310); if (k) line(t('이번 강화에 {n}개가 들어요', { n: k.potion }), x, 408, 310); }
@@ -293,23 +304,22 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     c.save(); c.translate(x, y); c.scale(k, k); c.rotate(-.06); c.lineJoin = 'round'; c.fillStyle = ['#f3e2b2', '#bfe0d8', '#d9c2f2'][star - 1]; c.strokeStyle = INK; c.lineWidth = 3.4; c.beginPath(); c.moveTo(-17, -12); c.lineTo(-6, -16); c.lineTo(6, -12); c.lineTo(17, -16); c.lineTo(17, 11); c.lineTo(6, 15); c.lineTo(-6, 11); c.lineTo(-17, 15); c.closePath(); c.stroke(); c.fill();
     c.strokeStyle = 'rgba(70,40,14,.28)'; c.lineWidth = 1.4; for (const X of [-6, 6]) { c.beginPath(); c.moveTo(X, X < 0 ? -15 : -11); c.lineTo(X, X < 0 ? 11 : 14); c.stroke(); } c.strokeStyle = '#7a4a22'; c.lineWidth = 2; c.setLineDash([2.5, 3]); c.beginPath(); c.moveTo(-12, 7); c.quadraticCurveTo(-5, -7, 3, 2); c.stroke(); c.setLineDash([]); c.strokeStyle = '#c8402c'; c.lineWidth = 2.8; c.lineCap = 'round'; c.beginPath(); c.moveTo(7, -6); c.lineTo(13, 0); c.moveTo(13, -6); c.lineTo(7, 0); c.stroke(); c.restore();
   }
-  const traitIcon = (id, x, y, r, th) => (id === 'gem' ? kit.stone(x, y, r) : icon({ dew: 'spring', trap: 'trap', crowd: 'battle', dark: '?', rage: 'boss' }[id], x, y, r, th));
-  // 🎁 얻을 수 있는 것: 고른 별·스테이지(펼친 지도면 특징까지)에 맞춰 한 줄. at: 이 별에서 나올 확률 (없으면 흐리게)
-  const LOOT_Y = 466, lootX = (i) => 410 + 516 / 8 * (i + .5);
+  // 🎁 얻을 수 있는 것: 고른 별·스테이지에 맞춰 한 줄 (길의 특징은 아직 모름). at: 이 별에서 나올 확률 (없으면 흐리게)
+  const LOOT_Y = 372, lootX = (i) => 410 + 516 / 8 * (i + .5);
   function loot() {
-    const v = view(), id = open1(tier, run.trait || '') ? run.trait || '' : '', odds = giftOdds(tier, where, id), x = TROPHIES.find((q) => q.boss === THEMES[where].boss.id && q.star === tier), had = v.trophy?.includes(x?.id), full = v.pieces >= EXP_PIECES, secret = THEMES[where].secret;
+    const v = view(), odds = giftOdds(tier, where), x = TROPHIES.find((q) => q.boss === THEMES[where].boss.id && q.star === tier), had = v.trophy?.includes(x?.id), full = v.pieces >= EXP_PIECES, secret = THEMES[where].secret;
     return [
-      { k: 'coin', name: '코인', more: richOf(where, id, 'coins'), none: '이 길에는 코인이 없어요' }, { k: 'stone', name: '원석', more: richOf(where, id, 'stone'), say: '강화제를 만드는 재료예요' },
+      { k: 'coin', name: '코인', more: richOf(where, '', 'coins') }, { k: 'stone', name: '원석', more: richOf(where, '', 'stone'), say: '강화제를 만드는 재료예요' },
       { k: 'luck', name: '네잎클로버', p: odds.luck + (had ? odds.trophy : 0), say: '강화할 때 성공률을 올려 줘요' }, { k: 'ward', name: '이끼 부적', p: odds.ward, say: '실패해 내려갈 때 한 번 대신 부서져요' }, { k: 'map', name: '보물지도', p: EXP_BOSS_MAP_P, say: '다음에 떠날 지도 한 장' },
-      { k: 'piece', name: '지도 조각', count: `${v.pieces || 0}/${EXP_PIECES}`, had: full, p: pieceOdds(tier, where, id) }, { k: 'trophy', name: '전리품', title: x?.name, art: x && P(x.id), had, p: odds.trophy, say: '농장에 놓는 보스 장식이에요' },
-      secret ? { k: 'secret', name: '???', say: '신전 깊은 곳에 누가 있을까?' } : { k: 'bead', name: EXP_BEAD.name, art: P(EXP_BEAD.id), had: v.bead, p: beadOdds(tier, where, id), say: '전설의 친구가 잠들어 있어요' },
+      { k: 'piece', name: '지도 조각', count: `${v.pieces || 0}/${EXP_PIECES}`, had: full, p: pieceOdds(tier, where) }, { k: 'trophy', name: '전리품', title: x?.name, art: x && P(x.id), had, p: odds.trophy, say: '농장에 놓는 보스 장식이에요' },
+      secret ? { k: 'secret', name: '???', say: '신전 깊은 곳에 누가 있을까?' } : { k: 'bead', name: EXP_BEAD.name, art: P(EXP_BEAD.id), had: v.bead, p: beadOdds(tier, where), say: '전설의 친구가 잠들어 있어요' },
     ];
   }
   function lootRow() {
-    const pay = THEMES[where].pay || 1, n = now(); kit.text(t('얻을 수 있는 것'), 424, 424, 20, { align: 'left', fill: '#ffe9bd' });
-    if (pay > 1) { const s = t('보상 ×{n}', { n: pay }); c.font = "19px 'Jua'"; const w = Math.min(250, c.measureText(s).width + 26); c.save(); c.fillStyle = '#ffd65a'; c.strokeStyle = INK; c.lineWidth = 4; c.beginPath(); c.roundRect(912 - w, 410, w, 27, 13); c.stroke(); c.fill(); c.restore(); kit.text(s, 912 - w / 2, 424, fit(s, 19, w - 20), { ...INKY, fill: '#5a3208', lw: .01 }); }
+    const pay = THEMES[where].pay || 1, n = now(); kit.text(t('얻을 수 있는 것'), 424, LOOT_Y - 42, 20, { align: 'left', fill: '#ffe9bd' });
+    if (pay > 1) { const s = t('보상 ×{n}', { n: pay }); c.font = "19px 'Jua'"; const w = Math.min(250, c.measureText(s).width + 26); c.save(); c.fillStyle = '#ffd65a'; c.strokeStyle = INK; c.lineWidth = 4; c.beginPath(); c.roundRect(912 - w, LOOT_Y - 56, w, 27, 13); c.stroke(); c.fill(); c.restore(); kit.text(s, 912 - w / 2, LOOT_Y - 42, fit(s, 19, w - 20), { ...INKY, fill: '#5a3208', lw: .01 }); }
     loot().forEach((o, i) => {
-      const x = lootX(i), y = LOOT_Y, no = o.k !== 'secret' && !o.had && (o.more === 0 || o.p === 0), rare = o.k === 'secret' || o.k === 'bead', key = o.k === 'piece' ? 'lb:land:' : `lb:loot:${o.k}`, up = hover() === key ? 3 : 0; c.save();
+      const x = lootX(i), y = LOOT_Y, no = o.k !== 'secret' && !o.had && o.p === 0, rare = o.k === 'secret' || o.k === 'bead', key = o.k === 'piece' ? 'lb:land:' : `lb:loot:${o.k}`, up = hover() === key ? 3 : 0; c.save();
       if (rare && !no && !o.had) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 + Math.sin(n / 420) * .2; c.drawImage(kit.glow(o.k === 'secret' ? '#8fd0ff' : '#d79bff'), x - 52, y - 52, 104, 104); c.restore(); }
       c.fillStyle = '#351f0e'; c.strokeStyle = up ? '#e8b873' : rare ? '#c9a4ff' : INK; c.lineWidth = rare ? 3.5 : 5; c.beginPath(); c.roundRect(x - 25, y - 23, 50, 46, 10); c.fill(); c.stroke(); if (no || o.had) c.globalAlpha = no ? .28 : .5; const Y = y - up;
       if (o.k === 'coin') kit.coin(x, Y, 13); else if (o.k === 'stone') kit.stone(x, Y, 15); else if (o.k === 'luck') kit.clover(x, Y, 15); else if (o.k === 'ward') kit.ward(x, Y, 15); else if (o.k === 'map') parchment(x, Y, 1.05, tier); else if (o.k === 'piece') landPiece(c, Math.min(EXP_PIECES, (view().pieces || 0) + 1), x, Y, 150);
@@ -321,11 +331,11 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   }
   function lootNote(k) { // 얻을 것 쪽지: 무엇인지 · 보스 상자에서 나올 확률
     if (noteK !== `loot:${k}`) { noteK = `loot:${k}`; noteP = 0; } noteP = Math.min(1, noteP + .09); const all = loot(), i = all.findIndex((o) => o.k === k), o = all[i], line = (s, x, y, size = 21, col = '#4a2b12') => kit.text(s, x, y, fit(s, size, 310), { ...INKY, fill: col }); if (!o) return;
-    const last = o.k === 'secret' ? [t('곧 와요'), '#7a4fb0'] : o.had ? [t('이미 얻었어요'), '#2f7a3a'] : o.p === 0 ? [t('별 둘 이상 지도에서 나와요'), '#b8402c'] : o.p ? [t('보스 상자에서 {n}%', { n: Math.round(o.p * 100) }), '#2f7a3a'] : o.more === 0 ? null : [t('별이 많은 지도일수록 많이 나와요'), '#8a5a26'];
-    const say = o.more === 0 && o.none || o.say; c.save(); const x = sheetlet(lootX(i), 350, say && last ? 116 : 88, 526, 384, 948); line(t(o.title || (o.k === 'luck' ? '행운의 네잎클로버' : o.k === 'stone' ? '강화 원석' : o.name)), x, 556, 26); if (say) line(t(say), x, 589); if (last) line(last[0], x, say ? 617 : 589, 21, last[1]); c.restore();
+    const last = o.k === 'secret' ? [t('곧 와요'), '#7a4fb0'] : o.had ? [t('이미 얻었어요'), '#2f7a3a'] : o.p === 0 ? [t('별 둘 이상 지도에서 나와요'), '#b8402c'] : o.p ? [t('보스 상자에서 {n}%', { n: Math.round(o.p * 100) }), '#2f7a3a'] : [t('별이 많은 지도일수록 많이 나와요'), '#8a5a26'];
+    const say = o.say; c.save(); const x = sheetlet(lootX(i), 350, say && last ? 116 : 88, LOOT_Y + 60, 384, 948); line(t(o.title || (o.k === 'luck' ? '행운의 네잎클로버' : o.k === 'stone' ? '강화 원석' : o.name)), x, LOOT_Y + 90, 26); if (say) line(t(say), x, LOOT_Y + 123); if (last) line(last[0], x, LOOT_Y + (say ? 151 : 123), 21, last[1]); c.restore();
   }
   function satchel() { // 탐험 가방 속: 지도 · 원석 · 강화제 · 특등급 작물
-    if (!bag || ui.ask) return; board(404, 96, 528, 424);
+    if (!bag || ui.ask) return; board(404, 96, 528, 338);
     const own = owned(), v = view(), best = pick.length ? team().reduce((a, p) => a + p.power, 0) : v.roster.filter((p) => !p.rest).map((p) => p.power).sort((a, b) => b - a).slice(0, EXP_PARTY).reduce((a, x) => a + x, 0);
     own.forEach((n, i) => {
       const star = i + 1, x = MAPX[i], y = 172, on = tier === star && n, hot = hover() === `lb:map:${star}`, need = recOf(star, where); c.save(); if (on) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 + Math.sin(now() / 300) * .12; c.drawImage(kit.glow('#ffc13d'), x - 84, y - 84, 168, 168); c.restore(); }
@@ -336,10 +346,6 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     c.strokeStyle = 'rgba(56,30,10,.55)'; c.lineWidth = 3; c.beginPath(); c.moveTo(424, 258); c.lineTo(912, 258); c.stroke();
     for (const { th, n, x, w } of stageTabs()) { // 스테이지 이름표
       const on = where === th && n, hot = hover() === `lb:theme:${th}`, label = t(THEMES[th].name); c.save(); c.globalAlpha = n ? 1 : .45; c.fillStyle = on ? '#8a5829' : '#4c2d16'; c.strokeStyle = on ? '#ffd65a' : hot && n ? '#e8b873' : INK; c.lineWidth = on ? 4 : 5; c.beginPath(); c.roundRect(x - w / 2, 267, w, 34, 10); c.fill(); c.stroke(); icon('boss', x - w / 2 + 21, 284, 12, th); kit.text(label, x - w / 2 + 42, 285, fit(label, 20, w - 92), { align: 'left', fill: on ? '#ffe9a0' : '#fff4d6' }); if (n) kit.text(`×${n}`, x + w / 2 - 14, 285, 18, { align: 'right' }); c.restore(); spots().push({ k: `lb:theme:${th}`, x, y: 284, w: w / 2, h: 18 });
-    }
-    for (const { id, n, x, gap } of cells()) { // 둘째 줄: 고른 별의 지도를 특징마다 한 칸
-      const y = KINDY, on = open1(tier, id), hot = hover() === `lb:kind:${tier}:${id}`, T = MAP_TRAITS[id], name = T ? t(T.name) : t('보통 길'), w = Math.min(37, gap / 2 - 4); c.save(); if (on) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 + Math.sin(now() / 300) * .12; c.drawImage(kit.glow('#ffc13d'), x - 70, y - 70, 140, 140); c.restore(); }
-      c.fillStyle = '#351f0e'; c.strokeStyle = on ? '#ffd65a' : hot && n ? '#e8b873' : INK; c.lineWidth = 5; c.beginPath(); c.roundRect(x - w, y - 34, w * 2, 66, 11); c.fill(); c.stroke(); c.globalAlpha = n ? 1 : .24; parchment(x - 5, y - 4 - (hot && n ? 3 : 0), 1.45, tier); if (T) traitIcon(id, x + 17, y + 14 - (hot && n ? 3 : 0), 12.5, where); c.restore(); if (n > 1) kit.text(`×${n}`, x + w - 8, y - 27, 19); kit.text(name, x, y + 49, fit(name, 18, gap - 4), { fill: on ? '#ffe9a0' : n ? '#fff4d6' : '#a08a6a' }); spots().push({ k: `lb:kind:${tier}:${id}`, x, y: y + 6, w: w + 2, h: 44 });
     }
     lootRow();
     const img = art[crop(v.bag.cropId)]; if (!img && v.bag.cropId) load(crop(v.bag.cropId)).then((i) => { art[crop(v.bag.cropId)] = i; });
@@ -364,7 +370,6 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     const need = recOf(run.star, run.theme), name = t(run.star ? THEMES[run.theme].name : EXP_GUIDE.name), sum = team().reduce((a, p) => a + p.power, 0); power = lerp(power, sum, .12); if (Math.abs(power - sum) < .6) power = sum; kit.text(name, 32, 40, 40, { align: 'left', fill: kit.grad(40, 40, '#fffbe0', (MOOD[run.theme] || MOOD.moss).title) }); c.font = "40px 'Jua'"; const tw = c.measureText(name).width; for (let i = 0; i < run.star; i++) kit.starPath(32 + tw + 32 + i * 34, 37, 15, '#ffd65a');
     const x = 36, y = 86, w = 330, max = Math.max(need * 1.5, sum), ok = sum >= need, X = x + (w * need) / max; kit.gauge(x, y, w, 18, power / max, power / max, ok ? ['#d3f57f', '#55b03a'] : ['#ffe27a', '#e8942c']); c.strokeStyle = INK; c.lineCap = 'round'; c.lineWidth = 8; c.beginPath(); c.moveTo(X, y + 22); c.lineTo(X, y - 16); c.stroke(); c.strokeStyle = '#fff1c9'; c.lineWidth = 3.5; c.stroke(); c.fillStyle = ok ? '#8fdc5a' : '#e2563a'; c.strokeStyle = INK; c.lineWidth = 3.5; c.lineJoin = 'round'; c.beginPath(); c.moveTo(X, y - 17); c.lineTo(X + 20, y - 10); c.lineTo(X, y - 3); c.closePath(); c.stroke(); c.fill();
     kit.text(`${t('원정대 힘')} ${Math.round(power)}`, x, y + 42, 24, { align: 'left', fill: ok ? '#cdf59a' : '#ffe0a0' }); kit.text(t('추천 {n}', { n: need }), x + w, y + 42, 20, { align: 'right', fill: '#e6d9bb' });
-    if (MAP_TRAITS[run.trait]) { const T = traitOf(run.trait); traitIcon(run.trait, 50, 222, 14); kit.text(t(T.name), 74, 222, 25, { align: 'left', fill: '#ffe08a' }); [[T.good, '#cdf59a'], [T.bad, '#ffb39a']].forEach(([s, fill], i) => kit.text(t(s), 36, 250 + i * 24, fit(t(s), 19, 226), { align: 'left', fill })); } // 🧭 펼친 지도의 특징
     CAN.forEach(([k, , f], i) => { const X = 54 + i * 52, Y = 172, has = team().some(f), hot = hover() === `lb:can:${k}`; lit[i] = lerp(lit[i], has ? 1 : 0, .16); const z = 1 + Math.sin(lit[i] * Math.PI) * .45 + (hot ? .1 : 0); if (lit[i] > .02) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = lit[i] * .5; c.drawImage(kit.glow('#ffd65a'), X - 36, Y - 36, 72, 72); c.restore(); } c.save(); c.globalAlpha = .28 + lit[i] * .72; (k === 'guard' || k === 'healer' ? kit.roleIcon : icon)(k, X, Y, 17 * z); c.restore(); spots().push({ k: `lb:can:${k}`, x: X, y: Y, r: 25 }); });
   }
   let strolled = 0, strolling = false;
@@ -382,7 +387,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     button('lb:bag:', run.phase === 'party' ? 936 : 1008, 50, t('탐험 가방'), () => { c.fillStyle = '#b9773a'; c.beginPath(); c.roundRect(-15, -8, 30, 23, 6); c.stroke(); c.fill(); c.lineWidth = 7; c.strokeStyle = INK; c.beginPath(); c.arc(0, -8, 8, Math.PI, 0); c.stroke(); c.lineWidth = 3; c.strokeStyle = '#e8b873'; c.stroke(); c.strokeStyle = INK; c.lineWidth = 3; c.fillStyle = '#d79550'; c.beginPath(); c.moveTo(-15, -4); c.quadraticCurveTo(0, 12, 15, -4); c.lineTo(15, -8); c.lineTo(-15, -8); c.closePath(); c.stroke(); c.fill(); c.fillStyle = '#ffd65a'; c.beginPath(); c.arc(0, 4, 3.4, 0, TAU); c.stroke(); c.fill(); }, 1);
     if (run.phase === 'party') button('fold', 1008, 50, t('지도 접기'), () => { c.fillStyle = '#f1dfae'; c.beginPath(); c.roundRect(-14, -12, 28, 24, 3); c.stroke(); c.fill(); c.strokeStyle = '#c0532f'; c.lineWidth = 4; c.beginPath(); c.moveTo(-6, -5); c.lineTo(6, 6); c.moveTo(6, -5); c.lineTo(-6, 6); c.stroke(); }, 1);
     button('sfx', 1080, 50, sfx.on ? t('효과음 끄기') : t('효과음 켜기'), null, 1); button('music', 1152, 50, music.on ? t('음악 끄기') : t('음악 켜기'), null, 1); button('home', 1224, 50, t('농장으로'), null, 1);
-    if (run.phase !== 'party') { kit.text(t(owned().some(Boolean) ? '가방에서 보물지도를 펼쳐요' : '보물지도가 있으면 떠날 수 있어요'), 1096, 636, 21, { fill: '#ffe9bd' }); return; } const ready = pick.length > 0; if (ready) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .4 + Math.sin(now() / 300) * .15; c.drawImage(kit.glow('#ffc13d'), 900, 540, 392, 200); c.restore(); } c.save(); if (!ready) c.globalAlpha = .45; plank('depart', 1096, 636, 262, t('떠나기'), 92, 46); c.restore(); if (!ready) kit.text(t('함께 갈 펫을 골라요'), 1096, 702, 21, { fill: '#ffe9bd' });
+    if (run.phase !== 'party') { kit.text(t(owned().some(Boolean) ? '가방에서 보물지도를 펼쳐요' : '보물지도가 있으면 떠날 수 있어요'), 1096, 636, 21, { fill: '#ffe9bd' }); return; } const ready = pick.length > 0; if (ready) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .4 + Math.sin(now() / 300) * .15; c.drawImage(kit.glow('#ffc13d'), 900, 540, 392, 200); c.restore(); } c.save(); if (!ready) c.globalAlpha = .45; plank('depart', 1096, 636, 262, t('떠나기'), 92, 46); c.restore(); if (!ready) kit.text(t(view().roster.length ? '함께 갈 펫을 골라요' : '하트 5개 펫이 있어야 떠날 수 있어요'), 1096, 702, 21, { fill: '#ffe9bd' });
   }
   return { draw, note, press, back() { if (!(bench || bag || gym || pack) || run.phase !== 'party') return false; bench = bag = gym = pack = false; sfx.paper(false); return true; }, get lunch() { return packed().items; }, get packing() { return pack; }, get board() { return bench; }, get training() { return gym; }, get canFeed() { const k = recipe(target()); return !!k && view().bag.potion >= k.potion && !!k.ok; }, seat(i) { const p = list().slice(page * PAGE, (page + 1) * PAGE).filter((q) => !q.rest)[i], s = p && seat[String(p.uid)]; return s ? [s[0], s[1] - 34] : null; }, get turns() { return turns(); }, openPack() { openPack(true); }, off(on) { gone = null; if (on) { gone = packed(); if (run.star) lastLunch = gone.items; pack = bench = bag = gym = false; if (strolling) { strolling = false; keep.run = 0; } } }, get picked() { return pick.slice(); }, get power() { return team().reduce((a, p) => a + p.power, 0); } };
 }

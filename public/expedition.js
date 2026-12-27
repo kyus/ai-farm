@@ -153,7 +153,7 @@ export const THEMES = {
     boss: { id: 'golem', name: '이끼 골렘', angry: '성난 이끼 골렘', emoji: '🗿', hp: 180, atk: 32, agi: 6, armor: true, boss: true },
   },
   ice: {
-    name: '얼음 신전', emoji: '❄️', season: 'winter', pay: 1.5, rec: 1.04, secret: true, // 더 어려운 만큼 더 줌 — pay: 코인·원석·경험치·보스 상자에 곱함 · rec: 추천 전력에 곱함 (한 레벨쯤 더) · secret: 아직 안 알려 준 전설 친구 (가방에 ? 로만)
+    name: '얼음 신전', emoji: '❄️', season: 'winter', pay: 1.5, foe: 1.05, rec: 1.08, secret: true, // 더 어려운 만큼 더 줌 — pay: 코인·원석·경험치·보스 상자에 곱함 · foe: 몬스터의 체력과 힘에 곱함 (이끼 숲을 절반쯤 깨는 팀이 다섯에 하나쯤 깸) · rec: 추천 전력에 곱함 · secret: 아직 안 알려 준 전설 친구 (가방에 ? 로만)
     cover: '눈이 길을 덮었어요',
     foes: [
       { id: 'puff', name: '눈뭉치 요정', emoji: '⚪', hp: 36, atk: 7, agi: 6, skill: 'split' },
@@ -226,12 +226,12 @@ export function makeDungeon(seed, star = 1, trait) {
 export const EXP_FOE_K = { 1: 17, 2: 21.5, 3: 32 }, EXP_FOE_DEPTH = 0.1;
 export const EXP_BOSS_K = { 1: { hp: 8.6, atk: 7.4 }, 2: { hp: 9.4, atk: 10.2 }, 3: { hp: 13, atk: 17.6 } }; // 보스는 체력이 적고 힘이 셈: 길게 끌지 않고 40번 안팎에 끝남
 export function makeFoes(theme, star, L, kind, r, trait) {
-  const T = THEMES[theme], k = EXP_FOE_K[star] * (1 + EXP_FOE_DEPTH * L);
-  if (kind === 'boss') { const b = EXP_BOSS_K[star], m = traitOf(trait).boss || 1, hp = Math.round(T.boss.hp * b.hp * m); return [{ ...T.boss, ...(m > 1 && { name: T.boss.angry }), key: 'e0', hp, max: hp, atk: Math.round(T.boss.atk * b.atk * m) }]; }
+  const T = THEMES[theme], hard = T.foe || 1, k = EXP_FOE_K[star] * (1 + EXP_FOE_DEPTH * L);
+  if (kind === 'boss') { const b = EXP_BOSS_K[star], rage = traitOf(trait).boss || 1, m = rage * hard, hp = Math.round(T.boss.hp * b.hp * m); return [{ ...T.boss, ...(rage > 1 && { name: T.boss.angry }), key: 'e0', hp, max: hp, atk: Math.round(T.boss.atk * b.atk * m) }]; }
   const n = kind === 'elite' ? 2 : 2 + (r() < 0.45 || star >= 3 ? 1 : 0), out = []; // ★3 부터는 늘 셋
   for (let i = 0; i < n; i++) {
     const f = T.foes[Math.floor(r() * T.foes.length)];
-    out.push(scaleFoe(f, k * (kind === 'elite' && i === 0 ? 2.1 : 1), i));
+    out.push(scaleFoe({ ...f, hp: f.hp * hard, atk: f.atk * hard }, k * (kind === 'elite' && i === 0 ? 2.1 : 1), i));
   }
   return out;
 }

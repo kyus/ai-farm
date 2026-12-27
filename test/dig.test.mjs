@@ -187,6 +187,6 @@ test('✨ 금빛 복원: 계절을 다 복원한 뒤 조각은 금빛 조각(확
 
 test('🗺️ 유물 조각에서 지도: 안 나온 조각이 이어지면 정한 개수째엔 꼭 · 나오면 다시 처음부터', () => {
   const g = withDig(); let id = 1; const dig = (roll) => { g.state.dig.shards.push({ id }); return g.collectShard(id++, WINTER, () => roll); };
-  for (let round = 0; round < 2; round++) { for (let k = 1; k < DIG_MAP_SURE; k++) assert.equal(dig(0.9).map, false, `${k}개째`); const r = dig(0.9); assert.equal(r.map, true); assert.ok(r.mapStar >= 1 && r.mapTrait); assert.equal(g.state.dig.mapMiss, undefined); }
+  for (let round = 0; round < 2; round++) { for (let k = 1; k < DIG_MAP_SURE; k++) assert.equal(dig(0.9).map, false, `${k}개째`); const r = dig(0.9); assert.equal(r.map, true); assert.ok(r.mapStar >= 1 && r.mapTheme && !('mapTrait' in r), '어떤 길인지는 떠나야 앎'); assert.equal(g.state.dig.mapMiss, undefined); }
   dig(0.9); dig(0.9); assert.equal(dig(DIG_MAP_P / 2).map, true); assert.equal(g.state.dig.mapMiss, undefined, '운 좋게 나와도 처음부터');
 });

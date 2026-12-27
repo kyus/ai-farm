@@ -385,29 +385,29 @@ test('🧩 지도 조각: ★1 은 안 줌 · ★2 는 드물게(열 번째엔 �
 // 🗺️ 보물지도가 들어오는 길
 test('🗺️ 촌장의 지도를 깨면 ★1 한 장 · 물러나거나 쓰러지면 없음', () => {
   const g = withChief(), n0 = g.view().expedition.maps; for (const how of ['retreat', 'wipe']) { g.state.exp = { ...g.freshExp(0, 1), phase: 'run', party: [], xp: 0 }; assert.equal(g.expFinish(how).result.maps, 0); g.expClose(); } assert.equal(g.view().expedition.maps, n0);
-  const r = beat(g, 0, 1); assert.deepEqual([r.maps, r.mapStars, r.mapTraits], [1, [1], ['dew']], '처음엔 쉬운 이슬 길'); assert.equal(g.view().expedition.maps, n0 + 1);
+  const r = beat(g, 0, 1); assert.deepEqual([r.maps, r.mapStars, g.mapBag.at(-1).trait], [1, [1], 'dew'], '처음엔 쉬운 이슬 길'); assert.equal(g.view().expedition.maps, n0 + 1);
 });
 
 test('🗺️ 떠돌이 상인: 발굴지가 있으면 특상품 가운데 하나로 지도 · 특등급을 받고 그 별의 지도를 줌', () => {
   const g = withChief(), s = g.state, seq = (...xs) => () => xs.shift() ?? 0; s.stock = { 'prem-grape': 500, carrot: 9 }; const row = g.specialRow(seq(0, 0.999, 0.999, 0.999)); assert.equal(row.map, 3); assert.ok(row.special); assert.deepEqual(row.want, { 'prem-grape': 125 }, '창고에 있는 특등급으로 · ★3 은 강화 한 번 몫');
   let n = 0; for (let k = 0; k < 20000; k++) if (g.specialRow()?.map) n++; assert.ok(Math.abs(n / 20000 - SPECIAL_CHANCE / (Object.keys(SPECIALS).length + 1)) < 0.006, String(n / 20000));
-  s.merchant = { id: 1, arrived: Date.now(), until: Date.now() + 9e5, trades: [{ ...row, k: 0 }] }; const before = g.mapStars[2]; assert.deepEqual(g.merchantTrade(0), { ok: true, map: 3 }); assert.equal(g.mapBag.at(-1).trait, row.trait, '보여 준 그 특징의 지도'); assert.equal(g.mapStars[2], before + 1); assert.equal(s.stock['prem-grape'], 375); assert.equal(g.merchantTrade(0).ok, false, '한 번만'); assert.equal(g.mapStars[2], before + 1);
+  s.merchant = { id: 1, arrived: Date.now(), until: Date.now() + 9e5, trades: [{ ...row, k: 0 }] }; const before = g.mapStars[2]; assert.deepEqual(g.merchantTrade(0), { ok: true, map: 3 }); assert.equal(g.mapBag.at(-1).trait, row.trait); assert.equal(g.mapStars[2], before + 1); assert.equal(s.stock['prem-grape'], 375); assert.equal(g.merchantTrade(0).ok, false, '한 번만'); assert.equal(g.mapStars[2], before + 1);
   s.stock = {}; for (let k = 0; k < 200; k++) { const w = Object.entries(g.mapRow().want); assert.ok(w.length && w.every(([id, x]) => id.startsWith('prem-') && CROPS.some((c) => `prem-${c.id}` === id) && Number.isInteger(x) && x > 0)); }
   s.decor = s.decor.filter((d) => d.id !== 'dig-site'); for (let k = 0; k < 3000; k++) assert.ok(!g.specialRow()?.map, '발굴지가 없으면 안 가져옴');
 });
 
 test('🗺️ 세계수 카드: 발굴지가 있을 때만 드물게 지도', () => {
-  const g = withChief(), s = g.state; s.decor.push({ id: 'world-tree', i: 1, j: 1, uid: 99001 }); const run = () => { let n = 0; for (let k = 0; k < 6000; k++) { s.treeCard.next = 0; s.merchant = null; const was = g.mapBag.length, c = g.drawTreeCard().card; if (c.id === 'treasure') { n++; assert.equal(c.star, 3); assert.ok(MAP_TRAITS[c.trait]); assert.deepEqual([g.mapBag.at(-1).star, g.mapBag.at(-1).trait], [3, c.trait]); assert.equal(g.mapBag.length, was + 1); } else assert.equal(g.mapBag.length, was); } return n / 6000; };
+  const g = withChief(), s = g.state; s.decor.push({ id: 'world-tree', i: 1, j: 1, uid: 99001 }); const run = () => { let n = 0; for (let k = 0; k < 6000; k++) { s.treeCard.next = 0; s.merchant = null; const was = g.mapBag.length, c = g.drawTreeCard().card; if (c.id === 'treasure') { n++; assert.equal(c.star, 3); assert.ok(MAP_TRAITS[g.mapBag.at(-1).trait]); assert.equal(g.mapBag.at(-1).star, 3); assert.equal(g.mapBag.length, was + 1); } else assert.equal(g.mapBag.length, was); } return n / 6000; };
   s.treeCard = { next: 0, draws: 0 }; const p = run(); assert.ok(p > 0.017 && p < 0.037, String(p)); s.decor = s.decor.filter((d) => d.id !== 'dig-site'); assert.equal(run(), 0);
 });
 
 // 🧭 지도마다 하나인 특징
-test('🧭 지도의 특징: 얻을 때 고르게 정해지고 접었다 펴도 그대로 · 별과 특징으로 골라 펼침', () => {
+test('🧭 지도의 특징: 얻을 때 고르게 정해지고 접었다 펴도 그대로 · 떠나기 전엔 안 알려 줌', () => {
   const g = withParty(), n = {}; g.state.dig.maps = []; for (let k = 0; k < 6000; k++) { const x = rollTrait(); n[x] = (n[x] || 0) + 1; } for (const id in MAP_TRAITS) assert.ok(Math.abs(n[id] / 6000 - 1 / Object.keys(MAP_TRAITS).length) < 0.03, id);
-  g.state.dig.maps = [{ star: 1, seed: 11, trait: 'gem' }, { star: 1, seed: 12, trait: 'dark' }, { star: 1, seed: 13, trait: 'dark' }, { star: 2, seed: 14 }]; assert.deepEqual(g.view().expedition.mapKinds, [{ star: 1, theme: 'moss', trait: 'gem', n: 1 }, { star: 1, theme: 'moss', trait: 'dark', n: 2 }, { star: 2, theme: 'moss', trait: undefined, n: 1 }]);
-  assert.ok(g.act({ type: 'expOpen', star: 1, trait: 'dark' }).ok); assert.deepEqual([g.state.exp.seed, g.view().expedition.run.trait], [12, 'dark']); assert.equal(g.act({ type: 'expOpen', star: 2, trait: 'dark' }).ok, false, '없는 특징'); assert.equal(g.state.exp.seed, 12);
-  assert.ok(g.act({ type: 'expOpen', star: 1, trait: 'gem' }).ok); assert.equal(g.state.dig.maps.filter((m) => m.trait === 'dark').length, 2, '바꿔 펴면 특징도 함께 돌아감'); g.expClose(); assert.equal(g.state.dig.maps.length, 4); assert.ok(g.state.dig.maps.some((m) => m.seed === 11 && m.trait === 'gem'));
-  assert.ok(g.act({ type: 'expOpen', star: 2, trait: '' }).ok, '특징 없는 예전 지도'); for (const bad of ['constructor', '__proto__', 'toString']) assert.equal(g.act({ type: 'expOpen', star: 1, trait: bad }).ok, false);
+  g.state.dig.maps = [{ star: 1, seed: 11, trait: 'gem' }, { star: 1, seed: 12, trait: 'dark' }, { star: 2, seed: 14 }]; assert.deepEqual(g.view().expedition.mapKinds, [{ star: 1, theme: 'moss', n: 2 }, { star: 2, theme: 'moss', n: 1 }]);
+  assert.ok(g.act({ type: 'expOpen', star: 1 }).ok); assert.deepEqual([g.state.exp.seed, g.state.exp.trait, g.view().expedition.run.trait], [11, 'gem', null], '펼쳐도 아직 모름');
+  assert.ok(g.act({ type: 'expOpen', star: 2 }).ok); assert.ok(g.act({ type: 'expOpen', star: 1 }).ok); assert.equal(g.state.exp.seed, 11, '바꿔 펴도 같은 지도 (골라 뽑을 수 없음)'); g.expClose(); assert.equal(g.state.dig.maps.length, 3); assert.ok(g.state.dig.maps.some((m) => m.seed === 11 && m.trait === 'gem'));
+  g.expOpen(1); assert.ok(g.expStart([8800], LUNCH).ok); assert.equal(g.view().expedition.run.trait, 'gem', '떠나면 밝혀짐');
 });
 
 test('🧭 지도의 특징: 방의 수 · 보물 · 경험치 · 앞길 · 보스', () => {
@@ -427,8 +427,8 @@ test('❄️ 스테이지: 이끼 숲은 늘, 계절 스테이지는 그 계절�
   assert.deepEqual(share('spring'), { moss: 3000 }); assert.ok(Math.abs(share('winter').ice / 3000 - 0.5) < 0.04); assert.deepEqual(Object.keys(share('summer')), ['moss']);
   const g = withParty(), s = g.state; s.dig.maps = []; g.seasonAt = () => 'winter'; for (let k = 0; k < 40; k++) g.addMap(); assert.ok(new Set(s.dig.maps.map((m) => m.theme)).size === 2); g.seasonAt = () => 'spring'; assert.equal(g.addMap().theme, 'moss');
   s.dig.maps = [{ star: 1, seed: 5 }, { star: 1, seed: 6, trait: 'gem', theme: 'ice' }, { star: 1, seed: 7, trait: 'gem', theme: 'moss' }];
-  assert.ok(g.act({ type: 'expOpen', star: 1, trait: 'gem', theme: 'ice' }).ok); assert.deepEqual([s.exp.seed, s.exp.theme, g.view().expedition.run.theme], [6, 'ice', 'ice']); assert.equal(g.act({ type: 'expOpen', star: 1, trait: '', theme: 'ice' }).ok, false);
-  g.expClose(); assert.deepEqual(s.dig.maps[0], { star: 1, seed: 6, trait: 'gem', theme: 'ice' }); assert.ok(g.act({ type: 'expOpen', star: 1, trait: '' }).ok); assert.equal(s.exp.theme, 'moss');
+  assert.ok(g.act({ type: 'expOpen', star: 1, theme: 'ice' }).ok); assert.deepEqual([s.exp.seed, s.exp.theme, g.view().expedition.run.theme], [6, 'ice', 'ice']); for (const bad of ['constructor', '__proto__', 'leaf']) assert.equal(g.act({ type: 'expOpen', star: 1, theme: bad }).ok, false);
+  g.expClose(); assert.deepEqual(s.dig.maps[0], { star: 1, seed: 6, trait: 'gem', theme: 'ice' }); assert.ok(g.act({ type: 'expOpen', star: 1, theme: 'moss' }).ok); assert.equal(s.exp.theme, 'moss');
   for (const [id, T] of Object.entries(THEMES)) { assert.ok(fs.existsSync(`public/assets/stages/${id}.webp`)); assert.equal(T.foes.length, 4); for (const f of [...T.foes, T.boss]) { assert.ok(fs.existsSync(`public/assets/props/foe-${f.id}.webp`), f.id); assert.ok(f.skill ? TRICKS[f.skill] : f.armor, `${f.id} 재주`); } }
 });
 
@@ -522,4 +522,19 @@ test('🎁 보스 상자 확률: 어떤 지도든 다 합쳐 100% 를 안 넘고
 test('🗺️ 지도를 안 고르고 펼치면: 해 볼 만한 가장 어려운 지도 (얼음 신전은 같은 별이라도 더 어려운 쪽), 없으면 가장 쉬운 지도', () => {
   const g = withParty(), power = (p) => { g.expRoster = () => Array.from({ length: 4 }, () => ({ power: p / 4, rest: 0 })); }, bag = () => { g.state.exp = null; g.state.dig.maps = [{ star: 2, seed: 1, theme: 'ice' }, { star: 1, seed: 2, theme: 'ice' }, { star: 1, seed: 3, theme: 'moss' }, { star: 2, seed: 4, theme: 'moss' }]; }, got = (p) => { bag(); power(p); g.expOpen(); return [g.state.exp.star, g.state.exp.theme]; };
   assert.deepEqual(got(10), [1, 'moss']); assert.deepEqual(got(recOf(1, 'ice') * EXP_WARN), [1, 'ice']); assert.deepEqual(got(recOf(2, 'moss') * EXP_WARN), [2, 'moss']); assert.deepEqual(got(9999), [2, 'ice']); bag(); assert.ok(!g.expOpen(3).ok); assert.equal(g.state.dig.maps.length, 4);
+});
+
+test('🗺️ 하트가 덜 찬 펫: 야영지엔 못 가는 펫으로 따로 (하트 수와 함께) · 한 번 채우면 줄어도 갈 수 있음', () => {
+  const g = withParty(), uid = g.view().expedition.roster[0].uid, pet = g.view().expedition.roster[0].pet, r = g.state.pets[uid], full = r.love;
+  assert.deepEqual(g.view().expedition.shy, []); assert.equal(g.view().pets[uid].trip, true);
+  r.love = 0; assert.ok(g.view().expedition.roster.some((p) => p.uid === uid), '한 번 채웠으면 그대로'); assert.equal(g.view().pets[uid].trip, true);
+  delete r.five; if (g.state.petsSeen?.[pet]) g.state.petsSeen[pet].hearts = 0;
+  const v = g.view(); assert.ok(!v.expedition.roster.some((p) => p.uid === uid)); assert.deepEqual(v.expedition.shy.map((p) => [p.uid, p.hearts]), [[uid, 0]]); assert.equal(v.pets[uid].trip, false);
+  r.love = full; assert.ok(g.view().expedition.roster.some((p) => p.uid === uid));
+});
+
+test('❄️ 얼음 신전: 몬스터의 체력과 힘이 1.05배 · 추천 전력도 그만큼 높음', () => {
+  const T = THEMES.ice, sum = (kind, seed) => makeFoes('ice', 2, 3, kind, rng(seed)).map((f) => [f.hp, f.atk]), hard = [sum('boss', 1), sum('battle', 5)].flat(), k = T.foe; T.foe = 1;
+  const plain = [sum('boss', 1), sum('battle', 5)].flat(); T.foe = k; assert.equal(k, 1.05); hard.forEach(([hp, atk], i) => { assert.ok(Math.abs(hp - plain[i][0] * k) <= 1 && Math.abs(atk - plain[i][1] * k) <= 1.1, `${hp} ${plain[i][0]} ${atk} ${plain[i][1]}`); });
+  assert.equal(makeFoes('ice', 1, 12, 'boss', rng(1))[0].name, '서리 매머드', '세졌다고 성난 이름이 되지 않음'); assert.deepEqual([1, 2, 3].map((n) => recOf(n, 'ice')), [970, 1220, 1750]);
 });

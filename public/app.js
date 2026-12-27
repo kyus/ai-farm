@@ -13,7 +13,7 @@ import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
 import { TOOLS, TOOL, toolLock, toolMark, toolAllCost, fieldPlots as plotsOfField, fertPlan } from './field-tools.js';
 import { createExpedition } from './exp-ui.js';
-import { MAP_TRAITS, THEMES as EXP_STAGES } from './expedition.js';
+import { THEMES as EXP_STAGES } from './expedition.js';
 import { chiefInvite } from './chief-map.js';
 import './click-rescue.js'; // 누르는 사이 다시 그려져 바뀐 단추도 클릭되게
 // 자주(약 1초) 다시 그리는 칸: 내용이 그대로면 새로 쓰지 않음 — 단추가 그대로 남아 마우스 올림 표시가 깜빡이지 않고 누르는 중에도 안 바뀜.
@@ -137,8 +137,9 @@ function petPerksHtml(p) {
     [at.buddy, t('쉬는 일꾼 옆에 와서 같이 쉬어요')],
     [at.name, t('이름 지어 주기')],
     [at.skill, tr(state.petSkills[sp] || '')],
+    ...(state.decor.some((d) => d.id === 'dig-site') ? [[at.skill, `🗺️ ${t('보물지도 원정에 함께 가요')}`, p.trip]] : []), // 한 번 채우면 하트가 줄어도 그대로
   ];
-  return `<ul class="perks">${rows.map(([h, text]) => `<li class="${p.hearts >= h ? 'on' : ''}"><span class="need">♥${h}</span>${text}</li>`).join('')}</ul>`;
+  return `<ul class="perks">${rows.map(([h, text, open]) => `<li class="${open || p.hearts >= h ? 'on' : ''}"><span class="need">♥${h}</span>${text}</li>`).join('')}</ul>`;
 }
 function renderPetCard(x, y) {
   const card = $('pet-card'), p = petCardUid != null && petInfo(petCardUid);
@@ -729,10 +730,10 @@ function digBrush() {
     },
   };
 }
-const mapTraitText = (id, theme) => [EXP_STAGES[theme], MAP_TRAITS[id]].filter(Boolean).map((x) => ` · ${t(x.name)}`).join(''); // 🧭 지도의 스테이지와 특징
+const mapPlace = (theme) => (EXP_STAGES[theme] ? ` · ${t(EXP_STAGES[theme].name)}` : ''); // 🧭 지도의 스테이지 (길의 특징은 떠나야 앎)
 function showDigPop(r) {
   const el = $('dig-pop'), c = r.relic && RELIC[r.relic];
-  const map = r.map ? `<span class="sp-season">🗺️ ${t('고대 보물지도를 찾았어요')} ${'★'.repeat(r.mapStar || 1)}${mapTraitText(r.mapTrait, r.mapTheme)}</span>` : '', stone = r.stone ? `<span class="sp-season">🌙 ${t('구미호가 강화 원석을 찾아냈어요')} +${r.stone}</span>` : '';
+  const map = r.map ? `<span class="sp-season">🗺️ ${t('고대 보물지도를 찾았어요')} ${'★'.repeat(r.mapStar || 1)}${mapPlace(r.mapTheme)}</span>` : '', stone = r.stone ? `<span class="sp-season">🌙 ${t('구미호가 강화 원석을 찾아냈어요')} +${r.stone}</span>` : '';
   const stand = r.stand ? `<small class="dp-first">🏛️ ${t('받침대에 올려 꾸미기 보관함에 넣었어요')}</small>` : '';
   const html = c && r.gilt ? `<div class="sp-card${r.giltDone ? ' done' : ''}">
       ${relicFig(c, r.k, 'new gilt')}
@@ -1590,7 +1591,7 @@ function showCardDraw(res) {
   el.querySelector('.cd-time').innerHTML = iconize(res.leftMs ? t('⏳ 남은 시간 {m}', { m: hmsText(res.leftMs) })
     : c.item ? t('🔨 꾸미기 보관함에 넣었어요 · 세계수 가까이 놓아 보세요')
     : c.pet ? t('🌳 세계수 둘레에서 만날 수 있어요 · 📖 펫 도감에 올라가요')
-    : res.star ? t('🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요', { n: '★'.repeat(res.star) + mapTraitText(res.trait, res.theme) })
+    : res.star ? t('🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요', { n: '★'.repeat(res.star) + mapPlace(res.theme) })
     : res.id === 'merchant' ? t('🛒 마차가 마을로 들어오고 있어요') : t('🧪 창고에 넣었어요'));
   el.querySelector('.cd-hint').textContent = t('카드를 눌러 뒤집어요');
   const ok = el.querySelector('.cd-ok');
@@ -4165,7 +4166,7 @@ function renderMerchantShop() {
         const want = Object.keys(tr.want).map((id) => `<span data-want="${id}"></span>`).join(' ');
         return `<div class="mtrade special${tr.done ? ' done' : ''}">
         <img class="thumb" src="/assets/sprites/treasure-map.svg" alt="">
-        <div class="info"><span class="m-rare">${t('✨ 아무한테나 안 꺼내는 특상품 — 특등급 작물하고만 바꿔요')}</span><b>✨ ${t('고대 보물지도')} ${'★'.repeat(tr.map)}${mapTraitText(tr.trait, tr.theme)}</b><small>${MAP_TRAITS[tr.trait] ? `${t(MAP_TRAITS[tr.trait].good)} · ${t(MAP_TRAITS[tr.trait].bad)}` : t('펫들과 원정을 떠날 지도 한 장')}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
+        <div class="info"><span class="m-rare">${t('✨ 아무한테나 안 꺼내는 특상품 — 특등급 작물하고만 바꿔요')}</span><b>✨ ${t('고대 보물지도')} ${'★'.repeat(tr.map)}${mapPlace(tr.theme)}</b><small>${t('펫들과 원정을 떠날 지도 한 장')}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
         ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('교환')}</button>`}
       </div>`;
       }
