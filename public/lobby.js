@@ -53,7 +53,8 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   }
   function press(k) { // 'pet:<uid>' · 'tab:<역할>' · 'page:<±1>'
     const [kind, v] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
-    if (kind === 'can' || kind === 'tip' || kind === 'land') return; if (kind === 'help') return help(v); if (kind === 'luck') return addLuck(1); if (kind === 'unluck') return addLuck(-1); if (kind === 'ward') return wear(); if (kind === 'pack') return openPack(!pack); if (kind === 'put') return put(v); if (kind === 'take') return take(v); if (kind === 'fill') return fill(); if (kind === 'empty') { if (!lunchMeals(packed())) return sfx.boing(); sfx.whoosh(); lunch = {}; return; } if (kind === 'brew') return brew(); if (kind === 'feed') return feed(); if (kind === 'bench') { sfx.paper(!bench); bench = !bench; bag = gym = pack = false; return; } if (kind === 'bag') { sfx.paper(!bag); bag = !bag; bench = gym = pack = false; return; } if (kind === 'gym') { sfx.paper(!gym); gym = !gym; bag = bench = pack = false; return; } if (kind === 'meal') return meal(v); if (kind === 'post') return v.length > 1 ? train(v) : nope([POST[v], 160], t('펫을 눌러 세워요')); if (kind === 'map') return flip(Number(v)); if (kind === 'theme') return turn(v); if (kind === 'item') return;
+    greet = false; if (bag && !BAG_KEYS.includes(kind)) { bag = false; if (!['pack', 'bench', 'gym'].includes(kind)) sfx.paper(false); }
+    if (kind === 'shut' || kind === 'hold' || kind === 'can' || kind === 'tip' || kind === 'land') return; if (kind === 'help') return help(v); if (kind === 'luck') return addLuck(1); if (kind === 'unluck') return addLuck(-1); if (kind === 'ward') return wear(); if (kind === 'pack') return openPack(!pack); if (kind === 'put') return put(v); if (kind === 'take') return take(v); if (kind === 'fill') return fill(); if (kind === 'empty') { if (!lunchMeals(packed())) return sfx.boing(); sfx.whoosh(); lunch = {}; return; } if (kind === 'brew') return brew(); if (kind === 'feed') return feed(); if (kind === 'bench') { sfx.paper(!bench); bench = !bench; bag = gym = pack = false; return; } if (kind === 'bag') { sfx.paper(!bag); bag = !bag; bench = gym = pack = false; return; } if (kind === 'gym') { sfx.paper(!gym); gym = !gym; bag = bench = pack = false; return; } if (kind === 'meal') return meal(v); if (kind === 'post') return v.length > 1 ? train(v) : nope([POST[v], 160], t('펫을 눌러 세워요')); if (kind === 'map') return flip(Number(v)); if (kind === 'theme') return turn(v); if (kind === 'item') return;
     if (kind === 'tab') { sfx.tap(); tab = tab === v ? '' : v; page = 0; return; } if (kind === 'page') { sfx.paper(); page += Number(v); return; }
     const p = pet(v), far = !p && (view().shy || []).find((q) => String(q.uid) === v);
     if (far) { sfx.boing(); shyTold = { uid: v, at: now() }; return; }
@@ -95,7 +96,9 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   const STAGES = Object.keys(THEMES), opened = (star, th = where) => run.phase === 'party' && run.star === star && run.theme === th;
   const count = (star, th = where) => (view().mapKinds || []).reduce((a, k) => a + (k.star === star && k.theme === th ? k.n : 0), opened(star, th) ? 1 : 0), stagesOf = (star) => STAGES.filter((th) => count(star, th));
   let where = run.phase === 'party' && run.star ? run.theme : 'moss', tier = run.phase === 'party' && run.star || owned().findLastIndex(Boolean) + 1 || 1; const MAPX = [466, 568, 670];
-  let bag = !gym && run.phase === 'party' && run.star && [1, 2, 3].reduce((a, n) => a + stagesOf(n).length, 0) > 1;
+  // 가방 판은 가방에서 돌돌 풀려 나오고(roll 0→1), 펫이나 판 바깥을 누르면 도로 말려 들어감 · greet: 고를 지도가 여럿이면 야영지에 들어선 뒤 한 번 펼쳐 보임
+  const BAG_KEYS = ['bag', 'hold', 'map', 'theme', 'item', 'loot', 'land'], ROLL_MS = 540; let bag = false, roll = 0, rollAt = 0, bulge = 0;
+  let greet = !gym && run.phase === 'party' && run.star && [1, 2, 3].reduce((a, n) => a + stagesOf(n).length, 0) > 1;
   if (!count(tier)) where = stagesOf(tier)[0] || where;
   const none = (x, y) => { sfx.boing(); pop(x, y, t('지금은 없는 지도예요'), undefined, 25); };
   function flip(star) { // 별을 누르면 그 별의 지도를 펼침 (보던 스테이지 것이 없으면 있는 스테이지로)
@@ -334,8 +337,24 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     const last = o.k === 'secret' ? [t('곧 와요'), '#7a4fb0'] : o.had ? [t('이미 얻었어요'), '#2f7a3a'] : o.p === 0 ? [t('별 둘 이상 지도에서 나와요'), '#b8402c'] : o.p ? [t('보스 상자에서 {n}%', { n: Math.round(o.p * 100) }), '#2f7a3a'] : [t('별이 많은 지도일수록 많이 나와요'), '#8a5a26'];
     const say = o.say; c.save(); const x = sheetlet(lootX(i), 350, say && last ? 116 : 88, LOOT_Y + 60, 384, 948); line(t(o.title || (o.k === 'luck' ? '행운의 네잎클로버' : o.k === 'stone' ? '강화 원석' : o.name)), x, LOOT_Y + 90, 26); if (say) line(t(say), x, LOOT_Y + 123); if (last) line(last[0], x, LOOT_Y + (say ? 151 : 123), 21, last[1]); c.restore();
   }
-  function satchel() { // 탐험 가방 속: 지도 · 원석 · 강화제 · 특등급 작물
-    if (!bag || ui.ask) return; board(404, 96, 528, 338);
+  function scroll(x, y, w, r, z, turn, tied) { // 돌돌 말린 나무 두루마리
+    c.save(); c.translate(x, y); c.rotate(turn); c.scale(z, z); c.lineJoin = c.lineCap = 'round'; c.fillStyle = 'rgba(8,6,2,.4)'; c.beginPath(); c.roundRect(-w / 2, -r + 9, w, r * 2, r); c.fill();
+    const g = c.createLinearGradient(0, -r, 0, r); g.addColorStop(0, '#8a5829'); g.addColorStop(.35, '#d29a5a'); g.addColorStop(1, '#5a3518'); c.fillStyle = g; c.strokeStyle = INK; c.lineWidth = 8; c.beginPath(); c.roundRect(-w / 2, -r, w, r * 2, r * .7); c.stroke(); c.fill();
+    c.strokeStyle = 'rgba(56,30,10,.45)'; c.lineWidth = 2; for (let i = 1; i < 12; i++) { const X = -w / 2 + (w / 12) * i; c.beginPath(); c.moveTo(X, -r + 3); c.quadraticCurveTo(X + 4, 0, X, r - 3); c.stroke(); }
+    for (const d of [-1, 1]) { c.fillStyle = '#e8b873'; c.strokeStyle = INK; c.lineWidth = 4; c.beginPath(); c.ellipse(d * (w / 2 - 2), 0, r * .5, r, 0, 0, TAU); c.fill(); c.stroke(); c.strokeStyle = '#8a5829'; c.lineWidth = 2.4; c.beginPath(); c.ellipse(d * (w / 2 - 2), 0, r * .25, r * .55, 0, 0, TAU * .8); c.stroke(); }
+    if (tied > 0) { c.globalAlpha *= tied; c.fillStyle = '#d8452f'; c.strokeStyle = INK; c.lineWidth = 5; c.beginPath(); c.roundRect(-13, -r - 3, 26, r * 2 + 6, 6); c.stroke(); c.fill(); } c.restore();
+  }
+  function satchel() { // 가방 판: 다 펼쳐졌을 때만 눌림
+    if (greet && ui.iris === 1) { greet = false; bag = true; sfx.paper(true); }
+    const n = now(), dt = clamp(n - rollAt, 0, 60), was = roll; rollAt = n; roll = clamp(roll + (bag ? dt : -dt) / ROLL_MS, 0, 1); bulge = Math.max(0, bulge - dt / 300); if (!was !== !roll) bulge = 1; if (!roll || ui.ask) return;
+    if (roll === 1) { spots().push({ k: 'lb:hold:', x: 668, y: 265, w: 268, h: 172 }); return inside(); }
+    const out = E.io(clamp(roll / .45, 0, 1)), open = E.io(clamp((roll - .45) / .55, 0, 1)), y = 96 + 338 * open, keepN = spots().length;
+    if (open > 0) { c.save(); c.beginPath(); c.rect(390, 80, 556, y - 80); c.clip(); inside(); c.restore(); spots().length = keepN; }
+    scroll(lerp(BAG_X(), 668, out), lerp(50, y, out), 540, lerp(26, 10, open), lerp(.07, 1, out), (1 - out) * -1.5, 1 - open * 5);
+  }
+  const BAG_X = () => (run.phase === 'party' ? 936 : 1008);
+  function inside() { // 탐험 가방 속: 지도 · 원석 · 강화제 · 특등급 작물
+    board(404, 96, 528, 338);
     const own = owned(), v = view(), best = pick.length ? team().reduce((a, p) => a + p.power, 0) : v.roster.filter((p) => !p.rest).map((p) => p.power).sort((a, b) => b - a).slice(0, EXP_PARTY).reduce((a, x) => a + x, 0);
     own.forEach((n, i) => {
       const star = i + 1, x = MAPX[i], y = 172, on = tier === star && n, hot = hover() === `lb:map:${star}`, need = recOf(star, where); c.save(); if (on) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 + Math.sin(now() / 300) * .12; c.drawImage(kit.glow('#ffc13d'), x - 84, y - 84, 168, 168); c.restore(); }
@@ -378,13 +397,14 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     strolling = true; keep.run = 1; keep.face = x < keep.x ? -1 : 1; const q = Math.min(1, dt * .5 / d); keep.x += (x - keep.x) * q; keep.y += (y - keep.y) * q;
   }
   function draw() {
+    if (bag) spots().push({ k: 'lb:shut:', x: W / 2, y: H / 2, w: W, h: H }); // 맨 밑에 깔린 바깥
     camp(); places(); stroll(); muse(); const all = [...units, keep].sort((a, b) => a.y - b.y), one = (u) => (u === keep ? keep.draw() : drawPet(u)); for (const u of all) if (u.y < FIRE[1] + 10) one(u); fire(); for (const u of all) if (u.y >= FIRE[1] + 10) one(u);
     if (Math.random() < .3) part({ x: FIRE[0] + rnd(-20, 20), y: FIRE[1] - 40, vy: rnd(-150, -60), vx: rnd(-24, 24), size: rnd(5, 11), life: rnd(700, 1500), color: '#ffb04a' }); if (Math.random() < .035) sfx.crackle();
     const v = c.createRadialGradient(W / 2, H * .5, 380, W / 2, H * .5, 820); v.addColorStop(0, 'rgba(5,7,16,0)'); v.addColorStop(1, 'rgba(5,7,16,.7)'); c.fillStyle = v; c.fillRect(0, 0, W, H);
     for (const uid of pick) { const u = units.find((x) => x.uid === uid && !x.gone); if (u) { const p = pet(uid); if (p && !u.run) { kit.roleIcon(p.role, u.x - 34, u.y + 6, 11); kit.text(tr(p.name), u.x - 18, u.y + 7, 18, { align: 'left' }); } spots().push({ k: `lb:pet:${uid}`, x: u.x, y: u.y - 60, r: 62 }); } }
     if (run.phase !== 'party' && view().pieces) { landBoard(c, 142, 146, 200, view().pieces, { t: now() }); kit.text(`${view().pieces}/${EXP_PIECES}`, 142, 222, 24, { fill: '#dff7b4' }); } // 🧩 야영지에 걸어 둔 새 땅의 지도
     basketSpot(); banner(); sheet(); shelf(); benchBoard(); satchel(); gymBoard(); packBoard();
-    button('lb:bag:', run.phase === 'party' ? 936 : 1008, 50, t('탐험 가방'), () => { c.fillStyle = '#b9773a'; c.beginPath(); c.roundRect(-15, -8, 30, 23, 6); c.stroke(); c.fill(); c.lineWidth = 7; c.strokeStyle = INK; c.beginPath(); c.arc(0, -8, 8, Math.PI, 0); c.stroke(); c.lineWidth = 3; c.strokeStyle = '#e8b873'; c.stroke(); c.strokeStyle = INK; c.lineWidth = 3; c.fillStyle = '#d79550'; c.beginPath(); c.moveTo(-15, -4); c.quadraticCurveTo(0, 12, 15, -4); c.lineTo(15, -8); c.lineTo(-15, -8); c.closePath(); c.stroke(); c.fill(); c.fillStyle = '#ffd65a'; c.beginPath(); c.arc(0, 4, 3.4, 0, TAU); c.stroke(); c.fill(); }, 1);
+    button('lb:bag:', BAG_X(), 50, t('탐험 가방'), () => { const z = 1 + Math.sin(bulge * Math.PI) * .4; c.scale(z, z); c.fillStyle = '#b9773a'; c.beginPath(); c.roundRect(-15, -8, 30, 23, 6); c.stroke(); c.fill(); c.lineWidth = 7; c.strokeStyle = INK; c.beginPath(); c.arc(0, -8, 8, Math.PI, 0); c.stroke(); c.lineWidth = 3; c.strokeStyle = '#e8b873'; c.stroke(); c.strokeStyle = INK; c.lineWidth = 3; c.fillStyle = '#d79550'; c.beginPath(); c.moveTo(-15, -4); c.quadraticCurveTo(0, 12, 15, -4); c.lineTo(15, -8); c.lineTo(-15, -8); c.closePath(); c.stroke(); c.fill(); c.fillStyle = '#ffd65a'; c.beginPath(); c.arc(0, 4, 3.4, 0, TAU); c.stroke(); c.fill(); }, 1);
     if (run.phase === 'party') button('fold', 1008, 50, t('지도 접기'), () => { c.fillStyle = '#f1dfae'; c.beginPath(); c.roundRect(-14, -12, 28, 24, 3); c.stroke(); c.fill(); c.strokeStyle = '#c0532f'; c.lineWidth = 4; c.beginPath(); c.moveTo(-6, -5); c.lineTo(6, 6); c.moveTo(6, -5); c.lineTo(-6, 6); c.stroke(); }, 1);
     button('sfx', 1080, 50, sfx.on ? t('효과음 끄기') : t('효과음 켜기'), null, 1); button('music', 1152, 50, music.on ? t('음악 끄기') : t('음악 켜기'), null, 1); button('home', 1224, 50, t('농장으로'), null, 1);
     if (run.phase !== 'party') { kit.text(t(owned().some(Boolean) ? '가방에서 보물지도를 펼쳐요' : '보물지도가 있으면 떠날 수 있어요'), 1096, 636, 21, { fill: '#ffe9bd' }); return; } const ready = pick.length > 0; if (ready) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .4 + Math.sin(now() / 300) * .15; c.drawImage(kit.glow('#ffc13d'), 900, 540, 392, 200); c.restore(); } c.save(); if (!ready) c.globalAlpha = .45; plank('depart', 1096, 636, 262, t('떠나기'), 92, 46); c.restore(); if (!ready) kit.text(t(view().roster.length ? '함께 갈 펫을 골라요' : '하트 5개 펫이 있어야 떠날 수 있어요'), 1096, 702, 21, { fill: '#ffe9bd' });

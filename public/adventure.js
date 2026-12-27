@@ -427,7 +427,8 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   // ── 손
   const spot = (ev) => { const r = canvas.getBoundingClientRect(), x = ((ev.clientX - r.left) / r.width) * W, y = ((ev.clientY - r.top) / r.height) * H; for (let i = spots.length - 1; i >= 0; i--) { const o = spots[i]; if (o.r ? Math.hypot(x - o.x, y - o.y) < o.r : Math.abs(x - o.x) < o.w && Math.abs(y - o.y) < o.h) return o.k; } return ''; };
   const usable = (k) => (guide?.busy ? k.startsWith('chief') : mode === 'lobby' ? k !== 'depart' || lob.picked.length > 0 && run.phase === 'party' : k === 'music' || k === 'sfx' ? !ui.map && !ui.ask : k.startsWith('go:') || ['map', 'home', 'flag', 'shut'].includes(k) ? mode === 'idle' : k.startsWith('opt:') ? mode === 'ask' : (k === 'out' || k === 'regroup') && mode === 'done');
-  const onMove = (ev) => { const k = spot(ev), h = usable(k) ? k : ''; if (h && h !== hover && h !== 'shut' && h !== 'chief') sfx.step(); hover = h; canvas.style.cursor = h && h !== 'shut' ? 'pointer' : 'default'; };
+  const CALM = ['shut', 'chief', 'lb:shut:', 'lb:hold:']; // 넓게 깔린 자리: 지나가도 소리가 안 남
+  const onMove = (ev) => { const k = spot(ev), h = usable(k) ? k : ''; if (h && h !== hover && !CALM.includes(h)) sfx.step(); hover = h; canvas.style.cursor = h && (h === 'chief' || !CALM.includes(h)) ? 'pointer' : 'default'; };
   const showMap = (v) => { if (v) told.map = true; sfx.paper(v); tween(v ? 420 : 220, (p) => { ui.map = v ? p : 1 - p; }, E.io); };
   function onDown(ev) {
     if (mode === 'cover') return hurry();
