@@ -89,6 +89,10 @@ export function createKit(c, calm = false) {
     c.fillStyle = '#6f9f3c'; for (const [a, b, k] of [[-10, -4, 4.2], [-5, -8, 4], [1, -9.4, 3.4], [-13, 1, 2.8], [10, 14, 3.4], [6, 17, 2.8]]) { c.beginPath(); c.arc(a, b, k, 0, TAU); c.fill(); } c.fillStyle = '#a8d06a'; for (const [a, b] of [[-10.5, -5.5], [-5, -9.6], [10, 13]]) { c.beginPath(); c.arc(a, b, 1.7, 0, TAU); c.fill(); }
     const gem = () => { c.beginPath(); c.moveTo(0, -3); c.lineTo(5.6, 4); c.lineTo(0, 13); c.lineTo(-5.6, 4); c.closePath(); }; c.strokeStyle = INK; c.lineWidth = 2.8; gem(); c.stroke(); c.fillStyle = '#3fcf6a'; gem(); c.fill(); c.fillStyle = '#c4ffca'; c.beginPath(); c.moveTo(0, -3); c.lineTo(0, 5); c.lineTo(-5.6, 4); c.closePath(); c.fill(); c.restore();
   }
+  let bellArt = null; load('/assets/props/waking-bell.webp').then((im) => { bellArt = im; });
+  function bell(x, y, r, rot = 0) { // 🔔 깨우는 방울 (r: 반쯤 되는 크기 · rot: 고리를 축으로 흔들림)
+    if (!bellArt) return; const h = r * 2.45, w = h * bellArt.width / bellArt.height; c.save(); c.translate(x, y - h * .42); c.rotate(rot); c.drawImage(bellArt, -w / 2, -h * .08, w, h); c.restore();
+  }
   function food(id, x, y, r) { // 손에 쥐고 먹을 만하게 거둔 작물 한 개 (밭에 심긴 그림 대신)
     c.save(); c.translate(x, y); c.scale(r / 20, r / 20); c.lineJoin = c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = 3;
     const shape = (f, d) => { c.fillStyle = f; c.beginPath(); d(); c.closePath(); c.stroke(); c.fill(); }, oval = (f, a, b, w, h, rot = 0) => shape(f, () => c.ellipse(a, b, w, h, rot, 0, TAU)), shine = (a, b, w = 3.4, h = 5) => { c.save(); c.globalAlpha = .55; c.fillStyle = '#fff'; c.beginPath(); c.ellipse(a, b, w, h, .5, 0, TAU); c.fill(); c.restore(); };
@@ -123,5 +127,5 @@ export function createKit(c, calm = false) {
         wood(x, y, r + 9); c.lineCap = 'butt'; const arc = (k, col, w) => { if (k <= 0) return; c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(x, y, r + 3, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke(); }; arc(1, INK, 13); arc(1, '#4c3019', 8); arc(u.hpg / u.max, '#fff0bd', 8); arc(v, hpCol(v)[0], 8); arc(v, 'rgba(60,120,30,.18)', 3);
         c.fillStyle = u.down ? '#4a4640' : '#6f9a4c'; c.beginPath(); c.arc(x, y, r - 3, 0, TAU); c.fill(); c.save(); if (u.down) c.globalAlpha = .45; faceDisc(img, x, y, r - 3); c.restore(); roleIcon(u.role, x - 32, y + 27, 12); text(String(Math.ceil(u.hpv)), x + 26, y + 32, 23, { fill: v > .25 ? '#fff4d6' : '#ff9a7a' });
   }
-  return { glow, leafPath, feather, text, grad, wood, roleIcon, gauge, hpCol, drawSprite, starPath, coin, stone, potion, clover, ward, food, basket, faceDisc, flex, medal };
+  return { glow, leafPath, feather, text, grad, wood, roleIcon, gauge, hpCol, drawSprite, starPath, coin, stone, potion, clover, ward, bell, food, basket, faceDisc, flex, medal };
 }

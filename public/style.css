@@ -1051,7 +1051,11 @@ body:not(.panel-off) .farmer-say.right { padding-right: 340px; }
 .work-card .er-clock { font-variant-numeric: tabular-nums; }
 /* ✉️ 의뢰 봉투: 덮개(삼각) + 밀랍 도장 + 제목 */
 .work-card .er-envs { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 10px; }
+.work-card .er-envs:has(> :nth-child(3)) { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.work-card .er-wait { flex: none; margin: 10px 0 0; }
+.work-card .er-when { font-size: 13px; }
 .work-card .er-env { position: relative; height: 112px; padding: 50px 8px 8px; border: 1.5px solid #cdb48a; border-radius: 6px; background: linear-gradient(#fbf1dc, #f4e3c0); box-shadow: 2px 3px 0 rgba(120, 80, 30, .15); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; cursor: pointer; overflow: hidden; transition: transform .15s, box-shadow .15s; }
+.work-card .er-envs:has(> :nth-child(3)) .er-env { height: 134px; padding-top: 77px; justify-content: flex-start; }
 .work-card .er-env:hover { transform: translateY(-3px) rotate(-1deg); box-shadow: 3px 6px 0 rgba(120, 80, 30, .18); }
 .work-card .er-flap { position: absolute; left: 0; right: 0; top: 0; height: 56px; background: #efd9ae; clip-path: polygon(0 0, 100% 0, 50% 100%); border-bottom: 1px solid #cdb48a; }
 .work-card .er-seal { position: absolute; left: 50%; top: 38px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #e0584a, #a8281d); box-shadow: 0 2px 0 rgba(80, 20, 10, .35), inset 0 0 0 3px rgba(255, 255, 255, .15); display: grid; place-items: center; font-size: 16px; }

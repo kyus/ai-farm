@@ -77,7 +77,7 @@ export const layersOf = (star) => (star ? EXP_LAYERS : EXP_GUIDE.layers); // 보
 export const EXP_TRAP = { 0: 0.1, 1: 0.12, 2: 0.24, 3: 0.3 }; // 덫: 최대 체력의 몫
 // 보물 (레벨 구간 rewardGap 의 비율 · 별을 곱함). 코인은 덤: ★3 을 깨도 그 무렵 하루 벌이의 15% 안팎
 export const EXP_LOOT = { battle: 0.001, elite: 0.0027, chest: 0.0033, hidden: 0.0067, boss: 0.02, event: 0.005 };
-// 🗺️ 지도가 들어오는 길 넷: 발굴(DIG_MAP_P) · 떠돌이 상인의 특상품 · 세계수 카드 · 보스 상자. 하루 다섯 시간 일하면 다 합쳐 여덟 시간 일한 날 두 장쯤이 되게 맞춤 (하나를 올리면 다른 쪽을 내릴 것 · 상인과 세계수는 늘 ★3)
+// 🗺️ 지도가 들어오는 길 다섯: 발굴(DIG_MAP_P) · 떠돌이 상인의 특상품 · 세계수 카드 · 보스 상자 · 심부름꾼의 소문(하루 한 장은 꼭). 다 합쳐 다섯 시간 일한 날 두 장, 여덟 시간 일한 날 세 장쯤 (하나를 올리면 다른 쪽을 내릴 것 · 상인과 세계수는 늘 ★3)
 export const EXP_BOSS_MAP_P = 0.1;     // 보스를 깨면 이 확률로 지도 한 장 (촌장의 지도는 처음 깰 때 꼭 ★1 한 장 — EXP_GUIDE.map)
 // 🧭 지도마다 하나인 특징: 좋은 점(good)과 곤란한 점(bad)이 하나씩 → 데려갈 펫이 달라짐. 지도를 얻을 때 정해짐 (촌장의 지도엔 없음)
 //   rooms: 방이 나올 비중 배수 · stone·coins·xp: 받는 양 배수 · box: 보물 방·숨은 방·사건 상자의 코인과 원석 배수 · boss: 보스 체력·힘 배수 · prize: 지도 조각과 특별한 것이 나올 확률 배수 · dark: 한 칸 덜 보임
@@ -112,11 +112,13 @@ export const plusDrop = (plus, chance = plusChance(plus)) => (plus >= EXP_PLUS_S
 // 🍀 행운의 네잎클로버: 곁들이면 그 한 번의 성공률이 하나에 5%p 씩 오름 (겹쳐 쓰고, 성공하든 실패하든 사라짐 · 이미 100% 면 못 씀). 
 export const EXP_LUCK = 0.05;
 // 🎁 보스 상자의 특별한 것: 별마다 이 확률로, 상자 하나에 셋 중 하나만 (전리품은 별마다 한 번 · 이미 얻었으면 그 몫은 네잎클로버로)
-//   luck 🍀 네잎클로버 · ward 🛡️ 이끼 부적: +10 부터 실패해 내려갈 것을 한 번 막고 부서짐 (막지 않았으면 그대로) · trophy 🗿 보스 전리품: 농장에 놓는 꾸미기
-export const EXP_GIFT_P = { 1: { luck: 0.1, ward: 0.04, trophy: 0.1 }, 2: { luck: 0.15, ward: 0.08, trophy: 0.15 }, 3: { luck: 0.25, ward: 0.15, trophy: 0.2 } };
-// 🔮 여우구슬: 이끼 숲 보스가 품은 전설 펫의 구슬 (한 번뿐). 별마다 이 확률로, 이끼 숲을 sure 번째 이기면(별은 상관없이) 꼭 나옴. 농장에 놓고 Claude 가 wait 초 일하면 방석에서 자던 주인(아기 구미호)이 깨어남
-export const EXP_BEAD = { id: 'fox-bead', name: '여우구슬', theme: 'moss', p: { 2: 0.05, 3: 0.12 }, sure: 15, wait: 12 * 3600 };
+//   luck 🍀 네잎클로버 · ward 🛡️ 이끼 부적: +10 부터 강화에 실패해 단계가 내려갈 것을 한 번 막고 부서짐 (막지 않았으면 그대로) · trophy 🗿 보스 전리품: 농장에 놓는 꾸미기 · bell 🔔 깨우는 방울 (영웅 · ★1 에서만)
+export const EXP_GIFT_P = { 1: { luck: 0.1, ward: 0.04, trophy: 0.1, bell: 0.12 }, 2: { luck: 0.15, ward: 0.08, trophy: 0.15 }, 3: { luck: 0.25, ward: 0.15, trophy: 0.2 } };
+// 🔮 여우구슬: 이끼 숲 보스가 품은 전설 펫의 구슬 (한 번뿐). 별마다 이 확률로, 이끼 숲 ★2 이상을 sure 번째 이기면 꼭 나옴 (★1 은 안 셈). 하루 8시간이면 평균 36일쯤. 농장에 놓고 Claude 가 wait 초 일하면 방석에서 자던 주인(아기 구미호)이 깨어남
+export const EXP_BEAD = { id: 'fox-bead', name: '여우구슬', theme: 'moss', p: { 2: 0.01, 3: 0.04 }, sure: 40, wait: 12 * 3600 };
 export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }, { id: 'trophy-mammoth-1', boss: 'mammoth', star: 1, name: '혼쭐난 서리 매머드' }, { id: 'trophy-mammoth-2', boss: 'mammoth', star: 2, name: '은빛 서리 매머드' }, { id: 'trophy-mammoth-3', boss: 'mammoth', star: 3, name: '금빛 서리 매머드' }];
+// 🔔 깨우는 방울: 챙겨 가면 싸우다 처음 쓰러진 펫을 최대 체력의 이만큼으로 한 번 일으키고 사라짐 (원정에 하나 · 안 울리면 그대로 남음). 쉬운 던전에서 얻어 어려운 던전에 쓰는 것
+export const EXP_BELL = { hp: 0.2 }; // 추천 힘에서 승률 ★1 37→63 · ★2 27→55 · ★3 24→51%
 export const luckChance = (chance, n) => Math.min(1, pct(chance + n * EXP_LUCK));
 export const luckMax = (chance) => Math.max(0, Math.ceil(pct(1 - chance) / EXP_LUCK - 1e-9)); // 100% 까지 드는 개수
 
@@ -266,8 +268,9 @@ export function eatLunch(l, meals) { // 먹다 만 것부터, 그다음 싼 작�
 // 돌려줌 { win, events: [{ a, t, dmg?, heal?, miss?, crit?, ko?, skip?, fx? }], open } — party·foes 의 hp 를 그 자리에서 깎음
 // 몬스터의 재주도 fx 에 실림 (id 는 TRICKS): kids 갈라져 나온 적들 · from 대신 맞아 준 친구 · gust 눈보라에 함께 맞은 나머지 [{ a, t, dmg… }]
 // 고유 재주: fx·open = [{ k: 펫 key, id: 동물, t: 받는 쪽 key, heal?, dmg?, ko? }] (화면이 재주 이름을 띄움) · skip: 'cold'|'scare'|'hungry' 차례를 놓침 · food: 그 펫이 먹고 남은 식량
-export function fight(party, foes, r, { revive = true, food, eat = 1 } = {}) { // food: 바구니의 식량 · eat: 한 차례에 먹는 양 (모자라면 있는 만큼만 먹고 움직임 · food 가 없으면 먹지 않아도 됨 — 바구니가 생기기 전에 떠난 원정)
-  // revive: 은빛 수사슴이 아직 아무도 안 일으켰음 (원정에 한 번)
+export function fight(party, foes, r, { revive = true, bell = false, food, eat = 1 } = {}) { // food: 바구니의 식량 · eat: 한 차례에 먹는 양 (모자라면 있는 만큼만 먹고 움직임 · food 가 없으면 먹지 않아도 됨 — 바구니가 생기기 전에 떠난 원정)
+  // revive: 은빛 수사슴이 아직 아무도 안 일으켰음 (원정에 한 번) · bell: 챙겨 온 방울이 아직 안 울렸음
+  const belled = bell;
   const events = [], open = [], alive = (xs) => xs.filter((x) => x.hp > 0);
   let saves = GIFT.gumiho; const is = (x, sp) => !!x.pet && speciesOf(x.pet) === sp, stun = new Map(), weak = new Set(), sneezy = new Set(), turns = new Map(), shell = new Set(alive(party).filter((p) => is(p, 'turtle')).map((p) => p.key));
   const warm = (role) => { const up = alive(party), c = up.find((p) => is(p, 'capybara')); return !!c && up.some((p) => p !== c && p.role === role); };
@@ -287,7 +290,7 @@ export function fight(party, foes, r, { revive = true, food, eat = 1 } = {}) { /
       const at = events.length; act(x, isPet); if (isPet && food !== undefined) events[at].food = food;
     }
   }
-  return { win: alive(party).length > 0 && !alive(foes).length, events, open, revived: !revive, food };
+  return { win: alive(party).length > 0 && !alive(foes).length, events, open, revived: !revive, rung: belled && !bell, food };
 
   function act(x, isPet) { // 한 차례
     if (isPet && x.role === 'healer') {
@@ -345,6 +348,7 @@ export function fight(party, foes, r, { revive = true, food, eat = 1 } = {}) { /
     if (is(x, 'capybara') && warm('healer')) for (const p of alive(party)) if (p.hp < p.max) { const h = Math.min(p.max - p.hp, Math.max(1, Math.round(p.max * WARM.healer))); p.hp += h; gift(x, p, { heal: h }); } // 때릴 때마다 모두 조금씩
     if (is(t, 'hedgehog')) { const d = Math.max(1, Math.round(dmg * GIFT.hedgehog)); x.hp = Math.max(0, x.hp - d); gift(t, x, { dmg: d, ko: x.hp === 0 || undefined }); }
     const stag = !isPet && t.hp === 0 && revive && alive(party).find((p) => is(p, 'stag')); if (stag) { revive = false; t.hp = Math.round(t.max * GIFT.stag); gift(stag, t, { heal: t.hp, up: true }); }
+    if (!isPet && t.hp === 0 && bell) { bell = false; t.hp = Math.max(1, Math.round(t.max * EXP_BELL.hp)); trick('bell', t, t, { heal: t.hp, up: true }); } // 수사슴이 먼저, 그다음이 방울
     if (fx.length) ev.fx = fx;
     return t.hp === 0;
   }

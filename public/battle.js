@@ -32,7 +32,7 @@ const CRUMB = { carrot: '#ff9a3c', tomato: '#f0523c', corn: '#ffd84d', strawberr
 export function createBattle(canvas, o) {
   const c = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const { party, foes, events, win, pets, sfx, stage = 'moss', title = '', sub = '', loot = '', onEnd } = o;
-  const art = {}, sil = new Map(), { glow, leafPath, feather, text, grad, wood, roleIcon, gauge, drawSprite, starPath, coin, faceDisc, flex, medal, food, basket, stone: gem } = createKit(c, calm);
+  const art = {}, sil = new Map(), { glow, leafPath, feather, text, grad, wood, roleIcon, gauge, drawSprite, starPath, coin, faceDisc, flex, medal, food, basket, bell, stone: gem } = createKit(c, calm);
   // 🧺 도시락: 한 바퀴를 돌 때마다 바구니에 둘러앉아 한 입씩 먹고 힘을 냄 (o.food 가 없으면 바구니 없이 떠난 원정)
   const LX = 606, LY = 652, lunch = o.food === undefined ? null : { left: o.food, l: { items: { ...o.lunch?.items }, open: 0 }, id: '', pop: 0, out: false, said: new Set(), fed: new Set(), meals: 0 }; let bites = [];
   async function meal(i) { // events[i] 부터 이번 바퀴에 먹는 펫을 모아 한꺼번에
@@ -265,8 +265,13 @@ export function createBattle(canvas, o) {
     if (skip) return; for (const g of e.fx) gift(g); u.frame = u.mock.hide; pop(to, t('막음!'), 'guard', -40); cue('clang'); ring(to.x, to.y, 130, '#e9c8ff', 520); burst(12, () => ({ kind: 'dot', x: atX(to) + rnd(-50, 50), y: to.y - rnd(0, 90), vx: 0, vy: rnd(-160, -60), size: rnd(10, 22), life: rnd(420, 760), color: '#f3cfff' })); sleep(900).then(() => { if (!u.down) u.frame = u.idle; });
   }
   async function raise(g) { // 숲의 숨결: 쓰러진 친구가 꽃잎 속에서 일어남
-    if (skip) return; await sleep(260); const u = by[g.k], x = by[g.t]; call(t(GIFTS.stag.name), '#c8ffb0'); focus(x.x, x.y - 70, 1.2, 260); circle(u.x, u.y, 92, '#8df07c', 1100); circle(x.x, x.y, 92, '#e6ffb8', 1300); cue('heal'); leaves(x.x, x.y - 20, 18, 60); await sleep(520);
-    x.down = false; x.frame = x.idle; x.flash = .8; x.flashC = '#dfffb0'; setHp(x, g.heal); pop(x, `+${g.heal}`, 'heal'); ring(x.x, x.y, 170, '#d4ff9e', 620); await hopTo(x, { ox: 0 }, 300, 60); squash(x); await sleep(260); unfocus();
+    if (skip) return; await sleep(260); const u = by[g.k], x = by[g.t]; if (g.id === 'bell') await jingle(x); else { call(t(GIFTS.stag.name), '#c8ffb0'); focus(x.x, x.y - 70, 1.2, 260); circle(u.x, u.y, 92, '#8df07c', 1100); circle(x.x, x.y, 92, '#e6ffb8', 1300); cue('heal'); leaves(x.x, x.y - 20, 18, 60); await sleep(520); }
+    x.down = false; x.frame = x.idle; x.flash = .8; x.flashC = g.id === 'bell' ? '#ecd0ff' : '#dfffb0'; setHp(x, g.heal); pop(x, `+${g.heal}`, 'heal'); ring(x.x, x.y, 170, g.id === 'bell' ? '#d79bff' : '#d4ff9e', 620); await hopTo(x, { ox: 0 }, 300, 60); squash(x); await sleep(260); unfocus();
+  }
+  async function jingle(x) { // 🔔 깨우는 방울: 쓰러진 친구 위로 내려와 딸랑딸랑 흔들리고, 다 울리면 빛으로 흩어짐
+    call(t('깨우는 방울'), '#e6c4ff'); focus(x.x, x.y - 80, 1.24, 260); circle(x.x, x.y, 92, '#d79bff', 1300); const X = x.x, Y = x.y - 150;
+    fx(1080, (p) => { const q = E.back(clamp(p * 6, 0, 1)), a = clamp((1 - p) * 8, 0, 1), z = 150 * q; c.globalAlpha = a; c.save(); c.globalCompositeOperation = 'lighter'; c.drawImage(glow('#d79bff'), X - z, Y - z, z * 2, z * 2); c.restore(); bell(X, Y - (1 - q) * 60, 44 * q + (p > .88 ? (p - .88) * 160 : 0), Math.sin(p * 34) * .5 * clamp((p - .12) * 6, 0, 1)); });
+    await sleep(240); for (let i = 0; i < 2 && !skip; i++) { cue('bell'); ring(X, Y + 10, 150, '#e6c4ff', 520); await sleep(330); } sparks(X, Y, 16, '#f0d6ff', .7); await sleep(120);
   }
   async function lose(u, why) {
     if (why === 'hungry') { if (!lunch.out) { lunch.out = true; call(t('도시락이 다 떨어졌어요'), '#ffb07a'); cue('boing'); await sleep(620); } const first = !lunch.said.has(u.key); lunch.said.add(u.key); pop(u, t(first ? '배고파요…' : '꼬르륵'), 'mock'); squash(u); return sleep(first ? 420 : 170); }

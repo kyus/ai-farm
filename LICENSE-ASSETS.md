@@ -1,21 +1,21 @@
-# 그림·폰트 라이선스 (Assets License)
+# 그림·음악·폰트 라이선스 (Assets License)
 
-> **English summary** — The source code is [BSL 1.1](LICENSE) (becomes MIT four years after each release). The art (images in `public/assets/buildings`, `guide`, `nature`, `portraits`,
-> `props`, `sprites`, `tiles`, and the screenshots in `docs/`) is © 2026 kyus under
+> **English summary** — The source code is [BSL 1.1](LICENSE) (becomes MIT four years after each release). The art (images in `public/assets/buildings`, `cutscenes`, `guide`, `nature`, `portraits`,
+> `props`, `relics`, `sprites`, `sprites3d`, `stages`, `tiles`, and the screenshots in `docs/`) and the music and hit sounds in `public/assets/music` are © 2026 kyus under
 > [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): share and adapt it for non-commercial purposes with credit
 > (e.g. `Art: AI Farm (https://github.com/kyus/ai-farm), CC BY-NC 4.0`, noting any changes). For commercial use, open an issue to ask —
 > the copyright holder may also use or license the art commercially. Some art was made by editing and combining images generated with
-> Gemini. Fonts in `public/assets/fonts/` keep their SIL Open Font License 1.1 (Jua; Pretendard, renamed **Farm Sans** as the OFL requires).
+> Gemini; the music and hit sounds were made with Suno. Fonts in `public/assets/fonts/` keep their SIL Open Font License 1.1 (Jua; Pretendard, renamed **Farm Sans** as the OFL requires).
 > AI Farm is an unofficial project, not affiliated with Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
 
-AI Farm 의 **소스 코드**는 [BSL 1.1](LICENSE) 입니다 (버전마다 공개 4년 뒤 MIT). 그림과 폰트는 코드와 따로 아래 라이선스를 따릅니다.
+AI Farm 의 **소스 코드**는 [BSL 1.1](LICENSE) 입니다 (버전마다 공개 4년 뒤 MIT). 그림·음악·폰트는 코드와 따로 아래 라이선스를 따릅니다.
 
 ## 그림 — CC BY-NC 4.0
 
 다음 폴더의 그림(건물·나무·소품·동물·초상화·타일·작물·아이콘 등)과 스크린샷:
 
-- `public/assets/buildings/`, `public/assets/guide/`, `public/assets/nature/`, `public/assets/portraits/`,
-  `public/assets/props/`, `public/assets/sprites/`, `public/assets/tiles/`
+- `public/assets/buildings/`, `public/assets/cutscenes/`, `public/assets/guide/`, `public/assets/nature/`, `public/assets/portraits/`,
+  `public/assets/props/`, `public/assets/relics/`, `public/assets/sprites/`, `public/assets/sprites3d/`, `public/assets/stages/`, `public/assets/tiles/`
 - `docs/` (홍보 포스터·계절 스크린샷)
 
 Copyright (c) 2026 kyus — [Creative Commons Attribution-NonCommercial 4.0 International](https://creativecommons.org/licenses/by-nc/4.0/) (CC BY-NC 4.0)
@@ -27,6 +27,14 @@ Copyright (c) 2026 kyus — [Creative Commons Attribution-NonCommercial 4.0 Inte
 상업적으로 쓰고 싶다면 저장소 이슈로 따로 문의해 주세요. 저작권자는 이 라이선스와 별개로 그림을 상업적으로 쓰거나 다른 조건으로 허락할 수 있습니다.
 
 일부 그림은 생성형 AI(Gemini)로 만든 이미지를 배경 제거·다듬기·조합해서 만들었습니다.
+
+## 음악 — CC BY-NC 4.0
+
+`public/assets/music/` 의 농장·원정 음악과 타격 소리는 그림과 같은 조건(CC BY-NC 4.0)을 따릅니다.
+
+Copyright (c) 2026 kyus — 출처 표시 예) `음악: AI Farm (https://github.com/kyus/ai-farm), CC BY-NC 4.0`
+
+생성형 AI(Suno)로 만든 곡을 자르고 이어 붙여 다듬었습니다.
 
 ## 폰트 — SIL Open Font License 1.1
 

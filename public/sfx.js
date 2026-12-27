@@ -321,6 +321,7 @@ export class TripSfx extends Sfx {
     else [620, 740, 620, 740, 880].forEach((f, k) => this.tone(t + k * 0.085, { type: 'triangle', from: f, to: f * 1.12, dur: 0.07, gain: 0.2 })); // 키득
   }); }
   clang() { this.play(0, (t) => { for (const [f, g] of [[620, 0.12], [1370, 0.09], [2210, 0.06], [3170, 0.04]]) this.tone(t, { type: 'triangle', from: f, dur: 0.45, gain: g, attack: 0.002 }); this.tone(t, { from: 180, to: 80, dur: 0.12, gain: 0.25 }); this.hiss(t, { dur: 0.04, gain: 0.16, type: 'highpass', freq: 3000 }); }); } // 방패 챙
+  bell() { this.play(0, (t) => { for (const [d, g] of [[0, 1], [0.11, 0.7], [0.21, 0.85], [0.34, 0.5]]) for (const [f, k] of [[2093, 0.1], [3136, 0.06], [4699, 0.035]]) this.tone(t + d, { type: 'triangle', from: f, dur: 0.5, gain: k * g, attack: 0.003 }); }); } // 🔔 딸랑딸랑
   heal() { this.play(0, (t) => { [784, 988, 1175, 1568].forEach((f, k) => this.tone(t + k * 0.08, { from: f, dur: 0.6, gain: 0.09, attack: 0.02 })); this.hiss(t + 0.1, { dur: 0.5, gain: 0.03, type: 'highpass', freq: 6000 }); }); }
   boing() { this.play(0, (t) => this.tone(t, { from: 160, to: 520, dur: 0.2, gain: 0.2 })); }
   ko(boss) { this.play(0.05, (t) => { if (boss) this.strike(t, { gain: 0.55, rate: 0.85, big: true }); this.tone(t, { type: 'triangle', from: 700, to: 90, dur: boss ? 1 : 0.4, gain: 0.2 }); if (boss) this.rumble(t, { dur: 1.4, gain: 0.35, freq: 420 }); }); }
