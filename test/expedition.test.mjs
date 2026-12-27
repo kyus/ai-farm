@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { GUMIHO_STONE_P, Game, CROPS, DECOR, levelNeed, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
-import { makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
+import { WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
 
 const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
@@ -537,4 +537,15 @@ test('❄️ 얼음 신전: 몬스터의 체력과 힘이 1.05배 · 추천 전�
   const T = THEMES.ice, sum = (kind, seed) => makeFoes('ice', 2, 3, kind, rng(seed)).map((f) => [f.hp, f.atk]), hard = [sum('boss', 1), sum('battle', 5)].flat(), k = T.foe; T.foe = 1;
   const plain = [sum('boss', 1), sum('battle', 5)].flat(); T.foe = k; assert.equal(k, 1.05); hard.forEach(([hp, atk], i) => { assert.ok(Math.abs(hp - plain[i][0] * k) <= 1 && Math.abs(atk - plain[i][1] * k) <= 1.1, `${hp} ${plain[i][0]} ${atk} ${plain[i][1]}`); });
   assert.equal(makeFoes('ice', 1, 12, 'boss', rng(1))[0].name, '서리 매머드', '세졌다고 성난 이름이 되지 않음'); assert.deepEqual([1, 2, 3].map((n) => recOf(n, 'ice')), [970, 1220, 1750]);
+});
+
+test('♨️ 카피바라의 느긋한 온기: 함께 간 친구의 역할마다 한 번 · 혼자거나 다른 수호면 없음 · 화면이 사건만 더해도 끝 체력이 같음', () => {
+  const P = (pets, down) => pets.map((pet, i) => { const st = petStats(pet, 12); return { key: `p${i}`, pet, role: roleOf(pet), ...st, max: st.hp, hp: i === down ? 0 : Math.round(st.hp / 2), front: i < 2 }; }), F = () => [0, 1].map((i) => ({ id: 'slime', key: `e${i}`, hp: 400, max: 400, atk: 18, agi: 6 })), warm = (pets, down) => fight(P(pets, down), F(), rng(1)).open.find((o) => o.id === 'capybara')?.pals.map((q) => q.role);
+  assert.deepEqual(warm(['capybara', 'otter', 'hedgehog', 'deer']), ['striker', 'nimble', 'healer']); assert.deepEqual(warm(['capybara', 'otter', 'otter', 'bear']), ['striker', 'guard'], '같은 역할은 한 번'); assert.deepEqual(warm(['capybara', 'otter', 'deer'], 2), ['striker'], '쓰러진 친구는 빼고'); assert.equal(warm(['capybara']), undefined); assert.equal(warm(['polarbear', 'otter']), undefined);
+  assert.deepEqual(warmRoles([{ pet: 'capybara', role: 'guard' }, { pet: 'otter', role: 'striker' }]), ['striker']); assert.deepEqual(warmRoles([{ pet: 'otter', role: 'striker' }]), []); for (const k of Object.keys(WARM)) assert.ok(WARM_SAY[k] && warmPct(k).p > 0, k);
+  let healed = 0; for (let s = 1; s < 40; s++) for (const mates of [['otter', 'hedgehog', 'deer'], ['otter', 'hedgehog', 'dog']]) {
+    const party = P(['capybara', ...mates]), foes = F(), hp = Object.fromEntries([...party, ...foes].map((x) => [x.key, x.hp])), { events } = fight(party, foes, rng(s));
+    for (const e of events) for (const x of [e, ...(e.fx || [])]) { if (x.id === 'capybara') { healed++; assert.equal(mates[2], 'deer', '치유 친구가 있을 때만'); assert.ok(hp[x.t] > 0 && x.heal > 0 && x.heal <= Math.max(1, Math.round(party.find((p) => p.key === x.t).max * WARM.healer))); } hp[x.t] = Math.max(0, hp[x.t] + (x.heal || 0) - (x.dmg || 0)); }
+    assert.deepEqual(hp, Object.fromEntries([...party, ...foes].map((x) => [x.key, x.hp])), String(s));
+  } assert.ok(healed > 60, String(healed));
 });

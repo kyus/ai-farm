@@ -19,7 +19,7 @@ export const SPECIES_ROLE = {
 // 🎁 고유 재주: 동물마다 하나 (역할이 하는 일에 덤으로 · 같은 동물이 둘이어도 겹치지 않는 건 '원정대' 몫)
 export const GIFTS = {
   bear: { name: '울컥', say: '다치면 더 세게 쳐요' }, polarbear: { name: '얼음 발', say: '맞은 적이 가끔 얼어붙어요' }, panda: { name: '대나무 간식', say: '싸우면서 체력을 채워요' },
-  alpaca: { name: '퉤!', say: '침 맞은 적은 힘이 빠져요' }, turtle: { name: '단단한 등딱지', say: '첫 공격을 거뜬히 막아요' }, capybara: { name: '느긋한 온기', say: '방을 지날 때마다 모두 나아요' },
+  alpaca: { name: '퉤!', say: '침 맞은 적은 힘이 빠져요' }, turtle: { name: '단단한 등딱지', say: '첫 공격을 거뜬히 막아요' }, capybara: { name: '느긋한 온기', say: '함께 간 친구마다 모두가 세져요' },
   dog: { name: '킁킁 코', say: '비밀 길을 냄새로 찾아요' }, fox: { name: '여우 눈치', say: '수상한 상자를 잘 골라요' }, redpanda: { name: '두 팔 번쩍', say: '놀란 적이 첫 차례를 놓쳐요' },
   otter: { name: '보물 건지기', say: '보물방에서 원석을 더 건져요' }, penguin: { name: '배 미끄럼', say: '쓰러뜨리면 한 번 더 쳐요' },
   cat: { name: '사냥 본능', say: '급소를 더 자주 노려요' }, raccoon: { name: '날랜 손', say: '덫을 다 풀고 원석을 챙겨요' }, hedgehog: { name: '따끔 가시', say: '앞에 서면 때린 적도 아파요' },
@@ -30,6 +30,12 @@ export const GIFTS = {
 export const speciesOf = (pet) => pet.split('-')[0];
 // 재주의 세기 (몫·확률)
 export const GIFT = { bear: 1.8, bearAt: 0.6, polarbear: 0.2, polarbearBoss: 0.12, panda: 0.02, alpaca: 0.94, turtle: 0.1, penguin: 1.5, capybara: 0.07, fox: 0.85, cat: 0.36, hedgehog: 0.4, parrot: 1.05, tit: 0.15, rabbit: 0.6, deer: 0.05, hamster: 1.1, stag: 0.1, gumiho: 2 };
+// ♨️ 느긋한 온기: 카피바라와 함께 간 친구의 역할마다 원정대 모두가 받는 것 (같은 역할은 한 번 · 카피바라와 그 친구가 서 있는 동안)
+// striker 힘 · nimble 급소를 노릴 확률 · scout 피할 확률 · healer 카피바라가 때릴 때마다 모두 회복 · guard 맞는 피해 줄임
+export const WARM = { striker: 0.04, nimble: 0.06, scout: 0.03, healer: 0.01, guard: 0.04 };
+export const WARM_SAY = { striker: '힘 +{p}%', nimble: '급소 +{p}%', scout: '회피 +{p}%', healer: '회복 +{p}%', guard: '피해 -{p}%' };
+export const warmPct = (role) => ({ p: Math.round(WARM[role] * 100) });
+export const warmRoles = (pets) => { const c = pets.find((p) => speciesOf(p.pet) === 'capybara'); return c ? Object.keys(WARM).filter((role) => pets.some((p) => p !== c && p.role === role)) : []; }; // 이 원정대가 받는 온기
 // 🏅 등급: 얻기 어려운 만큼 능력치 배율 (일반 = 싼 집 · 고급 = 비싼 집 · 희귀 = 떠돌이 상인 · 영웅 = 상인의 계절 한정 · 전설 = 세계수 · 보스)
 export const GRADES = { common: { name: '일반', k: 1 }, fine: { name: '고급', k: 1.015 }, rare: { name: '희귀', k: 1.03 }, epic: { name: '영웅', k: 1.045 }, legend: { name: '전설', k: 1.05 } };
 export const SPECIES_GRADE = {
@@ -264,7 +270,9 @@ export function fight(party, foes, r, { revive = true, food, eat = 1 } = {}) { /
   // revive: 은빛 수사슴이 아직 아무도 안 일으켰음 (원정에 한 번)
   const events = [], open = [], alive = (xs) => xs.filter((x) => x.hp > 0);
   let saves = GIFT.gumiho; const is = (x, sp) => !!x.pet && speciesOf(x.pet) === sp, stun = new Map(), weak = new Set(), sneezy = new Set(), turns = new Map(), shell = new Set(alive(party).filter((p) => is(p, 'turtle')).map((p) => p.key));
+  const warm = (role) => { const up = alive(party), c = up.find((p) => is(p, 'capybara')); return !!c && up.some((p) => p !== c && p.role === role); };
   for (const p of alive(party)) {
+    if (is(p, 'capybara') && !open.some((o) => o.id === 'capybara')) { const pals = Object.keys(WARM).flatMap((role) => { const q = alive(party).find((x) => x !== p && x.role === role); return q ? [{ role, k: q.key }] : []; }); if (pals.length) open.push({ k: p.key, id: 'capybara', t: p.key, pals }); }
     if (is(p, 'parrot') && !open.some((o) => o.id === 'parrot')) open.push({ k: p.key, id: 'parrot', t: p.key });
     if (is(p, 'redpanda')) { const f = alive(foes).filter((x) => !stun.has(x.key)).sort((a, b) => b.atk - a.atk)[0]; if (f) { stun.set(f.key, 'scare'); open.push({ k: p.key, id: 'redpanda', t: f.key }); } }
   }
@@ -309,14 +317,15 @@ export function fight(party, foes, r, { revive = true, food, eat = 1 } = {}) { /
   function canFreeze(p) { return !stun.has(p.key) && !COLDPROOF.includes(speciesOf(p.pet)); }
   function freeze(x, p, fx) { stun.set(p.key, 'cold'); fx.push({ k: x.key, id: 'freeze', t: p.key }); }
   function hit(x, t, isPet, k = 1, was = []) { // 한 대. 쓰러뜨렸으면 true · was: 맞기 전에 일어난 재주
-    const miss = r() < Math.max(0.03, Math.min(0.3, (t.agi - x.agi) / 120 + 0.06)) + (is(t, 'tit') ? GIFT.tit : 0);
+    const miss = r() < Math.max(0.03, Math.min(0.3, (t.agi - x.agi) / 120 + 0.06)) + (is(t, 'tit') ? GIFT.tit : 0) + (!isPet && warm('scout') ? WARM.scout : 0);
     if (miss) { events.push({ a: x.key, t: t.key, miss: true, fx: was.length ? was : undefined }); return false; }
     const fx = [...was], trick = (id, f, to, more) => fx.push({ k: f.key, id, t: to.key, ...more }), gift = (p, to, more) => fx.push({ k: p.key, id: speciesOf(p.pet), t: to.key, ...more });
-    let crit = isPet && x.role === 'nimble' && r() < (is(x, 'cat') ? GIFT.cat : 0.28); if (crit && t.skill === 'soft') { crit = false; trick('soft', t, t); }
+    const keen = isPet && warm('nimble') ? WARM.nimble : 0; let crit = isPet && (x.role === 'nimble' || keen > 0) && r() < (x.role !== 'nimble' ? 0 : is(x, 'cat') ? GIFT.cat : 0.28) + keen; if (crit && t.skill === 'soft') { crit = false; trick('soft', t, t); }
     let dmg = x.atk * (0.85 + r() * 0.3) * (crit ? 1.8 : 1) * k;
     if (!isPet && t.role === 'guard') dmg *= 0.7;
     if (isPet && t.armor && x.role !== 'striker') dmg *= 0.75;
     if (isPet && alive(party).some((p) => is(p, 'parrot'))) dmg *= GIFT.parrot;
+    if (isPet && warm('striker')) dmg *= 1 + WARM.striker; if (!isPet && warm('guard')) dmg *= 1 - WARM.guard;
     if (is(x, 'bear') && x.hp < x.max * GIFT.bearAt) { dmg *= GIFT.bear; gift(x, x); }
     if (weak.has(x.key)) dmg *= GIFT.alpaca;
     if (isPet && sneezy.delete(x.key)) dmg *= TRICKS.sneeze.k;
@@ -333,6 +342,7 @@ export function fight(party, foes, r, { revive = true, food, eat = 1 } = {}) { /
     if (is(x, 'polarbear') && t.hp > 0 && !stun.has(t.key) && r() < (t.boss ? GIFT.polarbearBoss : GIFT.polarbear)) { stun.set(t.key, 'cold'); gift(x, t); }
     if (is(x, 'alpaca') && t.hp > 0 && !weak.has(t.key)) { weak.add(t.key); gift(x, t); }
     if (is(x, 'panda') && x.hp < x.max) { const h = Math.min(x.max - x.hp, Math.round(x.max * GIFT.panda)); x.hp += h; gift(x, x, { heal: h }); }
+    if (is(x, 'capybara') && warm('healer')) for (const p of alive(party)) if (p.hp < p.max) { const h = Math.min(p.max - p.hp, Math.max(1, Math.round(p.max * WARM.healer))); p.hp += h; gift(x, p, { heal: h }); } // 때릴 때마다 모두 조금씩
     if (is(t, 'hedgehog')) { const d = Math.max(1, Math.round(dmg * GIFT.hedgehog)); x.hp = Math.max(0, x.hp - d); gift(t, x, { dmg: d, ko: x.hp === 0 || undefined }); }
     const stag = !isPet && t.hp === 0 && revive && alive(party).find((p) => is(p, 'stag')); if (stag) { revive = false; t.hp = Math.round(t.max * GIFT.stag); gift(stag, t, { heal: t.hp, up: true }); }
     if (fx.length) ev.fx = fx;

@@ -136,7 +136,8 @@ function petPerksHtml(p) {
     [at.joy, t('쓰다듬으면 폴짝폴짝 기뻐해요')],
     [at.buddy, t('쉬는 일꾼 옆에 와서 같이 쉬어요')],
     [at.name, t('이름 지어 주기')],
-    [at.skill, tr(state.petSkills[sp] || '')],
+    [at.skill, tr(state.petSkills[sp] || '') + (p.boost ? ` <b>♨️ ×${state.capyBoost.x}</b>` : ''), false],
+    ...(p.pals?.length ? [[at.skill, `♨️ ${t('지금 힘을 받는 친구: {who}', { who: p.pals.map((u) => esc(petInfo(u)?.name || '')).filter(Boolean).join(' · ') })}`]] : []),
     ...(state.decor.some((d) => d.id === 'dig-site') ? [[at.skill, `🗺️ ${t('보물지도 원정에 함께 가요')}`, p.trip]] : []), // 한 번 채우면 하트가 줄어도 그대로
   ];
   return `<ul class="perks">${rows.map(([h, text, open]) => `<li class="${open || p.hearts >= h ? 'on' : ''}"><span class="need">♥${h}</span>${text}</li>`).join('')}</ul>`;
@@ -2924,7 +2925,7 @@ function renderHud() {
 const saveAt = (n) => n != null && !!state?.seedSave?.plots.includes(n);
 // 씨앗값: 🧬 종자 연구소 씨앗 절약(모든 밭) × 🐹 햄스터 둘레 할인, 원래 값의 하한(floor) 아래로는 안 감 — 서버 plantCost 와 같은 계산
 const costAt = (c, n) => {
-  const L = state?.seedLab, m = Math.max(L?.floor ?? 0, (saveAt(n) ? 1 - state.seedSave.rate : 1) * (L?.mult ?? 1));
+  const L = state?.seedLab, m = Math.max(L?.floor ?? 0, (saveAt(n) ? 1 - (state.seedSave.warm?.includes(n) ? state.seedSave.warmRate : state.seedSave.rate) : 1) * (L?.mult ?? 1));
   return m >= 1 ? c.cost : Object.fromEntries(Object.entries(c.cost).map(([k, v]) => [k, Math.max(1, Math.ceil(v * m))]));
 };
 let seedsKey = '';

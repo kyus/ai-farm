@@ -1,8 +1,8 @@
 // 🗺️ 원정 전투 무대: 서버가 정한 전투 결과(events)를 캔버스 하나에 재생함 (규칙 없음 · HTML 없음).
 // createBattle(canvas, { party, foes, events, win, pets: 동물 시트 표(scene.js PETS), … }) → { play, stop, skip }. 화면은 1280×720 으로 그리고 칸에 맞춰 늘림.
 import { t, tr } from './i18n.js';
-import { GIFTS, EXP_LUNCH, EXP_LUNCH_LOW, eatLunch, lunchTurns, TRICKS, kidsIn, blows } from './expedition.js';
-import { stageSrc, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit } from './stage-kit.js';
+import { GIFTS, WARM_SAY, warmPct, EXP_LUNCH, EXP_LUNCH_LOW, eatLunch, lunchTurns, TRICKS, kidsIn, blows } from './expedition.js';
+import { stageSrc, ROLE_COLOR, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit } from './stage-kit.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
 
@@ -32,7 +32,7 @@ const CRUMB = { carrot: '#ff9a3c', tomato: '#f0523c', corn: '#ffd84d', strawberr
 export function createBattle(canvas, o) {
   const c = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const { party, foes, events, win, pets, sfx, stage = 'moss', title = '', sub = '', loot = '', onEnd } = o;
-  const art = {}, sil = new Map(), { glow, leafPath, feather, text, grad, wood, gauge, drawSprite, starPath, coin, faceDisc, flex, medal, food, basket, stone: gem } = createKit(c, calm);
+  const art = {}, sil = new Map(), { glow, leafPath, feather, text, grad, wood, roleIcon, gauge, drawSprite, starPath, coin, faceDisc, flex, medal, food, basket, stone: gem } = createKit(c, calm);
   // 🧺 도시락: 한 바퀴를 돌 때마다 바구니에 둘러앉아 한 입씩 먹고 힘을 냄 (o.food 가 없으면 바구니 없이 떠난 원정)
   const LX = 606, LY = 652, lunch = o.food === undefined ? null : { left: o.food, l: { items: { ...o.lunch?.items }, open: 0 }, id: '', pop: 0, out: false, said: new Set(), fed: new Set(), meals: 0 }; let bites = [];
   async function meal(i) { // events[i] 부터 이번 바퀴에 먹는 펫을 모아 한꺼번에
@@ -239,6 +239,7 @@ export function createBattle(canvas, o) {
     if (skip) return; if (TRICKS[g.id]) return trick(g); const u = by[g.k], x = by[g.t]; if (!u || !x) return; if (!told.has(g.k)) { told.add(g.k); pop(u, t(GIFTS[g.id].name), 'gift', -72); ring(atX(u), u.y, 90, '#a8f0d0', 420); } // 이름은 한 싸움에 한 번
     if (g.heal) { setHp(x, x.hp + g.heal); pop(x, `+${g.heal}`, 'heal', -20); leaves(atX(x), x.y - 40, 5); }
     if (g.dmg) { setHp(x, x.hp - g.dmg); pop(x, g.dmg, 'hit'); x.flash = .7; x.flashC = '#ffffff'; x.jit = 7; sparks(atX(x), midY(x), 12, '#e0c8ff'); cue('hit'); if (g.ko) { cue('ko', x.boss); koFx(x); } }
+    if (g.id === 'capybara') { if (x === u) cue('heal'); burst(6, () => ({ kind: 'dot', x: atX(x) + rnd(-34, 34), y: x.y - rnd(20, 70), vx: rnd(-14, 14), vy: rnd(-90, -40), size: rnd(12, 24), life: rnd(500, 900), color: '#fff3dc' })); } // ♨️ 김
     if (g.id === 'bear') { x.flash = .5; x.flashC = '#ff8a4a'; ring(atX(x), x.y, 130, '#ff8a4a', 420); }
     if (g.id === 'polarbear') { x.ice = true; x.flash = .8; x.flashC = '#9fe4ff'; sparks(atX(x), midY(x), 16, '#bff0ff'); }
     if (g.id === 'alpaca') { x.flash = .5; x.flashC = '#c9f07a'; burst(10, () => ({ kind: 'goo', x: atX(x), y: midY(x), vx: rnd(-160, 160), vy: rnd(-220, -40), g: 900, floor: x.y, size: rnd(4, 9), life: rnd(400, 700), color: '#d9f2a0' })); }
@@ -275,10 +276,18 @@ export function createBattle(canvas, o) {
     const cold = why === 'cold'; u.flash = .9; u.flashC = cold ? '#9fe4ff' : '#fff2b0'; pop(u, t(cold ? '꽁꽁!' : '깜짝!'), cold ? 'guard' : 'mock'); if (cold) sparks(atX(u), midY(u), 14, '#bff0ff', .6);
     for (let i = 0; i < 4; i++) { u.jit = u.boss ? 4 : 7; await sleep(90); } if (u.ice) { u.ice = false; snow(atX(u), midY(u), 14, .8); } await sleep(160);
   }
-  async function opening() { // 싸움을 열 때의 재주 (응원 노래·두 팔 번쩍)
-    for (const g of o.open || []) { if (skip) return; const u = by[g.k], x = by[g.t]; if (!u || !x) continue; if (g.id === 'redpanda') u.frame = 14; cue('boing'); gift(g); if (g.id === 'parrot') for (const p of units) if (p.isPet && !p.out) ring(p.x, p.y, 80, '#ffe08a', 520); await hopTo(u, { ox: 0 }, 260, 46); squash(u); if (x !== u) { x.jit = 9; await hopTo(x, { ox: 0 }, 200, x.boss ? 12 : 40); } await sleep(260); u.frame = u.idle; }
+  function badge(u, role, say) { // 받은 온기: 역할 문양과 숫자가 머리 위로 떠오름
+    const x = atX(u), y = Math.max(150, u.y - u.h * u.k - 34); fx(1500, (p) => { const q = E.back(clamp(p * 5, 0, 1)); c.globalAlpha = clamp((1 - p) * 4, 0, 1); c.translate(x, y - E.out(p) * 26); c.scale(q, q); roleIcon(role, 0, -26, 17); text(say, 0, 14, 27, { fill: ROLE_COLOR[role] }); });
   }
-  const land = (a, x, e, opt) => { root(e, a, x); if (e.miss) dodge(a, x); else strike(a, x, e, opt); for (const g of e.fx || []) if (!g.dmg && !g.up) sleep(150).then(() => gift(g)); if (!a.isPet && x.sly && !e.ko && !skip) { x.teased = true; sleep(e.miss ? 380 : 210).then(() => { guardDown(x, opt?.st?.real || null); jeer(x, a); }); } };
+  async function warmUp(u, pals) { // ♨️ 함께 간 친구가 하나씩 폴짝 — 그때마다 온기가 모두에게 퍼짐
+    const team = units.filter((p) => p.isPet && !p.out && !p.down); told.add(u.key); u.frame = 20; squash(u); cue('splash'); pop(u, t(GIFTS.capybara.name), 'gift', -72); ring(u.x, u.y, 130, '#ffe9c4', 620); await sleep(420);
+    for (const { role, k } of pals) { const q = by[k]; if (skip || !q) return; cue('heal'); badge(q, role, t(WARM_SAY[role], warmPct(role))); for (const p of team) { ring(p.x, p.y, 84, ROLE_COLOR[role], 560); p.flash = .35; p.flashC = ROLE_COLOR[role]; } await hopTo(q, { ox: 0 }, 260, 48); squash(q); await sleep(300); }
+    await sleep(260); u.frame = u.idle;
+  }
+  async function opening() { // 싸움을 열 때의 재주 (응원 노래·두 팔 번쩍)
+    for (const g of o.open || []) { if (skip) return; const u = by[g.k], x = by[g.t]; if (!u || !x) continue; if (g.id === 'capybara') { if (g.pals) await warmUp(u, g.pals); continue; } if (g.id === 'redpanda') u.frame = 14; cue('boing'); gift(g); if (g.id === 'parrot') for (const p of units) if (p.isPet && !p.out) ring(p.x, p.y, 80, '#ffe08a', 520); await hopTo(u, { ox: 0 }, 260, 46); squash(u); if (x !== u) { x.jit = 9; await hopTo(x, { ox: 0 }, 200, x.boss ? 12 : 40); } await sleep(260); u.frame = u.idle; }
+  }
+  const land = (a, x, e, opt) => { root(e, a, x); if (e.miss) dodge(a, x); else strike(a, x, e, opt); for (const g of e.fx || []) if (!g.dmg && !g.up) sleep(g.id === 'capybara' ? 640 : 150).then(() => gift(g)); if (!a.isPet && x.sly && !e.ko && !skip) { x.teased = true; sleep(e.miss ? 380 : 210).then(() => { guardDown(x, opt?.st?.real || null); jeer(x, a); }); } }; // 카피바라의 온기는 때린 숫자가 지나간 뒤에
   const focus = (x, y, z, ms = 260) => move(cam, { x: lerp(W / 2, x, .55), y: lerp(H / 2, y, .5), z }, ms, E.io);
   const unfocus = (ms = 320) => move(cam, { x: W / 2, y: H / 2, z: 1.03, dim: 0, lines: 0 }, ms, E.io);
   function call(text, color) { if (skip) return; const k = { text, color, p: 0, a: 1 }; hud.call = k; tween(220, (p) => { k.p = p; }).then(() => sleep(620)).then(() => tween(200, (p) => { k.a = 1 - p; })).then(() => { if (hud.call === k) hud.call = null; }); }

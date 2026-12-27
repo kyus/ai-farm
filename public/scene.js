@@ -13668,10 +13668,11 @@ export class Scene {
       if (others.some((h) => near(h.i, h.j, t))) maxedSet.add(n);
     }
     const hearts = skipUid ? s?.pets?.[skipUid]?.hearts || 0 : 0;
-    return { sp, plots, maxedSet, gain: plots.length - maxedSet.size, maxed: maxedSet.size, range, hearts, need };
+    const mid = footOf(id) / 2, warm = (s?.decor || []).some((c) => this.petOf?.[c.id] === 'capybara' && (s.pets?.[c.uid]?.hearts || 0) >= need && Math.hypot(c.i + footOf(c.id) / 2 - i - mid, c.j + footOf(c.id) / 2 - j - mid) <= range + footOf(c.id) / 2); // ♨️ 카피바라 친구 자리
+    return { sp, plots, maxedSet, gain: plots.length - maxedSet.size, maxed: maxedSet.size, range, hearts, need, warm };
   }
   // ♨️ 카피바라 온천을 (i, j) 에 놓으면: 서버 capyFriend 와 같은 거리 규칙(가운데끼리 PET_SKILL_RANGE + 온천 반 폭)으로 닿는 다른 반려동물 집(homes),
-  // 하트 5개 다른 카피바라가 이미 돌보는 집(maxed). 카피바라 집이 아니면 null · skipUid: 옮기는 중인 그 온천
+  // 하트 5개 다른 카피바라가 이미 돌보는 집(maxed) · strong: 하트 5개 능력이 capyBoost.x 배가 되는 친구들. 카피바라 집이 아니면 null · skipUid: 옮기는 중인 그 온천
   capyInfo(id, i, j, skipUid = 0) {
     const s = this.state;
     if (this.petOf?.[id]?.split('-')[0] !== 'capybara') return null;
@@ -13680,24 +13681,27 @@ export class Scene {
     const near = (c, d) => Math.hypot(c.i + footOf(c.id) / 2 - (d.i + footOf(d.id) / 2), c.j + footOf(c.id) / 2 - (d.j + footOf(d.id) / 2)) <= range + footOf(c.id) / 2;
     const capys = (s?.decor || []).filter((d) => d.uid !== skipUid && sp(d) === 'capybara' && (s.pets?.[d.uid]?.hearts || 0) >= need);
     const me = { id, i, j }, homes = [], maxedSet = new Set();
-    for (const d of s?.decor || []) {
+    for (const d of [...(s?.decor || []), ...(s?.treePets || [])]) { // 🌳 세계수 전설 동물도 친구
       if (d.uid === skipUid || !sp(d) || !near(me, d)) continue;
       homes.push(d);
       if (capys.some((c) => c.uid !== d.uid && near(c, d))) maxedSet.add(d.uid);
     }
     const hearts = skipUid ? s?.pets?.[skipUid]?.hearts || 0 : 0;
-    return { homes, maxedSet, gain: homes.length - maxedSet.size, maxed: maxedSet.size, reach: range + n / 2, range, hearts, need, cx: i + n / 2, cy: j + n / 2 };
+    const strong = homes.filter((d) => !maxedSet.has(d.uid) && (s.pets?.[d.uid]?.hearts || 0) >= need && !(s?.capyBoost?.not || ['capybara', 'deer']).includes(sp(d))); // 하트 5개라 능력이 세지는 친구
+    return { homes, maxedSet, strong, gain: homes.length - maxedSet.size, maxed: maxedSet.size, reach: range + n / 2, range, hearts, need, cx: i + n / 2, cy: j + n / 2 };
   }
   capyLabel(C) {
-    const v = { r: C.range, n: C.gain, m: C.maxed, h: C.need, x: this.state?.capyGiftRate || 1.3 };
+    const S = this.state, x = S?.capyGiftRate || 1.3, name = (d) => S.pets?.[d.uid]?.name || tr(S.decorCatalog?.find((q) => q.id === d.id)?.petName || ''), all = [...new Set(C.strong.map(name))];
+    const v = { r: C.range, n: C.gain, m: C.maxed, h: C.need, x, b: S?.capyBoost?.x || 1.3, who: all.slice(0, 3).join(' · '), k: all.length - 3 };
     if (!C.homes.length) return msg('♨️ {r}칸 안에 다른 반려동물 집이 없어요 · 효과 없음', v);
     if (!C.gain) return msg('♨️ 둘레 집은 이미 다른 카피바라가 돌봐요 · 효과 없음', v);
+    if (all.length) { const more = all.length > 3; if (C.hearts < C.need) return msg(more ? '♨️ 하트 {h}개가 되면 {who} 외 {k} 능력 ×{b} · {n}곳 선물 ×{x}' : '♨️ 하트 {h}개가 되면 {who} 능력 ×{b} · {n}곳 선물 ×{x}', v); return msg(more ? '♨️ {who} 외 {k} 능력 ×{b} · {n}곳 선물 ×{x}' : '♨️ {who} 능력 ×{b} · {n}곳 선물 ×{x}', v); }
     if (C.hearts < C.need) return msg('♨️ 하트 {h}개가 되면 반려동물 집 {n}곳 선물 ×{x}', v);
     return msg(C.maxed ? '♨️ 반려동물 집 {n}곳 선물 ×{x} · {m}곳은 이미 받는 중' : '♨️ 반려동물 집 {n}곳 선물 ×{x}', v);
   }
   petLabel(P) {
     const S = this.state, v = { e: { rabbit: '🐰', hedgehog: '🦔', hamster: '🐹' }[P.sp], r: P.range, n: P.gain, m: P.maxed, h: P.need,
-      p: Math.round(({ rabbit: S?.rabbitGrow || 0.15, hedgehog: S?.hedgehogFert || 0.1, hamster: S?.hamsterSeedSave || 0.2 })[P.sp] * 100) };
+      p: Math.round(({ rabbit: S?.rabbitGrow || 0.15, hedgehog: S?.hedgehogFert || 0.1, hamster: S?.hamsterSeedSave || 0.2 })[P.sp] * (P.warm ? S?.capyBoost?.x || 1.3 : 1) * 1000) / 10 };
     if (!P.plots.length) return msg('{e} {r}칸 안에 밭이 없어요 · 효과 없음', v);
     if (P.sp === 'hamster') { // 햄스터: 둘레 밭 심는 값 할인
       if (!P.gain) return msg('{e} 둘레 밭은 이미 다른 햄스터가 돌봐요 · 효과 없음', v);
