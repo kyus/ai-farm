@@ -7,6 +7,7 @@ import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, be
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, penMoods, penRing, penSpreadPlan } from './pens.js';
 import { GROUND_STYLES, GROUND_BY_ID, BASE_STYLES, BASE_STYLE_OF } from './grounds.js';
 import { RELICS, RELIC_PIECES } from './relics.js';
+import { TROPHIES } from './expedition.js';
 import { tintHat } from './hat-tint.js';
 import { SNOWMAN_KINDS, snowmanKind, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
@@ -1015,6 +1016,7 @@ const THEME_ART = [
 const themeAy = (W, H, dy = 0) => Math.round(H - W / 4 - dy); // dy(그림 px): 다리·말뚝이 발자국 밖으로 내려온 그림은 그만큼 기준점을 올려 그림을 내림
 // 🏺 받침대에 올린 유물 (240×320, 바닥 마름모 가운데 120·262 — tools 의 relic_stand.py 로 돌 받침대 + 유물 그림을 합성)
 for (const r of Object.values(RELICS).flat()) for (const id of [`relic-${r.id}`, `relic-gold-${r.id}`]) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: 120, ay: 262, crown: 0 }; // relic-gold-: ✨ 금빛 복원판
+for (const { id } of TROPHIES) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: 120, ay: 312, crown: 0 }; // 🗿 보스 전리품 (240×370 · tools/trophy-stand.py)
 for (const [id, w, n, W, H, dy, dx = 0] of THEME_ART) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: W / 2 + dx, ay: themeAy(W, H, dy), crown: 0 }; // dx(그림 px): 바닥 가운데가 그림 가운데에서 비낀 만큼
 // 🎪 밤에 켜지는 테마 소품: 그림 픽셀 자리 [x, y] (그림 원본 크기 기준) · r 빛 반경 · a 세기 · col 빛깔 · pulse 반딧불처럼 깜빡
 const THEME_DIM = Object.fromEntries(THEME_ART.map(([id, w, n, W, H, dy, dx = 0]) => [id, { K: w / W, ax: W / 2 + dx, ay: themeAy(W, H, dy) }]));
@@ -1258,6 +1260,7 @@ const DECOR_ART = {
 };
 for (const [id, w] of THEME_ART) { TREE_VARIANTS[id] = { img: id, w }; DECOR_ART[id] = id; } // 🎪 테마 소품
 for (const r of Object.values(RELICS).flat()) for (const id of [`relic-${r.id}`, `relic-gold-${r.id}`]) { TREE_VARIANTS[id] = { img: id, w: 25 }; DECOR_ART[id] = id; } // 🏺 받침대 유물 (받침 바닥 192px → 20, 칸 32)
+for (const { id } of TROPHIES) { TREE_VARIANTS[id] = { img: id, w: 30 }; DECOR_ART[id] = id; } // 🗿 보스 전리품 (유물 받침대보다 조금 크게)
 IMG_TREES['swan-dock-winter'] = { ...IMG_TREES['swan-dock'], src: '/assets/props/swan-dock-winter.webp' }; TREE_VARIANTS['swan-dock-winter'] = { ...TREE_VARIANTS['swan-dock'], img: 'swan-dock-winter' }; // ❄️ 겨울 휴업한 선착장 (밧줄·팻말)
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
 // 단계 번호(d.size)는 예전 저장과 그대로 맞음 (0~7 은 예전 그대로, 8~ 가 새로 늘어난 큰 나무). 서버 game.js 의 TREE_SIZE_STEPS 와 개수를 맞출 것

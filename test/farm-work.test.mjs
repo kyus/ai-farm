@@ -2207,7 +2207,7 @@ test('🐦 하트 5개 흰머리오목눈이: 겨울 아침에만 ☀️ 수집 
 test('🌳 세계수 카드: 세계수가 있어야 · 3시간마다 한 장 · 효과(수집·주문·성장·판매)·상인 소환·전설 동물·축복', async () => {
   const { TREE_CARDS, TREE_CARD_GAP_S, BUFF_S, BUFF_FX } = await import('../src/game.js');
   const g = newGame();
-  const pickCard = (id) => { const pool = TREE_CARDS; let acc = 0; const tot = pool.reduce((a, x) => a + x.w, 0); for (const x of pool) { if (x.id === id) return () => (acc + 0.5 * x.w) / tot; acc += x.w; } };
+  const pickCard = (id) => { const pool = TREE_CARDS.filter((x) => x.id !== 'treasure'); /* 발굴지가 없으면 안 나옴 */ let acc = 0; const tot = pool.reduce((a, x) => a + x.w, 0); for (const x of pool) { if (x.id === id) return () => (acc + 0.5 * x.w) / tot; acc += x.w; } };
   assert.equal(g.drawTreeCard(pickCard('bounty')).ok, false, '세계수가 없으면 못 뽑음');
   g.state.decor.push({ id: 'world-tree', i: 40, j: 40, uid: 9001 });
   const t0 = Date.now();

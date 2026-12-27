@@ -1561,12 +1561,13 @@ function showCardDraw(res) {
   el.querySelector('.cd-back-title').textContent = t('세계수 카드');
   el.querySelector('.cd-rarity').textContent = t(RARITY[c.rarity]);
   el.querySelector('.cd-emoji').innerHTML = c.pet ? `<img class="cd-pet" src="/assets/props/pet-${c.pet}-face.webp" alt="${c.emoji}">`
-    : c.item ? `<img class="cd-item" src="/assets/props/${c.item}.webp" alt="${c.emoji}">` : c.emoji;
+    : c.item ? `<img class="cd-item" src="/assets/props/${c.item}.webp" alt="${c.emoji}">` : c.id === 'treasure' ? `<img class="cd-item" src="/assets/sprites/treasure-map.svg" alt="${c.emoji}">` : c.emoji;
   el.querySelector('.cd-name').textContent = t(c.name);
   el.querySelector('.cd-desc').innerHTML = iconize(t(c.desc));
   el.querySelector('.cd-time').innerHTML = iconize(res.leftMs ? t('⏳ 남은 시간 {m}', { m: hmsText(res.leftMs) })
     : c.item ? t('🔨 꾸미기 보관함에 넣었어요 · 세계수 가까이 놓아 보세요')
     : c.pet ? t('🌳 세계수 둘레에서 만날 수 있어요 · 📖 펫 도감에 올라가요')
+    : res.star ? t('🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요', { n: '★'.repeat(res.star) })
     : res.id === 'merchant' ? t('🛒 마차가 마을로 들어오고 있어요') : t('🧪 창고에 넣었어요'));
   el.querySelector('.cd-hint').textContent = t('카드를 눌러 뒤집어요');
   const ok = el.querySelector('.cd-ok');
@@ -4160,6 +4161,14 @@ function renderMerchantShop() {
         ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('교환')}</button>`}
       </div>`;
       }
+      if (tr.map) { // 🗺️ 특상품으로 가져온 보물지도
+        const want = Object.keys(tr.want).map((id) => `<span data-want="${id}"></span>`).join(' ');
+        return `<div class="mtrade special${tr.done ? ' done' : ''}">
+        <img class="thumb" src="/assets/sprites/treasure-map.svg" alt="">
+        <div class="info"><span class="m-rare">${t('✨ 아무한테나 안 꺼내는 특상품 — 특등급 작물하고만 바꿔요')}</span><b>✨ ${t('고대 보물지도')} ${'★'.repeat(tr.map)}</b><small>${t('펫들과 원정을 떠날 지도 한 장')}</small>${tr.done ? '' : `<div class="want" data-k="${tr.k}">${want}</div>`}</div>
+        ${tr.done ? `<span class="sold">${t('교환 완료')}</span>` : `<button class="pbtn" data-trade="${tr.k}">${t('교환')}</button>`}
+      </div>`;
+      }
       const d = decorOf(tr.item);
       if (!d) return '';
       const th = decorThumb(d.id);
@@ -4210,6 +4219,7 @@ $('merchant-shop').addEventListener('click', async (e) => {
   const r = await actResult({ type: 'merchantTrade', k: +b.dataset.trade });
   if (r.ok && r.buy) toast(t('🧺 웃돈 받고 넘겼어요 +{coins}🪙', { coins: fmt(r.coins) }));
   else if (r.ok && r.ticket) toast(t('🎫 계절 티켓을 받았어요 (가진 티켓 {n}장) — 상단 계절을 눌러 써요', { n: r.n }));
+  else if (r.ok && r.map) toast(t('🗺️ {n} 보물지도를 받았어요 — 유물 도감에서 펼쳐요', { n: '★'.repeat(r.map) }));
   else if (r.ok && r.queen) { closeMerchantShop(); showQueen(); }
   else if (r.ok) toast(t('🛒 {name}! 🔨 꾸미기 보관함에 넣었어요', { name: decorOf(r.item)?.name || '' }));
 });
@@ -4535,9 +4545,9 @@ function renderDecor(force) {
   // ✨ 특상품 자격 한 줄 (조건 종류마다)
   const decorCell = (d) => {
     const n = state.inventory[d.id] || 0, th = decorThumb(d.id);
-    const sp = d.special && state.specials?.[d.id], spDark = (sp && !sp.got) || (d.box && !n && !state.decor.some((x) => x.id === d.id)); // ✨ 아직 못 얻은 특상품·🎁 이웃 꾸러미 것은 실루엣으로
+    const sp = d.special && state.specials?.[d.id], spDark = (sp && !sp.got) || ((d.box || d.trophy) && !n && !state.decor.some((x) => x.id === d.id)); // ✨ 아직 못 얻은 특상품·🎁 이웃 꾸러미 것은 실루엣으로
     const sel = (g?.id === d.id && !g.uid) || (d.id === 'sprinkler' && g?.sprinkler) || (d.id === 'greenhouse' && g?.greenhouse);
-    const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : d.box && spDark ? t('{name}: {from}의 꾸러미에서 나와요', { name: tr(d.name), from: tr(d.boxFrom) }) : t(d.cost == null ? (d.id === 'solar' ? '아래 버튼으로 사면 놓을 수 있어요 — 하나마다 ☀️ 수집 +20%' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
+    const tip = n ? t('{n}개 보유 — 클릭해서 놓기', { n }) : d.box && spDark ? t('{name}: {from}의 꾸러미에서 나와요', { name: tr(d.name), from: tr(d.boxFrom) }) : d.trophy && spDark ? t('{name}: ★{n} 지도의 보스가 품고 있어요', { name: tr(d.name), n: d.trophy }) : t(d.cost == null ? (d.id === 'solar' ? '아래 버튼으로 사면 놓을 수 있어요 — 하나마다 ☀️ 수집 +20%' : '맵에 있는 것을 클릭해서 옮기세요') : '아래 버튼으로 사면 놓을 수 있어요');
     // 사기 버튼은 칸 밖(아래)에 따로 — 칸을 누르다 잘못 사지 않게
     const locked = (d.level && state.level < d.level) || houseLocked(d);
     const more = n && d.id === 'solar' ? ubuy('solar', true)
@@ -4554,6 +4564,7 @@ function renderDecor(force) {
       : n ? `<div class="pbtns"><button class="pbtn place" data-place-decor="${d.id}" title="${t('눌러서 들고 맵에 놓을 곳을 클릭')}">📍${more && n > 1 ? '' : ` ${t('놓기')}`}${n > 1 ? ` ×${n}` : ''}</button>${more}</div>`
       : d.box ? `<span class="buy-none sp-need">🎁 ${tr(d.boxFrom)}</span>`
       : d.relic ? `<span class="buy-none sp-need">⛏️ ${t('발굴')}</span>`
+      : d.trophy ? `<span class="buy-none sp-need">🗿 ${t('★{n} 보스', { n: d.trophy })}</span>`
       : spDark ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 챙겨 와요')}</span>`
       : d.special ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 또 챙겨 와요')}</span>`
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
@@ -4601,7 +4612,7 @@ function renderDecor(force) {
     ...(cat === 'fx' ? [[nf, field, true], ...state.buildingCatalog.map((b, k) => [has(b.id), buildings[k], !!state.buildings[b.id] || has(b.id) > 0])] : []),
     // 상인 전용 희귀품은 가지고 있을 때만 (보관함에 있거나 놓여 있으면)
     // 🏠 농가 증축 전엔 그 단계 건물을 안 보여 줌 (증축 창에서 미리 알려 줌)
-    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || d.box || has(d.id) || state.decor.some((x) => x.id === d.id)) && (!houseLocked(d) || got(d.id))).map((d) => [has(d.id), decorCell(d), got(d.id)]), // 🎁 이웃 꾸러미는 못 받았어도 실루엣으로 다 보임
+    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || d.box || (d.trophy && state.expedition?.pieces) || has(d.id) || state.decor.some((x) => x.id === d.id)) && (!houseLocked(d) || got(d.id))).map((d) => [has(d.id), decorCell(d), got(d.id)]), // 🎁 이웃 꾸러미는 못 받았어도 실루엣으로 다 보임 · 🗿 보스 전리품은 첫 원정을 마친 뒤부터
   ];
   const counts = Object.fromEntries(decorTabs().map((tb) => [tb.id, BRUSH_TABS.has(tb.id) ? 0 : cells(tb.id).reduce((a, [n]) => a + n, 0)]));
   queueMicrotask(fitDecorTabs);

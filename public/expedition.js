@@ -64,16 +64,19 @@ export const EXP_WARN = 0.9; // 원정대 힘이 추천의 이만큼도 안 되�
 export const rollStar = (best, rand = Math.random) => { let x = rand(); const P = EXP_STAR_P[Math.min(3, best || 0)]; for (let k = 0; k < 3; k++) if ((x -= P[k]) < 0) return k + 1; return 3; };
 // 👴 촌장의 낡은 지도 (별 0): 처음 한 번 해 보는 얕은 굴. 싸움 → 샘물/보물 → 덫/상자 → 싸움 → 꼬마 골렘. 어느 길로 가도 원석 다섯 개는 넘게 모여 강화제 하나를 만들어 볼 수 있음
 // pay: 코인·경험치가 별 하나짜리의 이만큼 · pack: 촌장이 챙겨 준 도시락거리 (내 창고는 안 줄어듦) · lend: 데려갈 펫이 둘도 안 되면 빌려주는 길동무
-export const EXP_GUIDE = { layers: 4, pay: 0.3, pack: { carrot: 3000 }, name: '이끼 숲 어귀', boss: '꼬마 이끼 골렘', small: 0.62, stone: { battle: 1, chest: 1, event: 1, boss: 3 }, foes: { 0: [['slime', 'slime'], 2, 0.24], 3: [['shroom', 'bat'], 2.4, 0.22], 4: [['boss'], 3, 0.26] },
+export const EXP_GUIDE = { layers: 4, pay: 0.3, map: 1, pack: { carrot: 3000 }, name: '이끼 숲 어귀', boss: '꼬마 이끼 골렘', small: 0.62, stone: { battle: 1, chest: 1, event: 1, boss: 3 }, foes: { 0: [['slime', 'slime'], 2, 0.24], 3: [['shroom', 'bat'], 2.4, 0.22], 4: [['boss'], 3, 0.26] },
   lend: [{ uid: 'chief-0', pet: 'dog-corgi', name: '촌장네 코기' }, { uid: 'chief-1', pet: 'rabbit-lop', name: '촌장네 토끼' }] };
 export const layersOf = (star) => (star ? EXP_LAYERS : EXP_GUIDE.layers); // 보스가 있는 칸
 export const EXP_TRAP = { 0: 0.1, 1: 0.12, 2: 0.24, 3: 0.3 }; // 덫: 최대 체력의 몫
-// 보물 (레벨 구간 rewardGap 의 비율 · 별을 곱함)
-export const EXP_LOOT = { battle: 0.003, elite: 0.008, chest: 0.01, hidden: 0.02, boss: 0.06, event: 0.015 };
-export const EXP_BOSS_MAP_P = 0.3;     // 보스를 깨면 이 확률로 🗺️ 지도 한 장
+// 보물 (레벨 구간 rewardGap 의 비율 · 별을 곱함). 코인은 덤: ★3 을 깨도 그 무렵 하루 벌이의 15% 안팎
+export const EXP_LOOT = { battle: 0.001, elite: 0.0027, chest: 0.0033, hidden: 0.0067, boss: 0.02, event: 0.005 };
+// 🗺️ 지도가 들어오는 길 넷: 발굴(DIG_MAP_P) · 떠돌이 상인의 특상품 · 세계수 카드 · 보스 상자. 하루 다섯 시간 일하면 다 합쳐 이틀에 한 장쯤이 되게 맞춤 (하나를 올리면 다른 쪽을 내릴 것)
+export const EXP_BOSS_MAP_P = 0.1;     // 보스를 깨면 이 확률로 지도 한 장 (촌장의 지도는 처음 깰 때 꼭 ★1 한 장 — EXP_GUIDE.map)
+export const EXP_MAP_PRICE = { 1: 0.4, 2: 0.7, 3: 1 }; // 상인이 지도 값으로 받는 특등급: 그 작물이 드는 강화 한 번 몫(EXP_PLUS_STEP)의 이만큼
 // 💎 강화 원석 (별을 곱함) → 🧪 강화제 · 강화제 + 그 단계의 특등급 작물 → 펫 +1, +2 … (끝없이)
-// 🧩 새 땅의 지도 조각: 여덟을 다 모으면 새 땅으로 가는 길. 촌장의 지도(별 0)를 처음 깨면 하나 · ★3 보스는 꼭 · ★2 보스는 가끔(네 번째엔 꼭) · ★1 은 안 줌
-export const EXP_PIECES = 8, EXP_PIECE_P = { 0: 1, 2: 0.25, 3: 1 }, EXP_PIECE_PITY = 4;
+// 🧩 새 땅의 지도 조각: 여덟을 다 모으면 새 땅으로 가는 길. 촌장의 지도(별 0)를 처음 깨면 하나 · ★3 보스는 절반 · ★2 보스는 드물게 · ★1 은 안 줌
+// 안 나올 때마다 EXP_PIECE_MISS 만큼 쌓여, 이번 몫까지 EXP_PIECE_PITY 가 되면 꼭 나옴 (★3 은 세 번째 · ★2 는 열 번째)
+export const EXP_PIECES = 8, EXP_PIECE_P = { 0: 1, 2: 0.1, 3: 0.5 }, EXP_PIECE_MISS = { 0: 0, 2: 1, 3: 4 }, EXP_PIECE_PITY = 10;
 export const EXP_STONE = { battle: 1, elite: 3, chest: 2, hidden: 4, event: 2, boss: 10 };
 export const EXP_BREW = { stone: 5 };
 export const EXP_PLUS_SAFE = 10, EXP_PLUS = 0.04; // 한 단계마다 능력치 +4% (끝이 없음) · +10 부터는 실패하면 내려갈 수 있음
@@ -87,7 +90,15 @@ export const EXP_OVER = { p: 0.4, less: 0.03, min: 0.05, drop: 0.5 };
 export const plusStep = (plus) => EXP_PLUS_STEP[Math.min(plus, EXP_PLUS_STEP.length - 1)];
 const pct = (x) => Math.round(x * 100) / 100;
 export const plusChance = (plus, fails = 0) => (plus >= EXP_PLUS_SAFE ? pct(Math.max(EXP_OVER.min, EXP_OVER.p - EXP_OVER.less * (plus - EXP_PLUS_SAFE))) : Math.min(1, pct(plusStep(plus).p * (fails + 1)))); // +plus → +plus+1
-export const plusDrop = (plus) => (plus >= EXP_PLUS_SAFE ? (1 - plusChance(plus)) * EXP_OVER.drop : 0); // 한 번 시도할 때 내려갈 확률
+export const plusDrop = (plus, chance = plusChance(plus)) => (plus >= EXP_PLUS_SAFE ? (1 - chance) * EXP_OVER.drop : 0); // 한 번 시도할 때 내려갈 확률
+// 🍀 행운의 네잎클로버: 곁들이면 그 한 번의 성공률이 하나에 5%p 씩 오름 (겹쳐 쓰고, 성공하든 실패하든 사라짐 · 이미 100% 면 못 씀). 
+export const EXP_LUCK = 0.05;
+// 🎁 보스 상자의 특별한 것: 별마다 이 확률로, 상자 하나에 셋 중 하나만 (전리품은 별마다 한 번 · 이미 얻었으면 그 몫은 네잎클로버로)
+//   luck 🍀 네잎클로버 · ward 🛡️ 이끼 부적: +10 부터 실패해 내려갈 것을 한 번 막고 부서짐 (막지 않았으면 그대로) · trophy 🗿 보스 전리품: 농장에 놓는 꾸미기
+export const EXP_GIFT_P = { 1: { luck: 0.1, ward: 0.04, trophy: 0.1 }, 2: { luck: 0.15, ward: 0.08, trophy: 0.15 }, 3: { luck: 0.25, ward: 0.15, trophy: 0.2 } };
+export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }];
+export const luckChance = (chance, n) => Math.min(1, pct(chance + n * EXP_LUCK));
+export const luckMax = (chance) => Math.max(0, Math.ceil(pct(1 - chance) / EXP_LUCK - 1e-9)); // 100% 까지 드는 개수
 
 export const xpNeed = (lv) => Math.round(100 * 1.18 ** (lv - 1)); // lv → lv+1
 export const roleOf = (pet) => SPECIES_ROLE[pet.split('-')[0]] || 'striker';

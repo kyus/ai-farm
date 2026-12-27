@@ -145,7 +145,7 @@ test('🌠 세계수 희귀 카드 별폭풍: 5분 동안 관측소·밤 없이�
   g.state.decor.push({ id: 'world-tree', uid: 9002, i: 20, j: 20 });
   assert.equal(g.catchStar(DAY).ok, false, '별폭풍 없이 관측소가 없으면 안 됨');
   // Lv.18 · 상인 없음: 상인 카드도 뽑기 후보
-  const pool = TREE_CARDS.filter((x) => x.w > 0), i = pool.findIndex((x) => x.id === 'starstorm'), tot = pool.reduce((a, x) => a + x.w, 0), before = pool.slice(0, i).reduce((a, x) => a + x.w, 0);
+  const pool = TREE_CARDS.filter((x) => x.w > 0 && x.id !== 'treasure'), i = pool.findIndex((x) => x.id === 'starstorm'), tot = pool.reduce((a, x) => a + x.w, 0), before = pool.slice(0, i).reduce((a, x) => a + x.w, 0);
   const r = g.drawTreeCard(() => (before + 0.5) / tot, DAY);
   assert.equal(r.card.id, 'starstorm');
   assert.equal(r.card.leftMs, 5 * 60 * 1000);
