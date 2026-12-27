@@ -12,6 +12,7 @@ import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
 import { createExpedition } from './exp-ui.js';
+import { chiefInvite } from './chief-map.js';
 import './click-rescue.js'; // 누르는 사이 다시 그려져 바뀐 단추도 클릭되게
 // 자주(약 1초) 다시 그리는 칸: 내용이 그대로면 새로 쓰지 않음 — 단추가 그대로 남아 마우스 올림 표시가 깜빡이지 않고 누르는 중에도 안 바뀜.
 // 다른 곳이 그 칸을 직접 고쳐 썼으면(첫 자식이 바뀜) 같은 내용이어도 다시 씀
@@ -782,7 +783,7 @@ function renderRelicBook() {
   </div>`, { reset });
 }
 $('relicbook').addEventListener('click', (e) => {
-  if (e.target.closest('[data-exp-open]')) { closeRelicBook(); return expUi.start(); }
+  const xb = e.target.closest('[data-exp-open]'); if (xb) { closeRelicBook(); return expUi.start(xb.dataset.expOpen === 'guide'); }
   const b = e.target.closest('[data-rb-season]');
   if (b) { relicBook.season = b.dataset.rbSeason; return renderRelicBook(); }
   if (e.target.closest('[data-rb-close]') || e.target === e.currentTarget) closeRelicBook();
@@ -2838,6 +2839,7 @@ function renderHud() {
   maybePremiumIntro();
   maybeGuestRoomIntro();
   maybeDigIntro();
+  maybeMapIntro();
   maybeWheelIntro();
   maybeErrandIntro();
   maybeErrandBack();
@@ -3814,6 +3816,16 @@ function maybeDigIntro() {
       </ol></div>`,
     buttons: [['book', `📖 ${t('유물 도감 보기')}`, ''], ['ok', t('좋아요'), 'go']],
   }).then((v) => { if (v === 'book') openRelicBook(); });
+}
+// 🗺️ 보물지도 안내: 유물 조각을 하나라도 주운 뒤, 촌장 할아버지가 찾아와 낡은 지도를 건넴 (미루면 유물 도감에서 언제든)
+// 대답을 들어야 '봤음'으로 적음: 뒤에 있던 탭에서 떴거나 대답 전에 새로고침해도 다음에 다시 찾아옴
+const MAP_INTRO_SEEN = 'ai-farm-chief-map-answered';
+let mapIntroShown = false;
+function maybeMapIntro() {
+  if (mapIntroShown || document.visibilityState !== 'visible' || localStorage.getItem(MAP_INTRO_SEEN) || !state.expedition?.guide || state.expedition.run || !Object.keys(state.dig?.got || {}).length || expUi.open || relicBook || performance.now() < 5000 || !introQuiet()) return;
+  mapIntroShown = true; clearTimeout(thanksTimer);
+  const answered = (f) => () => { localStorage.setItem(MAP_INTRO_SEEN, '1'); f(); };
+  chiefInvite($('thanks'), { close: closeThanks, tap: () => sfx.plant?.(), go: answered(() => expUi.start(true)), later: answered(() => toast(t('🗺️ 지도는 유물 도감에 끼워 두겠네. 마음이 내키면 펼쳐 보게!'), 5000)) });
 }
 // 🌊 물레방아를 처음 세웠을 때(편집을 마친 뒤): 바퀴 앞에 물길 → 밭 울타리까지. 물길 붓으로 바로
 const WHEEL_INTRO_SEEN = 'ai-farm-wheel-intro-seen';

@@ -5,13 +5,13 @@ import { createAdventure } from './adventure.js';
 export function createExpedition({ actResult, getState, fmtCost, sfx, toggleSfx, music, pets, onTrip }) {
   const view = () => getState()?.expedition || { roster: [] };
   const trip = createAdventure({ pets, sfx, toggleSfx, music, fmtCost, onEnter: () => onTrip(true), onLeave: () => onTrip(false), api: {
-    view, run: () => view().run, open: (star) => actResult({ type: 'expOpen', star }), start: (party, lunch) => actResult({ type: 'expStart', party, lunch }), move: (id) => actResult({ type: 'expMove', id }), event: (choice) => actResult({ type: 'expEvent', choice }),
+    view, working: () => !!getState()?.boosted, run: () => view().run, open: (star) => actResult({ type: 'expOpen', star }), start: (party, lunch) => actResult({ type: 'expStart', party, lunch }), move: (id) => actResult({ type: 'expMove', id }), event: (choice) => actResult({ type: 'expEvent', choice }),
     retreat: () => actResult({ type: 'expRetreat' }), close: () => actResult({ type: 'expClose' }),
     train: (uid) => actResult({ type: 'expTrain', uid }), meal: (uid) => actResult({ type: 'expMeal', uid }),
     brew: () => actResult({ type: 'expBrew' }), enhance: (uid) => actResult({ type: 'expEnhance', uid }),
   } });
-  async function start() { // 지도 펼치기 (펼쳐 둔 지도나 가던 길이 있으면 그대로 이어서) · 지도가 없으면 야영지만 (펫 강화)
-    if (!view().run && view().maps > 0 && !(await actResult({ type: 'expOpen' })).ok) return;
+  async function start(guide = false) { // 지도 펼치기 (펼쳐 둔 지도나 가던 길이 있으면 그대로 이어서) · 지도가 없으면 야영지만 (펫 강화) · guide: 촌장의 낡은 지도로
+    const e = view().run; if (guide ? e?.phase !== 'run' && !(e && !e.star) : !e && view().maps > 0) if (!(await actResult(guide ? { type: 'expOpen', star: 0 } : { type: 'expOpen' })).ok) return;
     trip.enter();
   }
   return { start, get open() { return trip.open; } };

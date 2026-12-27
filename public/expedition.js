@@ -62,11 +62,18 @@ export const EXP_LAYERS = 12;          // 3층 × 4칸 (+ 마지막 보스)
 export const EXP_STAR_P = { 0: [0.8, 0.16, 0.04], 1: [0.3, 0.52, 0.18], 2: [0.06, 0.36, 0.58], 3: [0.03, 0.15, 0.82] };
 export const EXP_WARN = 0.9; // 원정대 힘이 추천의 이만큼도 안 되면 떠나기 전에 한 번 물어봄 (이쯤이면 열에 한 번도 깨기 어려움)
 export const rollStar = (best, rand = Math.random) => { let x = rand(); const P = EXP_STAR_P[Math.min(3, best || 0)]; for (let k = 0; k < 3; k++) if ((x -= P[k]) < 0) return k + 1; return 3; };
-export const EXP_TRAP = { 1: 0.12, 2: 0.24, 3: 0.3 }; // 덫: 최대 체력의 몫
+// 👴 촌장의 낡은 지도 (별 0): 처음 한 번 해 보는 얕은 굴. 싸움 → 샘물/보물 → 덫/상자 → 싸움 → 꼬마 골렘. 어느 길로 가도 원석 다섯 개는 넘게 모여 강화제 하나를 만들어 볼 수 있음
+// pay: 코인·경험치가 별 하나짜리의 이만큼 · pack: 촌장이 챙겨 준 도시락거리 (내 창고는 안 줄어듦) · lend: 데려갈 펫이 둘도 안 되면 빌려주는 길동무
+export const EXP_GUIDE = { layers: 4, pay: 0.3, pack: { carrot: 3000 }, name: '이끼 숲 어귀', boss: '꼬마 이끼 골렘', small: 0.62, stone: { battle: 1, chest: 1, event: 1, boss: 3 }, foes: { 0: [['slime', 'slime'], 2, 0.24], 3: [['shroom', 'bat'], 2.4, 0.22], 4: [['boss'], 3, 0.26] },
+  lend: [{ uid: 'chief-0', pet: 'dog-corgi', name: '촌장네 코기' }, { uid: 'chief-1', pet: 'rabbit-lop', name: '촌장네 토끼' }] };
+export const layersOf = (star) => (star ? EXP_LAYERS : EXP_GUIDE.layers); // 보스가 있는 칸
+export const EXP_TRAP = { 0: 0.1, 1: 0.12, 2: 0.24, 3: 0.3 }; // 덫: 최대 체력의 몫
 // 보물 (레벨 구간 rewardGap 의 비율 · 별을 곱함)
 export const EXP_LOOT = { battle: 0.003, elite: 0.008, chest: 0.01, hidden: 0.02, boss: 0.06, event: 0.015 };
 export const EXP_BOSS_MAP_P = 0.3;     // 보스를 깨면 이 확률로 🗺️ 지도 한 장
 // 💎 강화 원석 (별을 곱함) → 🧪 강화제 · 강화제 + 그 단계의 특등급 작물 → 펫 +1, +2 … (끝없이)
+// 🧩 새 땅의 지도 조각: 여덟을 다 모으면 새 땅으로 가는 길. 촌장의 지도(별 0)를 처음 깨면 하나 · ★3 보스는 꼭 · ★2 보스는 가끔(네 번째엔 꼭) · ★1 은 안 줌
+export const EXP_PIECES = 8, EXP_PIECE_P = { 0: 1, 2: 0.25, 3: 1 }, EXP_PIECE_PITY = 4;
 export const EXP_STONE = { battle: 1, elite: 3, chest: 2, hidden: 4, event: 2, boss: 10 };
 export const EXP_BREW = { stone: 5 };
 export const EXP_PLUS_SAFE = 10, EXP_PLUS = 0.04; // 한 단계마다 능력치 +4% (끝이 없음) · +10 부터는 실패하면 내려갈 수 있음
@@ -91,7 +98,7 @@ export function petStats(pet, lv, plus = 0) {
   return { hp: Math.round((40 + lv * 9) * R.hp * k), atk: Math.round((8 + lv * 2.2) * R.atk * k), agi: Math.round((10 + lv * 1.6) * R.agi * k) };
 }
 export const powerOf = (st) => Math.round(st.hp / 4 + st.atk * 2 + st.agi);
-export const EXP_REC = { 1: 900, 2: 1130, 3: 1620 }; // 별마다 추천 전력 (원정대 넷의 합) — 이만하면 절반쯤 깸
+export const EXP_REC = { 0: 100, 1: 900, 2: 1130, 3: 1620 }; // 별마다 추천 전력 (원정대 넷의 합) — 이만하면 절반쯤 깸
 
 // 🌸 이끼 숲 동굴 (샘플 테마 하나)
 export const THEMES = {
@@ -116,6 +123,10 @@ const pickW = (r, table) => { let x = r() * table.reduce((a, [, w]) => a + w, 0)
 
 // 갈림길 지도: 칸(L)마다 방 2~3개, 다음 칸의 가까운 방 1~2개로 이어짐 · 0칸은 전투 · 마지막은 보스 하나
 export function makeDungeon(seed, star = 1) {
+  if (!star) { // 촌장의 낡은 지도: 늘 같은 굴
+    const rooms = [[0, 0, 1, 'battle', [1, 2]], [1, 0, 2, 'spring', [3, 4]], [1, 1, 2, 'chest', [3, 4]], [2, 0, 2, 'trap', [5]], [2, 1, 2, 'event', [5]], [3, 0, 1, 'battle', [6]], [4, 0, 1, 'boss', []]];
+    return { seed, star, nodes: rooms.map(([L, k, n, type, next], id) => ({ id, L, k, n, type, next, hidden: false })) };
+  }
   const r = rng(seed), nodes = [];
   const layers = [];
   for (let L = 0; L < EXP_LAYERS; L++) {
@@ -163,12 +174,17 @@ export function makeFoes(theme, star, L, kind, r) {
   }
   return out;
 }
+// 촌장의 지도에 나오는 적: 데려온 원정대에 맞춰 세기를 정함 (누가 가도 몇 바퀴 안에 이기고, 조금은 다쳐서 샘물이 반가움). EXP_GUIDE.foes: 칸 → [적 번호들, 버티는 바퀴, 원정대 체력을 깎는 몫]
+export function guideFoes(theme, L, party) {
+  const T = THEMES[theme], [ids, rounds, share] = EXP_GUIDE.foes[L], up = party.filter((p) => p.hp > 0), sum = (k) => up.reduce((a, p) => a + p[k], 0), n = ids.length;
+  return ids.map((id, i) => { const f = id === 'boss' ? { ...T.boss, name: EXP_GUIDE.boss, small: EXP_GUIDE.small } : T.foes.find((x) => x.id === id), hp = Math.max(8, Math.round(sum('atk') * rounds / n)); return { ...f, key: `e${i}`, hp, max: hp, atk: Math.max(1, Math.round(sum('hp') * share / rounds / n)) }; });
+}
 const scaleFoe = (f, k, i) => ({ ...f, key: `e${i}`, hp: Math.round(f.hp * k), max: Math.round(f.hp * k), atk: Math.round(f.atk * Math.sqrt(k) * 1.05), agi: f.agi });
 
 // 🧺 도시락 바구니: 특등급 작물을 담아 떠나고, 싸울 때 펫이 제 차례마다 식량을 EXP_LUNCH_EAT[별] 만큼 먹음 (EXP_LUNCH: 작물 하나의 식량 — 비쌀수록 큼). 다 떨어지면 배고파서 차례를 쉼
 export const EXP_LUNCH = { carrot: 1, tomato: 2, corn: 3, strawberry: 5, pumpkin: 8, watermelon: 12, blueberry: 16, grape: 20, pineapple: 25 };
-export const EXP_LUNCH_EAT = { 1: 10, 2: 15, 3: 20 }; // 네 마리가 알아서 담기만큼 먹으면 5,600 · 9,600 · 16,800 — 별 하나짜리 한 번이 첫 강화 한 번(당근 5,000)과 비슷한 무게
-export const EXP_LUNCH_LOW = 20, EXP_LUNCH_WARN = { 1: 80, 2: 100, 3: 130 }, EXP_LUNCH_FILL = { 1: 140, 2: 160, 3: 210 }; // 남은 턴: 이보다 적으면 빨갛게 · 별마다 떠나기 전에 한 번 물어봄 (네 마리로 끝까지 가면 보통 60~160턴) · FILL: 알아서 담을 때
+export const EXP_LUNCH_EAT = { 0: 10, 1: 10, 2: 15, 3: 20 }; // 네 마리가 알아서 담기만큼 먹으면 5,600 · 9,600 · 16,800 — 별 하나짜리 한 번이 첫 강화 한 번(당근 5,000)과 비슷한 무게
+export const EXP_LUNCH_LOW = 20, EXP_LUNCH_WARN = { 0: 20, 1: 80, 2: 100, 3: 130 }, EXP_LUNCH_FILL = { 0: 50, 1: 140, 2: 160, 3: 210 }; // 남은 턴: 이보다 적으면 빨갛게 · 별마다 떠나기 전에 한 번 물어봄 (네 마리로 끝까지 가면 보통 60~160턴) · FILL: 알아서 담을 때
 // 🎉 승리 잔치: 보스를 이기면 남은 도시락을 모두 먹어 치움. turns 턴 치까지는 먹은 만큼 경험치가 더 오르고 (끝까지 xp 배), 그 위로는 그냥 먹기만 함 → 너무 많이 담으면 손해
 export const EXP_FEAST = { turns: 50, xp: 0.3 };
 export const feastBonus = (meals, pets, star) => (pets > 0 ? Math.min(1, meals / (EXP_FEAST.turns * pets * EXP_LUNCH_EAT[star])) * EXP_FEAST.xp : 0);

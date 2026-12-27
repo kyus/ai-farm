@@ -893,6 +893,15 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 @media (prefers-reduced-motion: reduce) { .thanks .party .guest img { animation: none; } .thanks .party .cheer { animation: none; opacity: 1; } }
 /* 상인 도착 알림의 '구경하러 가기' 버튼 */
 .thanks .go { align-self: flex-start; margin-left: 6px; font-size: 15px; padding: 6px 16px; }
+/* 👴 보물지도를 건네는 촌장: 한마디씩 넘기고 마지막에 지도를 내밂 */
+.thanks .chief-map .body { max-width: 420px; }
+.thanks .chief-map .say { font-size: 21px; word-break: keep-all; }
+.thanks .chief-map.on .person, .thanks .chief-map.on .body { animation: none; }
+.thanks .chief-map .cm-map { position: absolute; right: -14px; bottom: 4px; width: 116px; transform: rotate(-8deg); filter: drop-shadow(0 5px 6px rgba(30, 16, 4, .4)); animation: thanks-pop .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.thanks .chief-map .btns { display: flex; gap: 8px; margin-left: 6px; }
+.thanks .chief-map .btns .pbtn { font-size: 16px; padding: 8px 16px; margin: 0; }
+.thanks .chief-map .cm-next { align-self: flex-end; margin-right: 10px; border: 0; background: none; cursor: pointer; font-size: 20px; color: #ffd36a; text-shadow: 0 2px 0 #6b4310; animation: cm-nod .7s ease-in-out infinite alternate; }
+@keyframes cm-nod { to { transform: translateY(6px); } }
 /* 새 버전 '마을 소식': 압정 꽂힌 양피지 공고문 + 버튼 두 개 */
 .thanks .card.update { cursor: default; }
 .thanks .card.update .body { max-width: 460px; margin-bottom: 50px; }

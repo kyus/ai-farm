@@ -3,6 +3,8 @@
 import { t, tr } from './i18n.js';
 import { GIFTS, EXP_LUNCH, EXP_LUNCH_LOW, eatLunch, lunchTurns } from './expedition.js';
 import { stageSrc, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit } from './stage-kit.js';
+import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
+import { createGuide, GUIDE_ART } from './exp-guide.js';
 
 export const FOE = { slime: { cw: 210, ch: 200, h: 108 }, bat: { cw: 308, ch: 200, h: 118, fly: 58 }, shroom: { cw: 228, ch: 200, h: 142 }, rockturtle: { cw: 283, ch: 200, h: 128 }, golem: { cw: 451, ch: 400, h: 340 } };
 const SOFT = { golem: .3, rockturtle: .45, slime: 1.5, shroom: 1.25 }; // 몸이 휘는 정도 (바위는 뻣뻣, 슬라임은 출렁)
@@ -50,9 +52,19 @@ export function createBattle(canvas, o) {
 
   // ── 등장인물
   const units = [...party.map((p, k) => ({ ...p, isPet: true, face: 1, x: petSpot(k)[0], y: petSpot(k)[1], ...petCell(p.pet, pets[p.pet]), h: petH(p.pet), idle: 8, mock: p.role === 'guard' ? MOCK[p.pet.split('-')[0]] : null, out: p.hp <= 0 })),
-    ...foes.map((f, k) => { const F = FOE[f.id], n = foes.length; return { ...f, face: 1, x: foeSpot(k, n, f.boss)[0], y: foeSpot(k, n, f.boss)[1], src: `/assets/props/foe-${f.id}.webp`, ...F, h: F.h * (f.elite ? 1.3 : 1), idle: 0 }; })]
+    ...foes.map((f, k) => { const F = FOE[f.id], n = foes.length; return { ...f, face: 1, x: foeSpot(k, n, f.boss)[0], y: foeSpot(k, n, f.boss)[1], src: `/assets/props/foe-${f.id}.webp`, ...F, h: F.h * (f.elite ? 1.3 : 1) * (f.small || 1), idle: 0 }; })]
     .map((u) => ({ ...u, ox: 0, z: 0, sx: 1, sy: 1, rot: 0, alpha: 1, frame: u.idle, run: 0, flash: 0, flashC: '#ffffff', jit: 0, down: false, k: u.y < 560 ? .92 : 1, ph: Math.random() * TAU, hpv: u.hp, hpg: u.hp, hud: 0, lift: 0, bend: 0, bv: 0, str: 0, px: 0, pz: 0, soft: SOFT[u.id] || 1, ...(u.out ? { down: true, alpha: 0 } : {}) })); // out: 앞 방에서 이미 쓰러져 이번엔 안 나옴
   const by = Object.fromEntries(units.map((u) => [u.key, u]));
+  // 🧑‍🌾 뒤에서 응원하는 농사꾼: 싸움의 흐름을 보고 외침 (큰일이면 바로, 아니면 뜸을 두고)
+  const [kx, ky] = keeperSpot(party.length), keep = createKeeper(c, { text }, art, { x: kx, y: ky, now: () => now }), any = (xs) => xs[Math.floor(Math.random() * xs.length)];
+  const chief = o.tips ? createGuide({ c, kit: { text, wood }, art, tween, sfx, now: () => now, calm }) : null; // 👴 첫 싸움에서만: 차례와 식량을 짚어 줌
+  function tip() { if (!chief || hud.in < 1 || ended) return; if (hud.turn < 4) chief.hint('덩굴에 걸린 얼굴 순서대로 움직인다네', [52, 112, 1], 700); else if (hud.turn < 9) chief.hint('바구니의 식량을 먹으며 힘을 내는구먼', [LX, LY - 46], 700); }
+  function root(e, a, x) {
+    if (skip || dead) return; const name = tr(a.isPet ? a.name : x.name), calm1 = keep.quiet(900);
+    if (e.ko) return a.isPet ? keep.joy(t(any(['해치웠다!', '좋았어!', '최고야!']))) : keep.gasp(t('안 돼!'), 1300); if (!a.isPet && !e.miss && e.dmg > x.max * .2 && calm1) return keep.gasp(t(any(['앗, 조심해!', '아프겠다…'])));
+    if (a.isPet && e.crit && calm1) return keep.cheer(t('바로 그거야!')); if (e.heal && calm1) return keep.cheer(t('고마워, {name}!', { name })); if (!a.isPet && e.miss && calm1) return keep.cheer(t('잘 피했어!'));
+    if (a.isPet && keep.quiet(2400)) keep.cheer(Math.random() < .5 ? t('{name}, 힘내!', { name }) : t(any(['할 수 있어!', '조금만 더!', '잘한다!'])));
+  }
   const midY = (u) => u.y - u.z - (u.fly || 0) - u.h * u.k * .48, atX = (u) => u.x + u.ox;
 
   const cellAt = (u, f = u.run ? 4 + (Math.floor(now / 75) % 4) : u.sly && u.frame === u.idle ? u.mock.idle[Math.floor(now / u.mock.ms + u.ph) % u.mock.idle.length] : u.frame) => (u.isPet ? [(f % 4) * u.cw, Math.floor(f / 4) * u.ch] : [f * u.cw, 0]);
@@ -232,7 +244,7 @@ export function createBattle(canvas, o) {
   async function opening() { // 싸움을 열 때의 재주 (응원 노래·두 팔 번쩍)
     for (const g of o.open || []) { if (skip) return; const u = by[g.k], x = by[g.t]; if (!u || !x) continue; if (g.id === 'redpanda') u.frame = 14; cue('boing'); gift(g); if (g.id === 'parrot') for (const p of units) if (p.isPet && !p.out) ring(p.x, p.y, 80, '#ffe08a', 520); await hopTo(u, { ox: 0 }, 260, 46); squash(u); if (x !== u) { x.jit = 9; await hopTo(x, { ox: 0 }, 200, x.boss ? 12 : 40); } await sleep(260); u.frame = u.idle; }
   }
-  const land = (a, x, e, opt) => { if (e.miss) dodge(a, x); else strike(a, x, e, opt); for (const g of e.fx || []) if (!g.dmg && !g.up) sleep(150).then(() => gift(g)); if (!a.isPet && x.sly && !e.ko && !skip) { x.teased = true; sleep(e.miss ? 380 : 210).then(() => { guardDown(x, opt?.st?.real || null); jeer(x, a); }); } };
+  const land = (a, x, e, opt) => { root(e, a, x); if (e.miss) dodge(a, x); else strike(a, x, e, opt); for (const g of e.fx || []) if (!g.dmg && !g.up) sleep(150).then(() => gift(g)); if (!a.isPet && x.sly && !e.ko && !skip) { x.teased = true; sleep(e.miss ? 380 : 210).then(() => { guardDown(x, opt?.st?.real || null); jeer(x, a); }); } };
   const focus = (x, y, z, ms = 260) => move(cam, { x: lerp(W / 2, x, .55), y: lerp(H / 2, y, .5), z }, ms, E.io);
   const unfocus = (ms = 320) => move(cam, { x: W / 2, y: H / 2, z: 1.03, dim: 0, lines: 0 }, ms, E.io);
   function call(text, color) { if (skip) return; const k = { text, color, p: 0, a: 1 }; hud.call = k; tween(220, (p) => { k.p = p; }).then(() => sleep(620)).then(() => tween(200, (p) => { k.a = 1 - p; })).then(() => { if (hud.call === k) hud.call = null; }); }
@@ -297,7 +309,7 @@ export function createBattle(canvas, o) {
         for (let i = 0; i < 7; i++) { const q = (p * 2.2 + i * .29) % 1, lx = X + Math.sin(i * 2.4) * 58 * k; c.globalAlpha = k * Math.sin(q * Math.PI) * .8; c.drawImage(glow('#d8ff9e'), lx - 5, x.y - 60 - q * 330, 10, 100); }
       }, 'mid');
       ring(x.x, x.y, 170, '#d4ff9e', 620); leaves(x.x, x.y - 30, 16, 56); burst(8, () => ({ kind: 'plus', x: x.x + rnd(-54, 54), y: x.y - rnd(10, 80), vy: rnd(-130, -60), size: rnd(9, 16), life: rnd(700, 1100), rot: 0, color: '#d9ffb0' }));
-      x.flash = .5; x.flashC = '#c9ff9a'; setHp(x, x.hp + e.heal); pop(x, `+${e.heal}`, 'heal'); hopTo(x, { ox: 0 }, 300, 34).then(() => squash(x)); await sleep(520); unfocus(); await move(a, { z: 0 }, 200); a.frame = a.idle;
+      root(e, a, x); x.flash = .5; x.flashC = '#c9ff9a'; setHp(x, x.hp + e.heal); pop(x, `+${e.heal}`, 'heal'); hopTo(x, { ox: 0 }, 300, 34).then(() => squash(x)); await sleep(520); unfocus(); await move(a, { z: 0 }, 200); a.frame = a.idle;
     },
     async slime(a, x, e, y, st) { a.frame = 0; await move(a, { sx: 1.3, sy: .66 }, 200); a.frame = 1; a.sx = .84; a.sy = 1.22; cue('boing'); await hopTo(a, { ox: gap(a, x, st ? 156 : 34), y: x.y + 2 }, 380, 230, E.lin); squash(a, .4); const X = atX(a); burst(16, () => ({ kind: 'goo', x: X, y: a.y - 30, vx: rnd(-280, 280), vy: rnd(-420, -120), g: 1200, floor: a.y + rnd(0, 12), size: rnd(6, 14), life: rnd(500, 800), color: '#8fdc55' })); ring(X, a.y, 130, '#b8ff7a', 380); land(a, x, e, { color: '#b4f06a', st }); await sleep(200); await home(a, y, 340, 110); },
     async bat(a, x, e, y, st) { a.frame = 1; await move(a, { z: 80, ox: 40, rot: .2 }, 220); for (let i = 0; i < 2; i++) ring(atX(a) - 50, midY(a), 70 + i * 40, '#d3a5ff', 360 + i * 120, 1, 7, 'over'); await sleep(90); cue('whoosh', 1.3); const x0 = a.ox, x1 = gap(a, x, st ? 166 : 56), y0 = a.y; await tween(250, (p) => { a.ox = lerp(x0, x1, p); a.y = lerp(y0, x.y, p); a.z = 80 * (1 - p) - 20 * p; ghost(a, '#7a5cc0', 150); }, E.in); claws(atX(x), midY(x), 40, -1, '#ff8fa8'); land(a, x, e, { color: '#ff9fb4', st }); await sleep(170); a.rot = 0; await home(a, y, 380, 120); },
@@ -336,11 +348,11 @@ export function createBattle(canvas, o) {
   }
 
   // ── 처음과 끝
-  async function bossIn(boss) { boss.frame = 2; await move(boss, { z: 0 }, 330, E.in); cue('quake'); shake(30); flash(.5); squash(boss, .22); ring(boss.x, boss.y, 440, '#e5ffb0', 760, .32, 30); crack(boss.x, boss.y, 260); rocks(boss.x, boss.y, 26, 1.3); dust(boss.x, boss.y, 26, 3.4); await sleep(320); boss.frame = 1; cue('roar'); focus(boss.x, 430, 1.22, 300); cam.lx = boss.x; cam.ly = midY(boss); cam.lines = calm ? 0 : .8; for (let i = 0; i < 4; i++) { ring(boss.x - 20, midY(boss) - 70, 260, '#d0ff9a', 420, 1, 12, 'over'); shake(12); await sleep(130); } move(cam, { lines: 0 }, 200); await sleep(200); boss.frame = 0; }
+  async function bossIn(boss) { boss.frame = 2; await move(boss, { z: 0 }, 330, E.in); cue('quake'); shake(30); flash(.5); squash(boss, .22); ring(boss.x, boss.y, 440, '#e5ffb0', 760, .32, 30); crack(boss.x, boss.y, 260); rocks(boss.x, boss.y, 26, 1.3); dust(boss.x, boss.y, 26, 3.4); keep.gasp(t('우아, 크다!'), 1500); await sleep(320); boss.frame = 1; cue('roar'); focus(boss.x, 430, 1.22, 300); cam.lx = boss.x; cam.ly = midY(boss); cam.lines = calm ? 0 : .8; for (let i = 0; i < 4; i++) { ring(boss.x - 20, midY(boss) - 70, 260, '#d0ff9a', 420, 1, 12, 'over'); shake(12); await sleep(130); } move(cam, { lines: 0 }, 200); await sleep(200); boss.frame = 0; }
   async function intro() {
     if (o.seamless) { // 동굴 길에서 서 있던 자리 그대로: 보스만 떨어지며 나타남
       const boss = units.find((u) => u.boss); hud.iris = 1; if (boss) { boss.z = 760; await bossIn(boss); } else { cam.punch = calm ? 0 : .09; shake(6); for (const u of units) if (!u.out) squash(u, .2); await sleep(160); }
-      unfocus(); await tween(320, (p) => { hud.in = p; }, E.back); return;
+      unfocus(); keep.cheer(t('다 같이 힘내자!'), 1500); await tween(320, (p) => { hud.in = p; }, E.back); return;
     }
     for (const u of units) { if (u.out) continue; if (u.isPet) { u.ox = -640; u.run = 1; } else if (u.boss) { u.z = 760; } else { u.alpha = 0; } }
     tween(620, (p) => { hud.iris = p; }, E.io); tween(520, (p) => { hud.title = p; }); await sleep(120);
@@ -353,11 +365,11 @@ export function createBattle(canvas, o) {
   async function outro() {
     if (skip) { skip = false; hud.in = 1; hud.title = 0; hud.iris = 1; hud.call = null; Object.assign(cam, { x: W / 2, y: H / 2, z: 1.03, dim: 0, lines: 0, shake: 0, punch: 0 }); slowMs = 0; for (const u of units) { const v = o.after?.[u.key] ?? u.hp; u.hp = u.hpv = v; Object.assign(u, { ox: 0, z: 0, sx: 1, sy: 1, rot: 0, run: 0, lift: 0, bend: 0, bv: 0, str: 0, px: 0, pz: 0 }); u.down = v <= 0; u.frame = u.down && u.isPet ? 11 : u.idle; u.alpha = u.out || (u.down && !u.isPet) ? 0 : 1; } }
     await sleep(500); o.onResult?.(win); tween(260, (p) => { hud.in = 1 - p; });
-    if (win) { flash(.3, '#fff6c8'); for (const u of units) if (u.isPet && !u.down) (async () => { for (let i = 0; i < 4 && !dead; i++) { await sleep(rnd(0, 90)); await hopTo(u, { ox: 0 }, 320, 54); squash(u); } })(); burst(46, () => ({ kind: 'coin', x: 960 + rnd(-120, 120), y: 520, vx: rnd(-420, 160), vy: rnd(-900, -420), g: 1500, floor: rnd(540, 640), size: rnd(9, 13), vr: rnd(4, 11), life: rnd(1800, 2600) })); }
-    tween(500, (p) => { cam.dim = p * (win ? .4 : .72); }); await tween(900, (p) => { hud.end = p; }, E.lin); ended = true;
+    if (win) keep.joy(t('해냈다!'), 9000); else { keep.mood = ''; keep.flag = false; keep.say(t('다들 고생했어…'), 6000); } if (win) { flash(.3, '#fff6c8'); for (const u of units) if (u.isPet && !u.down) (async () => { for (let i = 0; i < 4 && !dead; i++) { await sleep(rnd(0, 90)); await hopTo(u, { ox: 0 }, 320, 54); squash(u); } })(); burst(46, () => ({ kind: 'coin', x: 960 + rnd(-120, 120), y: 520, vx: rnd(-420, 160), vy: rnd(-900, -420), g: 1500, floor: rnd(540, 640), size: rnd(9, 13), vr: rnd(4, 11), life: rnd(1800, 2600) })); }
+    tween(500, (p) => { cam.dim = p * (win ? .4 : .72); }); await tween(900, (p) => { hud.end = p; }, E.lin); ended = true; tween(500, (p) => { hud.tap = p; });
   }
   async function play() {
-    const srcs = [...new Set([...units.map((u) => u.src), ...party.map((p) => `/assets/props/pet-${p.pet}-face.webp`), stageSrc(stage, o.star)])];
+    const srcs = [...new Set([...KEEPER_ART, ...(chief ? GUIDE_ART : []), ...units.map((u) => u.src), ...party.map((p) => `/assets/props/pet-${p.pet}-face.webp`), stageSrc(stage, o.star)])];
     await Promise.all([...srcs.map(async (s) => { art[s] = await load(s); }), document.fonts?.load("40px 'Jua'")]);
     if (dead) return; last = performance.now(); raf = requestAnimationFrame(loop);
     await intro(); await provoke(); await opening(); for (let i = 0; i < events.length && !dead && !skip; i++) { o.onHeat?.(i / events.length); tempo = i === events.length - 1 ? 1 : Math.min(1.8, 1 + Math.max(0, i - 3) * .08) + Math.min(3, Math.max(0, i - 60) * .02); /* 긴 싸움은 갈수록 빨리 */ await turn(events[i], i); } tempo = 1; // 첫 바퀴는 제 속도로, 그 뒤로 조금씩 빨라지다 마지막 한 방은 다시 제 속도로
@@ -417,6 +429,7 @@ export function createBattle(canvas, o) {
     }
     if (hud.call) { const k = hud.call, y = 176, w = 470 * k.p; c.save(); c.globalAlpha = k.a; c.fillStyle = 'rgba(20,14,6,.82)'; c.beginPath(); c.moveTo(W / 2 - w * .62, y + 6); c.quadraticCurveTo(W / 2 - w * .3, y - 38, W / 2 + w * .5, y - 27); c.lineTo(W / 2 + w * .66, y - 6); c.quadraticCurveTo(W / 2 + w * .2, y + 36, W / 2 - w * .5, y + 27); c.fill(); c.fillStyle = k.color; c.beginPath(); c.moveTo(W / 2 - w * .5, y + 28); c.quadraticCurveTo(W / 2 + w * .2, y + 35, W / 2 + w * .6, y); c.quadraticCurveTo(W / 2 + w * .2, y + 29, W / 2 - w * .5, y + 28); c.fill(); text(k.text, W / 2 + (1 - k.p) * -120, y, 40, { fill: grad(y, 40, '#ffffff', k.color) }); c.restore(); }
     if (hud.title > 0) { const q = hud.title; c.save(); c.globalAlpha = q; text(title, W / 2, 214, 66, { fill: grad(214, 66, '#fffbe0', '#b9e36a') }); if (sub) text(sub, W / 2, 272, 30); c.lineCap = 'round'; for (const d of [-1, 1]) { const x0 = W / 2 + d * 70, x1 = W / 2 + d * (70 + 190 * q); for (const [lw, col] of [[8, INK], [3, '#d9f09a']]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x0, 272); c.quadraticCurveTo((x0 + x1) / 2, 284, x1, 270); c.stroke(); } c.save(); c.translate(x1, 266); c.rotate(d > 0 ? -.4 : Math.PI + .4); leafPath(c, 14); c.lineWidth = 5; c.strokeStyle = INK; c.stroke(); c.fillStyle = '#a7d95c'; c.fill(); c.restore(); } c.restore(); }
+    if (hud.tap) { c.save(); c.globalAlpha = hud.tap * (.75 + Math.sin(now / 300) * .25); text(t('눌러서 계속'), W / 2, 640, 27, { fill: '#fff1c9' }); c.restore(); }
     if (hud.end > 0) {
       const y = 262; if (win) { c.save(); c.translate(W / 2, y); c.rotate(now / 5000); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(0, 0, 30, 0, 0, 380); g.addColorStop(0, 'rgba(255,226,130,.55)'); g.addColorStop(1, 'rgba(255,226,130,0)'); c.fillStyle = g; c.globalAlpha = Math.min(1, hud.end * 2); for (let i = 0; i < 12; i++) { c.rotate(TAU / 12); c.beginPath(); c.moveTo(0, 0); c.lineTo(380, -46); c.lineTo(380, 46); c.fill(); } c.restore(); }
       const s = [...t(win ? '승리!' : '원정 실패')], size = win ? 132 : 88; c.font = `${size}px 'Jua'`; const ws = s.map((k) => c.measureText(k).width + 6), all = ws.reduce((a, b) => a + b, 0); let x = W / 2 - all / 2;
@@ -435,13 +448,13 @@ export function createBattle(canvas, o) {
     if (cam.dim > 0) { c.fillStyle = `rgba(8,10,16,${cam.dim})`; c.fillRect(-50, -50, W + 100, H + 100); }
     const layer = (n) => { for (const f of fxs) if (f.layer === n) { c.save(); f.draw(f.t / f.ms); c.restore(); } };
     layer('under'); for (const g of ghosts) { const u = g.u; c.save(); place(u, false); c.globalAlpha = .38 * (1 - g.t / g.life); drawSprite(u, silhouette(u, g.sx, g.sy, g.color), 0, 0, u.cw, u.ch); c.restore(); }
-    for (const u of [...units].sort((a, b) => a.y - b.y)) drawUnit(u); drawLunch(); layer('mid'); for (const p of parts) drawPart(p); layer('over');
+    for (const u of [...units, keep].sort((a, b) => a.y - b.y)) if (u === keep) keep.draw(); else drawUnit(u); drawLunch(); layer('mid'); for (const p of parts) drawPart(p); layer('over');
     if (hud.in > 0) for (const u of units) if (!u.isPet && !u.boss && u.alpha > .5 && !u.down) { const w = u.elite ? 116 : 86, x = atX(u) - w / 2, y = u.y - u.z - (u.fly || 0) - u.h * u.k - 22; c.save(); c.globalAlpha = hud.in; gauge(x, y, w, 9, u.hpv / u.max, u.hpg / u.max, ['#ffab74', '#cf4326']); if (u.elite) starPath(x - 8, y + 4, 13, '#ff7a45'); c.restore(); }
     for (const u of units) if (lured(u)) { if (u.boss) furyFace(atX(u) + 118, u.y - u.z - u.h * u.k * .9, 25); else furyFace(atX(u) + (u.elite ? 82 : 65), u.y - u.z - (u.fly || 0) - u.h * u.k - 18, 15); }
     for (const p of pops) drawPop(p); c.restore();
     if (cam.lines > 0) { c.save(); c.translate((cam.lx - cx) * z + W / 2, (cam.ly - cy) * z + H / 2); c.fillStyle = '#fff8dc'; for (let i = 0; i < 44; i++) { const a = rnd(0, TAU), d = rnd(300, 420), w = rnd(.004, .016); c.globalAlpha = cam.lines * rnd(.25, .6); c.beginPath(); c.moveTo(Math.cos(a) * d, Math.sin(a) * d); c.lineTo(Math.cos(a - w) * 1500, Math.sin(a - w) * 1500); c.lineTo(Math.cos(a + w) * 1500, Math.sin(a + w) * 1500); c.fill(); } c.restore(); }
     const v = c.createRadialGradient(W / 2, H * .52, 360, W / 2, H * .52, 800); v.addColorStop(0, 'rgba(6,10,4,0)'); v.addColorStop(1, 'rgba(6,10,4,.72)'); c.fillStyle = v; c.fillRect(0, 0, W, H);
-    if (cam.flash > .01) { c.globalAlpha = cam.flash; c.fillStyle = cam.flashC; c.fillRect(0, 0, W, H); c.globalAlpha = 1; } drawHud();
+    if (cam.flash > .01) { c.globalAlpha = cam.flash; c.fillStyle = cam.flashC; c.fillRect(0, 0, W, H); c.globalAlpha = 1; } drawHud(); tip();
   }
 
   // ── 한 걸음
