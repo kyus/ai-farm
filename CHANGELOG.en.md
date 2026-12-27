@@ -8,6 +8,24 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.20.0 — 2026-12-28
+
+- 🗺️ Open a treasure map and take your pets on a dungeon expedition — bring up to four pets with 5 hearts; the village chief hands you the first map once you find your first relic
+- 🌿 Two dungeons to explore: the Mossy Forest Cave and, in winter, the Ice Temple — each map has 1 to 3 stars for how hard it is
+- 🏕️ Train and power up your pets at camp, then pack a lunch and set off
+- 🎁 Beat a boss and its chest can hold power-up gems, four-leaf clovers, moss charms, waking bells and trophies for your farm
+- 🔮 Find the fox bead somewhere in the Mossy Forest and a legendary pet, the baby gumiho, comes to your farm
+- 🛒 From level 24, treasure maps come from the traveling merchant and World Tree cards — save them up, then set off once you build the dig site at level 28, where they also turn up underground
+- 📮 Once a day, ask the errand runner to chase a treasure map rumor — five hours later they bring you a map
+- ✨ The dig site sometimes turns up a golden shard, worth two ordinary ones
+- 🏺 Restored relics can stand on a pedestal on your farm, and once a season is complete you can restore them in gold
+- 🧰 New tool row above the seeds — hold fertilizer, sprinklers, overdrive or replant and click a field to tend all of it
+- 🪧 Premium growing, fertigation, auto-plant and pause sowing are now signs: plant one in a field to turn it on, pull it out to turn it off
+- 👨‍🌾 Tend a field and the neighbor farmer tells you what changed
+- ♨️ The baby capybara strengthens the 5-heart skills of pets living around its hot spring
+- 🎵 New music for the farm by day and by evening, and for expeditions
+- ⚙️ Sound, language and other options now live in one settings window
+
 ## 0.19.0 — 2026-12-26
 
 - 🎁 New Neighbor Bundles decor tab — each of eleven neighbors has a bundle of food-themed props to give (44 in all)

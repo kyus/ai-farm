@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, DECOR, DECOR_LEVELS, ERRAND, ERRAND_LV, ERRAND_PRICE, ERRAND_DAY, ERRAND_GIFT, GOURMET_NAME, BOX_HEARTS, REGULAR_STEPS, KITCHEN_BOXES, CROPS, levelNeed, PET_ERRAND_SHARE, PET_TREAT_LOVE, PET_LOVE_PER_DAY, PET_LOVE_MAX, ERRAND_TRIP_S } from '../src/game.js';
+import { RUMOR_PRICE, RUMOR_S, Game, DECOR, DECOR_LEVELS, ERRAND, ERRAND_LV, ERRAND_PRICE, ERRAND_DAY, ERRAND_GIFT, GOURMET_NAME, BOX_HEARTS, REGULAR_STEPS, KITCHEN_BOXES, CROPS, levelNeed, PET_ERRAND_SHARE, PET_TREAT_LOVE, PET_LOVE_PER_DAY, PET_LOVE_MAX, ERRAND_TRIP_S } from '../src/game.js';
 
 const sig2 = (v) => { const e = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / e) * e; };
 // 창고·게시판·특등급 작물·코인이 있는 농장. center: 심부름센터를 지어 둘지
@@ -111,4 +111,15 @@ test('🍖 동물 돌봄 심부름: 그날 맡길수록 두 배 · 오늘 애정
   g.advanceErrand(next + ERRAND_TRIP_S.pet * 1000);
   g.state.coins = 0; g.state.petErrand = null;
   assert.ok(!g.petErrand(day + 2 * 86400_000).ok, '코인이 모자라면 못 함');
+});
+
+test('🗺️ 보물지도 소문: 하루 한 번 · 다섯 시간 뒤 지도 한 장은 꼭 · 그동안 다른 심부름은 그대로 · 꺼 둔 사이에도 시간이 감', () => {
+  const day = new Date(2026, 11, 26, 10).getTime(), n = (g) => g.mapStars.reduce((a, b) => a + b, 0);
+  assert.equal(farm(false).callRumor(day).ok, false, '심부름센터가 없으면 안 됨'); const g = farm(); assert.equal(g.callRumor(day).ok, false, '발굴지가 없으면 안 됨'); assert.equal(g.view().errand.rumor, null);
+  g.state.decor.push({ uid: 9003, id: 'dig-site', i: 40, j: 40 }); const cost = sig2(levelNeed(Math.max(g.level, ERRAND_LV)) * RUMOR_PRICE), c0 = g.state.coins, had = n(g); assert.equal(g.rumorCost(), cost);
+  g.state.coins = cost - 1; assert.equal(g.callRumor(day).ok, false, '코인이 모자라면 안 됨'); g.state.coins = c0;
+  assert.ok(g.callRumor(day).ok); assert.equal(g.state.coins, c0 - cost); assert.equal(g.callRumor(day + 1000).ok, false, '소문이 퍼지는 동안 또 못 맡김'); assert.equal(g.view().errand.rumor.doneAt, day + RUMOR_S * 1000);
+  assert.ok(g.callErrand(null, day + 1000).ok, '손님은 그대로 모셔 옴'); g.advanceErrand(day + 1000 + ERRAND_TRIP_S.guest * 1000); assert.ok(g.state.errandBack.from);
+  g.advanceRumor(day + RUMOR_S * 1000 - 1); assert.equal(n(g), had, '아직'); g.advanceRumor(day + RUMOR_S * 1000 + 9e6); assert.equal(n(g), had + 1); g.advanceRumor(day + RUMOR_S * 1000 + 9e6 + 1000); assert.equal(n(g), had + 1, '한 장만');
+  const b = g.state.rumor.back; assert.ok(b.star >= 1 && b.star <= 3 && b.theme); assert.equal(g.callRumor(day + RUMOR_S * 1000 + 9e6).ok, false, '같은 날 또는 안 됨'); assert.equal(g.rumorCost(), cost, '값은 그대로'); assert.ok(g.callRumor(day + 86400_000).ok, '다음 날엔 됨'); assert.equal(g.state.rumor.id, 2);
 });

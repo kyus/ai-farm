@@ -319,9 +319,8 @@ h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3
   .hud .clock { min-width: 0; }
 }
 @media (max-width: 1400px) {
-  .hud .bt { display: none; }               /* 일기·패널·언어 버튼은 아이콘만 */
+  .hud .bt { display: none; }               /* 일기·패널·설정 버튼은 아이콘만 */
   .hud .season-btn:not(.merchant-chip):not(.build-chip) small { display: none; }
-  .hud #music-btn { display: none; }        /* 배경음악은 단축키 M */
 }
 @media (max-width: 1180px) {
   .hud .clock { display: none; }
@@ -336,18 +335,18 @@ h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3
 }
 /* 그래도 넘치면 app.js 의 fitHud 가 단계별로 접음 (꼬리표가 여럿 떴을 때) */
 .hud .reward-chip .rc-n { display: none; margin-left: 3px; font: 400 14px/1 var(--game); opacity: 1; }
-.hud.fold-1 .res .lbl, .hud.fold-1 .bt, .hud.fold-1 .season-btn:not(.merchant-chip):not(.build-chip) small, .hud.fold-1 #music-btn, .hud.fold-1 .clock, .hud.fold-1 .level-next { display: none; }
+.hud.fold-1 .res .lbl, .hud.fold-1 .bt, .hud.fold-1 .season-btn:not(.merchant-chip):not(.build-chip) small, .hud.fold-1 .clock, .hud.fold-1 .level-next { display: none; }
 .hud.fold-1 { gap: 10px; }
 .hud.fold-2 .merchant-chip small, .hud.fold-2 .status #claude-text, .hud.fold-2 .reward-chip .rc-t { display: none; }
 .hud.fold-2 .reward-chip .rc-n { display: inline; }
-.hud.fold-3 #season-btn, .hud.fold-3 .buff-chip small, .hud.fold-3 .music { display: none; }
+.hud.fold-3 #season-btn, .hud.fold-3 .buff-chip small { display: none; }
 .hud.fold-3 { gap: 7px; padding-left: 12px; padding-right: 12px; }
 .hud.fold-3 h1 { font-size: 18px; }
 .hud.fold-3 .bar { width: 60px; }
 .hud.fold-4 #ver, .hud.fold-4 #level-text { display: none; }
 @media (max-width: 860px) {
   .hud .status #claude-text { display: none; } /* 점만: 일하는 중이면 빨갛게 깜빡 */
-  .hud .season-btn:not(.merchant-chip), .hud .music, .hud .merchant-chip small { display: none; }
+  .hud .season-btn:not(.merchant-chip), .hud .merchant-chip small { display: none; }
   .hud h1 { font-size: 18px; }
   .hud .bar { width: 60px; }
 }
@@ -398,6 +397,51 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 #seedbar .bar-fold { position: absolute; left: -10px; top: -12px; z-index: 2; min-width: 26px; height: 24px; padding: 0 7px; border-radius: 12px; cursor: pointer;
   font: 400 13px/20px var(--game); color: #5a3a1a; background: linear-gradient(#fffaf0, #f1e0b8); border: 2px solid var(--edge); box-shadow: 0 2px 4px rgba(0, 0, 0, .25); }
 #seedbar .bar-fold:hover { filter: brightness(1.05); }
+/* 🧰 농기구 줄: 씨앗 줄 바로 위 한 줄 (씨앗처럼 들고 밭을 누름) */
+#seedbar { display: grid; grid-template-columns: 1fr auto max-content 1fr; width: max-content; } /* 양옆 1fr: 씨앗이 적은 새 농장에서도 수확 버튼이 늘어나지 않게 */
+#seedbar #seeds { grid-column: 2; }
+#seedbar #harvest-all { grid-column: 3; }
+#seedbar .tools { grid-column: 1 / -1; display: flex; justify-content: center; gap: 5px; }
+.tool { position: relative; display: flex; align-items: center; gap: 5px; padding: 2px 10px 2px 5px; cursor: pointer; border-radius: 11px; white-space: nowrap;
+  font: 400 14px/1 var(--game); color: var(--ink); background: linear-gradient(#fffaf0, #f1e0b8); border: 2px solid var(--edge);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 0 #b8935c, 0 3px 6px rgba(0, 0, 0, .18); transition: transform .12s ease-out, box-shadow .12s; }
+.tool img:not(.ic) { width: 28px; height: 28px; object-fit: contain; }
+.tool:hover:not(.locked) { transform: translateY(-2px); }
+.tool.selected { background: linear-gradient(#fffbe0, #ffe9a0); border-color: #e0b43a; box-shadow: 0 0 0 3px #ffe17a, 0 0 14px rgba(255, 214, 90, .85); }
+.tool.selected img:not(.ic) { transform: rotate(-12deg) scale(1.12); }
+.tool.locked { background: linear-gradient(#d8c8aa, #c4b08c); color: #7a6648; }
+.tool.locked img:not(.ic) { filter: grayscale(1) brightness(.55); opacity: .6; }
+.tool .tx { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.tool small { font: 600 10.5px/1 var(--sans); display: inline-flex; align-items: center; gap: 1px; } /* 잠긴 농기구: 이름 아래에 조건 */
+.tool small .ic { width: 12px; height: 12px; }
+/* 손에 든 농기구: 마우스를 따라다니다 밭을 누르면 휘두름 */
+.tool-hand { position: fixed; left: 0; top: 0; width: 46px; height: 46px; object-fit: contain; z-index: 14; pointer-events: none; transform-origin: 80% 90%; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .35)); }
+.tool-hand.empty { opacity: 0; }
+/* 🪧 꽂아 두는 푯말: 나무판에 못 두 개, 꽂힌 밭이 있으면 초록 등이 켜짐 */
+.tool-gap { flex: none; width: 3px; margin: 3px 5px; border-radius: 2px; background: rgba(70, 38, 12, .45); box-shadow: 1px 0 0 rgba(255, 230, 180, .35); }
+.tool.sign { padding: 2px 14px 2px 10px; color: #4a2a10; border-color: #7a4c24; border-radius: 6px; background: linear-gradient(#ecc48c, #d39c5c); box-shadow: inset 0 1px 0 rgba(255, 240, 205, .8), 0 2px 0 #7a4c24, 0 3px 6px rgba(0, 0, 0, .2); }
+.tool.sign::before, .tool.sign::after { content: ''; position: absolute; top: 4px; width: 4px; height: 4px; border-radius: 50%; background: #5a3414; }
+.tool.sign::before { left: 4px; }
+.tool.sign::after { right: 4px; }
+.tool.sign.selected { background: linear-gradient(#fff0b8, #f6cd6e); border-color: #b47a1c; }
+.tool.sign.locked { background: linear-gradient(#cdb48c, #b2946a); }
+.tool .cnt { gap: 4px; color: #6b4a26; font-weight: 700; }
+.tool .cnt i { width: 7px; height: 7px; border-radius: 50%; background: #9c7a50; box-shadow: inset 0 1px 1px rgba(0, 0, 0, .4); }
+.tool.up .cnt { color: #2f6b1c; }
+.tool.up .cnt i { background: #6fdc4a; box-shadow: 0 0 5px 1px rgba(120, 230, 80, .9); }
+.plant-bar button.pb-all[data-pb="tool-all"] { position: relative; margin-left: 12px; background: transparent; border-color: rgba(160, 120, 70, .45); font-weight: 500; color: #7a5a34; } /* 밭 하나씩이 기본 — '모든 밭' 은 곁들임 */
+.plant-bar button.pb-all[data-pb="tool-all"]::before { content: ''; position: absolute; left: -13px; top: 2px; bottom: 2px; width: 1px; background: rgba(160, 120, 70, .4); }
+.plant-bar button.pb-all[data-pb="tool-all"]:hover { background: #ffe39a; color: #4a2c14; }
+.plant-bar .pb-lever { display: inline-flex; align-items: center; gap: 8px; }
+.pb-lever i { position: relative; width: 38px; height: 12px; border-radius: 6px; background: #6b4522; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .7); }
+.pb-lever b { position: absolute; left: -3px; top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; border: 2px solid #5a3414; background: radial-gradient(circle at 35% 30%, #f3cf98, #b98247); transition: left .22s cubic-bezier(.3, 1.6, .5, 1); box-sizing: border-box; }
+.pb-lever.half b { left: 10px; }
+.pb-lever.on b { left: 23px; background: radial-gradient(circle at 35% 30%, #d6ffbe, #5fbf3a); }
+.pb-lever.on i { background: #3f6b26; }
+.tool-hand.swing { animation: tool-swing .32s ease-out; }
+@keyframes tool-swing { 0% { rotate: 0deg; } 35% { rotate: 28deg; } 60% { rotate: -46deg; } 100% { rotate: 0deg; } }
+#seedbar.mini .tool { padding: 2px 4px; }
+#seedbar.mini .tool .tx { display: none; }
 #seedbar.mini { padding: 6px; gap: 6px; }
 #seedbar.mini #seeds .slot { width: 50px; padding: 4px 2px 3px; }
 #seedbar.mini #seeds .slot img { width: 32px; height: 32px; }
@@ -406,10 +450,10 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 #seedbar.mini #seeds .slot.locked::after { padding-top: 0; font-size: 11px; }
 #seedbar.mini #harvest-all { padding: 4px 8px; font-size: 12px; }
 #seedbar.fold { padding: 6px 6px 6px 22px; }
-#seedbar.fold #seeds, #seedbar.fold .plant-bar { display: none; }
+#seedbar.fold #seeds, #seedbar.fold .plant-bar, #seedbar.fold .tools { display: none; }
 #seedbar.fold #harvest-all { padding: 4px 10px; font-size: 12px; }
 #seedbar.fold #harvest-all br { display: none; }
-#seedbar.fold .bar-fold { position: static; align-self: center; margin-left: -16px; }
+#seedbar.fold .bar-fold { position: static; grid-column: 2; align-self: center; margin-left: -16px; }
 #seedbar.mini ~ #hint, #seedbar.fold ~ #hint { display: none; }
 #seedbar.mini, #seedbar.fold { bottom: 10px; } /* 줄인 동안은 아래 조작 안내 줄도 숨김 (? 단축키 창은 ? 키로) */
 .slot {
@@ -477,7 +521,7 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 /* 아직 안 산 칸은 흐리고 잿빛, 가진 칸(놓을 것)은 또렷하게 + 초록 테 → 사면 확 티가 남 */
 .decorbar .slot.none { background: #efe6d4; border-color: #d8c8a8; box-shadow: none; }
 .decorbar .slot.none img { opacity: .38; filter: grayscale(.75) !important; }
-.decorbar .slot.none > span:not(.count):not(.new-tag):not(.fx-badge) { opacity: .6; }
+.decorbar .slot.none > span:not(.count):not(.new-tag):not(.fx-badge):not(.map-keep) { opacity: .6; }
 .decorbar .slot.none .perk { opacity: .55; }
 .decorbar .slot.capped .perk { color: #8a7f70; } /* 효과 한도를 다 채움: 더 놓아도 장식으로만 */
 .decorbar .slot:not(.none):not(.brush) { border-color: #6fb04a; box-shadow: 0 0 0 2px rgba(111, 176, 74, .35), 0 3px 8px rgba(60, 35, 15, .18); }
@@ -844,6 +888,29 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .thanks .done { margin-left: 10px; padding: 6px 12px; border-radius: 12px; background: rgba(255, 253, 246, .95); font: 600 13px/1.4 var(--sans); letter-spacing: -.1px; color: #5a3519; box-shadow: 0 2px 8px rgba(30, 16, 4, .3); } /* 🛒 상인 인사 끝줄: 어두운 배경 위에서도 읽히게 */
 .thanks.out .card { animation: thanks-out .3s ease-in both; }
 .thanks .spark { position: absolute; left: 110px; top: 40%; font-size: 22px; animation: thanks-spark 1.2s ease-out both; pointer-events: none; }
+/* 🧑‍🌾 농기구를 쓴 뒤 이웃 농부의 한마디: 아래쪽 옆에 서고, 클릭은 모두 지나감 */
+.farmer-say { z-index: 13; place-items: end start; padding: 0 24px 118px; background: rgba(20, 10, 2, .3); }
+.farmer-say.spot { background: radial-gradient(ellipse var(--r) calc(var(--r) * .62) at var(--x) var(--y), transparent 62%, rgba(20, 10, 2, .42) 100%); }
+.farmer-say .card { pointer-events: none; cursor: default; }
+.farmer-say .body { margin-bottom: 140px; max-width: 420px; }
+.farmer-say .who { display: flex; align-items: center; gap: 5px; }
+.farmer-say .who img { width: 20px; height: 20px; object-fit: contain; }
+.farmer-say .say { white-space: pre-line; word-break: keep-all; font-size: 20px; }
+.farmer-say .say.no { background: #fff0e6; color: #8a3318; }
+.farmer-say .say.no::before { border-right-color: #fff0e6; }
+.farmer-say.right { place-items: end end; }
+body:not(.panel-off) .farmer-say.right { padding-right: 340px; }
+.farmer-say.right .card { flex-direction: row-reverse; }
+.farmer-say.right .body { align-items: flex-end; }
+.farmer-say.right .say::before { left: auto; right: -12px; border: 10px solid transparent; border-left: 16px solid rgba(255, 253, 246, .97); border-right: 0; }
+.farmer-say.right .say.no::before { border-left-color: #fff0e6; }
+.farmer-say .card.nod .person { animation: farmer-nod .34s ease-out; }
+.farmer-say .card.shake .person { animation: farmer-shake .5s ease-in-out; }
+.farmer-say .card.nod .body, .farmer-say .card.shake .body { animation: farmer-word .26s ease-out; }
+@keyframes farmer-nod { 40% { transform: translateY(9px) scale(1.03, .96); } }
+@keyframes farmer-shake { 20%, 60% { transform: rotate(-3.5deg); } 40%, 80% { transform: rotate(3.5deg); } }
+@keyframes farmer-word { from { transform: scale(.92); } }
+@media (max-height: 640px), (max-width: 900px) { .farmer-say .person img { width: 150px; height: 178px; } .farmer-say .body { margin-bottom: 92px; } .farmer-say .say { font-size: 17px; } }
 @keyframes thanks-pop { from { transform: translateY(40px) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes thanks-say { from { transform: translateX(-12px) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes thanks-out { to { transform: translateY(16px); opacity: 0; } }
@@ -894,6 +961,17 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 @media (prefers-reduced-motion: reduce) { .thanks .party .guest img { animation: none; } .thanks .party .cheer { animation: none; opacity: 1; } }
 /* 상인 도착 알림의 '구경하러 가기' 버튼 */
 .thanks .go { align-self: flex-start; margin-left: 6px; font-size: 15px; padding: 6px 16px; }
+/* 🗺️ 발굴지를 짓기 전에 모아 둔 지도 수 (꾸미기의 발굴지 칸) */
+.dcell .slot .map-keep { position: absolute; left: 50%; top: 32px; transform: translateX(-50%); z-index: 2; padding: 1px 6px; border-radius: 8px; white-space: nowrap; font: 700 10.5px/1.4 var(--sans); color: #fff6d8; background: #7a4a22; border: 1px solid #4b2a10; }
+/* 👴 보물지도를 건네는 촌장: 한마디씩 넘기고 마지막에 지도를 내밂 */
+.thanks .chief-map .body { max-width: 420px; }
+.thanks .chief-map .say { font-size: 21px; word-break: keep-all; }
+.thanks .chief-map.on .person, .thanks .chief-map.on .body { animation: none; }
+.thanks .chief-map .cm-map { position: absolute; right: -14px; bottom: 4px; width: 116px; transform: rotate(-8deg); filter: drop-shadow(0 5px 6px rgba(30, 16, 4, .4)); animation: thanks-pop .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.thanks .chief-map .btns { display: flex; gap: 8px; margin-left: 6px; }
+.thanks .chief-map .btns .pbtn { font-size: 16px; padding: 8px 16px; margin: 0; }
+.thanks .chief-map .cm-next { align-self: flex-end; margin-right: 10px; border: 0; background: none; cursor: pointer; font-size: 20px; color: #ffd36a; text-shadow: 0 2px 0 #6b4310; animation: cm-nod .7s ease-in-out infinite alternate; }
+@keyframes cm-nod { to { transform: translateY(6px); } }
 /* 새 버전 '마을 소식': 압정 꽂힌 양피지 공고문 + 버튼 두 개 */
 .thanks .card.update { cursor: default; }
 .thanks .card.update .body { max-width: 460px; margin-bottom: 50px; }
@@ -975,7 +1053,11 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .work-card .er-clock { font-variant-numeric: tabular-nums; }
 /* ✉️ 의뢰 봉투: 덮개(삼각) + 밀랍 도장 + 제목 */
 .work-card .er-envs { flex-basis: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 10px; }
+.work-card .er-envs:has(> :nth-child(3)) { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.work-card .er-wait { flex: none; margin: 10px 0 0; }
+.work-card .er-when { font-size: 13px; }
 .work-card .er-env { position: relative; height: 112px; padding: 50px 8px 8px; border: 1.5px solid #cdb48a; border-radius: 6px; background: linear-gradient(#fbf1dc, #f4e3c0); box-shadow: 2px 3px 0 rgba(120, 80, 30, .15); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; cursor: pointer; overflow: hidden; transition: transform .15s, box-shadow .15s; }
+.work-card .er-envs:has(> :nth-child(3)) .er-env { height: 134px; padding-top: 77px; justify-content: flex-start; }
 .work-card .er-env:hover { transform: translateY(-3px) rotate(-1deg); box-shadow: 3px 6px 0 rgba(120, 80, 30, .18); }
 .work-card .er-flap { position: absolute; left: 0; right: 0; top: 0; height: 56px; background: #efd9ae; clip-path: polygon(0 0, 100% 0, 50% 100%); border-bottom: 1px solid #cdb48a; }
 .work-card .er-seal { position: absolute; left: 50%; top: 38px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #e0584a, #a8281d); box-shadow: 0 2px 0 rgba(80, 20, 10, .35), inset 0 0 0 3px rgba(255, 255, 255, .15); display: grid; place-items: center; font-size: 16px; }
@@ -1074,6 +1156,8 @@ main { display: block; padding: 0; }
   padding: 6px 8px; border-radius: 16px; background: #fffaf0; color: var(--ink); border: 2px solid var(--edge); font: 600 13.5px/1.3 var(--sans); box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
 .plant-bar[hidden] { display: none; }
 .plant-bar img { width: 30px; height: 30px; object-fit: contain; }
+.plant-bar img.ic { width: 14px; height: 14px; }
+.plant-bar button small { color: inherit; }
 .plant-bar > span { display: flex; flex-direction: column; }
 .plant-bar small { font-weight: 500; font-size: 11.5px; color: var(--muted, #8a7a66); }
 .plant-bar button { border: 1px solid #c9a46c; background: #fff3d6; border-radius: 10px; padding: 6px 10px; font: 600 12.5px/1 var(--sans); color: #4a2c14; cursor: pointer; }
@@ -1471,17 +1555,58 @@ kbd {
 .ach .a-prog, .ach .a-when { font-size: 11px; }
 .ach .a-rw { font-size: 11px; color: var(--muted); white-space: nowrap; }
 
-/* 🎵 배경음악 버튼 + 크기 막대 (켜져 있을 때 마우스를 올리면 막대가 펼쳐짐) */
-.music { display: flex; align-items: center; gap: 4px; }
-#music-btn, #sfx-btn { font-size: 13px; padding: 4px 8px; }
-#sfx-btn.locked { opacity: .5; }
-/* 효과음 잠김 안내: 🔔 아래 말풍선 (브라우저 정책상 한 번 눌러야 소리가 남) */
+/* 효과음 잠김 안내: ⚙️ 아래 말풍선 (브라우저 정책상 한 번 눌러야 소리가 남) */
 .sfx-tip { position: fixed; z-index: 26; transform: translateX(-50%); padding: 6px 11px; border-radius: 10px; white-space: nowrap; pointer-events: none;
   background: #fffaf0; color: var(--ink); border: 2px solid var(--edge); box-shadow: 0 3px 8px rgba(0, 0, 0, .25); font: 600 12px/1.2 var(--sans); animation: sfx-tip-in .3s ease-out; }
 .sfx-tip::before { content: ''; position: absolute; left: calc(50% + var(--tail, 0px)); top: -8px; margin-left: -7px; border: 7px solid transparent; border-top: 0; border-bottom-color: var(--edge); }
 @keyframes sfx-tip-in { from { opacity: 0; transform: translate(-50%, -6px); } }
-#music-vol { width: 0; opacity: 0; transition: width .2s, opacity .2s; accent-color: var(--wood); }
-.music.on:hover #music-vol, .music.on:focus-within #music-vol { width: 70px; opacity: 1; }
+
+/* ⚙️ 설정: 위에서 줄에 매달려 내려오는 나무판 */
+.settings .board { position: relative; width: min(600px, calc(100vw - 24px)); padding: 34px 26px 20px; border-width: 4px; border-color: #4a2a12; border-radius: 20px; color: #fff4dc; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .28), inset 0 -6px 0 rgba(50, 24, 6, .28), 0 12px 26px rgba(20, 8, 0, .5); transform-origin: 50% -50vh; animation: board-drop .75s cubic-bezier(.3, 1.35, .5, 1) both; }
+@keyframes board-drop { 0% { transform: translateY(-110vh) rotate(1.4deg); } 60% { transform: rotate(-1deg); } 82% { transform: rotate(.45deg); } 100% { transform: none; } }
+.settings .board::before, .settings .board::after { content: ''; position: absolute; bottom: calc(100% - 8px); width: 9px; height: 60vh; border: 2px solid #5b3a18; border-radius: 4px; background: repeating-linear-gradient(-38deg, #e2bd7d 0 6px, #b98a48 6px 9px); }
+.settings .board::before { left: 56px; } .settings .board::after { right: 56px; }
+.settings h2 { position: absolute; z-index: 1; left: 50%; top: -21px; margin: 0; padding: 7px 34px 8px; transform: translateX(-50%); font: 400 22px/1.2 var(--game); color: #4a2b12; background: linear-gradient(#f3cf8c, #d9a552); border: 4px solid #4a2a12; border-radius: 12px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .5), 0 4px 0 #4a2a12; }
+.keys-help.settings .close { z-index: 1; right: -14px; top: -14px; width: 40px; height: 40px; border: 4px solid #4a2a12; background: linear-gradient(#ee8063, #cf4a30); color: #fff4dc; font: 400 22px/1 var(--game); box-shadow: 0 3px 0 #4a2a12; }
+.settings button { cursor: pointer; } .settings button:focus-visible, .settings .bed:has(:focus-visible) { outline: 3px solid #ffe08a; outline-offset: 3px; }
+.set-song { display: flex; align-items: flex-end; gap: 16px; }
+.set-song + .set-song { margin-top: 6px; }
+.settings .prop { position: relative; flex: none; width: 92px; height: 112px; padding: 0; border: 0; background: none; border-radius: 14px; }
+.settings .prop img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; transform-origin: 50% 100%; filter: drop-shadow(0 4px 3px rgba(40, 18, 2, .4)); transition: filter .25s; }
+.settings .prop:hover img { filter: drop-shadow(0 4px 3px rgba(40, 18, 2, .4)) brightness(1.12); } .settings .prop:active img { transform: scale(.95); }
+.settings .prop[aria-checked=true] img { animation: prop-bob 1.1s ease-in-out infinite; } .settings .chime[aria-checked=true] img { animation: prop-sway 2.4s ease-in-out infinite; }
+.settings .prop[aria-checked=false] img { filter: grayscale(.75) brightness(.72); }
+@keyframes prop-bob { 50% { transform: scale(1.035, .965); } } @keyframes prop-sway { 25% { transform: rotate(1.6deg); } 75% { transform: rotate(-1.6deg); } }
+.settings .prop i { position: absolute; font: 400 22px/1 var(--game); color: #ffe08a; -webkit-text-stroke: 4px #4a2a12; paint-order: stroke fill; opacity: 0; pointer-events: none; }
+.settings .prop .nt { left: 4px; top: 22px; } .settings .prop .nt.b { left: 62px; top: 14px; font-size: 18px; } .settings .chime .nt { left: 62px; top: 62px; } .settings .chime .nt.b { left: 78px; top: 40px; }
+.settings .prop[aria-checked=true] .nt { animation: note-up 2.2s ease-out infinite; } .settings .prop[aria-checked=true] .nt.b { animation-delay: 1.1s; }
+@keyframes note-up { 0% { opacity: 0; transform: translate(0, 8px) scale(.6); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(-8px, -30px) rotate(-14deg); } }
+.settings .prop .zz { right: 2px; top: 6px; font-size: 19px; color: #dfe6f5; } .settings .prop[aria-checked=false] .zz { opacity: 1; animation: zz 2.4s ease-in-out infinite; } @keyframes zz { 50% { transform: translate(3px, -5px); } }
+.set-field { flex: 1; min-width: 0; padding-bottom: 6px; }
+.settings .set-field b, .settings .set-names b { font: 400 18px/1.2 var(--game); color: #fff4dc; text-shadow: 0 2px 0 rgba(60, 28, 6, .65); }
+.settings kbd { vertical-align: 2px; color: #4a2b12; }
+/* 밭이랑: 한 칸에 한 포기 */
+.settings .bed { position: relative; display: grid; grid-template-columns: repeat(10, 1fr); height: 62px; margin-top: 4px; padding: 0 8px; }
+.settings .bed::before { content: ''; position: absolute; inset: 32px 0 0; border: 4px solid #3b200d; border-radius: 14px; background: radial-gradient(ellipse 60% 90% at 50% 30%, #8a5a34, rgba(138, 90, 52, 0) 70%) 8px 0 / calc((100% - 16px) / 10) 100% repeat-x, #5e3a20; box-shadow: inset 0 4px 5px rgba(0, 0, 0, .35), 0 2px 0 rgba(255, 235, 200, .25); }
+.settings .bed span { position: relative; pointer-events: none; }
+.settings .bed img { position: absolute; left: 50%; bottom: 8px; width: 46px; margin-left: -23px; transform-origin: 50% 88%; transition: transform .22s cubic-bezier(.3, 1.7, .5, 1), opacity .1s; }
+.settings .bed img:nth-child(2), .settings .bed .up img:nth-child(1) { transform: scale(0); opacity: 0; } .settings .bed .up img:nth-child(2) { transform: none; opacity: 1; }
+.settings .bed img:nth-child(1) { width: 34px; margin-left: -17px; opacity: .8; }
+.settings .bed.off { filter: grayscale(.6) brightness(.75); }
+.settings .bed input { position: absolute; z-index: 1; left: calc(8px - (100% - 16px) / 20); top: 0; width: calc(100% - 16px); height: 100%; margin: 0; opacity: 0; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.settings .bed input::-webkit-slider-thumb { -webkit-appearance: none; width: 1px; height: 60px; } .settings .bed input::-moz-range-thumb { width: 1px; height: 60px; border: 0; }
+.set-yard { display: flex; justify-content: space-around; align-items: flex-end; margin-top: 12px; padding-top: 10px; border-top: 3px dashed rgba(74, 42, 18, .5); }
+.set-names { position: relative; width: 190px; padding: 0; border: 0; background: none; border-radius: 14px; } .set-names img { display: block; height: 146px; margin: 0 auto; filter: drop-shadow(0 4px 3px rgba(40, 18, 2, .4)); } .set-names b { display: block; margin-top: 2px; }
+.settings .set-names .nm { position: absolute; left: 50%; top: 69px; width: 68px; margin-left: -42px; transform: rotate(-20deg); font: 400 16px/1 var(--game); color: #5a3517; text-align: center; white-space: nowrap; }
+.settings .set-names[aria-checked=true] .nm { color: #b8402c; letter-spacing: 1px; } .set-names:hover img { filter: drop-shadow(0 4px 3px rgba(40, 18, 2, .4)) brightness(1.08); }
+.set-lang { position: relative; width: 110px; height: 174px; margin-right: 20px; } .set-lang img { width: 100%; height: 100%; filter: drop-shadow(0 4px 3px rgba(40, 18, 2, .4)); }
+.settings .set-lang button { position: absolute; padding: 0; border: 0; border-radius: 8px; background: none; font: 400 18px/36px var(--game); color: #e9cfa4; opacity: .62; text-shadow: 0 2px 0 rgba(40, 18, 4, .75); transform: rotate(-24deg); }
+.settings .set-lang [data-lang=ko] { left: 8px; top: 21px; width: 92px; height: 36px; } .settings .set-lang [data-lang=en] { left: 32px; top: 59px; width: 74px; height: 36px; font-size: 16.5px; }
+.settings .set-lang button:hover { opacity: 1; } .settings .set-lang .on { opacity: 1; color: #ffe27a; text-shadow: 0 2px 0 #3b1d06, 0 0 12px #ffb52e, 0 0 5px #ffcf5a; cursor: default; }
+.settings .set-keys { display: block; margin: 10px auto 0; padding: 6px 16px 7px; border: 0; border-radius: 10px; background: rgba(58, 28, 8, .38); color: #ffe9bd; font: 400 15px/1.3 var(--game); } .settings .set-keys:hover { background: rgba(58, 28, 8, .6); }
+@media (max-width: 520px) { .settings .board { padding: 30px 12px 14px; } .keys-help.settings .close { right: -6px; } .settings .prop { width: 70px; height: 100px; } .set-song { gap: 8px; } .settings .bed img { width: 34px; margin-left: -17px; } .settings .bed img:nth-child(1) { width: 26px; margin-left: -13px; } .set-names { width: 160px; } }
+@media (max-height: 640px) { .settings .board { zoom: .8; } }
+@media (prefers-reduced-motion: reduce) { .settings .board, .settings .prop img, .settings .prop i { animation: none !important; } }
 
 /* 하루 결산 카드: 자정이 지나면 한 번 (누를 때까지, 바깥·✕·Esc 로 닫힘) */
 .recap { position: fixed; inset: 0; z-index: 27; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(20, 10, 2, .35), rgba(20, 10, 2, .6)); animation: thanks-dim .3s ease-out both; }
@@ -1529,6 +1654,7 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 /* 좁은 창: 씨앗 바가 꾸미기 버튼·패널 사이에 다 안 들어가면 조금 줄임 (아래 가운데 기준) */
 @media (max-width: 1180px) { body:not(.panel-off) #seedbar { transform: translateX(-50%) scale(.78); transform-origin: 50% 100%; } }
 @media (max-width: 1000px) { #seedbar { transform: translateX(-50%) scale(.78); transform-origin: 50% 100%; } }
+@media (max-width: 1040px) { body:not(.panel-off) #seedbar { transform: translateX(-50%) scale(.7); } }
 /* 아주 좁은 창(960px 이하): 꾸미기 버튼은 아이콘 줄만, 씨앗 바는 더 작게 — 패널을 열어도 셋이 겹치지 않게 */
 @media (max-width: 960px) {
   .edit-btn .eb-sub { display: none; }
@@ -1870,6 +1996,7 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .sp-gain { font-size: 20px; font-weight: 800; color: #ffe27a; }
 .sp-season { font-size: 13.5px; font-weight: 700; color: #c9f5d0; }
 .sp-txt small { font-size: 12.5px; color: #c9d0f5; }
+.sp-pet { width: 84px; height: 84px; flex: none; filter: drop-shadow(0 0 10px rgba(243,190,255,.8)); }
 .sp-dust { font-size: 46px; filter: drop-shadow(0 0 10px rgba(255,226,122,.8)); }
 .sb-sky circle.new { animation: sp-new 1s cubic-bezier(.2,1.6,.4,1) both; transform-box: fill-box; transform-origin: center; }
 @keyframes sp-new { 0% { transform: scale(0); } 60% { transform: scale(2.2); } 100% { transform: scale(1); } }
@@ -2130,3 +2257,31 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .work-card .lab-bar { display: block; width: 100%; min-width: 180px; height: 7px; margin-top: 5px; border-radius: 999px; background: #efe2c8; overflow: hidden; }
 .work-card .lab-bar i { display: block; height: 100%; background: linear-gradient(90deg, #e9a13b, #d9822b); border-radius: 999px; }
 .work-card .lab-clock { font-variant-numeric: tabular-nums; }
+
+/* ⛏️ 주운 조각: 카드 그림을 흙덩이가 덮고 있다가 한 번 흔들리고 둘로 툭 갈라짐 */
+#dig-pop .dirt { position: relative; flex: none; }
+#dig-pop .dirt::before, #dig-pop .dirt::after { content: ''; position: absolute; inset: -14px; z-index: 1; background: var(--dirt) center / contain no-repeat; pointer-events: none; }
+#dig-pop .dirt::before { clip-path: polygon(0 0, 54% 0, 43% 26%, 57% 50%, 42% 74%, 52% 100%, 0 100%); --dx: -26px; --dr: -28deg; }
+#dig-pop .dirt::after { clip-path: polygon(54% 0, 100% 0, 100% 100%, 52% 100%, 42% 74%, 57% 50%, 43% 26%); --dx: 26px; --dr: 28deg; }
+#dig-pop.show .dirt::before, #dig-pop.show .dirt::after { animation: dirt-split .95s ease-in both; }
+#dig-pop.show .dirt + .sp-txt { animation: dirt-text .3s .5s ease-out both; }
+#dig-pop.show .dirt .rl-fig.new .rl-fill { animation-delay: .5s; animation-fill-mode: both; }
+@keyframes dirt-split { 0%, 18% { transform: none; } 26%, 42% { transform: translateX(-2px) rotate(-3deg); } 34%, 48% { transform: translateX(2px) rotate(3deg); } 52% { transform: none; opacity: 1; } 100% { transform: translate(var(--dx), 34px) rotate(var(--dr)); opacity: 0; } }
+@keyframes dirt-text { from { opacity: 0; transform: translateX(-6px); } }
+.dp-gold { font-style: normal; font-size: 12px; color: #ffe08a; margin-left: 4px; }
+
+/* ✨ 금빛 복원 */
+.rl-fig.gilt img { filter: sepia(1) saturate(3.2) hue-rotate(-12deg) brightness(1.12) drop-shadow(0 0 6px rgba(255,214,110,.8)); }
+.rl-pips.gold i { border-color: #c9a04a; background: rgba(240,200,90,.15); }
+.rl-pips.gold i.on { background: linear-gradient(135deg, #fff0a8, #e9b53a); border-color: #9a6a10; box-shadow: 0 0 4px rgba(255,214,110,.8); }
+.rb-relic.gilt { background: linear-gradient(#fffbe8, #fbe9a8); border-color: #e9b53a; box-shadow: 0 0 0 2px rgba(233,181,58,.35), 0 0 16px rgba(255,214,110,.6); }
+
+/* 🗺️ 보물지도 원정 */
+/* 원정 길·전투: 화면 전체를 덮는 캔버스 (adventure.js · battle.js). 화면 비율이 달라 남는 자리는 흐린 동굴로 채움 */
+.adv { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; overflow: hidden; background: #0c1208; user-select: none; -webkit-user-select: none; }
+.adv::before { content: ''; position: absolute; inset: -60px; background: url('/assets/stages/moss.webp') center / cover; filter: blur(26px) brightness(.32); }
+.adv canvas { grid-area: 1 / 1; position: relative; display: block; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; touch-action: none; }
+/* 원정 화면이 다 덮은 동안 밑의 농장 화면은 숨김: 안 보이는 단추의 반짝임이 매 프레임 화면 전체를 다시 합치게 해 끊겼음 */
+body.adv-on > :not(.adv):not(.adv-iris):not(.loading) { visibility: hidden; }
+.adv-iris { position: fixed; left: 50%; top: 50%; z-index: 910; translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 200vmax #0c1208; pointer-events: none; }
+.pbtn.exp-open { margin-left: 6px; padding: 2px 10px; font-size: 12px; }

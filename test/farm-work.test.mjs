@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { shoreDist } from '../public/water.js';
-import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, ALPACA_WATER, PENGUIN_WINTER_MULT, BEAR_BERRY_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE, GOLDEN_CROP, GOLDEN_VALUE, GOLDEN_COST } from '../src/game.js';
+import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, CAPY_BOOST, ALPACA_WATER, PENGUIN_WINTER_MULT, BEAR_BERRY_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE, GOLDEN_CROP, GOLDEN_VALUE, GOLDEN_COST } from '../src/game.js';
 import { isLake, WATER_TILE_BONUS, RESERVOIR_TILES, START_WATER, shoreTiles } from '../public/water.js';
 import { Game, SEED_YIELD_MAX, SEED_LAB_LV, SEED_LAB_YIELD_UP, SEED_LAB_COSTS, SEED_LAB_BUILD_H, SEED_SAVE_MAXES, SEED_SAVE_STEP, SEED_SAVE_MAX, SEED_COST_FLOOR, masteryStar, masteryBonus, MASTERY_STEPS, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_H, GOODS_SPECIAL_H, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
@@ -1623,6 +1623,15 @@ test('아기 카피바라(가을): 하트 5개면 온천 둘레 다른 반려동
   assert.ok(Math.abs(run(PET_HEART_LOVE[4], 0) - 0.5) < 1e-9, '하트 4개');
 });
 
+test('아기 카피바라: 온천 둘레 친구들의 하트 5개 능력이 1.3배 · 먼 집·하트 4개(카피바라든 친구든)는 그대로 · 온천이 둘이어도 한 번', () => {
+  const beside = (id, love = PET_LOVE_MAX, capy = PET_LOVE_MAX, far = 0, n = 1) => { const { g, uid } = skillGame(id, love), d = g.state.decor.find((x) => x.uid === uid); for (let k = 0; k < n; k++) { g.state.decor.push({ id: 'capybara-onsen', i: d.i + 1, j: d.j + far, flip: false, uid: 9901 + k }); g.petRecord(9901 + k).love = capy; } return { g, uid }; };
+  const sun = (...a) => { const { g } = beside('turtle-house', ...a), base = skillGame('turtle-house', PET_HEART_LOVE[4]).g; return Math.round((g.decorBonus.sun - base.decorBonus.sun) * 1000) / 1000; };
+  assert.equal(sun(), 0.13); assert.equal(sun(PET_LOVE_MAX, PET_LOVE_MAX, 9), 0.1, '먼 집'); assert.equal(sun(PET_LOVE_MAX, PET_HEART_LOVE[4]), 0.1, '카피바라 하트 4개'); assert.equal(sun(PET_HEART_LOVE[4]), 0, '친구 하트 4개'); assert.equal(sun(PET_LOVE_MAX, PET_LOVE_MAX, 0, 2), 0.13, '온천 둘');
+  const { g, uid } = beside('red-panda-stump'); assert.ok(Math.abs(g.orderPet - 0.13) < 1e-9); assert.equal(g.view().pets[uid].boost, true); assert.deepEqual(g.view().pets[9901].pals, [uid]); assert.equal(g.view().pets[9901].boost, undefined, '온기를 주는 쪽은 안 받음');
+  const near = beside('rabbit-hutch').g; for (let n = 0; n < near.state.plots.length; n++) assert.ok([0, CAPY_BOOST].includes(near.petSkillNear('rabbit', n)));
+  const gift = (far) => { const { g: q, uid: u } = beside('bear-den', PET_LOVE_MAX, PET_LOVE_MAX, far); q.state.pets[u].giftAcc = .999; q.advancePets(PET_GIFT_EVERY_S, true); return q.state.pets[u].gift; }; const [a, b] = [gift(9), gift(0)]; assert.equal(a.why, 'berry'); assert.ok(b.coins > a.coins && b.m > 1 && a.m === undefined, JSON.stringify([a, b]));
+});
+
 test('하트 5개 능력: 모든 종에 설명이 있음', () => {
   const species = new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]));
   for (const sp of species) assert.ok(PET_SKILLS[sp], sp);
@@ -2207,7 +2216,7 @@ test('🐦 하트 5개 흰머리오목눈이: 겨울 아침에만 ☀️ 수집 
 test('🌳 세계수 카드: 세계수가 있어야 · 3시간마다 한 장 · 효과(수집·주문·성장·판매)·상인 소환·전설 동물·축복', async () => {
   const { TREE_CARDS, TREE_CARD_GAP_S, BUFF_S, BUFF_FX } = await import('../src/game.js');
   const g = newGame();
-  const pickCard = (id) => { const pool = TREE_CARDS; let acc = 0; const tot = pool.reduce((a, x) => a + x.w, 0); for (const x of pool) { if (x.id === id) return () => (acc + 0.5 * x.w) / tot; acc += x.w; } };
+  const pickCard = (id) => { const pool = TREE_CARDS.filter((x) => x.id !== 'treasure'); /* 발굴지가 없으면 안 나옴 */ let acc = 0; const tot = pool.reduce((a, x) => a + x.w, 0); for (const x of pool) { if (x.id === id) return () => (acc + 0.5 * x.w) / tot; acc += x.w; } };
   assert.equal(g.drawTreeCard(pickCard('bounty')).ok, false, '세계수가 없으면 못 뽑음');
   g.state.decor.push({ id: 'world-tree', i: 40, j: 40, uid: 9001 });
   const t0 = Date.now();

@@ -46,6 +46,8 @@ export const FISH_KINDS = [
   { id: 'umbrella', name: '낡은 우산', rarity: 'junk', w: 5, size: [200, 96], dw: 8 },
   { id: 'chest', name: '작은 보물 상자', rarity: 'legend', w: 1, coins: 10000, size: [200, 196], dw: 6.5 },
 ].map((k) => ({ ...k, art: k.art || `ice-fish-${k.id}` }));
+// 🐟 펫 먹이통에 들어가는 것: 잡동사니와 물고기 아닌 것은 빼고 (수달·펭귄의 특훈 먹이 — expedition.js EXP_FOOD)
+export const FISH_FOOD = new Set(FISH_KINDS.filter((k) => k.rarity !== 'junk' && !['chest', 'beetle', 'softshell', 'frog'].includes(k.id)).map((k) => k.id));
 export const FISH_BY_ID = Object.fromEntries(FISH_KINDS.map((k) => [k.id, k]));
 // 조건부 물고기 때 (화면 시계 기준): 밤 19시~5시 · 아침 5시~9시 · 저녁 17시~19시 · 함박눈은 겨울에 비 오는 날
 export const FISH_WHEN = { night: '🌙 밤에만', morning: '🌅 아침에만', evening: '🌆 저녁에만', snow: '❄️ 함박눈 올 때만' };
