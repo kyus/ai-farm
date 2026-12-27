@@ -181,7 +181,7 @@ setInterval(() => {
 setInterval(() => game.save(), 10_000);
 setInterval(() => { try { prunePics(PIC_DIR); } catch {} }, 3600_000); // 오래된 그림일기 그림 정리 (한 시간마다)
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.txt': 'text/plain' };
 const TEXT = new Set(['.html', '.js', '.css', '.svg', '.json']);
 
 // 주인 창구는 이 컴퓨터의 우리 화면만 씀:

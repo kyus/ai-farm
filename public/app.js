@@ -9,8 +9,9 @@ import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { RELIC } from './relics.js';
 import { relicBookBody, relicFig, relicPips, fxText } from './relicbook.js';
 import { constellationSvg, starBookBody } from './starbook.js';
-import { Sfx } from './sfx.js';
+import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
+import { createExpedition } from './exp-ui.js';
 import './click-rescue.js'; // 누르는 사이 다시 그려져 바뀐 단추도 클릭되게
 // 자주(약 1초) 다시 그리는 칸: 내용이 그대로면 새로 쓰지 않음 — 단추가 그대로 남아 마우스 올림 표시가 깜빡이지 않고 누르는 중에도 안 바뀜.
 // 다른 곳이 그 칸을 직접 고쳐 썼으면(첫 자식이 바뀜) 같은 내용이어도 다시 씀
@@ -23,7 +24,7 @@ function paint(el, html) {
 import { PEN_KINDS } from './pens.js';
 import { layGround } from './grounds.js';
 const sfx = new Sfx();
-import { Scene, WIDE_BRUSH, BRUSH_SIZES, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf } from './scene.js';
+import { Scene, WIDE_BRUSH, BRUSH_SIZES, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf, PETS } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html 에 적힌 글자(한국어 원문)를 고른 언어로: 글자 조각·title 등은 그대로 사전에서 찾고,
@@ -43,9 +44,7 @@ function translateStatic() {
 }
 translateStatic();
 // 언어 바꾸기: 버튼에는 🌐 + 지금 언어(사이트 언어 선택의 흔한 모양), 마우스를 올리면 무엇으로 바뀌는지. 바꾸면 새로 불러 모든 글자를 다시 그림
-$('lang-btn').innerHTML = `🌐<span class="bt"> ${getLang() === 'ko' ? '한국어' : 'English'}</span>`; // 좁은 화면에선 🌐 만
-$('lang-btn').title = getLang() === 'ko' ? '언어: 한국어 — 누르면 English 로' : 'Language: English — click for 한국어';
-$('lang-btn').addEventListener('click', () => { setLang(getLang() === 'ko' ? 'en' : 'ko'); location.reload(); });
+for (const b of $('lang-pick').querySelectorAll('button')) { b.classList.toggle('on', b.dataset.lang === getLang()); b.addEventListener('click', () => { if (b.dataset.lang === getLang()) return; setLang(b.dataset.lang); location.reload(); }); }
 let state = null;
 let selectedCrop = localStorage.getItem('selectedCrop') || 'carrot';
 let plantMode = null; // 🌱 심기 모드: 씨앗 칸을 누르면 그 작물 → 밭 구획을 누르면 그 4×4 가 앞으로 그 작물
@@ -408,6 +407,15 @@ fitHud();
 // 이름 숨기기(화면 공유 모드): 화면 공유·스크린샷 때 세션 제목·요청·프로젝트 이름을 가림.
 // 일꾼은 'Claude 1' 처럼 번호로, 서랍·실시간 수집·농장 일지·하루 결산·그림일기에서도 이름을 뺌
 let hideNames = localStorage.getItem('hideSessionNames') === '1';
+function setHideNames(on) {
+  hideNames = on; scene.hideNames = on;
+  localStorage.setItem('hideSessionNames', on ? '1' : '0');
+  logKey = null; if (state) renderLog();
+  for (const li of $('feed').querySelectorAll('.proj')) li.hidden = on;
+  if (session) renderSession();
+  renderNamesSign();
+  renderCrew();
+}
 let crewFold = localStorage.getItem('crewFold') === '1'; // 📋 일꾼 뱃지 접기 (#37 세션이 많으면 왼쪽 위를 다 가림) — 요약 줄을 누르면 접고 펼침
 const maskWorker = (w, k) => `${w.ai === 'codex' ? 'Codex' : 'Claude'} ${k + 1}`;
 // 🌙 Claude 일이 끝난 일꾼: 쉼터에서 놀다 퇴근하기까지 남은 시간
@@ -507,12 +515,7 @@ $('crew-badges').addEventListener('click', (e) => {
     return;
   }
   if (e.target.closest('.names-toggle')) {
-    hideNames = !hideNames; scene.hideNames = hideNames;
-    localStorage.setItem('hideSessionNames', hideNames ? '1' : '0');
-    logKey = null; if (state) renderLog();
-    for (const li of $('feed').querySelectorAll('.proj')) li.hidden = hideNames;
-    if (session) renderSession();
-    return renderCrew();
+    return setHideNames(!hideNames);
   }
   const log = e.target.closest('[data-log]');
   const b = e.target.closest('.crew-badge');
@@ -724,7 +727,7 @@ function digBrush() {
 }
 function showDigPop(r) {
   const el = $('dig-pop'), c = r.relic && RELIC[r.relic];
-  const map = r.map ? `<span class="sp-season">🗺️ ${t('고대 보물지도를 찾았어요')}</span>` : '';
+  const map = r.map ? `<span class="sp-season">🗺️ ${t('고대 보물지도를 찾았어요')} ${'★'.repeat(r.mapStar || 1)}</span>` : '';
   const stand = r.stand ? `<small class="dp-first">🏛️ ${t('받침대에 올려 꾸미기 보관함에 넣었어요')}</small>` : '';
   const html = c && r.gilt ? `<div class="sp-card${r.giltDone ? ' done' : ''}">
       ${relicFig(c, r.k, 'new gilt')}
@@ -749,6 +752,20 @@ function showDigPop(r) {
 $('dig-pop').addEventListener('click', () => { $('dig-pop').classList.remove('show'); $('dig-pop').hidden = true; openRelicBook(); });
 // ⛏️ 유물 도감 (발굴지를 누름): 계절마다 6개, 맞춘 조각만큼 색이 차오름
 let relicBook = null;
+// 🗺️ 보물지도 원정 (유물 도감의 '지도 펼치기'로 들어감)
+// 떠나면 농장은 쉬고(그리기·효과음) 모험 화면이 화면 전체를 차지함. 음악은 원정 곡으로: 켠 적도 끈 적도 없으면 모험 동안만 들려줌
+const tripSfx = new TripSfx();
+tripSfx.volume = 0.95; // 발소리·표지판처럼 작은 소리가 많아 농장보다 크게
+const tripMusic = {
+  get on() { return music.on; },
+  enter(name) { music.setTheme(name, 0.5); if (!music.on && localStorage.getItem('bgm') !== '0') music.start(); },
+  scene(name) { music.setTheme(name); },
+  depth(v) { music.depth = v; }, // 깊이 내려갈수록 · 싸움이 무르익을수록 악기가 쌓임
+  heat(v) { music.heat = v; },
+  toggle() { setMusic(!music.on); },
+  leave() { if (localStorage.getItem('bgm') !== '1') music.stop(); music.setTheme('farm', 0.6); music.dropTapes(); },
+};
+const expUi = createExpedition({ actResult, getState: () => state, fmtCost, sfx: tripSfx, toggleSfx: () => setSfx(!sfx.on), music: tripMusic, pets: PETS, onTrip: (away) => { tripSfx.on = sfx.on; sfx.quiet = away; scene.paused = away; } });
 function openRelicBook(season = null) {
   relicBook = { season: season || currentSeason(state?.season) };
   renderRelicBook();
@@ -765,6 +782,7 @@ function renderRelicBook() {
   </div>`, { reset });
 }
 $('relicbook').addEventListener('click', (e) => {
+  if (e.target.closest('[data-exp-open]')) { closeRelicBook(); return expUi.start(); }
   const b = e.target.closest('[data-rb-season]');
   if (b) { relicBook.season = b.dataset.rbSeason; return renderRelicBook(); }
   if (e.target.closest('[data-rb-close]') || e.target === e.currentTarget) closeRelicBook();
@@ -2007,11 +2025,14 @@ setPanel(localStorage.getItem('panel') !== '0');
 // 🎵 배경음악: 직접 연주하는 컨트리풍 곡. 켜 둔 상태는 기억했다가, 브라우저 정책상 첫 클릭·키 입력 때 이어서 시작
 const music = new Music();
 music.isNight = () => scene.daylight().night > 0.6;
+music.isDusk = () => scene.daylight().night > 0.15; // 저녁 6시 무렵부터 이튿날 아침 7시 조금 전까지
 music.volume = Number(localStorage.getItem('bgmVol') ?? 0.5);
-$('music-vol').value = music.volume;
+// ⚙️ 설정의 소리 크기: 이랑에 자란 작물 열 포기 가운데 몇 포기인지 (나머지는 새싹). 위에 얹은 투명한 막대를 누르거나 끎
+for (const bed of document.querySelectorAll('#settings .bed')) bed.insertAdjacentHTML('afterbegin', Array.from({ length: 10 }, () => `<span><img src="/assets/sprites/crop-${bed.dataset.crop}-1.svg" alt="" /><img src="/assets/sprites/crop-${bed.dataset.crop}-4.svg" alt="" /></span>`).join(''));
+function setVol(id, v, on) { const el = $(id), bed = el.parentElement, n = Math.round(v * 10); el.value = v; bed.classList.toggle('off', !on); bed.querySelectorAll('span').forEach((c, i) => c.classList.toggle('up', i < n)); }
 function renderMusic() {
-  $('music-btn').textContent = music.on ? '🎵' : '🔇';
-  $('music').classList.toggle('on', music.on);
+  $('music-btn').setAttribute('aria-checked', music.on);
+  setVol('music-vol', music.volume, music.on);
 }
 function setMusic(on) {
   on ? music.start() : music.stop();
@@ -2019,10 +2040,10 @@ function setMusic(on) {
   renderMusic();
 }
 $('music-btn').addEventListener('click', () => setMusic(!music.on));
-$('music-vol').addEventListener('input', (e) => { music.setVolume(Number(e.target.value)); localStorage.setItem('bgmVol', e.target.value); });
+$('music-vol').addEventListener('input', (e) => { music.setVolume(Number(e.target.value)); localStorage.setItem('bgmVol', e.target.value); if (!music.on && music.volume > 0) setMusic(true); else renderMusic(); });
 if (localStorage.getItem('bgm') === '1') {
   const resume = (e) => {
-    if (e.target?.closest?.('#music')) return; // 음악 버튼을 누른 거면 그 버튼이 처리
+    if (e.target?.closest?.('#music-btn, #music-vol')) return; // 음악 버튼을 누른 거면 그 버튼이 처리
     removeEventListener('pointerdown', resume, true); removeEventListener('keydown', resume, true);
     if (!music.on) setMusic(true);
   };
@@ -2031,20 +2052,20 @@ if (localStorage.getItem('bgm') === '1') {
 renderMusic();
 // 🔔 효과음 (수확 소리): 기본 켜짐. 소리는 브라우저 정책상 한 번 클릭한 뒤부터 남
 sfx.on = localStorage.getItem('sfx') !== '0';
-// 아직 이 탭에서 한 번도 누르지 않아 소리가 잠겨 있으면 흐리게 + 안내 (일 끝 알림도 그때까진 안 남)
+sfx.volume = tripSfx.volume = Number(localStorage.getItem('sfxVol') ?? 0.6);
+// 아직 이 탭에서 한 번도 누르지 않아 소리가 잠겨 있으면 안내 (일 끝 알림도 그때까진 안 남)
 function renderSfx() {
-  const b = $('sfx-btn'), locked = sfx.on && sfx.ctx?.state !== 'running';
-  b.textContent = sfx.on ? '🔔' : '🔕';
-  b.classList.toggle('locked', locked);
-  b.title = locked ? t('화면을 한 번 클릭하면 효과음이 켜져요') : t('효과음 켜기/끄기 (작물마다 다른 수확 소리)');
-  // 잠겨 있는 동안 🔔 아래에 작은 말풍선 (불러오고 잠깐 뒤부터, 아무 데나 누르면 사라짐)
+  const b = $('settings-btn'), locked = sfx.on && sfx.ctx?.state !== 'running';
+  $('sfx-btn').setAttribute('aria-checked', sfx.on);
+  setVol('sfx-vol', sfx.volume, sfx.on);
+  // 잠겨 있는 동안 ⚙️ 아래에 작은 말풍선 (불러오고 잠깐 뒤부터, 아무 데나 누르면 사라짐)
   const tip = $('sfx-tip');
   tip.hidden = !locked || !sfxTipReady || bigOpen();
   if (!tip.hidden) {
     const r = b.getBoundingClientRect(), hud = document.querySelector('header.hud').getBoundingClientRect();
-    const x = r.width ? r.left + r.width / 2 : hud.right - 40; // 좁은 화면에서 🔔 가 숨었으면 상단 바 오른쪽 끝 아래
+    const x = r.width ? r.left + r.width / 2 : hud.right - 40; // 좁은 화면에서 ⚙️ 가 숨었으면 상단 바 오른쪽 끝 아래
     tip.style.top = `${Math.round(hud.bottom + 6)}px`;
-    // 오른쪽 패널이 열려 있으면 패널 왼쪽 끝 안으로 (말풍선 꼬리는 그대로 🔔 를 가리킴)
+    // 오른쪽 패널이 열려 있으면 패널 왼쪽 끝 안으로 (말풍선 꼬리는 그대로 ⚙️ 를 가리킴)
     const panel = document.body.classList.contains('panel-off') ? null : document.querySelector('aside:not(.session-drawer)').getBoundingClientRect();
     const edge = panel && panel.width ? panel.left - 8 : innerWidth - 12;
     const cx = Math.round(Math.max(12 + tip.offsetWidth / 2, Math.min(x, edge - tip.offsetWidth / 2)));
@@ -2055,12 +2076,18 @@ function renderSfx() {
 let sfxTipReady = false;
 setTimeout(() => { sfxTipReady = true; renderSfx(); }, 2500);
 addEventListener('resize', () => renderSfx());
-$('sfx-btn').addEventListener('click', () => {
-  sfx.on = !sfx.on;
-  localStorage.setItem('sfx', sfx.on ? '1' : '0');
-  if (sfx.on) sfx.harvest('strawberry'); // 켰다는 걸 들려줌
+function setSfx(on) {
+  sfx.on = tripSfx.on = on;
+  localStorage.setItem('sfx', on ? '1' : '0');
+  if (on) { if (expUi.open) tripSfx.unlock(); else sfx.harvest('strawberry'); } // 켰다는 걸 들려줌
   renderSfx();
-});
+}
+$('sfx-btn').addEventListener('click', () => setSfx(!sfx.on));
+$('sfx-vol').addEventListener('input', (e) => { const v = Number(e.target.value); sfx.setVolume(v); tripSfx.setVolume(v); localStorage.setItem('sfxVol', e.target.value); renderSfx(); });
+$('sfx-vol').addEventListener('change', () => { if (sfx.volume > 0) setSfx(true); }); // 놓으면 그 크기로 한 번 들려줌
+function renderNamesSign() { $('names-btn').setAttribute('aria-checked', hideNames); $('names-btn').querySelector('.nm').textContent = hideNames ? '? ? ?' : t('이름'); }
+renderNamesSign();
+$('names-btn').addEventListener('click', () => setHideNames(!hideNames));
 // 브라우저는 페이지를 누르거나 키를 친 뒤에만 소리를 허락함: 그때 소리를 깨워 둠 (그 뒤로는 탭이 뒤에 있어도 남)
 const unlockSfx = () => { if (sfx.on && sfx.ctx?.state !== 'running') { sfx.ensure(); setTimeout(renderSfx, 50); } };
 addEventListener('pointerdown', unlockSfx, true);
@@ -6388,6 +6415,18 @@ function confirmBox({ title, body, buttons, wide = false }) {
     wrap.onclick = (e) => { const b = e.target.closest('[data-cf]'); if (b) end(b.dataset.cf); else if (e.target === wrap) end('cancel'); };
   });
 }
+// ---------- ⚙️ 설정 ----------
+function setSettings(on) { $('settings').hidden = !on; if (on) $('settings').querySelector('.close').focus({ focusVisible: false }); }
+$('settings-btn').addEventListener('click', () => setSettings(true));
+$('settings').addEventListener('click', (e) => { if (e.target === $('settings') || e.target.closest('.close')) setSettings(false); });
+$('settings-keys').addEventListener('click', () => { setSettings(false); setKeysHelp(true); });
+addEventListener('keydown', (e) => { // 막대를 만진 뒤에도 Esc 로 닫히게 먼저 받음 · 열려 있는 동안 농장 단축키는 쉼 (M 만)
+  if ($('settings').hidden) return;
+  if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); return setSettings(false); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!['m', 'M', 'ㅡ'].includes(e.key)) return e.stopImmediatePropagation();
+  if (e.target.id === 'music-vol' || e.target.id === 'sfx-vol') { e.stopImmediatePropagation(); if (!e.repeat) setMusic(!music.on); }
+}, true);
 // ---------- ? 단축키·조작 도움말 ----------
 function setKeysHelp(on) {
   $('keys-help').hidden = !on;

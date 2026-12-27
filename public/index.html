@@ -47,16 +47,11 @@
     <button id="build-chip" class="season-btn build-chip" hidden></button>
     <button id="reward-chip" class="season-btn reward-chip" hidden></button>
     <div id="clock" class="clock"></div>
-    <div class="music" id="music">
-      <button id="sfx-btn" class="pbtn alt" title="효과음 켜기/끄기 (작물마다 다른 수확 소리)">🔔</button>
-      <button id="music-btn" class="pbtn alt" title="배경음악 켜기/끄기 (단축키 M)">🎵</button>
-      <input id="music-vol" type="range" min="0" max="1" step="0.05" title="배경음악 크기" aria-label="배경음악 크기" />
-    </div>
     <button id="diary-btn" class="pbtn alt" title="그림일기·업적 (단축키 D)">📔<span class="bt"> 일기 · 🏆</span></button>
     <button id="pets-btn" class="pbtn alt" title="내 펫 목록 — 누르면 그 펫집으로 가요" hidden>🐾<span class="bt"> 펫</span> <b></b></button>
     <button id="panel-toggle" class="pbtn alt" title="창고·주문·일지 패널 열기/닫기 (단축키 P)">📋<span class="bt"> 패널</span></button>
     <button id="community-btn" class="pbtn alt" title="마을 — 농장 열어 두기 · 이웃 농장 구경 · 방명록 · 게시판">🏘️<span class="bt"> 마을</span></button>
-    <button id="lang-btn" class="pbtn alt" title="Language / 언어">EN</button>
+    <button id="settings-btn" class="pbtn alt" title="설정 — 소리 · 언어 · 이름 숨기기">⚙️<span class="bt"> 설정</span></button>
   </header>
 
   <main>
@@ -176,6 +171,26 @@
   <div id="dig-brush" hidden></div>
   <div id="community" hidden></div>
   <div id="work-card" class="pet-card work-card" hidden></div>
+  <!-- ⚙️ 설정: 줄에 매달린 나무판. 축음기·별 풍경을 눌러 켜고 끄고, 이랑의 작물 수가 소리 크기 · 이름 푯말 · 언어 이정표 -->
+  <div id="settings" class="keys-help settings" hidden>
+    <section class="board wood" role="dialog" aria-modal="true" aria-labelledby="set-title">
+      <h2 id="set-title">설정</h2>
+      <button class="close" title="닫기 (Esc)">×</button>
+      <div class="set-song">
+        <button id="music-btn" class="prop" role="switch" aria-label="배경음악" title="배경음악 켜기·끄기"><img src="/assets/props/gramophone-table.webp" alt="" /><i class="nt a">♪</i><i class="nt b">♫</i><i class="zz">z Z</i></button>
+        <div class="set-field"><b>배경음악 <kbd>M</kbd></b><div class="bed" data-crop="carrot"><input id="music-vol" type="range" min="0" max="1" step="0.1" aria-label="배경음악 크기" /></div></div>
+      </div>
+      <div class="set-song">
+        <button id="sfx-btn" class="prop chime" role="switch" aria-label="효과음" title="효과음 켜기·끄기"><img src="/assets/props/star-chime.webp" alt="" /><i class="nt a">✦</i><i class="nt b">✧</i><i class="zz">z Z</i></button>
+        <div class="set-field"><b>효과음</b><div class="bed" data-crop="strawberry"><input id="sfx-vol" type="range" min="0" max="1" step="0.1" aria-label="효과음 크기" /></div></div>
+      </div>
+      <div class="set-yard">
+        <button id="names-btn" class="set-names" role="switch" aria-label="이름 숨기기" title="화면을 공유할 때 세션과 프로젝트 이름을 가려요"><img src="/assets/props/name-sign.webp" alt="" /><span class="nm">이름</span><b>이름 숨기기</b></button>
+        <div id="lang-pick" class="set-lang"><img src="/assets/props/signpost.webp" alt="" /><button data-lang="ko" lang="ko">한국어</button><button data-lang="en" lang="en">English</button></div>
+      </div>
+      <button id="settings-keys" class="set-keys"><kbd>?</kbd> 단축키 · 조작</button>
+    </section>
+  </div>
   <!-- ? 단축키·조작 도움말 -->
   <div id="keys-help" class="keys-help" hidden>
     <section class="paper">

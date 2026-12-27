@@ -31,13 +31,13 @@ function relicCard(g, r, seasonDone = false) {
     </div>`;
 }
 export function relicBookBody(state, sea, iconize, fmtCost) {
-  const g = state?.dig || { got: {}, fx: {}, antique: 0 }, now = currentSeason(state?.season), list = RELICS[sea];
+  const g = state?.dig || { got: {}, fx: {}, antique: 0 }, maps = (g.maps || []).map((n, k) => (n ? `${'★'.repeat(k + 1)}×${n}` : '')).filter(Boolean).join(' '), now = currentSeason(state?.season), list = RELICS[sea];
   const doneOf = (k) => RELICS[k].filter((r) => (g.got[r.id] || 0) >= RELIC_PIECES).length;
   const tab = (k) => `<button class="sb-tab${k === sea ? ' on' : ''}" data-rb-season="${k}">${SEASON_INFO[k].icon} ${t(SEASON_INFO[k].name)} <small>${doneOf(k)}/${RELICS[k].length}</small>${k === now ? `<i>${t('지금')}</i>` : ''}</button>`;
   const card = (r) => relicCard(g, r, doneOf(sea) === list.length);
   const fx = Object.entries(g.fx || {}).filter(([, v]) => v > 0).map(([k, v]) => `${RELIC_FX[k].emoji} ${t(RELIC_FX[k].name)} +${Math.round(v * 1000) / 10}%`).join(' · ');
   return `<div class="sb-tabs">${SEASONS.map(tab).join('')}</div>
-    <div class="sb-sub">${sea === now ? t('지금 파는 지층이에요') : t('이 계절이 오면 이 지층을 팔 수 있어요')}${g.antique ? ` · 🏺 ${t('골동품 {n}', { n: g.antique })}` : ''}${g.maps ? ` · 🗺️ ${t('보물지도 {n}', { n: g.maps })}` : ''}</div>
+    <div class="sb-sub">${sea === now ? t('지금 파는 지층이에요') : t('이 계절이 오면 이 지층을 팔 수 있어요')}${g.antique ? ` · 🏺 ${t('골동품 {n}', { n: g.antique })}` : ''}${maps ? ` · 🗺️ ${t('보물지도 {n}', { n: maps })}` : ''}${maps || state?.expedition?.run || state?.expedition?.bag?.stone || state?.expedition?.bag?.potion ? ` <button class="pbtn exp-open" data-exp-open>🗺️ ${t(state?.expedition?.run ? '원정 이어 가기' : maps ? '지도 펼치기' : '야영지로')}</button>` : ''}</div>
     ${fx ? `<div class="rb-total">${t('진열대 효과')} · ${fx}</div>` : ''}
     <div class="rb-grid">${list.map(card).join('')}</div>
     <div class="sb-foot"><small>${iconize(`${t('⛏️ Claude 가 일하는 동안 20분마다 유물 조각이 하나 나와요 (3개까지 쌓여요) — 발굴지 구덩이에서 눌러 주워요')}<br>${t('조각 {n}개면 유물 하나 · 계절을 다 맞추면 🧪{f} · 그 뒤엔 금빛 조각 {n}개로 금빛 유물, 나머지 조각은 골동품 가게에서 🪙·☀️·💧·🧪 중 하나로 바꿔 줘요', { n: RELIC_PIECES, f: g.seasonFert || 0, c: fmtCost(g.antiqueCoins || 0) })}`)}</small></div>`;

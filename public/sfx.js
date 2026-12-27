@@ -28,8 +28,9 @@ export class Sfx {
     if (this.out) this.out.gain.value = v;
   }
   // 소리 낼 시각: 바로 전 소리와 최소 70ms 떨어지게, 0.6초 안에 5개 넘으면 생략
-  slot(delay = 0) {
-    if (!this.on || !this.ensure()) return null;
+  // quiet: 원정 떠난 동안 농장 소리는 쉼 (일 끝 알림 tada 만 남김)
+  slot(delay = 0, always = false) {
+    if (!this.on || (this.quiet && !always) || !this.ensure()) return null;
     const now = this.ctx.currentTime;
     this.recent = this.recent.filter((t) => t > now - 0.6);
     if (this.recent.length >= 5) return null;
@@ -124,7 +125,7 @@ export class Sfx {
   }
   // Claude 가 일을 끝냄: 8비트 승리 소리 — 네모파로 도미솔도미솔 빠르게 올라가 높은 화음에서 띠링~ 떨림 + 아래 낮은 도
   tada() {
-    const t = this.slot(0.03); // 바로 지금(currentTime)에 걸면 첫 음 머리가 잘릴 수 있어 살짝 뒤에
+    const t = this.slot(0.03, true); // 바로 지금(currentTime)에 걸면 첫 음 머리가 잘릴 수 있어 살짝 뒤에
     if (t == null) return;
     const c = this.ctx, bus = c.createGain();
     bus.gain.value = TADA_GAIN;
@@ -250,4 +251,77 @@ export class Sfx {
     this.tone(t, { type: 'triangle', from: 260, to: 180, dur: 0.09, gain: 0.25 });
     this.hiss(t, { dur: 0.05, gain: 0.12, type: 'lowpass', freq: 1200 });
   }
+}
+
+// 🗺️ 원정 소리: 싸움은 소리가 촘촘해서 농장보다 덜 거름. 농장 것과 따로 켜고 끔 (켜짐 여부는 농장 효과음을 따름)
+// 타격 음원(hits.wav) 자리 [시작, 길이](초): 앞 여섯은 보통 타격, 마지막은 길게 남는 큰 한 방
+const HITS = [[0, 0.225], [0.245, 0.175], [0.44, 0.175], [0.635, 0.18], [0.835, 0.175], [1.03, 0.13], [1.18, 1.05]];
+export class TripSfx extends Sfx {
+  ensure() {
+    const ok = super.ensure();
+    if (!this.hitsAsked) { this.hitsAsked = true; fetch('/assets/music/hits.wav').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => this.ctx.decodeAudioData(b)).then((b) => { this.hits = b; }).catch(() => {}); } // 못 불러오면 합성음만
+    return ok;
+  }
+  strike(t, { gain = 0.4, rate = 1, big = false } = {}) { // 합성 타격음 위에 얹는 음원 한 방 (같은 소리가 잇달아 나지 않게)
+    if (!this.hits) return;
+    let k = HITS.length - 1; if (!big) { do k = Math.floor(Math.random() * (HITS.length - 1)); while (k === this.lastHit); this.lastHit = k; }
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.hits; s.playbackRate.value = rate * (0.96 + Math.random() * 0.08); g.gain.value = gain;
+    s.connect(g).connect(this.out); s.start(t, HITS[k][0], HITS[k][1]);
+  }
+  slot(delay = 0) {
+    if (!this.on || !this.ensure()) return null;
+    const now = this.ctx.currentTime;
+    this.recent = this.recent.filter((t) => t > now - 0.4);
+    if (this.recent.length >= 12) return null;
+    const t = now + 0.005 + delay;
+    this.recent.push(t);
+    return t;
+  }
+  play(delay, f) { const t = this.slot(delay); if (t != null) f(t); }
+  sweep(t, { dur, gain, from, to, q = 1.2 }) { // 휙: 지나가는 바람 소리
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain * 2.6, t + dur * 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(this.out); s.start(t, Math.random() * 0.4); s.stop(t + dur + 0.02);
+  }
+  horn(t, f, dur, gain = 0.1) { for (const d of [1, 1.005]) this.tone(t, { type: 'sawtooth', from: f * d, dur, gain, attack: 0.05, filter: { type: 'lowpass', freq: 1300 } }); this.tone(t, { type: 'triangle', from: f / 2, dur, gain: gain * 0.9, attack: 0.05 }); }
+
+  // ---- 길 ----
+  depart() { this.play(0, (t) => { [[0, 294, 0.28], [0.24, 392, 0.28], [0.48, 587, 1.1]].forEach(([d, f, l]) => this.horn(t + d, f, l)); this.horn(t + 0.48, 440, 1.1, 0.06); this.sweep(t + 0.35, { dur: 0.8, gain: 0.16, from: 300, to: 1800 }); }); } // 뿔피리
+  comeHome() { this.play(0, (t) => { this.sweep(t, { dur: 0.7, gain: 0.14, from: 1600, to: 300 }); [784, 659, 523].forEach((f, k) => this.tone(t + 0.1 + k * 0.13, { type: 'triangle', from: f, dur: 0.4, gain: 0.1 })); }); }
+  crackle() { this.play(0, (t) => { for (let i = 0; i < 3; i++) this.hiss(t + Math.random() * 0.12, { dur: 0.02, gain: 0.05 + Math.random() * 0.05, type: 'highpass', freq: 2200 }); }); } // 모닥불 타닥
+  step() { this.play(0, (t) => { this.hiss(t, { dur: 0.05, gain: 0.07, type: 'lowpass', freq: 700 + Math.random() * 500 }); this.tone(t, { from: 130 + Math.random() * 30, to: 70, dur: 0.05, gain: 0.07 }); }); }
+  tap() { this.play(0, (t) => { this.tone(t, { type: 'triangle', from: 620, to: 330, dur: 0.07, gain: 0.2 }); this.hiss(t, { dur: 0.03, gain: 0.08, freq: 2400, q: 2 }); }); }
+  signUp(k = 0) { this.play(0, (t) => { this.tone(t, { type: 'triangle', from: 300 + k * 70, to: 190 + k * 50, dur: 0.09, gain: 0.16 }); this.hiss(t, { dur: 0.04, gain: 0.06, type: 'lowpass', freq: 1400 }); }); }
+  paper(open = true) { this.play(0, (t) => { this.sweep(t, { dur: 0.32, gain: 0.13, from: open ? 1500 : 4200, to: open ? 4200 : 1500, q: 0.7 }); this.hiss(t + 0.26, { dur: 0.05, gain: 0.08, type: 'highpass', freq: 3000 }); }); }
+  encounter() { this.play(0, (t) => { for (const [d, f] of [[0, 311], [0.1, 370], [0.2, 440]]) for (const k of [1, 1.414]) this.tone(t + d, { type: 'square', from: f * k, dur: d === 0.2 ? 0.4 : 0.1, gain: 0.06, filter: { type: 'lowpass', freq: 2200 } }); this.tone(t + 0.2, { from: 120, to: 45, dur: 0.35, gain: 0.35 }); }); } // 적과 마주침
+  chest() { this.play(0, (t) => { this.hum(t, { from: 130, to: 230, dur: 0.32, gain: 0.07, freq: 900, attack: 0.04, release: 0.06 }); this.tone(t + 0.3, { type: 'triangle', from: 260, to: 150, dur: 0.1, gain: 0.2 }); [784, 988, 1175, 1568, 1976].forEach((f, k) => this.tone(t + 0.38 + k * 0.06, { type: 'triangle', from: f, dur: 0.4, gain: 0.1 })); this.hiss(t + 0.4, { dur: 0.5, gain: 0.04, type: 'highpass', freq: 6000 }); }); }
+  coins(n = 6) { for (let k = 0; k < n; k++) this.play(k * 0.07, (t) => { const f = 1700 + Math.random() * 900; this.tone(t, { from: f, dur: 0.14, gain: 0.07 }); this.tone(t, { from: f * 1.5, dur: 0.09, gain: 0.03 }); }); }
+  snap() { this.play(0, (t) => { this.tone(t, { type: 'square', from: 1100, to: 300, dur: 0.08, gain: 0.13, filter: { type: 'lowpass', freq: 3500 } }); this.hiss(t, { dur: 0.08, gain: 0.26, type: 'highpass', freq: 2500 }); this.tone(t + 0.02, { type: 'triangle', from: 1870, dur: 0.4, gain: 0.05 }); this.tone(t, { from: 170, to: 60, dur: 0.18, gain: 0.35 }); }); } // 덫 철컥
+  unlock() { this.play(0, (t) => { for (const [d, f] of [[0, 1500], [0.09, 1900], [0.2, 2500]]) { this.tone(t + d, { type: 'triangle', from: f, to: f * 0.8, dur: 0.06, gain: 0.12 }); this.hiss(t + d, { dur: 0.02, gain: 0.08, type: 'highpass', freq: 4000 }); } }); }
+  spring() { this.play(0, (t) => { for (let k = 0; k < 6; k++) { const f = 420 + Math.random() * 500; this.tone(t + k * 0.09, { from: f, to: f * 1.9, dur: 0.09, gain: 0.1 }); } [659, 880, 1109, 1319].forEach((f, k) => this.tone(t + 0.2 + k * 0.12, { from: f, dur: 0.8, gain: 0.08, attack: 0.03 })); }); }
+  win() { this.play(0, (t) => { [[0, 587], [0.13, 587], [0.26, 587], [0.39, 784]].forEach(([d, f]) => this.horn(t + d, f, d === 0.39 ? 0.9 : 0.12, 0.09)); for (const f of [988, 1175]) this.horn(t + 0.39, f, 0.9, 0.05); [1568, 1976, 2349, 3136].forEach((f, k) => this.tone(t + 0.5 + k * 0.07, { type: 'triangle', from: f, dur: 0.5, gain: 0.06 })); this.tone(t + 0.39, { from: 120, to: 60, dur: 0.4, gain: 0.3 }); }); }
+  lose() { this.play(0, (t) => { [440, 415, 349, 294].forEach((f, k) => this.horn(t + k * 0.32, f, k === 3 ? 1.4 : 0.34, 0.08)); this.tone(t + 0.96, { from: 90, to: 45, dur: 1.2, gain: 0.3 }); }); }
+
+  // ---- 싸움 ----
+  whoosh(k = 1) { this.play(0, (t) => this.sweep(t, { dur: 0.2, gain: 0.17, from: 500 * k, to: 2300 * k })); }
+  hit() { this.play(0, (t) => { this.strike(t, { gain: 0.32, rate: 1.08 }); this.tone(t, { from: 260, to: 85, dur: 0.12, gain: 0.32 }); this.hiss(t, { dur: 0.07, gain: 0.2, freq: 1700, q: 0.7 }); }); }
+  smack() { this.play(0, (t) => { this.strike(t, { gain: 0.42 }); this.tone(t, { from: 210, to: 52, dur: 0.2, gain: 0.42 }); this.tone(t, { type: 'square', from: 520, to: 130, dur: 0.06, gain: 0.08, filter: { type: 'lowpass', freq: 2000 } }); this.hiss(t, { dur: 0.12, gain: 0.26, type: 'lowpass', freq: 2600 }); }); }
+  thud() { this.play(0, (t) => { this.strike(t, { gain: 0.42, rate: 0.8 }); this.tone(t, { from: 190, to: 46, dur: 0.24, gain: 0.46 }); this.tone(t, { type: 'triangle', from: 420, to: 140, dur: 0.07, gain: 0.18 }); this.hiss(t, { dur: 0.1, gain: 0.22, type: 'lowpass', freq: 900, q: 0.8 }); }); } // 몽둥이 퍽
+  puff() { this.play(0, (t) => { this.strike(t, { gain: 0.2, rate: 0.9 }); this.tone(t, { from: 340, to: 95, dur: 0.14, gain: 0.34 }); this.hiss(t + 0.02, { dur: 0.18, gain: 0.13, freq: 1100, q: 0.7 }); }); } // 말랑한 갓이 눌림
+  crit() { this.smack(); this.play(0, (t) => { this.strike(t, { gain: 0.4, big: true }); this.sweep(t, { dur: 0.22, gain: 0.2, from: 6000, to: 1500 }); for (const f of [1760, 2637]) this.tone(t + 0.03, { type: 'triangle', from: f, dur: 0.35, gain: 0.07 }); }); }
+  taunt() { this.play(0, (t) => { [[0, 784], [0.13, 659], [0.26, 880], [0.42, 784], [0.55, 659]].forEach(([d, f]) => this.tone(t + d, { type: 'square', from: f, to: f * 0.985, dur: 0.13, gain: 0.15, attack: 0.008, filter: { type: 'lowpass', freq: 2400 } })); }); } // 메롱 가락
+  rage() { this.play(0, (t) => { this.sweep(t, { dur: 0.7, gain: 0.2, from: 200, to: 1500 }); this.tone(t, { from: 150, to: 60, dur: 0.4, gain: 0.26 }); [0.3, 0.44, 0.58].forEach((d, k) => this.hum(t + d, { from: 210 - k * 25, to: 120, dur: 0.32, gain: 0.1, freq: 900, attack: 0.03, release: 0.15 })); }); } // 도발 파동 → 으르렁
+  jeer(kind) { this.play(0, (t) => {
+    if (kind === 'munch') for (const d of [0, 0.16, 0.32]) { this.hiss(t + d, { dur: 0.06, gain: 0.16, type: 'bandpass', freq: 1700 + Math.random() * 700 }); this.tone(t + d, { from: 240, to: 130, dur: 0.05, gain: 0.08 }); } // 아작아작
+    else if (kind === 'splash') { this.hiss(t, { dur: 0.3, gain: 0.3, type: 'bandpass', freq: 1100 }); [420, 560, 700].forEach((f, k) => this.tone(t + 0.05 + k * 0.07, { from: f, to: f * 1.5, dur: 0.07, gain: 0.07 })); }
+    else if (kind === 'spit') { this.hiss(t, { dur: 0.07, gain: 0.2, type: 'highpass', freq: 1800 }); this.tone(t, { from: 420, to: 150, dur: 0.09, gain: 0.12 }); }
+    else [620, 740, 620, 740, 880].forEach((f, k) => this.tone(t + k * 0.085, { type: 'triangle', from: f, to: f * 1.12, dur: 0.07, gain: 0.2 })); // 키득
+  }); }
+  clang() { this.play(0, (t) => { for (const [f, g] of [[620, 0.12], [1370, 0.09], [2210, 0.06], [3170, 0.04]]) this.tone(t, { type: 'triangle', from: f, dur: 0.45, gain: g, attack: 0.002 }); this.tone(t, { from: 180, to: 80, dur: 0.12, gain: 0.25 }); this.hiss(t, { dur: 0.04, gain: 0.16, type: 'highpass', freq: 3000 }); }); } // 방패 챙
+  heal() { this.play(0, (t) => { [784, 988, 1175, 1568].forEach((f, k) => this.tone(t + k * 0.08, { from: f, dur: 0.6, gain: 0.09, attack: 0.02 })); this.hiss(t + 0.1, { dur: 0.5, gain: 0.03, type: 'highpass', freq: 6000 }); }); }
+  boing() { this.play(0, (t) => this.tone(t, { from: 160, to: 520, dur: 0.2, gain: 0.2 })); }
+  ko(boss) { this.play(0.05, (t) => { if (boss) this.strike(t, { gain: 0.55, rate: 0.85, big: true }); this.tone(t, { type: 'triangle', from: 700, to: 90, dur: boss ? 1 : 0.4, gain: 0.2 }); if (boss) this.rumble(t, { dur: 1.4, gain: 0.35, freq: 420 }); }); }
+  quake() { this.play(0, (t) => { this.tone(t, { from: 130, to: 34, dur: 0.5, gain: 0.5 }); this.rumble(t, { dur: 0.7, gain: 0.3, freq: 480, attack: 0.02, release: 0.4 }); }); }
+  roar() { this.play(0, (t) => { for (const [f, k] of [[92, 1], [97, 1], [139, 0.6]]) this.hum(t, { from: f * 1.35, to: f * 0.8, dur: 0.95, gain: 0.13 * k, freq: 820, attack: 0.08, release: 0.45 }); this.rumble(t, { dur: 0.95, gain: 0.22, freq: 900, wobble: 24, attack: 0.05, release: 0.4 }); }); }
 }

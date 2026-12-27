@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { TRACKS, Music } from '../public/music.js';
+
+test('🎵 음원: 파일이 있고, 되풀이 자리가 앞뒤가 맞음', () => {
+  for (const [name, k] of Object.entries(TRACKS)) {
+    const f = new URL(`../public${k.src}`, import.meta.url);
+    assert.ok(fs.existsSync(f), name); assert.ok(fs.statSync(f).size < 3e6, `${name}: 너무 큼`);
+    for (const s of k.starts || []) assert.ok(s < k.loop[1], name); if (k.next) assert.ok(TRACKS[k.next], name);
+    if (k.loop) assert.ok(k.loop[0] >= 0 && k.loop[1] - k.loop[0] > 30, name);
+  }
+  assert.ok(fs.existsSync(new URL('../public/assets/music/hits.wav', import.meta.url)));
+});
+
+test('🎵 농장 음악: 낮과 저녁에 다른 곡 · 원정에선 원정 곡 · 못 불러오면 직접 연주', () => {
+  const m = new Music(); let dusk = false; m.isDusk = () => dusk;
+  assert.equal(m.tapeName, 'day'); dusk = true; assert.equal(m.tapeName, 'dusk'); assert.ok(m.taped); m.broken.add('dusk'); assert.equal(m.taped, false); m.theme = 'camp'; assert.equal(m.tapeName, 'camp'); assert.ok(TRACKS.day && TRACKS.dusk);
+  m.tapes = { day: 1, cave: 1 }; m.marks = { 'tape:day': 9, 'tape:cave': 3 }; m.dropTapes(); assert.deepEqual([m.tapes, m.marks], [{ day: 1 }, { 'tape:day': 9 }], '농장 곡은 이어 감');
+});

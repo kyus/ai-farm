@@ -142,8 +142,8 @@ test('⛏️ 금빛 조각은 두 조각어치 (5를 넘지 않음) · 보물지
   assert.ok(a.gold); assert.equal(a.k, 2); assert.equal(a.map, false);
   g.state.dig.got[list[0].id] = RELIC_PIECES - 1;
   g.state.dig.shards.push({ id }); const b = g.collectShard(id++, WINTER, seq(DIG_MAP_P / 2, 0, DIG_GOLD_P / 2));
-  assert.equal(b.k, RELIC_PIECES); assert.ok(b.done && b.map); assert.equal(g.state.dig.maps, 1);
-  assert.equal(g.view().dig.maps, 1);
+  assert.equal(b.k, RELIC_PIECES); assert.ok(b.done && b.map); assert.equal(g.state.dig.maps.length, 1); assert.equal(b.mapStar, g.state.dig.maps[0].star);
+  assert.equal(g.view().dig.maps.reduce((a, n) => a + n, 0), 1);
   // 확률: 지도 3%, 금빛 10% 언저리
   assert.ok(DIG_MAP_P > 0 && DIG_MAP_P <= 0.05); assert.ok(DIG_GOLD_P > 0 && DIG_GOLD_P <= 0.2);
 });

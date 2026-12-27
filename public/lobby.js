@@ -1,0 +1,267 @@
+// 🏕️ 원정대 야영지: 떠나기 전에 함께 갈 펫을 고르는 화면. 선반의 얼굴패를 누르면 그 펫이 모닥불 곁 제자리로 뛰어나옴.
+// 화면·시간·손은 adventure.js 것을 빌려 씀 (env). 여기선 고르기와 그리기만.
+import { t, tr } from './i18n.js';
+import { ROLES, GIFTS, GRADES, gradeOf, speciesOf, THEMES, EXP_PARTY, EXP_BREW, EXP_PLUS_SAFE, plusStep, plusDrop, EXP_WARN, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_MAX_LV, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, EXP_LUNCH_FILL, EXP_FEAST, lunchMeals, lunchTurns, petStats, plusChance } from './expedition.js';
+import { W, H, TAU, INK, ROLE_COLOR, clamp, lerp, rnd, E, load, stageSrc, petSrc, cropSrc as crop } from './stage-kit.js';
+
+const P = (k) => `/assets/props/${k}.webp`, face = (pet) => P(`pet-${pet}-face`);
+const SPOT = [[738, 408], [614, 510], [346, 408], [214, 510]], FIRE = [478, 470]; // 앞줄 둘은 동굴 쪽, 뒷줄 둘은 텐트 쪽
+const COLS = 10, PAGE = COLS * 2, TABS = ['', ...Object.keys(ROLES)];
+const TRAIT = { guard: '앞에서 막아 줘요', striker: '단단한 적도 세게 쳐요', nimble: '덫을 풀고 급소를 노려요', scout: '먼 방과 비밀 길을 봐요', healer: '다친 친구를 치료해요' };
+const isDog = (p) => p.pet.startsWith('dog-'), giftOf = (p) => GIFTS[speciesOf(p.pet)]; // 🎁 동물마다 하나인 고유 재주
+const CAN = [['guard', '막아 주기', (p) => p.role === 'guard'], ['healer', '치료하기', (p) => p.role === 'healer'], ['trap', '덫 풀기', (p) => p.role === 'nimble'], ['secret', '비밀 길 찾기', (p) => p.role === 'scout' || isDog(p)], ['?', '먼 방 보기', (p) => p.role === 'scout']]; // 원정대가 할 수 있는 일 (game.js expSees·expMove 와 같은 조건)
+const GRADE_COLOR = { common: '#e9dcc0', fine: '#a6e07c', rare: '#7cc4ff', epic: '#d79bff', legend: '#ffcf4d' };
+let lastLunch = {}; // 지난번에 담은 도시락 (다시 떠날 때 창고에 있는 만큼 그대로 담아 둠)
+export const CAMP_ART = ['camp-tent', 'campfire', 'lantern-post', 'firefly-jars', 'mushroom-stump'].map(P);
+export const campFaces = (roster) => [...new Set(roster.map((p) => face(p.pet)))];
+
+export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots, hover, unit, tween, sleep, move, hop, squash, dust, sparkle, part, pop, plank, button, icon, drawPet, sfx, music, first }) { // first: 처음부터 펼쳐 둘 판 ('gym')
+  // run: 펼친 지도 (phase 'party') · 지도 없이 들르면 phase 'camp' (강화만)
+  let pick = [], page = 0, tab = '', shown = '', power = 0; const lit = CAN.map(() => 0);
+  // 순서는 들어올 때 정해 둠 (강한 순 · 쉬는 펫은 뒤로): 고르는 동안 자리가 안 바뀜
+  const order = view().roster.slice().sort((a, b) => !!a.rest - !!b.rest || b.power - a.power).map((p) => String(p.uid));
+  let hold = null; // 강화 결과가 나올 때까지는 그 펫을 하기 전 모습으로 보여 줌 (숫자가 먼저 바뀌면 결과를 미리 알게 됨)
+  const pet = (uid) => (hold && String(hold.uid) === uid ? hold : view().roster.find((p) => String(p.uid) === uid));
+  const list = () => order.map(pet).filter((p) => p && (!tab || p.role === tab));
+  const team = () => pick.map(pet).filter(Boolean);
+
+  // ── 고르기
+  function settle() { // 순서가 바뀌면 제자리로 옮겨 섬
+    pick.forEach((uid, k) => { const u = units.find((x) => x.uid === uid && !x.gone); if (!u || u.x === SPOT[k][0] && u.y === SPOT[k][1]) return; const [x, y] = SPOT[k], from = u.x + u.ox; u.y = y; u.x = x; u.k = y < 460 ? .92 : 1; u.ox = from - x; u.face = u.ox > 0 ? -1 : 1; u.run = 1; move(u, { ox: 0 }, 420, E.io).then(() => { if (!u.gone) { u.run = 0; u.face = 1; squash(u); } }); });
+  }
+  async function join(p, uid) {
+    pick.push(uid); shown = uid; sfx.signUp(pick.length - 1); const src = petSrc(p.pet); art[src] ||= await load(src); const k = pick.indexOf(uid); if (k < 0 || units.some((u) => u.uid === uid && !u.gone)) return;
+    const [x, y] = SPOT[k], u = Object.assign(unit(p, x, y), { uid, ox: -x - 120, run: 1, face: 1 }); units.push(u); let foot = 0;
+    await tween(620, (q) => { if (u.gone) return; u.ox = (-x - 120) * (1 - q); if (now() - foot > 140) { foot = now(); sfx.step(); dust(u.x + u.ox - 24, u.y, 1); } }, E.out);
+    if (u.gone) return; u.run = 0; u.ox = 0; dust(u.x, u.y, 5); sparkle(u.x, u.y - 60, 12, ROLE_COLOR[p.role], 50); squash(u, .22); await sleep(120); if (!u.gone) hop(u, 40);
+  }
+  function quit(uid) {
+    pick = pick.filter((x) => x !== uid); sfx.whoosh(); const u = units.find((x) => x.uid === uid && !x.gone);
+    if (u) { u.gone = true; u.run = 1; u.face = -1; const from = u.ox; tween(520, (q) => { u.ox = lerp(from, -u.x - 140, q); }, (q) => q * q).then(() => { const i = units.indexOf(u); if (i >= 0) units.splice(i, 1); }); } settle();
+  }
+  function press(k) { // 'pet:<uid>' · 'tab:<역할>' · 'page:<±1>'
+    const [kind, v] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
+    if (kind === 'can' || kind === 'tip') return; if (kind === 'pack') return openPack(!pack); if (kind === 'put') return put(v); if (kind === 'take') return take(v); if (kind === 'fill') return fill(); if (kind === 'empty') { if (!lunchMeals(packed())) return sfx.boing(); sfx.whoosh(); lunch = {}; return; } if (kind === 'brew') return brew(); if (kind === 'feed') return feed(); if (kind === 'bench') { sfx.paper(!bench); bench = !bench; bag = gym = pack = false; return; } if (kind === 'bag') { sfx.paper(!bag); bag = !bag; bench = gym = pack = false; return; } if (kind === 'gym') { sfx.paper(!gym); gym = !gym; bag = bench = pack = false; return; } if (kind === 'meal') return meal(v); if (kind === 'post') return v.length > 1 ? train(v) : nope([POST[v], 160], t('키울 펫을 골라요')); if (kind === 'map') return unfold(Number(v)); if (kind === 'item') return;
+    if (kind === 'tab') { sfx.tap(); tab = tab === v ? '' : v; page = 0; return; } if (kind === 'page') { sfx.paper(); page += Number(v); return; }
+    const p = pet(v); if (!p) return; if (gym) { shown = v; return train(v); } if (bench && shown !== v) { shown = v; sfx.tap(); return; } shown = v; if (run.phase !== 'party') return; if (pick.includes(v)) return quit(v);
+    if (p.rest || pick.length >= EXP_PARTY) { sfx.boing(); const s = seat[v]; if (s) pop(s[0], s[1] - 44, p.rest ? t('쉬는 중') : t('자리가 꽉 찼어요'), undefined, 26); return; } join(p, v);
+  }
+
+  // ── 작업대: 원석 + 특등급 작물 → 강화제 → 펫
+  let bench = run.phase === 'camp' && first !== 'gym', gym = first === 'gym', busy = false, bump = 0, fly = []; let charge = 0, puff = 0; const SLOT = { stone: [462, 168], potion: [580, 168], crop: [702, 168], pet: [856, 162] };
+  const CROP_NAME = { carrot: '당근', tomato: '토마토', corn: '옥수수', strawberry: '딸기', pumpkin: '호박', watermelon: '수박', blueberry: '블루베리', grape: '포도', pineapple: '파인애플' };
+  const FOOD_NAME = { ...CROP_NAME, milk: '우유', fish: '물고기' };
+  function morsel(id, x, y, s) { // 먹이 그림 (우유는 병을 그림 · 물고기는 빙어 그림)
+    if (id === 'milk') { const k = s / 30; c.save(); c.translate(x, y); c.scale(k, k); c.lineJoin = 'round'; c.strokeStyle = INK; c.lineWidth = 3; c.fillStyle = '#fbfdff'; c.beginPath(); c.moveTo(-4, -11); c.lineTo(4, -11); c.lineTo(4, -6); c.quadraticCurveTo(9, -3, 9, 2); c.lineTo(9, 14); c.lineTo(-9, 14); c.lineTo(-9, 2); c.quadraticCurveTo(-9, -3, -4, -6); c.closePath(); c.stroke(); c.fill(); c.fillStyle = '#7cc4ff'; c.fillRect(-9, 3, 18, 5); c.beginPath(); c.roundRect(-6, -15, 12, 5, 2); c.stroke(); c.fill(); c.restore(); return; }
+    const src = id === 'fish' ? P('ice-fish') : crop(id); if (!art[src]) load(src).then((i) => { art[src] = i; }); const img = art[src]; if (!img) return; const k = s / Math.max(img.width, img.height); c.drawImage(img, x - img.width * k / 2, y - img.height * k / 2, img.width * k, img.height * k);
+  }
+  function recipe(p) { // 이번 단계에 드는 것: 작물(아홉 가지를 다 쓰는 +10 부터는 모자란 것부터 번갈아 보임) · 강화제 · 다 있는지
+    if (!p) return null; const k = plusStep(p.plus); const have = view().bag.prem || {}, ids = k.crop ? [k.crop] : Object.keys(CROP_NAME), lack = ids.filter((id) => (have[id] || 0) < k.n), show = lack.length ? lack : ids, id = show[Math.floor(now() / 900) % show.length];
+    return { ...k, id, ids, have: have[id] || 0, ok: !lack.length };
+  }
+  const cropArt = (id) => { const src = crop(id); if (!art[src]) load(src).then((i) => { art[src] = i; }); return art[src]; };
+  // ── 🧺 도시락 바구니: 특등급 작물을 한 줌씩 (한 줌 = 원정대가 25턴쯤 먹을 만큼). 창고에 없는 만큼은 저절로 빠짐
+  const PACK = [872, 424], IDS = Object.keys(EXP_LUNCH), cellX = (id) => 440 + IDS.indexOf(id) * 57; let lunch = { ...lastLunch }, pack = false, jig = 0, gone = null; // gone: 떠나는 중 (창고에서 빠져도 바구니는 그대로 보임)
+  const stock = (id) => view().bag.prem[id] || 0, packed = () => gone || ({ items: Object.fromEntries(IDS.map((id) => [id, Math.min(lunch[id] || 0, stock(id))]).filter(([, n]) => n > 0)) });
+  const mouths = () => pick.length || EXP_PARTY, turns = () => lunchTurns(lunchMeals(packed()), mouths()), handful = (id) => Math.ceil(25 * mouths() / EXP_LUNCH[id]);
+  const heavy = () => turns() > EXP_LUNCH_FILL[run.star] + EXP_FEAST.turns; // 다 먹고 잔치까지 하고도 남을 만큼 담음
+  function openPack(on) { sfx.paper(on); pack = on; bench = bag = gym = false; }
+  const drop = (id, k = 0) => toss(`eat:${id}`, [cellX(id), 140], [PACK[0], PACK[1] - 14], 380, k * 80).then(() => { jig = 1; tween(260, (q) => { jig = 1 - q; }); });
+  const gain = (was) => { const d = turns() - was; if (d) pop(PACK[0], PACK[1] - 66, t(d > 0 ? '+{n}턴' : '-{n}턴', { n: Math.abs(d) }), d > 0 ? ['#f1ffd6', '#8fdc5a'] : ['#ffe1d2', '#ff8a5a'], 34); }; // 담고 덜 때마다 몇 턴이 늘고 줄었는지
+  function put(id) { const was = turns(), have = packed().items[id] || 0, n = Math.min(handful(id), stock(id) - have); if (n <= 0) return nope([cellX(id), 150], t(stock(id) ? '다 담았어요' : '창고에 없어요')); lunch = { ...packed().items, [id]: have + n }; sfx.tap(); drop(id).then(() => gain(was)); }
+  function take(id) { const was = turns(), have = packed().items[id] || 0; lunch = { ...packed().items, [id]: Math.max(0, have - handful(id)) }; sfx.whoosh(); gain(was); }
+  function fill() { // 알아서 담기: 흔한 작물부터 그 별의 EXP_LUNCH_FILL 턴이 되게
+    const was = turns(); let need = EXP_LUNCH_FILL[run.star] * mouths() - lunchMeals(packed()), k = 0; const next = { ...packed().items }; for (const id of IDS) { if (need <= 0) break; const n = Math.min(stock(id) - (next[id] || 0), Math.ceil(need / EXP_LUNCH[id])); if (n <= 0) continue; next[id] = (next[id] || 0) + n; need -= n * EXP_LUNCH[id]; for (let j = 0; j < 3; j++) drop(id, k++); }
+    if (!k) return nope([500, 250], t(lunchMeals(packed()) ? '넉넉히 담았어요' : '창고에 없어요')); lunch = next; sfx.tap(); sleep(420).then(() => gain(was));
+  }
+
+  // ── 탐험 가방: 캔 지도를 별마다 · 어느 지도로 떠날지 고름
+  const owned = () => view().mapStars.map((n, i) => n + (run.phase === 'party' && run.star === i + 1 ? 1 : 0)); // 펼쳐 둔 지도도 셈
+  let bag = !gym && run.phase === 'party' && owned().filter(Boolean).length > 1; const MAPX = [466, 568, 670];
+  async function unfold(star) {
+    if (busy) return; if (run.phase === 'party' && run.star === star) return sfx.tap(); if (!owned()[star - 1]) { sfx.boing(); return pop(MAPX[star - 1], 116, t('아직 못 찾은 지도예요'), undefined, 25); }
+    busy = true; const r = await api.open(star), e = api.run(); if (r?.ok && e) { const src = stageSrc(e.theme, e.star); art[src] ||= await load(src); Object.assign(run, e); sfx.paper(true); sparkle(MAPX[star - 1], 172, 12, '#ffd65a', 44); } busy = false;
+  }
+  const target = () => pet(shown) || list()[0], fmt = (n) => (n > 9999 ? `${Math.floor(n / 1000)}k` : String(n));
+  if (run.phase === 'camp') order.slice(0, 4).map(pet).filter((p) => p && !p.rest).forEach(async (p, k) => { const src = petSrc(p.pet), u = Object.assign(unit(p, ...SPOT[k]), { uid: String(p.uid) }); art[src] ||= await load(src); units.push(u); }); // 들르기만 하면 힘센 펫들이 모닥불 곁에서 쉬고 있음
+  const toss = (kind, [x0, y0], [x1, y1], ms, wait = 0) => sleep(wait).then(() => { const f = { kind, x: x0, y: y0, r: 17 }; fly.push(f); return tween(ms, (p) => { f.x = lerp(x0, x1, p); f.y = lerp(y0, y1, p) - Math.sin(p * Math.PI) * 60; f.r = 17 - p * 5; }, E.io).then(() => { fly = fly.filter((o) => o !== f); }); });
+  const nope = (at, text) => { sfx.boing(); pop(at[0], at[1] - 56, text, undefined, 25); };
+  async function brew() {
+    const b = view().bag; if (busy) return; if (b.stone < EXP_BREW.stone) return nope(SLOT.stone, t('원석이 모자라요'));
+    busy = true; sfx.tap(); const r = await api.brew(); if (!r?.ok) { busy = false; return; }
+    sfx.spring(); await Promise.all([0, 1, 2, 3, 4].map((i) => toss('stone', SLOT.stone, SLOT.potion, 420, i * 60))); sfx.unlock(); sparkle(...SLOT.potion, 18, '#ff9ae0', 50); pop(SLOT.potion[0], SLOT.potion[1] - 56, '+1', ['#fff0fb', '#ff8ade'], 36); tween(320, (p) => { bump = 1 - p; }); busy = false;
+  }
+  // ── 훈련 자리: 넷을 세워 두면 더 빨리 크고, 작물을 먹이면 바로 큼
+  const POST = [472, 602, 732, 862], chew = {}, who = () => view().gym || [];
+  async function train(uid) {
+    if (busy) return; const p = pet(uid), on = who().includes(uid); if (!p) return; if (!on && who().length >= EXP_GYM) return nope([668, 170], t('훈련 자리가 꽉 찼어요'));
+    busy = true; const r = await api.train(uid); busy = false; if (!r?.ok) return; if (!r.on) return sfx.whoosh(); const k = who().indexOf(uid); sfx.signUp(Math.max(0, k)); sparkle(POST[Math.max(0, k)], 150, 12, '#ffd65a', 40);
+  }
+  async function meal(uid) {
+    const p = pet(uid), x = POST[who().indexOf(uid)]; if (busy || !p) return; const no = (text) => nope([x, 170], text); if (p.lv >= EXP_MAX_LV) return no(t('다 컸어요')); if (!p.meals) return no(t('오늘은 배불러요')); const f = p.food; if (f.have < f.n) return no(t('{name|이} 모자라요', { name: t(FOOD_NAME[f.id]) }));
+    busy = true; sfx.tap(); const r = await api.meal(uid); if (!r?.ok) { busy = false; return; }
+    await Promise.all([0, 1, 2].map((i) => toss(`eat:${f.id}`, [x - 24, 236], [x, 156], 340, i * 90))); chew[uid] = now(); sfx.jeer('munch'); pop(x, 104, `${t('경험치')} +${r.xp}`, ['#f1ffd6', '#8fdc5a'], 27); const u = units.find((q) => q.uid === uid && !q.gone); if (u) hop(u, 40);
+    if (r.up) { await sleep(300); sfx.heal(); sparkle(x, 150, 20, '#ffd65a', 50); pop(x, 150, `Lv.${r.lv}!`, ['#fff7c0', '#ffb02e'], 40); if (u) { u.lv = r.lv; sparkle(u.x, u.y - 60, 14, '#ffd65a', 50); } } busy = false;
+  }
+  async function feed() { // 강화: 재료가 날아가고 → (실패할 수 있으면) 부르르 뜸을 들이고 → 성공이면 반짝, 실패면 피식
+    const b = view().bag, p = target(); if (busy || !p) return; const k = recipe(p); if (b.potion < k.potion) return nope(SLOT.potion, t('강화제가 모자라요')); if (!k.ok) return nope(SLOT.crop, t('특등급 작물이 모자라요'));
+    busy = true; sfx.tap(); const uid = String(p.uid), sure = p.chance >= 1, u = units.find((x) => x.uid === uid && !x.gone), at = SLOT.pet; hold = { ...p }; const r = await api.enhance(p.uid); if (!r?.ok) { hold = null; busy = false; return; }
+    await Promise.all([...Array.from({ length: k.potion }, (_, i) => toss('potion', SLOT.potion, at, 460, i * 80)), ...Array.from({ length: 6 }, (_, i) => toss(k.ids[i % k.ids.length], SLOT.crop, at, 400, 40 + i * 70))]);
+    if (!sure) { for (const [i, d] of [230, 210, 180, 150, 120, 100].entries()) sleep([230, 210, 180, 150, 120, 100].slice(0, i).reduce((a, x) => a + x, 0)).then(() => { sfx.step(); if (d < 160) sparkle(...at, 3, '#ffd65a', 40); }); await tween(1000, (q) => { charge = q; }, E.lin); } charge = 0; hold = null;
+    if (r.win) { sfx.heal(); for (let i = 0; i < 3; i++) sleep(i * 110).then(() => { sfx.signUp(i); sparkle(at[0], at[1] + 24 - i * 24, 16, i % 2 ? '#ffd65a' : '#d79bff', 56); }); if (!sure) { ui.flash = .3; sfx.win(); } pop(at[0], at[1] - 66, `+${r.plus}`, ['#fff7c0', '#ffb02e'], 56); if (u) { u.plus = r.plus; sparkle(u.x, u.y - 60, 16, '#ffd65a', 54); hop(u, 70, 420); } }
+    else { sfx.boing(); sfx.whoosh(); tween(900, (q) => { puff = 1 - q; }, E.lin); for (let i = 0; i < 9; i++) part({ kind: 'dust', x: at[0] + rnd(-22, 22), y: at[1] + rnd(-10, 20), vx: rnd(-90, 90), vy: rnd(-130, -40), drag: 2.4, size: rnd(12, 24), life: rnd(500, 900), color: '#8d8794' }); pop(at[0], at[1] - 66, t('실패'), ['#eef0f6', '#9aa2b6'], 38); if (r.drop) sleep(420).then(() => { sfx.boing(); ui.shake = 7; pop(at[0], at[1] + 36, `+${r.plus}`, ['#ffd0c0', '#e0452e'], 46); if (u) u.plus = r.plus; }); else if (r.plus < EXP_PLUS_SAFE) sleep(520).then(() => pop(778, 122, `${Math.round(r.chance * 100)}%!`, ['#fff7c0', '#ffb02e'], 34)); if (u) squash(u, .2); }
+    await sleep(420); busy = false;
+  }
+
+  // ── 그리기
+  const seat = {}; // 얼굴패 자리 (알림이 뜰 곳)
+  const prop = (k, x, y, h, flip) => { const i = art[P(k)]; if (!i) return; const w = (i.width / i.height) * h; c.save(); c.translate(x, y); if (flip) c.scale(-1, 1); c.drawImage(i, -w / 2, -h, w, h); c.restore(); };
+  function camp() { // 동굴 어귀의 밤: 배경을 당겨 어둡게, 모닥불 둘레만 따뜻하게
+    const bg = art[stageSrc(run.theme, run.star)], n = now(), fl = .92 + Math.sin(n / 90) * .03 + Math.sin(n / 37) * .02; if (bg) { c.save(); c.translate(W, 0); c.scale(-1, 1); c.drawImage(bg, -150, -150, W * 1.24, H * 1.24); c.restore(); }
+    c.save(); c.globalCompositeOperation = 'multiply'; const g = c.createRadialGradient(FIRE[0], FIRE[1] - 40, 40, FIRE[0], FIRE[1] - 40, 760 * fl); g.addColorStop(0, '#ffe2ae'); g.addColorStop(.34, '#c99a78'); g.addColorStop(.75, '#4d5580'); g.addColorStop(1, '#2b3157'); c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore();
+    prop('camp-tent', 128, 432, 236); prop('lantern-post', 860, 420, 214); prop('firefly-jars', 44, 520, 96); prop('mushroom-stump', 872, 520, 92);
+    c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 * fl; for (const [x, y, s, col] of [[FIRE[0], FIRE[1] - 40, 620, '#ff9a3a'], [838, 268, 150, '#ffc46a'], [884, 262, 150, '#ffc46a'], [44, 470, 110, '#d8ff9a']]) c.drawImage(kit.glow(col), x - s / 2, y - s / 2, s, s); c.restore();
+  }
+  function fire() {
+    const n = now(), [x, y] = FIRE; prop('campfire', x, y + 34, 104); c.save(); c.globalCompositeOperation = 'lighter';
+    for (const [w, h, col, sp, a] of [[34, 118, '#ff5a1e', 170, .75], [25, 88, '#ff9a2c', 130, .85], [14, 54, '#ffe27a', 95, .95]]) for (const d of [-1, 0, 1]) { const k = 1 + Math.sin(n / sp + d * 2.1) * .14 - Math.abs(d) * .34, sway = Math.sin(n / (sp * 1.7) + d) * 9, X = x + d * w * .62, Y = y - 12; c.globalAlpha = a * .62; c.fillStyle = col; c.beginPath(); c.moveTo(X + sway, Y - h * k); c.bezierCurveTo(X + w * .3 + sway * .4, Y - h * k * .55, X + w, Y - h * .3, X + w * .5, Y); c.quadraticCurveTo(X, Y + 9, X - w * .5, Y); c.bezierCurveTo(X - w, Y - h * .3, X - w * .3 + sway * .4, Y - h * k * .55, X + sway, Y - h * k); c.fill(); } c.restore();
+  }
+  function places() { // 빈 자리: 땅에 그린 발자국 동그라미 (앞줄 하늘색 방패 · 뒷줄 풀빛)
+    if (run.phase !== 'party') return; SPOT.forEach(([x, y], k) => { const front = k < 2, col = front ? '#9fd4ff' : '#c4ee9a', next = k === pick.length; c.save(); c.translate(x, y); c.globalAlpha = next ? .75 + Math.sin(now() / 260) * .2 : .38; c.strokeStyle = col; c.lineWidth = next ? 5 : 3.5; c.setLineDash([13, 9]); c.lineDashOffset = next ? -now() / 40 : 0; c.beginPath(); c.ellipse(0, 0, 62, 19, 0, 0, TAU); c.stroke(); c.setLineDash([]); if (k >= pick.length) { c.fillStyle = col; c.beginPath(); c.ellipse(0, 4, 12, 5, 0, 0, TAU); c.fill(); for (const [a, b] of [[-15, -2], [-6, -7], [6, -7], [15, -2]]) { c.beginPath(); c.ellipse(a, b, 4.6, 2.8, 0, 0, TAU); c.fill(); } } c.restore(); if (k >= pick.length) { c.save(); c.globalAlpha = next ? 1 : .6; kit.text(t(front ? '앞줄' : '뒷줄'), x, y - 34, 22, { fill: col }); c.restore(); } });
+  }
+  function board(x, y, w, h) { // 나무 선반
+    c.fillStyle = 'rgba(8,6,2,.5)'; c.beginPath(); c.roundRect(x + 2, y + 10, w, h, 20); c.fill(); const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#a9713c'); g.addColorStop(1, '#6a4120'); c.lineWidth = 9; c.lineJoin = 'round'; c.strokeStyle = INK; c.fillStyle = g; c.beginPath(); c.roundRect(x, y, w, h, 20); c.stroke(); c.fill();
+    c.strokeStyle = 'rgba(56,30,10,.4)'; c.lineWidth = 2; for (let i = 1; i < 8; i++) { const Y = y + (h / 8) * i; c.beginPath(); c.moveTo(x + 14, Y); c.bezierCurveTo(x + w * .3, Y - 5, x + w * .7, Y + 6, x + w - 14, Y - 1); c.stroke(); } c.strokeStyle = 'rgba(255,221,160,.35)'; c.lineWidth = 3; c.beginPath(); c.moveTo(x + 18, y + 5); c.lineTo(x + w - 18, y + 5); c.stroke(); c.fillStyle = '#3f2510'; for (const X of [x + 16, x + w - 16]) for (const Y of [y + 18, y + h - 16]) { c.beginPath(); c.arc(X, Y, 4.5, 0, TAU); c.fill(); }
+  }
+  function shelf() {
+    board(22, 552, 908, 158); const all = list(), pages = Math.max(1, Math.ceil(all.length / PAGE)); page = clamp(page, 0, pages - 1); for (const k in seat) delete seat[k];
+    const at = who(); TABS.forEach((r, i) => { const x = 70 + i * 54, on = tab === r, hot = hover() === `lb:tab:${r}`, y = on || hot ? 544 : 550; if (r) { c.save(); if (tab && !on && !hot) c.globalAlpha = .55; kit.roleIcon(r, x, y, on ? 20 : 17); c.restore(); } else { kit.wood(x, y, 17, on ? '#ffe08a' : ''); c.fillStyle = '#4b2f16'; c.beginPath(); c.ellipse(x, y + 4, 6.5, 5, 0, 0, TAU); c.fill(); for (const [a, b] of [[-8, -2], [-3, -7], [3, -7], [8, -2]]) { c.beginPath(); c.arc(x + a, y + b, 2.6, 0, TAU); c.fill(); } } spots().push({ k: `lb:tab:${r}`, x, y, r: 25 }); if (hot) kit.text(r ? `${t(ROLES[r].name)} · ${t(TRAIT[r])}` : t('모두'), x - 18, y - 36, 22, { align: 'left' }); });
+    if (!all.length) kit.text(view().roster.length ? t('이 역할의 펫이 없어요') : t('하트 5개 펫이 있어야 떠날 수 있어요'), 476, 636, 27, { fill: '#ffe9bd' });
+    all.slice(page * PAGE, (page + 1) * PAGE).forEach((p, i) => {
+      const uid = String(p.uid), x = 98 + (i % COLS) * 84, y = 604 + Math.floor(i / COLS) * 70, k = pick.indexOf(uid), hot = hover() === `lb:pet:${uid}`, r = 27; seat[uid] = [x, y]; spots().push({ k: `lb:pet:${uid}`, x, y, r: 36 }); c.save(); c.translate(x, y - (hot && k < 0 ? 5 : 0)); if (hot) c.scale(1.1, 1.1);
+      if (k >= 0 && !gym) { c.fillStyle = '#2c1809'; c.beginPath(); c.arc(0, 0, r + 4, 0, TAU); c.fill(); c.strokeStyle = 'rgba(255,214,120,.75)'; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, r + 4, 0, TAU); c.stroke(); kit.text(String(k + 1), 0, 1, 31, { fill: '#ffd65a' }); c.restore(); return; } // 뛰어나가 빈 자리
+      kit.wood(0, 0, r + 3, hot ? '#ffe08a' : ''); c.fillStyle = p.rest ? '#4a4640' : '#6f9a4c'; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); if (p.rest) c.globalAlpha = .4; kit.faceDisc(art[face(p.pet)], 0, 0, r); const gr = gradeOf(p.pet); if (gr !== 'common') { c.strokeStyle = GRADE_COLOR[gr]; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, r - 1, 0, TAU); c.stroke(); } c.globalAlpha = 1; if (bench && target() === p) { c.strokeStyle = '#ffe08a'; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, r + 4, 0, TAU); c.stroke(); } if (at.includes(uid)) { c.strokeStyle = '#ff9d3c'; c.lineWidth = 4; c.beginPath(); c.arc(0, 0, r + 3, 0, TAU); c.stroke(); } kit.roleIcon(p.role, -23, 20, 8.5);
+      if (p.rest) { kit.text('z', 12, -14 + Math.sin(now() / 400) * 3, 20, { fill: '#cfe0ff' }); kit.text('z', 23, -26 + Math.sin(now() / 400 + 1) * 3, 15, { fill: '#cfe0ff' }); kit.text(`${Math.ceil(p.rest / 60000)}${t('분')}`, 15, 23, 17, { fill: '#cfe0ff' }); } else kit.text(String(p.lv), 21, 22, 20); if (p.plus) kit.text(`+${p.plus}`, 20, -20, 17, { fill: p.plus >= 10 ? '#ffd65a' : '#dcb2ff' }); if (at.includes(uid)) dumbbell(-21, -21, .8); c.restore();
+    });
+    if (pages > 1) for (const d of [-1, 1]) { const x = d < 0 ? 46 : 906, y = 638, can = page + d >= 0 && page + d < pages, hot = hover() === `lb:page:${d}`; c.save(); c.globalAlpha = can ? 1 : .25; c.translate(x + (hot ? d * 3 : 0), y); c.fillStyle = hot ? '#fff1b8' : '#f0c878'; c.strokeStyle = INK; c.lineWidth = 6; c.lineJoin = 'round'; c.beginPath(); c.moveTo(d * 10, 0); c.lineTo(-d * 7, -18); c.lineTo(-d * 7, 18); c.closePath(); c.stroke(); c.fill(); c.restore(); if (can) spots().push({ k: `lb:page:${d}`, x, y, w: 22, h: 60 }); }
+  }
+  function sheet() { // 양피지: 보고 있는 펫의 됨됨이
+    const hk = hover().startsWith('lb:pet:') ? hover().slice(7) : '', p = pet(hk || shown) || list()[0]; if (!p) return; const x = 1096, y0 = 108, y1 = 520, hw = 146; c.save(); c.translate(x, 0); c.rotate(.012); const g = c.createRadialGradient(0, 300, 40, 0, 300, 300); g.addColorStop(0, '#f7e6ba'); g.addColorStop(1, '#d3b073'); c.fillStyle = 'rgba(8,6,2,.45)'; c.fillRect(-hw + 6, y0 + 10, hw * 2, y1 - y0); c.fillStyle = g; c.strokeStyle = INK; c.lineWidth = 7; c.lineJoin = 'round'; c.beginPath(); for (let a = -hw; a <= hw; a += 14) c.lineTo(a, y0 + Math.sin(a / 13) * 3); for (let b = y0; b <= y1; b += 14) c.lineTo(hw + Math.sin(b / 17) * 3, b); for (let a = hw; a >= -hw; a -= 14) c.lineTo(a, y1 + Math.sin(a / 11) * 4); for (let b = y1; b >= y0; b -= 14) c.lineTo(-hw + Math.sin(b / 15) * 3, b); c.closePath(); c.stroke(); c.fill(); c.fillStyle = '#b8402c'; c.strokeStyle = INK; c.lineWidth = 4; c.beginPath(); c.arc(0, y0 + 4, 9, 0, TAU); c.stroke(); c.fill();
+    const ink = { fill: '#4a2b12', stroke: 'rgba(255,242,208,.85)', lw: 5 }, name = tr(p.name); kit.wood(0, 196, 54, ROLE_COLOR[p.role]); c.fillStyle = '#6f9a4c'; c.beginPath(); c.arc(0, 196, 48, 0, TAU); c.fill(); kit.faceDisc(art[face(p.pet)], 0, 196, 48); kit.roleIcon(p.role, -44, 234, 17); kit.text(`Lv.${p.lv}`, 44, 240, 26); kit.text(t(GRADES[gradeOf(p.pet)].name), -84, 146, 24, { fill: GRADE_COLOR[gradeOf(p.pet)] }); if (p.plus) kit.text(`+${p.plus}`, 54, 160, 31, { fill: p.plus >= 10 ? '#ffd65a' : '#e2bcff' }); let fs = 31; c.font = `${fs}px 'Jua'`; fs = Math.min(31, fs * 250 / c.measureText(name).width); kit.text(name, 0, 284, fs, ink); kit.text(`${t(ROLES[p.role].name)} · ${t(giftOf(p).name)}`, 0, 313, 21, { ...ink, fill: '#8a5a26' }); const tr1 = t(giftOf(p).say); let ts = 20; c.font = `${ts}px 'Jua'`; ts = Math.min(20, ts * 262 / c.measureText(tr1).width); kit.text(tr1, 0, 339, ts, { ...ink, fill: '#2f7a3a' });
+    const up = bench ? petStats(p.pet, p.lv, p.plus + 1) : null, top = (k) => Math.max(1, up?.[k] || 0, ...view().roster.map((q) => q[k])); [['hp', '체력', ['#d3f57f', '#55b03a']], ['atk', '힘', ['#ffc58a', '#e0603a']], ['agi', '재주', ['#bfe6ff', '#4c98dc']]].forEach(([k, l, col], i) => { const y = 371 + i * 35, v = p[k] / top(k); kit.text(t(l), -hw + 20, y, 21, { ...ink, align: 'left' }); kit.gauge(-hw + 80, y - 7, up ? 104 : 134, 14, v, up ? up[k] / top(k) : v, col); if (up) { kit.text(String(p[k]), hw - 58, y, 21, { ...ink, align: 'right' }); kit.text(`+${up[k] - p[k]}`, hw - 14, y, 19, { ...ink, fill: '#3f8f2a', align: 'right' }); } else kit.text(String(p[k]), hw - 18, y, 21, { ...ink, align: 'right' }); });
+    const v = p.need ? clamp(p.xp / p.need, 0, 1) : 1; kit.text(t('경험치'), -hw + 20, 476, 19, { ...ink, fill: '#8a5a26', align: 'left' }); kit.gauge(-hw + 92, 471, 176, 9, v, v, ['#ffe98a', '#e0a52c']); c.restore();
+    plank('lb:gym:', x - 73, 528, 138, t(gym ? '접기' : '훈련하기'), 46, 24); plank('lb:bench:', x + 73, 528, 138, t(bench ? '접기' : '강화하기'), 46, 24);
+  }
+  function dumbbell(x, y, k = 1) {
+    c.save(); c.translate(x, y); c.scale(k, k); c.rotate(-.5); c.lineCap = 'round'; for (const [w, col] of [[9, INK], [4, '#e8edf4']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(-8, 0); c.lineTo(8, 0); c.stroke(); } c.strokeStyle = INK; c.lineWidth = 3; c.fillStyle = '#ff9d3c'; for (const X of [-9, 9]) { c.beginPath(); c.roundRect(X - 4, -8, 8, 16, 3); c.stroke(); c.fill(); } c.restore();
+  }
+  function gymBoard() { // 훈련 자리 넷: 얼굴(누르면 내려옴) · 경험치 · 먹이 단추 · 오늘 남은 끼니
+    if (!gym || ui.ask) return; const v = view(), ids = who(), n = now(); board(404, 96, 528, 198);
+    POST.forEach((x, i) => {
+      const p = pet(ids[i] || ''), y = 150, k = p ? `lb:post:${p.uid}` : `lb:post:${i}`, hot = hover() === k; c.fillStyle = INK; c.beginPath(); c.arc(x, y, 40, 0, TAU); c.fill(); const g = c.createRadialGradient(x, y - 10, 4, x, y, 36); g.addColorStop(0, '#6b4526'); g.addColorStop(1, '#3a2210'); c.fillStyle = g; c.beginPath(); c.arc(x, y, 36, 0, TAU); c.fill(); spots().push({ k, x, y, r: 42 });
+      if (!p) { const next = i === ids.length; c.save(); c.globalAlpha = next ? .7 + Math.sin(n / 260) * .25 : .3; c.strokeStyle = '#ffe08a'; c.lineWidth = 3.5; c.setLineDash([9, 7]); c.lineDashOffset = next ? -n / 40 : 0; c.beginPath(); c.arc(x, y, 29, 0, TAU); c.stroke(); c.setLineDash([]); kit.text('+', x, y, 38, { fill: '#ffe08a' }); c.restore(); if (next) kit.text(t('키울 펫을 골라요'), x, y + 62, 18, { fill: '#ffe9bd' }); return; }
+      const ate = chew[p.uid] ? clamp(1 - (n - chew[p.uid]) / 700, 0, 1) : 0, up = Math.abs(Math.sin(n / 330 + i)) * 5, sq = ate ? Math.sin(n / 45) * .09 * ate : 0; c.save(); c.translate(x, y - up); c.scale(1 + sq + (hot ? .06 : 0), 1 - sq + (hot ? .06 : 0)); c.fillStyle = '#6f9a4c'; c.beginPath(); c.arc(0, 0, 32, 0, TAU); c.fill(); kit.faceDisc(art[face(p.pet)], 0, 0, 32); c.restore(); dumbbell(x - 32, y - 26 - up * 1.4); kit.text(`×${EXP_GYM_K}`, x + 33, y - 27, 21, { fill: '#ffc14d' }); kit.text(`Lv.${p.lv}`, x + 24, y + 28, 20);
+      const max = p.lv >= EXP_MAX_LV, q = max ? 1 : clamp(p.xp / p.need, 0, 1); kit.gauge(x - 48, 197, 96, 9, q, q, ['#ffe98a', '#e0a52c']); const f = p.food, full = f.have >= f.n, can = !max && p.meals > 0 && full; c.save(); if (!can) c.globalAlpha = .55; plank(`lb:meal:${p.uid}`, x, 234, 112, max ? t('다 컸어요') : p.meals ? '' : t('배불러요'), 40, 20); if (!max && p.meals) { morsel(f.id, x - 24, 232, f.id === 'fish' ? 38 : 30); kit.text(String(f.n), x + 16, 235, 23, { fill: full ? '#fff4d6' : '#ff9a7a' }); if (hover() === `lb:meal:${p.uid}`) kit.text(`${t(FOOD_NAME[f.id])} ${fmt(f.have)}`, x, 312, 21, { fill: full ? '#fff4d6' : '#ff9a7a' }); } c.restore();
+      if (!max) for (let m = 0; m < EXP_MEAL.day; m++) { c.fillStyle = m < p.meals ? '#8fdc5a' : '#3a2210'; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.arc(x + (m - (EXP_MEAL.day - 1) / 2) * 20, 270, 6, 0, TAU); c.stroke(); c.fill(); } // 남은 끼니
+    });
+    for (const f of fly) if (f.kind.startsWith('eat:')) morsel(f.kind.slice(4), f.x, f.y, f.r * 2);
+  }
+  function benchBoard() { // 나무 작업대: 원석 › 강화제 + 단계마다 다른 작물 › 펫
+    if (!bench || ui.ask) return; const b = view().bag, p = target(), k = recipe(p), n = now(); board(404, 96, 528, 198);
+    const slot = ([x, y], draw, label, ok) => { c.fillStyle = INK; c.beginPath(); c.arc(x, y, 39, 0, TAU); c.fill(); const g = c.createRadialGradient(x, y - 10, 4, x, y, 36); g.addColorStop(0, '#6b4526'); g.addColorStop(1, '#3a2210'); c.fillStyle = g; c.beginPath(); c.arc(x, y, 35, 0, TAU); c.fill(); draw(x, y); if (label) kit.text(label, x, y + 52, 21, { fill: ok ? '#fff4d6' : '#ff9a7a' }); };
+    const mark = (s, x) => kit.text(s, x, 168, 34, { fill: '#ffe08a' }), leafy = (id, x, y, r) => { const img = cropArt(id); if (img) { const z = (r * 2) / Math.max(img.width, img.height); c.drawImage(img, x - img.width * z / 2, y - img.height * z / 2, img.width * z, img.height * z); } kit.starPath(x + r * .72, y - r * .72, r * .38, '#ffd65a'); };
+    slot(SLOT.stone, (x, y) => kit.stone(x, y, 21), `${fmt(b.stone)}/${EXP_BREW.stone}`, b.stone >= EXP_BREW.stone); mark('›', 521); slot(SLOT.potion, (x, y) => kit.potion(x, y, 22 * (1 + bump * .35)), k ? `${fmt(b.potion)}/${k.potion}` : fmt(b.potion), !k || b.potion >= k.potion);
+    if (k) { mark('+', 641); slot(SLOT.crop, (x, y) => leafy(k.id, x, y, 25), `${fmt(k.have)}/${k.n}`, k.have >= k.n); kit.text(t(CROP_NAME[k.id]), SLOT.crop[0], 118, 19, { fill: '#ffe9bd' }); const q = p.chance; mark('›', 779); kit.text(`${Math.round(q * 100)}%`, 779, 130, 31, { fill: q >= 1 ? '#cdf59a' : q >= .5 ? '#ffe08a' : '#ffb07a' }); const dn = plusDrop(p.plus); if (dn) { c.fillStyle = '#ff7a5c'; c.strokeStyle = INK; c.lineWidth = 4; c.lineJoin = 'round'; c.beginPath(); c.moveTo(751, 193); c.lineTo(765, 193); c.lineTo(758, 203); c.closePath(); c.stroke(); c.fill(); kit.text(`${Math.round(dn * 100)}%`, 787, 199, 20, { fill: '#ff9a7a' }); } }
+    if (p) { if (charge) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = charge * .9; const z = 130 + charge * 90 + Math.sin(n / 40) * 12; c.drawImage(kit.glow('#ffc13d'), SLOT.pet[0] - z / 2, SLOT.pet[1] - z / 2, z, z); c.restore(); } const sh = charge * 5 * Math.sin(n / 17); slot([SLOT.pet[0] + sh, SLOT.pet[1]], (x, y) => { c.fillStyle = puff ? '#55514c' : '#6f9a4c'; c.beginPath(); c.arc(x, y, 33, 0, TAU); c.fill(); kit.faceDisc(art[face(p.pet)], x, y + puff * 4, 33); }, k ? `+${p.plus} › +${p.plus + 1}` : `+${p.plus}`, true); }
+    for (const [id, [x, y]] of Object.entries(SLOT)) if (k || id !== 'crop') spots().push({ k: `lb:tip:${id}`, x, y: y + 8, w: 42, h: 54 }); if (k) spots().push({ k: 'lb:tip:chance', x: 779, y: 160, w: 34, h: 58 });
+    const can = b.stone >= EXP_BREW.stone && !busy, eat = k && b.potion >= k.potion && k.ok && !busy; c.save(); if (!can) c.globalAlpha = .55; plank('lb:brew:', 521, 262, 170, t('만들기'), 42, 23); c.restore(); c.save(); if (!eat) c.globalAlpha = .55; plank('lb:feed:', 779, 262, 190, t('강화하기'), 42, 23); c.restore();
+    for (const f of fly) if (!f.kind.startsWith('eat:')) (f.kind === 'stone' ? kit.stone : f.kind === 'potion' ? kit.potion : (x, y, r) => leafy(f.kind, x, y, r))(f.x, f.y, f.r);
+  }
+  // 작업대 쪽지: 재료·성공률·단추에 마우스를 올리면 작업대 아래에 따로 뜨는 양피지
+  const INKY = { fill: '#4a2b12', stroke: 'rgba(255,242,208,.85)', lw: 5 }, fit = (text, size, w) => { c.font = `${size}px 'Jua'`; return Math.min(size, size * w / c.measureText(text).width); };
+  let noteK = '', noteP = 0;
+  function sheetlet(at, w, h, y0 = 314, lo = 384, hi = 944) { // 위로 꼬리가 달린 쪽지 · 돌려주는 값: 가운데 x
+    const x = clamp(at, lo + w / 2, hi - w / 2), hw = w / 2, z = E.back(noteP); c.translate(x, y0); c.scale(z, z); c.translate(-x, -y0); c.lineJoin = 'round';
+    const path = (d) => { c.beginPath(); for (let a = -hw; a <= hw; a += 12) { if (Math.abs(x + a - at) < 12) { c.lineTo(at - 13, y0 + d); c.lineTo(at, y0 - 17 + d); c.lineTo(at + 13, y0 + d); } c.lineTo(x + a, y0 + d + Math.sin(a / 13) * 2.5); } for (let b = 0; b <= h; b += 12) c.lineTo(x + hw + Math.sin(b / 15) * 2.5, y0 + d + b); for (let a = hw; a >= -hw; a -= 12) c.lineTo(x + a, y0 + d + h + Math.sin(a / 11) * 3); for (let b = h; b >= 0; b -= 12) c.lineTo(x - hw + Math.sin(b / 14) * 2.5, y0 + d + b); c.closePath(); };
+    c.fillStyle = 'rgba(8,6,2,.5)'; path(9); c.fill(); const g = c.createRadialGradient(x, y0 + h / 2, 20, x, y0 + h / 2, w * .62); g.addColorStop(0, '#f9eac2'); g.addColorStop(1, '#d6b478'); c.fillStyle = g; c.strokeStyle = INK; c.lineWidth = 7; path(0); c.stroke(); c.fill(); return x;
+  }
+  const SKILL = { guard: ['맨 앞에 서면 적의 눈길을 끌어 대신 맞아요', '맞아도 덜 아파해요'], healer: ['싸우다 많이 다친 친구를 치료해요', '샘물을 못 만나도 오래 버텨요'], trap: ['덫을 열 번에 여덟 번쯤 풀어요', '너구리는 빠짐없이 풀어요'], secret: ['숨은 보물방으로 가는 길을 찾아요', '정찰 펫과 강아지가 잘해요'], '?': ['두 칸 앞 방까지 미리 보여요', '세계수 부엉이는 세 칸 앞까지 봐요'] };
+  function skill(id) { // 원정대 힘 아래 문양: 무슨 일인지 · 함께 가는 펫 가운데 (없으면 내 펫 가운데) 누가 하는지
+    const i = CAN.findIndex(([q]) => q === id), [, name, can] = CAN[i] || []; if (!name) return; if (noteK !== `can:${id}`) { noteK = `can:${id}`; noteP = 0; } noteP = Math.min(1, noteP + .09);
+    const mine = team().filter(can), all = mine.length ? mine : view().roster.filter(can).sort((a, b) => !!a.rest - !!b.rest || b.power - a.power), seen = new Set(), who1 = all.filter((q) => !seen.has(q.pet) && seen.add(q.pet)).slice(0, 7), y = 214, line = (text, x, yy, w, size = 21, col = '#4a2b12') => kit.text(text, x, yy, fit(text, size, w), { ...INKY, fill: col });
+    c.save(); const x = sheetlet(54 + i * 52, 390, who1.length ? 184 : 132, y, 14, 700); line(t(name), x, y + 32, 340, 27); line(t(SKILL[id][0]), x, y + 65, 360); line(t(SKILL[id][1]), x, y + 92, 360, 21, '#8a5a26'); line(who1.length ? t(mine.length ? '지금 함께 가는 펫' : '할 수 있는 펫') : t('아직 할 수 있는 펫이 없어요'), x, y + 120, 340, 18, mine.length ? '#2f7a3a' : '#b8402c');
+    who1.forEach((q, k) => { const X = x + (k - (who1.length - 1) / 2) * 48, Y = y + 153; c.fillStyle = INK; c.beginPath(); c.arc(X, Y, 21, 0, TAU); c.fill(); c.fillStyle = q.rest ? '#4a4640' : '#6f9a4c'; c.beginPath(); c.arc(X, Y, 18, 0, TAU); c.fill(); if (q.rest) c.globalAlpha = .45; kit.faceDisc(art[face(q.pet)], X, Y, 18); c.globalAlpha = 1; }); c.restore();
+  }
+  function crate(id) { // 도시락 작물 쪽지: 하나가 몇 끼인지
+    if (noteK !== `put:${id}`) { noteK = `put:${id}`; noteP = 0; } noteP = Math.min(1, noteP + .09); c.save(); const x = sheetlet(cellX(id), 270, 88); kit.text(`${t('특등급')} ${t(CROP_NAME[id])}`, x, 346, fit(`${t('특등급')} ${t(CROP_NAME[id])}`, 27, 240), INKY); const say = t('하나로 {n}끼 · {k}개면 {m}턴', { n: EXP_LUNCH[id], k: handful(id), m: lunchTurns(handful(id) * EXP_LUNCH[id], mouths()) }); kit.text(say, x, 380, fit(say, 21, 240), INKY); c.restore();
+  }
+  function note() {
+    const hv = hover(); if (hv.startsWith('lb:can:') && !ui.ask) return skill(hv.slice(7)); if (hv.startsWith('lb:put:') && pack && !ui.ask) return crate(hv.slice(7)); const id = !bench || busy || ui.ask ? '' : hv.startsWith('lb:tip:') ? hv.slice(7) : hv === 'lb:brew:' ? 'potion' : hv === 'lb:feed:' ? 'chance' : ''; if (id !== noteK) { noteK = id; noteP = 0; } if (!id) return; noteP = Math.min(1, noteP + .09);
+    const p = target(), k = recipe(p), at = { ...Object.fromEntries(Object.entries(SLOT).map(([a, b]) => [a, b[0]])), chance: 779 }[id], line = (text, x, y, w, size = 21, col = '#4a2b12') => kit.text(text, x, y, fit(text, size, w), { ...INKY, fill: col }); c.save();
+    if (id === 'stone') { const x = sheetlet(at, 340, 116); line(t('강화 원석'), x, 346, 300, 27); line(t('보물지도 원정에서 모아요'), x, 380, 310); line(t('별이 많은 지도일수록 많이 나와요'), x, 408, 310); }
+    else if (id === 'potion') { const x = sheetlet(at, 340, k ? 116 : 88); line(t('강화제'), x, 346, 300, 27); line(t('원석 {n}개로 하나를 만들어요', { n: EXP_BREW.stone }), x, 380, 310); if (k) line(t('이번 강화에 {n}개가 들어요', { n: k.potion }), x, 408, 310); }
+    else if (id === 'crop' && k) { // 이번 작물 · 마지막 단계는 아홉 가지를 한눈에 · 다음 단계에 들 작물
+      const nx = plusStep(p.plus + 1), all = !k.crop, w = all ? 520 : 360, x = sheetlet(at, w, all ? 156 : 116); line(all ? t('특등급 작물 아홉 가지') : `${t('특등급')} ${t(CROP_NAME[k.id])}`, x, 346, w - 40, 27);
+      if (all) k.ids.forEach((q, i) => { const X = x + (i - 4) * 54, have = view().bag.prem[q] || 0; morsel(q, X, 390, 36); kit.text(fmt(have), X, 421, 18, { ...INKY, fill: have >= k.n ? '#2f7a3a' : '#b8402c' }); }); else line(t('특등급 밭에서 거둬요'), x, 380, w - 30);
+      line(all ? t('{n}개씩 들어요', { n: k.n }) : nx ? `${t('다음 단계')}: ${nx.crop ? `${t(CROP_NAME[nx.crop])} ${nx.n.toLocaleString()}` : t('특등급 작물 아홉 가지')}` : '', x, all ? 450 : 408, w - 30, 21, '#8a5a26');
+    } else if (p) { // 펫·성공률·강화 단추: 얼마나 세지는지 · 실패할 때마다 오르는 성공률
+      const sure = p.chance >= 1, dn = plusDrop(p.plus), x = sheetlet(at, 430, sure ? 116 : 196), up = petStats(p.pet, p.lv, p.plus + 1); line(`${tr(p.name)}  +${p.plus} › +${p.plus + 1}`, x, 346, 390, 27); line([['hp', '체력'], ['atk', '힘'], ['agi', '재주']].map(([a, l]) => `${t(l)} +${up[a] - p[a]}`).join('    '), x, 379, 390, 22, '#2f7a3a');
+      if (sure) line(t('반드시 성공해요'), x, 408, 390); else if (dn) { // +10 부터: 오름 · 그대로 · 내려감
+        [[p.plus + 1, p.chance, '#cfe8a0', '#2f7a3a'], [p.plus, 1 - p.chance - dn, '#e6cb94', '#4a2b12'], [p.plus - 1, dn, '#f3b9a2', '#b8402c']].forEach(([lv, q, bg, ink], i) => { const X = x + (i - 1) * 128; c.fillStyle = bg; c.strokeStyle = ink; c.lineWidth = 3; c.beginPath(); c.roundRect(X - 58, 402, 116, 34, 11); c.fill(); c.stroke(); kit.text(`+${lv}`, X - 25, 420, 21, { ...INKY, fill: ink, lw: 0.01 }); kit.text(`${Math.round(q * 100)}%`, X + 24, 420, 21, { ...INKY, fill: ink, lw: 0.01 }); });
+        line(t('실패하면 한 단계 내려갈 수 있어요'), x, 461, 400); line(t('높이 오를수록 성공하기 어려워요'), x, 488, 400, 21, '#8a5a26');
+      } else {
+        const odds = []; for (let f = 0; f < 9; f++) { odds.push(plusChance(p.plus, f)); if (odds.at(-1) >= 1) break; } const now1 = odds.findIndex((q) => q >= p.chance);
+        odds.forEach((q, i) => { const X = x + (i - (odds.length - 1) / 2) * 80, on = i === now1; if (i) kit.text('›', X - 40, 419, 24, { ...INKY, fill: '#8a5a26' }); c.globalAlpha = i < now1 ? .4 : 1; c.fillStyle = on ? '#ffd65a' : '#e6cb94'; c.strokeStyle = on ? INK : '#8a5a26'; c.lineWidth = on ? 4 : 2.5; c.beginPath(); c.roundRect(X - 29, 402, 58, 33, 11); c.fill(); c.stroke(); kit.text(`${Math.round(q * 100)}%`, X, 420, 20, { ...INKY, lw: on ? 0.01 : 4 }); c.globalAlpha = 1; });
+        line(t('실패할 때마다 성공률이 올라요'), x, 461, 400); line(t('실패해도 단계는 그대로, 재료만 사라져요'), x, 488, 400, 21, '#8a5a26');
+      }
+    } c.restore();
+  }
+  function parchment(x, y, k, star) { // 별마다 종이 빛깔이 다른 지도
+    c.save(); c.translate(x, y); c.scale(k, k); c.rotate(-.06); c.lineJoin = 'round'; c.fillStyle = ['#f3e2b2', '#bfe0d8', '#d9c2f2'][star - 1]; c.strokeStyle = INK; c.lineWidth = 3.4; c.beginPath(); c.moveTo(-17, -12); c.lineTo(-6, -16); c.lineTo(6, -12); c.lineTo(17, -16); c.lineTo(17, 11); c.lineTo(6, 15); c.lineTo(-6, 11); c.lineTo(-17, 15); c.closePath(); c.stroke(); c.fill();
+    c.strokeStyle = 'rgba(70,40,14,.28)'; c.lineWidth = 1.4; for (const X of [-6, 6]) { c.beginPath(); c.moveTo(X, X < 0 ? -15 : -11); c.lineTo(X, X < 0 ? 11 : 14); c.stroke(); } c.strokeStyle = '#7a4a22'; c.lineWidth = 2; c.setLineDash([2.5, 3]); c.beginPath(); c.moveTo(-12, 7); c.quadraticCurveTo(-5, -7, 3, 2); c.stroke(); c.setLineDash([]); c.strokeStyle = '#c8402c'; c.lineWidth = 2.8; c.lineCap = 'round'; c.beginPath(); c.moveTo(7, -6); c.lineTo(13, 0); c.moveTo(13, -6); c.lineTo(7, 0); c.stroke(); c.restore();
+  }
+  function satchel() { // 탐험 가방 속: 지도 · 원석 · 강화제 · 특등급 작물
+    if (!bag || ui.ask) return; board(404, 96, 528, 172); const own = owned(), v = view(), best = pick.length ? team().reduce((a, p) => a + p.power, 0) : v.roster.filter((p) => !p.rest).map((p) => p.power).sort((a, b) => b - a).slice(0, EXP_PARTY).reduce((a, x) => a + x, 0);
+    own.forEach((n, i) => {
+      const star = i + 1, x = MAPX[i], y = 172, on = run.phase === 'party' && run.star === star, hot = hover() === `lb:map:${star}`, need = v.rec[star]; c.save(); if (on) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 + Math.sin(now() / 300) * .12; c.drawImage(kit.glow('#ffc13d'), x - 84, y - 84, 168, 168); c.restore(); }
+      const g = c.createRadialGradient(x, y - 10, 4, x, y, 62); g.addColorStop(0, '#6b4526'); g.addColorStop(1, '#351f0e'); c.fillStyle = g; c.strokeStyle = on ? '#ffd65a' : hot && n ? '#e8b873' : INK; c.lineWidth = on ? 5 : 6; c.beginPath(); c.roundRect(x - 43, y - 50, 86, 100, 12); c.fill(); c.stroke(); c.globalAlpha = n ? 1 : .22;
+      parchment(x, y - 12 - (hot && n ? 3 : 0), 1.75, star); for (let k = 0; k < star; k++) kit.starPath(x + (k - i / 2) * 22, y + 33, 9.5, '#ffd65a'); if (n > 1) kit.text(`×${n}`, x + 32, y - 40, 22); c.restore();
+      if (n) kit.text(`${t('추천')} ${need}`, x, y + 71, 19, { fill: best >= need ? '#cdf59a' : best >= need * EXP_WARN ? '#ffe0a0' : '#ff9a7a' }); spots().push({ k: `lb:map:${star}`, x, y, w: 46, h: 54 });
+    });
+    const img = art[crop(v.bag.cropId)]; if (!img && v.bag.cropId) load(crop(v.bag.cropId)).then((i) => { art[crop(v.bag.cropId)] = i; });
+    [['stone', '원석', v.bag.stone, (x, y) => kit.stone(x, y, 16)], ['potion', '강화제', v.bag.potion, (x, y) => kit.potion(x, y, 17)], ['crop', '특등급 작물', v.bag.crop, (x, y) => { if (img) { const k = 38 / Math.max(img.width, img.height); c.drawImage(img, x - img.width * k / 2, y - img.height * k / 2, img.width * k, img.height * k); } kit.starPath(x + 14, y - 14, 7, '#ffd65a'); }], ['fish', '물고기', v.bag.fish, (x, y) => morsel('fish', x, y, 38)]].forEach(([k, l, n, art1], i) => {
+      const x = 743 + i * 52, y = 172, hot = hover() === `lb:item:${k}`; c.fillStyle = '#351f0e'; c.strokeStyle = INK; c.lineWidth = 5; c.beginPath(); c.roundRect(x - 22, y - 30, 44, 60, 10); c.fill(); c.stroke(); c.save(); if (!n) c.globalAlpha = .3; art1(x, y - 3); c.restore(); kit.text(fmt(n), x, y + 47, 20, { fill: n ? '#fff4d6' : '#a08a6a' }); spots().push({ k: `lb:item:${k}`, x, y, w: 25, h: 32 }); if (hot) kit.text(t(l), x, y - 50, 20);
+    });
+  }
+  function basketSpot() { // 그루터기 위의 바구니와 버틸 턴
+    if (run.phase !== 'party') return; const [x, y] = PACK, n = turns(), hot = hover() === 'lb:pack:', call = !n && pick.length, z = 1 + jig * .16 + (hot ? .07 : 0); c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = call ? .55 + Math.sin(now() / 260) * .25 : hot || pack ? .45 : .2; c.drawImage(kit.glow('#ffc13d'), x - 80, y - 80, 160, 160); c.restore();
+    kit.basket(x, y + jig * 3, 34 * z, Object.keys(packed().items).slice(-3)); kit.text(n ? t('{n}끼', { n: lunchMeals(packed()) }) : t('도시락'), x, y + 54, 24, { fill: !n ? '#ffe9bd' : heavy() ? '#ffb07a' : n < EXP_LUNCH_LOW ? '#ff9a7a' : n < EXP_LUNCH_WARN[run.star] ? '#ffe08a' : '#cdf59a' }); if (n) kit.text(t('약 {n}턴', { n }), x, y + 78, 18, { fill: '#e6d9bb' }); spots().push({ k: 'lb:pack:', x, y: y + 6, r: 52 });
+  }
+  function packBoard() { // 도시락 담는 판: 작물을 누르면 한 줌 담고, 아래 동그라미로 한 줌 덜어 냄
+    if (pack && !ui.ask) { board(404, 96, 528, 198); const over = heavy(), word = t(over ? '이기면 남은 건 잔치에서 다 먹어 버려요' : '한 턴에 한 끼씩 먹고 힘을 내요'); kit.text(word, 668, 72, fit(word, 27, 500), { fill: over ? '#ffb07a' : '#ffe9bd' }); const { items } = packed();
+      for (const id of IDS) { const x = cellX(id), y = 142, n = items[id] || 0, left = stock(id) - n, hot = hover() === `lb:put:${id}`; c.fillStyle = '#351f0e'; c.strokeStyle = n ? '#ffd65a' : hot && left ? '#e8b873' : INK; c.lineWidth = 5; c.beginPath(); c.roundRect(x - 24, y - 30, 48, 60, 10); c.fill(); c.stroke(); c.save(); if (!left) c.globalAlpha = .3; kit.food(id, x, y - 8 - (hot && left ? 3 : 0), 17); c.restore(); kit.text(fmt(left), x, y + 20, 17, { fill: left ? '#fff4d6' : '#a08a6a' }); spots().push({ k: `lb:put:${id}`, x, y, w: 27, h: 32 });
+        if (!n) kit.text(t('{n}끼', { n: EXP_LUNCH[id] }), x, 190, fit(t('{n}끼', { n: EXP_LUNCH[id] }), 19, 52), { fill: left ? '#f0d3a0' : '#a08a6a' });
+        if (n) { kit.text(fmt(n), x, 188, 19, { fill: '#ffd65a' }); const h2 = hover() === `lb:take:${id}`; kit.wood(x, 212, h2 ? 13 : 11, h2 ? '#ffe08a' : ''); c.fillStyle = '#4b2f16'; c.beginPath(); c.roundRect(x - 6, 210, 12, 4, 2); c.fill(); spots().push({ k: `lb:take:${id}`, x, y: 212, r: 17 }); } }
+      plank('lb:fill:', 505, 260, 170, t('알아서 담기'), 42, 23); plank('lb:empty:', 658, 260, 110, t('비우기'), 42, 23); const n = turns(); kit.basket(764, 262, 15); kit.text(t('약 {n}턴', { n }), 792, 261, 31, { align: 'left', fill: over ? '#ffb07a' : n < EXP_LUNCH_LOW ? '#ff9a7a' : n < EXP_LUNCH_WARN[run.star] ? '#ffe08a' : '#cdf59a' });
+    } if (!gym) for (const f of fly) if (f.kind.startsWith('eat:')) kit.food(f.kind.slice(4), f.x, f.y, f.r);
+  }
+  function banner() { // 왼쪽 위: 어디로 · 얼마나 센 원정대인지 (깃발이 추천)
+    if (run.phase !== 'party') return kit.text(t('원정대 야영지'), 32, 40, 40, { align: 'left', fill: kit.grad(40, 40, '#fffbe0', '#b9e36a') });
+    const { rec } = view(), need = rec?.[run.star] || 0, name = t(THEMES[run.theme].name), sum = team().reduce((a, p) => a + p.power, 0); power = lerp(power, sum, .12); if (Math.abs(power - sum) < .6) power = sum; kit.text(name, 32, 40, 40, { align: 'left', fill: kit.grad(40, 40, '#fffbe0', '#b9e36a') }); c.font = "40px 'Jua'"; const tw = c.measureText(name).width; for (let i = 0; i < run.star; i++) kit.starPath(32 + tw + 32 + i * 34, 37, 15, '#ffd65a');
+    const x = 36, y = 86, w = 330, max = Math.max(need * 1.5, sum), ok = sum >= need, X = x + (w * need) / max; kit.gauge(x, y, w, 18, power / max, power / max, ok ? ['#d3f57f', '#55b03a'] : ['#ffe27a', '#e8942c']); c.strokeStyle = INK; c.lineCap = 'round'; c.lineWidth = 8; c.beginPath(); c.moveTo(X, y + 22); c.lineTo(X, y - 16); c.stroke(); c.strokeStyle = '#fff1c9'; c.lineWidth = 3.5; c.stroke(); c.fillStyle = ok ? '#8fdc5a' : '#e2563a'; c.strokeStyle = INK; c.lineWidth = 3.5; c.lineJoin = 'round'; c.beginPath(); c.moveTo(X, y - 17); c.lineTo(X + 20, y - 10); c.lineTo(X, y - 3); c.closePath(); c.stroke(); c.fill();
+    kit.text(`${t('원정대 힘')} ${Math.round(power)}`, x, y + 42, 24, { align: 'left', fill: ok ? '#cdf59a' : '#ffe0a0' }); kit.text(`${t('추천')} ${need}`, x + w, y + 42, 20, { align: 'right', fill: '#e6d9bb' });
+    CAN.forEach(([k, , f], i) => { const X = 54 + i * 52, Y = 172, has = team().some(f), hot = hover() === `lb:can:${k}`; lit[i] = lerp(lit[i], has ? 1 : 0, .16); const z = 1 + Math.sin(lit[i] * Math.PI) * .45 + (hot ? .1 : 0); if (lit[i] > .02) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = lit[i] * .5; c.drawImage(kit.glow('#ffd65a'), X - 36, Y - 36, 72, 72); c.restore(); } c.save(); c.globalAlpha = .28 + lit[i] * .72; (k === 'guard' || k === 'healer' ? kit.roleIcon : icon)(k, X, Y, 17 * z); c.restore(); spots().push({ k: `lb:can:${k}`, x: X, y: Y, r: 25 }); });
+  }
+  function draw() {
+    camp(); places(); const back = units.filter((u) => u.y < FIRE[1] + 10).sort((a, b) => a.y - b.y), front = units.filter((u) => u.y >= FIRE[1] + 10); for (const u of back) drawPet(u); fire(); for (const u of front) drawPet(u);
+    if (Math.random() < .3) part({ x: FIRE[0] + rnd(-20, 20), y: FIRE[1] - 40, vy: rnd(-150, -60), vx: rnd(-24, 24), size: rnd(5, 11), life: rnd(700, 1500), color: '#ffb04a' }); if (Math.random() < .035) sfx.crackle();
+    const v = c.createRadialGradient(W / 2, H * .5, 380, W / 2, H * .5, 820); v.addColorStop(0, 'rgba(5,7,16,0)'); v.addColorStop(1, 'rgba(5,7,16,.7)'); c.fillStyle = v; c.fillRect(0, 0, W, H);
+    for (const uid of pick) { const u = units.find((x) => x.uid === uid && !x.gone); if (u) { const p = pet(uid); if (p && !u.run) { kit.roleIcon(p.role, u.x - 34, u.y + 6, 11); kit.text(tr(p.name), u.x - 18, u.y + 7, 18, { align: 'left' }); } spots().push({ k: `lb:pet:${uid}`, x: u.x, y: u.y - 60, r: 62 }); } }
+    basketSpot(); banner(); sheet(); shelf(); benchBoard(); satchel(); gymBoard(); packBoard();
+    button('lb:bag:', run.phase === 'party' ? 936 : 1008, 50, t('탐험 가방'), () => { c.fillStyle = '#b9773a'; c.beginPath(); c.roundRect(-15, -8, 30, 23, 6); c.stroke(); c.fill(); c.lineWidth = 7; c.strokeStyle = INK; c.beginPath(); c.arc(0, -8, 8, Math.PI, 0); c.stroke(); c.lineWidth = 3; c.strokeStyle = '#e8b873'; c.stroke(); c.strokeStyle = INK; c.lineWidth = 3; c.fillStyle = '#d79550'; c.beginPath(); c.moveTo(-15, -4); c.quadraticCurveTo(0, 12, 15, -4); c.lineTo(15, -8); c.lineTo(-15, -8); c.closePath(); c.stroke(); c.fill(); c.fillStyle = '#ffd65a'; c.beginPath(); c.arc(0, 4, 3.4, 0, TAU); c.stroke(); c.fill(); }, 1);
+    if (run.phase === 'party') button('fold', 1008, 50, t('지도 접기'), () => { c.fillStyle = '#f1dfae'; c.beginPath(); c.roundRect(-14, -12, 28, 24, 3); c.stroke(); c.fill(); c.strokeStyle = '#c0532f'; c.lineWidth = 4; c.beginPath(); c.moveTo(-6, -5); c.lineTo(6, 6); c.moveTo(6, -5); c.lineTo(-6, 6); c.stroke(); }, 1);
+    button('sfx', 1080, 50, sfx.on ? t('효과음 끄기') : t('효과음 켜기'), null, 1); button('music', 1152, 50, music.on ? t('음악 끄기') : t('음악 켜기'), null, 1); button('home', 1224, 50, t('농장으로'), null, 1);
+    if (run.phase !== 'party') { kit.text(t('보물지도가 있으면 떠날 수 있어요'), 1096, 636, 21, { fill: '#ffe9bd' }); return; } const ready = pick.length > 0; if (ready) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .4 + Math.sin(now() / 300) * .15; c.drawImage(kit.glow('#ffc13d'), 900, 540, 392, 200); c.restore(); } c.save(); if (!ready) c.globalAlpha = .45; plank('depart', 1096, 636, 262, t('떠나기'), 92, 46); c.restore(); if (!ready) kit.text(t('함께 갈 펫을 골라요'), 1096, 702, 21, { fill: '#ffe9bd' });
+  }
+  return { draw, note, press, back() { if (!(bench || bag || gym || pack) || run.phase !== 'party') return false; bench = bag = gym = pack = false; sfx.paper(false); return true; }, get lunch() { return packed().items; }, get turns() { return turns(); }, openPack() { openPack(true); }, off(on) { gone = null; if (on) { gone = packed(); lastLunch = gone.items; } }, get picked() { return pick.slice(); }, get power() { return team().reduce((a, p) => a + p.power, 0); } };
+}

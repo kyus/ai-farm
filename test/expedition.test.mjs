@@ -1,0 +1,312 @@
+// 🗺️ 보물지도 원정 (0.20.0 샘플): `npm test`
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Game, CROPS, DECOR, levelNeed } from '../src/game.js';
+import { makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST } from '../public/expedition.js';
+
+const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
+const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
+const maps = (...stars) => stars.map((star, k) => ({ star, seed: 101 + k * 37 })); // 별이 정해진 지도들
+// 하트 5개 펫 넷 (곰·코기·검은 고양이·롭이어)
+const LUNCH = { carrot: 3000 }; // 끝까지 가고도 남는 도시락
+const withParty = () => {
+  const g = newGame(); g.state.lifetime.coins = (levelNeed(28) + levelNeed(29)) / 2;
+  const homes = [['bear-den', 2], ['doghouse-corgi', 1], ['cat-tower-black', 1], ['rabbit-hutch-lop', 1]];
+  homes.forEach(([id], k) => { g.state.decor.push({ id, uid: 8800 + k, i: 30 + k * 3, j: 30 }); g.state.pets[8800 + k] = { love: 150 }; });
+  g.state.dig.maps = maps(1, 1); g.state.stock['prem-carrot'] = 99999;
+  return g;
+};
+
+test('🗺️ 역할: 모든 펫 종이 다섯 역할 중 하나', () => {
+  for (const sp of PETS_ALL) assert.ok(SPECIES_ROLE[sp], sp);
+});
+
+test('🗺️ 갈림길 지도: 모든 방에 갈 수 있고 마지막은 보스 하나 · 같은 seed 면 같은 지도', () => {
+  for (let seed = 1; seed < 40; seed++) {
+    const d = makeDungeon(seed, 1), reach = new Set(d.nodes.filter((n) => n.L === 0).map((n) => n.id));
+    for (const n of [...d.nodes].sort((a, b) => a.L - b.L)) if (reach.has(n.id)) n.next.forEach((x) => reach.add(x));
+    assert.equal(reach.size, d.nodes.length, `seed ${seed}`);
+    assert.deepEqual(d.nodes.filter((n) => n.type === 'boss').map((n) => n.L), [EXP_LAYERS]);
+    assert.equal(d.nodes.filter((n) => n.hidden).length, 3, '층마다 숨은 방 하나');
+  }
+  assert.deepEqual(makeDungeon(7, 2), makeDungeon(7, 2));
+});
+
+test('🗺️ 자동 전투: 같은 난수면 같은 결과 · 이긴 쪽만 남음', () => {
+  const team = () => ['bear', 'dog-corgi', 'cat-black', 'rabbit-lop'].map((p, k) => { const s = petStats(p, 8); return { key: `p${k}`, pet: p, role: roleOf(p), ...s, max: s.hp, front: k < 2 }; });
+  const a = team(), b = team(), fa = makeFoes('moss', 1, 3, 'battle', rng(5)), fb = makeFoes('moss', 1, 3, 'battle', rng(5));
+  const x = fight(a, fa, rng(9)), y = fight(b, fb, rng(9));
+  assert.deepEqual(x, y);
+  assert.ok(x.win ? fa.every((f) => f.hp === 0) : a.every((p) => p.hp === 0));
+});
+
+test('👑 보스전은 길게 끌지 않음: 어울리는 레벨에서 가운데 값이 50번 안쪽', () => {
+  for (const [star, lv, plus] of [[1, 19, 0], [2, 26, 3], [3, 30, 10]]) {
+    const n = [];
+    for (let seed = 1; seed <= 200; seed++) {
+      const team = ['bear', 'dog-corgi', 'cat-black', 'rabbit-lop'].map((p, k) => { const s = petStats(p, lv, plus); return { key: `p${k}`, pet: p, role: roleOf(p), ...s, max: s.hp, front: k < 2 }; });
+      n.push(fight(team, makeFoes('moss', star, EXP_LAYERS, 'boss', rng(seed)), rng(seed + 999)).events.length);
+    }
+    assert.ok(n.sort((x, y) => x - y)[100] <= 50, `★${star} Lv.${lv}: ${n[100]}번`);
+  }
+});
+
+test('🗺️ 원정: 지도 펼치기 → 원정대 → 방 고르기 → 물러나면 보물 다 · 경험치', () => {
+  const g = withParty();
+  assert.equal(g.expStart([8800], LUNCH).ok, false, '펼친 지도가 없음');
+  assert.ok(g.expOpen().ok); assert.equal(g.state.dig.maps.length, 1); assert.equal(g.state.exp.star, 1);
+  const roster = g.view().expedition.roster; assert.equal(roster.length, 4); assert.ok(roster.every((p) => p.lv === EXP_START_LV));
+  assert.equal(g.expStart([9999], LUNCH).ok, false);
+  assert.ok(g.expStart([8800, 8801, 8802, 8803], LUNCH).ok);
+  const v = g.view().expedition.run; assert.equal(v.phase, 'run'); assert.ok(v.next.length >= 2);
+  assert.equal(g.expMove(9999).ok, false, '못 가는 방');
+  const r = g.expMove(v.next[0]); assert.ok(r.ok); assert.equal(r.room.type, 'battle'); assert.ok(r.room.events.length > 0);
+  const coins = g.state.coins, loot = g.state.exp.loot.coins;
+  if (g.state.exp.phase === 'run') {
+    const out = g.expRetreat(); assert.equal(out.result.how, 'retreat');
+    assert.equal(g.state.coins - coins, loot, '물러나면 모은 것 전부');
+    assert.ok(g.state.pets[8800].xp > 0 || g.state.pets[8800].lv > EXP_START_LV, '경험치');
+  }
+  assert.ok(g.expClose().ok); assert.equal(g.state.exp, null);
+});
+
+test('🗺️ 전멸: 모은 보물의 1/3 · 쓰러진 펫은 1시간 쉬고 그동안 못 감', () => {
+  const g = withParty(); g.state.dig.maps = maps(2); g.expOpen(2);
+  assert.equal(g.state.exp.star, 2);
+  for (const p of [8800, 8801, 8802, 8803]) g.state.pets[p].lv = 1;
+  g.expStart([8800, 8801, 8802, 8803], LUNCH);
+  g.state.exp.loot.coins = 900;
+  let out;
+  for (let k = 0; k < 40 && g.state.exp.phase === 'run'; k++) {
+    if (g.state.exp.event) { g.expEvent('leave'); continue; }
+    out = g.expMove(g.view().expedition.run.next[0]);
+  }
+  assert.equal(g.state.exp.result.how, 'wipe', 'Lv.1 로 ★2 는 못 깸');
+  assert.ok(g.state.exp.result.coins >= 300 && g.state.exp.result.coins < 900 + 1e9);
+  const now = Date.now();
+  assert.ok(g.view().expedition.roster.every((p) => p.rest > EXP_REST_MS - 60_000));
+  g.expClose(); g.state.dig.maps = maps(1); g.expOpen(1);
+  assert.equal(g.expStart([8800], LUNCH).ok, false, '쉬는 펫');
+});
+
+test('🏋️ 훈련: Claude 가 일하는 동안만 하트 5개 펫에게 경험치', () => {
+  const g = withParty(); g.state.pets[8803].love = 100; g.state.petsSeen = {}; // 하트 4개 · 하트 5개를 찍은 적 없음
+  g.state.lastActivity = 0; g.advanceTraining(3600, true);
+  assert.ok(!g.state.pets[8800].xp, '일 안 하면 안 오름');
+  g.state.lastActivity = Date.now(); g.advanceTraining(3600, true);
+  assert.equal(Math.round(g.state.pets[8800].xp + (g.state.pets[8800].lv > EXP_START_LV ? xpNeed(EXP_START_LV) : 0)), EXP_TRAIN_XP_H);
+  assert.ok(!g.state.pets[8803].xp, '하트 4개는 아직');
+  g.advanceTraining(3600 * 3, true); assert.ok(g.state.pets[8800].lv > EXP_START_LV, '레벨 오름');
+});
+
+test('🗺️ 지도를 펼치고 원정대 없이 닫으면 지도를 돌려줌', () => {
+  const g = withParty(); g.expOpen(); assert.equal(g.state.dig.maps.length, 1);
+  g.expClose(); assert.equal(g.state.dig.maps.length, 2);
+});
+
+test('🗺️ 하트 5개를 한 번 찍은 펫은 애정이 조금 줄어도 원정대에 남음', () => {
+  const g = withParty(); g.state.petsSeen = {};
+  assert.equal(g.expRoster().length, 4);
+  g.state.pets[8800].love = 140; // 돌보지 않아 하트 4개로
+  assert.equal(g.expRoster().length, 4);
+  g.state.pets[8801].love = 140; delete g.state.pets[8801].five;
+  assert.equal(g.expRoster().length, 3, '한 번도 안 찍었으면 빠짐');
+});
+
+test('🗺️ 지도의 별은 캐는 순간 정해짐 · 가진 지도 가운데 골라 펼침 · 접거나 바꿔 펴도 그대로', () => {
+  const g = withParty(); g.state.dig.maps = [];
+  assert.equal(g.addMap(() => 0.1).star, 1); assert.equal(g.addMap(() => 0.99).star, 3, '처음에도 어려운 지도가 드물게'); g.addMap(() => 0.85);
+  const share = (best) => { g.state.expBest = best; const n = [0, 0, 0]; const r = rng(5); for (let k = 0; k < 2000; k++) n[rollStar(best, r) - 1]++; return n; };
+  assert.ok(share(0)[0] > 1500 && share(3)[2] > 1500, '강해지면 어려운 지도가 더 나옴');
+  assert.deepEqual(g.view().expedition.mapStars, [1, 1, 1]); assert.deepEqual(g.view().dig.maps, [1, 1, 1]);
+  const seed3 = g.state.dig.maps.find((m) => m.star === 3).seed;
+  assert.ok(g.act({ type: 'expOpen', star: 3 }).ok); assert.equal(g.state.exp.star, 3); assert.equal(g.state.exp.seed, seed3);
+  assert.ok(g.act({ type: 'expOpen', star: 1 }).ok, '떠나기 전엔 다른 지도로 바꿔 펼 수 있음'); assert.equal(g.state.exp.star, 1); assert.deepEqual(g.mapStars, [0, 1, 1]);
+  assert.equal(g.act({ type: 'expOpen', star: 1 }).ok, false, '없는 별은 못 펼침'); assert.equal(g.state.exp.star, 1);
+  g.expClose(); g.act({ type: 'expOpen', star: 3 }); assert.equal(g.state.exp.seed, seed3, '접었다 펴도 같은 지도');
+  g.expStart([8800], LUNCH); assert.equal(g.act({ type: 'expOpen', star: 1 }).ok, false, '떠난 뒤엔 못 바꿈');
+  assert.deepEqual(g.mapStars, [1, 1, 0]);
+});
+
+test('🗺️ 안 고르면 해 볼 만한 가장 어려운 지도 · 장수만 세던 예전 저장도 지도로 바뀜 · 보스가 떨군 지도에도 별', () => {
+  const g = withParty(); g.state.dig.maps = maps(3, 2, 1); g.expOpen(); assert.equal(g.state.exp.star, 1, '약하면 가장 쉬운 것'); g.expClose();
+  for (const p of [8800, 8801, 8802, 8803]) Object.assign(g.state.pets[p], { lv: 27, plus: 3 }); g.expOpen(); assert.equal(g.state.exp.star, 2); g.expClose();
+  g.state.dig.maps = 3; g.state.dig.rolled = { star: 2, seed: 7 }; assert.equal(g.mapBag.length, 3); assert.deepEqual(g.mapBag[0], { star: 2, seed: 7 }); assert.equal(g.state.dig.rolled, undefined);
+  g.state.dig.maps = maps(1); g.expOpen(1); g.expStart([8800], LUNCH); g.state.exp.loot.maps = 1; g.expFinish('clear'); assert.equal(g.state.exp.result.mapStars.length, 1); assert.equal(g.state.dig.maps.length, 1);
+});
+
+test('💎 원석: 방마다 별만큼 모이고 물러나면 전부, 전멸이면 1/3', () => {
+  const g = withParty(); for (const p of [8800, 8801, 8802, 8803]) g.state.pets[p].lv = 25; g.expOpen(1); g.expStart([8800, 8801, 8802, 8803], LUNCH);
+  const r = g.expMove(g.view().expedition.run.next[0]);
+  assert.ok(r.room.win); assert.equal(r.room.stone, EXP_STONE.battle); assert.equal(g.state.exp.loot.stone, EXP_STONE.battle);
+  g.state.exp.loot.stone = 10; g.expRetreat(); assert.equal(g.state.expBag.stone, 10);
+  g.expClose(); g.state.dig.maps = maps(1); g.expOpen(1); g.expStart([8800], LUNCH); delete g.state.exp.loot.stone; // 예전에 떠난 원정엔 이 칸이 없음
+  assert.ok(g.expRetreat().ok); assert.equal(g.state.expBag.stone, 10);
+  g.expClose(); g.state.dig.maps = maps(1); g.expOpen(1); g.expStart([8800], LUNCH); g.state.exp.loot.stone = 10; g.expFinish('wipe'); assert.equal(g.state.expBag.stone, 13);
+});
+
+test('🧪 강화: 원석 5개로 강화제 · 단계마다 정해진 특등급 작물 · 능력치가 오름', () => {
+  const g = withParty(), b = () => g.view().expedition.bag, st = g.state.stock; delete st['prem-carrot'];
+  assert.equal(g.expBrew().ok, false, '원석 없음'); g.state.expBag = { stone: 7 }; assert.ok(g.expBrew().ok); assert.equal(b().stone, 2); assert.equal(b().potion, 1);
+  st['prem-pineapple'] = 9000; st.carrot = 9000; assert.equal(g.expEnhance(8800).ok, false, '당근이 있어야'); assert.equal(b().potion, 1, '모자라면 아무것도 안 씀');
+  st['prem-carrot'] = 5001; const at = () => g.expRoster().find((p) => p.uid === 8800), was = at(); assert.equal(was.chance, 1);
+  assert.ok(g.expEnhance(8800, () => 0.999).win, '+3 까지는 반드시 성공'); assert.equal(at().plus, 1); assert.ok(at().hp > was.hp && at().atk > was.atk && at().power > was.power); assert.equal(st['prem-carrot'], 1); assert.equal(st.carrot, 9000, '보통 작물은 안 씀');
+  assert.equal(b().potion, 0); assert.equal(g.expEnhance(8800).ok, false, '강화제 없음'); assert.equal(g.expEnhance(9999).ok, false);
+  g.state.expBag.potion = 99; for (const id of Object.keys(b().prem)) st[`prem-${id}`] = 9000; for (let k = 2; k <= EXP_PLUS_SAFE; k++) assert.ok(g.expEnhance(8800, () => 0).win);
+  assert.equal(b().potion, 99 - EXP_PLUS_STEP.slice(1).reduce((a, k) => a + k.potion, 0)); assert.equal(st['prem-grape'], 9000 - 125 - 40, '+10 은 아홉 가지 모두');
+});
+
+test('🧪 강화 실패: 재료만 사라지고 단계는 그대로 · 성공률이 올라 언젠가 반드시 · 평균 소모가 표대로', () => {
+  const g = withParty(), st = g.state.stock, at = () => g.expRoster().find((p) => p.uid === 8800); g.state.expBag = { stone: 0, potion: 1e6 }; for (const id of Object.keys(g.view().expedition.bag.prem)) st[`prem-${id}`] = 1e9;
+  g.state.pets[8800].plus = 7; const seen = []; for (let k = 0; k < 4; k++) { seen.push(at().chance); const r = g.expEnhance(8800, () => 0.95); assert.equal(r.win, k === 3); if (k < 3) assert.equal(at().plus, 7); }
+  assert.deepEqual(seen, [0.3, 0.6, 0.9, 1]); assert.equal(at().plus, 8); assert.equal(at().chance, 0.25, '다음 단계는 처음부터');
+  const want = [5000, 3000, 1800, 1000, 600, 400, 300, 250, 200, 100], r = rng(11); let pots = 0;
+  want.forEach((w, plus) => { const p = g.state.pets[8800], id = `prem-${EXP_PLUS_STEP[plus].crop || 'grape'}`, a = st[id], q = g.state.expBag.potion; for (let k = 0; k < 4000; k++) { p.plus = plus; delete p.fails; while (p.plus === plus) g.expEnhance(8800, r); } const avg = (a - st[id]) / 4000; pots += (q - g.state.expBag.potion) / 4000; assert.ok(Math.abs(avg / w - 1) < 0.04, `+${plus + 1}: ${avg} ≈ ${w}`); });
+  assert.ok(Math.abs(pots - 55) < 1.5, `강화제 평균 ${pots}`);
+});
+
+test('🧪 +10 위로 끝없이: 성공률이 점점 낮아지고 실패하면 한 단계 내려갈 수 있음 · +10 아래로는 +9 까지만', () => {
+  const g = withParty(), st = g.state.stock, p = g.state.pets[8800], at = () => g.expRoster().find((q) => q.uid === 8800), seq = (...v) => () => v.shift(); g.state.expBag = { stone: 0, potion: 1e6 }; for (const id of Object.keys(g.view().expedition.bag.prem)) st[`prem-${id}`] = 1e9;
+  p.plus = 10; const was = st['prem-carrot'], hp = at().hp; assert.equal(at().chance, EXP_OVER.p); let r = g.expEnhance(8800, seq(0)); assert.ok(r.win); assert.equal(at().plus, 11); assert.ok(at().hp > hp); assert.equal(was - st['prem-carrot'], 40, '드는 것은 +10 때와 같음');
+  const c11 = at().chance; r = g.expEnhance(8800, seq(0.99, 0.99)); assert.deepEqual([r.win, r.drop, at().plus, at().chance], [false, false, 11, c11], '그대로 · 성공률은 쌓이지 않음');
+  r = g.expEnhance(8800, seq(0.99, 0)); assert.deepEqual([r.drop, r.plus, at().plus], [true, 10, 10]); r = g.expEnhance(8800, seq(0.99, 0)); assert.equal(at().plus, 9, '+10 에서도 내려감'); assert.equal(at().chance, 0.2); r = g.expEnhance(8800, seq(0.99, 0)); assert.equal(at().plus, 9, '+9 아래로는 안 내려감'); assert.equal(at().chance, 0.4);
+  for (let k = 10; k < 40; k++) { assert.ok(plusChance(k + 1) <= plusChance(k)); assert.ok(plusChance(k) >= EXP_OVER.min); assert.ok(plusDrop(k + 1) >= plusDrop(k)); } assert.equal(plusDrop(9), 0); p.plus = 57; delete p.fails; assert.ok(g.expEnhance(8800, seq(0)).win); assert.equal(at().plus, 58, '끝이 없음');
+});
+
+test('⚔️ 싸움에 턴 제한이 없음: 오래 걸려도 어느 한쪽이 쓰러질 때까지', () => {
+  let long = 0; for (let s = 1; s <= 80; s++) {
+    const party = ['rabbit-lop', 'deer', 'panda', 'turtle'].map((pet, i) => { const st = petStats(pet, 16, 2); return { key: `p${i}`, pet, role: roleOf(pet), ...st, max: st.hp, front: i > 1 }; }), foes = [0, 1, 2].map((i) => ({ id: 'slime', key: `e${i}`, hp: 2500, max: 2500, atk: 14, agi: 12 }));
+    const out = fight(party, foes, rng(s)), up = (xs) => xs.some((x) => x.hp > 0); assert.notEqual(up(party), up(foes), '둘 다 남은 채로 끝나지 않음'); assert.equal(out.win, up(party)); if (out.events.length > 30 * 7) long++;
+  }
+  assert.ok(long > 0, '30턴을 넘기는 싸움도 끝까지 감');
+});
+
+// ── 🎁 고유 재주
+const duel = (pet, foe, seed, over = {}) => { const s = petStats(pet, 12), p = { key: 'p0', pet, role: roleOf(pet), ...s, max: s.hp, front: true, ...over }, f = { id: 'slime', key: 'e0', hp: 400, max: 400, atk: 20, agi: 5, ...foe }; return { p, f, out: fight([p], [f], rng(seed)) }; };
+const seen = (pet, foe, over) => { for (let s = 1; s < 60; s++) { const d = duel(pet, foe, s, over), e = [...d.out.open, ...d.out.events.flatMap((x) => x.fx || [])].find((x) => x.id === pet.split('-')[0]); if (e) return { ...d, e }; } return null; };
+
+test('🎁 고유 재주: 모든 펫 종에 하나씩 · 이름이 겹치지 않음', () => {
+  for (const sp of PETS_ALL) assert.ok(GIFTS[sp]?.name && GIFTS[sp].say, sp);
+  assert.equal(new Set(Object.values(GIFTS).map((g) => g.name)).size, Object.keys(GIFTS).length);
+});
+
+test('🎁 싸움 재주: 울컥·얼음 발·대나무·퉤·등딱지·두 팔 번쩍·미끄럼·가시·노래가 사건에 적히고 체력이 맞음', () => {
+  for (const pet of ['bear', 'polarbear', 'panda', 'alpaca', 'turtle', 'redpanda', 'hedgehog', 'parrot']) assert.ok(seen(pet), pet);
+  for (const pet of ['bear', 'panda', 'hedgehog', 'polarbear']) for (let s = 1; s < 30; s++) { // 화면이 사건만 더해도 서버의 끝 체력과 같아야 함
+    const { p, f, out } = duel(pet, {}, s), hp = { p0: p.max, e0: 400 }; for (const e of out.events) for (const x of [e, ...(e.fx || [])]) hp[x.t] = Math.max(0, hp[x.t] + (x.heal || 0) - (x.dmg || 0));
+    assert.deepEqual(hp, { p0: p.hp, e0: f.hp }, `${pet} ${s}`);
+  }
+  const scared = duel('redpanda', {}, 3).out.events.filter((e) => e.a === 'e0'); assert.equal(scared[0].skip, 'scare'); assert.ok(!scared.slice(1).some((e) => e.skip));
+  const s = petStats('penguin', 20), pen = { key: 'p0', pet: 'penguin', role: 'striker', ...s, max: s.hp, front: true }, foes = [0, 1].map((i) => ({ id: 'slime', key: `e${i}`, hp: 5, max: 5, atk: 1, agi: 1 }));
+  const ev = fight([pen], foes, rng(4)).events, k = ev.findIndex((e) => e.ko); assert.equal(ev[k].fx[0].id, 'penguin'); assert.equal(ev[k + 1].a, 'p0', '이어서 한 번 더');
+});
+
+test('🎁 방 재주: 너구리·수달·토끼·여우·햄스터·카피바라·사슴·부엉이', () => {
+  const at = (type, pets, over = {}) => { // 그 재주만 보게 방 하나짜리 원정
+    const g = withParty(); g.state.exp = { phase: 'run', star: 2, theme: 'moss', seed: 11, step: 0, pos: null, path: [], xp: 0, event: null, result: null, loot: { coins: 0, maps: 0, stone: 0 },
+      nodes: [0, 1, 2, 3, 4].map((L) => ({ id: L, L, k: 0, n: 1, type: L ? 'spring' : type, next: L < 4 ? [L + 1] : [], hidden: false })),
+      party: pets.map((pet, k) => ({ key: `p${k}`, uid: 8800 + k, pet, name: pet, role: roleOf(pet), hp: 500, max: 1000, atk: 900, agi: 50, front: k < 2, ...(over[k] || {}) })) };
+    return g;
+  };
+  const go = (g) => g.expMove(0).room, ids = (r) => (r.gifts || []).map((x) => x.id);
+  for (let seed = 1; seed < 30; seed++) { const g = at('trap', ['raccoon']); g.state.exp.seed = seed; const r = go(g); assert.ok(r.disarm); assert.equal(g.state.exp.loot.stone, 2); }
+  let g = at('chest', ['otter']), r = go(g); assert.deepEqual(ids(r), ['otter']); assert.equal(g.state.exp.loot.stone, EXP_STONE.chest * 2 + 2);
+  assert.equal(go(at('spring', ['rabbit-lop'])).heal[0].heal, 500); assert.equal(go(at('spring', ['bear'])).heal[0].heal, 400);
+  const plain = go(at('chest', ['bear'])).coins; assert.ok(Math.abs(go(at('chest', ['hamster'])).coins / plain - GIFT.hamster) < 0.01);
+  const lucky = (pet) => { let n = 0; for (let seed = 1; seed <= 200; seed++) { const x = at('event', [pet]); x.state.exp.seed = seed; go(x); if (x.expEvent('open').room.coins) n++; } return n; }; assert.ok(lucky('fox') > lucky('bear') + 30);
+  g = at('chest', ['capybara']); r = go(g); assert.deepEqual(ids(r), ['capybara']); assert.equal(g.state.exp.party[0].hp, 500 + 1000 * GIFT.capybara);
+  g = at('battle', ['deer', 'bear']); r = go(g); assert.ok(r.win && ids(r).includes('deer'));
+  const far = (pet) => at('chest', [pet]).expView().run.nodes.filter((n) => n.type !== '?').length; assert.deepEqual([far('bear'), far('tit'), far('owl')], [1, 2, 3]);
+});
+
+test('🎁 은빛 수사슴: 싸우다 쓰러진 친구를 한 번 일으킴 · 한 원정에 한 번', () => {
+  const mk = (pet, k, hp) => { const s = petStats(pet, 12); return { key: `p${k}`, pet, role: roleOf(pet), ...s, hp, max: 200, front: k === 0 }; };
+  const go = (opt) => { const party = [mk('fox', 0, 1), mk('stag', 1, 200)], foe = { id: 'slime', key: 'e0', hp: 900, max: 900, atk: 60, agi: 99 }; const o = fight(party, [foe], rng(2), opt); return { ...o, ups: o.events.flatMap((e) => (e.fx || []).filter((x) => x.up)) }; };
+  const a = go(); assert.equal(a.ups.length, 1); assert.equal(a.ups[0].heal, 200 * GIFT.stag); assert.equal(a.ups[0].t, 'p0'); assert.ok(a.revived);
+  assert.equal(go({ revive: false }).ups.length, 0);
+});
+
+test('🏅 등급: 모든 펫 종에 하나 · 높을수록 조금 세지만 가장 큰 차이가 10% 안', () => {
+  const ks = Object.values(GRADES).map((g) => g.k); assert.deepEqual(ks, [...ks].sort((a, b) => a - b)); assert.ok(ks.at(-1) / ks[0] <= 1.1);
+  for (const sp of PETS_ALL) assert.ok(SPECIES_GRADE[sp], sp);
+});
+
+test('🔥 어려움: 갓 하트 5개인 펫으로는 ★1 도 못 깨고, 다 키운 보통 팀도 ★3 은 절반 아래', () => {
+  const g = withParty(), rate = (pets, lv, plus, star) => { let w = 0; for (let seed = 1; seed <= 100; seed++) {
+    g.state.exp = { phase: 'run', star, theme: 'moss', seed: seed * 7717, step: 0, nodes: makeDungeon(seed * 7717, star).nodes, pos: null, path: [], loot: { coins: 0, maps: 0, stone: 0 }, xp: 0, event: null, result: null,
+      party: pets.map((pet, k) => { const s = petStats(pet, lv, plus); return { key: `p${k}`, uid: -1 - k, pet, name: pet, role: roleOf(pet), lv, ...s, max: s.hp, front: k < 2 }; }) };
+    while (g.state.exp.phase === 'run') { if (g.state.exp.event) g.expEvent('leave'); else g.expMove(g.expNext(g.state.exp)[0]); }
+    if (g.state.exp.result.how === 'clear') w++;
+  } return w; };
+  assert.equal(rate(['bear', 'dog-corgi', 'cat-black', 'rabbit-lop'], EXP_START_LV, 0, 1), 0);
+  assert.ok(rate(['panda', 'redpanda', 'raccoon', 'deer'], 30, 10, 3) < 50);
+  assert.ok(rate(['panda', 'redpanda', 'raccoon', 'deer'], 26, 3, 1) > 80, '키우면 ★1 은 넉넉히');
+});
+
+test('🏋️ 훈련 자리: 넷까지 · 세워 두면 더 빨리 큼 · 집을 치우면 빠짐', () => {
+  const g = withParty(); g.state.decor.push({ id: 'rabbit-hutch-lop', uid: 8804, i: 44, j: 30 }); g.state.pets[8804] = { love: 150 };
+  assert.equal(g.act({ type: 'expTrain', uid: 9999 }).ok, false); for (const u of [8800, 8801, 8802, 8803]) assert.ok(g.act({ type: 'expTrain', uid: u }).on);
+  assert.equal(g.act({ type: 'expTrain', uid: 8804 }).ok, false, '꽉 참'); assert.equal(g.act({ type: 'expTrain', uid: 8803 }).on, false, '다시 누르면 내려옴');
+  Object.defineProperty(g, 'boosted', { get: () => true }); g.advanceTraining(600, true);
+  assert.equal(Math.round(g.state.pets[8804].xp), EXP_TRAIN_XP_H / 6); assert.equal(Math.round(g.state.pets[8800].xp), EXP_TRAIN_XP_H / 6 * EXP_GYM_K);
+  g.state.decor = g.state.decor.filter((d) => d.uid !== 8800); assert.deepEqual(g.view().expedition.gym, ['8801', '8802']);
+});
+
+test('🍚 특훈 먹이: 훈련 자리의 펫만 · 동물마다 좋아하는 것 · 하루 끼니 수 · 특등급은 안 씀 · 날이 바뀌면 다시', () => {
+  const g = withParty(), day = new Date(2026, 5, 1, 12).getTime(), st = g.state.stock = { strawberry: 35 * 4, carrot: 9000, milk: 20, 'prem-strawberry': 90 };
+  assert.equal(g.expMeal(8800, day).ok, false, '자리에 없음'); for (const u of [8800, 8801, 8802]) g.expTrain(u);
+  const r = g.expMeal(8800, day); assert.ok(r.ok); assert.equal(r.xp, mealXp(EXP_START_LV)); assert.equal(r.food, 'strawberry', '곰은 딸기'); assert.equal(st.strawberry, 35 * 3);
+  assert.equal(g.expMeal(8801, day).food, 'carrot'); assert.equal(st.carrot, 8800); assert.equal(g.expMeal(8802, day).food, 'milk'); assert.equal(st.milk, undefined); assert.equal(g.expMeal(8802, day).ok, false, '우유가 모자람 (당근으로 대신하지 않음)');
+  for (let k = 1; k < EXP_MEAL.day; k++) assert.ok(g.expMeal(8800, day).ok); assert.equal(g.expMeal(8800, day).ok, false, '배부름');
+  assert.ok(g.expMeal(8800, day + 864e5).ok, '다음 날'); assert.equal(g.expMeal(8800, day + 864e5).ok, false, '딸기가 모자람'); assert.equal(st['prem-strawberry'], 90);
+});
+
+test('🍚 먹이: 모든 동물에게 있고 등급이 높을수록 한 끼 값이 비쌈 · 강아지에게 포도를 주지 않음', () => {
+  const sell = Object.fromEntries(CROPS.map((c) => [c.id, c.sell])); sell.milk = 150; const cost = {};
+  for (const sp of PETS_ALL) { const f = EXP_FOOD[sp]; assert.ok(f, sp); const [id, n] = f[2] || f; assert.ok(sell[id], id); (cost[SPECIES_GRADE[sp]] ||= []).push(sell[id] * n); }
+  const order = Object.keys(GRADES).filter((k) => cost[k]); for (let k = 1; k < order.length; k++) assert.ok(Math.min(...cost[order[k]]) > Math.max(...cost[order[k - 1]]) * 2, order[k]); assert.notEqual(EXP_FOOD.dog[0], 'grape');
+});
+
+test('🐟 먹이통: 얼음 낚시로 낚은 물고기가 모임 (잡동사니는 빼고) · 수달·펭귄이 먹고 없으면 블루베리', () => {
+  const g = newGame(), now = Date.UTC(2026, 0, 10, 3); g.state.decor.push({ id: 'ice-fishing', uid: 7, i: 40, j: 40 });
+  assert.ok(g.fishCatch('smelt', now).ok); assert.equal(g.state.expBag.fish, 1); g.fishCatch('boot', now); assert.equal(g.state.expBag.fish, 1, '장화는 못 먹음');
+  assert.deepEqual(g.foodOf('otter'), { id: 'fish', n: 1, have: 1 }); g.state.expBag.fish = 0; g.state.stock.blueberry = 50; assert.deepEqual(g.foodOf('penguin'), { id: 'blueberry', n: 40, have: 50 });
+});
+
+test('🗺️ 지면 얼마나 아까웠는지 알려 줌', () => {
+  const g = withParty(); g.state.dig.maps = maps(3); g.expOpen(3); g.expStart([8800], LUNCH); let r; for (let k = 0; k < 14 && g.state.exp.phase === 'run'; k++) { if (g.state.exp.event) { g.expEvent('leave'); continue; } r = g.expMove(g.expNext(g.state.exp)[0]); }
+  const n = g.view().expedition.run.result; assert.equal(n.how, 'wipe'); assert.ok(n.near.left >= 1 && n.near.left <= 100); assert.equal(n.near.boss, false); assert.ok(n.near.steps > 0);
+});
+
+test('🧺 도시락: 특등급 작물을 담아 떠남 · 빈 바구니나 없는 작물로는 못 떠남 · 물러나면 남은 걸 돌려받음', () => {
+  const g = withParty(); g.state.stock['prem-carrot'] = 50; g.state.stock['prem-pineapple'] = 4; g.expOpen(1);
+  assert.equal(g.expStart([8800]).ok, false, '빈 바구니'); assert.equal(g.expStart([8800], { carrot: 51 }).ok, false, '모자람'); assert.equal(g.expStart([8800], { carrot: -5, gold: 9 }).ok, false); assert.equal(g.state.stock['prem-carrot'], 50);
+  assert.ok(g.act({ type: 'expStart', party: [8800], lunch: { carrot: 30, pineapple: 2 } }).ok); assert.equal(g.state.stock['prem-carrot'], 20); assert.equal(g.state.stock['prem-pineapple'], 2);
+  assert.deepEqual(g.view().expedition.run.lunch, { items: { carrot: 30, pineapple: 2 }, meals: 30 + 2 * EXP_LUNCH.pineapple });
+  g.expRetreat(); assert.equal(g.state.stock['prem-carrot'], 50); assert.equal(g.state.stock['prem-pineapple'], 4); assert.deepEqual(g.view().expedition.run.result.lunch, { carrot: 30, pineapple: 2 });
+});
+test('🧺 도시락은 싼 작물부터 먹고, 먹다 만 작물은 다음에 이어 먹음', () => {
+  const l = { items: { carrot: 3, strawberry: 2 }, open: 0 }; assert.equal(lunchMeals(l), 13);
+  eatLunch(l, 4); assert.deepEqual(l, { items: { strawberry: 1 }, open: 4 }); eatLunch(l, 3); assert.deepEqual(l, { items: { strawberry: 1 }, open: 1 }); eatLunch(l, 6); assert.deepEqual(l, { items: {}, open: 0 }); assert.equal(lunchMeals(l), 0);
+  const keys = Object.values(EXP_LUNCH); assert.deepEqual(keys, [...keys].sort((a, b) => a - b), '비싼 작물일수록 든든함');
+});
+test('🧺 펫은 제 차례마다 한 끼 · 다 떨어지면 배고파서 쉬고, 적은 그대로 때려 끝이 남', () => {
+  const pet = (k) => ({ key: k, pet: 'bear', role: 'guard', hp: 400, max: 400, atk: 20, agi: 10, front: true }), foe = () => ({ key: 'e0', id: 'x', hp: 900, max: 900, atk: 30, agi: 10 });
+  const party = [pet('p0'), pet('p1')], out = fight(party, [foe()], rng(5), { food: 6 }), mine = out.events.filter((e) => e.a !== 'e0');
+  assert.deepEqual(mine.slice(0, 6).map((e) => e.food), [5, 4, 3, 2, 1, 0]); assert.ok(mine.length > 6 && mine.slice(6).every((e) => e.skip === 'hungry')); assert.equal(out.food, 0); assert.equal(out.win, false);
+  const free = fight([pet('p0'), pet('p1')], [foe()], rng(5)); assert.ok(free.events.every((e) => e.skip !== 'hungry' && e.food === undefined)); // 바구니가 생기기 전에 떠난 원정
+});
+test('🧺 싸운 만큼 바구니가 줄고, 배고파서 지면 그렇다고 알려 줌 · 쓰러지면 도시락은 두고 옴', () => {
+  const g = withParty(); g.state.dig.maps = maps(1); g.expOpen(1); g.expStart([8800, 8801, 8802, 8803], { carrot: 9 }); let r, left = 9;
+  for (let k = 0; k < 20 && g.state.exp.phase === 'run'; k++) { if (g.state.exp.event) { g.expEvent('leave'); continue; } r = g.expMove(g.expNext(g.state.exp)[0]); if (r.room.events) { assert.equal(r.room.food, left); const ate = r.room.events.filter((e) => e.food !== undefined).length; left -= ate; assert.equal(lunchMeals(g.state.exp.lunch), left); } }
+  const n = g.view().expedition.run.result; assert.equal(n.how, 'wipe'); assert.equal(n.near.hungry, true); assert.equal(n.lunch, undefined); assert.equal(g.state.stock['prem-carrot'], 99999 - 9);
+});
+test('🎉 승리 잔치: 이기면 남은 도시락을 다 먹고 경험치 덤 · 정해진 턴 치가 넘으면 덤은 그대로', () => {
+  assert.equal(feastBonus(0, 4), 0); assert.equal(feastBonus(EXP_FEAST.turns * 2, 4), EXP_FEAST.xp / 2); assert.equal(feastBonus(EXP_FEAST.turns * 4, 4), EXP_FEAST.xp); assert.equal(feastBonus(99999, 4), EXP_FEAST.xp);
+  const win = (lunch) => { const g = withParty(); g.state.dig.maps = maps(1); g.expOpen(1); assert.ok(g.expStart([8800], lunch).ok); g.state.exp.xp = 100; g.expFinish('clear'); return [g.state.exp.result, g.state.stock['prem-carrot']]; };
+  const [a, left] = win({ carrot: 25 }); assert.deepEqual(a.feast, { items: { carrot: 25 }, xp: 15 }); assert.equal(a.xp, 115); assert.equal(a.lunch, undefined); assert.equal(left, 99999 - 25, '창고로 안 돌아옴');
+  const [b, rest] = win({ carrot: 5000 }); assert.equal(b.xp, 130); assert.equal(rest, 99999 - 5000);
+});

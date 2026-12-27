@@ -1328,7 +1328,7 @@ const DEN_NAP = { otter: 18 };
 // 입구에서 안쪽으로 더 들어가 자는 만큼 [오른쪽 px, 위로 px] (너구리는 통나무 속 깊이)
 const NAP_IN = { raccoon: [16, 5] };
 const rep = (n, a) => Array.from({ length: n }, () => a).flat();
-const PETS = {
+export const PETS = {
   'dog-brown': { cw: 135, ch: 119, ax: 74.1, ay: 115.5, s: 9 / 104.2 },
   'dog-corgi': { cw: 141, ch: 132, ax: 74.9, ay: 129.0, s: 9 / 117 },
   'dog-poodle': { cw: 137, ch: 120, ax: 73.2, ay: 116.5, s: 8.6 / 106.5 },
@@ -13887,6 +13887,7 @@ export class Scene {
     // (예전엔 오류 한 번에 반복이 끊겨, 땅만 그린 채 물체가 사라지고 확대·이동도 안 됐음 — 새로고침해야 풀림)
     const loop = (now) => {
       requestAnimationFrame(loop);
+      if (this.paused) return; // 🗺️ 원정 떠난 동안은 화면을 다 가려서 안 그림
       // 초당 그리는 장수: 만지거나 화면이 움직이는 동안 FPS.focus, 띄워 놓고 보기만 하면 FPS.idle, 다른 창을 쓰는 동안 FPS.blur
       // (120Hz 화면에서 쉬지 않고 그려 팬이 돌지 않게)
       // 화면 주사율이 딱 나눠떨어지지 않아도 평균이 맞게, 그린 시각을 한 칸씩 밀어 감 (너무 밀리면 지금으로)

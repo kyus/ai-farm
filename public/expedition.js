@@ -1,0 +1,246 @@
+// 🗺️ 보물지도 원정 (0.20.0 샘플): 발굴에서 모은 지도를 펼쳐 하트 5개 펫 넷과 갈림길 동굴을 내려감.
+// 규칙만 (상태·보상은 game.js). 같은 seed 면 같은 지도·같은 전투 — 서버가 정하고 화면은 결과(사건 목록)를 재생만 함.
+
+// 역할: 능력치 배율 (hp 체력 · atk 힘 · agi 재주)
+export const ROLES = {
+  guard:   { emoji: '🛡️', name: '수호', hp: 1.6, atk: 0.75, agi: 0.6 },
+  striker: { emoji: '⚔️', name: '돌격', hp: 1.0, atk: 1.3, agi: 0.85 },
+  nimble:  { emoji: '🐾', name: '날쌘', hp: 0.85, atk: 1.05, agi: 1.5 },
+  scout:   { emoji: '🪶', name: '정찰', hp: 0.9, atk: 1.15, agi: 1.35 },
+  healer:  { emoji: '💚', name: '치유', hp: 0.9, atk: 0.6, agi: 1.0 },
+};
+export const SPECIES_ROLE = {
+  bear: 'guard', polarbear: 'guard', panda: 'guard', alpaca: 'guard', turtle: 'guard', capybara: 'guard',
+  dog: 'striker', fox: 'striker', redpanda: 'striker', otter: 'striker', penguin: 'striker',
+  cat: 'nimble', raccoon: 'nimble', hedgehog: 'nimble',
+  parrot: 'scout', tit: 'scout', owl: 'scout',
+  rabbit: 'healer', deer: 'healer', hamster: 'healer', stag: 'healer',
+};
+// 🎁 고유 재주: 동물마다 하나 (역할이 하는 일에 덤으로 · 같은 동물이 둘이어도 겹치지 않는 건 '원정대' 몫)
+export const GIFTS = {
+  bear: { name: '울컥', say: '다치면 더 세게 쳐요' }, polarbear: { name: '얼음 발', say: '맞은 적이 가끔 얼어붙어요' }, panda: { name: '대나무 간식', say: '싸우면서 체력을 채워요' },
+  alpaca: { name: '퉤!', say: '침 맞은 적은 힘이 빠져요' }, turtle: { name: '단단한 등딱지', say: '첫 공격을 거뜬히 막아요' }, capybara: { name: '느긋한 온기', say: '방을 지날 때마다 모두 나아요' },
+  dog: { name: '킁킁 코', say: '비밀 길을 냄새로 찾아요' }, fox: { name: '여우 눈치', say: '수상한 상자를 잘 골라요' }, redpanda: { name: '두 팔 번쩍', say: '놀란 적이 첫 차례를 놓쳐요' },
+  otter: { name: '보물 건지기', say: '보물방에서 원석을 더 건져요' }, penguin: { name: '배 미끄럼', say: '쓰러뜨리면 한 번 더 쳐요' },
+  cat: { name: '사냥 본능', say: '급소를 더 자주 노려요' }, raccoon: { name: '날랜 손', say: '덫을 다 풀고 원석을 챙겨요' }, hedgehog: { name: '따끔 가시', say: '앞에 서면 때린 적도 아파요' },
+  parrot: { name: '응원 노래', say: '모두 조금 더 세져요' }, tit: { name: '쏙 피하기', say: '앞에 서도 잘 안 맞아요' }, owl: { name: '밤눈', say: '세 칸 앞 방까지 봐요' },
+  rabbit: { name: '포근한 낮잠', say: '쉼터에서 더 많이 나아요' }, deer: { name: '풀잎 간호', say: '싸움이 끝나면 모두 나아요' }, hamster: { name: '볼주머니', say: '코인을 더 챙겨 와요' }, stag: { name: '숲의 숨결', say: '쓰러진 친구를 한 번 일으켜요' },
+};
+export const speciesOf = (pet) => pet.split('-')[0];
+// 재주의 세기 (몫·확률)
+export const GIFT = { bear: 1.8, bearAt: 0.6, polarbear: 0.2, polarbearBoss: 0.12, panda: 0.02, alpaca: 0.94, turtle: 0.1, penguin: 1.5, capybara: 0.07, fox: 0.85, cat: 0.36, hedgehog: 0.4, parrot: 1.05, tit: 0.15, rabbit: 0.6, deer: 0.05, hamster: 1.1, stag: 0.1 };
+// 🏅 등급: 얻기 어려운 만큼 능력치 배율 (일반 = 싼 집 · 고급 = 비싼 집 · 희귀 = 떠돌이 상인 · 영웅 = 상인의 계절 한정 · 전설 = 세계수)
+export const GRADES = { common: { name: '일반', k: 1 }, fine: { name: '고급', k: 1.015 }, rare: { name: '희귀', k: 1.03 }, epic: { name: '영웅', k: 1.045 }, legend: { name: '전설', k: 1.05 } };
+export const SPECIES_GRADE = {
+  dog: 'common', cat: 'common', rabbit: 'common', turtle: 'fine', parrot: 'fine', bear: 'fine',
+  fox: 'rare', raccoon: 'rare', hedgehog: 'rare', deer: 'rare', redpanda: 'rare', panda: 'rare', alpaca: 'rare',
+  penguin: 'epic', polarbear: 'epic', tit: 'epic', otter: 'epic', capybara: 'epic', hamster: 'epic', stag: 'legend', owl: 'legend',
+};
+export const gradeOf = (pet) => SPECIES_GRADE[speciesOf(pet)] || 'common';
+export const EXP_PARTY = 4;            // 원정대 (앞줄 2 · 뒷줄 2)
+export const EXP_HEARTS = 5;           // 하트 5개 펫만
+export const EXP_START_LV = 5;         // 처음 원정 갈 때 레벨 (하트 5개까지 키운 몫)
+export const EXP_MAX_LV = 30;
+export const EXP_TRAIN_XP_H = 150;     // Claude 가 일하는 한 시간마다 하트 5개 펫 모두에게
+export const EXP_GYM = 4, EXP_GYM_K = 3; // 🏋️ 야영지 훈련 자리 수 · 거기 선 펫이 받는 훈련 경험치 배수
+export const EXP_MEAL = { day: 3 }; // 🍚 특훈 먹이: 훈련 자리의 펫마다 하루 끼니 수
+// 동물마다 좋아하는 먹이 [창고 물건, 한 끼 개수, 없을 때 대신]. 등급이 높을수록 한 끼 값이 비쌈 (판매가로 일반 약 3천 · 고급 8천 · 희귀 3만 · 영웅 10만 · 전설 29만).
+// fish = 얼음 낚시로 모은 먹이통(expBag.fish) — 겨울에만 낚이므로 대신 먹을 것이 있어야. 포도는 개에게 해로우니 강아지에게 주지 않음
+const BERRY = ['blueberry', 40];
+export const EXP_FOOD = {
+  rabbit: ['carrot', 200], dog: ['carrot', 200], cat: ['milk', 20],
+  turtle: ['tomato', 200], parrot: ['corn', 80], bear: ['strawberry', 35],
+  fox: ['strawberry', 120], hedgehog: ['strawberry', 120], deer: ['pumpkin', 55], alpaca: ['pumpkin', 55], raccoon: ['watermelon', 25], panda: ['watermelon', 25], redpanda: ['blueberry', 12],
+  polarbear: BERRY, tit: BERRY, capybara: ['watermelon', 80], hamster: ['grape', 18], otter: ['fish', 1, BERRY], penguin: ['fish', 1, BERRY],
+  stag: ['grape', 50], owl: ['pineapple', 25],
+};
+export const mealXp = (lv) => 100 + 25 * lv; // 하루 세 끼면 한 레벨쯤
+export const EXP_REST_MS = 60 * 60_000; // 쓰러진 펫은 1시간 쉼 (원정만 못 감)
+export const EXP_WIPE_KEEP = 1 / 3;    // 전멸하면 모은 보물의 몫
+export const EXP_LAYERS = 12;          // 3층 × 4칸 (+ 마지막 보스)
+// 별은 지도를 캐는 순간 정해짐: 지금까지 깬 가장 높은 별(expBest)이 높을수록 어려운 지도가 자주 나옴 · 어느 지도로 떠날지는 고름
+export const EXP_STAR_P = { 0: [0.8, 0.16, 0.04], 1: [0.3, 0.52, 0.18], 2: [0.06, 0.36, 0.58], 3: [0.03, 0.15, 0.82] };
+export const EXP_WARN = 0.9; // 원정대 힘이 추천의 이만큼도 안 되면 떠나기 전에 한 번 물어봄 (이쯤이면 열에 한 번도 깨기 어려움)
+export const rollStar = (best, rand = Math.random) => { let x = rand(); const P = EXP_STAR_P[Math.min(3, best || 0)]; for (let k = 0; k < 3; k++) if ((x -= P[k]) < 0) return k + 1; return 3; };
+export const EXP_TRAP = { 1: 0.12, 2: 0.24, 3: 0.3 }; // 덫: 최대 체력의 몫
+// 보물 (레벨 구간 rewardGap 의 비율 · 별을 곱함)
+export const EXP_LOOT = { battle: 0.003, elite: 0.008, chest: 0.01, hidden: 0.02, boss: 0.06, event: 0.015 };
+export const EXP_BOSS_MAP_P = 0.3;     // 보스를 깨면 이 확률로 🗺️ 지도 한 장
+// 💎 강화 원석 (별을 곱함) → 🧪 강화제 · 강화제 + 그 단계의 특등급 작물 → 펫 +1, +2 … (끝없이)
+export const EXP_STONE = { battle: 1, elite: 3, chest: 2, hidden: 4, event: 2, boss: 10 };
+export const EXP_BREW = { stone: 5 };
+export const EXP_PLUS_SAFE = 10, EXP_PLUS = 0.04; // 한 단계마다 능력치 +4% (끝이 없음) · +10 부터는 실패하면 내려갈 수 있음
+// 한 번 시도할 때: 특등급 작물(null 이면 아홉 가지 모두) · 개수 · 강화제 · 첫 성공률. 실패하면 재료만 사라지고(단계는 그대로) 성공률이 첫 성공률만큼씩 올라 언젠가 100%
+// 개수는 평균 소모가 당근 5,000 → 파인애플 200 으로 내려가게 (느리게 자라는 작물일수록 적게 · 두 구획 기본 속도로 2.6시간 → 15시간), 강화제는 평균 +n 에 n 개쯤 (다 합쳐 55)
+export const EXP_PLUS_STEP = [['carrot', 5000, 1, 1], ['tomato', 3000, 2, 1], ['corn', 1800, 3, 1], ['strawberry', 830, 3, 0.8], ['pumpkin', 430, 4, 0.6], ['watermelon', 270, 4, 0.5], ['blueberry', 175, 4, 0.4], ['grape', 125, 4, 0.3], ['pineapple', 90, 4, 0.25], [null, 40, 4, 0.2]]
+  .map(([crop, n, potion, p]) => ({ crop, n, potion, p }));
+// +10 부터는 드는 것이 +10 때와 같고 성공률이 40% 에서 단계마다 3%p 씩 줄어(아래로 5%) 실패해도 오르지 않음. 실패하면 절반은 한 단계 내려감
+// 평균 강화제: +11 까지 18개 · +13 까지 80 · +15 까지 217 · +17 까지 627 (오르는 확률이 내려가는 확률보다 낮아지는 +13 쯤부터 가팔라짐)
+export const EXP_OVER = { p: 0.4, less: 0.03, min: 0.05, drop: 0.5 };
+export const plusStep = (plus) => EXP_PLUS_STEP[Math.min(plus, EXP_PLUS_STEP.length - 1)];
+const pct = (x) => Math.round(x * 100) / 100;
+export const plusChance = (plus, fails = 0) => (plus >= EXP_PLUS_SAFE ? pct(Math.max(EXP_OVER.min, EXP_OVER.p - EXP_OVER.less * (plus - EXP_PLUS_SAFE))) : Math.min(1, pct(plusStep(plus).p * (fails + 1)))); // +plus → +plus+1
+export const plusDrop = (plus) => (plus >= EXP_PLUS_SAFE ? (1 - plusChance(plus)) * EXP_OVER.drop : 0); // 한 번 시도할 때 내려갈 확률
+
+export const xpNeed = (lv) => Math.round(100 * 1.18 ** (lv - 1)); // lv → lv+1
+export const roleOf = (pet) => SPECIES_ROLE[pet.split('-')[0]] || 'striker';
+
+// 펫 능력치 (레벨·역할·등급·강화)
+export function petStats(pet, lv, plus = 0) {
+  const R = ROLES[roleOf(pet)], k = GRADES[gradeOf(pet)].k * (1 + EXP_PLUS * plus);
+  return { hp: Math.round((40 + lv * 9) * R.hp * k), atk: Math.round((8 + lv * 2.2) * R.atk * k), agi: Math.round((10 + lv * 1.6) * R.agi * k) };
+}
+export const powerOf = (st) => Math.round(st.hp / 4 + st.atk * 2 + st.agi);
+export const EXP_REC = { 1: 900, 2: 1130, 3: 1620 }; // 별마다 추천 전력 (원정대 넷의 합) — 이만하면 절반쯤 깸
+
+// 🌸 이끼 숲 동굴 (샘플 테마 하나)
+export const THEMES = {
+  moss: {
+    name: '이끼 숲 동굴', emoji: '🌿',
+    foes: [
+      { id: 'slime', name: '이끼 슬라임', emoji: '🟢', hp: 34, atk: 7, agi: 5 },
+      { id: 'bat', name: '동굴 박쥐', emoji: '🦇', hp: 22, atk: 9, agi: 16 },
+      { id: 'shroom', name: '버섯 도깨비', emoji: '🍄', hp: 48, atk: 10, agi: 7 },
+      { id: 'rockturtle', name: '바위 거북', emoji: '🪨', hp: 80, atk: 8, agi: 3, armor: true }, // 단단함: 돌격이 아니면 피해 ×0.6
+    ],
+    boss: { id: 'golem', name: '이끼 골렘', emoji: '🗿', hp: 180, atk: 32, agi: 6, armor: true, boss: true },
+  },
+};
+
+// 씨앗 있는 난수 (mulberry32)
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const pickW = (r, table) => { let x = r() * table.reduce((a, [, w]) => a + w, 0); for (const [v, w] of table) { if ((x -= w) < 0) return v; } return table[table.length - 1][0]; };
+
+// 갈림길 지도: 칸(L)마다 방 2~3개, 다음 칸의 가까운 방 1~2개로 이어짐 · 0칸은 전투 · 마지막은 보스 하나
+export function makeDungeon(seed, star = 1) {
+  const r = rng(seed), nodes = [];
+  const layers = [];
+  for (let L = 0; L < EXP_LAYERS; L++) {
+    const n = L === 0 ? 2 : 2 + (r() < 0.55 ? 1 : 0), row = [];
+    for (let k = 0; k < n; k++) {
+      const type = L === 0 ? 'battle' : pickW(r, [['battle', 44], ['elite', L >= 3 ? 11 : 0], ['trap', 12], ['spring', L % 4 === 3 ? 22 : 8], ['chest', 14], ['event', 10]]);
+      const node = { id: nodes.length, L, k, n, type, next: [], hidden: false };
+      nodes.push(node); row.push(node);
+    }
+    layers.push(row);
+  }
+  const boss = { id: nodes.length, L: EXP_LAYERS, k: 0, n: 1, type: 'boss', next: [], hidden: false };
+  nodes.push(boss); layers.push([boss]);
+  for (let L = 0; L < EXP_LAYERS; L++) {
+    const a = layers[L], b = layers[L + 1];
+    for (const node of a) {
+      const at = (node.k + 0.5) / a.length * b.length - 0.5, near = Math.max(0, Math.min(b.length - 1, Math.round(at)));
+      node.next.push(b[near].id);
+      const other = near + (at > near ? 1 : -1);
+      if (b.length > 1 && other >= 0 && other < b.length && r() < 0.6) node.next.push(b[other].id);
+    }
+    for (const m of b) if (!a.some((x) => x.next.includes(m.id))) a[Math.min(a.length - 1, Math.round((m.k + 0.5) / b.length * a.length - 0.5))].next.push(m.id); // 못 가는 방 없게
+  }
+  // 숨은 방: 앞 칸의 갈래 하나에 더 붙는 큰 보물방 (정찰·강아지가 있어야 보임) — 층마다 하나
+  for (const f of [1, 5, 9]) {
+    const from = layers[f][Math.floor(r() * layers[f].length)], to = layers[f + 1][Math.floor(r() * layers[f + 1].length)];
+    const h = { id: nodes.length, L: f + 0.5, k: 0, n: 1, type: 'chest', next: [to.id], hidden: true };
+    nodes.push(h); from.next.push(h.id);
+  }
+  for (const node of nodes) node.next = [...new Set(node.next)];
+  return { seed, star, nodes };
+}
+
+// 적 무리: 칸이 깊을수록·별이 높을수록 셈 · 정예는 하나가 크고 셈
+// 🔥 세기 (2026-12-27 다시 잡음): 처음 세 판은 거의 지고, 키우며 다니는 60판 전체로도 클리어율이 절반 아래. 바꾸면 '키우는 흐름'으로 다시 재기 — 한 레벨의 승률만 보면 실제보다 어렵게 보임
+export const EXP_FOE_K = { 1: 17, 2: 21.5, 3: 32 }, EXP_FOE_DEPTH = 0.1;
+export const EXP_BOSS_K = { 1: { hp: 8.6, atk: 7.4 }, 2: { hp: 9.4, atk: 10.2 }, 3: { hp: 13, atk: 17.6 } }; // 보스는 체력이 적고 힘이 셈: 길게 끌지 않고 40번 안팎에 끝남
+export function makeFoes(theme, star, L, kind, r) {
+  const T = THEMES[theme], k = EXP_FOE_K[star] * (1 + EXP_FOE_DEPTH * L);
+  if (kind === 'boss') { const b = EXP_BOSS_K[star], hp = Math.round(T.boss.hp * b.hp); return [{ ...T.boss, key: 'e0', hp, max: hp, atk: Math.round(T.boss.atk * b.atk) }]; }
+  const n = kind === 'elite' ? 2 : 2 + (r() < 0.45 || star >= 3 ? 1 : 0), out = []; // ★3 부터는 늘 셋
+  for (let i = 0; i < n; i++) {
+    const f = T.foes[Math.floor(r() * T.foes.length)];
+    out.push(scaleFoe(f, k * (kind === 'elite' && i === 0 ? 2.1 : 1), i));
+  }
+  return out;
+}
+const scaleFoe = (f, k, i) => ({ ...f, key: `e${i}`, hp: Math.round(f.hp * k), max: Math.round(f.hp * k), atk: Math.round(f.atk * Math.sqrt(k) * 1.05), agi: f.agi });
+
+// 🧺 도시락 바구니: 특등급 작물을 담아 떠나고, 싸울 때 펫이 제 차례마다 한 끼씩 먹음 (비싼 작물일수록 하나로 여러 끼). 다 떨어지면 배고파서 차례를 쉼
+export const EXP_LUNCH = { carrot: 1, tomato: 2, corn: 3, strawberry: 5, pumpkin: 8, watermelon: 12, blueberry: 16, grape: 20, pineapple: 25 };
+export const EXP_LUNCH_LOW = 20, EXP_LUNCH_WARN = { 1: 80, 2: 100, 3: 130 }, EXP_LUNCH_FILL = { 1: 140, 2: 160, 3: 210 }; // 남은 턴: 이보다 적으면 빨갛게 · 별마다 떠나기 전에 한 번 물어봄 (네 마리로 끝까지 가면 보통 60~160턴) · FILL: 알아서 담을 때
+// 🎉 승리 잔치: 보스를 이기면 남은 도시락을 모두 먹어 치움. turns 턴 치까지는 먹은 만큼 경험치가 더 오르고 (끝까지 xp 배), 그 위로는 그냥 먹기만 함 → 너무 많이 담으면 손해
+export const EXP_FEAST = { turns: 50, xp: 0.3 };
+export const feastBonus = (meals, pets) => (pets > 0 ? Math.min(1, meals / (EXP_FEAST.turns * pets)) * EXP_FEAST.xp : 0);
+export const lunchMeals = (l) => (l ? Object.entries(l.items || {}).reduce((a, [id, n]) => a + n * (EXP_LUNCH[id] || 0), l.open || 0) : 0); // 바구니에 남은 끼니
+export const lunchTurns = (meals, pets) => (pets > 0 ? Math.floor(meals / pets) : 0);
+export function eatLunch(l, meals) { // 먹다 만 것부터, 그다음 싼 작물부터. open: 먹다 만 작물에 남은 끼니
+  let need = meals; const o = Math.min(l.open || 0, need); l.open = (l.open || 0) - o; need -= o;
+  for (const [id, k] of Object.entries(EXP_LUNCH)) { if (need <= 0) break; const n = Math.min(l.items[id] || 0, Math.ceil(need / k)); if (!n) continue; l.items[id] -= n; if (!l.items[id]) delete l.items[id]; const over = n * k - need; need = Math.max(0, -over); if (over > 0) l.open += over; }
+}
+
+// 자동 전투: 재주 순서로 한 번씩, 어느 한쪽이 다 쓰러질 때까지. party: [{ key, pet, role, hp, max, atk, agi, front }] (쓰러짐 hp 0)
+// 돌려줌 { win, events: [{ a, t, dmg?, heal?, miss?, crit?, ko?, skip?, fx? }], open } — party·foes 의 hp 를 그 자리에서 깎음
+// 고유 재주: fx·open = [{ k: 펫 key, id: 동물, t: 받는 쪽 key, heal?, dmg?, ko? }] (화면이 재주 이름을 띄움) · skip: 'cold'|'scare'|'hungry' 차례를 놓침 · food: 그 펫이 한 끼 먹고 남은 끼니
+export function fight(party, foes, r, { revive = true, food } = {}) { // food: 바구니의 끼니 (없으면 먹지 않아도 됨 — 바구니가 생기기 전에 떠난 원정)
+  // revive: 은빛 수사슴이 아직 아무도 안 일으켰음 (원정에 한 번)
+  const events = [], open = [], alive = (xs) => xs.filter((x) => x.hp > 0);
+  const is = (x, sp) => !!x.pet && speciesOf(x.pet) === sp, stun = new Map(), weak = new Set(), shell = new Set(alive(party).filter((p) => is(p, 'turtle')).map((p) => p.key));
+  for (const p of alive(party)) {
+    if (is(p, 'parrot') && !open.some((o) => o.id === 'parrot')) open.push({ k: p.key, id: 'parrot', t: p.key });
+    if (is(p, 'redpanda')) { const f = alive(foes).filter((x) => !stun.has(x.key)).sort((a, b) => b.atk - a.atk)[0]; if (f) { stun.set(f.key, 'scare'); open.push({ k: p.key, id: 'redpanda', t: f.key }); } }
+  }
+  // 턴 제한 없음: 어느 한쪽이 다 쓰러질 때까지 (한 대에 적어도 1 은 깎여 늘 끝남 — 5000 은 서버가 멈추지 않게 하는 안전선. 치유 펫 혼자여도 700 턴쯤)
+  for (let round = 0; round < 5000 && alive(party).length && alive(foes).length; round++) {
+    const order = [...alive(party), ...alive(foes)].map((x) => [x, x.agi * (0.8 + r() * 0.4)]).sort((a, b) => b[1] - a[1]).map(([x]) => x);
+    for (const x of order) {
+      if (x.hp <= 0 || !alive(party).length || !alive(foes).length) continue;
+      const isPet = party.includes(x);
+      if (stun.has(x.key)) { events.push({ a: x.key, t: x.key, skip: stun.get(x.key) }); stun.delete(x.key); continue; }
+      if (isPet && food !== undefined) { if (food <= 0) { events.push({ a: x.key, t: x.key, skip: 'hungry' }); continue; } food--; }
+      const at = events.length; act(x, isPet); if (isPet && food !== undefined) events[at].food = food;
+    }
+  }
+  return { win: alive(party).length > 0 && !alive(foes).length, events, open, revived: !revive, food };
+
+  function act(x, isPet) { // 한 차례
+    if (isPet && x.role === 'healer') {
+      const low = alive(party).sort((a, b) => a.hp / a.max - b.hp / b.max)[0];
+      if (low.hp / low.max < 0.6) { const h = Math.min(low.max - low.hp, Math.round(x.atk * 2.2 + 6)); low.hp += h; events.push({ a: x.key, t: low.key, heal: h }); return; }
+    }
+    let t;
+    if (isPet) {
+      const fs = alive(foes);
+      t = is(x, 'penguin') ? fs.sort((a, b) => a.hp - b.hp)[0] : x.role === 'striker' ? fs.sort((a, b) => b.hp - a.hp)[0] : fs[Math.floor(r() * fs.length)];
+    } else {
+      const front = alive(party).filter((p) => p.front), pool = front.length ? front : alive(party);
+      const guards = pool.filter((p) => p.role === 'guard');
+      t = guards.length && r() < 0.65 ? guards[Math.floor(r() * guards.length)] : pool[Math.floor(r() * pool.length)];
+    }
+    const ko = hit(x, t, isPet);
+    if (ko && isPet && is(x, 'penguin') && alive(foes).length) { events.at(-1).fx = [{ k: x.key, id: 'penguin', t: x.key }]; hit(x, alive(foes).sort((a, b) => a.hp - b.hp)[0], true, GIFT.penguin); } // 한 차례에 한 번만 더
+  }
+
+  function hit(x, t, isPet, k = 1) { // 한 대. 쓰러뜨렸으면 true
+    const miss = r() < Math.max(0.03, Math.min(0.3, (t.agi - x.agi) / 120 + 0.06)) + (is(t, 'tit') ? GIFT.tit : 0);
+    if (miss) { events.push({ a: x.key, t: t.key, miss: true }); return false; }
+    const fx = [], gift = (p, to, more) => fx.push({ k: p.key, id: speciesOf(p.pet), t: to.key, ...more });
+    const crit = isPet && x.role === 'nimble' && r() < (is(x, 'cat') ? GIFT.cat : 0.28);
+    let dmg = x.atk * (0.85 + r() * 0.3) * (crit ? 1.8 : 1) * k;
+    if (!isPet && t.role === 'guard') dmg *= 0.7;
+    if (isPet && t.armor && x.role !== 'striker') dmg *= 0.75;
+    if (isPet && alive(party).some((p) => is(p, 'parrot'))) dmg *= GIFT.parrot;
+    if (is(x, 'bear') && x.hp < x.max * GIFT.bearAt) { dmg *= GIFT.bear; gift(x, x); }
+    if (weak.has(x.key)) dmg *= GIFT.alpaca;
+    if (shell.delete(t.key)) { dmg *= GIFT.turtle; gift(t, t); }
+    dmg = Math.max(1, Math.round(dmg));
+    t.hp = Math.max(0, t.hp - dmg);
+    const ev = { a: x.key, t: t.key, dmg, crit: crit || undefined, ko: t.hp === 0 || undefined }; events.push(ev);
+    if (is(x, 'polarbear') && t.hp > 0 && !stun.has(t.key) && r() < (t.boss ? GIFT.polarbearBoss : GIFT.polarbear)) { stun.set(t.key, 'cold'); gift(x, t); }
+    if (is(x, 'alpaca') && t.hp > 0 && !weak.has(t.key)) { weak.add(t.key); gift(x, t); }
+    if (is(x, 'panda') && x.hp < x.max) { const h = Math.min(x.max - x.hp, Math.round(x.max * GIFT.panda)); x.hp += h; gift(x, x, { heal: h }); }
+    if (is(t, 'hedgehog')) { const d = Math.max(1, Math.round(dmg * GIFT.hedgehog)); x.hp = Math.max(0, x.hp - d); gift(t, x, { dmg: d, ko: x.hp === 0 || undefined }); }
+    const stag = !isPet && t.hp === 0 && revive && alive(party).find((p) => is(p, 'stag')); if (stag) { revive = false; t.hp = Math.round(t.max * GIFT.stag); gift(stag, t, { heal: t.hp, up: true }); }
+    if (fx.length) ev.fx = fx;
+    return t.hp === 0;
+  }
+}
