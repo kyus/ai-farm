@@ -3820,6 +3820,7 @@ export const EN = {
   "수상한 상자": "Odd box",
   "보스": "Boss",
   "비밀 길": "Secret path",
+  "이끼가 길을 덮었어요": "Moss has covered the path",
   "덫을 풀었어요": "Trap disarmed",
   "지도": "Map",
   "음악 끄기": "Music off",

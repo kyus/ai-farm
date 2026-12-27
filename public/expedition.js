@@ -96,7 +96,7 @@ export const EXP_REC = { 1: 900, 2: 1130, 3: 1620 }; // 별마다 추천 전력 
 // 🌸 이끼 숲 동굴 (샘플 테마 하나)
 export const THEMES = {
   moss: {
-    name: '이끼 숲 동굴', emoji: '🌿',
+    name: '이끼 숲 동굴', emoji: '🌿', cover: '이끼가 길을 덮었어요', // cover: 다녀온 길이 사라지는 까닭 (땅마다 — 눈·모래 …)
     foes: [
       { id: 'slime', name: '이끼 슬라임', emoji: '🟢', hp: 34, atk: 7, agi: 5 },
       { id: 'bat', name: '동굴 박쥐', emoji: '🦇', hp: 22, atk: 9, agi: 16 },

@@ -2201,5 +2201,7 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .adv { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; overflow: hidden; background: #0c1208; user-select: none; -webkit-user-select: none; }
 .adv::before { content: ''; position: absolute; inset: -60px; background: url('/assets/stages/moss.webp') center / cover; filter: blur(26px) brightness(.32); }
 .adv canvas { grid-area: 1 / 1; position: relative; display: block; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; touch-action: none; }
+/* 원정 화면이 다 덮은 동안 밑의 농장 화면은 숨김: 안 보이는 단추의 반짝임이 매 프레임 화면 전체를 다시 합치게 해 끊겼음 */
+body.adv-on > :not(.adv):not(.adv-iris):not(.loading) { visibility: hidden; }
 .adv-iris { position: fixed; left: 50%; top: 50%; z-index: 910; translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 200vmax #0c1208; pointer-events: none; }
 .pbtn.exp-open { margin-left: 6px; padding: 2px 10px; font-size: 12px; }
