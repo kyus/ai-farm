@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Game, CROPS, DECOR, levelNeed } from '../src/game.js';
-import { makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST } from '../public/expedition.js';
+import { makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns } from '../public/expedition.js';
 
 const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
@@ -293,20 +293,22 @@ test('🧺 도시락은 싼 작물부터 먹고, 먹다 만 작물은 다음에 
   eatLunch(l, 4); assert.deepEqual(l, { items: { strawberry: 1 }, open: 4 }); eatLunch(l, 3); assert.deepEqual(l, { items: { strawberry: 1 }, open: 1 }); eatLunch(l, 6); assert.deepEqual(l, { items: {}, open: 0 }); assert.equal(lunchMeals(l), 0);
   const keys = Object.values(EXP_LUNCH); assert.deepEqual(keys, [...keys].sort((a, b) => a - b), '비싼 작물일수록 든든함');
 });
-test('🧺 펫은 제 차례마다 한 끼 · 다 떨어지면 배고파서 쉬고, 적은 그대로 때려 끝이 남', () => {
+test('🧺 펫은 제 차례마다 먹음 · 별이 높을수록 많이 · 모자라면 있는 만큼만 먹고 움직임 · 다 떨어지면 배고파서 쉬고, 적은 그대로 때려 끝이 남', () => {
   const pet = (k) => ({ key: k, pet: 'bear', role: 'guard', hp: 400, max: 400, atk: 20, agi: 10, front: true }), foe = () => ({ key: 'e0', id: 'x', hp: 900, max: 900, atk: 30, agi: 10 });
   const party = [pet('p0'), pet('p1')], out = fight(party, [foe()], rng(5), { food: 6 }), mine = out.events.filter((e) => e.a !== 'e0');
   assert.deepEqual(mine.slice(0, 6).map((e) => e.food), [5, 4, 3, 2, 1, 0]); assert.ok(mine.length > 6 && mine.slice(6).every((e) => e.skip === 'hungry')); assert.equal(out.food, 0); assert.equal(out.win, false);
+  const big = fight([pet('p0'), pet('p1')], [foe()], rng(5), { food: 25, eat: 10 }).events.filter((e) => e.a !== 'e0'); assert.deepEqual(big.slice(0, 3).map((e) => e.food), [15, 5, 0]); assert.equal(big[3].skip, 'hungry');
+  assert.ok(EXP_LUNCH_EAT[1] < EXP_LUNCH_EAT[2] && EXP_LUNCH_EAT[2] < EXP_LUNCH_EAT[3]); assert.equal(lunchTurns(5600, 4, 1), EXP_LUNCH_FILL[1]); assert.equal(lunchTurns(16800, 4, 3), EXP_LUNCH_FILL[3]);
   const free = fight([pet('p0'), pet('p1')], [foe()], rng(5)); assert.ok(free.events.every((e) => e.skip !== 'hungry' && e.food === undefined)); // 바구니가 생기기 전에 떠난 원정
 });
 test('🧺 싸운 만큼 바구니가 줄고, 배고파서 지면 그렇다고 알려 줌 · 쓰러지면 도시락은 두고 옴', () => {
-  const g = withParty(); g.state.dig.maps = maps(1); g.expOpen(1); g.expStart([8800, 8801, 8802, 8803], { carrot: 9 }); let r, left = 9;
-  for (let k = 0; k < 20 && g.state.exp.phase === 'run'; k++) { if (g.state.exp.event) { g.expEvent('leave'); continue; } r = g.expMove(g.expNext(g.state.exp)[0]); if (r.room.events) { assert.equal(r.room.food, left); const ate = r.room.events.filter((e) => e.food !== undefined).length; left -= ate; assert.equal(lunchMeals(g.state.exp.lunch), left); } }
-  const n = g.view().expedition.run.result; assert.equal(n.how, 'wipe'); assert.equal(n.near.hungry, true); assert.equal(n.lunch, undefined); assert.equal(g.state.stock['prem-carrot'], 99999 - 9);
+  const g = withParty(); g.state.dig.maps = maps(1); g.expOpen(1); g.expStart([8800, 8801, 8802, 8803], { carrot: 95 }); let r, left = 95;
+  for (let k = 0; k < 20 && g.state.exp.phase === 'run'; k++) { if (g.state.exp.event) { g.expEvent('leave'); continue; } r = g.expMove(g.expNext(g.state.exp)[0]); if (r.room.events) { assert.equal(r.room.food, left); left = Math.max(0, left - EXP_LUNCH_EAT[1] * r.room.events.filter((e) => e.food !== undefined).length); assert.equal(lunchMeals(g.state.exp.lunch), left); } }
+  const n = g.view().expedition.run.result; assert.equal(n.how, 'wipe'); assert.equal(n.near.hungry, true); assert.equal(n.lunch, undefined); assert.equal(g.state.stock['prem-carrot'], 99999 - 95);
 });
 test('🎉 승리 잔치: 이기면 남은 도시락을 다 먹고 경험치 덤 · 정해진 턴 치가 넘으면 덤은 그대로', () => {
-  assert.equal(feastBonus(0, 4), 0); assert.equal(feastBonus(EXP_FEAST.turns * 2, 4), EXP_FEAST.xp / 2); assert.equal(feastBonus(EXP_FEAST.turns * 4, 4), EXP_FEAST.xp); assert.equal(feastBonus(99999, 4), EXP_FEAST.xp);
+  assert.equal(feastBonus(0, 4, 1), 0); for (const star of [1, 2, 3]) { const full = EXP_FEAST.turns * 4 * EXP_LUNCH_EAT[star]; assert.equal(feastBonus(full / 2, 4, star), EXP_FEAST.xp / 2); assert.equal(feastBonus(full, 4, star), EXP_FEAST.xp); assert.equal(feastBonus(full * 9, 4, star), EXP_FEAST.xp); }
   const win = (lunch) => { const g = withParty(); g.state.dig.maps = maps(1); g.expOpen(1); assert.ok(g.expStart([8800], lunch).ok); g.state.exp.xp = 100; g.expFinish('clear'); return [g.state.exp.result, g.state.stock['prem-carrot']]; };
-  const [a, left] = win({ carrot: 25 }); assert.deepEqual(a.feast, { items: { carrot: 25 }, xp: 15 }); assert.equal(a.xp, 115); assert.equal(a.lunch, undefined); assert.equal(left, 99999 - 25, '창고로 안 돌아옴');
+  const [a, left] = win({ carrot: 250 }); assert.deepEqual(a.feast, { items: { carrot: 250 }, xp: 15 }); assert.equal(a.xp, 115); assert.equal(a.lunch, undefined); assert.equal(left, 99999 - 250, '창고로 안 돌아옴');
   const [b, rest] = win({ carrot: 5000 }); assert.equal(b.xp, 130); assert.equal(rest, 99999 - 5000);
 });

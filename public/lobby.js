@@ -1,7 +1,7 @@
 // 🏕️ 원정대 야영지: 떠나기 전에 함께 갈 펫을 고르는 화면. 선반의 얼굴패를 누르면 그 펫이 모닥불 곁 제자리로 뛰어나옴.
 // 화면·시간·손은 adventure.js 것을 빌려 씀 (env). 여기선 고르기와 그리기만.
 import { t, tr } from './i18n.js';
-import { ROLES, GIFTS, GRADES, gradeOf, speciesOf, THEMES, EXP_PARTY, EXP_BREW, EXP_PLUS_SAFE, plusStep, plusDrop, EXP_WARN, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_MAX_LV, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, EXP_LUNCH_FILL, EXP_FEAST, lunchMeals, lunchTurns, petStats, plusChance } from './expedition.js';
+import { ROLES, GIFTS, GRADES, gradeOf, speciesOf, THEMES, EXP_PARTY, EXP_BREW, EXP_PLUS_SAFE, plusStep, plusDrop, EXP_WARN, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_MAX_LV, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, EXP_LUNCH_FILL, EXP_LUNCH_EAT, EXP_FEAST, lunchMeals, lunchTurns, petStats, plusChance } from './expedition.js';
 import { W, H, TAU, INK, ROLE_COLOR, clamp, lerp, rnd, E, load, stageSrc, petSrc, cropSrc as crop } from './stage-kit.js';
 
 const P = (k) => `/assets/props/${k}.webp`, face = (pet) => P(`pet-${pet}-face`);
@@ -63,7 +63,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   // ── 🧺 도시락 바구니: 특등급 작물을 한 줌씩 (한 줌 = 원정대가 25턴쯤 먹을 만큼). 창고에 없는 만큼은 저절로 빠짐
   const PACK = [872, 424], IDS = Object.keys(EXP_LUNCH), cellX = (id) => 440 + IDS.indexOf(id) * 57; let lunch = { ...lastLunch }, pack = false, jig = 0, gone = null; // gone: 떠나는 중 (창고에서 빠져도 바구니는 그대로 보임)
   const stock = (id) => view().bag.prem[id] || 0, packed = () => gone || ({ items: Object.fromEntries(IDS.map((id) => [id, Math.min(lunch[id] || 0, stock(id))]).filter(([, n]) => n > 0)) });
-  const mouths = () => pick.length || EXP_PARTY, turns = () => lunchTurns(lunchMeals(packed()), mouths()), handful = (id) => Math.ceil(25 * mouths() / EXP_LUNCH[id]);
+  const mouths = () => pick.length || EXP_PARTY, turns = () => lunchTurns(lunchMeals(packed()), mouths(), run.star || 1), eats = () => mouths() * EXP_LUNCH_EAT[run.star || 1], handful = (id) => Math.ceil(25 * eats() / EXP_LUNCH[id]);
   const heavy = () => turns() > EXP_LUNCH_FILL[run.star] + EXP_FEAST.turns; // 다 먹고 잔치까지 하고도 남을 만큼 담음
   function openPack(on) { sfx.paper(on); pack = on; bench = bag = gym = false; }
   const drop = (id, k = 0) => toss(`eat:${id}`, [cellX(id), 140], [PACK[0], PACK[1] - 14], 380, k * 80).then(() => { jig = 1; tween(260, (q) => { jig = 1 - q; }); });
@@ -71,7 +71,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   function put(id) { const was = turns(), have = packed().items[id] || 0, n = Math.min(handful(id), stock(id) - have); if (n <= 0) return nope([cellX(id), 150], t(stock(id) ? '다 담았어요' : '창고에 없어요')); lunch = { ...packed().items, [id]: have + n }; sfx.tap(); drop(id).then(() => gain(was)); }
   function take(id) { const was = turns(), have = packed().items[id] || 0; lunch = { ...packed().items, [id]: Math.max(0, have - handful(id)) }; sfx.whoosh(); gain(was); }
   function fill() { // 알아서 담기: 흔한 작물부터 그 별의 EXP_LUNCH_FILL 턴이 되게
-    const was = turns(); let need = EXP_LUNCH_FILL[run.star] * mouths() - lunchMeals(packed()), k = 0; const next = { ...packed().items }; for (const id of IDS) { if (need <= 0) break; const n = Math.min(stock(id) - (next[id] || 0), Math.ceil(need / EXP_LUNCH[id])); if (n <= 0) continue; next[id] = (next[id] || 0) + n; need -= n * EXP_LUNCH[id]; for (let j = 0; j < 3; j++) drop(id, k++); }
+    const was = turns(); let need = EXP_LUNCH_FILL[run.star] * eats() - lunchMeals(packed()), k = 0; const next = { ...packed().items }; for (const id of IDS) { if (need <= 0) break; const n = Math.min(stock(id) - (next[id] || 0), Math.ceil(need / EXP_LUNCH[id])); if (n <= 0) continue; next[id] = (next[id] || 0) + n; need -= n * EXP_LUNCH[id]; for (let j = 0; j < 3; j++) drop(id, k++); }
     if (!k) return nope([500, 250], t(lunchMeals(packed()) ? '넉넉히 담았어요' : '창고에 없어요')); lunch = next; sfx.tap(); sleep(420).then(() => gain(was));
   }
 
@@ -192,8 +192,8 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     c.save(); const x = sheetlet(54 + i * 52, 390, who1.length ? 184 : 132, y, 14, 700); line(t(name), x, y + 32, 340, 27); line(t(SKILL[id][0]), x, y + 65, 360); line(t(SKILL[id][1]), x, y + 92, 360, 21, '#8a5a26'); line(who1.length ? t(mine.length ? '지금 함께 가는 펫' : '할 수 있는 펫') : t('아직 할 수 있는 펫이 없어요'), x, y + 120, 340, 18, mine.length ? '#2f7a3a' : '#b8402c');
     who1.forEach((q, k) => { const X = x + (k - (who1.length - 1) / 2) * 48, Y = y + 153; c.fillStyle = INK; c.beginPath(); c.arc(X, Y, 21, 0, TAU); c.fill(); c.fillStyle = q.rest ? '#4a4640' : '#6f9a4c'; c.beginPath(); c.arc(X, Y, 18, 0, TAU); c.fill(); if (q.rest) c.globalAlpha = .45; kit.faceDisc(art[face(q.pet)], X, Y, 18); c.globalAlpha = 1; }); c.restore();
   }
-  function crate(id) { // 도시락 작물 쪽지: 하나가 몇 끼인지
-    if (noteK !== `put:${id}`) { noteK = `put:${id}`; noteP = 0; } noteP = Math.min(1, noteP + .09); c.save(); const x = sheetlet(cellX(id), 270, 88); kit.text(`${t('특등급')} ${t(CROP_NAME[id])}`, x, 346, fit(`${t('특등급')} ${t(CROP_NAME[id])}`, 27, 240), INKY); const say = t('하나로 {n}끼 · {k}개면 {m}턴', { n: EXP_LUNCH[id], k: handful(id), m: lunchTurns(handful(id) * EXP_LUNCH[id], mouths()) }); kit.text(say, x, 380, fit(say, 21, 240), INKY); c.restore();
+  function crate(id) { // 도시락 작물 쪽지: 하나가 식량 얼마인지
+    if (noteK !== `put:${id}`) { noteK = `put:${id}`; noteP = 0; } noteP = Math.min(1, noteP + .09); c.save(); const x = sheetlet(cellX(id), 270, 88); kit.text(`${t('특등급')} ${t(CROP_NAME[id])}`, x, 346, fit(`${t('특등급')} ${t(CROP_NAME[id])}`, 27, 240), INKY); const say = t('하나에 식량 {n} · {k}개면 {m}턴', { n: EXP_LUNCH[id], k: handful(id), m: lunchTurns(handful(id) * EXP_LUNCH[id], mouths(), run.star || 1) }); kit.text(say, x, 380, fit(say, 21, 240), INKY); c.restore();
   }
   function note() {
     const hv = hover(); if (hv.startsWith('lb:can:') && !ui.ask) return skill(hv.slice(7)); if (hv.startsWith('lb:put:') && pack && !ui.ask) return crate(hv.slice(7)); const id = !bench || busy || ui.ask ? '' : hv.startsWith('lb:tip:') ? hv.slice(7) : hv === 'lb:brew:' ? 'potion' : hv === 'lb:feed:' ? 'chance' : ''; if (id !== noteK) { noteK = id; noteP = 0; } if (!id) return; noteP = Math.min(1, noteP + .09);
@@ -235,12 +235,12 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   }
   function basketSpot() { // 그루터기 위의 바구니와 버틸 턴
     if (run.phase !== 'party') return; const [x, y] = PACK, n = turns(), hot = hover() === 'lb:pack:', call = !n && pick.length, z = 1 + jig * .16 + (hot ? .07 : 0); c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = call ? .55 + Math.sin(now() / 260) * .25 : hot || pack ? .45 : .2; c.drawImage(kit.glow('#ffc13d'), x - 80, y - 80, 160, 160); c.restore();
-    kit.basket(x, y + jig * 3, 34 * z, Object.keys(packed().items).slice(-3)); kit.text(n ? t('{n}끼', { n: lunchMeals(packed()) }) : t('도시락'), x, y + 54, 24, { fill: !n ? '#ffe9bd' : heavy() ? '#ffb07a' : n < EXP_LUNCH_LOW ? '#ff9a7a' : n < EXP_LUNCH_WARN[run.star] ? '#ffe08a' : '#cdf59a' }); if (n) kit.text(t('약 {n}턴', { n }), x, y + 78, 18, { fill: '#e6d9bb' }); spots().push({ k: 'lb:pack:', x, y: y + 6, r: 52 });
+    kit.basket(x, y + jig * 3, 34 * z, Object.keys(packed().items).slice(-3)); kit.text(n ? t('식량 {n}', { n: lunchMeals(packed()).toLocaleString() }) : t('도시락'), x, y + 54, 22, { fill: !n ? '#ffe9bd' : heavy() ? '#ffb07a' : n < EXP_LUNCH_LOW ? '#ff9a7a' : n < EXP_LUNCH_WARN[run.star] ? '#ffe08a' : '#cdf59a' }); if (n) kit.text(t('약 {n}턴', { n }), x, y + 78, 18, { fill: '#e6d9bb' }); spots().push({ k: 'lb:pack:', x, y: y + 6, r: 52 });
   }
   function packBoard() { // 도시락 담는 판: 작물을 누르면 한 줌 담고, 아래 동그라미로 한 줌 덜어 냄
-    if (pack && !ui.ask) { board(404, 96, 528, 198); const over = heavy(), word = t(over ? '이기면 남은 건 잔치에서 다 먹어 버려요' : '한 턴에 한 끼씩 먹고 힘을 내요'); kit.text(word, 668, 72, fit(word, 27, 500), { fill: over ? '#ffb07a' : '#ffe9bd' }); const { items } = packed();
+    if (pack && !ui.ask) { board(404, 96, 528, 198); const over = heavy(), word = t(over ? '이기면 남은 건 잔치에서 다 먹어 버려요' : '턴마다 한 마리가 식량을 {n}씩 먹고 힘내요', { n: EXP_LUNCH_EAT[run.star || 1] }); kit.text(word, 668, 72, fit(word, 27, 500), { fill: over ? '#ffb07a' : '#ffe9bd' }); const { items } = packed();
       for (const id of IDS) { const x = cellX(id), y = 142, n = items[id] || 0, left = stock(id) - n, hot = hover() === `lb:put:${id}`; c.fillStyle = '#351f0e'; c.strokeStyle = n ? '#ffd65a' : hot && left ? '#e8b873' : INK; c.lineWidth = 5; c.beginPath(); c.roundRect(x - 24, y - 30, 48, 60, 10); c.fill(); c.stroke(); c.save(); if (!left) c.globalAlpha = .3; kit.food(id, x, y - 8 - (hot && left ? 3 : 0), 17); c.restore(); kit.text(fmt(left), x, y + 20, 17, { fill: left ? '#fff4d6' : '#a08a6a' }); spots().push({ k: `lb:put:${id}`, x, y, w: 27, h: 32 });
-        if (!n) kit.text(t('{n}끼', { n: EXP_LUNCH[id] }), x, 190, fit(t('{n}끼', { n: EXP_LUNCH[id] }), 19, 52), { fill: left ? '#f0d3a0' : '#a08a6a' });
+        if (!n) kit.text(t('식량 {n}', { n: EXP_LUNCH[id] }), x, 190, fit(t('식량 {n}', { n: EXP_LUNCH[id] }), 17, 52), { fill: left ? '#f0d3a0' : '#a08a6a' });
         if (n) { kit.text(fmt(n), x, 188, 19, { fill: '#ffd65a' }); const h2 = hover() === `lb:take:${id}`; kit.wood(x, 212, h2 ? 13 : 11, h2 ? '#ffe08a' : ''); c.fillStyle = '#4b2f16'; c.beginPath(); c.roundRect(x - 6, 210, 12, 4, 2); c.fill(); spots().push({ k: `lb:take:${id}`, x, y: 212, r: 17 }); } }
       plank('lb:fill:', 505, 260, 170, t('알아서 담기'), 42, 23); plank('lb:empty:', 658, 260, 110, t('비우기'), 42, 23); const n = turns(); kit.basket(764, 262, 15); kit.text(t('약 {n}턴', { n }), 792, 261, 31, { align: 'left', fill: over ? '#ffb07a' : n < EXP_LUNCH_LOW ? '#ff9a7a' : n < EXP_LUNCH_WARN[run.star] ? '#ffe08a' : '#cdf59a' });
     } if (!gym) for (const f of fly) if (f.kind.startsWith('eat:')) kit.food(f.kind.slice(4), f.x, f.y, f.r);

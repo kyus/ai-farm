@@ -27,16 +27,16 @@ export function createBattle(canvas, o) {
   // 🧺 도시락: 한 바퀴를 돌 때마다 바구니에 둘러앉아 한 입씩 먹고 힘을 냄 (o.food 가 없으면 바구니 없이 떠난 원정)
   const LX = 606, LY = 652, lunch = o.food === undefined ? null : { left: o.food, l: { items: { ...o.lunch?.items }, open: 0 }, id: '', pop: 0, out: false, said: new Set(), fed: new Set(), meals: 0 }; let bites = [];
   async function meal(i) { // events[i] 부터 이번 바퀴에 먹는 펫을 모아 한꺼번에
-    const L = lunch, who = [], seen = new Set(), was = L.left; for (let j = i; j < events.length; j++) { const e = events[j]; if (!by[e.a].isPet || e.food === undefined && e.skip !== 'hungry') continue; if (seen.has(e.a)) break; seen.add(e.a); if (e.food !== undefined) { who.push(by[e.a]); L.left = e.food; } }
-    L.fed = new Set(who.map((u) => u.key)); const first = !L.meals++, ids = who.map(() => { if (!L.l.open) L.id = Object.keys(EXP_LUNCH).find((id) => L.l.items[id]) || L.id; eatLunch(L.l, 1); return L.id; }); if (skip || !who.length) return;
-    L.pop = 1; tween(420, (p) => { L.pop = 1 - p; }); const less = was - L.left; if (less > 0) pops.push({ t: 0, x: LX + 62, y: LY - 40, vx: 14, text: t('-{n}끼', { n: less }), style: 'bite' }); sleep(first ? 330 : 200).then(() => cue('jeer', 'munch'));
+    const L = lunch, who = []; L.ate = []; const seen = new Set(), was = L.left; for (let j = i; j < events.length; j++) { const e = events[j]; if (!by[e.a].isPet || e.food === undefined && e.skip !== 'hungry') continue; if (seen.has(e.a)) break; seen.add(e.a); if (e.food !== undefined) { who.push(by[e.a]); L.ate.push(L.left - e.food); L.left = e.food; } }
+    L.fed = new Set(who.map((u) => u.key)); const first = !L.meals++, ids = who.map((u, k) => { if (!L.l.open) L.id = Object.keys(EXP_LUNCH).find((id) => L.l.items[id]) || L.id; eatLunch(L.l, L.ate[k]); return L.id; }); if (skip || !who.length) return;
+    L.pop = 1; tween(420, (p) => { L.pop = 1 - p; }); const less = was - L.left; if (less > 0) pops.push({ t: 0, x: LX + 62, y: LY - 40, vx: 14, text: t('식량 -{n}', { n: less }), style: 'bite' }); sleep(first ? 330 : 200).then(() => cue('jeer', 'munch'));
     who.forEach(async (u, k) => { const b = { id: ids[k], u, p: 0, bit: 0 }; await sleep(k * 45); bites.push(b); await tween(first ? 330 : 230, (p) => { b.p = p; }, E.io);
       for (let n = 1; n <= 3; n++) { b.bit = n / 3; const [X, Y] = mouth(u); burst(5, () => ({ kind: 'crumb', x: X + 8, y: Y, vx: rnd(20, 190), vy: rnd(-190, -40), g: 1000, floor: u.y + 6, size: rnd(2, 4), life: rnd(320, 560), color: CRUMB[b.id] || '#ffd98a' })); squash(u, .11); await sleep(first ? 130 : 85); }
       bites = bites.filter((x) => x !== b); if (skip || u.down) return; pop(u, t(first && !k ? '힘이 나요!' : '냠!'), 'bite', first && !k ? -34 : -8); u.flash = .55; u.flashC = '#ffe28a'; ring(u.x, u.y, 84, '#ffd65a', 420, .3, 9); burst(9, () => ({ kind: 'dot', x: atX(u) + rnd(-46, 46), y: u.y - rnd(0, 40), vx: 0, vy: rnd(-230, -110), size: rnd(12, 24), life: rnd(420, 700), color: '#ffd65a' })); });
     await sleep(first ? 900 : 430);
   }
   const mouth = (u) => [atX(u) + u.h * u.k * .2, u.y - u.h * u.k * .5];
-  const turnsLeft = () => lunchTurns(lunch.left, units.filter((u) => u.isPet && !u.down).length);
+  const turnsLeft = () => lunchTurns(lunch.left, units.filter((u) => u.isPet && !u.down).length, o.star || 1);
   const cue = (n, ...a) => { if (!skip) sfx?.[n]?.(...a); };
   let raf = 0, last = 0, dead = false, now = 0, speed = o.speed || 1, tempo = 1, shows = 0, skip = false, stopMs = 0, slowMs = 0, ended = false;
   let tweens = [], parts = [], fxs = [], pops = [], ghosts = [];
@@ -376,9 +376,9 @@ export function createBattle(canvas, o) {
     drawSprite(u, art[u.src], sx, sy, u.cw, u.ch); if (u.flash > .02) { c.globalAlpha = u.alpha * Math.min(1, u.flash); drawSprite(u, silhouette(u, sx, sy, u.flashC), 0, 0, u.cw, u.ch); } c.restore();
     if (u.isPet && u.down && !u.out && !ended) { c.save(); for (let i = 0; i < 3; i++) { const a = now / 420 + i * 2.09; c.globalAlpha = .9; starPath(atX(u) + 26 + Math.cos(a) * 30, u.y - u.h * u.k * .62 + Math.sin(a) * 8, 8, '#ffe27a'); } c.restore(); }
   }
-  function drawLunch() { // 원정대 앞에 놓인 바구니와 남은 끼니 (턴으로 적으면 펫이 쓰러질 때 숫자가 늘어 헷갈림) · 입으로 날아가 세 입에 사라지는 작물
+  function drawLunch() { // 원정대 앞에 놓인 바구니와 남은 식량 (턴으로 적으면 펫이 쓰러질 때 숫자가 늘어 헷갈림) · 입으로 날아가 세 입에 사라지는 작물
     if (!lunch || hud.in <= 0) return; const n = turnsLeft(), low = n < EXP_LUNCH_LOW, z = hud.in * (1 + Math.sin(lunch.pop * Math.PI) * .2 + (low ? Math.sin(now / 180) * .05 : 0));
-    c.save(); c.globalAlpha = .4; c.fillStyle = '#0d1406'; c.beginPath(); c.ellipse(LX, LY + 24, 44 * hud.in, 10, 0, 0, TAU); c.fill(); c.restore(); basket(LX, LY, 30 * z, Object.keys(lunch.l.items).slice(-3)); const ink = low ? '#ff9a7a' : '#fff1c9'; text(t('{n}끼', { n: lunch.left }), LX + 44, LY - 2, 29, { align: 'left', fill: ink }); text(t('약 {n}턴', { n }), LX + 45, LY + 24, 19, { align: 'left', fill: low ? ink : '#e6d9bb' });
+    c.save(); c.globalAlpha = .4; c.fillStyle = '#0d1406'; c.beginPath(); c.ellipse(LX, LY + 24, 44 * hud.in, 10, 0, 0, TAU); c.fill(); c.restore(); basket(LX, LY, 30 * z, Object.keys(lunch.l.items).slice(-3)); const ink = low ? '#ff9a7a' : '#fff1c9'; text(t('식량 {n}', { n: lunch.left.toLocaleString() }), LX + 44, LY - 2, 25, { align: 'left', fill: ink }); text(t('약 {n}턴', { n }), LX + 45, LY + 24, 19, { align: 'left', fill: low ? ink : '#e6d9bb' });
     for (const b of bites) { const [X, Y] = mouth(b.u), r = lerp(20, 25, b.p); c.save(); c.translate(lerp(LX, X, b.p), lerp(LY - 24, Y + 12, b.p) - Math.sin(b.p * Math.PI) * 90); c.rotate((1 - b.p) * -1.2 - .3); c.beginPath(); c.rect(-60, -r * 1.35 + r * 2.5 * b.bit, 120, 120); c.clip(); food(b.id, 0, 0, r); c.restore(); }
   }
   function drawPart(p) {

@@ -37,7 +37,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     units = run.party.map((p, k) => unit(p, ...petSpot(k)));
   }
   function sync() { run = api.run() || run; music.depth(run.pos == null ? 0 : run.nodes.find((n) => n.id === run.pos).L / EXP_LAYERS); for (const u of units) { const p = run.party.find((q) => q.key === u.key); if (p) { u.hp = p.hp; if (u.hpv !== p.hp) { u.hud = 1; u.hpv = p.hp; } u.down = p.hp <= 0; } } ui.coins = run.loot.coins; ui.stone = run.loot.stone || 0; }
-  const lunchLeft = () => lunchTurns(run.lunch?.meals || 0, alive().length), lunchArt = () => Object.keys(run.lunch?.items || {}).slice(-3); // 🧺 남은 턴 · 바구니 위로 보이는 작물
+  const lunchLeft = () => lunchTurns(run.lunch?.meals || 0, alive().length, run.star), lunchArt = () => Object.keys(run.lunch?.items || {}).slice(-3); // 🧺 남은 턴 · 바구니 위로 보이는 작물
   const squash = (u, v = .16) => { u.sx = 1 + v; u.sy = 1 - v; return move(u, { sx: 1, sy: 1 }, 260, E.back); };
   const hop = async (u, z = 40, ms = 280) => { await tween(ms, (p) => { u.z = Math.sin(p * Math.PI) * z; }, E.lin); squash(u); };
 
@@ -310,7 +310,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     for (const [w, col] of [[11, INK], [6, '#6b8f3a']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); for (let x = X(0) - 14; x <= X(EXP_LAYERS); x += 8) c.lineTo(x, vine(x)); c.stroke(); }
     for (let i = 0; i <= EXP_LAYERS; i++) { const x = X(i), y = vine(x), boss = i === EXP_LAYERS, here = i === at; if (boss) { icon('boss', x + 8, y, 17); continue; } c.fillStyle = INK; c.beginPath(); c.arc(x, y, here ? 14 : 10, 0, TAU); c.fill(); c.fillStyle = here ? '#ffe08a' : i < at ? '#d99a3a' : '#5d6b42'; c.beginPath(); c.arc(x, y, here ? 10 + Math.sin(now / 250) : 6.5, 0, TAU); c.fill(); }
     const s2 = fmtCost(ui.coins); c.font = "38px 'Jua'"; const cw = c.measureText(s2).width; kit.coin(W - 52 - cw, 42, 17); kit.text(s2, W - 26, 43, 38, { align: 'right', fill: kit.grad(43, 38, '#fff7c0', '#ffc13d') }); if (ui.stone) { const n = String(ui.stone); c.font = "32px 'Jua'"; kit.stone(W - 50 - c.measureText(n).width, 88, 15); kit.text(n, W - 26, 89, 32, { align: 'right', fill: kit.grad(89, 32, '#f6e6ff', '#c08cff') }); }
-    if (run.lunch && !ui.done) { const n = lunchLeft(), low = n < EXP_LUNCH_LOW, s3 = t('{n}끼', { n: run.lunch.meals }); c.font = "30px 'Jua'"; kit.basket(W - 54 - c.measureText(s3).width, 134, 17 * (low ? 1 + Math.sin(now / 200) * .08 : 1), lunchArt()); kit.text(s3, W - 26, 135, 30, { align: 'right', fill: low ? '#ff9a7a' : '#fff1c9' }); kit.text(t('약 {n}턴', { n }), W - 26, 162, 19, { align: 'right', fill: low ? '#ff9a7a' : '#e6d9bb' }); } c.restore();
+    if (run.lunch && !ui.done) { const n = lunchLeft(), low = n < EXP_LUNCH_LOW, s3 = t('식량 {n}', { n: run.lunch.meals.toLocaleString() }); c.font = "26px 'Jua'"; kit.basket(W - 54 - c.measureText(s3).width, 134, 17 * (low ? 1 + Math.sin(now / 200) * .08 : 1), lunchArt()); kit.text(s3, W - 26, 135, 26, { align: 'right', fill: low ? '#ff9a7a' : '#fff1c9' }); kit.text(t('약 {n}턴', { n }), W - 26, 162, 19, { align: 'right', fill: low ? '#ff9a7a' : '#e6d9bb' }); } c.restore();
   }
   function drawHud() {
     const p = ui.hud; if (p <= 0) return; drawTop(); units.forEach((u, i) => kit.medal(u, i, p, now, art[`/assets/props/pet-${u.pet}-face.webp`])); if (ui.done) return; const y = 664 + (1 - p) * 150, free = mode === 'idle'; c.save(); if (!free) c.globalAlpha = .55;

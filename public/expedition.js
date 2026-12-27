@@ -165,23 +165,24 @@ export function makeFoes(theme, star, L, kind, r) {
 }
 const scaleFoe = (f, k, i) => ({ ...f, key: `e${i}`, hp: Math.round(f.hp * k), max: Math.round(f.hp * k), atk: Math.round(f.atk * Math.sqrt(k) * 1.05), agi: f.agi });
 
-// 🧺 도시락 바구니: 특등급 작물을 담아 떠나고, 싸울 때 펫이 제 차례마다 한 끼씩 먹음 (비싼 작물일수록 하나로 여러 끼). 다 떨어지면 배고파서 차례를 쉼
+// 🧺 도시락 바구니: 특등급 작물을 담아 떠나고, 싸울 때 펫이 제 차례마다 식량을 EXP_LUNCH_EAT[별] 만큼 먹음 (EXP_LUNCH: 작물 하나의 식량 — 비쌀수록 큼). 다 떨어지면 배고파서 차례를 쉼
 export const EXP_LUNCH = { carrot: 1, tomato: 2, corn: 3, strawberry: 5, pumpkin: 8, watermelon: 12, blueberry: 16, grape: 20, pineapple: 25 };
+export const EXP_LUNCH_EAT = { 1: 10, 2: 15, 3: 20 }; // 네 마리가 알아서 담기만큼 먹으면 5,600 · 9,600 · 16,800 — 별 하나짜리 한 번이 첫 강화 한 번(당근 5,000)과 비슷한 무게
 export const EXP_LUNCH_LOW = 20, EXP_LUNCH_WARN = { 1: 80, 2: 100, 3: 130 }, EXP_LUNCH_FILL = { 1: 140, 2: 160, 3: 210 }; // 남은 턴: 이보다 적으면 빨갛게 · 별마다 떠나기 전에 한 번 물어봄 (네 마리로 끝까지 가면 보통 60~160턴) · FILL: 알아서 담을 때
 // 🎉 승리 잔치: 보스를 이기면 남은 도시락을 모두 먹어 치움. turns 턴 치까지는 먹은 만큼 경험치가 더 오르고 (끝까지 xp 배), 그 위로는 그냥 먹기만 함 → 너무 많이 담으면 손해
 export const EXP_FEAST = { turns: 50, xp: 0.3 };
-export const feastBonus = (meals, pets) => (pets > 0 ? Math.min(1, meals / (EXP_FEAST.turns * pets)) * EXP_FEAST.xp : 0);
-export const lunchMeals = (l) => (l ? Object.entries(l.items || {}).reduce((a, [id, n]) => a + n * (EXP_LUNCH[id] || 0), l.open || 0) : 0); // 바구니에 남은 끼니
-export const lunchTurns = (meals, pets) => (pets > 0 ? Math.floor(meals / pets) : 0);
-export function eatLunch(l, meals) { // 먹다 만 것부터, 그다음 싼 작물부터. open: 먹다 만 작물에 남은 끼니
+export const feastBonus = (meals, pets, star) => (pets > 0 ? Math.min(1, meals / (EXP_FEAST.turns * pets * EXP_LUNCH_EAT[star])) * EXP_FEAST.xp : 0);
+export const lunchMeals = (l) => (l ? Object.entries(l.items || {}).reduce((a, [id, n]) => a + n * (EXP_LUNCH[id] || 0), l.open || 0) : 0); // 바구니에 남은 식량
+export const lunchTurns = (meals, pets, star) => (pets > 0 ? Math.floor(meals / (pets * EXP_LUNCH_EAT[star])) : 0);
+export function eatLunch(l, meals) { // 먹다 만 것부터, 그다음 싼 작물부터. open: 먹다 만 작물에 남은 식량
   let need = meals; const o = Math.min(l.open || 0, need); l.open = (l.open || 0) - o; need -= o;
   for (const [id, k] of Object.entries(EXP_LUNCH)) { if (need <= 0) break; const n = Math.min(l.items[id] || 0, Math.ceil(need / k)); if (!n) continue; l.items[id] -= n; if (!l.items[id]) delete l.items[id]; const over = n * k - need; need = Math.max(0, -over); if (over > 0) l.open += over; }
 }
 
 // 자동 전투: 재주 순서로 한 번씩, 어느 한쪽이 다 쓰러질 때까지. party: [{ key, pet, role, hp, max, atk, agi, front }] (쓰러짐 hp 0)
 // 돌려줌 { win, events: [{ a, t, dmg?, heal?, miss?, crit?, ko?, skip?, fx? }], open } — party·foes 의 hp 를 그 자리에서 깎음
-// 고유 재주: fx·open = [{ k: 펫 key, id: 동물, t: 받는 쪽 key, heal?, dmg?, ko? }] (화면이 재주 이름을 띄움) · skip: 'cold'|'scare'|'hungry' 차례를 놓침 · food: 그 펫이 한 끼 먹고 남은 끼니
-export function fight(party, foes, r, { revive = true, food } = {}) { // food: 바구니의 끼니 (없으면 먹지 않아도 됨 — 바구니가 생기기 전에 떠난 원정)
+// 고유 재주: fx·open = [{ k: 펫 key, id: 동물, t: 받는 쪽 key, heal?, dmg?, ko? }] (화면이 재주 이름을 띄움) · skip: 'cold'|'scare'|'hungry' 차례를 놓침 · food: 그 펫이 먹고 남은 식량
+export function fight(party, foes, r, { revive = true, food, eat = 1 } = {}) { // food: 바구니의 식량 · eat: 한 차례에 먹는 양 (모자라면 있는 만큼만 먹고 움직임 · food 가 없으면 먹지 않아도 됨 — 바구니가 생기기 전에 떠난 원정)
   // revive: 은빛 수사슴이 아직 아무도 안 일으켰음 (원정에 한 번)
   const events = [], open = [], alive = (xs) => xs.filter((x) => x.hp > 0);
   const is = (x, sp) => !!x.pet && speciesOf(x.pet) === sp, stun = new Map(), weak = new Set(), shell = new Set(alive(party).filter((p) => is(p, 'turtle')).map((p) => p.key));
@@ -196,7 +197,7 @@ export function fight(party, foes, r, { revive = true, food } = {}) { // food: �
       if (x.hp <= 0 || !alive(party).length || !alive(foes).length) continue;
       const isPet = party.includes(x);
       if (stun.has(x.key)) { events.push({ a: x.key, t: x.key, skip: stun.get(x.key) }); stun.delete(x.key); continue; }
-      if (isPet && food !== undefined) { if (food <= 0) { events.push({ a: x.key, t: x.key, skip: 'hungry' }); continue; } food--; }
+      if (isPet && food !== undefined) { if (food <= 0) { events.push({ a: x.key, t: x.key, skip: 'hungry' }); continue; } food = Math.max(0, food - eat); }
       const at = events.length; act(x, isPet); if (isPet && food !== undefined) events[at].food = food;
     }
   }
