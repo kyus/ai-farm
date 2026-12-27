@@ -397,6 +397,51 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 #seedbar .bar-fold { position: absolute; left: -10px; top: -12px; z-index: 2; min-width: 26px; height: 24px; padding: 0 7px; border-radius: 12px; cursor: pointer;
   font: 400 13px/20px var(--game); color: #5a3a1a; background: linear-gradient(#fffaf0, #f1e0b8); border: 2px solid var(--edge); box-shadow: 0 2px 4px rgba(0, 0, 0, .25); }
 #seedbar .bar-fold:hover { filter: brightness(1.05); }
+/* 🧰 농기구 줄: 씨앗 줄 바로 위 한 줄 (씨앗처럼 들고 밭을 누름) */
+#seedbar { display: grid; grid-template-columns: 1fr auto max-content 1fr; width: max-content; } /* 양옆 1fr: 씨앗이 적은 새 농장에서도 수확 버튼이 늘어나지 않게 */
+#seedbar #seeds { grid-column: 2; }
+#seedbar #harvest-all { grid-column: 3; }
+#seedbar .tools { grid-column: 1 / -1; display: flex; justify-content: center; gap: 5px; }
+.tool { position: relative; display: flex; align-items: center; gap: 5px; padding: 2px 10px 2px 5px; cursor: pointer; border-radius: 11px; white-space: nowrap;
+  font: 400 14px/1 var(--game); color: var(--ink); background: linear-gradient(#fffaf0, #f1e0b8); border: 2px solid var(--edge);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 0 #b8935c, 0 3px 6px rgba(0, 0, 0, .18); transition: transform .12s ease-out, box-shadow .12s; }
+.tool img:not(.ic) { width: 28px; height: 28px; object-fit: contain; }
+.tool:hover:not(.locked) { transform: translateY(-2px); }
+.tool.selected { background: linear-gradient(#fffbe0, #ffe9a0); border-color: #e0b43a; box-shadow: 0 0 0 3px #ffe17a, 0 0 14px rgba(255, 214, 90, .85); }
+.tool.selected img:not(.ic) { transform: rotate(-12deg) scale(1.12); }
+.tool.locked { background: linear-gradient(#d8c8aa, #c4b08c); color: #7a6648; }
+.tool.locked img:not(.ic) { filter: grayscale(1) brightness(.55); opacity: .6; }
+.tool .tx { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.tool small { font: 600 10.5px/1 var(--sans); display: inline-flex; align-items: center; gap: 1px; } /* 잠긴 농기구: 이름 아래에 조건 */
+.tool small .ic { width: 12px; height: 12px; }
+/* 손에 든 농기구: 마우스를 따라다니다 밭을 누르면 휘두름 */
+.tool-hand { position: fixed; left: 0; top: 0; width: 46px; height: 46px; object-fit: contain; z-index: 14; pointer-events: none; transform-origin: 80% 90%; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .35)); }
+.tool-hand.empty { opacity: 0; }
+/* 🪧 꽂아 두는 푯말: 나무판에 못 두 개, 꽂힌 밭이 있으면 초록 등이 켜짐 */
+.tool-gap { flex: none; width: 3px; margin: 3px 5px; border-radius: 2px; background: rgba(70, 38, 12, .45); box-shadow: 1px 0 0 rgba(255, 230, 180, .35); }
+.tool.sign { padding: 2px 14px 2px 10px; color: #4a2a10; border-color: #7a4c24; border-radius: 6px; background: linear-gradient(#ecc48c, #d39c5c); box-shadow: inset 0 1px 0 rgba(255, 240, 205, .8), 0 2px 0 #7a4c24, 0 3px 6px rgba(0, 0, 0, .2); }
+.tool.sign::before, .tool.sign::after { content: ''; position: absolute; top: 4px; width: 4px; height: 4px; border-radius: 50%; background: #5a3414; }
+.tool.sign::before { left: 4px; }
+.tool.sign::after { right: 4px; }
+.tool.sign.selected { background: linear-gradient(#fff0b8, #f6cd6e); border-color: #b47a1c; }
+.tool.sign.locked { background: linear-gradient(#cdb48c, #b2946a); }
+.tool .cnt { gap: 4px; color: #6b4a26; font-weight: 700; }
+.tool .cnt i { width: 7px; height: 7px; border-radius: 50%; background: #9c7a50; box-shadow: inset 0 1px 1px rgba(0, 0, 0, .4); }
+.tool.up .cnt { color: #2f6b1c; }
+.tool.up .cnt i { background: #6fdc4a; box-shadow: 0 0 5px 1px rgba(120, 230, 80, .9); }
+.plant-bar button.pb-all[data-pb="tool-all"] { position: relative; margin-left: 12px; background: transparent; border-color: rgba(160, 120, 70, .45); font-weight: 500; color: #7a5a34; } /* 밭 하나씩이 기본 — '모든 밭' 은 곁들임 */
+.plant-bar button.pb-all[data-pb="tool-all"]::before { content: ''; position: absolute; left: -13px; top: 2px; bottom: 2px; width: 1px; background: rgba(160, 120, 70, .4); }
+.plant-bar button.pb-all[data-pb="tool-all"]:hover { background: #ffe39a; color: #4a2c14; }
+.plant-bar .pb-lever { display: inline-flex; align-items: center; gap: 8px; }
+.pb-lever i { position: relative; width: 38px; height: 12px; border-radius: 6px; background: #6b4522; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .7); }
+.pb-lever b { position: absolute; left: -3px; top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; border: 2px solid #5a3414; background: radial-gradient(circle at 35% 30%, #f3cf98, #b98247); transition: left .22s cubic-bezier(.3, 1.6, .5, 1); box-sizing: border-box; }
+.pb-lever.half b { left: 10px; }
+.pb-lever.on b { left: 23px; background: radial-gradient(circle at 35% 30%, #d6ffbe, #5fbf3a); }
+.pb-lever.on i { background: #3f6b26; }
+.tool-hand.swing { animation: tool-swing .32s ease-out; }
+@keyframes tool-swing { 0% { rotate: 0deg; } 35% { rotate: 28deg; } 60% { rotate: -46deg; } 100% { rotate: 0deg; } }
+#seedbar.mini .tool { padding: 2px 4px; }
+#seedbar.mini .tool .tx { display: none; }
 #seedbar.mini { padding: 6px; gap: 6px; }
 #seedbar.mini #seeds .slot { width: 50px; padding: 4px 2px 3px; }
 #seedbar.mini #seeds .slot img { width: 32px; height: 32px; }
@@ -405,10 +450,10 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 #seedbar.mini #seeds .slot.locked::after { padding-top: 0; font-size: 11px; }
 #seedbar.mini #harvest-all { padding: 4px 8px; font-size: 12px; }
 #seedbar.fold { padding: 6px 6px 6px 22px; }
-#seedbar.fold #seeds, #seedbar.fold .plant-bar { display: none; }
+#seedbar.fold #seeds, #seedbar.fold .plant-bar, #seedbar.fold .tools { display: none; }
 #seedbar.fold #harvest-all { padding: 4px 10px; font-size: 12px; }
 #seedbar.fold #harvest-all br { display: none; }
-#seedbar.fold .bar-fold { position: static; align-self: center; margin-left: -16px; }
+#seedbar.fold .bar-fold { position: static; grid-column: 2; align-self: center; margin-left: -16px; }
 #seedbar.mini ~ #hint, #seedbar.fold ~ #hint { display: none; }
 #seedbar.mini, #seedbar.fold { bottom: 10px; } /* 줄인 동안은 아래 조작 안내 줄도 숨김 (? 단축키 창은 ? 키로) */
 .slot {
@@ -843,6 +888,29 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .thanks .done { margin-left: 10px; padding: 6px 12px; border-radius: 12px; background: rgba(255, 253, 246, .95); font: 600 13px/1.4 var(--sans); letter-spacing: -.1px; color: #5a3519; box-shadow: 0 2px 8px rgba(30, 16, 4, .3); } /* 🛒 상인 인사 끝줄: 어두운 배경 위에서도 읽히게 */
 .thanks.out .card { animation: thanks-out .3s ease-in both; }
 .thanks .spark { position: absolute; left: 110px; top: 40%; font-size: 22px; animation: thanks-spark 1.2s ease-out both; pointer-events: none; }
+/* 🧑‍🌾 농기구를 쓴 뒤 이웃 농부의 한마디: 아래쪽 옆에 서고, 클릭은 모두 지나감 */
+.farmer-say { z-index: 13; place-items: end start; padding: 0 24px 118px; background: rgba(20, 10, 2, .3); }
+.farmer-say.spot { background: radial-gradient(ellipse var(--r) calc(var(--r) * .62) at var(--x) var(--y), transparent 62%, rgba(20, 10, 2, .42) 100%); }
+.farmer-say .card { pointer-events: none; cursor: default; }
+.farmer-say .body { margin-bottom: 140px; max-width: 420px; }
+.farmer-say .who { display: flex; align-items: center; gap: 5px; }
+.farmer-say .who img { width: 20px; height: 20px; object-fit: contain; }
+.farmer-say .say { white-space: pre-line; word-break: keep-all; font-size: 20px; }
+.farmer-say .say.no { background: #fff0e6; color: #8a3318; }
+.farmer-say .say.no::before { border-right-color: #fff0e6; }
+.farmer-say.right { place-items: end end; }
+body:not(.panel-off) .farmer-say.right { padding-right: 340px; }
+.farmer-say.right .card { flex-direction: row-reverse; }
+.farmer-say.right .body { align-items: flex-end; }
+.farmer-say.right .say::before { left: auto; right: -12px; border: 10px solid transparent; border-left: 16px solid rgba(255, 253, 246, .97); border-right: 0; }
+.farmer-say.right .say.no::before { border-left-color: #fff0e6; }
+.farmer-say .card.nod .person { animation: farmer-nod .34s ease-out; }
+.farmer-say .card.shake .person { animation: farmer-shake .5s ease-in-out; }
+.farmer-say .card.nod .body, .farmer-say .card.shake .body { animation: farmer-word .26s ease-out; }
+@keyframes farmer-nod { 40% { transform: translateY(9px) scale(1.03, .96); } }
+@keyframes farmer-shake { 20%, 60% { transform: rotate(-3.5deg); } 40%, 80% { transform: rotate(3.5deg); } }
+@keyframes farmer-word { from { transform: scale(.92); } }
+@media (max-height: 640px), (max-width: 900px) { .farmer-say .person img { width: 150px; height: 178px; } .farmer-say .body { margin-bottom: 92px; } .farmer-say .say { font-size: 17px; } }
 @keyframes thanks-pop { from { transform: translateY(40px) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes thanks-say { from { transform: translateX(-12px) scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes thanks-out { to { transform: translateY(16px); opacity: 0; } }
@@ -1082,6 +1150,8 @@ main { display: block; padding: 0; }
   padding: 6px 8px; border-radius: 16px; background: #fffaf0; color: var(--ink); border: 2px solid var(--edge); font: 600 13.5px/1.3 var(--sans); box-shadow: 0 3px 8px rgba(0, 0, 0, .25); }
 .plant-bar[hidden] { display: none; }
 .plant-bar img { width: 30px; height: 30px; object-fit: contain; }
+.plant-bar img.ic { width: 14px; height: 14px; }
+.plant-bar button small { color: inherit; }
 .plant-bar > span { display: flex; flex-direction: column; }
 .plant-bar small { font-weight: 500; font-size: 11.5px; color: var(--muted, #8a7a66); }
 .plant-bar button { border: 1px solid #c9a46c; background: #fff3d6; border-radius: 10px; padding: 6px 10px; font: 600 12.5px/1 var(--sans); color: #4a2c14; cursor: pointer; }
@@ -1578,6 +1648,7 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 /* 좁은 창: 씨앗 바가 꾸미기 버튼·패널 사이에 다 안 들어가면 조금 줄임 (아래 가운데 기준) */
 @media (max-width: 1180px) { body:not(.panel-off) #seedbar { transform: translateX(-50%) scale(.78); transform-origin: 50% 100%; } }
 @media (max-width: 1000px) { #seedbar { transform: translateX(-50%) scale(.78); transform-origin: 50% 100%; } }
+@media (max-width: 1040px) { body:not(.panel-off) #seedbar { transform: translateX(-50%) scale(.7); } }
 /* 아주 좁은 창(960px 이하): 꾸미기 버튼은 아이콘 줄만, 씨앗 바는 더 작게 — 패널을 열어도 셋이 겹치지 않게 */
 @media (max-width: 960px) {
   .edit-btn .eb-sub { display: none; }

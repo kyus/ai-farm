@@ -10,7 +10,7 @@ import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } fro
 import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
-import { EXP_GIFT_P, EXP_BEAD, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_P, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_MAX_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
+import { richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_MAX_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
@@ -3775,11 +3775,13 @@ export class Game {
     }
     const bag = this.mapBag, fits = (m, n) => m.star === n && (trait == null || (m.trait || '') === trait) && (theme == null || themeOf(m.theme) === theme), own = (n) => bag.some((m) => fits(m, n));
     if (pick != null ? !own(pick) : !bag.length) return fail('보물지도가 없어요');
+    let at = bag.findIndex((x) => fits(x, pick));
     if (pick == null) { // 안 골랐으면: 가장 센 넷으로 해 볼 만한 가장 어려운 지도, 없으면 가장 쉬운 지도
-      const power = this.expRoster().map((p) => (p.rest ? 0 : p.power)).sort((a, b) => b - a).slice(0, EXP_PARTY).reduce((a, x) => a + x, 0), has = [1, 2, 3].filter(own);
-      pick = has.filter((n) => power >= EXP_REC[n] * EXP_WARN).at(-1) ?? has[0];
+      const power = this.expRoster().map((p) => (p.rest ? 0 : p.power)).sort((a, b) => b - a).slice(0, EXP_PARTY).reduce((a, x) => a + x, 0), all = bag.filter((m) => fits(m, m.star)).map((m) => [recOf(m.star, m.theme), bag.indexOf(m)]).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+      if (!all.length) return fail('보물지도가 없어요');
+      at = (all.filter(([need]) => power >= need * EXP_WARN).at(-1) ?? all.find(([need]) => need === all[0][0]))[1];
     }
-    const [m] = bag.splice(bag.findIndex((x) => fits(x, pick)), 1), { star, seed } = m, T = EXP_THEMES[themeOf(m.theme)];
+    const [m] = bag.splice(at, 1), { star, seed } = m, T = EXP_THEMES[themeOf(m.theme)];
     this.expUnroll();
     s.exp = this.freshExp(star, seed, m.trait, themeOf(m.theme));
     this.addLog('🗺️ 보물지도를 펼쳤어요 → {e} {name} ★{n}', { e: T.emoji, name: T.name, n: star });
@@ -3820,7 +3822,7 @@ export class Game {
     const ham = this.expGift(e, 'hamster'), c = Math.round(this.expLootGap * EXP_LOOT[k] * (e.star || EXP_GUIDE.pay) * (ham ? GIFT.hamster : 1) * this.expRich(e, k, 'coins'));
     e.loot.coins += c; room.coins = c; if (c && ham && !room.events) this.expNote(room, ham); // 싸움마다 알리면 시끄러워 상자에서만
   }
-  expRich(e, k, what) { const T = traitOf(e.trait); return (T[what] ?? 1) * (['chest', 'hidden', 'event'].includes(k) ? T.box || 1 : 1); } // 지도의 특징이 보물에 곱하는 값
+  expRich(e, k, what) { return richOf(e.theme, e.trait, what) * (['chest', 'hidden', 'event'].includes(k) ? traitOf(e.trait).box || 1 : 1); } // 지도의 특징과 스테이지가 보물에 곱하는 값
   expNext(e) {
     const { nose } = this.expSees(e), from = e.pos == null ? e.nodes.filter((n) => n.L === 0) : e.nodes[e.pos].next.map((id) => e.nodes[id]);
     return from.filter((n) => nose || !n.hidden).map((n) => n.id);
@@ -3841,7 +3843,7 @@ export class Game {
       const food = e.lunch ? lunchMeals(e.lunch) : undefined, out = fight(e.party, foes, r, { revive: !e.revived, food, eat: EXP_LUNCH_EAT[e.star] }); if (out.revived) e.revived = true; if (e.lunch) { eatLunch(e.lunch, food - out.food); room.food = food; }
       room.events = out.events; room.open = out.open; room.win = out.win;
       if (!out.win) { e.near = { hungry: out.food === 0 || undefined, boss: node.type === 'boss', steps: layersOf(e.star) - node.L, left: Math.max(1, Math.round(foes.reduce((a, f) => a + f.hp, 0) / room.foes.reduce((a, f) => a + f.hp, 0) * 100)) }; return { ...this.expFinish('wipe'), room }; }
-      e.xp += (node.type === 'boss' ? 150 : node.type === 'elite' ? 60 : 30) * (e.star || EXP_GUIDE.pay) * (traitOf(e.trait).xp || 1);
+      e.xp += (node.type === 'boss' ? 150 : node.type === 'elite' ? 60 : 30) * (e.star || EXP_GUIDE.pay) * richOf(e.theme, e.trait, 'xp');
       addLoot(node.type);
       if (node.type === 'boss') {
         if (e.star && r() < EXP_BOSS_MAP_P) { e.loot.maps += 1; room.map = true; }
@@ -3911,7 +3913,7 @@ export class Game {
   }
   // 🧩 보스 상자의 지도 조각: 얻었으면 모은 수를 돌려줌 (다 모았으면 더 안 나옴)
   expPiece(e) {
-    const s = this.state, p = Math.min(1, (EXP_PIECE_P[e.star] || 0) * (traitOf(e.trait).prize || 1)), miss = (s.expPieceMiss || 0) + EXP_PIECE_MISS[e.star]; if (!p || (s.expPieces || 0) >= EXP_PIECES) return undefined;
+    const s = this.state, p = pieceOdds(e.star, e.theme, e.trait), miss = (s.expPieceMiss || 0) + EXP_PIECE_MISS[e.star]; if (!p || (s.expPieces || 0) >= EXP_PIECES) return undefined;
     if (miss < EXP_PIECE_PITY && expRng(e.seed + 104729)() >= p) { s.expPieceMiss = miss; return undefined; }
     s.expPieces = (s.expPieces || 0) + 1; delete s.expPieceMiss; this.addLog('🧩 보스의 상자에서 지도 조각이 나왔어요 ({n}/{m})', { n: s.expPieces, m: EXP_PIECES });
     return s.expPieces;
@@ -3920,13 +3922,13 @@ export class Game {
   expBead(e) {
     const s = this.state; if (!e.star || e.theme !== EXP_BEAD.theme || s.foxBead?.got) return false;
     const b = (s.foxBead ||= {}); b.wins = (b.wins || 0) + 1;
-    if (b.wins < EXP_BEAD.sure && expRng(e.seed + 32452843)() >= (EXP_BEAD.p[e.star] || 0) * (traitOf(e.trait).prize || 1)) return false;
+    if (b.wins < EXP_BEAD.sure && expRng(e.seed + 32452843)() >= beadOdds(e.star, e.theme, e.trait)) return false;
     b.got = 1; (s.inventory ||= {})[EXP_BEAD.id] = 1; this.addLog('🔮 보스의 상자에서 여우구슬이 나왔어요 → 🔨 꾸미기 보관함'); return true;
   }
   // 🎁 보스 상자의 특별한 것 하나: 'luck' · 'ward' · 전리품 id · 여우구슬 id (없으면 undefined)
   expPrize(e) {
     if (this.expBead(e)) return EXP_BEAD.id;
-    let r = expRng(e.seed + 15485863)(), kind; for (const [k, p] of Object.entries(EXP_GIFT_P[e.star] || {})) if (!kind && (r -= p * (traitOf(e.trait).prize || 1)) < 0) kind = k; // 다 합쳐도 100% 까지
+    let r = expRng(e.seed + 15485863)(), kind; for (const [k, p] of Object.entries(giftOdds(e.star, e.theme, e.trait))) if (!kind && (r -= p) < 0) kind = k;
     if (kind === 'trophy') {
       const s = this.state, x = TROPHIES.find((q) => q.boss === EXP_THEMES[e.theme].boss.id && q.star === e.star); if (!x || s.expTrophy?.[x.id]) kind = 'luck'; // 이미 얻은 전리품의 몫은 네잎클로버로
       else { (s.expTrophy ||= {})[x.id] = 1; (s.inventory ||= {})[x.id] = (s.inventory[x.id] || 0) + 1; this.addLog('🗿 보스 전리품 {name|을} 얻었어요 → 🔨 꾸미기 보관함', { name: x.name }); return x.id; }
@@ -3981,7 +3983,7 @@ export class Game {
   }
   // 화면용: 정찰이 없으면 두 칸 너머 방은 '?' · 숨은 방은 정찰·강아지가 있어야
   expView(now = Date.now()) {
-    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, roster: this.expRoster(now), rec: EXP_REC, gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
+    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, roster: this.expRoster(now), trophy: Object.keys(s.expTrophy || {}), bead: !!s.foxBead?.got, gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
     if (!e) return base;
     if (e.phase === 'party' && !e.star) base.roster = [...this.expLent(base.roster), ...base.roster];
     const { scout, far, nose } = this.expSees(e), at = e.pos == null ? -1 : e.nodes[e.pos].L, next = e.phase === 'run' ? this.expNext(e) : [];
@@ -4197,6 +4199,28 @@ export class Game {
     this.addLog('⛏️ {e1} {n1} 갈아엎고 {e2} {n2} 심음', { e1: old.emoji, n1: old.name, e2: c.emoji, n2: c.name });
     return { ok: true };
   }
+  // ⛏️ 밭 구획 통째로 갈아엎기 (농기구): 정해 둔 작물과 다른 게 자라는 칸만 — 다 자란 칸은 거두면 바뀌니 그대로, 씨앗값이 모자란 칸은 남겨 둠
+  replowField(k) {
+    const s = this.state;
+    if (!isIndex(k, s.fields)) return fail('없는 밭이에요');
+    const autoOn = this.level >= AUTO_PICK_LEVEL, todo = [];
+    for (let i = k * FIELD_PLOTS; i < (k + 1) * FIELD_PLOTS && i < s.plots.length; i++) {
+      const p = s.plots[i], c = CROP[p?.crop], want = own(CROP, p?.pin || (p?.auto && autoOn ? null : p?.last));
+      if (c && want && want.id !== c.id && p.progress < c.grow && !this.cropLocked(want)) todo.push([i, want.id]);
+    }
+    if (!todo.length) return fail('⛏️ 먼저 씨앗을 들고 이 밭을 눌러 새로 키울 작물을 정해요');
+    let n = 0;
+    for (const [i, id] of todo) {
+      if (!this.canAfford(id)) continue;
+      const p = s.plots[i];
+      s.plots[i] = emptyPlot(id, null, p.auto, p.hold);
+      if (p.hv) s.plots[i].hv = p.hv;
+      this.plant(i, id, true); n++;
+    }
+    if (!n) return fail('자원이 모자라서 새로 심을 수 없어요');
+    this.addLog('⛏️ {k}번째 밭 {n}칸을 갈아엎고 새로 심었어요', { k: k + 1, n });
+    return { ok: true, n, skipped: todo.length - n };
+  }
   pickCrop(i, reserved = {}) {
     if (this.state.plots[i]?.hold) return null; // 이 칸은 자동 파종 멈춤
     const ok = (c) => !this.cropLocked(c) && Object.entries(this.plantCost(c.id, i)).every(([k, v]) => this.state.res[k] - (reserved[k] || 0) >= v);
@@ -4365,6 +4389,7 @@ export class Game {
       case 'upgradeDecor': return this.upgradeDecor(action.uid);
       case 'upgradeDecorAll': return this.upgradeDecorAll(action.id);
       case 'replow': return this.replow(action.plot, action.crop);
+      case 'replowField': return this.replowField(action.field);
       case 'deliverOrder': return this.deliverOrder(action.id, action.pick);
       case 'callErrand': return this.callErrand(action.pick || null);
       case 'petErrand': return this.petErrand();
@@ -4630,15 +4655,16 @@ export class Game {
       if (c && !c.golden && p.progress < c.grow) grow.push(i);
     }
     if (!grow.length) return fail('🧪 이 밭엔 비료를 줄 자라는 작물이 없어요');
-    let n = 0, spent = 0;
+    let n = 0, spent = 0, ripe = 0, grew = 0; // ripe: 그 자리에서 다 큰 칸 · grew: 나머지 칸이 더 자란 비율의 합
     for (const i of grow) {
       const p = s.plots[i], need = fertCostAt(CROP[p.crop], p.fed, !!p.premium);
       if (s.res.fert < need) continue;
-      this.applyFert(i); n++; spent += need;
+      const up = this.applyFert(i); n++; spent += need;
+      if (p.progress >= CROP[p.crop].grow) ripe++; else grew += up;
     }
     if (!n) return fail('🧪 비료가 모자라요');
     this.addLog('🧪 {k}번째 밭 {n}칸에 비료 (비료 {c}개)', { k: k + 1, n, c: spent });
-    return { ok: true, n, spent, skipped: grow.length - n };
+    return { ok: true, n, spent, ripe, grew, skipped: grow.length - n };
   }
   // 비료 한 번: 작물의 비료 수 × FERT_REPEAT^(이미 준 횟수)만큼 쓰고, 효율 fertPower(고슴도치 둘레면 더) × min(자라는 시간, 20분)만큼 앞당김 ·
   // 준 횟수는 fed (예전 저장의 true 는 1번으로 셈 · 거두면 새 칸). 앞당긴 비율(전체 성장 대비)을 돌려줌
@@ -4671,10 +4697,15 @@ export class Game {
     if (on) f.feed = true; else delete f.feed;
     this.addLog(on ? '🚿🧪 {n}번째 밭 물비료 켬 — 새로 심는 씨앗마다 비료를 한 번' : '🚿 {n}번째 밭 물비료 끔', { n: k + 1 });
     // 켜는 순간: 이 밭에서 이미 자라고 있는 칸에도 한 번씩 (전에 물비료를 받은 칸은 빼고)
-    let fed = 0;
-    if (on) for (let i = k * FIELD_PLOTS; i < Math.min(s.plots.length, (k + 1) * FIELD_PLOTS); i++) if (this.autoFeed(i)) fed++;
+    let fed = 0, ripe = 0, grew = 0;
+    if (on) for (let i = k * FIELD_PLOTS; i < Math.min(s.plots.length, (k + 1) * FIELD_PLOTS); i++) {
+      const p = s.plots[i], was = p?.progress;
+      if (!this.autoFeed(i)) continue;
+      fed++;
+      if (p.progress >= CROP[p.crop].grow) ripe++; else grew += (p.progress - was) / CROP[p.crop].grow;
+    }
     this.flushFedLog();
-    return { ok: true, fed };
+    return { ok: true, fed, ripe, grew };
   }
   // 물비료 일지: 밭마다 몇 칸에 줬는지 한 줄씩 (칸마다 쓰면 일지가 넘침)
   flushFedLog() {
@@ -4935,7 +4966,7 @@ export class Game {
       const ds = DECOR.filter((d) => d.level === n);
       if (ds.length) this.addLog('🔨 꾸미기에 새로 열렸어요: {names}', { names: ds.map((d) => d.name).join(', ') });
       for (const z of FRONTIER) if (z.level === n) this.addLog('🗺️ 개척지 {emoji} {name|을} 열 수 있어요 — 맵 가장자리의 🚧 개척 팻말을 눌러 보세요', { emoji: z.emoji, name: z.name });
-      if (n === AUTO_PICK_LEVEL) this.addLog('🤖 알아서 심기가 열렸어요 — 밭을 우클릭해서 한 칸이나 밭 전체(4×4)에 켤 수 있어요');
+      if (n === AUTO_PICK_LEVEL) this.addLog('🤖 알아서 심기가 열렸어요 — 알아서 심기 농기구를 들고 밭을 누르면 켜져요');
       if (n === MERCHANT_LEVEL) this.addLog('🛒 이제 떠돌이 상인이 가끔 찾아와요 — 창고 작물로 귀한 꾸미기·반려동물을 바꿔 줘요');
       for (const h of HOUSE_TIERS) if (h.level === n) this.addLog('🏠 농가를 {t}단계로 증축할 수 있어요 — 농가를 눌러 보세요', { t: h.tier });
       // 선물: 판매가 아니라 누적 수익(레벨)에는 안 셈

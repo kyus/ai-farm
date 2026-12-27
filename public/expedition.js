@@ -153,7 +153,8 @@ export const THEMES = {
     boss: { id: 'golem', name: '이끼 골렘', angry: '성난 이끼 골렘', emoji: '🗿', hp: 180, atk: 32, agi: 6, armor: true, boss: true },
   },
   ice: {
-    name: '얼음 신전', emoji: '❄️', season: 'winter', cover: '눈이 길을 덮었어요',
+    name: '얼음 신전', emoji: '❄️', season: 'winter', pay: 1.5, rec: 1.04, secret: true, // 더 어려운 만큼 더 줌 — pay: 코인·원석·경험치·보스 상자에 곱함 · rec: 추천 전력에 곱함 (한 레벨쯤 더) · secret: 아직 안 알려 준 전설 친구 (가방에 ? 로만)
+    cover: '눈이 길을 덮었어요',
     foes: [
       { id: 'puff', name: '눈뭉치 요정', emoji: '⚪', hp: 36, atk: 7, agi: 6, skill: 'split' },
       { id: 'icebat', name: '고드름 박쥐', emoji: '🦇', hp: 24, atk: 9, agi: 16, skill: 'back' },
@@ -163,6 +164,14 @@ export const THEMES = {
     boss: { id: 'mammoth', name: '서리 매머드', angry: '성난 서리 매머드', emoji: '🦣', hp: 188, atk: 34, agi: 6, skill: 'gust', boss: true },
   },
 };
+// 지도 하나가 주는 것: 특징 × 스테이지 (what: coins · stone · xp · prize)
+export const richOf = (theme, trait, what) => (traitOf(trait)[what] ?? 1) * (THEMES[themeOf(theme)].pay ?? 1);
+export const giftOdds = (star, theme, trait) => { // 보스 상자의 특별한 것: 셋을 합쳐 100% 를 넘으면 고르게 줄임 (뒤쪽 것이 안 밀려나게)
+  const P = EXP_GIFT_P[star] || {}, sum = Object.values(P).reduce((a, x) => a + x, 0), k = Math.min(richOf(theme, trait, 'prize'), sum ? 1 / sum : 0); return Object.fromEntries(Object.entries(P).map(([id, p]) => [id, p * k]));
+};
+export const pieceOdds = (star, theme, trait) => Math.min(1, (EXP_PIECE_P[star] || 0) * richOf(theme, trait, 'prize'));
+export const beadOdds = (star, theme, trait) => (themeOf(theme) === EXP_BEAD.theme ? Math.min(1, (EXP_BEAD.p[star] || 0) * richOf(theme, trait, 'prize')) : 0);
+export const recOf = (star, theme) => Math.round(EXP_REC[star] * (THEMES[themeOf(theme)].rec ?? 1) / 10) * 10;
 export const themeOf = (id) => (Object.hasOwn(THEMES, id ?? '') ? id : 'moss'); // 예전 지도엔 스테이지가 안 적혀 있음 → 이끼 숲
 export const rollTheme = (season, rand = Math.random) => { const k = Object.keys(THEMES).filter((x) => !THEMES[x].season || THEMES[x].season === season); return k[Math.min(k.length - 1, Math.floor(rand() * k.length))]; };
 

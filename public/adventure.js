@@ -1,7 +1,7 @@
 // 🗺️ 원정 길: 떠나면 농장이 사라지고 화면 전체가 동굴이 됨. 원정대가 달려가고 갈림길마다 표지판을 골라 나아감 (전투는 battle.js 가 같은 자리에서 이어받음).
 // 규칙·결과는 서버가 정함: api.move/event/retreat 의 답을 연출만 함. 화면은 1280×720 캔버스 하나, HTML 단추 없음.
 import { t, tr } from './i18n.js';
-import { THEMES, EXP_GUIDE, layersOf, GIFTS, EXP_WARN, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, lunchTurns, EXP_PIECES, TROPHIES, EXP_BEAD, MAP_TRAITS, kidsIn, blows } from './expedition.js';
+import { THEMES, recOf, EXP_GUIDE, layersOf, GIFTS, EXP_WARN, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, lunchTurns, EXP_PIECES, TROPHIES, EXP_BEAD, MAP_TRAITS, kidsIn, blows } from './expedition.js';
 import { landBoard, landPiece, slotOf, LAND_RATIO } from './land-map.js';
 import { W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit, stageSrc } from './stage-kit.js';
 import { createMapMoss } from './map-moss.js';
@@ -243,11 +243,11 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     sfx.encounter(); hover = ''; ui.ask = { p: 0, title: t('도시락이 모자랄지도 몰라요'), sub: t('{n}턴쯤 지나면 배고파서 못 싸워요', { n }), opts: [['yes', t('그래도 간다')], ['no', t('더 담는다')]], pick: (k) => { sfx.tap(); ui.ask = null; hover = ''; mode = 'lobby'; if (k === 'yes') setOut(2); else lob.openPack(); } }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
   }
   function warn(sum, need) { // 원정대보다 훨씬 센 지도: 떠나기 전에 한 번 물어봄
-    sfx.encounter(); hover = ''; ui.ask = { p: 0, title: t('원정대보다 훨씬 센 지도예요'), sub: `${t('원정대 힘')} ${sum}  ·  ${t('추천')} ${need}`, opts: [['yes', t('그래도 간다')], ['no', t('다시 고른다')]], pick: dare }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
+    sfx.encounter(); hover = ''; ui.ask = { p: 0, title: t('원정대보다 훨씬 센 지도예요'), sub: `${t('원정대 힘')} ${sum}  ·  ${t('추천 {n}', { n: need })}`, opts: [['yes', t('그래도 간다')], ['no', t('다시 고른다')]], pick: dare }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
   }
   function dare(k) { sfx.tap(); ui.ask = null; hover = ''; mode = 'lobby'; if (k === 'yes') setOut(1); }
   async function setOut(sure = 0) { // sure: 1 센 지도여도 · 2 도시락이 적어도. 야영지에서 동굴로: 모두 달려 나가면 화면이 닫혔다가 동굴에서 열림
-    if (mode !== 'lobby' || !lob.picked.length || run.phase !== 'party') return; const need = api.view().rec[run.star], sum = lob.power; const n = lob.turns; if (!Object.keys(lob.lunch).length) { sfx.boing(); lob.openPack(); return pop(836, 380, t('빈속으로는 못 싸워요'), undefined, 27); } if (run.star && sure < 1 && sum < need * EXP_WARN) return warn(sum, need); if (sure < 2 && n < EXP_LUNCH_WARN[run.star]) return thin(n); mode = 'lock'; hover = ''; sfx.tap(); lob.off(true); const r = await api.start(lob.picked, lob.lunch); if (!r?.ok && !(await remap(r))) { lob.off(false); mode = 'lobby'; return; }
+    if (mode !== 'lobby' || !lob.picked.length || run.phase !== 'party') return; const need = recOf(run.star, run.theme), sum = lob.power; const n = lob.turns; if (!Object.keys(lob.lunch).length) { sfx.boing(); lob.openPack(); return pop(836, 380, t('빈속으로는 못 싸워요'), undefined, 27); } if (run.star && sure < 1 && sum < need * EXP_WARN) return warn(sum, need); if (sure < 2 && n < EXP_LUNCH_WARN[run.star]) return thin(n); mode = 'lock'; hover = ''; sfx.tap(); lob.off(true); const r = await api.start(lob.picked, lob.lunch); if (!r?.ok && !(await remap(r))) { lob.off(false); mode = 'lobby'; return; }
     sfx.depart(); music.scene('cave'); keep.face = 1; keep.flag = true; keep.cheer(t('자, 출발!'), 700); const go = units.filter((u) => !u.gone); await Promise.all([...go.map((u) => hop(u, 46, 260)), sleep(420)]); keep.run = 1; move(keep, { ox: W + 160 - keep.x }, 1300, (p) => p * p); for (const u of go) { u.run = 1; u.face = 1; u.bv -= 500; } const st = setInterval(() => { if (!document.hidden) sfx.step(); }, 130);
     go.forEach((u, k) => sleep(k * 70).then(() => move(u, { ox: W + 160 - u.x }, 1150, (p) => p * p))); await sleep(620); await tween(calm ? 150 : 560, (p) => { ui.iris = 1 - p; }, E.io); clearInterval(st); if (!on) return;
     lob = null; tweens = []; parts = []; pops = []; gather(); await Promise.all(units.map(async (u) => { art[u.src] ||= await load(u.src); })); trail();

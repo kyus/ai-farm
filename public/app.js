@@ -11,6 +11,7 @@ import { relicBookBody, relicFig, relicPips, fxText } from './relicbook.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
+import { TOOLS, TOOL, toolLock, toolMark, toolAllCost, fieldPlots as plotsOfField, fertPlan } from './field-tools.js';
 import { createExpedition } from './exp-ui.js';
 import { MAP_TRAITS, THEMES as EXP_STAGES } from './expedition.js';
 import { chiefInvite } from './chief-map.js';
@@ -49,6 +50,7 @@ translateStatic();
 for (const b of $('lang-pick').querySelectorAll('button')) { b.classList.toggle('on', b.dataset.lang === getLang()); b.addEventListener('click', () => { if (b.dataset.lang === getLang()) return; setLang(b.dataset.lang); location.reload(); }); }
 let state = null;
 let selectedCrop = localStorage.getItem('selectedCrop') || 'carrot';
+let fieldTool = null; // 🧰 손에 든 농기구 (field-tools.js TOOLS 의 id) → 밭을 누르면 그 4×4 를 통째로 돌봄
 let plantMode = null; // 🌱 심기 모드: 씨앗 칸을 누르면 그 작물 → 밭 구획을 누르면 그 4×4 가 앞으로 그 작물
 let hoverPlot = null;
 let hoverPet = null;
@@ -93,9 +95,9 @@ async function act(action) {
   return (await actResult(action)).ok;
 }
 // act 와 같지만 서버 응답 전체를 돌려줌 (얻은 애정·선물 등)
-async function actResult(action) {
+async function actResult(action, onFail = toast) {
   const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) }).then((r) => r.json());
-  if (!r.ok) toast(r.msg ? tr(r.msg) : r.error);
+  if (!r.ok) onFail(r.msg ? tr(r.msg) : r.error);
   update(r.state);
   return r;
 }
@@ -1400,6 +1402,7 @@ $('work-card').addEventListener('click', async (e) => {
     e.stopPropagation();
     const id = upAll.dataset.upall, name = tr(state.decorCatalog.find((c) => c.id === id)?.name || '');
     const tier0 = new Map(state.decor.filter((x) => x.id === id).map((x) => [x.uid, decorTier(x)]));
+    if (!(await askSpend(`🔨 ${t('모든 {name} 한 단계 올리기', { name })}`, state.decor.filter((x) => x.id === id).map((x) => state.decorUp?.[x.uid]).filter(Boolean).map((u) => [u.lv, u.cost])))) return;
     const r = await actResult({ type: 'upgradeDecorAll', id });
     if (r.ok) {
       const grew = state.decor.filter((x) => x.id === id && tier0.has(x.uid) && decorTier(x) > tier0.get(x.uid)).length;
@@ -1745,6 +1748,7 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && wishCardOpen) clo
 const LOAD_TIPS = [
   'Claude 와 일하면 밭에 일꾼이 나와요',
   '씨앗을 누르고 밭을 누르면, 그 밭(4×4)이 통째로 그 작물을 키워요',
+  '농기구를 들고 밭을 누르면, 그 밭(4×4)을 통째로 돌봐요',
   '밭을 우클릭하면 한 칸만 바꾸거나 갈아엎을 수 있어요',
   'E 를 누르면 꾸미기, D 를 누르면 일기장',
   '반려동물을 쓰다듬으면 하트가 차올라요',
@@ -1981,7 +1985,7 @@ const scene = new Scene($('farm'), {
     if (r.ok) toast(r.count ? reserveToast(r.count, c, wasAuto) : t('이미 {name|을} 키우는 칸이에요', { name: c.name }));
   },
   onPlotMenu: (n, x, y) => openPlotMenu(n, x, y),
-  onPlantField: (k) => plantFields([k]),
+  onPlantField: (k) => (fieldTool ? useTool(k) : plantFields([k])),
   onMerchantClick: () => openMerchantShop(),
   onWellClick: (x, y) => { wishCardOpen = true; wishCardMode = 'well'; renderWishCard(x, y); },
   onBalloonClick: (d, x, y) => openBalloonCard(d, x, y),
@@ -2330,6 +2334,7 @@ function update(s) {
   renderHud();
   renderBuildChip();
   renderSeeds();
+  renderTools();
   renderBarn();
   renderMerchant();
   treeAt = Date.now(); renderBuffChip();
@@ -2683,7 +2688,7 @@ function levelCard(u, got = false) {
     return card(img(th.src, th.filter), tr(d.name), t('새 꾸미기'), `${perk} <b class="lv-cost">${fmt(d.cost)}🪙</b>${hl ? lvLockNote(hl) : ''}`);
   }
   if (u.kind === 'field') return card(emo('🌾'), t('밭 구획 +1'), t('밭'), t('🔨 꾸미기에서 새 밭 구획(16칸)을 사서 놓을 수 있어요'));
-  if (u.kind === 'auto') return card(emo('🤖'), t('알아서 심기'), t('밭'), t('밭을 우클릭해 켜 두면, 그때그때 가장 벌이가 좋은 작물을 알아서 골라 심어요'));
+  if (u.kind === 'auto') return card(emo('🤖'), t('알아서 심기'), t('밭'), t('농기구로 켜 둔 밭엔, 그때그때 가장 벌이가 좋은 작물을 알아서 골라 심어요'));
   if (u.kind === 'merchant') return card(img('/assets/props/merchant-wagon.webp'), t('떠돌이 상인'), t('손님'), t('몇 시간마다 마차를 끌고 와서, 창고 작물을 받고 희귀한 꾸미기·반려동물을 내줘요'));
   if (u.kind === 'ghMore') return card(img('/assets/props/greenhouse.webp'), t('사계절 온실텃밭 +{n}채', { n: u.n }), t('밭'), t('🔨 꾸미기에서 밭 구획에 온실을 더 씌울 수 있어요 · 한 채마다 {c}🪙', { c: fmt(u.cost) }));
   if (u.kind === 'monorail') return card(img('/assets/props/rail-spring-car-a.webp'), t('모노레일'), t('새 꾸미기'), t('🔨 꾸미기에서 기둥 위 선로를 깔면 열차가 그 위를 달리며 농장을 구경시켜 줘요'));
@@ -3182,42 +3187,16 @@ $('plot-menu').addEventListener('click', async (e) => {
     if (r.ok) toast(t('↩️ 이 밭 {n}칸의 키울 작물을 풀었어요', { n: r.count }));
   }
   else if (b.dataset.m === 'auto') act({ type: 'setPlotAuto', plots: [n], on: b.dataset.on === '1' });
-  else if (b.dataset.m === 'auto-field') act({ type: 'setPlotAuto', plots: state.plots.map((_, k) => k).filter((k) => Math.floor(k / 16) === Math.floor(n / 16)), on: b.dataset.on === '1' });
-  else if (b.dataset.m === 'auto-all') {
-    const on = b.dataset.on === '1', r = await actResult({ type: 'setPlotAuto', plots: state.plots.map((_, k) => k), on });
-    if (r.ok && r.count) toast(t(on ? '🤖 밭 {n}칸 모두 알아서 심어요 — 🔖 고정한 작물은 풀렸어요' : '🤖 밭 {n}칸 알아서 심기를 껐어요 — 칸마다 마지막에 심은 작물을 다시 심어요', { n: state.plots.length })); // 이미 켜진 칸도 있으니 바뀐 수 말고 전체 칸 수
-  }
-  else if (b.dataset.m === 'hold' || b.dataset.m === 'hold-field') {
-    const on = b.dataset.on === '1', plots = b.dataset.m === 'hold' ? [n] : state.plots.map((_, k) => k).filter((k) => Math.floor(k / 16) === Math.floor(n / 16));
-    if (await act({ type: 'setPlotHold', plots, on })) toast(t(on ? '✋ 자동 파종 멈춤 — 수확만 하고, 빈 칸은 직접 심을 때까지 비워 둬요' : '🌱 자동 파종 다시 — 일꾼이 빈 칸에 심어요'));
+  else if (['auto-field', 'hold-field'].includes(b.dataset.m)) careField(b.dataset.m.split('-')[0], Math.floor(n / 16), b.dataset.on === '1');
+  else if (b.dataset.m === 'auto-all') careAll('auto');
+  else if (b.dataset.m === 'hold') {
+    const on = b.dataset.on === '1';
+    if (await act({ type: 'setPlotHold', plots: [n], on })) toast(t(on ? '✋ 자동 파종 멈춤 — 수확만 하고, 빈 칸은 직접 심을 때까지 비워 둬요' : '🌱 자동 파종 다시 — 일꾼이 빈 칸에 심어요'));
   }
   else if (b.dataset.m === 'replow') act({ type: 'replow', plot: n, crop: b.dataset.crop });
-  else if (b.dataset.m === 'premium') {
-    const on = b.dataset.on === '1';
-    const r = await actResult({ type: 'setFieldPremium', field: Math.floor(n / 16), on });
-    if (r.ok) toast(on ? t('✨ 특등급 재배 켬 — 이 밭에 새로 심는 씨앗마다 넘치는 햇빛·물을 듬뿍 써요 · 거두면 ✨ 특등급 작물로 창고에 쌓여요') : t('✨ 특등급 재배 껐어요'));
-  }
-  else if (b.dataset.m === 'fert-field') {
-    const r = await actResult({ type: 'fertilizeField', field: Math.floor(n / 16) });
-    if (r.ok) toast(r.skipped ? t('🧪 {n}칸에 비료를 줬어요 (🧪{c}) — 비료가 모자라 {s}칸은 못 줬어요', { n: r.n, c: fmt(r.spent), s: r.skipped }) : t('🧪 {n}칸에 비료를 줬어요 (🧪{c})', { n: r.n, c: fmt(r.spent) }));
-  }
-  else if (b.dataset.m === 'rush') {
-    const r = await actResult({ type: 'rushField', field: Math.floor(n / 16) });
-    if (r.ok) toast(t('⚡ 풀가동 — {m}분 동안 이 밭이 ×{x}로 자라요', { m: state.rush.min, x: state.rush.mult }));
-  }
-  else if (b.dataset.m === 'feed') {
-    const on = b.dataset.on === '1';
-    const r = await actResult({ type: 'setFieldFeed', field: Math.floor(n / 16), on });
-    if (r.ok) toast(!on ? t('🚿 물비료 껐어요') : r.fed ? t('🚿🧪 물비료 켬 — 자라는 {n}칸에 바로 주고, 앞으로 새로 심는 씨앗마다 한 번 줘요', { n: r.fed }) : t('🚿🧪 물비료 켬 — 이 밭에 새로 심는 씨앗마다 비료를 한 번 줘요'));
-  }
-  else if (b.dataset.m === 'spr-all') {
-    const r = await actResult({ type: 'upgradeSprinklerAll' });
-    if (r.ok) toast(r.all ? t('🚿 모든 밭 스프링클러를 한 단계씩 올렸어요 ({c}🪙)', { c: fmt(r.spent) }) : t('🚿 밭 {n}곳 스프링클러를 올렸어요 — 나머지는 코인이 모자라요 ({c}🪙)', { n: r.n, c: fmt(r.spent) }));
-  }
-  else if (b.dataset.m === 'spr') {
-    const r = await actResult({ type: 'upgradeSprinkler', field: Math.floor(n / 16) });
-    if (r.ok) toast(r.lv === 1 ? t('🚿 밭 가운데에 스프링클러를 세웠어요 — 밭을 우클릭하면 증축해요') : [5, 10].includes(r.lv) ? t('🏡 스프링클러 Lv.{n} — 모습이 바뀌었어요!', { n: r.lv }) : t('⬆ 스프링클러 Lv.{n}', { n: r.lv }));
-  }
+  else if (['premium', 'feed'].includes(b.dataset.m)) careField(b.dataset.m, Math.floor(n / 16), b.dataset.on === '1');
+  else if (['fert-field', 'rush', 'spr'].includes(b.dataset.m)) careField(b.dataset.m.split('-')[0], Math.floor(n / 16));
+  else if (b.dataset.m === 'spr-all') careAll('spr');
 });
 // 남겨 둘 비료 수: 입력을 마치면(Enter·포커스 이동) 저장. 메뉴는 열어 둠
 $('plot-menu').addEventListener('change', async (e) => {
@@ -3268,7 +3247,7 @@ function renderBarn() {
   }
   const normal = s.orders.filter((o) => !o.special).length;
   const orders = [...s.orders].sort((a, b) => !!(b.special || b.gourmet) - !!(a.special || a.gourmet)).map((o) => `<div class="order${o.ready ? ' ready' : ''}${o.special || o.gourmet ? ' special' : ''}${o.gourmet ? ' gourmet' : ''}">
-      ${o.gourmet ? `<div class="o-special o-gourmet" title="${t('🍽️ 특등급 작물만 받아요 — 밭을 우클릭해서 특등급 재배를 켜면 거둘 때 특등급으로 창고에 쌓여요')}"><span>🍽️ ${t(o.from === '미식가 루이' ? '미식가 주문' : '특등급 부탁')}</span><span>✨ ${t('특등급만')}</span></div>`
+      ${o.gourmet ? `<div class="o-special o-gourmet" title="${t('🍽️ 특등급 작물만 받아요 — 특등급 재배 농기구를 쓴 밭에서 거둬요')}"><span>🍽️ ${t(o.from === '미식가 루이' ? '미식가 주문' : '특등급 부탁')}</span><span>✨ ${t('특등급만')}</span></div>`
         : o.guest ? `<div class="o-special" title="${t('🛏️ 다락방에 묵는 손님의 부탁 — 손님이 떠나기 전까지 받아요')}"><span>🛏️ ${t('손님 부탁')}</span><span>✨ ${t('보상 두 배')}</span></div>`
         : o.special ? `<div class="o-special" title="${t('🎪 특급 주문: 단골이 가끔 내는 큰 주문 — 기한이 길고 보상이 커요 · 주문 자리와 따로 붙어요')}"><span>🎪 ${t('특급 주문')}</span><span>✨ ${t('보상 두 배')}</span></div>` : ''}<div class="o-head"><b>${o.from}</b>${regularHeartsHtml(o.regular)}<span class="${o.expiresIn < 10 * 60_000 && !o.ready ? 'o-soon' : 'muted'}"${o.expiresIn < 10 * 60_000 && !o.ready ? ` title="${t('곧 사라지는 주문이에요')}"` : ''}>⏳ ${mins(o.expiresIn)}</span><button class="o-x" data-decline="${o.id}" title="${t('주문 거절 (다음 주문이 조금 빨리 와요)')}">×</button></div>
       <div class="o-items">${Object.entries(o.items).map(([id, n]) => {
@@ -3757,7 +3736,7 @@ async function showPremiumIntro() {
   const body = `<div class="pr-intro">
     <p>${t('{icon} {name}이 {n}개나 쌓였어요. 창고에 가만히 두기엔 아까운 양이에요 — 넘친 {name}을 듬뿍 먹여 ✨ 특등급 작물을 키워 볼까요?', { icon, name, n: fmt(s.res[k]) })}</p>
     <ul class="hup-list">
-      <li>${t('🌾 밭을 우클릭해서 <b>✨ 이 밭 특등급 재배 켜기</b>를 누르면, 그 밭에 새로 심는 씨앗마다 특등급으로 키워요')}</li>
+      <li>${t('🌾 <b>특등급 재배</b> 농기구를 들고 밭을 누르면, 그 밭에 새로 심는 씨앗마다 특등급으로 키워요')}</li>
       <li>${t('{icon} 햇빛·물 중 더 많이 쌓인 쪽을 씨앗 값의 {c}배 더 써요 — {min}개 아래로는 안 써서, 넘친 몫만 녹아요', { icon: '☀️💧', c: P.cost, min: fmt(P.min) })}</li>
       <li>${t('✨ 거두면 특등급 작물로 창고에 따로 쌓여요 · 밭에선 금빛으로 반짝여요')}</li>
       <li>${t('🪙 특등급은 팔면 보통의 ×{m} · 🍽️ 특등급만 찾는 미식가가 오면 그보다 더 쳐주고, 가끔 🎫 계절 티켓도 줘요', { m: P.mult })}</li>
@@ -3770,8 +3749,8 @@ async function showPremiumIntro() {
   });
   if (pick === 'go') {
     const r = await actResult({ type: 'setFieldPremium', field: 0, on: true });
-    if (r.ok) { const c = scene.plotCenter?.(5); if (c) scene.focusPoint(c.x, c.y); toast(t('✨ 첫 번째 밭 특등급 재배 켬 — 다른 밭은 밭을 우클릭해서 켜요')); }
-  } else toast(t('✨ 언제든 밭을 우클릭해서 특등급 재배를 켤 수 있어요'), 5000);
+    if (r.ok) { const c = scene.plotCenter?.(5); if (c) scene.focusPoint(c.x, c.y); toast(t('✨ 첫 번째 밭 특등급 재배 켬 — 다른 밭은 특등급 재배 농기구로 켜요')); }
+  } else toast(t('✨ 언제든 특등급 재배 농기구로 켤 수 있어요'), 5000);
 }
 function maybeGoddessIntro() {
   const s = state, d = s.decorCatalog.find((x) => x.id === 'goddess-statue');
@@ -4405,7 +4384,7 @@ function setEditing(on) {
   editing = on;
   syncSelMode();
   if (on) localStorage.setItem('editSeen', '1');
-  if (on) setPlantMode(null);
+  if (on) { setPlantMode(null); setFieldTool(null); }
   scene.setEdit(on);
   $('edit-toggle').classList.toggle('on', on);
   $('edit-toggle').querySelector('.eb-main').innerHTML = on ? `🔨 ${t('꾸미는 중')}` : `🔨 <span class="eb-lbl">${t('꾸미기')}</span> <kbd>E</kbd>`;
@@ -4822,7 +4801,7 @@ async function onDecorTile(tile, e) {
     if (k < 0) return toast(t('🚿 밭 구획을 눌러 가운데에 설치해요'));
     const lv = state.sprinklers?.[k]?.lv || 0;
     const r = await actResult({ type: 'upgradeSprinkler', field: k });
-    if (r.ok) toast(lv ? (state.sprinklers[k].yieldOn ? t('🚿 스프링클러 Lv.{n} — 이 밭 구획 수확 덤 +{p}%', { n: r.lv, p: Math.round(state.sprinklers[k].yield * 100) }) : t('🚿 스프링클러 Lv.{n} — 이 밭 구획 성장 ×{x}', { n: r.lv, x: fmtX(state.sprinklers[k].grow) })) : t('🚿 밭 가운데에 스프링클러를 세웠어요 — 밭을 우클릭하면 증축해요'));
+    if (r.ok) toast(lv ? (state.sprinklers[k].yieldOn ? t('🚿 스프링클러 Lv.{n} — 이 밭 구획 수확 덤 +{p}%', { n: r.lv, p: Math.round(state.sprinklers[k].yield * 100) }) : t('🚿 스프링클러 Lv.{n} — 이 밭 구획 성장 ×{x}', { n: r.lv, x: fmtX(state.sprinklers[k].grow) })) : t('🚿 밭 가운데에 스프링클러를 세웠어요'));
     return r.ok;
   }
   if (g?.greenhouse) {
@@ -6345,7 +6324,7 @@ document.addEventListener('click', (e) => {
     return void pulse($('seeds').querySelector(`[data-crop="${id}"]`) || $('seeds'));
   }
   const g = state.goods?.find((x) => x.id === id);
-  if (g?.premium) return void toast(t('✨ 특등급은 특등급 재배를 켠 밭에서 거둬요 — 밭을 우클릭해서 켜요'));
+  if (g?.premium) { toast(t('✨ 특등급은 특등급 재배를 켠 밭에서 거둬요')); return void pulse($('tools').querySelector('[data-tool="premium"]')); }
   if (g) toast(t('{emoji} {name|은} {from}에서 나와요', { emoji: g.emoji, name: tr(g.name), from: tr(decorName(g.from)) }));
 });
 function selectCrop(id) {
@@ -6370,6 +6349,7 @@ function toggleSeed(id) {
 }
 // ---------- 🌱 심기 모드 ----------
 function setPlantMode(id) {
+  if (id && fieldTool) setFieldTool(null); // 손에는 씨앗이나 농기구 하나만
   plantMode = id || null;
   scene.plantMode = plantMode; scene.plantAll = false;
   if (!plantMode) { scene.plantField = -1; scene.cv.style.cursor = ''; }
@@ -6379,12 +6359,206 @@ function setPlantMode(id) {
 }
 function renderPlantBar() {
   const el = $('plant-bar');
+  if (fieldTool && state) return renderToolBar(el);
   if (!plantMode || !state) return void (el.hidden = true);
   const c = cropOf(plantMode), many = state.plots.length > 16, fine = matchMedia('(pointer: fine)').matches;
   el.innerHTML = iconize(`<img src="/assets/sprites/crop-${c.id}-4.svg" alt=""><span><b>${t('{emoji} {name|을} 키울 밭을 눌러요', { emoji: c.emoji, name: c.name })}</b>
     <small>${t('밭 하나(4×4)가 통째로 바뀌어요')}${fine ? ` · ${t('Shift+클릭은 한 칸만')}` : ''}</small></span>
     ${many ? `<button class="pb-all" data-pb="all">🌾 ${t('모든 밭')}</button>` : ''}<button class="pb-end" data-pb="end">${t('끝')}${fine ? ' <kbd>Esc</kbd>' : ''}</button>`);
   el.hidden = false;
+}
+// ---------- 🧰 농기구: 하나 들고 밭을 누르면 그 밭(4×4)을 통째로 (우클릭 메뉴와 같은 일) ----------
+const toolHelp = () => ({ cropOf, fertNeed, fmt, mins, now: Date.now() });
+const SWITCH = new Map(TOOLS.filter((o) => o.sw).map((o, slot) => [o.id, { id: o.id, slot, img: o.img }])); // 🪧 꽂아 두는 푯말
+const toolMarks = () => state.fields.map((_, k) => toolMark(fieldTool, k, state, toolHelp()));
+function setFieldTool(id) {
+  if (id && plantMode) setPlantMode(null);
+  fieldTool = id || null;
+  scene.toolMarks = fieldTool && state ? toolMarks() : null; scene.plantAll = false;
+  if (!fieldTool && !plantMode) { scene.plantField = -1; scene.cv.style.cursor = ''; }
+  scene.signHold = SWITCH.get(fieldTool) || null;
+  scene.toolIcon = fieldTool ? TOOL[fieldTool].img : null;
+  scene.teachField = !!fieldTool && !localStorage.getItem('ai-farm-tool-field'); // 밭을 하나 눌러 볼 때까지 손가락이 알려 줌
+  const hand = $('tool-hand');
+  if (fieldTool) hand.src = TOOL[fieldTool].img; else hand.hidden = true;
+  $('seedbar').classList.toggle('planting', !!(plantMode || fieldTool));
+  renderPlantBar();
+  renderTools();
+}
+function renderTools() {
+  if (!state) return;
+  const h = toolHelp(), marks = Object.fromEntries([...SWITCH.keys()].map((id) => [id, state.fields.map((_, k) => toolMark(id, k, state, h))])), all = state.fields.length;
+  scene.fieldSigns = state.fields.map((_, k) => [...SWITCH.values()].filter((o) => marks[o.id][k].on).map((o) => ({ ...o, rest: marks[o.id][k].rest })));
+  paint($('tools'), iconize(TOOLS.map((o, i) => {
+    const lock = toolLock(o.id, state, h), n = o.sw ? marks[o.id].filter((m) => m.on).length : 0; // 푯말: 지금 몇 밭에 꽂혀 있는지
+    return `${o.sw && !TOOLS[i - 1].sw ? '<i class="tool-gap"></i>' : ''}<button class="tool${o.sw ? ' sign' : ''}${n ? ' up' : ''}${o.id === fieldTool ? ' selected' : ''}${lock ? ' locked' : ''}" data-tool="${o.id}" title="${t(o.name)} · ${o.note(state, h)}"><img src="${o.img}" alt=""><span class="tx"><span>${t(o.name)}</span>${lock ? `<small>🔒 ${lock.tag}</small>` : o.sw ? `<small class="cnt"><i></i>${n}/${all}</small>` : ''}</span></button>`;
+  }).join('')));
+  if (fieldTool) { scene.toolMarks = toolMarks(); renderPlantBar(); }
+  handEmpty();
+}
+// 이미 푯말이 꽂힌 밭 위에선 빈손 (누르면 뽑으니까)
+function handEmpty() { $('tool-hand').classList.toggle('empty', SWITCH.has(fieldTool) && !!scene.toolMarks?.[scene.plantField]?.on); }
+// 모든 밭 지렛대: 꽂을 수 있는 밭에 다 꽂혀 있으면 오른쪽(누르면 모두 뽑기), 아니면 왼쪽·가운데(누르면 모두 꽂기)
+function leverHtml(id, h) {
+  const open = state.fields.map((_, k) => toolMark(id, k, state, h)).filter((m) => !m.no), n = open.filter((m) => m.on).length, full = open.length > 0 && n === open.length;
+  return `<button class="pb-all pb-lever${full ? ' on' : n ? ' half' : ''}" data-pb="tool-all"><i><b></b></i>${t(full ? '모든 밭에서 뽑기' : '모든 밭에 꽂기')}</button>`;
+}
+function renderToolBar(el) {
+  const o = TOOL[fieldTool], h = toolHelp(), many = o.all && state.fields.length > 1, cost = many ? toolAllCost(o.id, state, scene.toolMarks || toolMarks(), h) : '';
+  const full = o.sw && state.fields.every((_, k) => { const m = toolMark(o.id, k, state, h); return m.on || m.no; }); // 꽂을 데가 더 없으면 뽑기만
+  paint(el, iconize(`<img src="${o.img}" alt=""><span><b>${t(o.ask || (full ? '푯말을 뽑을 밭을 눌러요' : '푯말을 꽂을 밭을 눌러요'))}</b><small>${o.note(state, h)}</small></span>
+    ${many && o.sw ? leverHtml(o.id, h) : many ? `<button class="pb-all" data-pb="tool-all">🌾 ${t('모든 밭')}${cost ? ` <small>${cost}</small>` : ''}</button>` : ''}<button class="pb-end" data-pb="tool-end">${t('끝')}${matchMedia('(pointer: fine)').matches ? ' <kbd>Esc</kbd>' : ''}</button>`));
+  el.hidden = false;
+}
+$('tools').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-tool]')?.dataset.tool;
+  if (!id || !state) return;
+  const lock = toolLock(id, state, toolHelp());
+  if (lock) return void toast(lock.why);
+  setFieldTool(fieldTool === id ? null : id); // 같은 농기구를 다시 누르면 내려놓음
+});
+// 손에 든 농기구 그림이 마우스를 따라다님 (손가락으로 누를 땐 없음)
+$('farm').addEventListener('pointermove', (e) => {
+  if (!fieldTool || e.pointerType === 'touch') return;
+  const hand = $('tool-hand');
+  hand.hidden = false; hand.style.translate = `${e.clientX + 6}px ${e.clientY - 44}px`;
+  handEmpty();
+});
+$('farm').addEventListener('pointerleave', () => { $('tool-hand').hidden = true; });
+function swingTool() {
+  const hand = $('tool-hand');
+  hand.classList.remove('swing'); void hand.offsetWidth; hand.classList.add('swing');
+}
+// 한 번에 큰 코인이 나가고 되돌릴 수 없는 일: 몇 곳이 올라가고 얼마인지 보여 주고 물어봄. list: [레벨, 값] — 서버처럼 레벨이 낮은 곳부터 코인이 되는 데까지
+async function askSpend(title, list) {
+  const costs = [...list].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  let n = 0, sum = 0;
+  for (const c of costs) { if (sum + c > state.coins) break; sum += c; n++; }
+  if (!n) { toast(t('🪙 코인이 부족해요')); return false; }
+  const part = n < costs.length;
+  const pick = await confirmBox({ title, body: `<p>${t(part ? '{a}곳 중 {n}곳 · {c}🪙' : '{n}곳 · {c}🪙', { a: costs.length, n, c: fmt(sum) })}</p>${part ? `<p class="muted">${t('코인이 모자라 레벨이 낮은 곳부터 올려요')}</p>` : ''}`,
+    buttons: [['go', t('올리기'), 'go'], ['cancel', t('그냥 두기'), 'alt']] });
+  return pick === 'go';
+}
+// 🧪 비료: 모든 밭은 늘, 밭 하나는 가진 비료가 많이(30% 넘게) 나가거나 모자랄 때 먼저 물어봄
+async function askFert(ks, always) {
+  const f = fertPlan(ks, state, toolHelp());
+  if (!f.n || (!always && f.n === f.of && f.cost <= (state.res.fert || 0) * 0.3)) return true; // 줄 게 없으면 그대로 보내 까닭을 듣게 함
+  const why = f.premium ? t('특등급으로 키우는 칸은 비료가 {x}배 들어요', { x: state.premiumFert || 10 }) : f.again ? t('이미 비료를 준 칸은 {x}배씩 더 들어요', { x: state.fertRepeat || 3 }) : '';
+  const pick = await confirmBox({ title: t(always ? '🧪 모든 밭에 비료' : '🧪 이 밭에 비료'),
+    body: `<p>${t(f.n < f.of ? '{a}칸 중 {n}칸만 · 🧪{c}' : '{n}칸 · 🧪{c}', { a: f.of, n: f.n, c: fmt(f.cost) })}</p><p>${t('주고 나면 🧪{n} 남아요', { n: fmt(Math.floor(f.left)) })}</p>${why ? `<p class="muted">${why}</p>` : ''}`,
+    buttons: [['go', t('비료 주기'), 'go'], ['cancel', t('그냥 두기'), 'alt']] });
+  return pick === 'go';
+}
+// 🧑‍🌾 화면이 살짝 어두워지고 이웃 농부가 나와 무엇이 달라졌는지 말함. 일을 막지 않게 클릭은 그대로 밭에 닿고, 연달아 쓰면 말만 바뀜.
+// off: 끈 것 — 칸마다 튀는 그림은 없이 · no: 못 한 까닭. 밭 하나면 그 밭은 밝게 남김
+let farmerTimer = 0, farmerField = -1;
+function fieldSay(ks, id, line, { all = false, off = false, no = false, rest = '' } = {}) {
+  const text = (all && !no ? t('밭 {n}곳, {line}', { n: ks.length, line }) : line) + (rest ? `\n${rest}` : ''), o = TOOL[id], el = $('farmer-say');
+  if (!off && !no) scene.fieldPop(ks, o.pop);
+  const again = !el.hidden && !el.classList.contains('out');
+  clearTimeout(farmerTimer);
+  farmerField = all || ks.length > 1 ? -1 : ks[0];
+  if (!again) {
+    el.innerHTML = `<div class="card"><div class="person"><img src="/assets/portraits/farmer.webp" alt=""></div><div class="body"><div class="who"></div><div class="say"></div></div></div>`;
+    el.classList.remove('out'); el.hidden = false;
+    const at = farmerField < 0 ? null : scene.fieldSpot(farmerField);
+    el.classList.toggle('right', !!at && at.x < innerWidth * 0.42); // 누른 밭을 가리지 않는 쪽에 섬
+    requestAnimationFrame(lightField);
+  }
+  el.querySelector('.who').innerHTML = `${t('이웃 농부')} · <img src="${o.img}" alt=""> ${t(o.name)}`;
+  const say = el.querySelector('.say');
+  say.textContent = text; say.classList.toggle('no', no);
+  const act = el.querySelector('.card'); act.classList.remove('nod', 'shake');
+  if (again || no) { void act.offsetWidth; act.classList.add(no ? 'shake' : 'nod'); }
+  sfx.bubblePop?.();
+  farmerTimer = setTimeout(closeFarmer, 1900 + text.length * 45);
+}
+function closeFarmer() {
+  const el = $('farmer-say');
+  if (el.hidden || el.classList.contains('out')) return;
+  clearTimeout(farmerTimer); el.classList.add('out');
+  farmerTimer = setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 260);
+}
+// 누른 밭만 밝게: 화면을 움직여도 따라감
+function lightField() {
+  const el = $('farmer-say');
+  if (el.hidden) return;
+  const at = farmerField < 0 ? null : scene.fieldSpot(farmerField);
+  el.classList.toggle('spot', !!at);
+  if (at) { el.style.setProperty('--x', `${at.x}px`); el.style.setProperty('--y', `${at.y}px`); el.style.setProperty('--r', `${at.r * 1.35}px`); }
+  requestAnimationFrame(lightField);
+}
+// 비료를 받은 칸이 어떻게 됐는지
+const grewLine = (n, ripe, grew) => {
+  const p = Math.max(1, Math.round((grew / Math.max(1, n - ripe)) * 100));
+  return ripe >= n ? t('{n}칸이 바로 다 컸어요', { n }) : ripe ? t('{r}칸은 다 크고 {n}칸은 {p}% 더 자랐어요', { r: ripe, n: n - ripe, p }) : t('{n}칸이 {p}% 더 자랐어요', { n, p });
+};
+const toolLine = {
+  fert: (r) => `${t('비료 줬어요!')} ${grewLine(r.n, r.ripe, r.grew)}`,
+  rush: () => t('풀가동! {m}분 동안 {x}배로 자라요', { m: state.rush.min, x: state.rush.mult }),
+  premium: (on) => (on ? `${t('특등급 재배 푯말을 꽂았어요!')}\n${t('새로 심는 것부터 특등급이에요')}` : `${t('특등급 재배 푯말을 뽑았어요')}\n${t('이제 보통으로 키울게요')}`),
+  feed: (on, r) => (!on ? `${t('물비료 푯말을 뽑았어요')}\n${t('이제 비료는 안 줄게요')}` : `${t('물비료 푯말을 꽂았어요!')}\n${r.fed ? grewLine(r.fed, r.ripe, r.grew) : state.res.fert < state.feedKeep + 1 ? t('비료가 {n}개를 넘으면 줄게요', { n: fmt(state.feedKeep) }) : t('새로 심는 것부터 줄게요')}`),
+  auto: (on, r, ks) => (!on ? `${t('알아서 심기 푯말을 뽑았어요')}\n${t('심던 작물을 다시 심을게요')}` : `${t('알아서 심기 푯말을 꽂았어요!')}\n${t(ks.every((k) => plotsOfField(state, k).every((i) => state.plots[i].hold)) ? '파종 멈춤 푯말을 뽑으면 심을게요' : '다음 작물은 제가 고를게요')}`),
+  hold: (on) => (on ? `${t('파종 멈춤 푯말을 꽂았어요!')}\n${t('거둔 자리는 비워 둘게요')}` : `${t('파종 멈춤 푯말을 뽑았어요')}\n${t('빈자리에 다시 심을게요!')}`),
+};
+// 밭 하나를 돌봄 (농기구·밭 메뉴 공용). on: 켜고 끄는 것만
+async function careField(id, k, on) {
+  if (id === 'fert' && !(await askFert([k], false))) return;
+  const plots = plotsOfField(state, k), r = await actResult({ fert: { type: 'fertilizeField', field: k }, spr: { type: 'upgradeSprinkler', field: k }, rush: { type: 'rushField', field: k }, premium: { type: 'setFieldPremium', field: k, on }, feed: { type: 'setFieldFeed', field: k, on },
+    auto: { type: 'setPlotAuto', plots, on }, hold: { type: 'setPlotHold', plots, on }, replow: { type: 'replowField', field: k } }[id], (why) => fieldSay([k], id, why.replace(/^[^\p{L}\p{N}]+/u, ''), { no: true }));
+  if (!r.ok) return;
+  const line = id === 'spr' ? (r.lv === 1 ? t('스프링클러를 세웠어요!') : [5, 10].includes(r.lv) ? t('Lv.{n}! 스프링클러가 새 모습이 됐어요', { n: r.lv }) : t('스프링클러를 Lv.{n}로 올렸어요!', { n: r.lv }))
+    : id === 'replow' ? t('{n}칸 갈아엎고 새로 심었어요!', { n: r.n }) : id === 'fert' ? toolLine.fert(r) : toolLine[id](on, r, [k]);
+  const rest = !r.skipped ? '' : id === 'fert' ? t('{n}칸은 비료가 모자라요', { n: r.skipped }) : id === 'replow' ? t('{n}칸은 자원이 모자라요', { n: r.skipped }) : '';
+  fieldSay([k], id, line, { off: SWITCH.has(id) && !r.fed, rest }); // 푯말은 꽂히는 모습으로 충분 — 물비료가 바로 들어간 때만 칸마다 비료병
+}
+let lastSwitch = null; // 켜고 끄는 농기구를 연달아 누르면 켰다 껐다가 되므로, 농부가 손질하는 동안은 같은 밭을 다시 안 받음
+async function useTool(k) {
+  if (!state.fields[k]) return;
+  const id = fieldTool, now = Date.now();
+  if (scene.teachField) { scene.teachField = false; try { localStorage.setItem('ai-farm-tool-field', '1'); } catch {} }
+  if (SWITCH.has(id)) { if (lastSwitch?.id === id && lastSwitch.k === k && now - lastSwitch.at < 1200) return; lastSwitch = { id, k, at: now }; }
+  swingTool();
+  await careField(id, k, !toolMark(id, k, state, toolHelp()).on);
+}
+let toolAllBusy = false;
+async function useToolAll() {
+  if (toolAllBusy || !TOOL[fieldTool]?.all) return;
+  toolAllBusy = true;
+  try { await careAll(fieldTool); } finally { toolAllBusy = false; }
+}
+async function careAll(id) {
+  if (id === 'spr') {
+    if (!(await askSpend(t('🚿 모든 밭 스프링클러 한 레벨'), state.sprinklers.map((x) => [x.lv, x.cost])))) return;
+    const was = state.sprinklers.map((x) => x.lv), r = await actResult({ type: 'upgradeSprinklerAll' }), up = state.sprinklers.flatMap((x, k) => (x.lv > was[k] ? [k] : []));
+    if (r.ok) fieldSay(up, id, t('한 레벨씩 올렸어요!'), { all: true, rest: up.length < was.length ? t('{n}곳은 코인이 모자라요', { n: was.length - up.length }) : '' });
+    return;
+  }
+  const h = toolHelp(), every = state.fields.map((_, k) => k), marks = every.map((k) => toolMark(id, k, state, h)), open = every.filter((k) => !marks[k].no), on = open.some((k) => !marks[k].on);
+  if (id === 'auto' || id === 'hold') {
+    const r = await actResult({ type: id === 'auto' ? 'setPlotAuto' : 'setPlotHold', plots: state.plots.map((_, k) => k), on });
+    if (r.ok) fieldSay(every, id, toolLine[id](on, r, every), { all: true, off: true });
+    return;
+  }
+  const todo = SWITCH.has(id) ? open.filter((k) => marks[k].on !== on) : open;
+  if (!todo.length) return void fieldSay(every, id, { fert: t(marks.some((m) => m.need) ? '비료가 모자라요' : '자라는 작물이 없어요'), rush: marks.every((m) => m.tag) ? t('밭이 모두 풀가동 중이거나 쉬는 중이에요') : t('햇빛이나 물이 모자라요'), feed: t('스프링클러 Lv.{n}부터 쓸 수 있어요', { n: state.feedLv }), premium: t('햇빛이나 물이 {n}개 넘게 쌓여야 해요', { n: fmt(state.premium.min) }) }[id], { no: true });
+  const send = (k) => ({ fert: { type: 'fertilizeField', field: k }, rush: { type: 'rushField', field: k }, premium: { type: 'setFieldPremium', field: k, on }, feed: { type: 'setFieldFeed', field: k, on } })[id];
+  if (id === 'fert' && !(await askFert(todo, true))) return;
+  const done = [], sum = { n: 0, fed: 0, ripe: 0, grew: 0, skipped: 0 };
+  let why = '';
+  for (const k of todo) { // 모자라면 되는 데까지
+    const r = await actResult(send(k), (m) => { why = m; });
+    if (!r.ok) { if (id === 'fert') continue; break; } // 비료: 다음 밭에 값싼 칸이 있을 수 있음
+    done.push(k); for (const x in sum) sum[x] += r[x] || 0;
+  }
+  if (!done.length) return void fieldSay(todo, id, why.replace(/^[^\p{L}\p{N}]+/u, ''), { no: true });
+  // 빠진 밭이 있으면 까닭도: 눌렀는데 그 밭만 그대로인 게 고장처럼 보이지 않게
+  const left = every.length - done.length, cool = marks.filter((m) => !m.on && m.no && m.tag).length;
+  const rest = id === 'fert' ? (todo.length > done.length || sum.skipped ? t('나머지는 비료가 모자라요') : left ? t('{n}곳은 자라는 작물이 없어요', { n: left }) : '')
+    : id === 'rush' ? (todo.length > done.length ? t('나머지는 햇빛이나 물이 모자라요') : cool ? t('{n}곳은 쉬는 중이에요', { n: cool }) : '')
+    : id === 'feed' && on && every.length > open.length ? t('{n}곳은 스프링클러 Lv.{lv}부터예요', { n: every.length - open.length, lv: state.feedLv }) : '';
+  fieldSay(done, id, toolLine[id](...(id === 'fert' ? [sum] : [on, sum, done])), { all: true, off: SWITCH.has(id) && !sum.fed, rest });
 }
 // 고른 씨앗을 밭 구획(들) 전체에: 앞으로 거둘 때마다 그 작물. 모드는 켜 둠 (다른 밭도 연달아)
 async function plantFields(ks) {
@@ -6402,11 +6576,13 @@ $('plant-bar').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pb]');
   if (b?.dataset.pb === 'end') setPlantMode(null);
   else if (b?.dataset.pb === 'all') plantFields('all');
+  else if (b?.dataset.pb === 'tool-end') setFieldTool(null);
+  else if (b?.dataset.pb === 'tool-all') useToolAll();
 });
-$('plant-bar').addEventListener('pointerover', (e) => { scene.plantAll = !!e.target.closest('[data-pb="all"]'); });
+$('plant-bar').addEventListener('pointerover', (e) => { scene.plantAll = !!e.target.closest('[data-pb="all"], [data-pb="tool-all"]'); });
 $('plant-bar').addEventListener('pointerleave', () => { scene.plantAll = false; });
 // Esc: 심기 모드 끝 (밭 메뉴가 열려 있으면 메뉴만 닫음 — 붙잡는 단계에서 먼저 봄)
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && plantMode && !plotMenu && !editing) setPlantMode(null); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && (plantMode || fieldTool) && !plotMenu && !editing && $('confirm-pop').hidden) { setPlantMode(null); setFieldTool(null); } }, true);
 window.addEventListener('keydown', (e) => {
   // 꾸미는 중 Ctrl+Z · ⌘Z: 방금 칠한 것 되돌리기 (한글 입력 상태여도 되게 글자 대신 키 자리 e.code 로 봄)
   if (editing && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ' && !e.target.closest?.('input, textarea, select, [contenteditable]')) {

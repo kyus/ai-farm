@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { GUMIHO_STONE_P, Game, CROPS, DECOR, levelNeed, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
-import { makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW } from '../public/expedition.js';
+import { makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
 
 const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
@@ -505,4 +505,21 @@ test('🍀 네잎클로버: 하나에 5%p · 100% 면 못 씀 · 남는 건 안 
   assert.equal(luckMax(0.4), 12); r = g.expEnhance(8800, () => 0.9999, 20); assert.ok(r.win, '채우면 반드시'); assert.equal(b.luck, 14, '남는 여덟은 그대로'); p.plus = 12; b.luck = 1; const pot = b.potion; assert.equal(g.expEnhance(8800, () => 0, 2).ok, false); assert.equal(b.potion, pot); assert.equal(b.luck, 1);
   for (const bad of [-3, 1.5, '2', null, 1e9]) { b.luck = 1; p.plus = 12; g.act({ type: 'expEnhance', uid: 8800, luck: bad }); assert.ok(b.luck === 1 || bad === 1e9, String(bad)); assert.ok(b.luck >= 0); }
   assert.ok(plusDrop(12, luckChance(plusChance(12), 4)) < plusDrop(12)); for (let c = 0; c <= 100; c++) assert.equal(luckChance(c / 100, luckMax(c / 100)), 1);
+});
+
+test('❄️ 얼음 신전: 더 어려운 만큼 코인·원석·경험치·보스 상자가 1.5배 · 추천 힘도 높음 · 여우구슬은 안 나옴', () => {
+  const g = withParty(); g.state.foxBead = { got: 1 }; const pay = THEMES.ice.pay; assert.equal(pay, 1.5); assert.equal(THEMES.moss.pay, undefined);
+  for (const star of [1, 2, 3]) { assert.ok(recOf(star, 'ice') > recOf(star, 'moss')); assert.equal(recOf(star, 'moss'), EXP_REC[star]); assert.equal(beadOdds(star, 'ice', 'rage'), 0); }
+  const take = (theme, trait) => { const e = (g.state.exp = { ...g.freshExp(2, 77, trait, theme), phase: 'run', party: [], xp: 0 }), room = {}; g.expCoins(e, room, 'boss'); g.expStone(e, room, 'boss'); return room; };
+  const m = take('moss'), i = take('ice'); assert.ok(Math.abs(i.coins / m.coins - pay) < 0.01); assert.equal(i.stone, m.stone * pay); assert.equal(take('ice', 'gem').coins, 0); g.state.exp = null;
+  const n = { luck: 0, ward: 0, trophy: 0 }; for (let k = 0; k < 1500; k++) { delete g.state.expTrophy; const x = beat(g, 2, 40000 + k * 17, 'ice').gift; if (x) n[x.startsWith('trophy') ? 'trophy' : x]++; } for (const k in n) assert.ok(Math.abs(n[k] / 1500 - EXP_GIFT_P[2][k] * pay) < 0.035, `${k} ${n[k] / 1500}`);
+});
+
+test('🎁 보스 상자 확률: 어떤 지도든 다 합쳐 100% 를 안 넘고, 전리품이 밀려나지 않음', () => {
+  for (const star of [1, 2, 3]) for (const th of Object.keys(THEMES)) for (const tr of [undefined, ...Object.keys(MAP_TRAITS)]) { const o = giftOdds(star, th, tr), P = EXP_GIFT_P[star], sum = Object.values(o).reduce((a, x) => a + x, 0); assert.ok(sum <= 1 + 1e-9); for (const k in P) assert.ok(o[k] >= P[k] - 1e-9 && Math.abs(o[k] / P[k] - o.luck / P.luck) < 1e-9, `${star} ${th} ${tr} ${k}`); assert.ok(pieceOdds(star, th, tr) <= 1); }
+});
+
+test('🗺️ 지도를 안 고르고 펼치면: 해 볼 만한 가장 어려운 지도 (얼음 신전은 같은 별이라도 더 어려운 쪽), 없으면 가장 쉬운 지도', () => {
+  const g = withParty(), power = (p) => { g.expRoster = () => Array.from({ length: 4 }, () => ({ power: p / 4, rest: 0 })); }, bag = () => { g.state.exp = null; g.state.dig.maps = [{ star: 2, seed: 1, theme: 'ice' }, { star: 1, seed: 2, theme: 'ice' }, { star: 1, seed: 3, theme: 'moss' }, { star: 2, seed: 4, theme: 'moss' }]; }, got = (p) => { bag(); power(p); g.expOpen(); return [g.state.exp.star, g.state.exp.theme]; };
+  assert.deepEqual(got(10), [1, 'moss']); assert.deepEqual(got(recOf(1, 'ice') * EXP_WARN), [1, 'ice']); assert.deepEqual(got(recOf(2, 'moss') * EXP_WARN), [2, 'moss']); assert.deepEqual(got(9999), [2, 'ice']); bag(); assert.ok(!g.expOpen(3).ok); assert.equal(g.state.dig.maps.length, 4);
 });

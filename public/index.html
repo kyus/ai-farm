@@ -107,10 +107,11 @@
         <button id="seedbar-fold" class="bar-fold" title="씨앗 줄 작게 보기">▾</button>
         <div id="goal" class="goal" hidden></div>
         <div id="plant-bar" class="plant-bar" hidden></div>
+        <div class="tools" id="tools"></div>
         <div class="slots" id="seeds"></div>
         <button id="harvest-all" class="pbtn" title="다 자란 작물 모두 수확 (단축키 H)">수확<br />전부<span id="harvest-n" class="hv-n" hidden></span></button>
       </div>
-      <div class="hint" id="hint">씨앗을 누르고 밭을 누르면 작물이 바뀌어요 · 다 자란 밭: 수확 · 자라는 밭: 비료 · 우클릭: 밭 메뉴 <button id="keys-btn" class="keys-btn" title="단축키·조작 모두 보기 (?)"><kbd>?</kbd> 단축키</button></div>
+      <div class="hint" id="hint">씨앗이나 농기구를 들고 밭을 눌러요 · 다 자란 밭: 수확 · 자라는 밭: 비료 <button id="keys-btn" class="keys-btn" title="단축키·조작 모두 보기 (?)"><kbd>?</kbd> 단축키</button></div>
     </section>
 
     <aside>
@@ -222,6 +223,7 @@
           <h3>마우스</h3>
           <dl>
             <dt>씨앗 칸 → 밭 클릭</dt><dd>그 밭(4×4)에서 키울 작물 바꾸기 · Esc 로 끝</dd>
+            <dt>농기구 → 밭 클릭</dt><dd>그 밭(4×4)을 통째로 돌보기 · Esc 로 끝</dd>
             <dt>빈 밭 클릭</dt><dd>팻말의 다음 작물 심기</dd>
             <dt>자라는 밭 클릭</dt><dd>비료 주기</dd>
             <dt>다 자란 밭 클릭</dt><dd>수확</dd>
@@ -246,9 +248,11 @@
   <div id="sfx-tip" class="sfx-tip" hidden>🔇 <span>화면을 한 번 누르면 효과음이 켜져요</span></div>
   <div id="frontier-hints" class="frontier-hints"></div>
   <aside id="session-drawer" class="session-drawer" hidden aria-label="일꾼이 하는 일"></aside>
+  <img id="tool-hand" class="tool-hand" alt="" hidden>
   <div id="plot-menu" class="plot-menu" hidden></div>
   <div id="sell-menu" class="plot-menu sell-menu" hidden></div>
   <div id="thanks" class="thanks" hidden></div>
+  <div id="farmer-say" class="thanks farmer-say" aria-live="polite" hidden></div>
   <div id="recap" class="recap" hidden></div>
   <div id="reward" class="recap reward" hidden></div>
   <div id="convert-note" class="recap reward convert" hidden></div>

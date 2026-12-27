@@ -2116,6 +2116,7 @@ export class Scene {
     this.reserving = null; // Shift 를 누른 채 훑는 중인 밭 칸들
     // 🌱 심기 모드: 씨앗 칸을 누르면 켜짐 → 밭 구획을 누르면 그 4×4 전체가 앞으로 그 작물. 마우스가 올라간 구획(plantField)·'모든 밭' 버튼 위(plantAll)를 미리보기
     this.plantMode = null; this.plantField = -1; this.plantAll = false;
+    this.toolMarks = null; // 🧰 농기구를 든 동안: 밭마다 { on, no, tag, tip } (field-tools.js toolMark). 누르는 법은 심기 모드와 같음
     this.seed = null; // 씨앗 칸에서 고른 작물 (예약 미리보기용)
     this.onBoardHover = onBoardHover;
     this.onPetHover = onPetHover;
@@ -2258,7 +2259,7 @@ export class Scene {
     canvas.addEventListener('click', (e) => {
       if (this.justDragged) return;
       if (this.edit) return this.onTileClick?.(this.tileAt(e), e);
-      if (this.plantMode) { const n = this.plotAt(e); if (n >= 0) return this.onPlantField?.(Math.floor(n / FP)); }
+      if (this.plantMode || this.toolMarks) { const n = this.plotAt(e); if (n >= 0) return this.onPlantField?.(Math.floor(n / FP)); }
       const sk = (this.downStar && !this.downStar.passing.caught ? this.downStar : null) || this.starAt(e);
       this.downStar = null;
       if (sk) return this.onStarClick?.(sk); // 🔭 별똥별: 지나가는 별 잡기 · 떨어진 별 줍기 (무엇보다 먼저)
@@ -5424,6 +5425,107 @@ export class Scene {
     const ps = list.map((n) => this.plotCenter(n)), c = ps.reduce((a, p) => ({ x: a.x + p.x / ps.length, y: a.y + p.y / ps.length }), { x: 0, y: 0 });
     const near = ps.reduce((b, p) => (Math.hypot(p.x - c.x, p.y - c.y) < Math.hypot(b.x - c.x, b.y - c.y) ? p : b), ps[0]); // 칸이 흩어져 있으면 가운데에 가장 가까운 칸으로
     this.focusPoint(near.x, near.y, Math.max(this.cam.z, 1.4));
+  }
+  // 🧰 농기구를 쓴 밭: 칸마다 그림(src)이 차례로 톡 튀어나왔다 떠오르며 사라짐
+  fieldPop(ks, src) {
+    if (this.edit || !this.state) return;
+    this.popImg(src);
+    this.fieldPops = [...(this.fieldPops || []).filter((o) => !ks.includes(o.k)), ...ks.map((k) => ({ k, src, t0: this.t }))];
+  }
+  popImg(src) { // 벡터 그림을 매번 다시 그리지 않게 한 번 판에 옮겨 둠
+    const M = (this.popImgs ||= {});
+    if (!(src in M)) { M[src] = null; loadImage(src).then((im) => { const c = document.createElement('canvas'), k = 96 / Math.max(im.width, im.height); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); M[src] = c; }, () => {}); }
+    return M[src];
+  }
+  popParts(draw) {
+    if (!this.fieldPops?.length) return;
+    this.fieldPops = this.fieldPops.filter((o) => !this.edit && FIELDS[o.k] && this.t - o.t0 < 2);
+    for (const o of this.fieldPops) {
+      const im = this.popImg(o.src);
+      if (im) for (let m = 0; m < FP; m++) {
+        const n = o.k * FP + m, a = (this.t - o.t0 - m * 0.035) / 1.2;
+        if (a <= 0 || a >= 1 || !this.state?.plots[n]) continue;
+        const p = this.plotCenter(n), z = (a < 0.25 ? 1.25 * Math.sin((a / 0.25) * Math.PI * 0.5) : 1 + 0.25 * Math.max(0, 1 - (a - 0.25) * 6)) * 7.5;
+        draw.push({ base: 1e9 + p.y, f: () => { const c = this.ctx, k = z / Math.max(im.width, im.height); c.save(); c.globalAlpha = Math.min(1, (1 - a) * 2.4); c.drawImage(im, p.x - (im.width * k) / 2, p.y - 6 - a * 9 - (im.height * k) / 2, im.width * k, im.height * k); c.restore(); } });
+      }
+    }
+  }
+  // 🪧 밭에 꽂아 둔 푯말 (특등급·물비료·알아서 심기·파종 멈춤): 뒤쪽 울타리를 따라 종류마다 제자리. 꽂으면 위에서 툭, 뽑으면 쑥 빠져 올라감.
+  // fieldSigns: 밭마다 [{ id, slot, img, rest }] · signHold: 손에 든 푯말 — 마우스를 올린 밭에 꽂힐 자리를 흐리게, 이미 꽂혔으면 흔들어 보임
+  signParts(draw, inView) {
+    const M = (this.signSt ||= new Map()), first = !this.signReady && this.fieldSigns, seen = new Set(), H = this.edit ? null : this.signHold;
+    if (!this.fieldSigns) return;
+    this.signReady = true;
+    this.fieldSigns.forEach((list, k) => list.forEach((o) => {
+      const key = `${k}:${o.id}`, m = M.get(key); seen.add(key);
+      if (!m || m.out != null) M.set(key, { k, o, t0: first ? -9 : this.t + k * 0.06 }); else m.o = o;
+    }));
+    for (const [key, m] of M) if (!seen.has(key)) { if (m.out == null) m.out = this.t + m.k * 0.06; else if (this.t - m.out > 0.55) M.delete(key); }
+    const at = (k, slot) => { const f = FIELDS[k], i = f.i + 0.72 + slot * 0.92, j = f.j + 0.14; return { x: iso.x(i, j), y: iso.y(i, j) }; };
+    for (const m of M.values()) {
+      if (!FIELDS[m.k] || (this.edit && this.ghost?.field === m.k)) continue;
+      const p = at(m.k, m.o.slot), im = this.popImg(m.o.img), hot = H?.id === m.o.id && (this.plantAll || this.plantField === m.k) && m.out == null;
+      if (!inView(p.x, p.y)) continue;
+      const u = (this.t - m.t0) / 0.26, v = m.out == null ? 0 : Math.max(0, (this.t - m.out) / 0.5);
+      if (u < 0) continue;
+      if (u >= 1 && !m.hit) { m.hit = true; if (m.t0 > 0) for (let n = 0; n < 6; n++) this.particles.push({ k: 'spark', x: p.x + (Math.random() - 0.5) * 9, y: p.y - Math.random() * 3, life: 0.5, d: 0 }); }
+      const land = this.t - m.t0 - 0.26, wob = land > 0 && land < 0.6 ? Math.sin(land * 26) * 0.2 * (1 - land / 0.6) : 0;
+      const up = u < 1 ? 20 * (1 - u * u) : v ? (v < 0.3 ? Math.sin(v * 60) * 0.6 : ((v - 0.3) / 0.7) ** 2 * 22) : 0;
+      draw.push({ base: v || u < 1 ? 1e9 : p.y + 0.4, f: () => this.drawStake(p.x, p.y - up, im, { ang: wob + (v ? Math.sin(v * 24) * 0.12 : hot ? Math.sin(this.t * 9) * 0.09 : 0), a: v ? Math.min(1, (1 - v) * 2.2) : 1, rest: !!m.o.rest, glow: hot }) });
+    }
+    if (H) FIELDS.forEach((f, k) => { // 아직 안 꽂힌 밭: 꽂힐 자리
+      if (!(this.plantAll || this.plantField === k) || !this.fieldSigns[k] || this.toolMarks?.[k]?.no || this.fieldSigns[k].some((o) => o.id === H.id)) return;
+      const p = at(k, H.slot), im = this.popImg(H.img);
+      draw.push({ base: 1e9, f: () => this.drawStake(p.x, p.y - 2.5 - Math.sin(this.t * 5) * 1.5, im, { a: 0.62, glow: true }) });
+    });
+  }
+  // 🧰 농기구를 들면 쓸 수 있는 밭마다 그 그림이 통통 튐 = '밭을 하나씩 눌러요'. 아직 한 번도 안 해 봤으면(teachField) 가운데 가까운 밭을 손가락이 콕콕
+  targetParts(draw, inView) {
+    if (this.edit || !this.toolMarks || !this.toolIcon) return;
+    const im = this.popImg(this.toolIcon), v = this.view(), cx = v.x + v.w / 2, cy = v.y + v.h * 0.38, open = [];
+    this.toolMarks.forEach((m, k) => {
+      const f = FIELDS[k];
+      if (!f || m.no || m.on || this.plantAll || this.plantField === k) return;
+      const x = iso.x(f.i + FN / 2, f.j + FN / 2), y = iso.y(f.i + FN / 2, f.j + FN / 2);
+      if (!inView(x, y)) return;
+      open.push({ x, y });
+      const u = (this.t * 1.5 + k * 0.17) % 1, up = Math.sin(u * Math.PI) * 5, sq = u < 0.12 || u > 0.9 ? 0.9 : 1;
+      draw.push({ base: 1e9 - 1, f: () => {
+        const c = this.ctx, q = 13 / Math.max(im?.width || 1, im?.height || 1);
+        c.save(); c.translate(x, y - 10);
+        const g = c.createRadialGradient(0, -7, 1, 0, -7, 13); g.addColorStop(0, 'rgba(255,240,170,.95)'); g.addColorStop(1, 'rgba(255,225,120,0)'); c.fillStyle = g; c.fillRect(-13, -20, 26, 26);
+        c.beginPath(); c.ellipse(0, 1.2, 6 - up * 0.4, 2.2 - up * 0.15, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(30,16,4,.3)'; c.fill();
+        if (im) { c.scale(2 - sq, sq); c.drawImage(im, -im.width * q / 2, -up - im.height * q, im.width * q, im.height * q); }
+        c.restore();
+      } });
+    });
+    if (!this.teachField || this.plantField >= 0 || !open.length) return;
+    const far = (o) => Math.hypot(o.x - cx, o.y - cy) + (o.y > v.y + v.h * 0.58 || o.y < v.y + v.h * 0.16 ? v.h : 0); // 위 막대·아래 띠에 가리는 밭은 나중
+    const p = open.sort((a, b) => far(a) - far(b))[0], hand = this.popImg('/assets/sprites/hand-point.svg'), w = (this.t * 1.1) % 1, d = w < 0.55 ? 1 - Math.sin((w / 0.55) * Math.PI * 0.5) : (w - 0.55) / 0.45; // 다가와 콕 → 물러남
+    if (!hand) return;
+    draw.push({ base: 1e9 + 1e6, f: () => {
+      const c = this.ctx, q = 19 / hand.height, ring = Math.max(0, (w - 0.5) / 0.5);
+      c.save();
+      if (ring > 0) { c.beginPath(); c.ellipse(p.x, p.y, 3 + ring * 15, 1.6 + ring * 8, 0, 0, Math.PI * 2); c.strokeStyle = `rgba(255,236,150,${0.95 * (1 - ring)})`; c.lineWidth = 1.6; c.stroke(); }
+      c.drawImage(hand, p.x - hand.width * q * 0.43 + d * 4, p.y - 1 + d * 8, hand.width * q, hand.height * q); c.restore();
+    } });
+  }
+  drawStake(x, y, im, { ang = 0, a = 1, rest = false, glow = false } = {}) {
+    const c = this.ctx, w = 4.7, h = 8.6, top = -15.2;
+    c.save(); c.translate(x, y); c.rotate(ang); c.globalAlpha *= a; c.lineJoin = 'round';
+    if (glow) { c.beginPath(); c.roundRect(-w - 1, top - 1, w * 2 + 2, h + 2, 2.2); c.fillStyle = 'rgba(255,226,120,.85)'; c.fill(); }
+    c.lineWidth = 0.45; c.strokeStyle = '#4a2a10';
+    c.beginPath(); c.moveTo(-0.85, top + h - 1); c.lineTo(0.85, top + h - 1); c.lineTo(0.85, -0.8); c.lineTo(0, 0.5); c.lineTo(-0.85, -0.8); c.closePath(); c.fillStyle = '#7a4c24'; c.fill(); c.stroke(); // 말뚝
+    c.beginPath(); c.roundRect(-w, top, w * 2, h, 1.4); c.fillStyle = rest ? '#b9a88f' : '#d99f5e'; c.fill(); c.stroke();
+    c.beginPath(); c.roundRect(-w + 0.8, top + 0.8, w * 2 - 1.6, h - 1.6, 0.9); c.fillStyle = rest ? '#d8cfbf' : '#fff1cf'; c.fill(); // 종이 붙인 판
+    if (im) { const k = 6.4 / Math.max(im.width, im.height); if (rest) c.globalAlpha *= 0.5; c.drawImage(im, -im.width * k / 2, top + h / 2 - im.height * k / 2, im.width * k, im.height * k); }
+    c.restore();
+  }
+  // 밭 k 의 화면 자리 { x, y, r } (브라우저 좌표 · r 은 가로 반지름)
+  fieldSpot(k) {
+    const f = FIELDS[k], b = this.cv.getBoundingClientRect(), v = this.view(), q = b.width / v.w;
+    if (!f) return null;
+    return { x: b.left + (iso.x(f.i + FN / 2, f.j + FN / 2) - v.x) * q, y: b.top + (iso.y(f.i + FN / 2, f.j + FN / 2) - v.y) * q, r: (iso.x(f.i + FN, f.j) - iso.x(f.i, f.j + FN)) / 2 * q };
   }
   drawPlotPing() {
     const P = this.plotPing;
@@ -9147,10 +9249,10 @@ export class Scene {
   }
   mouse(e) {
     this.hoverPet = null; // 아래에서 동물 위일 때만 다시 정함 (일찍 끝나는 갈래에서도 멈춘 채 남지 않게)
-    if (this.plantMode && !this.edit) {
+    if ((this.plantMode || this.toolMarks) && !this.edit) {
       const n = this.plotAt(e);
       this.plantField = n >= 0 ? Math.floor(n / FP) : -1;
-      this.cv.style.cursor = n >= 0 ? 'copy' : '';
+      this.cv.style.cursor = n >= 0 ? (this.toolMarks ? 'pointer' : 'copy') : '';
       if (n >= 0) { this.hover = -1; this.hoverWorker = null; return void this.onHover(null); } // 칸 설명 말풍선은 숨김 (구획이 빛나는 것으로 충분)
     }
     if (this.edit) {
@@ -11117,16 +11219,19 @@ export class Scene {
     const ctx = this.ctx, nf = Math.min(FIELDS.length, Math.ceil((this.state?.plots.length || 0) / FP)), pulse = 0.5 + Math.sin(this.t * 4) * 0.5;
     ctx.save();
     for (let k = 0; k < nf; k++) {
-      const f = FIELDS[k], on = this.plantAll || k === this.plantField;
-      if (!top && !on) continue;
+      const f = FIELDS[k], on = this.plantAll || k === this.plantField, m = this.toolMarks?.[k];
+      if (!top && !on && !m?.on) continue;
       const c = [[f.i, f.j], [f.i + FN, f.j], [f.i + FN, f.j + FN], [f.i, f.j + FN]].map(([a, b]) => [iso.x(a, b), iso.y(a, b)]);
       ctx.beginPath(); ctx.moveTo(...c[0]); for (const q of c.slice(1)) ctx.lineTo(...q); ctx.closePath();
-      if (!top) { ctx.fillStyle = `rgba(255, 230, 120, ${0.3 + pulse * 0.15})`; ctx.fill(); continue; }
+      if (!top) { ctx.fillStyle = m?.no && !m.on ? 'rgba(70, 60, 50, .34)' : m && !m.on ? `rgba(255, 255, 255, ${0.24 + pulse * 0.12})` : `rgba(255, 230, 120, ${0.3 + pulse * 0.15})`; ctx.fill(); continue; } // 농기구: 켜진 밭은 금빛 · 못 쓰는 밭은 어둡게
       ctx.setLineDash(on ? [] : [3, 2]);
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = on ? 'rgba(255, 238, 150, .95)' : `rgba(255, 244, 200, ${0.45 + pulse * 0.35})`;
-      ctx.lineWidth = on ? 1.6 : 0.9;
+      if (m?.on) ctx.setLineDash([]);
+      ctx.strokeStyle = m?.no && !m.on ? `rgba(150, 140, 125, ${on ? 0.95 : 0.6})` : on || m?.on ? 'rgba(255, 238, 150, .95)' : `rgba(255, 244, 200, ${0.45 + pulse * 0.35})`;
+      ctx.lineWidth = on || m?.on ? 1.6 : 0.9;
       ctx.stroke();
+      const label = m && (on ? m.tip : m.tag);
+      if (label) this.drawPill(iso.x(f.i + FN / 2, f.j + FN / 2), iso.y(f.i + FN / 2, f.j + FN / 2) - 4, label, m.no && !m.on ? true : m.on && !m.rest ? 'good' : false, 14); // 든 농기구로 본 이 밭: 늘 보이는 말 · 올리면 누르면 될 일
     }
     ctx.restore();
   }
@@ -12066,7 +12171,7 @@ export class Scene {
       ctx.beginPath(); ctx.moveTo(x, y + 3); ctx.lineTo(x + 10, y + 8); ctx.lineTo(x, y + 13); ctx.lineTo(x - 10, y + 8); ctx.closePath(); ctx.stroke();
     }
     ctx.setLineDash([]);
-    if (this.plantMode && s) this.drawPlantFields(false); // 🌱 심기 모드: 누르면 바뀔 구획 바닥을 밝게 (테두리는 울타리 위로 맨 나중에)
+    if ((this.plantMode || this.toolMarks) && s) this.drawPlantFields(false); // 🌱 심기 모드: 누르면 바뀔 구획 바닥을 밝게 (테두리는 울타리 위로 맨 나중에)
 
     // 깊이 정렬
     const draw = [];
@@ -12171,6 +12276,9 @@ export class Scene {
     }
     for (const run of this.bridgeRuns || []) this.bridgePartsUp(run, draw);
     this.railParts(draw, inView, light.night); // 🚝 모노레일 선로·열차
+    this.popParts(draw); // 🧰 농기구를 쓴 밭
+    this.signParts(draw, inView); // 🪧 꽂아 둔 푯말
+    this.targetParts(draw, inView); // 🧰 든 농기구를 쓸 수 있는 밭
     // 🚿 밭 구획 가운데 스프링클러 (옮기는 중인 밭은 숨김)
     (s?.sprinklers || []).forEach((sp, k) => {
       const f = FIELDS[k];
@@ -12689,7 +12797,7 @@ export class Scene {
     this.spreadTags();
     draw.sort((a, b) => a.base - b.base);
     for (const d of draw) d.f();
-    if (this.plantMode && s && !this.edit) this.drawPlantFields(true);
+    if ((this.plantMode || this.toolMarks) && s && !this.edit) this.drawPlantFields(true);
     if (!this.edit) this.drawPlotPing();
     // 벌: 날아다니므로 모든 것 위에 (밤엔 벌통에서 쉼)
     if (light.night < 0.6) this.drawBees(dt, decor, inView);
