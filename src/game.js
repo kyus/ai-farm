@@ -10,7 +10,7 @@ import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } fro
 import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
-import { richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_BABY, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_MAX_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
+import { richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_MAX_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
@@ -3733,14 +3733,14 @@ export class Game {
   expLv(r) { return Math.min(EXP_MAX_LV, r?.lv || EXP_START_LV); }
   // 하트 5개를 한 번이라도 찍은 펫 (애정은 돌보지 않으면 조금씩 줄어서 지금 하트로만 보면 원정대가 들쭉날쭉) · 예전 저장은 펫 도감의 최고 하트로
   expOk(r, pet) {
-    if (!r || EXP_BABY.includes(petSpecies(pet))) return false;
+    if (!r) return false;
     if (petHearts(r.love) >= EXP_HEARTS) r.five = 1;
     return !!r.five || (this.state.petsSeen?.[pet]?.hearts || 0) >= EXP_HEARTS;
   }
   // 아직 못 가는 펫: 하트가 다섯 개 안 찬 아이들 (야영지 목록 끝에 흐리게 · 하트 많은 순)
   expShy() {
     const s = this.state;
-    return this.petHomes().flatMap(({ d, pet, name }) => { const r = s.pets?.[d.uid]; return this.expOk(r, pet) || EXP_BABY.includes(petSpecies(pet)) ? [] : [{ uid: d.uid, pet, name: r?.name || name, hearts: petHearts(r?.love || 0) }]; }).sort((a, b) => b.hearts - a.hearts);
+    return this.petHomes().flatMap(({ d, pet, name }) => { const r = s.pets?.[d.uid]; return this.expOk(r, pet) ? [] : [{ uid: d.uid, pet, name: r?.name || name, hearts: petHearts(r?.love || 0) }]; }).sort((a, b) => b.hearts - a.hearts);
   }
   // 원정 갈 수 있는 펫: 하트 5개 · 쉬는 중이면 rest(남은 ms)
   expRoster(now = Date.now()) {

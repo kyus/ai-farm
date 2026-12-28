@@ -4268,6 +4268,8 @@ export const EN = {
   "🗺️ 보물지도 전설": "🗺️ Treasure map legend",
   "꼬리 방패": "Tail shield",
   "쓰러질 친구를 두 번 지켜요": "Saves a falling friend twice",
+  "서리 브레스": "Frost breath",
+  "세 번에 한 번 적 모두를 공격해요": "Hits every foe on every third turn",
   "호호호": "Tee-hee-hee",
   "긴 잠에서 깨어났어요": "Awake after a long sleep",
   "하아암… 잘 잤다!": "Yaaawn… what a nap!",

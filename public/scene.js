@@ -2,6 +2,7 @@
 // 화면(캔버스)의 논리 크기. 브라우저 창 크기에 따라 setSize 가 바꾼다
 import { tr, t, msg } from './i18n.js';
 import { drawSneeze, SNEEZE_S } from './snow-sneeze.js';
+import { drawBreath, warmBreath, breathPose, breathMouth, BREATH_PIVOT, BREATH_ART, BREATH_TAIL } from './frost-breath.js';
 import { drawEgg, drawHatch, drawHatchFx, drawRim, eggStage, EGG_AT, HATCH } from './snow-egg.js';
 import { drawGrow, LAP_S } from './legend-glow.js';
 import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
@@ -1474,12 +1475,13 @@ export const PETS = {
       [[8, 0.3], [12, 0.25], [30, 0.16], [13, 0.22], [30, 0.16], [12, 0.16], [31, 0.16], [14, 0.22], [31, 0.16], [12, 0.25], [15, 1.1], [8, 0.3]],
       [[9, 1.0], [8, 0.3], [10, 0.45], [8, 0.18], [10, 0.45], [8, 0.18], [10, 0.45], [8, 0.4]],
       [[19, 0.8], [8, 0.2], [18, 1.6], [8, 0.3]]], actW: [3, 2, 2, 1] },
-  // 눈꽃 아기 용 (얼음 신전 전설): 1줄 날갯짓 0~3 (위·옆·아래·접어 올리기, 얼굴 자리를 맞춤) · 2줄 재채기 4~7 (간질간질·들이마심·에취·깜짝, 간질간질은 꼬리 흔드는 칸마다 하나씩 4·13·14) · 3줄 앉아 꼬리 8~10 (낮게·중간·높이) · 4줄 눈웃음 12 · 꼬리를 안고 잠 11·15 (내쉼·들이쉼) · 꿈에서도 날기 16·17 (날개 위·반쯤)
+  // 눈꽃 아기 용 (얼음 신전 전설): 1줄 날갯짓 0~3 (위·옆·아래·접어 올리기, 얼굴 자리를 맞춤) · 2줄 재채기 4~7 (간질간질·들이마심·에취·깜짝, 간질간질은 꼬리 흔드는 칸마다 하나씩 4·13·14) · 3줄 앉아 꼬리 8~10 (낮게·중간·높이) · 4줄 눈웃음 12 · 꼬리를 안고 잠 11·15 (내쉼·들이쉼) · 꿈에서도 날기 16·17 (날개 위·반쯤) · 원정 18~21 (덤빔·덮침·아야·만세) · 서리 브레스 22~25. 원정은 2.5배 시트(pet-dragon-l, 농장에서만 쓰는 칸은 비움)
   // fly: 걷지 않고 늘 낮게 날아다님 [느긋할 때, 서두를 때 초당 칸] — 떠나면 솟고 멈추면 내려앉음 (flyAir)
-  dragon: { glow: { id: 'snow-scale', R: 12, r: 2, x: 0, y: -9.5, nap: 0.85 }, cw: 258, ch: 205, ax: 126, ay: 162, s: 1 / 11.5, tall: 12.2, /* 머리 끝 높이: 누르는 자리·선물 상자·하트 자리 (없으면 강아지 키) */ fly: [8.5, 13], walkV: 1.7, runV: 3.4, aura: ['190,225,255', '150,190,250', '225,215,255'],
-    climb: true, napLen: [22, 20], /* 잘 때는 눈구름 둥지로 날아가 앉음 */ act: true, actRest: 0.3, bookSeqs: [1], sits: [8, 9, 10, 9, 8, 9, 10, 9, 8, 9, 10, 12], zz: [6, 9.5], /* 'z' 가 피어오르는 자리 (앞으로, 위로) */ napSeq: [[11, 1.3], [15, 1.3], [11, 1.3], [15, 1.1], [17, 0.14], [16, 0.2], [17, 0.14], [16, 0.2], [17, 0.14], [16, 0.7], [17, 0.16], [16, 0.2], [17, 0.35], [11, 1.4], [15, 1.3]], achoo: { f: 6, x: 24, y: -40 }, /* 눈꽃이 나오는 칸과 입 자리 (시트 px) */ actW: [3, 2],
+  dragon: { glow: { id: 'snow-scale', R: 12, r: 2, x: 0, y: -9.5, nap: 0.85 }, cw: 258, ch: 236, ax: 126, ay: 192, fit: 205, /* 도감에서 크기를 맞출 높이 */ s: 1 / 11.5, tall: 12.2, /* 머리 끝 높이: 누르는 자리·선물 상자·하트 자리 (없으면 강아지 키) */ fly: [8.5, 13], walkV: 1.7, runV: 3.4, aura: ['190,225,255', '150,190,250', '225,215,255'],
+    climb: true, napLen: [22, 20], /* 잘 때는 눈구름 둥지로 날아가 앉음 */ act: true, actRest: 0.3, bookSeqs: [1, 2], sits: [8, 9, 10, 9, 8, 9, 10, 9, 8, 9, 10, 12], zz: [6, 9.5], /* 'z' 가 피어오르는 자리 (앞으로, 위로) */ napSeq: [[11, 1.3], [15, 1.3], [11, 1.3], [15, 1.1], [17, 0.14], [16, 0.2], [17, 0.14], [16, 0.2], [17, 0.14], [16, 0.7], [17, 0.16], [16, 0.2], [17, 0.35], [11, 1.4], [15, 1.3]], achoo: { f: 6, x: 24, y: -40 }, /* 눈꽃이 나오는 칸과 입 자리 (시트 px) */ breath: { cells: [22, 23, 24, 25], secs: [0.95, 1.05, 0.95, 1.25], from: [[64, -56, 0.02], [36, -102, 0.06]], len: 27, up: 4.4 }, /* 서리 브레스: 들이마심·뿜기·온 힘·헤롱, 칸마다 초 · 입 자리와 기울기 · 뻗는 거리와 떠오르는 높이 (칸 단위) */ actW: [3, 2, 2],
     actSeqs: [[[9, 0.16], [10, 0.2], [9, 0.16], [8, 0.2], [9, 0.16], [10, 0.2], [12, 0.8], [9, 0.16], [10, 0.2], [12, 0.6], [8, 0.3]],
-      [[4, 0.26], [13, 0.24], [14, 0.28], [13, 0.22], [8, 0.35], [9, 0.2], [13, 0.18], [14, 0.16], [13, 0.12], [4, 0.11], [13, 0.09], [14, 0.09], [13, 0.07], [4, 0.07], [13, 0.06], [14, 0.06], [5, 0.75], [6, 0.55], [7, 1.5], [8, 0.35], [12, 0.8], [8, 0.3]]] /* 나올 듯 말 듯(꼬리가 점점 빨리 떨림) → 에취 → 제 재채기에 깜짝 → 헤헤 */ },
+      [[4, 0.26], [13, 0.24], [14, 0.28], [13, 0.22], [8, 0.35], [9, 0.2], [13, 0.18], [14, 0.16], [13, 0.12], [4, 0.11], [13, 0.09], [14, 0.09], [13, 0.07], [4, 0.07], [13, 0.06], [14, 0.06], [5, 0.75], [6, 0.55], [7, 1.5], [8, 0.35], [12, 0.8], [8, 0.3]],
+      [[8, 0.35], [9, 0.18], [10, 0.22], [22, 0.95], [23, 1.05], [24, 0.95], [25, 1.25], [8, 0.35], [12, 0.9], [8, 0.3]]] /* 나올 듯 말 듯(꼬리가 점점 빨리 떨림) → 에취 → 제 재채기에 깜짝 → 헤헤 */ },
   // 은빛 수사슴 (세계수 전설): 1줄 걷기 0~3 · 2줄 뛰기 4~7 · 3줄 서기 8 · 고개 돌려 보기 9·10 · 잠 11 ·
   // 4줄 풀 뜯기 12·13 · 물 마시기 14 · 오물오물 15 · 5줄 누워 경계 16 · 턱 괴고 17 · 잠 18·19 ·
   // 6줄 뒷발로 일어서기 20·21 · 고개 숙여 인사 22 · 하늘 보기 23 · 7줄 누워 몸단장 24 · 누워 머리 털기 25
@@ -1765,7 +1767,8 @@ export function petClip(kind) {
   else if (D.act) seq = [[8, 1], ...rep(2, [[12, 0.35], [13, 0.35], [14, 0.35], [15, 0.35]]), [8, 0.6]];
   else seq = [[8, 0.7], ...rep(5, [[9, 0.15], [10, 0.15]]), ...rep(2, [0, 1, 2, 3].map((f) => [f, 0.13]))];
   const A = D.achoo, at = A ? seq.findIndex(([f]) => f === A.f) : -1; // 🤧 에취! 하는 때 (도감에서도 눈꽃이 튀어 나가게)
-  return { achoo: at < 0 ? null : { x: A.x, y: A.y, px: 1 / D.s, from: seq.slice(0, at).reduce((a, [, d]) => a + d, 0) }, src: `/assets/props/pet-${kind}.webp`, cw: D.cw, ch: D.ch, ax: D.ax, ay: D.ay, dy: D.frameDy || {}, seq, wave: (f, t) => waveCell(D, f, t), pearl: D.pearl != null };
+  const B = D.breath, when = (n) => seq.slice(0, n).reduce((a, [, d]) => a + d, 0), b0 = B ? seq.findIndex(([f]) => f === B.cells[1]) : -1;
+  return { fit: D.fit || D.ch, breath: b0 < 0 ? null : { ...B, px: 1 / D.s, at: when(b0) }, achoo: at < 0 ? null : { x: A.x, y: A.y, px: 1 / D.s, from: when(at) }, src: `/assets/props/pet-${kind}.webp`, cw: D.cw, ch: D.ch, ax: D.ax, ay: D.ay, dy: D.frameDy || {}, seq, wave: (f, t) => waveCell(D, f, t), pearl: D.pearl != null };
 }
 // 칸의 다음 작물 예약: 알아서 심기가 켜져 있으면 플레이어가 예약한 것(pin)만, 꺼져 있으면 기억한 작물(last)이 지금과 다를 때
 // (빈 칸은 꺼져 있으면 기억한 작물 그대로)
@@ -8328,6 +8331,18 @@ export class Scene {
     g.airZ = e * 4.6; // 누르는 자리·선물 상자가 따라 올라갈 높이
     return { u: A.u, k: Math.floor(A.p), z: g.airZ - e * Math.cos((A.p - 0.5) * Math.PI / 2) * 0.6, sway: e * Math.sin((this.t + g.ph * 10) * 2.3) * 0.05 };
   }
+  // 🐉 서리 브레스 한 번 (칸은 actSeqs 가 정함): up 떠오른 높이 · dx 밀린 만큼 · sx·sy 부푼 배. 뿜기 시작한 자리와 때는 g.breath.at 에 적어 drawBreath 가 이어 그림
+  breathOf(g, D, f, x, y) {
+    const B = D.breath, k = B.cells.indexOf(f), G = (g.breath ||= { k: -1 });
+    if (k < 0) { if (G.k >= 0 && G.at) G.at.dur = Math.min(G.at.dur, this.t - G.at.t); G.k = -1; return null; } // 도중에 떠나면 거기서 뚝
+    if (G.k < 0 || k < G.k) { G.t = this.t; G.at = null; } if (k !== G.k) { G.k = k; G.kt = this.t; }
+    const ease = (u) => { const q = Math.min(1, Math.max(0, u)); return q * q * (3 - 2 * q); }, all = B.secs.reduce((a, b) => a + b, 0), e = this.t - G.t, q = this.t - G.kt, up = B.up * ease(e / 0.6) * (1 - ease((e - all + 0.5) / 0.5)) + Math.sin(this.t * 5) * 0.12, blow = k === 1 || k === 2, puff = k === 0 ? ease(q / B.secs[0]) : 0;
+    if (k === 0 && (G.warm = (G.warm || 0) + 1) <= BREATH_ART + 3) { if (G.warm <= BREATH_ART) warmBreath(G.warm - 1); else auraCell(g.kind, D, B.cells[G.warm - BREATH_ART], this.spriteImgs[`img-tree-pet-${g.kind}`]); } // 들이마시는 동안 김 그림과 다음 칸의 빛을 한 장면에 하나씩
+    g.airZ = (g.airZ || 0) + up * 1.75; // 선물 상자·하트가 일어선 머리 위로 올라가게
+    if (blow && !G.at) G.at = { t: this.t, dur: B.secs[1] + B.secs[2], dir: g.dir < 0 ? -1 : 1, x, y: y - (g.lift || 0) - up };
+    const pose = blow ? breathPose(this.t - G.at.t, B.secs[1], k === 2) : { rot: 0, dx: k === 3 ? -10 * (1 - ease(q / 0.4)) : 0 };
+    return { on: true, up, rot: pose.rot, dx: pose.dx * D.s + (blow ? Math.sin(this.t * 52) * 0.1 : 0), sx: 1 + 0.07 * puff - (k === 3 ? 0.03 * Math.sin(q * 6) : 0), sy: 1 + 0.05 * puff + (k === 3 ? 0.03 * Math.sin(q * 6) : 0) };
+  }
   // 날쌘 달리기(gallop): k 칸 · u 도약이 지나간 정도 0~1 · air 떠 있는 정도 0~1
   gallop(g) {
     const G = PETS[g.kind].gallop, p = (this.t + g.ph * 10) % G.reduce((a, b) => a + b, 0); let q = p, k = 0;
@@ -8458,7 +8473,7 @@ export class Scene {
     const joy = jt < 1 && !D.noJoy ? Math.abs(Math.sin(jt * Math.PI * 2)) * 2 : 0;
     // flyRun: 뛸 때(날기) 땅에서 떠서 위아래로 살랑
     const fly = air ? air.z : D.flyRun && g.tgt && g.run ? 3 + Math.sin(t * 7) * 0.5 : 0;
-    const lift = (g.lift || 0) + hop + joy + fly, sh = D.hop ? 0.72 : 1;
+    const br = D.breath ? this.breathOf(g, D, f, x, y) : null, lift = (g.lift || 0) + hop + joy + fly + (br?.up || 0), sh = D.hop ? 0.72 : 1;
     const SF = D.fitShadow && this.petShadow(g.kind, img, D)?.[f];
     if (D.wash && f === D.wash.f && g.roof?.eat) this.drawWashRipple(x + (g.dir < 0 ? -1 : 1) * D.wash.x * D.s, y + D.wash.y * D.s, t);
     if (D.bath && f >= 20 && f <= 23) {} // 온천욕: 물속이라 그림자 없음 (잔물결이 그 자리)
@@ -8476,6 +8491,7 @@ export class Scene {
       if (f === D.achoo.f) g.achoo ??= { t: this.t, x, y: y - lift, dir: g.dir < 0 ? -1 : 1 }; else if (f === 4 || f === 5) g.achoo = null;
       if (f === D.achoo.f) { const k = Math.exp(-(this.t - g.achoo.t) * 8); ctx.scale(1 + 0.1 * k, 1 - 0.08 * k); }
     }
+    if (br?.on) { const h = BREATH_PIVOT * D.s; ctx.translate(br.dx, -h); ctx.rotate(br.rot); ctx.translate(0, h); ctx.scale(br.sx, br.sy); } // 🐉 들이마시면 빵빵해지고, 뿜는 동안은 제 힘에 밀림
     if (dash) { ctx.translate(0, -6); ctx.rotate((dash.u - 0.5) * 0.16); ctx.scale(1 + 0.07 * dash.air, 1 - 0.05 * dash.air); ctx.translate(0, 6); } // 솟을 때 앞을 들고 내려올 때 숙임 · 몸을 앞으로 쭉
     if (wiggle) { const [px, py] = STALK_PIVOT.map((v) => v * D.s); ctx.translate(px, py); ctx.rotate(wiggle); ctx.translate(-px, -py); }
     ctx.imageSmoothingQuality = 'high';
@@ -8501,6 +8517,9 @@ export class Scene {
         ctx.lineTo(sx, sy + r * 2.2); ctx.lineTo(sx - r * 0.5, sy + r * 0.5); ctx.lineTo(sx - r * 2.2, sy); ctx.lineTo(sx - r * 0.5, sy - r * 0.5); ctx.closePath(); ctx.fill();
       }
       ctx.restore();
+    }
+    if (g.breath?.at) { // 🐉 서리 브레스 (자리를 떠나도 뿜은 김은 제자리에서 흩어짐)
+      const A = g.breath.at, B = D.breath, e = this.t - A.t, d1 = B.secs[1]; if (e < A.dur + BREATH_TAIL) { ctx.save(); ctx.translate(A.x, A.y); ctx.scale(A.dir, 1); drawBreath(ctx, e, { dur: A.dur, len: B.len, from: (b) => { const [mx, my, a] = breathMouth(b, d1, B.from); return [mx * D.s, my * D.s, a]; }, dense: 40, rim: this.season === 'winter' ? 0.85 : 0.55, flake: 1.9 }); ctx.restore(); } else g.breath.at = null;
     }
     if (g.achoo && this.t - g.achoo.t < SNEEZE_S) {
       const A = g.achoo, e = this.t - A.t, u = e / 0.9; ctx.save(); ctx.translate(A.x + A.dir * D.achoo.x * D.s, A.y + D.achoo.y * D.s); ctx.scale(A.dir, 1); drawSneeze(ctx, e); ctx.restore();
@@ -12775,7 +12794,7 @@ export class Scene {
         if (g.roof?.ph === 'nap' && g.pose === 'nap') draw.push({ base: 1e9, f: () => this.drawZzz(x, y, g) });
         if (this.hooting(g)) draw.push({ base: 1e9, f: () => this.drawHoot(x, y, g) });
         const gift = this.state?.pets?.[g.uid]?.gift;
-        if (gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - (PETS[g.kind].tall ? PETS[g.kind].tall + 1.5 + (g.lift || 0) : 11.5), this.t + g.ph * 5, !!gift.why) });
+        if (gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - (PETS[g.kind].tall ? PETS[g.kind].tall + 1.5 + (g.lift || 0) : 11.5) - (g.airZ || 0), this.t + g.ph * 5, !!gift.why) });
         continue;
       }
       const x = iso.x(g.i, g.j), y = this.gy(g.i, g.j), yl = y - this.bridgeLift(g.i, g.j); // 다리 위면 바닥판 높이만큼 위에

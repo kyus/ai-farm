@@ -305,7 +305,7 @@ export class TripSfx extends Sfx {
   lose() { this.play(0, (t) => { [440, 415, 349, 294].forEach((f, k) => this.horn(t + k * 0.32, f, k === 3 ? 1.4 : 0.34, 0.08)); this.tone(t + 0.96, { from: 90, to: 45, dur: 1.2, gain: 0.3 }); }); }
 
   // ---- 싸움 ----
-  gale() { this.play(0, (t) => { this.sweep(t, { dur: 1.1, gain: 0.2, from: 260, to: 1500 }); for (let k = 0; k < 7; k++) this.hiss(t + k * 0.13, { dur: 0.3, gain: 0.07, freq: 1500 + Math.random() * 1600, q: 0.7, attack: 0.08 }); }); } // 눈보라
+  gale(dur = 1.1) { this.play(0, (t) => { this.sweep(t, { dur, gain: 0.2, from: 260, to: 1500 }); for (let k = 0; k < dur * 6.5; k++) this.hiss(t + k * 0.13, { dur: 0.3, gain: 0.07, freq: 1500 + Math.random() * 1600, q: 0.7, attack: 0.08 }); }); } // 눈보라
   whoosh(k = 1) { this.play(0, (t) => this.sweep(t, { dur: 0.2, gain: 0.17, from: 500 * k, to: 2300 * k })); }
   hit() { this.play(0, (t) => { this.strike(t, { gain: 0.32, rate: 1.08 }); this.tone(t, { from: 260, to: 85, dur: 0.12, gain: 0.32 }); this.hiss(t, { dur: 0.07, gain: 0.2, freq: 1700, q: 0.7 }); }); }
   smack() { this.play(0, (t) => { this.strike(t, { gain: 0.42 }); this.tone(t, { from: 210, to: 52, dur: 0.2, gain: 0.42 }); this.tone(t, { type: 'square', from: 520, to: 130, dur: 0.06, gain: 0.08, filter: { type: 'lowpass', freq: 2000 } }); this.hiss(t, { dur: 0.12, gain: 0.26, type: 'lowpass', freq: 2600 }); }); }

@@ -2,12 +2,15 @@
 export const W = 1280, H = 720, TAU = Math.PI * 2;
 export const INK = '#2a190d';
 const TALL = /^(cat|otter|panda)/; // 시트 칸 위가 비어(꼬리 자리) 조금 크게 그려야 다른 펫과 키가 맞음
-export const petH = (pet) => (pet.startsWith('stag') ? 216 : pet.startsWith('gumiho') ? 196 : TALL.test(pet) ? 144 : 126); // 은빛 수사슴은 강아지의 1.6배 (농장에선 1.9배)
+export const petH = (pet) => (pet.startsWith('stag') ? 216 : pet.startsWith('gumiho') ? 196 : pet.startsWith('dragon') ? 160 : TALL.test(pet) ? 144 : 126); // 은빛 수사슴은 강아지의 1.6배 (농장에선 1.9배)
 // 원정에서 크게 그리는 펫은 농장 시트와 칸 배치가 같은 큰 시트(pet-<동물>-l.webp, big 배)를 씀
-const BIG = { stag: 3, gumiho: 2.5 };
-const ROOM = { gumiho: 220 / 184 }; // 걷는 꼬리 때문에 칸 위를 더 비운 시트: 그만큼 크게 그려야 몸 크기가 그대로
+const BIG = { stag: 3, gumiho: 2.5, dragon: 2.5 };
+const ROOM = { gumiho: 220 / 184, dragon: 236 / 153 }; // 걷는 꼬리·펼친 날개 때문에 칸을 더 비운 시트: 그만큼 크게 그려야 몸 크기가 그대로
+// 🐉 걷지 않고 날아다니는 펫: air 떠 있는 높이 · foot 발끝 아래로 비운 칸의 몫 · hurt·win 맞은 칸과 만세 칸 · ring 모은 비늘이 도는 고리 [반지름, 크기, x, y] (키의 몫). 날갯짓은 0~3칸, 멈추면 내려앉음(8)
+const WING = { dragon: { air: 26, foot: 44 / 236, hurt: 20, win: 21, ring: [.8, .13, 0, -.62] } };
+export const flap = (now, ph = 0, ms = 105) => Math.floor((now + ph * 60) / ms) % 4;
 export const petSrc = (pet) => `/assets/props/pet-${pet}${BIG[pet] ? '-l' : ''}.webp`;
-export const petCell = (pet, P) => { const b = BIG[pet] || 1; return { src: petSrc(pet), cw: P.cw * b, ch: P.ch * b, ax: P.ax * b, ax0: P.ax * b, dxs: P.frameDx, big: b, room: ROOM[pet] || 1 }; };
+export const petCell = (pet, P) => { const b = BIG[pet] || 1; return { src: petSrc(pet), cw: P.cw * b, ch: P.ch * b, ax: P.ax * b, ax0: P.ax * b, dxs: P.frameDx, big: b, room: ROOM[pet] || 1, wing: WING[pet] || null }; };
 export const ROLE_COLOR = { guard: '#7fc4ff', striker: '#ffb14a', nimble: '#c9a2ff', scout: '#8fe9e0', healer: '#8df07c' };
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, p) => a + (b - a) * p, rnd = (a, b) => a + Math.random() * (b - a);
@@ -64,8 +67,8 @@ export function createKit(c, calm = false) {
   }
   const hpCol = (v) => (v > .5 ? ['#d3f57f', '#55b03a'] : v > .25 ? ['#ffe27a', '#e8942c'] : ['#ff9a7a', '#d23a28']);
   function drawSprite(u, img, sx, sy, iw, ih) { // 휘었으면 가로로 8조각 내어 위로 갈수록 더 밀어 그림
-    const h = u.h * (u.room || 1), w = (u.cw / u.ch) * h, x = -w * (u.ax ? u.ax / u.cw : .5); if (Math.abs(u.bend) < .8) { c.drawImage(img, sx, sy, iw, ih, x, -h, w, h); return; }
-    for (let i = 0, n = 8; i < n; i++) { const q0 = i / n, q1 = (i + 1) / n, o0 = u.bend * q0 * q0, k = (u.bend * q1 * q1 - o0) * n, lap = i < n - 1 && !(img instanceof HTMLCanvasElement) ? .006 : 0; c.save(); c.transform(1, 0, -k / h, 1, o0 - k * q0, 0); c.drawImage(img, sx, sy + ih * (1 - q1 - lap), iw, ih * (1 / n + lap), x, -h * (q1 + lap), w, h * (1 / n + lap)); c.restore(); }
+    const h = u.h * (u.room || 1), w = (u.cw / u.ch) * h, x = -w * (u.ax ? u.ax / u.cw : .5), low = h * (u.wing?.foot || 0); if (Math.abs(u.bend) < .8) { c.drawImage(img, sx, sy, iw, ih, x, low - h, w, h); return; }
+    for (let i = 0, n = 8; i < n; i++) { const q0 = i / n, q1 = (i + 1) / n, o0 = u.bend * q0 * q0, k = (u.bend * q1 * q1 - o0) * n, lap = i < n - 1 && !(img instanceof HTMLCanvasElement) ? .006 : 0; c.save(); c.transform(1, 0, -k / h, 1, o0 - k * q0, 0); c.drawImage(img, sx, sy + ih * (1 - q1 - lap), iw, ih * (1 / n + lap), x, low - h * (q1 + lap), w, h * (1 / n + lap)); c.restore(); }
   }
   function starPath(x, y, r, col) { c.fillStyle = col; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i / 10) * TAU, d = i % 2 ? r * .45 : r; c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } c.closePath(); c.stroke(); c.fill(); }
   function coin(x, y, r, k = 1) { const w = Math.max(2, r * k); c.lineWidth = 3; c.strokeStyle = INK; c.fillStyle = '#f0b93a'; c.beginPath(); c.ellipse(x, y, w, r, 0, 0, TAU); c.stroke(); c.fill(); c.fillStyle = '#ffe58a'; c.beginPath(); c.ellipse(x - w * .1, y - r * .1, w * .62, r * .62, 0, 0, TAU); c.fill(); }

@@ -5,6 +5,7 @@ import { skillWith } from './expedition.js';
 import { petClip } from './scene.js';
 import { drawPearl } from './fox-pearl.js';
 import { drawSneeze } from './snow-sneeze.js';
+import { drawBreath, breathPose, breathMouth, BREATH_PIVOT, BREATH_TAIL } from './frost-breath.js';
 import { starBookBody, starBookTab } from './starbook.js';
 import { relicBookAll, relicBookTab } from './relicbook.js';
 import { currentSeason } from './season.js';
@@ -232,15 +233,18 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
         if (!img.complete || !img.naturalWidth) continue;
         let u = ((now - t0) / 1000 + c.off) % c.total, f = c.C.seq[0][0]; const T = u;
         for (const [fr, d] of c.C.seq) { if (u < d) { f = fr; break; } u -= d; }
-        const { cw, ch, ax, ay } = c.C, k = Math.min((c.W - 6) / cw, (c.H - 4) / ch);
+        const { cw, ch, ax, ay } = c.C, k = Math.min((c.W - 6) / cw, (c.H - 4) / c.C.fit);
         ctx.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
         ctx.clearRect(0, 0, c.W, c.H);
         ctx.imageSmoothingQuality = 'high';
         const at = (side) => { if (!c.C.pearl) return; ctx.save(); ctx.translate(c.W / 2, c.H - 2); ctx.scale(k, k); drawPearl(ctx, T, side); ctx.restore(); }; // 🔮 구미호 도감은 구슬 놀이부터 시작
         f = c.C.wave(f, now / 1000); at('back');
         const A = c.C.achoo, x0 = c.W / 2 - (A ? c.W * 0.09 : 0), y0 = c.H - 2, e = A ? (T - A.from + c.total) % c.total : 0; // 재채기하는 용은 눈꽃이 날아갈 앞쪽을 비워 둠
-        ctx.drawImage(img, (f % 4) * cw, Math.floor(f / 4) * ch, cw, ch, x0 - ax * k, y0 - (ay - (c.C.dy[f] || 0)) * k, cw * k, ch * k); at('front');
+        const B = c.C.breath, eb = B ? (T - B.at + c.total) % c.total : 0, P = B && eb < B.secs[1] + B.secs[2] ? breathPose(eb, B.secs[1], eb >= B.secs[1]) : null, h = BREATH_PIVOT * k;
+        ctx.save(); if (P) { ctx.translate(x0 + P.dx * k, y0 - h); ctx.rotate(P.rot); ctx.translate(-x0, h - y0); }
+        ctx.drawImage(img, (f % 4) * cw, Math.floor(f / 4) * ch, cw, ch, x0 - ax * k, y0 - (ay - (c.C.dy[f] || 0)) * k, cw * k, ch * k); ctx.restore(); at('front');
         if (A) { ctx.save(); ctx.translate(x0 + A.x * k, y0 + A.y * k); ctx.scale(k * A.px * 0.82, k * A.px * 0.82); drawSneeze(ctx, e); ctx.restore(); }
+        if (B && eb < B.secs[1] + B.secs[2] + BREATH_TAIL) { ctx.save(); ctx.translate(x0, y0); ctx.scale(k, k); drawBreath(ctx, eb, { dur: B.secs[1] + B.secs[2], len: B.len * B.px * 0.5, from: (b) => breathMouth(b, B.secs[1], B.from), dense: 40, rim: 0.7, flake: 2 }); ctx.restore(); } // 🐉 서리 브레스 (카드 안에 들어오게 짧게)
       }
       requestAnimationFrame(tick);
     };

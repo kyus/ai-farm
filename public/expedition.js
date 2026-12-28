@@ -11,7 +11,7 @@ export const ROLES = {
 };
 export const SPECIES_ROLE = {
   bear: 'guard', polarbear: 'guard', panda: 'guard', alpaca: 'guard', turtle: 'guard', capybara: 'guard', gumiho: 'guard',
-  dog: 'striker', fox: 'striker', redpanda: 'striker', otter: 'striker', penguin: 'striker',
+  dragon: 'striker', dog: 'striker', fox: 'striker', redpanda: 'striker', otter: 'striker', penguin: 'striker',
   cat: 'nimble', raccoon: 'nimble', hedgehog: 'nimble',
   parrot: 'scout', tit: 'scout', owl: 'scout',
   rabbit: 'healer', deer: 'healer', hamster: 'healer', stag: 'healer',
@@ -25,11 +25,13 @@ export const GIFTS = {
   cat: { name: '사냥 본능', say: '급소를 더 자주 노려요' }, raccoon: { name: '날랜 손', say: '덫을 다 풀고 원석을 챙겨요' }, hedgehog: { name: '따끔 가시', say: '앞에 서면 때린 적도 아파요' },
   parrot: { name: '응원 노래', say: '모두 조금 더 세져요' }, tit: { name: '쏙 피하기', say: '앞에 서도 잘 안 맞아요' }, owl: { name: '밤눈', say: '세 칸 앞 방까지 봐요' },
   rabbit: { name: '포근한 낮잠', say: '쉼터에서 더 많이 나아요' }, deer: { name: '풀잎 간호', say: '싸움이 끝나면 모두 나아요' }, hamster: { name: '볼주머니', say: '코인을 더 챙겨 와요' }, stag: { name: '숲의 숨결', say: '쓰러진 친구를 한 번 일으켜요' },
-  gumiho: { name: '꼬리 방패', say: '쓰러질 친구를 두 번 지켜요' },
+  gumiho: { name: '꼬리 방패', say: '쓰러질 친구를 두 번 지켜요' }, dragon: { name: '서리 브레스', say: '세 번에 한 번 적 모두를 공격해요' },
 };
 export const speciesOf = (pet) => pet.split('-')[0];
 // 재주의 세기 (몫·확률)
 export const GIFT = { bear: 1.8, bearAt: 0.6, polarbear: 0.2, polarbearBoss: 0.12, panda: 0.02, alpaca: 0.94, turtle: 0.1, penguin: 1.5, capybara: 0.07, fox: 0.85, cat: 0.36, hedgehog: 0.4, parrot: 1.05, tit: 0.15, rabbit: 0.6, deer: 0.05, hamster: 1.1, stag: 0.1, gumiho: 2 };
+// 🐉 서리 브레스: 아기 용은 세 차례마다 한 번 (처음은 둘째 차례에) 덮치는 대신 적 모두에게 k 배로 뿜음 (막아서는 적도 못 막음) · solo: 적이 하나면 한곳에 모아 더 세게
+export const BREATH = { every: 3, first: 2, k: 0.8, solo: 1.5 };
 // ♨️ 느긋한 온기: 카피바라와 함께 간 친구의 역할마다 원정대 모두가 받는 것 (같은 역할은 한 번 · 카피바라와 그 친구가 서 있는 동안)
 // striker 힘 · nimble 급소를 노릴 확률 · scout 피할 확률 · healer 카피바라가 때릴 때마다 모두 회복 · guard 맞는 피해 줄임
 export const WARM = { striker: 0.04, nimble: 0.06, scout: 0.03, healer: 0.01, guard: 0.04 };
@@ -41,7 +43,7 @@ export const GRADES = { common: { name: '일반', k: 1 }, fine: { name: '고급'
 export const SPECIES_GRADE = {
   dog: 'common', cat: 'common', rabbit: 'common', turtle: 'fine', parrot: 'fine', bear: 'fine',
   fox: 'rare', raccoon: 'rare', hedgehog: 'rare', deer: 'rare', redpanda: 'rare', panda: 'rare', alpaca: 'rare',
-  penguin: 'epic', polarbear: 'epic', tit: 'epic', otter: 'epic', capybara: 'epic', hamster: 'epic', stag: 'legend', owl: 'legend', gumiho: 'legend',
+  penguin: 'epic', polarbear: 'epic', tit: 'epic', otter: 'epic', capybara: 'epic', hamster: 'epic', stag: 'legend', owl: 'legend', gumiho: 'legend', dragon: 'legend',
 };
 export const gradeOf = (pet) => SPECIES_GRADE[speciesOf(pet)] || 'common';
 export const EXP_PARTY = 4;            // 원정대 (앞줄 2 · 뒷줄 2)
@@ -59,7 +61,7 @@ export const EXP_FOOD = {
   turtle: ['tomato', 200], parrot: ['corn', 80], bear: ['strawberry', 35],
   fox: ['strawberry', 120], hedgehog: ['strawberry', 120], deer: ['pumpkin', 55], alpaca: ['pumpkin', 55], raccoon: ['watermelon', 25], panda: ['watermelon', 25], redpanda: ['blueberry', 12],
   polarbear: BERRY, tit: BERRY, capybara: ['watermelon', 80], hamster: ['grape', 18], otter: ['fish', 1, BERRY], penguin: ['fish', 1, BERRY],
-  stag: ['grape', 50], owl: ['pineapple', 25], gumiho: ['blueberry', 120],
+  stag: ['grape', 50], owl: ['pineapple', 25], gumiho: ['blueberry', 120], dragon: ['watermelon', 240],
 };
 export const mealXp = (lv) => 100 + 25 * lv; // 하루 세 끼면 한 레벨쯤
 export const EXP_REST_MS = 60 * 60_000; // 쓰러진 펫은 1시간 쉼 (원정만 못 감)
@@ -130,7 +132,6 @@ export const growSum = (n) => { let sum = 0; for (let k = 1; k <= n; k += EXP_GR
 export const growPct = (x) => Math.round(x * 1000) / 10; // 0.105 → 10.5
 export const GUMIHO_STONE_P = 0.2, gumihoStoneP = (n) => Math.min(1, GUMIHO_STONE_P + growSum(n) * 2); // 🌙 하트 5개 구미호: 유물 조각을 하나 캘 때 강화 원석이 함께 나올 확률 (여우불 하나에 두 배씩: +2%p)
 export const skillWith = (pet, text, n) => (pet === 'gumiho' && n ? text.replace('20%', `${Math.round(gumihoStoneP(n) * 100)}%`) : text); // 능력 글의 확률도 지금 값으로
-export const EXP_BABY = ['dragon']; // 아직 싸움 그림이 없어 원정에 안 가는 동물
 export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }, { id: 'trophy-mammoth-1', boss: 'mammoth', star: 1, name: '혼쭐난 서리 매머드' }, { id: 'trophy-mammoth-2', boss: 'mammoth', star: 2, name: '은빛 서리 매머드' }, { id: 'trophy-mammoth-3', boss: 'mammoth', star: 3, name: '금빛 서리 매머드' }];
 // 🔔 깨우는 방울: 챙겨 가면 싸우다 처음 쓰러진 펫을 최대 체력의 이만큼으로 한 번 일으키고 사라짐 (원정에 하나 · 안 울리면 그대로 남음). 쉬운 던전에서 얻어 어려운 던전에 쓰는 것
 export const EXP_BELL = { hp: 0.2 }; // 추천 힘에서 승률 ★1 37→63 · ★2 27→55 · ★3 24→51%
@@ -160,7 +161,7 @@ export const TRICKS = {
   freeze: { name: '꽁꽁!', p: 0.25 }, // 얼면 한 차례 쉼 · 치유 펫이 돌보면 녹음 · 추위에 사는 펫(COLDPROOF)은 안 얾
   gust: { name: '눈보라!', every: 3, k: 0.48 }, // every 번째 차례마다 모두를 때리고 하나를 얼림
 };
-export const COLDPROOF = ['polarbear', 'penguin'];
+export const COLDPROOF = ['polarbear', 'penguin', 'dragon'];
 export const kidsIn = (events) => (events || []).flatMap((e) => blows(e).flatMap((b) => b.kids || [])); // 싸우다 갈라져 나온 적들
 export const blows = (e) => [e, ...(e.fx || []), ...(e.gust || []).flatMap(blows)]; // 한 차례에 일어난 일을 납작하게 (t · dmg · heal)
 // 스테이지: season 이 있으면 그 계절에 얻는 지도에만 (없으면 늘) — rollTheme
@@ -282,7 +283,7 @@ export function eatLunch(l, meals) { // 먹다 만 것부터, 그다음 싼 작�
 
 // 자동 전투: 재주 순서로 한 번씩, 어느 한쪽이 다 쓰러질 때까지. party: [{ key, pet, role, hp, max, atk, agi, front }] (쓰러짐 hp 0)
 // 돌려줌 { win, events: [{ a, t, dmg?, heal?, miss?, crit?, ko?, skip?, fx? }], open } — party·foes 의 hp 를 그 자리에서 깎음
-// 몬스터의 재주도 fx 에 실림 (id 는 TRICKS): kids 갈라져 나온 적들 · from 대신 맞아 준 친구 · gust 눈보라에 함께 맞은 나머지 [{ a, t, dmg… }]
+// 몬스터의 재주도 fx 에 실림 (id 는 TRICKS): kids 갈라져 나온 적들 · from 대신 맞아 준 친구 · gust 눈보라·서리 브레스에 함께 맞은 나머지 [{ a, t, dmg… }]
 // 고유 재주: fx·open = [{ k: 펫 key, id: 동물, t: 받는 쪽 key, heal?, dmg?, ko? }] (화면이 재주 이름을 띄움) · skip: 'cold'|'scare'|'hungry' 차례를 놓침 · food: 그 펫이 먹고 남은 식량
 export function fight(party, foes, r, { revive = true, bell = false, food, eat = 1 } = {}) { // food: 바구니의 식량 · eat: 한 차례에 먹는 양 (모자라면 있는 만큼만 먹고 움직임 · food 가 없으면 먹지 않아도 됨 — 바구니가 생기기 전에 떠난 원정)
   // revive: 은빛 수사슴이 아직 아무도 안 일으켰음 (원정에 한 번) · bell: 챙겨 온 방울이 아직 안 울렸음
@@ -315,6 +316,7 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
       if (cold || low.hp / low.max < 0.6) { const h = Math.min(to.max - to.hp, Math.round(x.atk * 2.2 + 6)), thaw = stun.get(to.key) === 'cold' && stun.delete(to.key); to.hp += h; events.push({ a: x.key, t: to.key, heal: h, thaw: thaw || undefined }); return; } // 언 친구는 돌보면 녹음
     }
     let t;
+    if (isPet && is(x, 'dragon') && turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key) % BREATH.every === BREATH.first) return breath(x);
     if (isPet) {
       const fs = alive(foes);
       t = is(x, 'penguin') ? fs.sort((a, b) => a.hp - b.hp)[0] : x.role === 'striker' ? fs.sort((a, b) => b.hp - a.hp)[0] : fs[Math.floor(r() * fs.length)];
@@ -329,6 +331,9 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     if (ko && isPet && is(x, 'penguin') && alive(foes).length) { events.at(-1).fx = [{ k: x.key, id: 'penguin', t: x.key }]; hit(x, alive(foes).sort((a, b) => a.hp - b.hp)[0], true, GIFT.penguin); } // 한 차례에 한 번만 더
   }
 
+  function breath(x) { // 서리 브레스: 눈보라처럼 한 차례의 일이라 이벤트 하나로 (breath: 화면이 뿜는 동작을 고름)
+    const at = events.length, fs = alive(foes); for (const f of fs) hit(x, f, true, fs.length > 1 ? BREATH.k : BREATH.solo); const [first, ...rest] = events.splice(at); events.push({ ...first, gust: rest, breath: true });
+  }
   function gust(x) { // 눈보라: 모두를 한 번에 때리고 하나를 얼림 (한 차례의 일이라 이벤트 하나로)
     const at = events.length; for (const p of alive(party)) hit(x, p, false, TRICKS.gust.k); const [first, ...rest] = events.splice(at); events.push({ ...first, gust: rest });
     const p = alive(party).filter((q) => canFreeze(q)); if (p.length) freeze(x, p[Math.floor(r() * p.length)], (events.at(-1).fx ||= []));

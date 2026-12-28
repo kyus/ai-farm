@@ -5,9 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { GUMIHO_STONE_P, PET_SKILLS, Game, CROPS, DECOR, levelNeed, MAP_LV, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
-import { EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, EXP_BABY, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
+import { BREATH, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
 
-const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))].filter((p) => !EXP_BABY.includes(p)); // 펫 집에 사는 동물 종 (dog-corgi → dog)
+const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
 const maps = (...stars) => stars.map((star, k) => ({ star, seed: 101 + k * 37 })); // 별이 정해진 지도들
 // 하트 5개 펫 넷 (곰·코기·검은 고양이·롭이어)
@@ -522,7 +522,7 @@ test('🐣 눈꽃 아기 용: 둥지에 놓고 나흘이면 태어나고 Claude 
   const g = withParty(), d = { id: EXP_EGG.id, i: 3, j: 3, flip: false, uid: 7779 }, here = () => g.petHomes().some((h) => h.pet === 'dragon'); g.state.iceEgg = { got: 1 }; let work = true; Object.defineProperty(g, 'boosted', { get: () => work, configurable: true });
   g.advanceBead(EXP_EGG.wait * 2, true); assert.ok(!here(), '놓기 전엔 안 태어남'); assert.equal(g.view().iceEgg, null); g.state.decor.push(d); work = false; g.advanceBead(EXP_EGG.wait / 2, true); assert.ok(!here()); work = true;
   g.advanceBead((EXP_EGG.wait / 2 - 60) / WAKE_FAST, true); assert.deepEqual(g.view().iceEgg, { left: 60 }); assert.ok(!here()); g.advanceBead(61, true); assert.ok(here()); assert.ok(g.view().iceEgg.at > 0); assert.equal(g.view().foxBead, null);
-  g.petRecord(7779).love = 1e6; assert.ok(!g.expRoster().some((p) => p.pet === 'dragon')); assert.ok(!g.expShy().some((p) => p.pet === 'dragon')); assert.ok(g.diaryView?.().pets.some((p) => p.pet === 'dragon') ?? true);
+  g.petRecord(7779).love = 1e6; assert.ok(g.expRoster().some((p) => p.pet === 'dragon')); assert.ok(!g.expShy().some((p) => p.pet === 'dragon')); assert.ok(g.diaryView?.().pets.some((p) => p.pet === 'dragon') ?? true);
 });
 
 test('🌙 꼬리 방패: 쓰러질 한 방을 싸움마다 두 번, 다치지 않고 대신 막음 · 제 몫은 안 막음', () => {
@@ -530,6 +530,16 @@ test('🌙 꼬리 방패: 쓰러질 한 방을 싸움마다 두 번, 다치지 �
   const party = [mk('fox', 0, 1), mk('cat', 1, 1), mk('dog', 2, 1), mk('gumiho', 3, 200)], foe = { id: 'slime', key: 'e0', hp: 9e4, max: 9e4, atk: 40, agi: 99 }, o = fight(party, [foe], rng(5));
   const saves = o.events.filter((e) => e.save); assert.equal(saves.length, GIFT.gumiho); for (const e of saves) { assert.equal(e.t, 'p3'); assert.notEqual(e.save, 'p3'); assert.equal(e.dmg, 0); assert.ok(!e.ko); assert.ok(e.fx.some((x) => x.id === 'gumiho')); }
   assert.equal(o.events.filter((e) => e.ko && e.t !== 'p3').length, 3, '두 번 뒤에는 막지 못함'); for (const f of ['pet-gumiho', 'pet-gumiho-l', 'pet-gumiho-face', 'fox-bead', 'fox-cushion', 'fox-orb']) assert.ok(fs.existsSync(`public/assets/props/${f}.webp`), f);
+});
+
+test('🐉 서리 브레스: 세 차례마다 한 번 (처음은 둘째 차례) 적 모두를 한 번에 · 막아서는 적도 못 막음 · 하나면 더 세게 · 얼지 않음', () => {
+  const mk = (hp = 9e4) => { const s = petStats('dragon', 12); return { key: 'p0', pet: 'dragon', role: roleOf('dragon'), ...s, agi: 60, hp, max: hp, front: true }; }, foe = (k, m = {}) => ({ id: 'slime', key: `e${k}`, hp: 900, max: 900, atk: 1, agi: 5, ...m });
+  assert.equal(roleOf('dragon'), 'striker'); assert.ok(COLDPROOF.includes('dragon'));
+  const o = fight([mk()], [foe(0), foe(1, { id: 'snowman', skill: 'cover' }), foe(2, { skill: 'freeze', id: 'frostfox' })], rng(11)), mine = o.events.filter((e) => e.a === 'p0'); assert.ok(!o.events.some((e) => e.t === 'p0' && e.skip === 'cold'));
+  mine.forEach((e, i) => assert.equal(!!e.breath, (i + 1) % BREATH.every === BREATH.first, `${i + 1}번째 차례`)); const b = mine.find((e) => e.breath); assert.deepEqual([b, ...b.gust].map((e) => e.t).sort(), ['e0', 'e1', 'e2']); assert.ok(![b, ...b.gust].some((e) => (e.fx || []).some((x) => x.id === 'cover')));
+  const mean = (n) => { let sum = 0, c = 0; for (let s = 1; s < 200; s++) for (const e of fight([mk()], Array.from({ length: n }, (_, k) => foe(k, { hp: 4000, max: 4000 })), rng(s)).events) if (e.breath && (n === 1 || e.gust.length === n - 1)) for (const g of [e, ...e.gust]) if (g.dmg && !g.ko) { sum += g.dmg; c++; } return sum / c; }; assert.ok(Math.abs(mean(1) / mean(3) - BREATH.solo / BREATH.k) < 0.1);
+  const kids = fight([mk()], [0, 1, 2].map((k) => foe(k, { id: 'puff', skill: 'split', hp: 20, max: 20 })), rng(3)); assert.ok(kids.win); const all = new Set(['p0', 'e0', 'e1', 'e2', ...kidsIn(kids.events).map((q) => q.key)]); for (const e of kids.events) for (const q of blows(e)) assert.ok(all.has(q.t)); // 갈라져 나온 작은 적도 화면이 아는 적
+  for (const f of ['pet-dragon', 'pet-dragon-l', 'pet-dragon-face']) assert.ok(fs.existsSync(`public/assets/props/${f}.webp`), f);
 });
 
 test('🗿 보스 전리품: 별마다 한 번만 · 보관함으로 · 치워도 다시 안 줌 · 그림이 있음', () => {

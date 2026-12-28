@@ -4,7 +4,7 @@ import { t, tr } from './i18n.js';
 import { THEMES, recOf, EXP_GUIDE, layersOf, GIFTS, EXP_WARN, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, lunchTurns, EXP_PIECES, TROPHIES, LEGENDS, growGain, growPct, MAP_TRAITS, kidsIn, blows } from './expedition.js';
 import { drawGrow, drawGrowOne, growOf } from './legend-glow.js';
 import { landBoard, landPiece, slotOf, LAND_RATIO } from './land-map.js';
-import { W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit, stageSrc } from './stage-kit.js';
+import { flap, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit, stageSrc } from './stage-kit.js';
 import { createMapMoss } from './map-moss.js';
 import { createBattle, FOE, MOOD, petSpot, foeSpot } from './battle.js';
 import { createLobby, CAMP_ART, campFaces } from './lobby.js';
@@ -133,17 +133,18 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
 
   // ── 전투: 같은 자리에서 그대로 시작해 끝나면 다시 길로
   async function meet(room, before, node) {
-    const boss = node.type === 'boss'; if (teach() && !node.L) { await guide.say('fight'); if (!on) return; } sfx.encounter(); keep.gasp(t(boss ? '여긴가…?' : '나왔다!'), 700); music.scene(boss ? 'boss' : 'battle'); tween(200, (p) => { ui.mark = p; }, E.back); for (const u of alive()) hop(u, 30, 240); if (boss) { shake(10); tween(700, (p) => { ui.dim = p * .4; }); }
+    const boss = node.type === 'boss'; for (const u of alive()) u.aloft = !!u.wing; // 날아온 펫은 내려앉지 않고 뜬 채로 싸움에 들어감
+    if (teach() && !node.L) { await guide.say('fight'); if (!on) return; } sfx.encounter(); keep.gasp(t(boss ? '여긴가…?' : '나왔다!'), 700); music.scene(boss ? 'boss' : 'battle'); tween(200, (p) => { ui.mark = p; }, E.back); for (const u of alive()) hop(u, 30, 240); if (boss) { shake(10); tween(700, (p) => { ui.dim = p * .4; }); }
     await sleep(boss ? 900 : 620); ui.mark = 0;
     const cv = document.createElement('canvas'); cv.className = 'adv-battle'; box.appendChild(cv);
-    const hp = Object.fromEntries(room.start.map((x) => [x.key, x.hp])), foes = room.foes.map((f, k) => ({ ...f, elite: room.type === 'elite' && k === 0 })), kids = kidsIn(room.events), party = before.party.map((p) => ({ ...p, hp: hp[p.key] }));
+    const hp = Object.fromEntries(room.start.map((x) => [x.key, x.hp])), foes = room.foes.map((f, k) => ({ ...f, elite: room.type === 'elite' && k === 0 })), kids = kidsIn(room.events), party = before.party.map((p) => ({ ...p, hp: hp[p.key], aloft: units.some((u) => u.key === p.key && u.aloft) }));
     const after = Object.fromEntries([...party, ...foes, ...kids].map((u) => [u.key, u.hp])); for (const e of room.events) for (const f of blows(e)) after[f.t] = Math.max(0, after[f.t] + (f.heal || 0) - (f.dmg || 0));
     await new Promise((ok) => {
       bt = createBattle(cv, { party, foes, after, events: room.events, open: room.open, win: room.win, stage: run.theme, star: run.star, stone: boss ? 0 : room.stone, pets, sfx, speed, onSpeed: (v) => { speed = v; }, seamless: true, food: room.food, lunch: before.lunch, tips: teach() && !node.L, loot: room.coins && !boss ? fmtCost(room.coins) : '',
         onHeat: music.heat, onResult: (w) => { music.scene(w ? (boss ? 'home' : 'cave') : null); if (w) sfx.win(); else sfx.lose(); }, onEnd: ok });
       bt.play();
     });
-    const b = bt; bt = null; if (!on) { b.stop(); cv.remove(); return; }
+    const b = bt; bt = null; for (const u of units) u.aloft = false; if (!on) { b.stop(); cv.remove(); return; }
     ui.dim = 0; objs = objs.filter((o) => o.kind !== 'foe'); sync(); if (boss && room.win) { ui.coins -= room.coins || 0; ui.stone -= room.stone || 0; } if (room.win) keep.joy('', 900); await cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }).finished; b.stop(); cv.remove();
     if (run.phase === 'done') return finish(true, room); await sleep(200); await parting(room); fork();
   }
@@ -286,9 +287,9 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   }
   const shadow = (x, y, w, a = .42) => { c.save(); c.globalAlpha *= a; c.fillStyle = '#0d1406'; c.beginPath(); c.ellipse(x, y - 2, w, w * .2, 0, 0, TAU); c.fill(); c.restore(); };
   function drawPet(u) {
-    if (!art[u.src] || u.down && !(ui.done && ui.done.how)) return; const f = u.down ? 11 : u.run ? 4 + (Math.floor((now + u.ph * 60) / 70) % 4) : u.frame, b = u.run ? 0 : Math.sin(now / 420 + u.ph), bob = u.run ? Math.abs(Math.sin(now / 75 + u.ph)) * 7 : 0;
+    if (!art[u.src] || u.down && !(ui.done && ui.done.how)) return; const up = u.wing && !u.down ? E.io(u.up || 0) : 0, f = u.down ? 11 : up > .1 ? flap(now, u.ph, u.run ? 75 : 105) : u.run && !u.wing ? 4 + (Math.floor((now + u.ph * 60) / 70) % 4) : u.frame, b = u.run ? 0 : Math.sin(now / 420 + u.ph), bob = up ? up * (u.wing.air + Math.sin(now / 160 + u.ph) * 5) : u.run ? Math.abs(Math.sin(now / 75 + u.ph)) * 7 : 0; // 🐉 용은 떠서 날아가고, 멈추면 내려앉음
     if (u.plus >= 5 && !u.down) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = (u.plus >= 10 ? .6 : .36) + Math.sin(now / 420 + u.ph) * .1; c.drawImage(kit.glow(u.plus >= 10 ? '#ffc94a' : '#b57aff'), u.x + u.ox - u.h * .8, u.y - u.h * 1.16 - u.z, u.h * 1.6, u.h * 1.46); c.restore(); } // 강화한 펫은 은은하게 빛남
-    shadow(u.x + u.ox, u.y, Math.min(u.h * .42, 66) * clamp(1 - u.z / 420, .4, 1)); c.save(); c.translate(u.x + u.ox, u.y - u.z - bob); c.scale(u.face * u.k * u.sx * (1 - u.str * .7) * (1 - b * .012), u.k * u.sy * (1 + u.str) * (1 + b * .022)); if (u.grow && !u.down) drawGrow(c, growOf(u.pet), u.grow, now / 1000, u.h * .62, u.h * .1, -u.h * .08, -u.h * .46); kit.drawSprite(u, art[u.src], (f % 4) * u.cw, Math.floor(f / 4) * u.ch, u.cw, u.ch); c.restore();
+    shadow(u.x + u.ox, u.y, Math.min(u.h * .42, 66) * clamp(1 - u.z / 420, .4, 1)); c.save(); c.translate(u.x + u.ox, u.y - u.z - bob); c.scale(u.face * u.k * u.sx * (1 - u.str * .7) * (1 - b * .012), u.k * u.sy * (1 + u.str) * (1 + b * .022)); const [R, r, gx, gy] = u.wing?.ring || [.62, .1, -.08, -.46], grow = (front) => { if (u.grow && !u.down) drawGrow(c, growOf(u.pet), u.grow, now / 1000, u.h * R, u.h * r, u.h * gx, u.h * gy, { front }); }; grow(false); kit.drawSprite(u, art[u.src], (f % 4) * u.cw, Math.floor(f / 4) * u.ch, u.cw, u.ch); grow(true); c.restore();
   }
   function drawFoe(o, x) { const F = FOE[o.f.id], w = (F.cw / F.ch) * o.h, fly = F.fly ? F.fly + Math.sin(now / 420 + o.ph) * 8 : 0, b = Math.sin(now / 420 + o.ph) * .022, img = art[`/assets/props/foe-${o.f.id}.webp`]; shadow(x, o.y, w * .4); c.save(); c.translate(x, o.y - fly); c.scale(o.k, o.k * (1 + b)); if (img) c.drawImage(img, 0, 0, F.cw, F.ch, -w / 2, -o.h, w, o.h); c.restore(); }
   const FACES = { moss: { battle: ['slime', 1.55], elite: ['rockturtle', 1.95], boss: ['golem', 2] }, ice: { battle: ['puff', 1.6], elite: ['snowman', 1.65], boss: ['mammoth', 2] } }; // 스테이지마다 표지판에 그릴 몬스터
@@ -425,7 +426,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     const dt = Math.min(ms, 50); now += dt; const over = []; for (const w of tweens) { w.t += dt; const p = clamp(w.t / w.ms, 0, 1); w.fn(w.ease(p)); if (p >= 1) over.push(w); } tweens = tweens.filter((w) => !over.includes(w)); for (const w of over) w.ok();
     const k = dt / 1000; parts = parts.filter((p) => (p.t += dt) < p.life); pops = pops.filter((p) => (p.t += dt) < 1300); for (const p of parts) { p.vy += p.g * k; const d = Math.exp(-p.drag * k); p.vx *= d; p.vy *= d; p.x += p.vx * k; p.y += p.vy * k; p.rot += p.vr * k; if (p.floor && p.y > p.floor && p.vy > 0) { p.y = p.floor; p.vy *= -.35; p.vx *= .5; p.vr *= .5; } }
     ui.rush = lerp(ui.rush, clamp((trip - tripWas) / Math.max(dt, 1) / 1.1, 0, 1), 1 - Math.exp(-dt / 160)); tripWas = trip;
-    ui.shake *= Math.exp(-dt / 70); if (ui.shake < .3) ui.shake = 0; ui.flash *= Math.exp(-dt / 110); for (const u of units) { kit.flex(u, dt); u.hud *= Math.exp(-dt / 160); u.hpg = u.hpg > u.hpv ? Math.max(u.hpv, u.hpg - u.max * k * .55) : u.hpv; if ((mode === 'idle' || mode === 'lobby' && !u.run) && !u.down && !u.z && Math.random() < dt / 5200) hop(u, 24, 260); }
+    ui.shake *= Math.exp(-dt / 70); if (ui.shake < .3) ui.shake = 0; ui.flash *= Math.exp(-dt / 110); for (const u of units) { kit.flex(u, dt); if (u.wing) u.up = clamp((u.up || 0) + dt * (u.run || u.aloft ? .004 : -.003), 0, 1); u.hud *= Math.exp(-dt / 160); u.hpg = u.hpg > u.hpv ? Math.max(u.hpv, u.hpg - u.max * k * .55) : u.hpv; if ((mode === 'idle' || mode === 'lobby' && !u.run) && !u.down && !u.z && Math.random() < dt / 5200) hop(u, 24, 260); }
   }
   const due = pacer();
   function loop(ts) { if (!on) return; raf = requestAnimationFrame(loop); if (!due(ts)) return; const r = canvas.getBoundingClientRect(), w = Math.round(Math.min(r.width * devicePixelRatio, 2560)); if (w && canvas.width !== w) { canvas.width = w; canvas.height = Math.round((w * H) / W); } step(ts - last); last = ts; if (!bt?.shown) draw(); }
