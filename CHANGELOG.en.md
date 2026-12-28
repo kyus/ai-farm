@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.21.0 — 2026-12-28
+
+- 🎄 Every snowflake tree on your farm now gets its own gift box once a day — and very rarely a treasure map is inside
+
 ## 0.20.0 — 2026-12-28
 
 - 🗺️ Open a treasure map and take your pets on a dungeon expedition — bring up to four pets with 5 hearts; the village chief hands you the first map once you find your first relic
