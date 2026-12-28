@@ -143,7 +143,7 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
   Chicks follow their mother hen around expanded coops. Hover a pen or coop to see its level, with a bouncing ⬆ when you can afford the next one.
 - **No stand-in crops**: if a plot can't afford its crop (☀️ / 💧), it waits empty instead of planting something cheaper; the next-goal line tells you how many plots are waiting.
 - **Decorate**: buy and drag decorations, paint paths, clear the forest, flip and resize trees.
-  Anything you buy (a new field, a sun greenhouse, a decoration or building) is picked up right away — just click where it goes.
+  Clicking a slot or its Buy button (a new field, a sun greenhouse, a decoration or building) only picks the item up, with its price shown. You pay when you click where it goes, and Esc puts it back unpaid. Anything that costs more than half your coins asks first. Nothing can be sold back.
   Things you own but haven't placed wait in the **📦 To place** tab, and a reminder bubble appears by the 🔨 button.
 - **Travelling merchant** (farm Lv.12+): drops by every few hours and **waits until you actually look at the farm** (up to 12 hours),
   then stays 40 minutes from that moment. While the tab is in the background its title reads "🛒 Merchant here"; a 🛒 strip in the header shows the time left.

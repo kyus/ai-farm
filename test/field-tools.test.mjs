@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Game, CROPS } from '../src/game.js';
-import { TOOLS, toolLock, toolMark, toolAllCost, sprGain, fieldPlots, fertPlan } from '../public/field-tools.js';
+import { TOOLS, toolLock, toolMark, toolAllCost, sprGain, fieldPlots, fertPlan, cellMark, keepStep } from '../public/field-tools.js';
 
 const newGame = () => { const log = console.log; console.log = () => {}; try { return new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-tools-')), 'save.json')); } finally { console.log = log; } };
 const H = (s) => ({ cropOf: (id) => s.crops.find((c) => c.id === id), fertNeed: (p, c) => c.fert * 3 ** (p.fed | 0), fmt: String, mins: (ms) => `${Math.ceil(ms / 60_000)}m`, now: Date.now() });
@@ -77,4 +77,18 @@ test('🧪 비료를 주기 전에 보여 주는 칸·값·남는 비료가 실�
     let n = 0, spent = 0; for (const k of [0, 1]) { const r = h.act({ type: 'fertilizeField', field: k }); if (r.ok) { n += r.n; spent += r.spent; } }
     assert.deepEqual([f.of, f.n, f.cost, f.left], [32, n, spent, h.state.res.fert], `비료 ${fert}`); assert.ok(f.premium && f.again);
   }
+});
+test("'한 칸' 을 고르면: 그 칸만 켜고 끄고, 못 쓰는 칸은 까닭을 말함", () => {
+  const g = two(), P = g.state.plots; g.cropLocked = () => false; g.levelNow = 11;
+  P[0] = { crop: A.id, progress: 1, last: A.id }; P[1] = { crop: A.id, progress: 1, last: B.id, pin: B.id }; P[2] = { crop: A.id, progress: A.grow, last: B.id };
+  const m = (id, n) => { const s = { ...g.view(), level: 11 }; return cellMark(id, n, s, H(s)); };
+  assert.deepEqual(['fert', 'replow'].map((id) => [0, 1, 2, 3].map((n) => m(id, n).no)), [[false, false, true, true], [true, false, true, true]]);
+  assert.equal(m('replow', 1).to, B.id); assert.equal(m('hold', 99).no, true, '잠긴 칸');
+  assert.ok(g.act({ type: 'setPlotHold', plots: [5], on: true }).ok);
+  assert.deepEqual([4, 5].map((n) => m('hold', n).on), [false, true]); assert.equal(toolMark('hold', 0, g.view(), H(g.view())).on, false, '한 칸만 켜면 밭 푯말은 안 섬');
+  assert.deepEqual(TOOLS.filter((o) => o.one).map((o) => o.id), ['fert', 'replow', 'auto', 'hold']);
+});
+test('🧪 남겨 둘 비료: － ＋ 로 눈금을 오르내리고 끝에서 멈춤', () => {
+  assert.deepEqual([[100, 1], [100, -1], [0, -1], [120, 1], [120, -1], [1e6, 1]].map(([v, d]) => keepStep(v, d)), [300, 50, 0, 300, 100, 1e6]);
+  const g = two(); for (const v of [0, 300, 1e6]) assert.equal(g.act({ type: 'setFeedKeep', n: v }).ok, true);
 });

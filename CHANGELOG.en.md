@@ -14,6 +14,9 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🥚 The Ice Temple boss guards a legendary egg — keep it in its nest on your farm and a baby snowflake dragon hatches, even faster while you work with Claude
 - 🐉 Take the baby snowflake dragon on expeditions and its frost breath hits every foe at once
 - 👴 Ask the village chief about expeditions any time at the expedition camp
+- 🔨 In Decorate, try an item out first and pay only when you place it
+- 🌱 Tend a single plot instead of a whole field with seeds and tools
+- 🟫 The next-step line and locked plots tell you when you can expand your field
 - 👴 Build the relic dig site and the village chief comes right over with your first map
 - 🔥 Once a legend is yours, its boss still guards foxfires and snow scales — each one makes your pet brighter and stronger
 
