@@ -107,7 +107,7 @@ export function createHaechi(u, h) {
 
   // ── 끝: 쓰러지지 않고, 봄이 돌아와 앉아서 인정해 줌
   async function bow() {
-    if (S.done) return; S.done = true; u.down = false; keep.gasp(t('어…?'), 1500); tween(300, (p) => { S.hide = Math.min(S.hide, 1 - p); }); await sleep(260); await move(u, { ox: 0, rot: 0, sx: 1, sy: 1 }, 300, E.io); u.frame = 0; u.jit = 0; squash(u, .06); await sleep(300);
+    if (S.done) return; S.done = true; u.down = false; h.hush?.(); keep.gasp(t('어…?'), 1500); tween(300, (p) => { S.hide = Math.min(S.hide, 1 - p); }); await sleep(260); await move(u, { ox: 0, rot: 0, sx: 1, sy: 1 }, 300, E.io); u.frame = 0; u.jit = 0; squash(u, .06); await sleep(300);
     focus(u.x - 90, 450, 1.12, 600); jingle('#ffd3e4'); if (u.row) await spread(0, 1100, 4); else { burst(30, () => petal(0, atX(u) + rnd(-170, 150), u.y - rnd(0, 330), { vy: rnd(-120, -30) })); await sleep(620); }
     const B = S.bow = { f: 0, b: 0 }, run = (a, b, ms) => tween(ms, (p) => { B.f = Math.round(lerp(a, b, p)); }, E.lin), AT = [133, 200, 233, 267, 300, 333];
     await tween(366, (p) => { const ms = p * 366; B.f = AT.filter((x) => ms >= x).length; }, E.lin); B.f = SIT; cue('thud'); shake(6); u.sy = .965; u.sx = 1.02; move(u, { sx: 1, sy: 1 }, 300, E.back); for (const d of [-90, 70, 130]) dust(u.x + d, u.y + 4, 4, 1.4); await sleep(900); // 휙 앉음

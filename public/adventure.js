@@ -135,14 +135,14 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   // ── 전투: 같은 자리에서 그대로 시작해 끝나면 다시 길로
   async function meet(room, before, node) {
     const boss = node.type === 'boss'; for (const u of alive()) u.aloft = !!u.wing; // 날아온 펫은 내려앉지 않고 뜬 채로 싸움에 들어감
-    if (teach() && !node.L) { await guide.say('fight'); if (!on) return; } sfx.encounter(); keep.gasp(t(boss ? '여긴가…?' : '나왔다!'), 700); music.scene(boss ? 'boss' : 'battle'); tween(200, (p) => { ui.mark = p; }, E.back); for (const u of alive()) hop(u, 30, 240); if (boss) { shake(10); tween(700, (p) => { ui.dim = p * .4; }); }
+    if (teach() && !node.L) { await guide.say('fight'); if (!on) return; } sfx.encounter(); keep.gasp(t(boss ? '여긴가…?' : '나왔다!'), 700); music.scene(boss ? (run.theme === 'heart' ? 'haechi' : 'boss') : 'battle'); tween(200, (p) => { ui.mark = p; }, E.back); for (const u of alive()) hop(u, 30, 240); if (boss) { shake(10); tween(700, (p) => { ui.dim = p * .4; }); }
     await sleep(boss ? 900 : 620); ui.mark = 0;
     const cv = document.createElement('canvas'); cv.className = 'adv-battle'; box.appendChild(cv);
     const hp = Object.fromEntries(room.start.map((x) => [x.key, x.hp])), foes = room.foes.map((f, k) => ({ ...f, elite: room.type === 'elite' && k === 0 })), kids = kidsIn(room.events), party = before.party.map((p) => ({ ...p, hp: hp[p.key], aloft: units.some((u) => u.key === p.key && u.aloft) }));
     const after = Object.fromEntries([...party, ...foes, ...kids].map((u) => [u.key, u.hp])); for (const e of room.events) for (const f of blows(e)) after[f.t] = Math.max(0, after[f.t] + (f.heal || 0) - (f.dmg || 0));
     await new Promise((ok) => {
       bt = createBattle(cv, { party, foes, after, events: room.events, open: room.open, win: room.win, stage: run.theme, star: run.star, stone: boss ? 0 : room.stone, pets, sfx, speed, onSpeed: (v) => { speed = v; }, seamless: true, food: room.food, lunch: before.lunch, tips: teach() && !node.L, loot: room.coins && !boss ? fmtCost(room.coins) : '',
-        onHeat: music.heat, onResult: (w) => { music.scene(w ? (boss ? 'home' : 'cave') : null); if (w) sfx.win(); else sfx.lose(); }, onEnd: ok });
+        onHeat: music.heat, onHush: () => music.scene(null, 1.4), onResult: (w) => { music.scene(w ? (boss ? 'home' : 'cave') : null); if (w) sfx.win(); else sfx.lose(); }, onEnd: ok });
       bt.play();
     });
     const b = bt; bt = null; for (const u of units) u.aloft = false; if (!on) { b.stop(); cv.remove(); return; }

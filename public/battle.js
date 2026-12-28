@@ -434,7 +434,7 @@ export function createBattle(canvas, o) {
   };
 
   // 🌳 숲의 해치: 계절마다 달라지는 수호자 (haechi.js)
-  const guest = units.find((u) => u.id === 'haechi'), lord = guest ? createHaechi(guest, { c, art, now: () => now, tween, sleep, move, burst, fx, ring, crack, rocks, dust, shake, flash, hitstop, call, focus, unfocus, cam, cue, pop, land, by, tails, atX, midY, squash, setHp, spike, snow, gale, slash, keep, glow, leafPath, drawSprite, calm, skipping: () => skip || dead, pets: () => { for (const u of units) if (u.isPet && !u.down && !u.out) sleep(rnd(0, 160)).then(async () => { await hopTo(u, { ox: 0 }, 300, 50); squash(u); }); } }) : null;
+  const guest = units.find((u) => u.id === 'haechi'), lord = guest ? createHaechi(guest, { c, art, now: () => now, tween, sleep, move, burst, fx, ring, crack, rocks, dust, shake, flash, hitstop, call, focus, unfocus, cam, cue, pop, land, by, tails, atX, midY, squash, setHp, spike, snow, gale, slash, keep, glow, leafPath, drawSprite, calm, hush: o.onHush, skipping: () => skip || dead, pets: () => { for (const u of units) if (u.isPet && !u.down && !u.out) sleep(rnd(0, 160)).then(async () => { await hopTo(u, { ox: 0 }, 300, 50); squash(u); }); } }) : null;
   if (lord) ACT.haechi = lord.attack;
   async function turn(e, i) {
     const a = by[e.a], x = by[e.t], y = a.y; hud.turn = i; if (i) { hud.slide = 1; tween(260, (p) => { hud.slide = 1 - p; }); }

@@ -770,7 +770,7 @@ tripSfx.volume = 0.95; // 발소리·표지판처럼 작은 소리가 많아 농
 const tripMusic = {
   get on() { return music.on; },
   enter(name) { music.setTheme(name, 0.5); if (!music.on && localStorage.getItem('bgm') !== '0') music.start(); },
-  scene(name) { music.setTheme(name); },
+  scene(name, fade) { music.setTheme(name, fade); },
   depth(v) { music.depth = v; }, // 깊이 내려갈수록 · 싸움이 무르익을수록 악기가 쌓임
   heat(v) { music.heat = v; },
   toggle() { setMusic(!music.on); },

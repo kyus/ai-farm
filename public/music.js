@@ -4,7 +4,7 @@
 // - 피들: 톱니파 + 비브라토 + 저역 통과로 멜로디 / 밴조: 높은 음 뜯기로 8분음 롤 (피들과 번갈아)
 // - 브러시 스네어·부드러운 킥, 작은 공간 울림
 // - 밤(isNight)엔 느리게, 기타·베이스만 조용히
-// 🗺️ 원정에선 다른 곡 (setTheme): camp 야영지 · cave 동굴 길 · home 무사 귀환 · battle 싸움 · boss 보스 (모두 음원 파일, TRACKS) · null 조용히
+// 🗺️ 원정에선 다른 곡 (setTheme): camp 야영지 · cave 동굴 길 · home 무사 귀환 · battle 싸움 · boss 보스 · haechi 숲의 해치 (모두 음원 파일, TRACKS) · null 조용히
 //   음원을 못 불러오면 trip-songs.js 의 곡을 대신 연주
 import { TRIP } from './trip-songs.js';
 const midiHz = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -37,7 +37,7 @@ const SONG = [
 // 밴조 롤: 코드 음을 8분음으로 굴림 (보이싱의 몇 번째 음 + 옥타브)
 const ROLL = [[2, 12], [3, 12], [4, 0], [2, 12], [3, 12], [4, 0], [2, 12], [4, 0]];
 
-const TUNES = { farm: { beats: 4, bars: SONG.length }, ...TRIP, home: TRIP.camp };
+const TUNES = { farm: { beats: 4, bars: SONG.length }, ...TRIP, home: TRIP.camp, haechi: TRIP.boss };
 // 음원으로 트는 곡. loop: [되돌아갈 자리, 돌아가는 자리](초) — 파일의 돌아가는 자리 앞뒤를 되돌아갈 자리와 겹쳐 이어 둬서 끊김이 없음. 없으면 통째로 되풀이
 // keep: 싸우고 돌아오면 끊긴 데서 이어 감 · starts: 새로 시작할 때마다 돌아가며 쓰는 첫 자리 (짧은 싸움마다 같은 첫머리만 나오지 않게)
 // hold: 원정 내내 들고 있음. 나머지는 곡이 바뀌면 비움 (푼 음원은 한 곡에 수십 MB) · next: 미리 불러 둘 곡
@@ -48,6 +48,7 @@ export const TRACKS = {
   cave: { src: '/assets/music/cave.m4a', loop: [22.345, 77.733], gain: 1.35, keep: true, hold: true, next: 'battle' },
   battle: { src: '/assets/music/battle.m4a', loop: [20.9216, 76.9216], gain: 1.05, starts: [0, 62.095], hold: true },
   boss: { src: '/assets/music/boss.m4a', loop: [41.3453, 132.8003], gain: 1.45 },
+  haechi: { src: '/assets/music/haechi.m4a', loop: [26.6415, 76.4305], gain: 1.37 },
   home: { src: '/assets/music/home.m4a', gain: 0.95 },
 };
 
