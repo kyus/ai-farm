@@ -11460,18 +11460,30 @@ export class Scene {
     }
   }
   // 선물 상자를 연 순간: 상자가 움찔 → 통 튀어 오르며 펑! (섬광 · 사방으로 튀는 색종이 · 금빛 반짝이) + 큰 글씨
-  giftFx(x, y, label) {
-    (this.giftPops ||= []).push({ x, y, t0: this.t, seed: Math.random() * 100 });
-    setTimeout(() => this.float(label, x, y - 16, '#ffe9a8', true), 260);
+  // map { star, place }: 🗺️ 보물지도가 든 상자 — 금빛이 새며 덜컹거리다 열리고, 말린 지도가 떠올라 펼쳐짐. 돌려주는 값: 상자가 열리는 때(초)
+  giftFx(x, y, label, map = null) {
+    const pop = map ? 0.95 : 0.26;
+    (this.giftPops ||= []).push({ x, y, t0: this.t, seed: Math.random() * 100, map, pop, life: map ? pop + 4.4 : 1.8 });
+    setTimeout(() => this.float(label, x, map ? y + 12 : y - 16, '#ffe9a8', true), pop * 1000);
+    return pop;
   }
-  drawGiftPop(p) {
-    const ctx = this.ctx, t = this.t - p.t0, POP = 0.26;
+  drawGiftPop(p, day = false) { // day: 밝은 땅·눈밭에선 더하기 빛이 안 보여 지도 상자의 금빛을 그대로 칠함
+    const ctx = this.ctx, t = this.t - p.t0, POP = p.pop;
+    if (p.map && t < POP) { // 덜컹덜컹 점점 세게, 뚜껑 틈으로 새는 금빛
+      const u = t / POP, hop = Math.abs(Math.sin(u * Math.PI * 4)) * (1 + u * 2.5), D = day ? '255,184,40' : '255,205,90', g = ctx.createRadialGradient(p.x, p.y - 9, 0, p.x, p.y - 9, 10 + 16 * u);
+      g.addColorStop(0, `rgba(${day ? '255,214,80' : '255,240,170'},${0.85 * u})`); g.addColorStop(0.5, `rgba(${D},${0.4 * u})`); g.addColorStop(1, `rgba(${D},0)`);
+      ctx.save(); if (!day) ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(p.x - 28, p.y - 37, 56, 56); ctx.restore();
+      ctx.save(); ctx.translate(p.x, p.y - hop); ctx.rotate(Math.sin(u * Math.PI * 9) * 0.16 * (0.3 + u)); this.drawSprite('tree-gift', 0, 0); ctx.restore();
+      return;
+    }
+    if (p.map) this.drawGiftMap(p, t - POP, day);
     if (t < POP) { // 움찔 (납작 → 길쭉) 하며 들썩
       const u = t / POP, sx = 1 + Math.sin(u * Math.PI * 2) * 0.18, sy = 1 - Math.sin(u * Math.PI * 2) * 0.2, hop = Math.sin(u * Math.PI) * 3;
       ctx.save(); ctx.translate(p.x, p.y - hop); ctx.scale(sx, sy); this.drawSprite('tree-gift', 0, 0); ctx.restore();
       return;
     }
-    const u = (t - POP) / (1.8 - POP), e = 1 - (1 - Math.min(1, u * 2.2)) ** 3;
+    const u = (t - POP) / 1.54, e = 1 - (1 - Math.min(1, u * 2.2)) ** 3;
+    if (u >= 1) return;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const fl = Math.max(0, 1 - u / 0.14), fg = ctx.createRadialGradient(p.x, p.y - 8, 0, p.x, p.y - 8, 26);
     fg.addColorStop(0, `rgba(255,255,235,${0.95 * fl})`); fg.addColorStop(0.35, `rgba(255,220,140,${0.5 * fl})`); fg.addColorStop(1, 'rgba(255,200,120,0)');
@@ -11488,6 +11500,63 @@ export class Scene {
       ctx.fillStyle = `rgba(${cols[n % cols.length]},${a})`; ctx.fillRect(-1.1, -0.6, 2.2, 1.2); ctx.restore();
     }
     for (let n = 0; n < 8; n++) { const ang = (n / 8) * Math.PI * 2 + p.seed, d = 6 + 14 * e; this.drawTwinkle(p.x + Math.cos(ang) * d, p.y - 8 + Math.sin(ang) * d * 0.7, 1.3 * (1 - u), 1 - u, '255,240,190'); }
+  }
+  // 🗺️ 상자에서 나온 지도 (s: 열린 뒤 초): 말린 채 빙글 떠오름 → 양옆으로 펼쳐짐 → 별이 하나씩 · 가는 곳 → 위로 사라짐
+  drawGiftMap(p, s, day = false) {
+    const ctx = this.ctx, cl = (v) => Math.max(0, Math.min(1, v)), k = Math.max(1, 1.9 / this.cam.z), HW = 17, HH = 12;
+    const up = 1 - (1 - cl(s / 0.75)) ** 3, op = cl((s - 0.7) / 0.6), o = op * op * (3 - 2 * op), out = cl((s - 3.8) / 0.55), a = cl(s / 0.15) * (1 - out);
+    const room = p.y - this.toLocal({ clientX: 0, clientY: 96 }).y - (HH + 14) * k; // 화면 위 바에 가리지 않는 만큼만 떠오름
+    const X = p.x, Y = p.y - 8 - Math.max(20, Math.min(48 * k, room)) * up - out * 8 + (s > 0.75 ? Math.sin((s - 0.75) * 2.4) * 0.9 : 0);
+    ctx.save();
+    ctx.globalAlpha = a;
+    // 상자에서 지도까지 빛기둥 · 지도 뒤에서 천천히 도는 빛살
+    if (!day) ctx.globalCompositeOperation = 'lighter';
+    const G = day ? '255,190,45' : '255,215,110', bm = ctx.createLinearGradient(0, p.y - 6, 0, Y), ba = 0.55 * (1 - cl((s - 1.2) / 1.4) * 0.75), bw = 9 * k;
+    bm.addColorStop(0, `rgba(${G},${ba * (day ? 1.3 : 1)})`); bm.addColorStop(1, `rgba(${G},${ba * 0.25})`);
+    ctx.fillStyle = bm; ctx.beginPath(); ctx.moveTo(p.x - 4, p.y - 6); ctx.lineTo(X - bw, Y); ctx.lineTo(X + bw, Y); ctx.lineTo(p.x + 4, p.y - 6); ctx.fill();
+    const R = (14 + 20 * o) * k, rg = ctx.createRadialGradient(X, Y, 0, X, Y, R);
+    rg.addColorStop(0, `rgba(${G},.75)`); rg.addColorStop(0.45, `rgba(${G},.5)`); rg.addColorStop(1, `rgba(${G},0)`);
+    ctx.fillStyle = rg; ctx.beginPath();
+    for (let n = 0; n < 12; n++) { const b = s * 0.45 + (n / 12) * Math.PI * 2; ctx.moveTo(X, Y); ctx.arc(X, Y, R, b, b + 0.24); ctx.lineTo(X, Y); }
+    ctx.fill(); ctx.beginPath(); ctx.arc(X, Y, R * 0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    // 지도: 가운데에서 두 두루마리 끝이 벌어지며 드러남
+    ctx.save();
+    ctx.translate(X, Y); ctx.scale(k, k); ctx.rotate((1 - up) * -5.5 + (1 - o) * 0.5 * up);
+    const w = HW * o, rod = 2.3;
+    if (o > 0.01) { ctx.save(); ctx.beginPath(); ctx.rect(-w, -HH - 2, w * 2, HH * 2 + 4); ctx.clip(); ctx.drawImage(this.giftMapArt(), -HW, -HH, HW * 2, HH * 2); ctx.restore(); }
+    ctx.lineWidth = 0.9; ctx.strokeStyle = '#2b1a0c';
+    for (const sd of [-1, 1]) {
+      ctx.fillStyle = sd < 0 ? '#fbf0cb' : '#e6cf95'; ctx.beginPath(); ctx.roundRect(sd * (w + rod * 0.75 * cl(o * 6)) - rod, -HH - 1.6, rod * 2, HH * 2 + 3.2, 1.6); ctx.fill(); ctx.stroke();
+    }
+    if (o < 0.12) { ctx.fillStyle = '#d8452e'; ctx.beginPath(); ctx.roundRect(-4.6, -1.8, 9.2, 3.6, 1); ctx.fill(); ctx.stroke(); } // 묶은 빨간 끈
+    ctx.restore();
+    // 별 하나씩 · 가는 곳
+    for (let n = 0; n < p.map.star; n++) {
+      const v = cl((s - 1.4 - n * 0.2) / 0.28); if (!v) continue;
+      const z = (1 + Math.sin(v * Math.PI) * 0.7) * v * 4.4 * k, sx = X + (n - (p.map.star - 1) / 2) * 10 * k, sy = Y - (HH + 7.5) * k;
+      ctx.beginPath(); for (let q = 0; q < 10; q++) { const b = -Math.PI / 2 + (q * Math.PI) / 5, rr = q % 2 ? z * 0.48 : z; ctx.lineTo(sx + Math.cos(b) * rr, sy + Math.sin(b) * rr); } ctx.closePath();
+      ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = '#6b3f0c'; ctx.lineWidth = 0.9 * k; ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill();
+      if (v < 1) this.drawTwinkle(sx, sy, 5 * k * (1 - v), 1 - v);
+    }
+    if (s > 1.3) { ctx.globalAlpha = a * cl((s - 1.3) / 0.25); this.drawPill(X, Y + (HH + 8) * k, p.map.place, false, 13); ctx.globalAlpha = a; }
+    if (s > 0.6) for (let n = 0; n < 6; n++) { const ph = (s * 0.7 + n / 6) % 1, b = n * 2.4 + p.seed; this.drawTwinkle(X + Math.cos(b) * (HW + 5) * k, Y + Math.sin(b) * (HH + 3) * k - ph * 6 * k, 1.5 * k, Math.sin(ph * Math.PI) * a, day ? '255,176,30' : '255,240,180'); }
+    ctx.restore();
+  }
+  // 펼친 지도 그림 (한 번만 그려 둠): 양피지 · 숲과 산 · 점선 길 · 빨간 X
+  giftMapArt() {
+    if (this.giftMapCv) return this.giftMapCv;
+    const c = document.createElement('canvas'), z = 10; c.width = 34 * z; c.height = 24 * z;
+    const g = c.getContext('2d'); g.scale(z, z); g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(0, 0.8); for (let n = 1; n <= 17; n++) g.lineTo(n * 2, n % 2 ? 0.5 : 1.1); for (let n = 17; n >= 0; n--) g.lineTo(n * 2, n % 2 ? 23.5 : 22.9); g.closePath();
+    g.fillStyle = '#f3e2b2'; g.fill(); g.strokeStyle = '#2b1a0c'; g.lineWidth = 1; g.stroke();
+    g.fillStyle = 'rgba(190,140,70,.22)'; for (const [x, y, r] of [[6, 18, 3.6], [27, 5, 3.2], [18, 20, 2.4]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+    g.strokeStyle = '#7fa650'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(9, 8); g.quadraticCurveTo(11.6, 4.2, 14.2, 8); g.moveTo(13, 6.8); g.quadraticCurveTo(15.4, 3.6, 18, 7.6); g.stroke();
+    g.strokeStyle = '#a97c45'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(19, 18.5); g.lineTo(21.6, 14.4); g.lineTo(24.2, 18.5); g.moveTo(23, 16.6); g.lineTo(24.8, 14); g.lineTo(27.4, 18.5); g.stroke();
+    g.strokeStyle = '#7a4a22'; g.lineWidth = 1.2; g.setLineDash([1.7, 2]); g.beginPath(); g.moveTo(6.5, 17.5); g.bezierCurveTo(9, 10, 15, 11.5, 17, 13.4); g.bezierCurveTo(19, 15, 23, 13, 25.6, 9.6); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#d8452e'; g.beginPath(); g.arc(6.5, 17.5, 1.3, 0, 7); g.fill();
+    for (const [col, lw] of [['#2b1a0c', 2.7], ['#d8452e', 1.5]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(25.2, 6); g.lineTo(28.4, 9.2); g.moveTo(28.4, 6); g.lineTo(25.2, 9.2); g.stroke(); }
+    return (this.giftMapCv = c);
   }
   // 선물 상자: 가끔 통 튀어 오르며 반짝 (열어 달라는 듯) — 바닥 그림자 + 은은한 금빛
   drawTreeGift(x, y, seed) {
@@ -12995,7 +13064,7 @@ export class Scene {
       this.obsStep(dt, light.night, !this.edit && inView(ox, oy - 30) && !(typeof document !== 'undefined' && document.hidden));
     }
     this.starPops = (this.starPops || []).filter((p) => this.t - p.t0 < (p.big ? 1.2 : 1));
-    this.giftPops = (this.giftPops || []).filter((p) => this.t - p.t0 < 1.8);
+    this.giftPops = (this.giftPops || []).filter((p) => this.t - p.t0 < p.life);
     this.stepBubbles(dt, bubblers, draw);
     this.stepNuts(draw);
     this.stepCorn(draw);
@@ -13005,7 +13074,7 @@ export class Scene {
     this.stepFishFx();
     this.notePrism(dt);
     this.stepClouds(draw);
-    if (!light.night) for (const p of this.giftPops) draw.push({ base: 1e9 + 2, f: () => this.drawGiftPop(p) });
+    if (!light.night) for (const p of this.giftPops) draw.push({ base: 1e9 + 2, f: () => this.drawGiftPop(p, true) });
     if (!light.night) for (const p of this.starPops) draw.push({ base: 1e9 + 2, f: () => this.drawStarPop(p, Math.max(1, 2 / this.cam.z)) });
     if (!light.night) for (const ps of this.skyStars) draw.push({ base: 1e9 + 1, f: () => this.drawShootingStar(ps, Math.max(1, 2.2 / this.cam.z), true) });
     // 강아지·고양이: 개집·캣타워마다 한 마리가 근처를 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠 (밤엔 집 앞에서 잠)

@@ -111,9 +111,11 @@ async function openTreeGift(g) {
   giftBusy = true;
   const r = await actResult({ type: 'openTreeGift', uid: g.uid }).finally(() => { giftBusy = false; });
   if (!r.ok) return;
-  scene.giftFx(g.x, g.y + 8, `🎁 +${fmtCost(r.coins)}🪙 🧪+${r.fert}${r.star ? ' 🗺️' : ''}`);
-  sfx.giftOpen?.();
-  if (r.star) { sfx.tada?.(); toast(t(gotMap(), { n: '★'.repeat(r.star) + mapPlace(r.theme) })); }
+  const E = r.star && EXP_STAGES[r.theme], pop = scene.giftFx(g.x, g.y + 8, `🎁 +${fmtCost(r.coins)}🪙 🧪+${r.fert}`, r.star ? { star: r.star, place: E ? `${E.emoji} ${t(E.name)}` : t('고대 보물지도') } : null);
+  if (!r.star) return sfx.giftOpen?.();
+  // 🗺️ 지도가 든 상자: 덜컹(두 번) → 펑 → 다 펼쳐질 때 짠 + 알림
+  for (const [ms, f] of [[60, 'knock'], [420, 'knock'], [pop * 1000, 'giftOpen'], [pop * 1000 + 1200, 'tada']]) setTimeout(() => sfx[f]?.(), ms);
+  setTimeout(() => toast(t(gotMap(), { n: '★'.repeat(r.star) + mapPlace(r.theme) })), pop * 1000 + 1500);
 }
 
 // ---------- 반려동물: 클릭하면 쓰다듬기(선물이 있으면 먼저 받기) + 작은 카드(하트·간식) ----------
