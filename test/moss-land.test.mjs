@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Game, DECOR, footOf } from '../src/game.js';
 import { visitView } from '../src/village.js';
-import { MOSS, MOSS_GLADES, FRONTIER, mossGround, inMossLand, mossOpenAt } from '../public/frontier.js';
+import { MOSS, MOSS_GLADES, MOSS_GIANTS, MOSS_GATE, FRONTIER, mossGround, inMossLand, mossOpenAt } from '../public/frontier.js';
 import { HEART_GATE, mossPower, petStats } from '../public/expedition.js';
 
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-moss-')), 'save.json'));
@@ -61,3 +61,15 @@ test('🍄 여기 집을 둔 펫: 체력·힘 +3%, 이긴 층이 두 배가 될 
   s.expHeart = 8; g.finishFrontier(); const now = get(), b = now[8800], base = petStats(b.pet, b.lv, b.plus, b.grow); assert.ok(Math.abs(b.land - 0.06) < 1e-9); assert.ok(Math.abs(g.view().expedition.land - 0.06) < 1e-9, '집을 놓기 전에도 얼마나 오르는지 보임');
   assert.ok(Math.abs(b.hp - base.hp * 1.06) <= 1 && Math.abs(b.atk - base.atk * 1.06) <= 1 && b.hp > base.hp); assert.equal(b.agi, base.agi); assert.ok(b.power > before[8800].power); assert.deepEqual(now[8801], before[8801]);
 }));
+
+test('🍄 지도에 그린 큰 버섯과 돌문: 버섯은 길·물·나무를 피해 땅 안에, 돌문은 오솔길 위에', () => {
+  const G = mossGround(), far = (i, j, set) => Math.min(...[...set].map((k) => { const [a, b] = ij(k); return Math.hypot(a + .5 - i, b + .5 - j); }));
+  for (const [i, j, kind] of MOSS_GIANTS) {
+    const x = 214 + (i - j) * 16, y = -88 + (i + j) * 8;
+    assert.ok(['teal', 'purple', 'family'].includes(kind) && x > 940 && x < 2740 && y > -440 && y < 520, `${i},${j} 땅 안`);
+    assert.ok(far(i, j, G.trail) > 3 && far(i, j, G.water) > 3, `${i},${j} 길과 물에서 떨어짐`);
+    assert.ok(Math.hypot(i - MOSS.tree.i - 2, j - MOSS.tree.j - 2) > 8, '심장 나무를 가리지 않음');
+  }
+  assert.ok(G.trail.has(MOSS_GATE.join(',')));
+  for (const f of ['moss-giant-teal', 'moss-giant-purple', 'moss-giant-family', 'moss-gate']) assert.ok(fs.existsSync(`public/assets/props/${f}.webp`), f);
+});
