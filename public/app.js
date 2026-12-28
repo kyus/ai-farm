@@ -723,7 +723,7 @@ function showDigPop(r) {
     : c ? `<div class="sp-card${r.done ? ' done' : ''}">
       <div class="dirt">${relicFig(c, r.k, 'new')}</div>
       <div class="sp-txt">
-        <b>🏺 ${t(c.name)}${r.gold ? ` <i class="dp-gold">✨ ${t('금빛 조각')}</i>` : ''}</b>
+        <b>🏺 ${t(c.name)}${r.gold ? ` <i class="dp-gold">✨ ${t('한 번에 두 조각!')}</i>` : ''}</b>
         ${r.done ? `<span class="sp-cnt">✨ ${t('복원!')}</span><span class="sp-gain">${fxText(c)}</span><small>${t(c.story)}</small>${stand}` : `${relicPips(r.k)}<small>${t('조각 {n}개 더 찾으면 복원', { n: (state?.dig?.pieces || 5) - r.k })}</small>`}
         ${r.seasonDone ? `<span class="sp-season">⛏️ ${t('이번 계절 지층의 유물을 모두 찾았어요!')} 🧪+${r.fert}</span>` : ''}${map}${stone}
       </div></div>`
@@ -2411,6 +2411,11 @@ function nextGoal(s) {
   if (barnNew() === 'sell') { const v = stockValue(); if (v && (goalGo = { to: 'stock' })) return t('📦 창고에 작물 {n}개가 쌓였어요 · 팔면 +{c}🪙', { n: fmt(stockTotal()), c: fmt(v) }); }
   const r = ripe(s);
   if (r >= 2 && (goalGo = { to: 'harvest' })) return t('🧺 다 자란 작물 {n}칸 · 수확 전부를 눌러요', { n: r });
+  // ⛏️ 조각 셋이 쌓이면 발굴이 멈춤 · 🗺️ 멈춰 둔 원정 · 떠날 수 있는 보물지도 (갈 펫이 있을 때)
+  if (s.dig?.shards?.length >= 3 && s.decor.some((d) => d.id === 'dig-site') && (goalGo = { to: 'dig' })) return t('⛏️ 유물 조각 3개가 묻혀 있어요 · 주우면 발굴을 이어 가요');
+  const X = s.expedition;
+  if (X?.run?.phase === 'run' && (goalGo = { to: 'camp' })) return t('🗺️ 원정대가 기다리고 있어요 · 눌러서 이어 가요');
+  if (X?.maps && !X.guide && !X.early && X.roster.some((p) => !p.rest && !p.lent) && (goalGo = { to: 'camp' })) return t('🗺️ 보물지도 {n}장 · 눌러서 원정대 야영지로 가요', { n: X.maps });
   // 🏠 농가 증축이 열렸으면 (코인이 되면) 바로 권함 — 농가를 누를 일이 없으면 못 찾고 지나침
   const hn = s.houseNext, houseOpen = hn && s.level >= hn.level;
   if (houseOpen && s.coins >= hn.cost && (goalGo = { to: 'house' })) return t('🏠 농가를 {t}단계로 증축할 수 있어요 ({cost}🪙) · 농가를 눌러요', { t: hn.tier, cost: fmt(hn.cost) });
@@ -2557,6 +2562,8 @@ async function openFrontier(id) {
 }
 function goTo(go, at) {
   if (go.to === 'stock') { if (panelOff()) openBarnPop(at.left + at.width / 2, at.top, 'barn'); return pulse($('stock').querySelector('.sell-all')); }
+  if (go.to === 'dig') return void scene.focusDecor?.(state.decor.find((d) => d.id === 'dig-site')?.uid);
+  if (go.to === 'camp') return void expUi.start();
   if (go.to === 'frontier') { scene.focusFrontier?.(go.id, true); return; }
   if (go.to === 'orders') boardClick(at.left + at.width / 2, at.top);
   else if (go.to === 'harvest') pulse($('harvest-all'));
@@ -2904,7 +2911,7 @@ function renderHud() {
   maybeWheelIntro();
   maybeErrandIntro();
   maybeErrandBack(); maybeRumorBack();
-  scene.digHint = state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '';
+  scene.digHint = state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : state.dig?.shards?.length >= 3 ? t('조각이 가득 찼어요 — 주우면 다시 파요') : '';
   maybeGuestHello();
   maybePenStress();
   syncSpreadUndo();
@@ -4635,7 +4642,7 @@ function renderDecor(force) {
       : d.trophy ? `<span class="buy-none sp-need">🗿 ${t('★{n} 보스', { n: d.trophy })}</span>`
       : spDark ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 챙겨 와요')}</span>`
       : d.special ? `<span class="buy-none sp-need">${t('🛒 상인이 가끔 또 챙겨 와요')}</span>`
-      : d.bead ? `<span class="buy-none sp-need">🗿 ${t(d.bead === 'iceEgg' ? '얼음 신전 보스' : '이끼 숲 보스')}</span>`
+      : d.bead ? `<span class="buy-none sp-need">🗿 ${t(d.bead === 'iceEgg' ? '얼음 신전 ★2부터' : '이끼 숲 ★2부터')}</span>`
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
       : d.master ? `<span class="buy-none">${t('👑 숙련 5등급')}</span>`
       : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`

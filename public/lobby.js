@@ -7,7 +7,7 @@ import { landBoard, landPiece } from './land-map.js';
 import { MOOD } from './battle.js';
 import { W, H, TAU, INK, ROLE_COLOR, clamp, lerp, rnd, E, load, stageSrc, petSrc, cropSrc as crop } from './stage-kit.js';
 
-const P = (k) => `/assets/props/${k}.webp`, face = (pet) => P(`pet-${pet}-face`);
+const CHIEF = '/assets/portraits/chief.webp', P = (k) => `/assets/props/${k}.webp`, face = (pet) => P(`pet-${pet}-face`);
 const SPOT = [[738, 408], [614, 510], [346, 408], [214, 510]], FIRE = [478, 470]; // 앞줄 둘은 동굴 쪽, 뒷줄 둘은 텐트 쪽
 const COLS = 10, PAGE = COLS * 2, TABS = ['', ...Object.keys(ROLES)];
 const TRAIT = { guard: '앞에서 막아 줘요', striker: '단단한 적도 세게 쳐요', nimble: '덫을 풀고 급소를 노려요', scout: '먼 방과 비밀 길을 봐요', healer: '다친 친구를 치료해요' };
@@ -18,7 +18,7 @@ let lastLunch = {}; // 지난번에 담은 도시락 (다시 떠날 때 창고�
 export const CAMP_ART = ['camp-tent', 'campfire', 'lantern-post', 'firefly-jars', 'mushroom-stump'].map(P);
 export const campFaces = (roster) => [...new Set(roster.map((p) => face(p.pet)))];
 
-export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots, hover, unit, tween, sleep, move, hop, squash, dust, sparkle, part, pop, plank, button, icon, drawPet, sfx, music, first, keep, help }) { // first: 처음부터 펼쳐 둘 판 ('gym'·'bench') · keep: 농사꾼
+export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots, hover, unit, tween, sleep, move, hop, squash, dust, sparkle, part, pop, plank, button, icon, drawPet, sfx, music, first, keep, help, chief }) { // first: 처음부터 펼쳐 둘 판 ('gym'·'bench') · keep: 농사꾼
   // run: 펼친 지도 (phase 'party') · 지도 없이 들르면 phase 'camp' (강화만)
   let pick = [], page = 0, tab = '', shown = '', power = 0; const lit = CAN.map(() => 0);
   // 순서는 들어올 때 정해 둠 (강한 순 · 쉬는 펫은 뒤로): 고르는 동안 자리가 안 바뀜
@@ -57,7 +57,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   function press(k) { // 'pet:<uid>' · 'tab:<역할>' · 'page:<±1>'
     const [kind, v] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
     greet = false; if (bag && !BAG_KEYS.includes(kind)) { bag = false; if (!['pack', 'bench', 'gym'].includes(kind)) sfx.paper(false); }
-    if (kind === 'shut' || kind === 'hold' || kind === 'can' || kind === 'tip' || kind === 'land') return; if (kind === 'help') return help(v); if (kind === 'luck') return addLuck(1); if (kind === 'unluck') return addLuck(-1); if (kind === 'ward') return wear(); if (kind === 'bell') return chime(); if (kind === 'pack') return openPack(!pack); if (kind === 'put') return put(v); if (kind === 'take') return take(v); if (kind === 'fill') return fill(); if (kind === 'empty') { if (!lunchMeals(packed())) return sfx.boing(); sfx.whoosh(); lunch = {}; return; } if (kind === 'brew') return brew(); if (kind === 'feed') return feed(); if (kind === 'bench') { sfx.paper(!bench); bench = !bench; bag = gym = pack = false; return; } if (kind === 'bag') { sfx.paper(!bag); bag = !bag; bench = gym = pack = false; return; } if (kind === 'gym') { sfx.paper(!gym); gym = !gym; bag = bench = pack = false; return; } if (kind === 'meal') return meal(v); if (kind === 'post') return v.length > 1 ? train(v) : nope([POST[v], 160], t('펫을 눌러 세워요')); if (kind === 'map') return flip(Number(v)); if (kind === 'theme') return turn(v); if (kind === 'item') return;
+    if (kind === 'shut' || kind === 'hold' || kind === 'can' || kind === 'tip' || kind === 'land') return; if (kind === 'help') return help(v); if (kind === 'chief') return help('ask'); if (kind === 'luck') return addLuck(1); if (kind === 'unluck') return addLuck(-1); if (kind === 'ward') return wear(); if (kind === 'bell') return chime(); if (kind === 'pack') return openPack(!pack); if (kind === 'put') return put(v); if (kind === 'take') return take(v); if (kind === 'fill') return fill(); if (kind === 'empty') { if (!lunchMeals(packed())) return sfx.boing(); sfx.whoosh(); lunch = {}; return; } if (kind === 'brew') return brew(); if (kind === 'feed') return feed(); if (kind === 'bench') { sfx.paper(!bench); bench = !bench; bag = gym = pack = false; return; } if (kind === 'bag') { sfx.paper(!bag); bag = !bag; bench = gym = pack = false; return; } if (kind === 'gym') { sfx.paper(!gym); gym = !gym; bag = bench = pack = false; return; } if (kind === 'meal') return meal(v); if (kind === 'post') return v.length > 1 ? train(v) : nope([POST[v], 160], t('펫을 눌러 세워요')); if (kind === 'map') return flip(Number(v)); if (kind === 'theme') return turn(v); if (kind === 'item') return;
     if (kind === 'tab') { sfx.tap(); tab = tab === v ? '' : v; page = 0; return; } if (kind === 'page') { sfx.paper(); page += Number(v); return; }
     const p = pet(v), far = !p && (view().shy || []).find((q) => String(q.uid) === v);
     if (far) { sfx.boing(); shyTold = { uid: v, at: now() }; return; }
@@ -86,11 +86,11 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   function openPack(on) { sfx.paper(on); pack = on; bench = bag = gym = false; }
   const drop = (id, k = 0) => toss(`eat:${id}`, [cellX(id), 140], [PACK[0], PACK[1] - 14], 380, k * 80).then(() => { jig = 1; tween(260, (q) => { jig = 1 - q; }); });
   const gain = (was) => { const d = turns() - was; if (d) pop(PACK[0], PACK[1] - 66, t(d > 0 ? '+{n}턴' : '-{n}턴', { n: Math.abs(d) }), d > 0 ? ['#f1ffd6', '#8fdc5a'] : ['#ffe1d2', '#ff8a5a'], 34); }; // 담고 덜 때마다 몇 턴이 늘고 줄었는지
-  function put(id) { const was = turns(), have = packed().items[id] || 0, n = Math.min(handful(id), stock(id) - have); if (n <= 0) return nope([cellX(id), 150], t(stock(id) ? '다 담았어요' : '창고에 없어요')); lunch = { ...packed().items, [id]: have + n }; sfx.tap(); drop(id).then(() => gain(was)); }
+  function put(id) { const was = turns(), have = packed().items[id] || 0, n = Math.min(handful(id), stock(id) - have); if (n <= 0) return nope([cellX(id), 150], t(stock(id) ? '다 담았어요' : '특등급 작물이 없어요')); lunch = { ...packed().items, [id]: have + n }; sfx.tap(); drop(id).then(() => gain(was)); }
   function take(id) { const was = turns(), have = packed().items[id] || 0; lunch = { ...packed().items, [id]: Math.max(0, have - handful(id)) }; sfx.whoosh(); gain(was); }
   function fill() { // 알아서 담기: 흔한 작물부터 그 별의 EXP_LUNCH_FILL 턴이 되게
     const was = turns(); let need = EXP_LUNCH_FILL[run.star] * eats() - lunchMeals(packed()), k = 0; const next = { ...packed().items }; for (const id of IDS) { if (need <= 0) break; const n = Math.min(stock(id) - (next[id] || 0), Math.ceil(need / EXP_LUNCH[id])); if (n <= 0) continue; next[id] = (next[id] || 0) + n; need -= n * EXP_LUNCH[id]; for (let j = 0; j < 3; j++) drop(id, k++); }
-    if (!k) return nope([500, 250], t(lunchMeals(packed()) ? '넉넉히 담았어요' : '창고에 없어요')); lunch = next; sfx.tap(); sleep(420).then(() => gain(was));
+    if (!k) return nope([500, 250], t(lunchMeals(packed()) ? '넉넉히 담았어요' : '특등급 작물이 없어요')); lunch = next; sfx.tap(); sleep(420).then(() => gain(was));
   }
 
   // ── 탐험 가방: 캔 지도를 별마다 · 어느 지도로 떠날지 고름
@@ -103,13 +103,13 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   const BAG_KEYS = ['bag', 'hold', 'map', 'theme', 'item', 'loot', 'land'], ROLL_MS = 540; let bag = false, roll = 0, rollAt = 0, bulge = 0;
   let greet = !gym && run.phase === 'party' && run.star && [1, 2, 3].reduce((a, n) => a + stagesOf(n).length, 0) > 1;
   if (!count(tier)) where = stagesOf(tier)[0] || where;
-  const none = (x, y) => { sfx.boing(); pop(x, y, t('지금은 없는 지도예요'), undefined, 25); };
+  const none = (x, y, th) => { sfx.boing(); pop(x, y, t(THEMES[th]?.season === 'winter' && !api.winter() ? '겨울에만 나오는 지도예요' : '아직 이 지도가 없어요'), undefined, 25); };
   function flip(star) { // 별을 누르면 그 별의 지도를 펼침 (보던 스테이지 것이 없으면 있는 스테이지로)
     if (busy) return; const has = stagesOf(star); if (!has.length) return none(MAPX[star - 1], 116); tier = star; if (!has.includes(where)) where = has[0]; unfold(MAPX[star - 1], 172);
   }
   const stageTabs = () => STAGES.map((th, i) => ({ th, n: count(tier, th), x: 424 + 122 + i * 248, w: 236 }));
   function turn(th) { // 스테이지 이름표를 누르면 같은 별의 그 스테이지 지도를 펼침
-    if (busy) return; const q = stageTabs().find((x) => x.th === th); if (!q?.n) return none(q?.x ?? 668, 250); where = th; unfold(q.x, 284);
+    if (busy) return; const q = stageTabs().find((x) => x.th === th); if (!q?.n) return none(q?.x ?? 668, 250, th); where = th; unfold(q.x, 284);
   }
   async function unfold(x, y) {
     if (opened(tier)) return sfx.tap();
@@ -395,7 +395,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     kit.basket(x, y + jig * 3, 34 * z, Object.keys(packed().items).slice(-3)); kit.text(n ? t('식량 {n}', { n: lunchMeals(packed()).toLocaleString() }) : t('도시락'), x, y + 54, 22, { fill: !n ? '#ffe9bd' : heavy() ? '#ffb07a' : n < EXP_LUNCH_LOW ? '#ff9a7a' : n < EXP_LUNCH_WARN[run.star] ? '#ffe08a' : '#cdf59a' }); if (n) kit.text(t('약 {n}턴', { n }), x, y + 78, 18, { fill: '#e6d9bb' }); spots().push({ k: 'lb:pack:', x, y: y + 6, r: 52 });
   }
   function packBoard() { // 도시락 담는 판: 작물을 누르면 한 줌 담고, 아래 동그라미로 한 줌 덜어 냄
-    if (pack && !ui.ask) { board(404, 96, 528, 198); const over = heavy(), word = t(over ? '이기면 남은 건 잔치에서 다 먹어 버려요' : '턴마다 한 마리가 식량을 {n}씩 먹고 힘내요', { n: EXP_LUNCH_EAT[run.star || 1] }); if (!run.pack) kit.text(word, 668, 72, fit(word, 27, 500), { fill: over ? '#ffb07a' : '#ffe9bd' }); const { items } = packed();
+    if (pack && !ui.ask) { board(404, 96, 528, 198); const over = heavy(), word = t(over ? '이기면 남은 건 잔치에서 다 먹어 버려요' : IDS.every((id) => !stock(id)) ? '도시락은 특등급 작물로만 싸요' : '턴마다 한 마리가 식량을 {n}씩 먹고 힘내요', { n: EXP_LUNCH_EAT[run.star || 1] }); if (!run.pack) kit.text(word, 668, 72, fit(word, 27, 500), { fill: over ? '#ffb07a' : '#ffe9bd' }); const { items } = packed();
       for (const id of IDS) { const x = cellX(id), y = 142, n = items[id] || 0, left = stock(id) - n, hot = hover() === `lb:put:${id}`; c.fillStyle = '#351f0e'; c.strokeStyle = n ? '#ffd65a' : hot && left ? '#e8b873' : INK; c.lineWidth = 5; c.beginPath(); c.roundRect(x - 24, y - 30, 48, 60, 10); c.fill(); c.stroke(); c.save(); if (!left) c.globalAlpha = .3; kit.food(id, x, y - 8 - (hot && left ? 3 : 0), 17); c.restore(); kit.text(fmt(left), x, y + 20, 17, { fill: left ? '#fff4d6' : '#a08a6a' }); spots().push({ k: `lb:put:${id}`, x, y, w: 27, h: 32 });
         if (!n) kit.text(t('식량 {n}', { n: EXP_LUNCH[id] }), x, 190, fit(t('식량 {n}', { n: EXP_LUNCH[id] }), 17, 52), { fill: left ? '#f0d3a0' : '#a08a6a' });
         if (n) { kit.text(fmt(n), x, 188, 19, { fill: '#ffd65a' }); const h2 = hover() === `lb:take:${id}`; kit.wood(x, 212, h2 ? 13 : 11, h2 ? '#ffe08a' : ''); c.fillStyle = '#4b2f16'; c.beginPath(); c.roundRect(x - 6, 210, 12, 4, 2); c.fill(); spots().push({ k: `lb:take:${id}`, x, y: 212, r: 17 }); } }
@@ -423,10 +423,13 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     if (run.phase !== 'party' && view().pieces) { landBoard(c, 142, 146, 200, view().pieces, { t: now() }); kit.text(`${view().pieces}/${EXP_PIECES}`, 142, 222, 24, { fill: '#dff7b4' }); } // 🧩 야영지에 걸어 둔 새 땅의 지도
     basketSpot(); banner(); sheet(); shelf(); benchBoard(); satchel(); gymBoard(); packBoard();
     button('lb:bag:', BAG_X(), 50, t('탐험 가방'), () => { const z = 1 + Math.sin(bulge * Math.PI) * .4; c.scale(z, z); c.fillStyle = '#b9773a'; c.beginPath(); c.roundRect(-15, -8, 30, 23, 6); c.stroke(); c.fill(); c.lineWidth = 7; c.strokeStyle = INK; c.beginPath(); c.arc(0, -8, 8, Math.PI, 0); c.stroke(); c.lineWidth = 3; c.strokeStyle = '#e8b873'; c.stroke(); c.strokeStyle = INK; c.lineWidth = 3; c.fillStyle = '#d79550'; c.beginPath(); c.moveTo(-15, -4); c.quadraticCurveTo(0, 12, 15, -4); c.lineTo(15, -8); c.lineTo(-15, -8); c.closePath(); c.stroke(); c.fill(); c.fillStyle = '#ffd65a'; c.beginPath(); c.arc(0, 4, 3.4, 0, TAU); c.stroke(); c.fill(); }, 1);
+    if (chief() && !(bag || roll || bench || gym || pack)) button('lb:chief:', BAG_X() - 72, 50, t('촌장님께 묻기'), chiefFace, 1);
     if (run.phase === 'party') button('fold', 1008, 50, t('지도 접기'), () => { c.fillStyle = '#f1dfae'; c.beginPath(); c.roundRect(-14, -12, 28, 24, 3); c.stroke(); c.fill(); c.strokeStyle = '#c0532f'; c.lineWidth = 4; c.beginPath(); c.moveTo(-6, -5); c.lineTo(6, 6); c.moveTo(6, -5); c.lineTo(-6, 6); c.stroke(); }, 1);
     button('sfx', 1080, 50, sfx.on ? t('효과음 끄기') : t('효과음 켜기'), null, 1); button('music', 1152, 50, music.on ? t('음악 끄기') : t('음악 켜기'), null, 1); button('home', 1224, 50, t('농장으로'), null, 1);
-    if (run.phase !== 'party') { kit.text(t(owned().some(Boolean) ? '가방에서 보물지도를 펼쳐요' : '보물지도가 있으면 떠날 수 있어요'), 1096, 636, 21, { fill: '#ffe9bd' }); return; } const ready = pick.length > 0; if (ready) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .4 + Math.sin(now() / 300) * .15; c.drawImage(kit.glow('#ffc13d'), 900, 540, 392, 200); c.restore(); } c.save(); if (!ready) c.globalAlpha = .45; plank('depart', 1096, 636, 262, t('떠나기'), 92, 46); c.restore(); bellSpot(now()); if (!ready) kit.text(t(view().roster.length ? '함께 갈 펫을 골라요' : '하트 5개 펫이 있어야 떠날 수 있어요'), 1096, 702, 21, { fill: '#ffe9bd' });
+    if (run.phase !== 'party') { kit.text(noMap(), 1096, 636, fit(noMap(), 21, 340), { fill: '#ffe9bd' }); return; } const ready = pick.length > 0; if (ready) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .4 + Math.sin(now() / 300) * .15; c.drawImage(kit.glow('#ffc13d'), 900, 540, 392, 200); c.restore(); } c.save(); if (!ready) c.globalAlpha = .45; plank('depart', 1096, 636, 262, t('떠나기'), 92, 46); c.restore(); bellSpot(now()); if (!ready) kit.text(t(view().roster.length ? '함께 갈 펫을 골라요' : '하트 5개 펫이 있어야 떠날 수 있어요'), 1096, 702, 21, { fill: '#ffe9bd' });
   }
+  const noMap = () => t(owned().some(Boolean) ? '가방에서 보물지도를 펼쳐요' : { away: '심부름꾼이 보물지도를 구하러 갔어요', ask: '심부름센터에 보물지도 소문을 맡겨 봐요', build: '심부름센터가 있으면 보물지도를 구해다 줘요' }[api.rumor()] || '보물지도가 있으면 떠날 수 있어요');
+  const chiefFace = () => { const im = art[CHIEF]; if (!im) return; c.save(); c.beginPath(); c.arc(0, 0, 24, 0, TAU); c.clip(); c.fillStyle = '#6f9a4c'; c.fillRect(-24, -24, 48, 48); const k = 62 / im.width; c.drawImage(im, -34, -29, im.width * k, im.height * k); c.restore(); };
   const nobody = () => { sfx.boing(); keep.act('think', 2200); keep.say(t(view().roster.length ? '누구를 데려갈까?' : '하트 5개 펫이 있어야 떠날 수 있어요'), 2200); }; // 아무도 안 고르고 떠나기를 눌렀을 때
   return { draw, note, press, nobody, back() { if (!(bench || bag || gym || pack) || run.phase !== 'party') return false; bench = bag = gym = pack = false; sfx.paper(false); return true; }, get lunch() { return packed().items; }, get bell() { return carry && hasBell(); }, get packing() { return pack; }, get board() { return bench; }, get training() { return gym; }, get canFeed() { const k = recipe(target()); return !!k && view().bag.potion >= k.potion && !!k.ok; }, seat(i) { const p = list().slice(page * PAGE, (page + 1) * PAGE).filter((q) => !q.rest)[i], s = p && seat[String(p.uid)]; return s ? [s[0], s[1] - 34] : null; }, get turns() { return turns(); }, openPack() { openPack(true); }, off(on) { gone = null; if (on) { gone = packed(); if (run.star) lastLunch = gone.items; pack = bench = bag = gym = false; if (strolling) { strolling = false; keep.run = 0; } } }, get picked() { return pick.slice(); }, get power() { return team().reduce((a, p) => a + p.power, 0); } };
 }

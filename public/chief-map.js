@@ -1,6 +1,6 @@
 // 👴 촌장 할아버지가 농장에 찾아와 보물지도 이야기를 들려주는 장면
 //  chiefInvite: 자기 낡은 지도를 건넴 (발굴지를 짓자마자 한 번 · 수락하면 별 0 원정으로)
-//  chiefKeep: 발굴지를 짓기 전에 지도를 얻을 때마다 잘 모아 두라고 한마디 (처음엔 두 마디)
+//  chiefKeep: 발굴지를 짓기 전에 지도를 얻을 때마다 잘 모아 두라고 한마디 (처음엔 세 마디)
 import { t } from './i18n.js';
 
 const LINES = ['드디어 발굴지를 세웠구먼! 그런데 자네, 이런 이야기 들어 봤나?', '땅을 파다 보면 유물 사이에서 고대 보물지도가 나올 때가 있다네. 펫들과 함께 보물을 찾아 떠나는 지도지.', '마침 내게도 낡은 지도가 한 장 있는데… 어떤가, 펫들을 데리고 가서 한번 확인해 보겠나?'];
@@ -10,7 +10,7 @@ const MAP = `<svg class="cm-map" viewBox="0 0 150 110" aria-hidden="true"><g str
 
 // 그동안 모아 둔 지도가 있으면
 const READY = ['드디어 발굴지를 세웠구먼! 그동안 모아 둔 보물지도가 {n}장이지?', '떠나기 전에 내 낡은 지도로 먼저 손을 풀어 보는 게 어떤가? 펫들을 데리고 다녀오게!'];
-const KEEP = ['오호, 그건 고대 보물지도 아닌가! 펫들과 함께 보물을 찾아 떠나는 지도라네.', '아직은 때가 아닐세. 레벨 {lv}에 유적 발굴지를 세우면 떠날 수 있으니, 그때까지 잘 모아 두게!'];
+const KEEP = ['오호, 그건 고대 보물지도 아닌가! 펫들과 함께 보물을 찾아 떠나는 지도라네.', '아직은 때가 아닐세. 레벨 {lv}에 유적 발굴지를 세우면 떠날 수 있으니, 그때까지 잘 모아 두게!', '그동안 펫들과 정을 쌓아 두게나. 하트 다섯 개가 찬 녀석들만 따라나선다네.'];
 const KEEP_NOW = '유적 발굴지를 세우면 떠날 수 있으니, 그때까지 잘 모아 두게!';
 const MORE = ['또 한 장 구했구먼! 벌써 {n}장일세. 떠날 날이 기다려지는구먼.', '허허, 지도가 {n}장이라! 발굴지를 세우는 날엔 바빠지겠어.', '{n}장째로군! 펫들도 잘 돌봐 두게나. 하트를 가득 채운 녀석들이 따라나설 걸세.'];
 
@@ -18,7 +18,7 @@ export function chiefInvite(el, { maps = 0, go, later, ...on }) {
   talk(el, { ...on, lines: (maps ? READY : LINES).map((x) => t(x, { n: maps })), btns: [['go', `🗺️ ${t('가 보겠습니다!')}`, go], ['alt', t('나중에 갈게요'), later]] });
 }
 export function chiefKeep(el, { n, first, lv, ready, ...on }) {
-  const lines = first ? [t(KEEP[0]), ready ? t(KEEP_NOW) : t(KEEP[1], { lv })] : [t(MORE[n % MORE.length], { n })];
+  const lines = first ? [t(KEEP[0]), ready ? t(KEEP_NOW) : t(KEEP[1], { lv }), t(KEEP[2])] : [t(MORE[n % MORE.length], { n })];
   talk(el, { ...on, lines, btns: [['go', t('잘 모아 둘게요!'), null]] });
 }
 // 한마디씩 넘기고 마지막에 지도와 버튼. Esc 는 마지막 버튼과 같음

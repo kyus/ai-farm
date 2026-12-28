@@ -2297,4 +2297,5 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 /* 원정 화면이 다 덮은 동안 밑의 농장 화면은 숨김: 안 보이는 단추의 반짝임이 매 프레임 화면 전체를 다시 합치게 해 끊겼음 */
 body.adv-on > :not(.adv):not(.adv-iris):not(.loading) { visibility: hidden; }
 .adv-iris { position: fixed; left: 50%; top: 50%; z-index: 910; translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 200vmax #0c1208; pointer-events: none; }
-.pbtn.exp-open { margin-left: 6px; padding: 2px 10px; font-size: 12px; }
+.rb-go { display: flex; justify-content: center; gap: 8px; margin: 8px 0 2px; }
+.pbtn.exp-open { padding: 7px 18px; font: 400 16px/1 var(--game); }
