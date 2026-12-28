@@ -2386,15 +2386,35 @@ test('🎄 눈꽃 트리: 상인이 겨울에만 가져오고, 하루 한 번 �
   assert.equal(offered('winter'), true, '겨울엔 가져옴');
   assert.equal(g.openTreeGift().ok, false, '트리가 없으면 선물도 없음');
   g.state.decor.push({ id: 'snow-tree', uid: 9100, i: 3, j: 3 });
-  assert.equal(g.view().treeGift, true);
+  assert.deepEqual(g.view().treeGift, [9100]);
   const c0 = g.state.coins, f0 = g.state.res.fert, day = new Date(2026, 11, 13, 10).getTime();
-  const r = g.openTreeGift(day);
+  const r = g.openTreeGift(9100, day);
   assert.equal(r.ok, true);
   assert.equal(g.state.coins - c0, Math.max(100, Math.round(rewardGap(g.level) * TREE_GIFT_SHARE)));
   assert.equal(g.state.res.fert - f0, TREE_GIFT_FERT);
-  assert.equal(g.openTreeGift(day + 3600_000).ok, false, '같은 날 또는 안 됨');
+  assert.equal(g.openTreeGift(9100, day + 3600_000).ok, false, '같은 날 또는 안 됨');
   assert.equal(g.treeGiftReady(day + 3600_000), false);
-  assert.equal(g.openTreeGift(new Date(2026, 11, 14, 9).getTime()).ok, true, '다음 날엔 다시');
+  assert.equal(g.openTreeGift(null, new Date(2026, 11, 14, 9).getTime()).ok, true, '다음 날엔 다시');
+});
+
+test('🎄 눈꽃 트리 여러 그루: 상자도 여러 개, 뒤에 여는 것일수록 몫이 로그로 줄고, 1% 로 보물지도', async () => {
+  const { TREE_GIFT_FERT, TREE_GIFT_MAP_P, MAP_LV, treeGiftPart, levelNeed } = await import('../src/game.js');
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-snowtrees-')), 'save.json'));
+  g.state.lifetime.coins = LEVELS[18]; const day = new Date(2026, 11, 13, 10).getTime(), no = () => 0.5, uids = [9101, 9102, 9103, 9104, 9105];
+  for (const uid of uids) g.state.decor.push({ id: 'snow-tree', uid, i: uid - 9100, j: 3 });
+  assert.deepEqual(g.treeGiftBoxes(day), uids);
+  const open = (u, at = day, rand = no) => g.openTreeGift(u, at, rand), got = [9103, 9101, 9105, 9102, 9104].map((u) => open(u));
+  assert.ok(got.every((r) => r.ok)); for (let k = 1; k < 5; k++) assert.ok(got[k].coins < got[k - 1].coins && got[k].fert <= got[k - 1].fert, '갈수록 조금씩 적게');
+  assert.equal(got[0].fert, TREE_GIFT_FERT); const all = got.reduce((a, r) => a + r.coins, 0) / got[0].coins; assert.ok(Math.abs(all - (1 + Math.log(5))) < 0.02, `다 열면 1 + ln 5 배: ${all}`);
+  assert.ok(Math.abs([1, 2, 3].reduce((a, k) => a + treeGiftPart(k), 0) - (1 + Math.log(3))) < 1e-9);
+  assert.equal(open(9101).ok, false); g.state.decor.pop(); g.state.decor.push({ id: 'snow-tree', uid: 9200, i: 9, j: 9 });
+  assert.equal(g.treeGiftReady(day), false, '치웠다 새로 놓아도 하루에 트리 수까지만'); g.state.decor.push({ id: 'snow-tree', uid: 9201, i: 10, j: 9 }); assert.equal(g.treeGiftBoxes(day).length, 1, '더 놓은 만큼은 열림');
+  // 한 상자이던 때 오늘 이미 연 저장: 첫 트리를 연 것으로 치고 나머지가 열림
+  delete g.state.treeGiftUids; assert.equal(g.treeGiftBoxes(day).length, g.snowTrees().length - 1); assert.equal(open(g.treeGiftBoxes(day)[0]).fert, Math.round(TREE_GIFT_FERT * Math.LN2));
+  // 🗺️ 지도: 레벨 MAP_LV 부터, 상자마다 1%
+  const next = day + 86400_000, luck = () => 0.001; assert.equal(TREE_GIFT_MAP_P, 0.01);
+  assert.equal(open(9101, next, luck).star, undefined, '아직 지도가 안 나오는 레벨'); g.state.lifetime.coins = levelNeed(MAP_LV); const n0 = g.mapBag.length;
+  assert.equal(open(9102, next, () => 0.011).star, undefined); assert.ok(open(9103, next, luck).star >= 1); assert.equal(g.mapBag.length, n0 + 1);
 });
 
 test('🔆 햇빛 프리즘: 낮에만, 물이 작물 비율보다 남는 만큼 조금씩 💧3 → ☀️1 (비율이 되면 멈춤)', async () => {

@@ -635,8 +635,10 @@ export const STORM_CATCH_GAP_S = 12;  // 별폭풍 중 서버가 받는 잡기 �
 export const STORM_DUST_K = 0.3;      // 별폭풍 유성은 자주 오니 별가루 하나의 0.3배 (20개 다 잡아도 별가루 6개 몫)
 export const STAR_CATCH_GAP_S = 60; // 지나가는 별은 화면이 띄우니 서버는 너무 잦은 잡기(1분 안에 또)만 막음 — 화면도 잡은 뒤 그동안은 새 별을 띄우지 않음
 export const STAR_SHARE = 0.008;
-// 🎄 눈꽃 트리 선물 상자 (하루 한 번): 레벨 구간의 0.2% 코인 + 비료 — 황금알(2시간마다 0.5%)보다 훨씬 작은 덤
-export const TREE_GIFT_SHARE = 0.002, TREE_GIFT_FERT = 20;
+// 🎄 눈꽃 트리 선물 상자 (트리마다 하루 한 번): 레벨 구간의 0.2% 코인 + 비료 — 황금알(2시간마다 0.5%)보다 훨씬 작은 덤
+// 그날 k 번째로 여는 상자는 ln(k / (k−1)) 몫 (1 → 0.69 → 0.41 → 0.29 → 0.22 …) = n 그루를 다 열면 합쳐서 한 그루의 1 + ln n 배. 상자마다 TREE_GIFT_MAP_P 로 🗺️ 보물지도 (mapsOut 부터)
+export const TREE_GIFT_SHARE = 0.002, TREE_GIFT_FERT = 20, TREE_GIFT_MAP_P = 0.01;
+export const treeGiftPart = (k) => (k > 1 ? Math.log(k / (k - 1)) : 1);
 // 🔆 햇빛 프리즘: 낮에 1분마다, 창고가 작물 비율(💧PRISM_BAL : ☀️1)보다 물 쪽으로 쏠린 만큼의 PRISM_RATE 를 💧PRISM_RATIO → ☀️1 로 바꿈 (그 비율이 되면 멈춤)
 export const PRISM_RATIO = 3, PRISM_BAL = 1.6, PRISM_RATE = 0.1, PRISM_EVERY_S = 60;
 // 여러 개 놓으면 (PRISM_STACK 개까지) 바꾸는 속도가 개수배 + 비율이 좋아짐(덜 사라짐): 프리즘 💧3 → 2.75 → 2.5 → 2.25 → 2 : ☀️1,
@@ -919,10 +921,10 @@ export const DECOR = [
   // ☁️ 꼬마 구름 기계: 낮에 남는 햇빛을 물로 (여러 개면 더 빨리, PRISM_STACK 개까지). 바꿀 때마다 꼬마 구름이 근처 밭에 비를 뿌림 (보기만)
   { id: 'cloud-machine', name: '꼬마 구름 기계', cat: 'fx', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('💧 낮에 작물에 쓰고도 남는 햇빛을 물로 바꿔요 (☀️{s} → 💧{w}) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 ☀️{s} → 💧{w2})', { s: CLOUD_SUN, w: CLOUD_WATER, w2: cloudWater(PRISM_STACK), n: PRISM_STACK }), short: '☀️→💧' },
   { id: 'easel', name: '화가의 이젤', cat: 'village', look: true, cost: null, merchant: true, perk: msg('🖼️ 캔버스에 어제의 그림일기 그림이 걸려요') },
-  // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리 밑에 선물 상자 (openTreeGift)
+  // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리마다 밑에 선물 상자 (openTreeGift)
   { id: 'chestnut-brazier', name: '군밤 기계', cat: 'village', look: true, cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🌰 기계를 누르면 군밤이 톡 튀어요') },
   { id: 'ice-fishing', name: '얼음 낚시터', cat: 'village', look: true, cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🎣 겨울 전용 — 꽁꽁 언 물길·호수 위(네 칸 모두 얼음)에 놓아요. 의자에 앉아 쉬는 일꾼만 낚시하고 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 낚아요), 낚은 물고기는 일기장 물고기 도감에 모여요') },
-  { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }), short: '🎁 선물' },
+  { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리마다 선물 상자 — 열면 코인 · 🧪{f} · 많을수록 하나의 몫은 조금씩 줄어요', { f: 20 }), short: '🎁 선물' },
   // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
   { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true, perk: msg('👑 여왕 요정이 {s}초마다 날아와 물은 두 배(+{w}%), 비료 차례엔 그 밭과 둘레 한 칸의 자라는 밭 모두에 축복(+{f}%)을 내려요', { s: FAIRY_EVERY_S, w: FAIRY_WATER * 200, f: FAIRY_FERT * 100 }), short: '👑 여왕의 축복' },
   // 살 수 없는 것: 허수아비(하나뿐), 햇빛 온실(상점 레벨을 올리면 하나씩 생김)
@@ -4039,17 +4041,25 @@ export class Game {
       type: n.L <= at + far || n.type === 'boss' || e.phase === 'done' ? n.type : '?' }));
     return { ...base, run: { phase: e.phase, star: e.star, trait: (e.phase !== 'party' && e.trait) || null, pack: e.star ? undefined : EXP_GUIDE.pack, theme: e.theme, party: e.party, bell: !!e.bell, pos: e.pos, path: e.path, loot: e.loot, xp: e.xp, event: e.event, result: e.result, lunch: e.lunch && { items: e.lunch.items, meals: lunchMeals(e.lunch) }, nodes, next, scout, nose } };
   }
-  // 🎄 눈꽃 트리 선물: 트리가 있으면 하루(로컬 날짜) 한 번 — 레벨 구간(rewardGap)의 TREE_GIFT_SHARE 코인 + 🧪 TREE_GIFT_FERT
-  treeGiftReady(now = Date.now()) { return this.state.decor.some((d) => d.id === 'snow-tree') && this.state.treeGiftDay !== localDay(now); }
-  openTreeGift(now = Date.now()) {
-    if (!this.treeGiftReady(now)) return fail(this.state.decor.some((d) => d.id === 'snow-tree') ? '오늘 선물은 벌써 열었어요' : '눈꽃 트리가 없어요');
-    const s = this.state, before = this.level, coins = Math.max(100, Math.round(rewardGap(this.level) * TREE_GIFT_SHARE));
-    s.treeGiftDay = localDay(now);
-    s.coins += coins; s.lifetime.coins += coins; s.res.fert += TREE_GIFT_FERT; s.lifetime.fert += TREE_GIFT_FERT;
+  // 🎄 눈꽃 트리 선물: 트리마다 하루(로컬 날짜) 한 번 — 레벨 구간(rewardGap)의 TREE_GIFT_SHARE 코인 + 🧪 TREE_GIFT_FERT, 그날 연 순서대로 treeGiftPart 만큼.
+  // 오늘 연 트리는 state.treeGiftUids (없으면 농장에 한 상자이던 때 연 것 → 첫 트리로 침). 치웠다 다시 놓아도 하루에 여는 수는 트리 수까지
+  treeGiftGot(now = Date.now()) { const s = this.state; return s.treeGiftDay !== localDay(now) ? [] : s.treeGiftUids || this.snowTrees().slice(0, 1); }
+  snowTrees() { return this.state.decor.filter((d) => d.id === 'snow-tree').map((d) => d.uid).sort((a, b) => a - b); }
+  treeGiftBoxes(now = Date.now()) { const all = this.snowTrees(), got = this.treeGiftGot(now); return all.filter((u) => !got.includes(u)).slice(0, Math.max(0, all.length - got.length)); }
+  treeGiftReady(now = Date.now()) { return this.treeGiftBoxes(now).length > 0; }
+  openTreeGift(uid = null, now = Date.now(), rand = Math.random) {
+    const s = this.state, boxes = this.treeGiftBoxes(now), at = uid ?? boxes[0];
+    if (!boxes.includes(at)) return fail(s.decor.some((d) => d.id === 'snow-tree') ? '오늘 선물은 벌써 열었어요' : '눈꽃 트리가 없어요');
+    const got = [...this.treeGiftGot(now), at], part = treeGiftPart(got.length), before = this.level;
+    const coins = Math.round(Math.max(100, Math.round(rewardGap(this.level) * TREE_GIFT_SHARE)) * part), fert = Math.max(1, Math.round(TREE_GIFT_FERT * part));
+    s.treeGiftDay = localDay(now); s.treeGiftUids = got;
+    s.coins += coins; s.lifetime.coins += coins; s.res.fert += fert; s.lifetime.fert += fert;
     this.earn('etc', coins);
-    this.addLog('🎁 눈꽃 트리 밑 선물 상자 → +{c}🪙 · 🧪 +{f}', { c: coins.toLocaleString('en-US'), f: TREE_GIFT_FERT });
+    this.addLog('🎁 눈꽃 트리 밑 선물 상자 → +{c}🪙 · 🧪 +{f}', { c: coins.toLocaleString('en-US'), f: fert });
+    const map = this.mapsOut && rand() < TREE_GIFT_MAP_P ? this.addMap(rand, this.luckyStar(rand)) : null;
+    if (map) this.addLog('🗺️ 눈꽃 트리 밑 선물 상자에서 고대 보물지도가 나왔어요 (★{n})', { n: map.star });
     this.noteLevel(before);
-    return { ok: true, coins, fert: TREE_GIFT_FERT };
+    return { ok: true, coins, fert, ...(map && { star: map.star, theme: map.theme }) };
   }
   // 화면용: 떨어진 별 · 별자리 진행 (관측소가 없어도 도감 진행은 보냄)
   starsView(now = Date.now()) {
@@ -4474,7 +4484,7 @@ export class Game {
       case 'expMeal': return this.expMeal(action.uid);
       case 'expEnhance': return this.expEnhance(action.uid, undefined, Number.isInteger(action.luck) && action.luck > 0 ? action.luck : 0, action.ward === true);
       case 'catchStar': return this.catchStar();
-      case 'openTreeGift': return this.openTreeGift();
+      case 'openTreeGift': return this.openTreeGift(action.uid);
       case 'convertNow': return this.convertNow(action.kind);
       case 'namePet': return this.namePet(action.uid, action.name);
       case 'reset':
@@ -5349,7 +5359,7 @@ export class Game {
       dig: this.digView(),
       expedition: this.expView(),
       foxBead: s.foxBead?.at ? { at: s.foxBead.at } : s.foxBead?.got && s.decor.some((d) => d.id === EXP_BEAD.id) ? { left: Math.ceil(EXP_BEAD.wait - (s.foxBead.work || 0)) } : null, // 🌙 아기 구미호가 깨어난 때 · 아직 자면 남은 초 (Claude 가 일할 때만 줄어듦)
-      treeGift: this.treeGiftReady(),
+      treeGift: this.treeGiftReady() ? this.treeGiftBoxes() : null, // 아직 안 연 상자가 있는 트리 uid 들
       prismOn: this.prismPlan() > 0, cloudOn: this.cloudPlan() > 0, conv: { prism: this.converterView('prism'), cloud: this.converterView('cloud') }, // 지금 일하는 중인지 (화면: 프리즘이 떠오름 · 굴뚝 김)
       cloud: this.cloudLast || null, // ☁️ 마지막으로 바꾼 때 · 물 (화면이 구름을 띄워 근처 밭에 비)
       prism: this.prismLast || null, // 🔆 마지막으로 바꾼 때 · 햇빛 (화면이 번쩍 + ☀️ 띄움)

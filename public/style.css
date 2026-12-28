@@ -1064,6 +1064,8 @@ body:not(.panel-off) .farmer-say.right { padding-right: 340px; }
 .work-card .er-env-t { font-weight: 800; font-size: 12.5px; color: #4a2e1c; text-align: center; line-height: 1.2; }
 .work-card .er-env small { font-size: 11px; color: #8a6a3e; }
 .work-card .er-env.off { filter: grayscale(.6); opacity: .65; }
+.work-card .er-env.lock { filter: grayscale(.9); cursor: default; }
+.work-card .er-env.lock:hover { transform: none; box-shadow: 2px 3px 0 rgba(120, 80, 30, .15); }
 /* 봉투를 열면 편지가 펼쳐짐 */
 .work-card .er-paper.er-unfold { transform-origin: 50% 0; animation: er-unfold .45s cubic-bezier(.2, 1.2, .4, 1); }
 @keyframes er-unfold { 0% { transform: scaleY(.15) translateY(-10px); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }

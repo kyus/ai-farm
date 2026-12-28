@@ -107,10 +107,11 @@ let giftBusy = false;
 async function openTreeGift(g) {
   if (giftBusy) return;
   giftBusy = true;
-  const r = await actResult({ type: 'openTreeGift' }).finally(() => { giftBusy = false; });
+  const r = await actResult({ type: 'openTreeGift', uid: g.uid }).finally(() => { giftBusy = false; });
   if (!r.ok) return;
-  scene.giftFx(g.x, g.y + 8, `🎁 +${fmtCost(r.coins)}🪙 🧪+${r.fert}`);
+  scene.giftFx(g.x, g.y + 8, `🎁 +${fmtCost(r.coins)}🪙 🧪+${r.fert}${r.star ? ' 🗺️' : ''}`);
   sfx.giftOpen?.();
+  if (r.star) { sfx.tada?.(); toast(t(gotMap(), { n: '★'.repeat(r.star) + mapPlace(r.theme) })); }
 }
 
 // ---------- 반려동물: 클릭하면 쓰다듬기(선물이 있으면 먼저 받기) + 작은 카드(하트·간식) ----------
@@ -1137,9 +1138,9 @@ function workCardHtml(id) {
     }
     const can = E.open && !E.busy, kind = errandKind === 'pet' && P ? 'pet' : errandKind === 'rumor' && R ? 'rumor' : errandKind === 'guest' ? 'guest' : null;
     if (!kind) { // ✉️ 먼저 봉투 고르기: 의뢰마다 편지 한 통
-      const env = (k, seal, title, sub, off) => `<button type="button" class="er-env${off ? ' off' : ''}" data-errand-kind="${k}"><span class="er-flap"></span><b class="er-seal">${seal}</b><span class="er-env-t">${title}</span><small>${sub}</small></button>`;
+      const env = (k, seal, title, sub, off, lock) => `<button type="button" class="er-env${off ? ' off' : ''}${lock ? ' lock' : ''}" ${lock ? 'disabled' : `data-errand-kind="${k}"`}><span class="er-flap"></span><b class="er-seal">${seal}</b><span class="er-env-t">${title}</span><small>${sub}</small></button>`;
       const gSub = !E.open ? t('특등급 밭이 열리면') : E.busy ? t('게시판에 이미 있어요') : `${fmt(E.cost)}🪙${E.today ? ` ×${2 ** E.today}` : ''}`;
-      return `${top(t('무슨 일을 맡기실래요?'))}</div><div class="er-envs">${env('guest', '📮', t('특등급 손님 모셔 오기'), gSub, !can)}${P ? env('pet', '🍖', t('동물 밥 주기'), P.done ? t('오늘은 배불러요') : `🐾${P.hungry} · ${fmt(P.cost)}🪙${P.today ? ` ×${2 ** P.today}` : ''}`, P.done || !P.n) : ''}${R ? env('rumor', '🗺️', t('보물지도 소문 알아보기'), R.doneAt ? `⏳ ${hms(R.doneAt - Date.now())}` : R.today ? t('내일 또 가요') : `${fmt(R.cost)}🪙`, R.doneAt || R.today) : ''}</div>`;
+      return `${top(t('무슨 일을 맡기실래요?'))}</div><div class="er-envs">${env('guest', '📮', t('특등급 손님 모셔 오기'), gSub, !can)}${P ? env('pet', '🍖', t('동물 밥 주기'), P.done ? t('오늘은 배불러요') : `🐾${P.hungry} · ${fmt(P.cost)}🪙${P.today ? ` ×${2 ** P.today}` : ''}`, P.done || !P.n) : ''}${R ? env('rumor', '🗺️', t('보물지도 소문 알아보기'), R.doneAt ? `⏳ ${hms(R.doneAt - Date.now())}` : R.today ? t('내일 또 가요') : `${fmt(R.cost)}🪙`, R.doneAt || R.today) : env('rumor', '🗺️', t('보물지도 소문 알아보기'), t('🔒 발굴지를 지으면'), true, true)}</div>`; // 소문은 발굴지를 지어야 열림: 그 전엔 잠긴 봉투로
     }
     const pick = who.find((b) => b.id === errandPick && want(b).ok);
     if (!pick) errandPick = '';
@@ -6025,7 +6026,7 @@ const SHOWCASE_LINES = {
   'lantern-pavilion': ['쉬는 일꾼이 정자 벤치에 앉아 쉬어요', '밤엔 처마 등불이 켜지고 풍등이 하늘로 떠올라요'],
   easel: ['캔버스에 어제의 그림일기 그림이 걸려요', '날마다 새 그림으로 바뀌어요 (그림일기가 없는 날엔 연필 밑그림)'],
   'turtle-house': ['느릿느릿 걷고 상추를 오물오물 먹어요', '등껍질에 쏙 숨거나 볕을 쬐며 일광욕해요', '하트 5개면 ☀️ 햇빛 수집 +10%'],
-  'snow-tree': ['밤엔 전구가 반짝반짝, 꼭대기 별이 빛나요', '하루 한 번 트리 밑에 선물 상자가 생겨요'],
+  'snow-tree': ['밤엔 전구가 반짝반짝, 꼭대기 별이 빛나요', '하루 한 번 트리마다 밑에 선물 상자가 생겨요'],
   'chestnut-brazier': ['철망 통이 빙글빙글 돌며 김이 모락모락', '누르면 군밤이 톡 튀어요', '쉬는 일꾼이 옆 의자에서 손을 쬐어요'],
   'ice-fishing': ['겨울 전용 — 꽁꽁 언 물길·호수 위에 놓아요', '쉬는 일꾼이 앉아 얼음 구멍에 낚싯대를 드리워요', '입질이 오면 휙 낚아 올려 양동이에 쏙 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 앉아요)', ['근처 고양이들이 우르르 구경 와요', '조심하세요! 고양이는 생선을 아주 좋아하거든요 🐟']],
 };

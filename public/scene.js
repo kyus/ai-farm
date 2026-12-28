@@ -9360,14 +9360,14 @@ export class Scene {
   }
   // 🥚 누른 곳의 황금알 (농장 어딘가 바닥): 알을 누름 → 줍기 (닭장을 누르면 설명 카드).
   // 공방·건물 뒤에 숨어 반짝임만 보여도 주울 수 있게, 클릭에서 별똥별 다음으로 먼저 봄 (앞의 그림이 가려도). 멀리서 봐도 누르기 쉽게 확대에 따라 넓게
-  // 🎄 선물 상자 자리: 처음 놓은 눈꽃 트리의 앞 오른쪽 (뒤집으면 앞 왼쪽)
+  // 🎄 선물 상자 자리: 오늘 아직 안 연 눈꽃 트리마다 앞 오른쪽 (뒤집으면 앞 왼쪽)
   treeGiftSpot(d) { const c = centerOf(d), m = d.flip ? -1 : 1; return { x: iso.x(c.i, c.j) + m * 11, y: this.gy(c.i, c.j) + 5 }; }
-  giftTree() { return this.state?.treeGift ? (this.state.decor || []).filter((d) => d.id === 'snow-tree').sort((a, b) => (a.uid || 0) - (b.uid || 0))[0] : null; }
+  hasGift(d) { const g = this.state?.treeGift; return !!g && d.id === 'snow-tree' && (g === true || g.includes(d.uid)); }
   giftAt(e) {
-    const d = !this.edit && this.giftTree();
-    if (!d) return null;
-    const p = this.toLocal(e), g = this.treeGiftSpot(d);
-    return Math.hypot(p.x - g.x, p.y - (g.y - 7)) < Math.max(8, 16 / this.cam.z) ? { uid: d.uid, x: g.x, y: g.y - 8 } : null;
+    if (this.edit || !this.state?.treeGift) return null;
+    const p = this.toLocal(e); let best = null, near = Math.max(8, 16 / this.cam.z); // 트리가 붙어 있으면 가장 가까운 상자
+    for (const d of this.state.decor || []) { if (!this.hasGift(d)) continue; const g = this.treeGiftSpot(d), far = Math.hypot(p.x - g.x, p.y - (g.y - 7)); if (far < near) { near = far; best = { uid: d.uid, x: g.x, y: g.y - 8 }; } }
+    return best;
   }
   // 불빛 (x, y) 가 그보다 앞(깊이 base 보다 큼)에 그린 장식 그림의 불투명한 곳에 덮였나 — 그림 알파를 한 번 읽어 둠
   coveredAt(fronts, x, y, base) {
@@ -12512,7 +12512,7 @@ export class Scene {
       if (d.id === 'snow-tree') { // 🎄 전구 자리(그림 기준)를 화면 좌표로 — 밤엔 어둠 위에서 반짝임. 선물 상자는 트리 앞 오른쪽에
         const m = d.flip ? -1 : 1, K = 40 / 320;
         snowTrees.push({ base, seed: (d.uid || 1) * 1.7, star: { x: x + m * (166 - 160) * K, y: y + (54 - 540) * K }, pts: SNOW_TREE_BULBS.map(([px, py, c]) => ({ x: x + m * (px - 160) * K, y: y + (py - 540) * K, c })) });
-        if (!this.edit && this.giftTree()?.uid === d.uid) { const g = this.treeGiftSpot(d); draw.push({ base: g.y, f: () => this.drawTreeGift(g.x, g.y, d.uid || 1) }); }
+        if (!this.edit && this.hasGift(d)) { const g = this.treeGiftSpot(d); draw.push({ base: g.y, f: () => this.drawTreeGift(g.x, g.y, d.uid || 1) }); }
       }
       if (d.id === 'fox-bead') this.drawFoxBead(d, x, y, base, draw); // 🪷 여우구슬 방석
       if (d.id === 'star-lamp') starLamps.push({ x: x - (d.flip ? -1 : 1) * 6.1, y: y - 22.3, seed: (d.uid || 1) * 2.3 }); // 별빛 가로등 등불
