@@ -213,12 +213,13 @@ const myPets = () => Object.keys(state?.pets || {}).map((uid) => petInfo(isNaN(u
 function renderPetsBtn() {
   const n = myPets().length, b = $('pets-btn');
   b.hidden = !n;
-  b.querySelector('b').textContent = n;
+  const put = (el, v) => { if (el.textContent !== String(v)) el.textContent = v; }; // 1초마다 불리므로 바뀐 때만 씀
+  put(b.querySelector('b'), n);
   // 🎁 선물을 들고 기다리는 펫 수 (점만으론 뜻을 몰라 개수로 · 목록에서 한 번에 받음)
   const gifts = myPets().filter((p) => p.gift).length;
   let g = b.querySelector('.gift');
   if (gifts && !g) { g = document.createElement('span'); g.className = 'gift'; b.append(g); }
-  if (g) { g.hidden = !gifts; g.textContent = `🎁${gifts}`; }
+  if (g) { g.hidden = !gifts; put(g, `🎁${gifts}`); }
   b.title = gifts ? t('선물을 들고 기다리는 펫 {n}마리 — 목록에서 한 번에 받을 수 있어요', { n: gifts }) : t('내 펫 목록 — 누르면 그 펫집으로 가요');
   if (!$('pet-list').hidden) renderPetList();
 }

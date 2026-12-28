@@ -1341,6 +1341,16 @@ const DEN_NAP = { otter: 18 };
 // 입구에서 안쪽으로 더 들어가 자는 만큼 [오른쪽 px, 위로 px] (너구리는 통나무 속 깊이)
 const NAP_IN = { raccoon: [16, 5] };
 const rep = (n, a) => Array.from({ length: n }, () => a).flat();
+// ✨ 전설 동물의 빛 번짐: 매 장면 ctx.filter 로 번지게 하면 GPU 가 그때마다 화면만 한 판을 여러 장 만들어 무거움
+// → 칸마다 한 번만 만들어 두고 그림 밑에 얹음 (번지는 빛이라 절반 크기로 충분). 은빛, 구미호는 분홍빛, 용은 하늘빛
+const auraCells = new Map();
+function auraCell(kind, D, f, img) {
+  const key = `${kind}:${f}`; let b = auraCells.get(key); if (b) return b;
+  const Q = 0.5, u = 1 / D.s, pad = Math.ceil(6.8 * u), cv = document.createElement('canvas'), [A1, A2, A3] = D.aura === true ? ['185,205,245', '150,180,240', '200,215,250'] : D.aura;
+  cv.width = Math.ceil((D.cw + pad * 2) * Q); cv.height = Math.ceil((D.ch + pad * 2) * Q); const c = cv.getContext('2d'), px = (n) => `${(n * u * Q).toFixed(1)}px`; c.imageSmoothingQuality = 'high';
+  c.filter = `drop-shadow(0 0 ${px(0.7)} rgb(${A1})) drop-shadow(0 0 ${px(2)} rgba(${A2},.75)) drop-shadow(0 0 ${px(4)} rgba(${A3},.5))`;
+  c.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, pad * Q, pad * Q, D.cw * Q, D.ch * Q); auraCells.set(key, b = { cv, pad }); return b;
+}
 const achooWord = () => t('에취!'); // drawPet 안에서는 t 가 시간
 export const PETS = {
   'dog-brown': { cw: 135, ch: 119, ax: 74.1, ay: 115.5, s: 9 / 104.2 },
@@ -8472,14 +8482,10 @@ export class Scene {
     if (pearlU >= 0) { ctx.save(); ctx.scale(D.s, D.s); drawPearl(ctx, pearlU, 'back', pearlH); ctx.restore(); }
     const lit = D.glow && this.state?.pets?.[g.uid]?.grow, fires = lit ? (front) => { const G = D.glow, z = g.pose === 'nap' && !g.tgt ? G.nap : 1; drawGrow(ctx, G.id, lit, t, G.R * z, G.r * z ** 0.5, G.x, G.y * z, { lap: this.fireLap(g), front }); } : null; // 🔥❄️ 모은 여우불·눈꽃 비늘
     fires?.(false);
-    if (D.aura) {
-      const [A1, A2, A3] = D.aura === true ? ['185,205,245', '150,180,240', '200,215,250'] : D.aura;
-      // ✨ 전설 동물: 몸 둘레에 은빛(구미호는 분홍빛) 빛 (천천히 숨 쉬듯 밝아졌다 어두워짐). 빛 크기는 확대와 상관없이 몸에 맞게
-      const M = ctx.getTransform(), k = Math.hypot(M.a, M.b), pu = 0.7 + 0.3 * Math.sin(t * 1.8); // t 에 이미 동물마다 다른 g.ph 가 섞여 있음 (세계수 동물 uid 는 'tree-stag' 같은 글자라 쓰지 않음)
-      ctx.filter = `drop-shadow(0 0 ${(0.7 * k).toFixed(1)}px rgba(${A1},${pu.toFixed(2)})) drop-shadow(0 0 ${(2 * k).toFixed(1)}px rgba(${A2},${(0.75 * pu).toFixed(2)})) drop-shadow(0 0 ${(4 * k).toFixed(1)}px rgba(${A3},${(0.5 * pu).toFixed(2)}))`;
+    if (D.aura) { // ✨ 전설 동물: 몸 둘레의 은은한 빛 (천천히 숨 쉬듯 밝아졌다 어두워짐. t 에 이미 동물마다 다른 g.ph 가 섞여 있음)
+      const b = auraCell(g.kind, D, f, img); ctx.save(); ctx.globalAlpha *= 0.7 + 0.3 * Math.sin(t * 1.8); ctx.drawImage(b.cv, -(D.ax + b.pad) * D.s, -(D.ay + b.pad) * D.s, (D.cw + b.pad * 2) * D.s, (D.ch + b.pad * 2) * D.s); ctx.restore();
     }
     ctx.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, -D.ax * D.s, -D.ay * D.s, D.cw * D.s, D.ch * D.s);
-    if (D.aura) ctx.filter = 'none';
     fires?.(true);
     if (pearlU >= 0) { ctx.scale(D.s, D.s); drawPearl(ctx, pearlU, 'front', pearlH); }
     ctx.restore();
