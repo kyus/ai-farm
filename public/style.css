@@ -696,6 +696,18 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .thanks .t-heart { margin: 8px 0 0 10px; padding: 6px 12px; border-radius: 14px; background: rgba(255, 238, 243, .97); border: 2px solid #f08fa8; font: 700 14px/1.4 var(--game); color: #8a2a44;
   box-shadow: 0 4px 12px rgba(30, 16, 4, .2); animation: thanks-pop .5s .25s cubic-bezier(.2, 1.5, .4, 1) both; }
 .thanks .t-hearts { font-size: 12px; letter-spacing: -1px; }
+.thanks .t-prizes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0 0 10px; width: 330px; max-width: calc(100vw - 40px); }
+.thanks .t-prize { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 18px 8px 9px; border-radius: 16px; background: linear-gradient(#fffdf4, #fdeecb); border: 3px solid #d9a12e; box-shadow: inset 0 0 0 2px #fff6dc, 0 5px 14px rgba(30, 16, 4, .35);
+  color: #4a2c14; animation: thanks-pop .45s .35s cubic-bezier(.2, 1.5, .4, 1) both; }
+.thanks .t-prize.heart { background: linear-gradient(#fffafb, #ffdfe7); border-color: #ec7f9b; box-shadow: inset 0 0 0 2px #fff2f5, 0 5px 14px rgba(30, 16, 4, .35); animation-delay: .75s; }
+.thanks .tp-name { position: absolute; top: -13px; padding: 3px 12px; border-radius: 999px; background: #b8862e; color: #fff; font: 400 14px/1.2 var(--game); white-space: nowrap; box-shadow: 0 2px 4px rgba(30, 16, 4, .3); }
+.thanks .t-prize.heart .tp-name { background: #db5577; }
+.thanks .t-prize > img { height: 58px; width: auto; }
+.thanks .tp-coin { display: grid; place-items: center; height: 58px; }
+.thanks .tp-coin img { width: 44px; height: 44px; }
+.thanks .t-prize b { font: 400 22px/1.15 var(--game); white-space: nowrap; }
+.thanks .t-prize small { font: 400 13px/1.2 var(--game); color: #8a6420; }
+@media (prefers-reduced-motion: reduce) { .thanks .t-prize { animation: none; } }
 .thanks .card.special .say { box-shadow: 0 0 0 3px #f0b030, 0 6px 18px rgba(30, 16, 4, .3); }
 .o-heart { font-size: 9px; margin-left: 3px; letter-spacing: -1px; cursor: help; }
 .reg-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 300px; overflow: hidden auto; }

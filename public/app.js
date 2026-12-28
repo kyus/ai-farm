@@ -3375,7 +3375,11 @@ function showThanks(from, coins, fert, gift = null, opts = {}) {
   const v = VILLAGERS[from], el = $('thanks'), H = opts.heart, pickOf = (a) => a[Math.floor(Math.random() * a.length)];
   const pool = (H && HEART_LINES[from]?.[H.hearts - 1]) || (opts.special && SPECIAL_LINES[from]) || v?.lines; // 하트마다 그 단계 말
   const line = pool ? pickOf(pool) : '고마워요! 덕분에 살았어요.';
-  const heartLine = H ? `<div class="t-heart"><span class="t-hearts">${heartRow(H.hearts, true)}</span> ${t('단골 하트 {h}개 · 주문 보상 +{p}%', { h: H.hearts, p: Math.round(H.bonus * 100) })} · ${t('선물')} ${iconize(`${{ sun: '☀️', water: '💧', fert: '🧪' }[H.gift.kind]}+${fmt(H.gift.n)}`)}${H.special ? `<br><small>${t('이제 가끔 🎪 특급 주문을 내요')}</small>` : ''}</div>` : '';
+  const heartLine = H ? `<div class="t-heart"><span class="t-hearts">${heartRow(H.hearts, true)}</span> ${t('단골 하트 {h}개 · 주문 보상 +{p}%', { h: H.hearts, p: Math.round(H.bonus * 100) })}${H.special ? `<br><small>${t('이제 가끔 🎪 특급 주문을 내요')}</small>` : ''}</div>` : '';
+  // 하트가 오르면 주문 보상과 💗 하트 선물을 나란히 같은 크기로 (선물이 더 클 때도 많음)
+  const prize = (name, cls, G) => `<div class="t-prize ${cls}"><span class="tp-name">${name}</span>${G ? `<img src="/assets/props/${G.img}.webp" alt=""><b>${iconize(`${G.unit}+${fmt(G.n)}`)}</b><small>${t(G.name)}</small>`
+    : `<span class="tp-coin">${iconize('🪙')}</span><b>+${fmt(coins)}</b><small>${fert ? iconize(`+${fmt(fert)}🧪`) : t('코인')}</small>`}</div>`;
+  const prizes = H ? `<div class="t-prizes">${prize(t('주문 보상'), 'order', gift)}${prize(t('하트 선물'), 'heart', { ...GIFTS[H.gift.kind], n: H.gift.n })}</div>` : '';
   const sparks = Array.from({ length: 8 }, (_, k) => {
     const a = (k / 8) * Math.PI * 2, d = 110 + Math.random() * 50;
     return `<span class="spark" style="--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d * 0.7}px;animation-delay:${0.15 + Math.random() * 0.15}s">✨</span>`;
@@ -3385,7 +3389,7 @@ function showThanks(from, coins, fert, gift = null, opts = {}) {
     <div class="body">
       <div class="who">${tr(from)} · ${opts.gourmet ? `🍽️ ${t('특등급 납품 완료!')}` : opts.special ? `🎪 ${t('특급 주문 납품 완료!')}` : `✔ ${t('납품 완료!')}`}</div>
       <div class="say">${t(line)}</div>${heartLine}
-      <div class="reward">${gift ? `<img class="t-gift" src="/assets/props/${gift.img}.webp" alt="">${t(gift.name)} ${iconize(`${gift.unit}+${fmt(gift.n)}`)}` : `${iconize(`+${fmt(coins)}🪙`)}${fert ? `<small>${iconize(`+${fert}🧪`)}</small>` : ''}`}${opts.ticket ? ` <span class="t-ticket">🎫 ${t('계절 티켓 +1')}</span>` : ''}</div>${opts.boxItem ? `<div class="t-box"><span class="t-box-lid">🎁</span><span class="t-box-item"><img src="${decorThumb(opts.boxItem).src}" alt="">${tr(state.decorCatalog.find((d) => d.id === opts.boxItem)?.name || '')}</span></div>` : ''}
+      ${prizes || `<div class="reward">${gift ? `<img class="t-gift" src="/assets/props/${gift.img}.webp" alt="">${t(gift.name)} ${iconize(`${gift.unit}+${fmt(gift.n)}`)}` : `${iconize(`+${fmt(coins)}🪙`)}${fert ? `<small>${iconize(`+${fert}🧪`)}</small>` : ''}`}${opts.ticket ? ` <span class="t-ticket">🎫 ${t('계절 티켓 +1')}</span>` : ''}</div>`}${opts.boxItem ? `<div class="t-box"><span class="t-box-lid">🎁</span><span class="t-box-item"><img src="${decorThumb(opts.boxItem).src}" alt="">${tr(state.decorCatalog.find((d) => d.id === opts.boxItem)?.name || '')}</span></div>` : ''}
     </div></div>`;
   clearTimeout(thanksTimer);
   el.classList.remove('out');

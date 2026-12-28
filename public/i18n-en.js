@@ -3583,6 +3583,7 @@ export const EN = {
   '자원 수집': 'Resource gathering',
   '작물 판매값': 'Crop prices',
   '주문 보상': 'Order rewards',
+  '하트 선물': 'Heart gift',
   '진열대 효과': 'Shelf effects',
   '골동품 {n}': 'Antiques {n}',
   '지금 파는 지층이에요': 'The layer you\'re digging now',

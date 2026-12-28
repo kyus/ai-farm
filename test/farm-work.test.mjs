@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { shoreDist } from '../public/water.js';
-import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, CAPY_BOOST, ALPACA_WATER, PENGUIN_WINTER_MULT, BEAR_BERRY_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE, GOLDEN_CROP, GOLDEN_VALUE, GOLDEN_COST } from '../src/game.js';
+import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, CAPY_BOOST, ALPACA_WATER, PENGUIN_WINTER_MULT, BEAR_BERRY_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE, GOLDEN_CROP, GOLDEN_VALUE, GOLDEN_COST, ORDER_FERT_SHARE, orderFert } from '../src/game.js';
 import { isLake, WATER_TILE_BONUS, RESERVOIR_TILES, START_WATER, shoreTiles } from '../public/water.js';
 import { Game, SEED_YIELD_MAX, SEED_LAB_LV, SEED_LAB_YIELD_UP, SEED_LAB_COSTS, SEED_LAB_BUILD_H, SEED_SAVE_MAXES, SEED_SAVE_STEP, SEED_SAVE_MAX, SEED_COST_FLOOR, masteryStar, masteryBonus, MASTERY_STEPS, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_H, GOODS_SPECIAL_H, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
@@ -770,6 +770,13 @@ test('납품: 재고가 다 있어야 하고, 웃돈을 받는다', () => {
   assert.deepEqual(g.state.stock, { carrot: 1 });
   assert.equal(g.state.orders.length, 0);
   assert.equal(g.state.lifetime.orders, 1);
+});
+
+test('🧪 주문의 비료 덤: 창고가 아무리 커도 본 보상의 ORDER_FERT_SHARE 값어치까지 (특급도)', () => {
+  assert.equal(orderFert(500, 20, 8, 2), 2); assert.equal(orderFert(1e6, 40, 8, 2), 5, '예전보다 늘지는 않음'); assert.equal(orderFert(264180, 128472, 8, 2), 211); assert.equal(orderFert(0, 1e6, 6, 4), 4);
+  const g = barnGame(18), per = REWARD_KINDS.find((k) => k.id === 'fert').per; g.state.regulars = { '카페 주인': 97 }; let n = 0;
+  for (let k = 0; k < 300; k++) { const o = g.makeOrder(); if (o.fert) { n++; assert.ok(o.fert === 2 || o.fert * per <= o.coins * ORDER_FERT_SHARE + per, `${o.coins} ${o.fert}`); } }
+  assert.ok(n > 40, '덤은 여전히 가끔 붙음'); const sp = g.makeSpecial(); assert.ok(sp.fert === 4 || sp.fert * per <= sp.coins * ORDER_FERT_SHARE + per);
 });
 
 test('주문 보상 종류: 무작위로 코인·아침햇볕·진짜이슬·비타600, 모자란 자원이 더 잘 나옴', () => {

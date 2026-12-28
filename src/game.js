@@ -434,6 +434,9 @@ export const REWARD_KINDS = [{ id: 'sun', per: 4 }, { id: 'water', per: 2 }, { i
 const REWARD_PER = Object.fromEntries(REWARD_KINDS.map((k) => [k.id, k.per]));
 export const rewardValue = (r = {}) => (r.coins || 0) + (r.fert || 0) * REWARD_PER.fert;
 export const ORDER_LACK_WEIGHT = 2;
+// 🧪 주문에 붙는 비료 덤: 창고 크기(units)로 정하되 본 보상(코인)의 ORDER_FERT_SHARE 값어치까지만 — 창고가 커져도 덤이 본 보상을 넘지 않게
+export const ORDER_FERT_SHARE = 0.2;
+export const orderFert = (coins, units, per, least) => Math.max(least, Math.min(Math.ceil(units / per), Math.round((coins * ORDER_FERT_SHARE) / REWARD_PER.fert)));
 // 창고에 쌓이는 작물 말고 다른 물건: 소 목장 우유 (창고가 있으면 쌓이고, 없거나 가득 차면 바로 팔림)
 // 공방(잼·치즈·빵)은 창고의 이 물건들을 재료로 씀. 창고·주문·판매는 ITEM 으로 값과 이름을 찾는다
 export const GOODS = [
@@ -2499,7 +2502,7 @@ export class Game {
       const n = Math.max(3, Math.min(Math.round(cap * 0.4), made(c), this.growDemand(c, life * 60 * 0.5, kinds), Math.round(want)));
       items[c.id] = n; value += n * c.sell;
     }
-    const coins = Math.round((value * this.orderMult * SPECIAL_MULT) / 10) * 10, fert = Math.max(4, Math.ceil(units / 6));
+    const coins = Math.round((value * this.orderMult * SPECIAL_MULT) / 10) * 10, fert = orderFert(coins, units, 6, 4);
     return { id: s.nextOrder++, from: who[Math.floor(rand() * who.length)], items, coins, fert, expires: Date.now() + life * 3600_000, kind: 'coins', special: true };
   }
   // 새 주문: 지금 키울 수 있는 작물 1~3가지, 창고 한도의 8~20% 쯤 (밭에서 20분 동안 키울 수 있는 양까지). 싼 작물일수록 많이
@@ -2525,7 +2528,7 @@ export class Game {
       value += n * c.sell;
     });
     const coins = Math.round((value * this.orderMult) / 10) * 10;
-    const fert = rand() < 0.3 ? Math.max(2, Math.ceil(units / 8)) : 0;
+    const fert = rand() < 0.3 ? orderFert(coins, units, 8, 2) : 0;
     const who = ORDER_FROM[Math.floor(rand() * ORDER_FROM.length)];
     // 보상 종류: 무작위 (모자란 자원은 더 잘 나옴). 코인이 아니면 코인·비료 값만큼 그 자원으로
     const opts = this.rewardOptions(coins + fert * REWARD_PER.fert), W = opts.map((o) => (o.lack ? ORDER_LACK_WEIGHT : 1));
