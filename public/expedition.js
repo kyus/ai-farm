@@ -114,8 +114,23 @@ export const EXP_LUCK = 0.05;
 // 🎁 보스 상자의 특별한 것: 별마다 이 확률로, 상자 하나에 셋 중 하나만 (전리품은 별마다 한 번 · 이미 얻었으면 그 몫은 네잎클로버로)
 //   luck 🍀 네잎클로버 · ward 🛡️ 이끼 부적: +10 부터 강화에 실패해 단계가 내려갈 것을 한 번 막고 부서짐 (막지 않았으면 그대로) · trophy 🗿 보스 전리품: 농장에 놓는 꾸미기 · bell 🔔 깨우는 방울 (영웅 · ★1 에서만)
 export const EXP_GIFT_P = { 1: { luck: 0.1, ward: 0.04, trophy: 0.1, bell: 0.12 }, 2: { luck: 0.15, ward: 0.08, trophy: 0.15 }, 3: { luck: 0.25, ward: 0.15, trophy: 0.2 } };
-// 🔮 여우구슬: 이끼 숲 보스가 품은 전설 펫의 구슬 (한 번뿐). 별마다 이 확률로, 이끼 숲 ★2 이상을 sure 번째 이기면 꼭 나옴 (★1 은 안 셈). 하루 8시간이면 평균 36일쯤. 농장에 놓고 Claude 가 wait 초 일하면 방석에서 자던 주인(아기 구미호)이 깨어남
-export const EXP_BEAD = { id: 'fox-bead', name: '여우구슬', theme: 'moss', p: { 2: 0.01, 3: 0.04 }, sure: 40, wait: 12 * 3600 };
+export const WAKE_FAST = 4; // ⚡ 깨어나는 시간은 농장이 켜져 있으면 늘 흐르고, Claude 가 일하는 동안엔 이만큼 빨라짐
+// 남은 초 → [['{n}일', 3], ['{n}시간', 23], ['{n}분', 59]] (0 인 앞자리는 빼고, 마지막 1분까지 분으로)
+export const wakeLeft = (s) => { const m = Math.max(1, Math.ceil(s / 60)), v = [['{n}일', Math.floor(m / 1440)], ['{n}시간', Math.floor(m / 60) % 24], ['{n}분', m % 60]]; return v.filter(([, n]) => n); };
+// 🔮 여우구슬: 이끼 숲 보스가 품은 전설 펫의 구슬 (한 번뿐). 별마다 이 확률로, 이끼 숲 ★2 이상을 sure 번째 이기면 꼭 나옴 (★1 은 안 셈). 하루 8시간이면 평균 36일쯤. 농장에 놓고 wait 초가 지나면 방석에서 자던 주인(아기 구미호)이 깨어남 (Claude 가 일하면 WAKE_FAST 배 빨리)
+export const EXP_BEAD = { id: 'fox-bead', key: 'foxBead', name: '여우구슬', theme: 'moss', p: { 2: 0.01, 3: 0.04 }, sure: 40, wait: 48 * 3600, say: '전설의 친구가 잠들어 있어요', grow: { id: 'fox-fire', name: '여우불', pet: 'gumiho', petName: '아기 구미호' } };
+// 🥚 얼음 알: 얼음 신전 보스가 품은 전설 펫의 알 (한 번뿐 · 여우구슬처럼 ★2 부터. 겨울에만 지도가 나와 더 오래 걸림). 눈구름 둥지에 놓으면 wait 초 동안 세 번에 나눠 금이 가다가 눈꽃 아기 용이 태어남
+export const EXP_EGG = { id: 'ice-egg', key: 'iceEgg', name: '얼음 알', theme: 'ice', p: { 2: 0.01, 3: 0.04 }, sure: 40, wait: 96 * 3600, say: '전설의 친구가 꼬물거려요', grow: { id: 'snow-scale', name: '눈꽃 비늘', pet: 'dragon', petName: '눈꽃 아기 용' } };
+export const LEGENDS = [EXP_BEAD, EXP_EGG], legendOf = (theme) => LEGENDS.find((x) => x.theme === themeOf(theme)); // 스테이지마다 하나 (key: 저장에 적히는 이름)
+// 🔥❄️ 여우불·눈꽃 비늘: 그 전설을 얻은 뒤엔 같은 보스의 상자에서 (다른 보상과 따로) 계속 나옴 — 끝이 없음. 하루 8시간이면 하나에 3~5일쯤
+//   round 개가 한 바퀴. 하나마다 그 펫의 능력치가 step 만큼 오르고, 바퀴가 넘어갈 때마다 덜 오름 (맨 끝 값은 계속)
+export const EXP_GROW = { p: { 2: 0.1, 3: 0.25 }, sure: 8, round: 9, step: [0.01, 0.005, 0.003, 0.002, 0.001] };
+export const growGain = (n) => EXP_GROW.step[Math.min(EXP_GROW.step.length - 1, Math.floor((n - 1) / EXP_GROW.round))]; // n 번째 하나의 몫
+export const growSum = (n) => { let sum = 0; for (let k = 1; k <= n; k += EXP_GROW.round) sum += growGain(k) * Math.min(EXP_GROW.round, n - k + 1); return Math.round(sum * 1e4) / 1e4; };
+export const growPct = (x) => Math.round(x * 1000) / 10; // 0.105 → 10.5
+export const GUMIHO_STONE_P = 0.2, gumihoStoneP = (n) => Math.min(1, GUMIHO_STONE_P + growSum(n) * 2); // 🌙 하트 5개 구미호: 유물 조각을 하나 캘 때 강화 원석이 함께 나올 확률 (여우불 하나에 두 배씩: +2%p)
+export const skillWith = (pet, text, n) => (pet === 'gumiho' && n ? text.replace('20%', `${Math.round(gumihoStoneP(n) * 100)}%`) : text); // 능력 글의 확률도 지금 값으로
+export const EXP_BABY = ['dragon']; // 아직 싸움 그림이 없어 원정에 안 가는 동물
 export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }, { id: 'trophy-mammoth-1', boss: 'mammoth', star: 1, name: '혼쭐난 서리 매머드' }, { id: 'trophy-mammoth-2', boss: 'mammoth', star: 2, name: '은빛 서리 매머드' }, { id: 'trophy-mammoth-3', boss: 'mammoth', star: 3, name: '금빛 서리 매머드' }];
 // 🔔 깨우는 방울: 챙겨 가면 싸우다 처음 쓰러진 펫을 최대 체력의 이만큼으로 한 번 일으키고 사라짐 (원정에 하나 · 안 울리면 그대로 남음). 쉬운 던전에서 얻어 어려운 던전에 쓰는 것
 export const EXP_BELL = { hp: 0.2 }; // 추천 힘에서 승률 ★1 37→63 · ★2 27→55 · ★3 24→51%
@@ -126,8 +141,8 @@ export const xpNeed = (lv) => Math.round(100 * 1.18 ** (lv - 1)); // lv → lv+1
 export const roleOf = (pet) => SPECIES_ROLE[pet.split('-')[0]] || 'striker';
 
 // 펫 능력치 (레벨·역할·등급·강화)
-export function petStats(pet, lv, plus = 0) {
-  const R = ROLES[roleOf(pet)], k = GRADES[gradeOf(pet)].k * (1 + EXP_PLUS * plus);
+export function petStats(pet, lv, plus = 0, grow = 0) { // grow: 모은 여우불·비늘 수
+  const R = ROLES[roleOf(pet)], k = GRADES[gradeOf(pet)].k * (1 + EXP_PLUS * plus) * (1 + growSum(grow));
   return { hp: Math.round((40 + lv * 9) * R.hp * k), atk: Math.round((8 + lv * 2.2) * R.atk * k), agi: Math.round((10 + lv * 1.6) * R.agi * k) };
 }
 export const powerOf = (st) => Math.round(st.hp / 4 + st.atk * 2 + st.agi);
@@ -161,7 +176,7 @@ export const THEMES = {
     boss: { id: 'golem', name: '이끼 골렘', angry: '성난 이끼 골렘', emoji: '🗿', hp: 180, atk: 32, agi: 6, armor: true, boss: true },
   },
   ice: {
-    name: '얼음 신전', emoji: '❄️', season: 'winter', pay: 1.5, foe: 1.05, rec: 1.08, secret: true, // 더 어려운 만큼 더 줌 — pay: 코인·원석·경험치·보스 상자에 곱함 · foe: 몬스터의 체력과 힘에 곱함 (이끼 숲을 절반쯤 깨는 팀이 다섯에 하나쯤 깸) · rec: 추천 전력에 곱함 · secret: 아직 안 알려 준 전설 친구 (가방에 ? 로만)
+    name: '얼음 신전', emoji: '❄️', season: 'winter', pay: 1.5, foe: 1.05, rec: 1.08, // 더 어려운 만큼 더 줌 — pay: 코인·원석·경험치·보스 상자에 곱함 · foe: 몬스터의 체력과 힘에 곱함 (이끼 숲을 절반쯤 깨는 팀이 다섯에 하나쯤 깸) · rec: 추천 전력에 곱함
     cover: '눈이 길을 덮었어요',
     foes: [
       { id: 'puff', name: '눈뭉치 요정', emoji: '⚪', hp: 36, atk: 7, agi: 6, skill: 'split' },
@@ -178,7 +193,8 @@ export const giftOdds = (star, theme, trait) => { // 보스 상자의 특별한 
   const P = EXP_GIFT_P[star] || {}, sum = Object.values(P).reduce((a, x) => a + x, 0), k = Math.min(richOf(theme, trait, 'prize'), sum ? 1 / sum : 0); return Object.fromEntries(Object.entries(P).map(([id, p]) => [id, p * k]));
 };
 export const pieceOdds = (star, theme, trait) => Math.min(1, (EXP_PIECE_P[star] || 0) * richOf(theme, trait, 'prize'));
-export const beadOdds = (star, theme, trait) => (themeOf(theme) === EXP_BEAD.theme ? Math.min(1, (EXP_BEAD.p[star] || 0) * richOf(theme, trait, 'prize')) : 0);
+export const beadOdds = (star, theme, trait) => Math.min(1, (legendOf(theme)?.p[star] || 0) * richOf(theme, trait, 'prize')); // 그 스테이지의 전설이 나올 확률
+export const growOdds = (star, theme, trait) => Math.min(1, (EXP_GROW.p[star] || 0) * richOf(theme, trait, 'prize'));
 export const recOf = (star, theme) => Math.round(EXP_REC[star] * (THEMES[themeOf(theme)].rec ?? 1) / 10) * 10;
 export const themeOf = (id) => (Object.hasOwn(THEMES, id ?? '') ? id : 'moss'); // 예전 지도엔 스테이지가 안 적혀 있음 → 이끼 숲
 export const rollTheme = (season, rand = Math.random) => { const k = Object.keys(THEMES).filter((x) => !THEMES[x].season || THEMES[x].season === season); return k[Math.min(k.length - 1, Math.floor(rand() * k.length))]; };

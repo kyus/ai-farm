@@ -2,6 +2,7 @@
 // createBattle(canvas, { party, foes, events, win, pets: 동물 시트 표(scene.js PETS), … }) → { play, stop, skip }. 화면은 1280×720 으로 그리고 칸에 맞춰 늘림.
 import { t, tr } from './i18n.js';
 import { GIFTS, WARM_SAY, warmPct, EXP_LUNCH, EXP_LUNCH_LOW, eatLunch, lunchTurns, TRICKS, kidsIn, blows } from './expedition.js';
+import { drawGrow, growOf } from './legend-glow.js';
 import { stageSrc, ROLE_COLOR, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit } from './stage-kit.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
@@ -463,6 +464,7 @@ export function createBattle(canvas, o) {
     if (lured(u)) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 + .25 * Math.sin(now / 130); c.strokeStyle = '#ff4a2e'; c.lineWidth = 5; c.setLineDash([16, 10]); c.lineDashOffset = -now / 22; c.beginPath(); c.ellipse(atX(u), u.y, u.h * u.k * (u.boss ? .46 : .56), u.h * u.k * .15, 0, 0, TAU); c.stroke(); c.restore(); }
     const [sx, sy] = cellAt(u); if (u.dxs) u.ax = u.ax0 + (u.dxs[sx / u.cw + sy / u.ch * 4] || 0) * u.big; c.save(); place(u, !u.down && !u.run); c.globalAlpha = u.alpha;
     if (u.elite) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = u.alpha * (.5 + .2 * Math.sin(now / 200)); const g = u.h * 1.9; c.drawImage(glow('#ff5a34'), -g / 2, -u.h / 2 - g / 2, g, g); c.restore(); }
+    if (u.grow && !u.down) drawGrow(c, growOf(u.pet), u.grow, now / 1000, u.h * .62, u.h * .1, -u.h * .08, -u.h * .46); // 🔥 모은 여우불
     // 얼면 명암은 남기고 푸르게
     drawSprite(u, art[u.src], sx, sy, u.cw, u.ch); if (u.flash > .02) { c.globalAlpha = u.alpha * Math.min(1, u.flash); drawSprite(u, silhouette(u, sx, sy, u.flashC), 0, 0, u.cw, u.ch); } if (u.ice && !u.down) for (const [mix, k, col] of [['color', .9, '#4db4f5'], ['screen', .42, '#5c9fc4']]) { c.globalCompositeOperation = mix; c.globalAlpha = u.alpha * k; drawSprite(u, silhouette(u, sx, sy, col), 0, 0, u.cw, u.ch); } c.restore(); if (u.ice && !u.down) shards(atX(u), u.y, u.h * u.k);
     if (u.isPet && u.down && !u.out && !ended) { c.save(); for (let i = 0; i < 3; i++) { const a = now / 420 + i * 2.09; c.globalAlpha = .9; starPath(atX(u) + 26 + Math.cos(a) * 30, u.y - u.h * u.k * .62 + Math.sin(a) * 8, 8, '#ffe27a'); } c.restore(); }

@@ -1,8 +1,10 @@
 // 🏆 창: 그림일기(오늘·지난 날) + 업적
 // 그림일기는 초등학생 일기장처럼: 날짜·날씨 칸, 그림 칸(오늘은 지금 농장 그림), 줄 공책에 쓴 일기, 잘한 날엔 '참 잘했어요' 도장
 import { t, tr, getLang } from './i18n.js';
+import { skillWith } from './expedition.js';
 import { petClip } from './scene.js';
 import { drawPearl } from './fox-pearl.js';
+import { drawSneeze } from './snow-sneeze.js';
 import { starBookBody, starBookTab } from './starbook.js';
 import { relicBookAll, relicBookTab } from './relicbook.js';
 import { currentSeason } from './season.js';
@@ -196,14 +198,14 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
       // 그림이 아직 없는 동물: 이모지와 '곧 와요'
       if (p.soon) return `<div class="pb-card soon rare"><span class="p-rare">${t('곧 와요')}</span><div class="p-soon">${esc(p.skill.split(' ')[0])}</div>
         <b>${esc(tr(p.name))}</b><span class="p-how">${p.season ? t(SOON_HOW[p.season]) : t('🛒 떠돌이 상인이 곧 데려와요')}</span><span class="p-skill">${t('하트 5개')}: ${esc(tr(p.skill))}</span></div>`;
-      const how = p.home === 'fox-bead' ? t('🔮 이끼 숲의 보스가 구슬을 품고 있어요') : p.legend ? t('🃏 세계수 카드에서 전설이 나오면 세계수로 와요') : p.season ? t(SEASON_HOW[p.season]) : p.merchant ? t('🛒 떠돌이 상인이 가끔 데려와요') : t('🔨 꾸미기 › 반려동물 {c}🪙', { c: num(p.cost) });
+      const how = p.home === 'fox-bead' ? t('🔮 이끼 숲의 보스가 구슬을 품고 있어요') : p.home === 'ice-egg' ? t('🥚 얼음 신전의 보스가 알을 품고 있어요') : p.legend ? t('🃏 세계수 카드에서 전설이 나오면 세계수로 와요') : p.season ? t(SEASON_HOW[p.season]) : p.merchant ? t('🛒 떠돌이 상인이 가끔 데려와요') : t('🔨 꾸미기 › 반려동물 {c}🪙', { c: num(p.cost) });
       const hearts = '❤️'.repeat(p.hearts) + '🤍'.repeat(5 - p.hearts);
       return `<div class="pb-card ${p.at ? 'got' : ''}${p.merchant ? ' rare' : ''}${p.legend ? ' legend' : ''}" title="${esc(tr(p.skill))}">
-        ${p.legend ? `<span class="p-rare legend">${t(p.home === 'fox-bead' ? '🗺️ 보물지도 전설' : '🌳 세계수 전설')}</span>` : p.merchant ? `<span class="p-rare${p.season ? ` ${p.season}` : ''}">${p.season ? t(SEASON_TAG[p.season]) : t('상인 전용')}</span>` : ''}
+        ${p.legend ? `<span class="p-rare legend">${t(['fox-bead', 'ice-egg'].includes(p.home) ? '🗺️ 보물지도 전설' : '🌳 세계수 전설')}</span>` : p.merchant ? `<span class="p-rare${p.season ? ` ${p.season}` : ''}">${p.season ? t(SEASON_TAG[p.season]) : t('상인 전용')}</span>` : ''}
         <canvas class="p-anim" data-pet="${esc(p.pet)}"></canvas>
         <b>${esc(tr(p.name))}</b>${p.nicks?.length ? `<span class="p-nick">“${p.nicks.map(esc).join('”, “')}”</span>` : ''}
         ${p.at ? `<span class="p-hearts">${hearts}</span><span>${t('{date} 처음 데려옴', { date: new Date(p.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US') })}</span>` : `<span class="p-how">${how}</span>`}
-        <span class="p-skill${p.hearts >= 5 ? ' on' : ''}">${p.hearts >= 5 ? '' : `${t('하트 5개')}: `}${esc(tr(p.skill))}</span>
+        ${p.skill ? `<span class="p-skill${p.hearts >= 5 ? ' on' : ''}">${p.hearts >= 5 ? '' : `${t('하트 5개')}: `}${esc(skillWith(p.pet, tr(p.skill), p.grow))}</span>` : ''}
       </div>`;
     }).join('');
     return `<div class="ach-head snow-head">📖 ${t('{got} / {all} 종류 · 한 번 데려온 동물은 집을 치워도 도감에 남아요', { got, all: list.length })}</div><div class="pet-grid">${cards}</div>`;
@@ -236,7 +238,9 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
         ctx.imageSmoothingQuality = 'high';
         const at = (side) => { if (!c.C.pearl) return; ctx.save(); ctx.translate(c.W / 2, c.H - 2); ctx.scale(k, k); drawPearl(ctx, T, side); ctx.restore(); }; // 🔮 구미호 도감은 구슬 놀이부터 시작
         f = c.C.wave(f, now / 1000); at('back');
-        ctx.drawImage(img, (f % 4) * cw, Math.floor(f / 4) * ch, cw, ch, c.W / 2 - ax * k, c.H - 2 - (ay - (c.C.dy[f] || 0)) * k, cw * k, ch * k); at('front');
+        const A = c.C.achoo, x0 = c.W / 2 - (A ? c.W * 0.09 : 0), y0 = c.H - 2, e = A ? (T - A.from + c.total) % c.total : 0; // 재채기하는 용은 눈꽃이 날아갈 앞쪽을 비워 둠
+        ctx.drawImage(img, (f % 4) * cw, Math.floor(f / 4) * ch, cw, ch, x0 - ax * k, y0 - (ay - (c.C.dy[f] || 0)) * k, cw * k, ch * k); at('front');
+        if (A) { ctx.save(); ctx.translate(x0 + A.x * k, y0 + A.y * k); ctx.scale(k * A.px * 0.82, k * A.px * 0.82); drawSneeze(ctx, e); ctx.restore(); }
       }
       requestAnimationFrame(tick);
     };

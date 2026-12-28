@@ -72,7 +72,7 @@ export function visitView(v, { name, id, version } = {}, now = Date.now()) {
   out.workshops = Object.fromEntries(Object.keys(v.workshops || {}).map((k) => [k, {}]));
   out.upgrades = (v.upgrades || []).map((u) => ({ id: u.id, level: u.level }));
   out.crafted = Object.fromEntries(Object.entries(v.crafted || {}).map(([k, c]) => [k, { made: c?.made || 0 }])); // last(마지막 판매 코인)는 빼고
-  out.pets = Object.fromEntries(Object.entries(v.pets || {}).map(([uid, p]) => [uid, { hearts: p.hearts, name: p.name || null }]));
+  out.pets = Object.fromEntries(Object.entries(v.pets || {}).map(([uid, p]) => [uid, { hearts: p.hearts, name: p.name || null, grow: p.grow }]));
   out.lateNight = 0;
   out.rainWater = false;
   out.merchant = null;

@@ -11,6 +11,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 ## 0.21.0 — 2026-12-28
 
 - 🎄 Every snowflake tree on your farm now gets its own gift box once a day — and very rarely a treasure map is inside
+- 🥚 The Ice Temple boss guards a legendary egg — keep it in its nest on your farm and a baby snowflake dragon hatches, even faster while you work with Claude
+- 🔥 Once a legend is yours, its boss still guards foxfires and snow scales — each one makes your pet brighter and stronger
 
 ## 0.20.0 — 2026-12-28
 
