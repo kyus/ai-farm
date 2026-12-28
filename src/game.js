@@ -5177,7 +5177,7 @@ export class Game {
       if ((g[k] ?? null) === lay.top && under === lay.under) continue;
       const r = { k, prev: g[k] ?? null, next: kind, coin: 0, used: 0, got: 0 };
       if (kind === 'water') {
-        if (isLake(i, j) || !this.freeTile(i, j)) continue;
+        if (isLake(i, j) || !this.freeTile(i, j, 0, 1, '__water')) continue; // 땅 위 디딤돌 밑으로는 물길을 냄 (화면 canPaint 와 같게)
         if (s.waterFree > 0) { s.waterFree--; r.used = 1; }
         else {
           const c = this.waterTileCost();

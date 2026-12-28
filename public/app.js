@@ -630,14 +630,10 @@ async function collectGoldenEgg(uid, at) {
   const e = state?.goldenEggs?.[uid];
   if (!e?.egg) return;
   closeWorkCard();
-  // 누르자마자 화면에서 알을 치움 (두 번 눌러도 한 번만). 그사이 다른 탭에서 이미 주웠으면 알림 없이 조용히 사라짐
+  // 누르자마자 화면에서 알을 치움 (두 번 눌러도 한 번만). 무엇이 들었는지는 알이 깨질 때까지 아무 데도 안 보이게, 받는 것도 깨지는 순간에 (crackEgg)
   e.egg = false;
-  const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'collectGoldenEgg', uid }) }).then((x) => x.json());
-  update(r.state);
-  if (!r.ok) return;
-  const got = { coins: `+${fmtCost(r.n)}🪙`, sun: `☀️+${fmtCost(r.n)}`, water: `💧+${fmtCost(r.n)}` }[r.kind];
-  scene.goldenEggFx(uid, got, at); // 주운 뒤엔 알이 없어 자리를 다시 못 구하므로 누른 자리를 넘김
-  showEggOpen(r.kind, r.n);
+  scene.goldenEggFx(uid, at); // 치운 뒤엔 자리를 다시 못 구하므로 누른 자리를 넘김
+  showEggOpen(uid);
 }
 
 // 🔭 별똥별: 떨어진 별을 누르면 줍기(⭐1 — 지금 계절 별자리의 빈 별을 차례로 켬), 하늘을 스쳐 가는 별을 누르면 잡기(✨ 별가루 하나)
@@ -838,16 +834,12 @@ const EGG_PRIZE = {
   water: { icon: '💧', title: '진짜이슬이 들어 있었어요!', line: '🐔 새벽마다 한 방울씩 모았대요' },
 };
 let eggOpen = null;
-function showEggOpen(kind, n) {
-  const p = EGG_PRIZE[kind], el = $('egg-open');
-  if (!p) return;
+function showEggOpen(uid) {
+  const el = $('egg-open');
   clearTimeout(eggOpen?.timer);
-  eggOpen = { cracked: false };
+  eggOpen = { uid, cracked: false };
   el.className = 'egg-open';
-  el.querySelector('.eo-icon').innerHTML = iconize(p.icon);
-  el.querySelector('.eo-amt').textContent = `+${fmtCost(n)}`;
-  el.querySelector('.eo-title').textContent = t(p.title);
-  el.querySelector('.eo-line').textContent = t(p.line);
+  for (const k of ['.eo-icon', '.eo-amt', '.eo-title', '.eo-line']) el.querySelector(k).textContent = '';
   el.querySelector('.cd-hint').textContent = t('톡톡… 안에서 뭔가 움직여요');
   const ok = el.querySelector('.cd-ok');
   ok.hidden = true; ok.textContent = t('좋아요!');
@@ -855,14 +847,23 @@ function showEggOpen(kind, n) {
   el.hidden = false;
   void el.offsetWidth;
   el.classList.add('in');
-  sfx.coin?.(0);
+  for (const ms of [60, 380, 760, 900]) setTimeout(() => { if (eggOpen && !eggOpen.cracked) sfx.knock?.(1); }, ms); // 톡, 톡… 톡톡
   eggOpen.timer = setTimeout(crackEgg, 1300);
 }
-function crackEgg() {
-  const el = $('egg-open');
-  if (!eggOpen || eggOpen.cracked) return;
-  eggOpen.cracked = true;
-  clearTimeout(eggOpen.timer);
+async function crackEgg() { // 이때 비로소 받음: 위쪽 코인·햇볕·이슬도 알이 깨지면서 함께 오름
+  const el = $('egg-open'), E = eggOpen;
+  if (!E || E.cracked) return;
+  E.cracked = true;
+  clearTimeout(E.timer);
+  const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'collectGoldenEgg', uid: E.uid }) }).then((x) => x.json()).catch(() => ({}));
+  E.got = true; if (r.state) update(r.state);
+  if (eggOpen !== E) return;
+  const p = r.ok && EGG_PRIZE[r.kind];
+  if (!p) return closeEggOpen(); // 그사이 다른 탭에서 이미 주웠으면 알림 없이 조용히 닫힘
+  el.querySelector('.eo-icon').innerHTML = iconize(p.icon);
+  el.querySelector('.eo-amt').textContent = `+${fmtCost(r.n)}`;
+  el.querySelector('.eo-title').textContent = t(p.title);
+  el.querySelector('.eo-line').textContent = t(p.line);
   el.classList.add('cracked');
   el.querySelector('.cd-hint').textContent = '';
   el.querySelector('.cd-burst').innerHTML = Array.from({ length: 22 }, (_, k) => {
@@ -2300,6 +2301,7 @@ let workerIds = null; // 바로 전 상태의 일하는 세션 id들 (처음 받
 function update(s) {
   localize(s);
   // 아직 서버에 안 보낸 칠하기는 유지
+  if (eggOpen && !eggOpen.got && s.goldenEggs?.[eggOpen.uid]) s.goldenEggs[eggOpen.uid].egg = false; // 🥚 손에 든 알은 깨질 때까지 닭장에 다시 안 보이게
   for (const [k, [, , kind]] of pendingPaint) kind ? (s.ground[k] = kind) : delete s.ground[k];
   if (s.fences) for (const [k, [, , , v]] of pendingFence) v ? (s.fences[k] = v) : delete s.fences[k];
   if (s.bridges) for (const [k, [, , v]] of pendingBridge) v ? (s.bridges[k] = v) : delete s.bridges[k];

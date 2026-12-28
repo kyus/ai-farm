@@ -9108,14 +9108,13 @@ export class Scene {
     this.drawTwinkle(p.x, p.y, (1.3 + Math.sin(this.t * 30) * 0.2) * k, 1, '255,252,235');
     ctx.restore();
   }
-  // 황금알을 주우면: 알 자리에서 금빛 반짝이가 흩어지고 받은 것이 떠오름
-  goldenEggFx(uid, label, at) {
+  // 황금알을 주우면: 알 자리에서 금빛 반짝이가 흩어짐 (무엇이 나왔는지는 알이 깨질 때 — app.js crackEgg)
+  goldenEggFx(uid, at) {
     const d = this.state?.decor?.find((x) => x.uid === uid);
     const e = at || (d && this.goldenEggSpot(d));
     if (!e) return;
     const x = iso.x(e.i, e.j), y = this.gy(e.i, e.j);
     for (let k = 0; k < 14; k++) this.particles.push({ k: 'spark', x: x + (Math.random() - 0.5) * 10, y: y - 2 - Math.random() * 8, life: 0.9, d: k * 0.04 });
-    this.float(label, x, y - 12, '#ffe58a');
   }
   drawGift(x, y, t, special = false) {
     const ctx = this.ctx, b = Math.abs(Math.sin(t * 3)) * 1.2;

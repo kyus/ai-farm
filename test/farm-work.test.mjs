@@ -1854,6 +1854,14 @@ test('물길: 처음 물(예전 저수지)도 물길 칸 · 처음 물보다 늘
   assert.equal(UPGRADES.some((u) => u.id === 'reservoir'), false, '상점에 저수지 없음');
 });
 
+test('🪨 땅 위 디딤돌 밑으로 물길을 내면 물레방아 물이 그 너머 밭까지 이어짐', () => {
+  const g = newGame(), s = g.state; s.coins = 1e9; s.ground = {}; s.fields[0].i = 30; s.fields[0].j = 30;
+  s.decor = [{ id: 'waterwheel', uid: 1, i: 20, j: 31, flip: false }, { id: 'stepping-stones', uid: 2, i: 25, j: 31, flip: true }, { id: 'bench', uid: 3, i: 26, j: 33 }];
+  const row = []; for (let i = 22; i < 30; i++) row.push([i, 31, 'water']); g.paintGround([[22, 32, 'water'], ...row, [26, 33, 'water']]);
+  assert.equal(s.ground['25,31'], 'water', '디딤돌 밑에도 물길'); assert.equal(s.ground['26,33'], undefined, '다른 장식 밑은 그대로 안 됨');
+  assert.deepEqual(g.wheelReach().fields, [0]); assert.equal(s.decor.length, 3);
+});
+
 test('🏖️ 모래 둑: 2×2 로 뭉친 넓은 물 둘레에만 (한 칸 폭 물줄기 옆은 풀밭)', () => {
   const g = Object.fromEntries(START_WATER.map((k) => [k, 'water']));
   for (let i = 40; i < 46; i++) g[`${i},40`] = 'water'; // 한 칸 폭 물줄기
