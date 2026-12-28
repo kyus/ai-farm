@@ -19,8 +19,7 @@ export const E = {
   back: (p) => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2, bounce: (p) => 1 - Math.abs(Math.cos(p * Math.PI * 2.5)) * (1 - p) ** 1.6,
 };
 const imgs = new Map();
-const BORROW = { heart: 'moss' }; // 🌳 배경 그림이 오기 전까지 이끼 숲을 빌려 씀
-export const stageSrc = (theme, star) => `/assets/stages/${BORROW[theme] || theme}.webp${star >= 3 && !BORROW[theme] ? '#deep' : ''}`;
+export const stageSrc = (theme, star) => `/assets/stages/${theme}.webp${star >= 3 && theme !== 'heart' ? '#deep' : ''}`; // 🌳 숲의 심장은 계절 빛깔을 입히므로 보랏빛을 안 씌움
 // 초당 그리는 장수를 농장(scene.js FPS)과 같게: 보는 동안 60, 다른 창을 쓰는 동안 30. 120Hz 화면에서 두 배로 그리지 않게
 export function pacer() {
   let due = 0;

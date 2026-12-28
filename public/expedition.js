@@ -195,7 +195,7 @@ export const THEMES = {
   },
 };
 // 🌳 숲의 심장 (★4): 아직 수호자와 싸우는 장면만 있어 THEMES 에 안 넣음 — 지도·야영지·보상 어디에도 안 나옴 (방과 보상이 정해지면 옮김)
-export const HEART_STAGE = { name: '숲의 심장', emoji: '🌳', stage: 'moss', cover: '이끼가 길을 덮었어요', pay: 0, foes: [], boss: { id: 'haechi', name: '숲의 해치', emoji: '🦁', hp: 4200, atk: 350, agi: 9, boss: true, seasons: true } };
+export const HEART_STAGE = { name: '숲의 심장', emoji: '🌳', cover: '이끼가 길을 덮었어요', pay: 0, foes: [], boss: { id: 'haechi', name: '숲의 해치', emoji: '🦁', hp: 4200, atk: 350, agi: 9, boss: true, seasons: true } };
 export const stageOf = (id) => (id === 'heart' ? HEART_STAGE : THEMES[themeOf(id)]);
 // 지도 하나가 주는 것: 특징 × 스테이지 (what: coins · stone · xp · prize)
 export const richOf = (theme, trait, what) => (traitOf(trait)[what] ?? 1) * (stageOf(theme).pay ?? 1);
