@@ -10,6 +10,7 @@ import { MOSS, MOSS_GLADES, MOSS_GIANTS, MOSS_GATE, FRONTIER, mossGround, inMoss
 import { HEART_GATE, mossPower, petStats } from '../public/expedition.js';
 
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-moss-')), 'save.json'));
+const wide = (g) => { g.state.frontier = Object.fromEntries(FRONTIER.map((z) => [z.id, { open: true }])); return g; }; // 개척지를 모두 넓힌 농장
 const withGate = (f) => { HEART_GATE.open = true; try { return f(); } finally { HEART_GATE.open = false; } };
 const ij = (k) => k.split(',').map(Number), near = (k) => { const [i, j] = ij(k); return [`${i + 1},${j}`, `${i - 1},${j}`, `${i},${j + 1}`, `${i},${j - 1}`]; };
 const pieces = (set) => { const left = new Set(set); let n = 0; while (left.size) { n++; const q = [left.values().next().value]; left.delete(q[0]); while (q.length) for (const k of near(q.pop())) if (left.delete(k)) q.push(k); } return n; };
@@ -31,7 +32,7 @@ test('🍄 땅 모양: 개울은 연못까지 하나로, 오솔길은 다리를 
 });
 
 test('🍄 1층을 처음 이기면 열림: 빈 칸에만 깔고, 이미 놓은 것은 그대로, 코인은 안 듦', () => withGate(() => {
-  const g = newGame(), s = g.state, G = mossGround(), [w0, w1] = G.water, [t0] = G.trail; s.coins = 777;
+  const g = wide(newGame()), s = g.state, G = mossGround(), [w0, w1] = G.water, [t0] = G.trail; s.coins = 777;
   s.ground[w0] = 'stone'; s.decor.push({ id: 'barrel', uid: 7001, i: ij(w1)[0], j: ij(w1)[1] }); const water = g.waterTiles, tiles = g.streamTiles, cost = g.waterTileCost(), ver = s.groundVer || 0;
   const won = g.heartPrize({ floor: 1 }); assert.equal(won.land, true); assert.equal(g.heartPrize({ floor: 2 }).land, undefined, '한 번만');
   assert.equal(s.ground[w0], 'stone'); assert.equal(s.ground[w1], undefined); assert.equal(s.ground[t0], 'mulch'); assert.equal(Object.values(s.ground).filter((v) => v === 'water').length, water + G.water.size - 2);
@@ -42,12 +43,12 @@ test('🍄 1층을 처음 이기면 열림: 빈 칸에만 깔고, 이미 놓은 
 }));
 
 test('🍄 땅이 생기기 전에 1층을 이긴 농장도 다음 때에 열림 · 심장 나무는 상점에 안 나옴', () => withGate(() => {
-  const g = newGame(); g.finishFrontier(); assert.ok(!g.state.frontier?.moss); g.state.expHeart = 1; g.finishFrontier(); assert.ok(g.state.frontier.moss.open);
+  const g = wide(newGame()); g.finishFrontier(); assert.ok(!g.state.frontier.moss); g.state.expHeart = 1; g.finishFrontier(); assert.ok(g.state.frontier.moss.open);
   const D = DECOR.find((d) => d.id === 'heart-tree'); assert.ok(D.cost === null && D.merchant && D.noTrade && D.max === 1); assert.equal(g.act({ type: 'buyDecor', id: 'heart-tree' }).ok, false);
 }));
 
 test('🍄 숲의 물은 땅에 딸린 것: 지워도 무료 칸이 안 생기고 다시 거저 냄 (딴 데로 옮겨 쓰지 못함)', () => withGate(() => {
-  const g = newGame(), s = g.state; s.coins = 0; s.waterFree = 0; g.heartPrize({ floor: 1 }); const [k] = [...mossGround().water].filter((q) => s.ground[q] === 'water' && !s.bridges[q]), [i, j] = ij(k), cost = g.waterTileCost();
+  const g = wide(newGame()), s = g.state; s.coins = 0; s.waterFree = 0; g.heartPrize({ floor: 1 }); const [k] = [...mossGround().water].filter((q) => s.ground[q] === 'water' && !s.bridges[q]), [i, j] = ij(k), cost = g.waterTileCost();
   assert.ok(g.paintGround([[i, j, null]]).ok); assert.equal(s.ground[k], undefined); assert.equal(s.waterFree, 0); assert.equal(g.waterTileCost(), cost);
   assert.ok(!g.paintGround([[i, j, 'water']]).poor); assert.equal(s.ground[k], 'water'); assert.equal(s.coins, 0); g.undoPaint(); assert.equal(s.ground[k], undefined); g.undoPaint(); assert.equal(s.ground[k], 'water'); assert.equal(s.waterFree, 0);
   const own = [100, -100]; assert.equal(g.paintGround([[...own, 'water']]).poor, true, '딸린 물이 아닌 칸은 제값');
@@ -55,7 +56,7 @@ test('🍄 숲의 물은 땅에 딸린 것: 지워도 무료 칸이 안 생기�
 
 test('🍄 여기 집을 둔 펫: 체력·힘 +3%, 이긴 층이 두 배가 될 때마다 +1%p (끝없이) · 재주는 그대로 · 밖에 살면 없음', () => withGate(() => {
   for (const [f, p] of [[0, 0], [1, 0.03], [2, 0.04], [4, 0.05], [8, 0.06], [16, 0.07], [32, 0.08], [1024, 0.13]]) assert.ok(Math.abs(mossPower(f) - p) < 1e-9, `${f}층`);
-  const g = newGame(), s = g.state, [i, j] = MOSS_GLADES[1].map(Math.round); s.decor.push({ id: 'bear-den', uid: 8800, i, j }, { id: 'doghouse-corgi', uid: 8801, i: 30, j: 30 }); s.pets[8800] = { love: 150 }; s.pets[8801] = { love: 150 };
+  const g = wide(newGame()), s = g.state, [i, j] = MOSS_GLADES[1].map(Math.round); s.decor.push({ id: 'bear-den', uid: 8800, i, j }, { id: 'doghouse-corgi', uid: 8801, i: 30, j: 30 }); s.pets[8800] = { love: 150 }; s.pets[8801] = { love: 150 };
   assert.equal(g.view().expedition.land, undefined, '땅이 없으면 집을 놓을 때 알릴 것도 없음');
   const get = () => Object.fromEntries(g.expRoster().map((p) => [p.uid, p])), before = get(); assert.equal(before[8800].land, 0);
   s.expHeart = 8; g.finishFrontier(); const now = get(), b = now[8800], base = petStats(b.pet, b.lv, b.plus, b.grow); assert.ok(Math.abs(b.land - 0.06) < 1e-9); assert.ok(Math.abs(g.view().expedition.land - 0.06) < 1e-9, '집을 놓기 전에도 얼마나 오르는지 보임');
@@ -73,3 +74,11 @@ test('🍄 지도에 그린 큰 버섯과 돌문: 버섯은 길·물·나무를 
   assert.ok(G.trail.has(MOSS_GATE.join(',')));
   for (const f of ['moss-giant-teal', 'moss-giant-purple', 'moss-giant-family', 'moss-gate']) assert.ok(fs.existsSync(`public/assets/props/${f}.webp`), f);
 });
+
+test('🍄 개척지를 모두 넓힌 농장에서만 열림: 먼저 이겼으면 기다렸다가, 마지막 안개가 걷힌 뒤에 열림', () => withGate(() => {
+  const g = newGame(), s = g.state, need = () => g.view().expedition.landNeed; s.expPieces = 16; assert.deepEqual(need(), FRONTIER.map((z) => z.name));
+  s.frontier = { lake: { open: true, done: 1 } }; assert.deepEqual(need(), ['햇살 들판']);
+  assert.equal(g.heartPrize({ floor: 1 }).land, 'wait'); assert.ok(!s.frontier.moss); assert.ok(!s.decor.some((d) => d.id === 'heart-tree')); assert.equal(g.heartPrize({ floor: 2 }).land, 'wait'); g.finishFrontier(); assert.ok(!s.frontier.moss);
+  const now = Date.now(); s.frontier.meadow = { start: now - 9, done: now }; g.finishFrontier(now); assert.ok(s.frontier.meadow.open && !s.frontier.moss, '들판의 안개가 걷히는 것부터'); g.finishFrontier(now + 5000); assert.ok(!s.frontier.moss);
+  g.finishFrontier(now + 9000); assert.ok(s.frontier.moss.open); assert.equal(need(), undefined); assert.ok(s.decor.some((d) => d.id === 'heart-tree'));
+}));

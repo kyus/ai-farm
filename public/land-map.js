@@ -1,6 +1,7 @@
 // 🧩 새 땅의 지도: 열여섯 조각으로 찢긴 이끼 숲 지도. 모은 만큼 제자리에 끼워지고, 못 모은 자리는 어두운 빈칸
 import { TAU, INK, clamp } from './stage-kit.js';
 import { EXP_PIECES, rng } from './expedition.js';
+import { t as say, tr } from './i18n.js';
 import { MOSS, MOSS_GLADES, MOSS_TRAILS, MOSS_RIVER, MOSS_BRIDGE, MOSS_GIANTS, MOSS_GATE, mossOpenAt } from './frontier.js';
 
 const w = 640, h = 360, NX = 4, NY = 4; // 지도 그림의 크기 · 가로 넷 세로 넷 (곱이 EXP_PIECES)
@@ -54,6 +55,7 @@ const trace = (c, n) => { c.beginPath(); SHAPE[n].pts.forEach(([x, y]) => c.line
 function cut(c, n, glow = 0) { // 조각 하나를 제자리에
   ART ||= paint(); c.save(); c.lineJoin = 'round'; trace(c, n); c.strokeStyle = INK; c.lineWidth = 9; c.stroke(); c.save(); c.clip(); c.drawImage(ART, 0, 0, w, h); c.restore(); c.strokeStyle = glow ? `rgba(255,236,150,${.35 + glow * .65})` : 'rgba(255,248,214,.55)'; c.lineWidth = 2.5 + glow * 5; c.stroke(); c.restore();
 }
+export const landName = (need) => (need.length > 1 ? say('남은 개척지') : tr(need[0])); // 이끼 숲이 열리려면 더 넓혀야 하는 땅 (view.landNeed)
 export const LAND_RATIO = h / w;
 export const slotOf = (nth) => { const s = SHAPE[ORDER[nth - 1]]; return [(s.x - w / 2) / w, (s.y - h / 2) / w]; }; // 지도 너비를 1 로 본 자리
 export function landBoard(c, x, y, size, n, { glow = 0, t = 0 } = {}) { // 조각을 끼우는 판 (n: 모은 수 · glow: 방금 끼운 조각의 빛)

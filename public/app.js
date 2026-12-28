@@ -29,6 +29,7 @@ import { PEN_KINDS } from './pens.js';
 import { layGround } from './grounds.js';
 const sfx = new Sfx();
 import { Scene, WIDE_BRUSH, BRUSH_SIZES, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf, PETS } from './scene.js';
+import { landName } from './land-map.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html 에 적힌 글자(한국어 원문)를 고른 언어로: 글자 조각·title 등은 그대로 사전에서 찾고,
@@ -2425,6 +2426,9 @@ function nextGoal(s) {
   goalGo = null;
   const w = s.waiting?.n ? s.waiting : null;
   waitSince = w ? waitSince || Date.now() : 0;
+  // 🍄 이겨서 받을 이끼 숲이 개척지를 기다리는 중: 코인이 되면 맨 먼저, 모자라면 개척지 차례에
+  const mz = mossNeed() && s.frontier?.find((z) => z.st === 'ready'), mossGoal = () => t('🍄 {name|을} 넓히면 이끼 숲도 열려요 · 맵 끝 🚧 팻말을 눌러요', { name: landName(mossNeed()) });
+  if (mz && s.coins >= mz.cost && (goalGo = { to: 'frontier', id: mz.id })) return mossGoal();
   const orders = (s.orders || []).filter((o) => o.ready).length;
   if (s.hasBoard && orders && (goalGo = { to: 'orders' })) return t('📋 납품할 수 있는 주문이 {n}개 있어요 · 주문 게시판을 눌러요', { n: orders });
   if (barnNew() === 'sell') { const v = stockValue(); if (v && (goalGo = { to: 'stock' })) return t('📦 창고에 작물 {n}개가 쌓였어요 · 팔면 +{c}🪙', { n: fmt(stockTotal()), c: fmt(v) }); }
@@ -2476,6 +2480,7 @@ function nextGoal(s) {
   if (!gap && more?.cost != null && !more.need && s.coins >= more.cost && (goalGo = { to: 'field' })) return t('🌾 새 밭을 하나 더 놓을 수 있어요 ({cost}🪙) · 눌러서 놓을 곳을 골라요', { cost: fmt(more.cost) });
   // 🗺️ 열 수 있는 개척지 (레벨·코인 됨 · 다른 공사 없음) → 누르면 그쪽 🚧 팻말로 화면을 옮김
   const fz = (s.frontier || []).find((z) => z.st === 'ready' && s.coins >= z.cost);
+  if (mz && (goalGo = { to: 'frontier', id: mz.id })) return mossGoal();
   if (fz && (goalGo = { to: 'frontier', id: fz.id })) return t('🗺️ 개척지 {emoji} {name|을} 열 수 있어요 · 맵 끝 🚧 팻말을 눌러요', { emoji: fz.emoji, name: tr(fz.name) });
   // ⛲ 여신 조각상: 농가 2단계부터 지을 수 있는데 특전(의뢰 보상 골라 받기·상인 자주)을 모르고 지나치기 쉬움
   const gd = s.decorCatalog.find((d) => d.id === 'goddess-statue');
@@ -2558,6 +2563,8 @@ async function frontierIntro(id) {
   });
   if (pick === 'go') openFrontier(id);
 }
+// 🍄 숲의 심장 1층을 이겼는데 개척지가 남아 이끼 숲이 기다리는 중이면 남은 개척지 이름들
+function mossNeed() { return (state?.expedition?.heart?.floor > 1 && state.expedition.landNeed) || null; }
 async function openFrontier(id) {
   const z = state?.frontier?.find((x) => x.id === id);
   if (!z) return;
@@ -2569,6 +2576,7 @@ async function openFrontier(id) {
     building: t('🔨 공사 중 — {left} 뒤에 열려요 (서버가 꺼져 있어도 시간이 지나면 끝나요)', { left: fmtTime(left / 1000) }),
   }[z.st] || '';
   const body = `<p>${tr(z.perk)}</p>
+    ${mossNeed() ? `<p><b>${t('🍄 {name|을} 넓히면 이끼 숲도 열려요', { name: landName(mossNeed()) })}</b></p>` : ''}
     <p class="muted">${t('🗺️ 공사가 끝나면 맵이 그쪽으로 넓어져요 · 한 번에 한 곳만 공사해요')}</p>
     <p><b>${fmtCost(z.cost)}🪙</b> · ⏳ ${t('{h}시간 공사', { h: z.hours })} · Lv.${z.level}</p>${status ? `<p class="cf-warn">${status}</p>` : ''}`;
   const can = z.st === 'ready' && state.coins >= z.cost;

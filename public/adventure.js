@@ -3,7 +3,7 @@
 import { t, tr } from './i18n.js';
 import { HEART_STAR, EXP_MAX_LV, THEMES, stageOf, recOf, EXP_GUIDE, layersOf, GIFTS, EXP_WARN, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, lunchTurns, EXP_PIECES, TROPHIES, LEGENDS, growGain, growPct, MAP_TRAITS, kidsIn, blows } from './expedition.js';
 import { drawGrow, drawGrowOne, growOf } from './legend-glow.js';
-import { landBoard, landPiece, slotOf, LAND_RATIO } from './land-map.js';
+import { landBoard, landPiece, landName, slotOf, LAND_RATIO } from './land-map.js';
 import { flap, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit, stageSrc } from './stage-kit.js';
 import { createMapMoss } from './map-moss.js';
 import { createBattle, FOE, MOOD, petSpot, foeSpot } from './battle.js';
@@ -34,7 +34,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   const burst = (n, f) => { for (let i = 0; i < n; i++) part(f(i / n)); };
   const dust = (x, y, n = 3) => burst(n, () => ({ kind: 'dust', x: x + rnd(-14, 14), y: y + rnd(-4, 4), vx: rnd(-190, -40), vy: rnd(-50, -5), drag: 3, size: rnd(9, 20), life: rnd(300, 600), color: mood().dust }));
   const sparkle = (x, y, n, color, w = 60) => burst(n, () => ({ x: x + rnd(-w, w), y: y + rnd(-w * .5, w * .5), vy: rnd(-150, -30), vx: rnd(-40, 40), size: rnd(9, 24), life: rnd(500, 1100), color }));
-  const pop = (x, y, text, col = ['#fff7c0', '#ffc13d'], size = 42) => pops.push({ t: 0, x, y, text, col, size });
+  const pop = (x, y, text, col = ['#fff7c0', '#ffc13d'], size = 42, ms = 1300) => pops.push({ t: 0, x, y, text, col, size, ms }); // ms: 떠 있는 시간
   const shake = (v) => { ui.shake = Math.max(ui.shake, calm ? v * .2 : v); };
 
   // ── 원정대
@@ -179,7 +179,8 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
       await tween(calm ? 160 : 620, (p) => { v.y = o.y - 90 - p * 175; v.r = 12 + p * 44; }, E.back); if (!on) return; sfx.unlock(); pop(o.x, o.y - 362, `${t(G.name)}!`, fire ? ['#f6e6ff', '#b478ff'] : ['#f2fbff', '#6fb8ff'], 42); pop(o.x, o.y - 322, `${t('체력·힘·재주')} +${growPct(growGain(r.grow.n))}%`, undefined, 26); await sleep(1700); if (!on) return; await tween(240, (p) => { v.a = 1 - p; }); ui.charm = null;
     }
     if (r.piece) { await newPiece(o, r.piece); if (!on) return; }
-    if (r.land) { sfx.signUp(3); sfx.win(); shake(6); for (const d of [-190, -65, 65, 190]) sparkle(640 + d, 300, 16, '#a6f06a', 90); pop(640, 250, t('이끼 숲이 열렸어요!'), ['#f4ffd8', '#8fdc5a'], 60); await sleep(2100); if (!on) return; } // 🍄 처음 이기면 새 땅
+    if (r.land === 'wait') { const need = api.view().landNeed; if (need) { sfx.signUp(2); sparkle(640, 300, 20, '#a6f06a', 120); pop(640, 250, t('{name|을} 넓히면 이끼 숲이 열려요', { name: landName(need) }), ['#f4ffd8', '#8fdc5a'], 46, 3400); await sleep(3300); if (!on) return; } } // 🍄 아직 안 넓힌 개척지가 있으면 무엇을 하면 열리는지
+    else if (r.land) { sfx.signUp(3); sfx.win(); shake(6); for (const d of [-190, -65, 65, 190]) sparkle(640 + d, 300, 16, '#a6f06a', 90); pop(640, 250, t('이끼 숲이 열렸어요!'), ['#f4ffd8', '#8fdc5a'], 60); await sleep(2100); if (!on) return; } // 🍄 처음 이기면 새 땅
     await fade(o);
   }
   async function newPiece(o, n) { // 🧩 상자에서 떠오른 조각이 커다랗게 빛나다 빈 지도판의 제자리에 끼워짐
@@ -405,7 +406,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     const line = [r.xp || run.theme !== 'heart' ? `${t('경험치')} +${r.xp}` : '', r.maps ? `${t('보물지도')} ${mapNames(r)}` : '', how === 'clear' && r.floor ? t('다음은 {n}층이에요', { n: r.floor + 1 }) : '', how === 'wipe' && run.star && (r.coins || r.stone || !heart()) ? t(r.near?.hungry ? '챙긴 보물의 1/3만 들고 왔어요' : '챙긴 보물의 1/3만 들고, 도시락은 두고 왔어요') : ''].filter(Boolean).join('   '); kit.text(line, W / 2, 332, 28, { fill: '#d9f3a8' }); if (r.near) kit.text((r.near.hungry ? `${t('도시락이 다 떨어졌어요')}  ·  ` : '') + (r.near.boss ? t('보스 체력이 {n}% 남았어요', { n: r.near.left }) : t('보스까지 {n}칸 남았어요', { n: Math.ceil(r.near.steps) })), W / 2, 228, 27, { fill: r.near.boss && r.near.left <= 30 ? '#ffb39c' : '#e6d9bb' }); const food = r.lunch || r.feast?.items; let yy = 374; if (food && Object.keys(food).length) { const xs = Object.entries(food).slice(-6), say = r.feast ? `${t('승리 잔치!')}  ${t('경험치')} +${r.feast.xp}%` : t('남은 도시락'); c.font = "25px 'Jua'"; const tw = c.measureText(say).width + 18, ws = xs.map(([, n]) => c.measureText(`${n}`).width + 62); let x = W / 2 - (tw + ws.reduce((a, b) => a + b, 0)) / 2; kit.text(say, x, yy, 25, { align: 'left', fill: '#e6d9bb' }); x += tw; xs.forEach(([id, n], i) => { kit.food(id, x + 20, yy, 18); kit.text(`${n}`, x + 44, yy, 25, { align: 'left', fill: '#fff1c9' }); x += ws[i]; }); yy += 38; } if (r.ups.length) { kit.text(r.ups.map((u) => `${tr(u.name)} Lv.${u.lv}!`).join('   '), W / 2, yy, 28, { fill: '#ffe08a' }); yy += 38; } if (r.down.length) kit.text(`${r.down.map((n) => tr(n)).join(', ')} — ${t('한 시간 쉬어요')}`, W / 2, yy, 24, { fill: '#cfd6c4' }); c.restore(); if (mode === 'done') { const deeper = win && heart() && api.view().heart && api.view().maps > 0; if (win && !teach() && !deeper) plank('out', W / 2 + 50, 640, 300, t('농장으로')); else { plank('regroup', W / 2 - 120, 640, 310, t(deeper ? '다음 층으로' : !teach() ? (grown() ? '강화하러 가기' : '훈련하러 가기') : win ? '야영지로' : '다시 가 보기')); plank('out', W / 2 + 220, 640, 270, t('농장으로')); } }
   }
   function drawPops() {
-    for (const p of pops) { const q = p.t / 1300, z = q < .1 ? lerp(.4, 1.3, q / .1) : q < .2 ? lerp(1.3, 1, (q - .1) / .1) : 1; c.save(); c.globalAlpha = q > .7 ? 1 - (q - .7) / .3 : 1; c.translate(p.x, p.y - E.out(q) * 50); c.scale(z, z); kit.text(p.text, 0, 0, p.size, { fill: kit.grad(0, p.size, ...p.col) }); c.restore(); }
+    for (const p of pops) { const q = p.t / 1300, z = q < .1 ? lerp(.4, 1.3, q / .1) : q < .2 ? lerp(1.3, 1, (q - .1) / .1) : 1; c.save(); c.globalAlpha = clamp((p.ms - p.t) / 390, 0, 1); c.translate(p.x, p.y - E.out(Math.min(1, q)) * 50); c.scale(z, z); kit.text(p.text, 0, 0, p.size, { fill: kit.grad(0, p.size, ...p.col) }); c.restore(); }
   }
   function drawIris() {
     if (ui.iris < 1) { c.fillStyle = '#0c1208'; c.beginPath(); c.rect(0, 0, W, H); const R = E.io(ui.iris) * 820; for (let i = 60; i >= 0; i--) { const a = (i / 60) * TAU, d = R * (1 + .06 * Math.sin(i * 1.7)); c[i === 60 ? 'moveTo' : 'lineTo'](W / 2 + Math.cos(a) * d, H / 2 + Math.sin(a) * d); } c.closePath(); c.fill('evenodd'); }
@@ -436,7 +437,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   }
   function step(ms) {
     const dt = Math.min(ms, 50); now += dt; const over = []; for (const w of tweens) { w.t += dt; const p = clamp(w.t / w.ms, 0, 1); w.fn(w.ease(p)); if (p >= 1) over.push(w); } tweens = tweens.filter((w) => !over.includes(w)); for (const w of over) w.ok();
-    const k = dt / 1000; parts = parts.filter((p) => (p.t += dt) < p.life); pops = pops.filter((p) => (p.t += dt) < 1300); for (const p of parts) { p.vy += p.g * k; const d = Math.exp(-p.drag * k); p.vx *= d; p.vy *= d; p.x += p.vx * k; p.y += p.vy * k; p.rot += p.vr * k; if (p.floor && p.y > p.floor && p.vy > 0) { p.y = p.floor; p.vy *= -.35; p.vx *= .5; p.vr *= .5; } }
+    const k = dt / 1000; parts = parts.filter((p) => (p.t += dt) < p.life); pops = pops.filter((p) => (p.t += dt) < p.ms); for (const p of parts) { p.vy += p.g * k; const d = Math.exp(-p.drag * k); p.vx *= d; p.vy *= d; p.x += p.vx * k; p.y += p.vy * k; p.rot += p.vr * k; if (p.floor && p.y > p.floor && p.vy > 0) { p.y = p.floor; p.vy *= -.35; p.vx *= .5; p.vr *= .5; } }
     ui.rush = lerp(ui.rush, clamp((trip - tripWas) / Math.max(dt, 1) / 1.1, 0, 1), 1 - Math.exp(-dt / 160)); tripWas = trip;
     ui.shake *= Math.exp(-dt / 70); if (ui.shake < .3) ui.shake = 0; ui.flash *= Math.exp(-dt / 110); for (const u of units) { kit.flex(u, dt); if (u.wing) u.up = clamp((u.up || 0) + dt * (u.run || u.aloft ? .004 : -.003), 0, 1); u.hud *= Math.exp(-dt / 160); u.hpg = u.hpg > u.hpv ? Math.max(u.hpv, u.hpg - u.max * k * .55) : u.hpv; if ((mode === 'idle' || mode === 'lobby' && !u.run) && !u.down && !u.z && Math.random() < dt / 5200) hop(u, 24, 260); }
   }

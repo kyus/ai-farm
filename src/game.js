@@ -1636,12 +1636,14 @@ export class Game {
       this.addLog('🗺️ {emoji} {name} 개척 공사가 끝났어요 — 맵이 넓어졌어요!', { emoji: z.emoji, name: z.name });
     }
     if (n) { s.groundVer = (s.groundVer || 0) + 1; this.syncFrontier(); }
-    if (HEART_GATE.open && s.expHeart >= 1 && !s.frontier?.moss) this.openMoss(now); // 땅이 생기기 전에 1층을 이긴 농장
+    if (HEART_GATE.open && s.expHeart >= 1 && !n && FRONTIER.every((z) => now - (s.frontier?.[z.id]?.done || 0) > 8000)) this.openMoss(now); // 1층을 먼저 이긴 농장: 마지막 개척지의 안개가 걷히는 걸 보고 나서 열림
   }
-  // 🍄 이끼 숲: 숲의 심장 1층을 이기면 열리는 땅 (공사·코인 없음). 빈 칸에 개울·연못·오솔길·다리를 깔고 숲 안쪽에 심장 나무를 세움
+  // 아직 안 넓힌 개척지 이름 (이끼 숲은 여기까지 다 넓힌 맵에 이어 붙는 땅이라, 하나라도 남으면 안개가 숲 옆에서 뚝 끊김)
+  get landNeed() { return FRONTIER.filter((z) => !this.frontierOpen(z.id)).map((z) => z.name); }
+  // 🍄 이끼 숲: 개척지를 모두 넓히고 숲의 심장 1층을 이기면 열리는 땅 (공사·코인 없음). 빈 칸에 개울·연못·오솔길·다리를 깔고 숲 안쪽에 심장 나무를 세움
   openMoss(now = Date.now()) {
     const s = this.state, g = s.ground;
-    if (s.frontier?.moss) return false;
+    if (s.frontier?.moss || this.landNeed.length) return false;
     (s.frontier ||= {}).moss = { open: true, at: now };
     const G = mossGround(), empty = (k) => !g[k] && this.freeTile(...k.split(',').map(Number));
     for (const k of G.water) if (empty(k)) g[k] = 'water';
@@ -3902,7 +3904,7 @@ export class Game {
   // 이긴 층의 보상: 홀수 층 🍀 · 짝수 층 🛡️ 를 꼭, 정해진 층에선 해치 석상도
   heartPrize(e) {
     const s = this.state, gift = heartGift(e.floor), x = TROPHIES.find((q) => q.floor === e.floor); s.expHeart = Math.max(s.expHeart || 0, e.floor); this.expBag[gift] = (this.expBag[gift] || 0) + 1;
-    const land = this.openMoss() || undefined; // 🍄 처음 이기면 이끼 숲이 열림
+    const land = this.openMoss() || (s.frontier?.moss ? undefined : 'wait'); // 🍄 처음 이기면 이끼 숲이 열림 (wait: 개척지를 마저 넓혀야 열림)
     if (!x || s.expTrophy?.[x.id]) return { gift, land };
     (s.expTrophy ||= {})[x.id] = 1; (s.inventory ||= {})[x.id] = (s.inventory[x.id] || 0) + 1; this.addLog('🗿 보스 전리품 {name|을} 얻었어요 → 🔨 꾸미기 보관함', { name: x.name });
     return { gift, statue: x.id, land };
@@ -4113,7 +4115,7 @@ export class Game {
   }
   // 화면용: 정찰이 없으면 두 칸 너머 방은 '?' · 숨은 방은 정찰·강아지가 있어야
   expView(now = Date.now()) {
-    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, early: !s.expGuided && !this.hasDigSite, roster: this.expRoster(now), shy: this.expShy(), heart: this.heartReady ? { floor: (s.expHeart || 0) + 1 } : undefined, land: this.frontierOpen('moss') ? mossPower(s.expHeart) : undefined, trophy: Object.keys(s.expTrophy || {}), bead: LEGENDS.filter((L) => s[L.key]?.got).map((L) => L.id), grow: Object.fromEntries(LEGENDS.map((L) => [L.grow.id, s[L.key]?.grow || 0])), gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, bell: s.expBag?.bell || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
+    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, early: !s.expGuided && !this.hasDigSite, roster: this.expRoster(now), shy: this.expShy(), heart: this.heartReady ? { floor: (s.expHeart || 0) + 1 } : undefined, land: this.frontierOpen('moss') ? mossPower(s.expHeart) : undefined, landNeed: this.heartReady && !s.frontier?.moss && this.landNeed.length ? this.landNeed : undefined, trophy: Object.keys(s.expTrophy || {}), bead: LEGENDS.filter((L) => s[L.key]?.got).map((L) => L.id), grow: Object.fromEntries(LEGENDS.map((L) => [L.grow.id, s[L.key]?.grow || 0])), gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, bell: s.expBag?.bell || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
     if (!e) return base;
     if (e.phase === 'party' && !e.star) base.roster = [...this.expLent(base.roster), ...base.roster];
     const { scout, far, nose } = this.expSees(e), at = e.pos == null ? -1 : e.nodes[e.pos].L, next = e.phase === 'run' ? this.expNext(e) : [];
