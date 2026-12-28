@@ -157,6 +157,7 @@ const RAIL = { h: 26, speed: 1.15, cars: 3, gap: 1.12, len: 0.9, wide: 0.46, tal
 const WT_DY = (1520.7 - 1428) * 230.6 / 1560; // 🌳 4×4 세계수: 줄기가 길어져 잎이 예전보다 위로 (화면 px)
 const CAR_SHEAR = 0.45, CAR_SHEAR_MAX = 0.22; // 비탈에서 열차 그림을 세로로 비트는 정도 (기울기 대비 · 최대)
 const RAIL_OVER = { clear: 8, slope: 8 }; // slope: 한 칸에 오르는 px (가파르면 열차가 툭 꺾여 보여 완만하게)
+const RAIL_STOP = 2, RAIL_STAY = 3; // 🚉 정류장이 선 칸의 값 · 정류장에서 서 있는 초
 const RAIL_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 let RAILS = {};
 // 🚝 계절 테마 색 (그림이 오기 전까지·그림이 없는 부분). 서버 state.railTheme: 'spring'…'winter' | 'auto'(농장 계절 따라)
@@ -180,7 +181,13 @@ const RAIL_PIECES = {
   side: { x: 1.94, y: -30.74, w: 7.58, hb: 13.71, right: true },
   end: { x: -9.52, y: -31.55, w: 0 }, // 폭은 곧은 선로와 같은 배율로 (그림마다 선로 길이가 달라서): w = straight.w × 그림 폭 비율
   pillar: { x: -4.19, y: -24.13, w: 8.39, h: 22.58 },
+  stairs: { w: 18 }, // 자리는 STAIRS (drawStairs)
+  station: { x: -8.64, y: -59.43, w: 39.29, h: 39.29 }, // 🚉 승강장 + 차양 (네 테마 같은 상자 — cut-monorail.py --stations). 선로가 j 로 놓인 칸은 좌우 반전
 };
+const STAIRS = { w: 18, h: 33, ax: 9, foot: 29, turn: 13, reach: 28.5 }; // 🚉 나선 계단 그림: 크기 · 기둥 가운데 x · 위에서 바닥까지 · 한 바퀴 높이 · 그대로 쓰는 높이(더 높으면 한 바퀴씩 이어 붙임)
+const STATION_NEAR = { x: -2.4, y: 4.6 }; // 승강장을 선로 쪽으로 당기고 내려, 바닥 앞 가장자리가 선로 윗면에 바로 맞닿게
+const STATION_HULL = [[-7.4, -49.4], [3.6, -58.6], [29.8, -46.3], [28.7, -29.5], [17.2, -20.5], [-7.9, -35.7]]; // 그림의 둘레 (눌러서 들 때)
+const STATION_CLOCK = { x: 11.18, y: -52.63, r: 2.88 }; // 정류장 그림 속 빈 시계판의 가운데·반지름 (바늘은 게임이 그림)
 // 열차 칸 그림 (가이드 guide-2-train·guide-4-turn, 모두 위에서 내려다본 아이소메트릭): car-a ↘ (↙ 는 반전) ·
 // car-b → (위에서 본 옆, 곡선 한가운데) · car-c ↓ (위에서 본 앞). b·c 가 없는 테마는 car-a 를 폭만 좁혀 곡선을 돎.
 // 값: 미리 줄일 때 쓸 대략 폭(논리 px)
@@ -197,6 +204,13 @@ const railNb = (R, i, j) => RAIL_DIRS.map(([a, c], d) => (railHas(R, i + a, j + 
 // 꺾임·갈림 칸은 그 칸 높이 그대로 평평하게 그림 (railRiseT) → 맞닿은 곧은 칸 끝도 그 높이에 맞춰야 끊기지 않음 (#39)
 //   곧은 칸: 양 끝 높이 ↔ 가운데(제 값)를 이어 오르내림. 끝 높이 = 이웃이 꺾임이면 그 값, 곧은 칸이면 두 칸의 가운데 값
 const railBend = (R, i, j) => { const nb = railNb(R, i, j); return nb.length > 2 || (nb.length === 2 && (nb[0] + 2) % 4 !== nb[1]); }; // 꺾임·갈림(세·네 갈래)
+export const railStraight = (R, i, j) => { const nb = railNb(R, i, j); return nb.length === 1 || (nb.length === 2 && (nb[0] + 2) % 4 === nb[1]); }; // 🚉 정류장을 세울 수 있는 곧은 칸
+// 승강장이 선로를 따라 비켜 설 만큼(칸). 승강장은 한 칸보다 길어서, 뒤쪽 대각선 칸으로 선로가 굽으면 그 반대쪽으로 비킴. 양쪽 다 굽었으면 null (못 세움)
+export function stationSlide(R, i, j) {
+  const alongI = railHas(R, i + 1, j) || railHas(R, i - 1, j), near = railHas(R, i - 1, j - 1), far = alongI ? railHas(R, i + 1, j - 1) : railHas(R, i - 1, j + 1);
+  const [a, b] = alongI ? [1, 0] : [0, 1], next = railHas(R, i + a, j + b), prev = railHas(R, i - a, j - b);
+  return near && far ? null : far ? -0.3 : near ? 0.3 : next && !prev ? 0.3 : prev && !next ? -0.3 : 0; // 선로 끝에선 선로가 있는 쪽으로
+}
 // 꺾임 칸끼리 바로 붙어 있으면(좁은 U자 등) 둘 다 평평해 사이가 끊기므로, 이어진 꺾임 칸 무리는 그중 가장 높은 값으로 맞춤
 export function flattenRailBends(rails, rise) {
   const done = new Set();
@@ -227,13 +241,9 @@ export function railRiseOn(rails, rise, fi, fj) {
   const e0 = alongI ? edge(ti - 1, tj) : edge(ti, tj - 1), e1 = alongI ? edge(ti + 1, tj) : edge(ti, tj + 1);
   return u < 0.5 ? e0 + (own - e0) * u * 2 : own + (e1 - own) * (u - 0.5) * 2;
 }
-// 선로망 → 열차가 도는 길. 가장 큰 이어진 덩어리 하나만.
-// 걷기: 곧장 → 왼쪽 → 오른쪽 중 갈 수 있는 갈래로, 갈림길은 지날 때마다 다음 갈래. 막다른 끝에서만 되돌아감.
-// 모든 칸을 한 번은 지나고 처음 칸에서 처음 방향으로 다시 나설 때 한 바퀴. 되돌아가는 곳이 없으면 고리(loop),
-// 있으면 끝에서 끝까지를 한 구간(leg)으로 나눠 구간마다 섰다가 출발
-export function buildRailNet(R) {
-  const seen = new Set();
-  let best = [];
+// 선로망 → 열차가 다니는 노선들. 이어진 덩어리 하나가 한 노선이고 열차는 노선마다 한 대: 🚉 정류장이 있는 노선 모두 + 정류장 없는 노선 중 가장 긴 하나(처음 산 열차)
+export function railLines(R) {
+  const seen = new Set(), out = [];
   for (const k0 of Object.keys(R)) {
     if (seen.has(k0)) continue;
     const comp = [], q = [k0.split(',').map(Number)];
@@ -246,9 +256,19 @@ export function buildRailNet(R) {
         if (!seen.has(k)) { seen.add(k); q.push([x, y]); }
       }
     }
-    if (comp.length > best.length) best = comp;
+    if (comp.length > 1) out.push(comp);
   }
-  if (best.length < 2) return null;
+  out.sort((a, b) => b.length - a.length);
+  const stops = out.map((tiles) => tiles.some(([i, j]) => R[`${i},${j}`] === RAIL_STOP)), free = stops.indexOf(false);
+  return out.map((tiles, n) => ({ tiles, runs: stops[n] || n === free }));
+}
+export const buildRailNets = (R) => railLines(R).filter((l) => l.runs).map((l) => railNetOf(R, l.tiles));
+export const buildRailNet = (R) => buildRailNets(R)[0] || null; // 가장 긴 노선
+// 노선 하나 → 열차가 도는 길.
+// 걷기: 곧장 → 왼쪽 → 오른쪽 중 갈 수 있는 갈래로, 갈림길은 지날 때마다 다음 갈래. 막다른 끝에서만 되돌아감.
+// 모든 칸을 한 번은 지나고 처음 칸에서 처음 방향으로 다시 나설 때 한 바퀴. 되돌아가는 곳이 없으면 고리(loop),
+// 있으면 끝에서 끝까지를 한 구간(leg)으로 나눠 구간마다 섰다가 출발
+function railNetOf(R, best) {
   best.sort((a, b) => a[0] + a[1] - (b[0] + b[1]) || a[0] - b[0]);
   const start = best.find(([i, j]) => railNb(R, i, j).length === 1) || best[0], d0 = railNb(R, ...start)[0];
   const turns = new Map(), route = [], visited = new Set();
@@ -267,9 +287,10 @@ export function buildRailNet(R) {
   const same = (a, b) => a[0] === b[0] && a[1] === b[1];
   const turnsAt = [];
   for (let k = 0; k < n; k++) if (same(at(k - 1), at(k + 1))) turnsAt.push(k);
+  const stop = (t) => R[`${t[0]},${t[1]}`] === RAIL_STOP, slide = (t, a, b) => (stop(t) ? (stationSlide(R, ...t) || 0) * Math.sign(b[0] - a[0] + b[1] - a[1]) : null); // 정류장이 비켜 선 만큼 열차도 그 앞에 섬 (달리는 방향 기준)
   const mk = (segs) => { let s0 = 0; for (const g of segs) { g.s0 = s0; g.len = segLen(g); s0 += g.len; } return { segs, len: s0 }; };
   let paths;
-  if (!turnsAt.length) paths = [mk(route.map((t, k) => ({ p0: M(at(k - 1), t), c: C(t), p2: M(t, at(k + 1)) })))];
+  if (!turnsAt.length) paths = [mk(route.map((t, k) => ({ p0: M(at(k - 1), t), c: C(t), p2: M(t, at(k + 1)), stop: slide(t, at(k - 1), at(k + 1)) })))];
   else {
     paths = turnsAt.map((a, m) => {
       const b = m + 1 < turnsAt.length ? turnsAt[m + 1] : turnsAt[0] + n, ts = [];
@@ -278,14 +299,32 @@ export function buildRailNet(R) {
       for (let k = 0; k < ts.length; k++) {
         const p0 = k === 0 ? C(ts[0]) : M(ts[k - 1], ts[k]), p2 = k === ts.length - 1 ? C(ts[k]) : M(ts[k], ts[k + 1]);
         if (k === 0 || k === ts.length - 1) segs.push({ p0, c: [(p0[0] + p2[0]) / 2, (p0[1] + p2[1]) / 2], p2 });
-        else segs.push({ p0, c: C(ts[k]), p2 });
+        else segs.push({ p0, c: C(ts[k]), p2, stop: slide(ts[k], p0, p2) });
       }
-      return mk(segs);
+      return Object.assign(mk(segs), { stop0: stop(ts[0]) });
     });
   }
   const shortest = Math.min(...paths.map((p) => p.len));
   const cars = Math.max(1, Math.min(RAIL.cars, Math.floor((shortest - (turnsAt.length ? 0.4 : 0)) / RAIL.gap) + (turnsAt.length ? 1 : 0)));
-  return { loop: !turnsAt.length, paths, cars };
+  const net = { loop: !turnsAt.length, paths, cars };
+  net.runs = railRuns(net);
+  net.cycle = net.runs?.reduce((s, r) => s + r.dwell + r.T, 0);
+  return net;
+}
+// 섰다 가는 한 토막씩: [p 길, from 맨 앞 칸이 떠나는 자리, move 갈 거리, dwell 떠나기 전 서 있는 초, r 빨라지는 초, T 달리는 초].
+// 서는 곳은 막다른 끝과 🚉 정류장(열차 가운데가 정류장 칸 가운데에 옴). 정류장 없는 고리는 안 서고 계속 도니 null
+function railRuns(net) {
+  const span = (net.cars - 1) * RAIL.gap, v = net.loop ? RAIL.speed : RAIL.speed * 1.3;
+  const run = (p, from, to, dwell) => { const move = Math.max(0, to - from), r = Math.min(RAIL.ramp, move / v); return { p, from, move, dwell, v, r, T: move ? move / v + r : 0 }; }; // 짧은 구간은 오르내리기만
+  const heads = (p) => p.segs.filter((g) => g.stop != null).map((g) => g.s0 + g.len / 2 + g.stop + span / 2);
+  if (net.loop) {
+    const p = net.paths[0], hs = heads(p);
+    return hs.length ? hs.map((h, k) => run(p, h, k + 1 < hs.length ? hs[k + 1] : hs[0] + p.len, RAIL_STAY)) : null;
+  }
+  return net.paths.flatMap((p) => {
+    const end = Math.max(span, p.len), hs = heads(p).filter((h) => h > span + 0.5 && h < end - 0.5); // 끝에 바짝 붙은 정류장은 끝에서 서는 걸로
+    return [span, ...hs].map((h, k) => run(p, h, k < hs.length ? hs[k] : end, k || p.stop0 ? RAIL_STAY : RAIL.dwell));
+  });
 }
 function segLen(g) {
   let L = 0, prev = g.p0;
@@ -308,24 +347,18 @@ export function trainCars(net, t) {
   if (!net) return null;
   const N = net.cars, span = (N - 1) * RAIL.gap;
   let P, head;
-  if (net.loop) {
+  if (!net.runs) {
     P = net.paths[0];
     head = (t * RAIL.speed) % P.len;
   } else {
-    // 한 구간: 역에서 dwell 초 섰다가, ramp 초 동안 부드럽게 빨라지고 → 같은 빠르기(v) → 끝 ramp 초 동안 부드럽게 서기
-    const v = RAIL.speed * 1.3;
-    const legs = net.paths.map((p) => {
-      const move = Math.max(0, p.len - span), r = Math.min(RAIL.ramp, move / v); // 짧은 구간은 오르내리기만
-      return { p, move, r, T: move ? move / v + r : 0 };
-    });
-    const cycle = legs.reduce((a, l) => a + RAIL.dwell + l.T, 0);
-    let tau = t % cycle, L = legs[0];
-    for (const l of legs) { L = l; if (tau < RAIL.dwell + l.T) break; tau -= RAIL.dwell + l.T; }
-    const x = tau < RAIL.dwell || !L.T ? 0 : Math.min(L.T, tau - RAIL.dwell), r = L.r;
+    // 한 토막: dwell 초 섰다가, ramp 초 동안 부드럽게 빨라지고 → 같은 빠르기(v) → 끝 ramp 초 동안 부드럽게 서기
+    let tau = t % net.cycle, L = net.runs[0];
+    for (const l of net.runs) { L = l; if (tau < l.dwell + l.T) break; tau -= l.dwell + l.T; }
+    const x = tau < L.dwell || !L.T ? 0 : Math.min(L.T, tau - L.dwell), { r, v } = L;
     // 빠르기가 (1 - cos)/2 로 0→v 오르는 동안 간 거리 (r 초 동안 v·r/2)
     const ramp = (q) => (r ? v * (q / 2 - (r / (2 * Math.PI)) * Math.sin((Math.PI * q) / r)) : 0);
     P = L.p;
-    head = span + (x < r ? ramp(x) : x > L.T - r ? L.move - ramp(L.T - x) : (v * r) / 2 + v * (x - r)); // 천천히 출발해 천천히 섬
+    head = L.from + (x < r ? ramp(x) : x > L.T - r ? L.move - ramp(L.T - x) : (v * r) / 2 + v * (x - r)); // 천천히 출발해 천천히 섬
   }
   const pos = (s) => railPathAt(P, net.loop ? ((s % P.len) + P.len) % P.len : Math.max(0, Math.min(P.len, s)));
   const cars = [];
@@ -2327,7 +2360,7 @@ export class Scene {
       const conv = this.convAt(e);
       if (conv) return this.onConvClick?.(conv, e.clientX, e.clientY); // 🔆☁️ 장치 카드: 지금 상태 · 지금 맞추기 // 🎁 눈꽃 트리 밑 선물 상자
       if (this.boardAt(e)) { this.boardPoke = this.t; return this.onBoardClick?.(); } // 누르면 게시판이 톡 눌렸다 튀어 오름
-      if (this.trainHit(e)) return this.onTrainClick?.(e.clientX, e.clientY); // 🚝 열차: 타고 구경하기
+      if (this.trainHit(e)) { this.tapTrain = this.trainAt(e); return this.onTrainClick?.(e.clientX, e.clientY); } // 🚝 열차: 타고 구경하기
       const bp = this.balloonPortAt(e);
       if (bp) return this.onBalloonClick?.(bp, e.clientX, e.clientY); // 🎈 정류장: 카드의 '지금 띄우기'로 출발
       const fh = this.fireworksAt(e);
@@ -2606,7 +2639,7 @@ export class Scene {
     const F = this.follow;
     this.rideVignette(F?.balloon != null);
     if (F?.train) { // 🚝 열차 가운데를 따라감. 조금 당겨서 보고, 지나가는 명소 이름도
-      const m = this.trainNow?.mid;
+      const m = (this.trains?.[F.n] || this.trains?.[0])?.mid;
       if (!m) { this.follow = null; return; }
       F.t += dt;
       const c = this.cam, k = 1 - Math.exp(-dt * (F.t < 1.5 ? 2.5 : 6));
@@ -3813,7 +3846,7 @@ export class Scene {
   }
   fencesChanged() { FENCES = { ...(this.state?.fences || {}) }; this.fence = this.buildFence(); }
   bridgesChanged(b = this.state?.bridges) { BRIDGES = { ...(b || {}) }; this.bridgeRuns = this.buildBridges(); }
-  railsChanged(r = this.state?.rails) { RAILS = { ...(r || {}) }; this.railNet = buildRailNet(RAILS); }
+  railsChanged(r = this.state?.rails) { RAILS = { ...(r || {}) }; this.railNets = buildRailNets(RAILS); this.trailHeads = []; this.railStops = Object.keys(RAILS).filter((k) => RAILS[k] === RAIL_STOP); }
   // 지금 쓰는 계절 테마 이름·색 ('auto' 면 농장 계절)
   railThemeId() { const t = this.state?.railTheme; return RAIL_THEMES[t] ? t : t === 'auto' && RAIL_THEMES[this.state?.season] ? this.state.season : 'spring'; }
   railPal() { return RAIL_THEMES[this.railThemeId()]; }
@@ -3821,42 +3854,57 @@ export class Scene {
   // 열차 칸은 걸친 칸 중 가장 앞 칸보다 조금 뒤에 (자기가 올라탄 선로에 가리지 않게)
   railParts(draw, inView, night = 0) {
     const keys = Object.keys(RAILS);
-    this.trainNow = null;
+    this.trains = []; // 지금 달리는 열차들 (노선 순서: 긴 것부터)
     if (!keys.length) return;
     draw.push({ base: -1e9, f: () => this.drawRailShadows(keys) });
     for (const k of keys) {
       const [i, j] = k.split(',').map(Number), x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
       const up = this.railUp(i + 0.5, j + 0.5); // 🏞️ 언덕 위 선로는 그 땅 높이만큼 · 높은 장식 위는 지붕 위로 올려 그림
       // 여러 칸 장식 바로 앞(옆) 칸이면 그 장식보다 나중에 — 정자 같은 큰 장식의 앞모서리 기준 때문에 옆 선로·기둥이 가려지지 않게 (일꾼과 같은 규칙)
-      if (inView(x, y - up)) draw.push({ base: this.railTileBase(i, j), f: () => this.drawRailTileUp(i, j) });
+      if (!inView(x, y - up)) continue;
+      const base = this.railTileBase(i, j);
+      if (RAILS[k] === RAIL_STOP && !(this.ghost?.station && this.ghost.from === k)) {
+        const back = this.railRiseMap().back[k];
+        if (back != null) draw.push({ base: back, f: () => this.drawStationLegs(i, j) });
+        // 승강장은 한 칸보다 길어 뒤쪽 이웃 칸까지 걸침: 걸친 쪽은 그 칸의 선로·열차보다 먼저, 나머지는 이 칸 깊이로 (선로가 끊겨 보이지 않게)
+        const side = railNb(RAILS, i, j)[0] % 2 === 0 ? 1 : -1, [pi, pj] = side > 0 ? [i - 1, j] : [i, j - 1], cut = iso.x(i + 0.5, j + 0.5) - side * 6.4;
+        const lap = (sd) => (sd === side ? 0 : 0.8), half = (sd) => () => { const c = this.ctx; c.save(); c.beginPath(); c.rect(sd > 0 ? cut - lap(sd) : cut - 80, y - up - 160, 80 + lap(sd), 260); c.clip(); this.drawStation(i, j); c.restore(); };
+        if (railHas(RAILS, pi, pj)) { draw.push({ base: Math.min(base, this.railTileBase(pi, pj)) - 0.01, f: half(-side) }); draw.push({ base: base - 0.01, f: half(side) }); }
+        else draw.push({ base: base - 0.01, f: () => this.drawStation(i, j) });
+      } // 🚉 승강장은 선로 뒤쪽 — 열차가 그 앞을 지나감
+      draw.push({ base, f: () => this.drawRailTileUp(i, j) });
     }
+    if (this.edit && this.ghost?.station) draw.push({ base: 1e8, f: () => this.drawStationSpots() });
     if (!this.state?.train) return;
-    const T = trainCars(this.railNet, this.t);
-    if (!T) return;
-    this.trainNow = T;
-    this.trainTrail(T, night);
     this.trainGlow = night > 0 ? [] : null; // 밤: 그린 칸들의 창문 불빛 자리 (어둠을 덮은 뒤 drawTrainLights 가 그림)
-    for (const c of T.cars) {
-      const x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
-      if (!inView(x, y)) continue;
-      const b0 = Math.max(...this.carCorners(c).map(([a, b]) => iso.y(a, b))) + 0.6;
-      // 기준은 칸 가운데 — 몸 모서리(꺾이는 곳에선 비스듬히 튀어나옴)로 잡으면 선로를 가리는 나무보다도 앞으로 나와 잎 위로 지나감
-      let base = y + 0.6;
-      // 열차는 선로 위에 앉아 있으므로, 칸 몸이 걸친 선로 칸(앞뒤로 조금 넉넉히)보다는 늘 나중에 그림 — 앞 칸 선로가 코를 덮지 않게
-      for (const s of [-0.7, -0.35, 0, 0.35, 0.7]) {
-        const ti = Math.floor(c.i + c.ui * s), tj = Math.floor(c.j + c.uj * s);
-        if (RAILS[`${ti},${tj}`]) base = Math.max(base, this.railTileBase(ti, tj) + 0.2); // 선로 칸이 받은 깊이(큰 장식 옆·지붕 위면 올라간 값)보다 늘 뒤
+    this.railNets.forEach((net, n) => {
+      const T = trainCars(net, this.t + n * 7.3); // 노선마다 엇갈려 출발
+      this.trains.push(T);
+      this.trainTrail(T, night, n);
+      for (const c of T.cars) {
+        const x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+        if (!inView(x, y)) continue;
+        const b0 = Math.max(...this.carCorners(c).map(([a, b]) => iso.y(a, b))) + 0.6;
+        // 기준은 칸 가운데 — 몸 모서리(꺾이는 곳에선 비스듬히 튀어나옴)로 잡으면 선로를 가리는 나무보다도 앞으로 나와 잎 위로 지나감
+        let base = y + 0.6;
+        // 열차는 선로 위에 앉아 있으므로, 칸 몸이 걸친 선로 칸(앞뒤로 조금 넉넉히)보다는 늘 나중에 그림 — 앞 칸 선로가 코를 덮지 않게
+        for (const s of [-0.7, -0.35, 0, 0.35, 0.7]) {
+          const ti = Math.floor(c.i + c.ui * s), tj = Math.floor(c.j + c.uj * s);
+          if (RAILS[`${ti},${tj}`]) base = Math.max(base, this.railTileBase(ti, tj) + 0.2); // 선로 칸이 받은 깊이(큰 장식 옆·지붕 위면 올라간 값)보다 늘 뒤
+        }
+        base = this.bigDecorBase(c.i, c.j, base) + 0.002; // 큰 장식 옆을 지날 땐 그 장식보다 앞 (선로보다도 살짝 뒤에 그려 코가 덮이지 않게)
+        base += b0 * 1e-6; // 같은 칸에 걸친 칸끼리는 원래 앞뒤 순서대로
+        draw.push({ base, f: () => this.drawCar(c, night) });
       }
-      base = this.bigDecorBase(c.i, c.j, base) + 0.002; // 큰 장식 옆을 지날 땐 그 장식보다 앞 (선로보다도 살짝 뒤에 그려 코가 덮이지 않게)
-      base += b0 * 1e-6; // 같은 칸에 걸친 칸끼리는 원래 앞뒤 순서대로
-      draw.push({ base, f: () => this.drawCar(c, night) });
-    }
+    });
   }
   // 한 칸의 선로 모양 (월드 좌표 조각들): 꺾이는 칸은 곡선, 나머지는 가운데에서 이웃 쪽 변 가운데까지
   railPieces(i, j) {
     const nb = railNb(RAILS, i, j), c = [i + 0.5, j + 0.5], m = (d) => [c[0] + RAIL_DIRS[d][0] / 2, c[1] + RAIL_DIRS[d][1] / 2];
     if (nb.length === 2 && (nb[0] + 2) % 4 !== nb[1]) return { nb, pieces: [{ a: m(nb[0]), q: c, b: m(nb[1]) }] };
-    return { nb, pieces: nb.map((d) => ({ a: c, b: m(d), cap: nb.length === 1 })) };
+    // 막다른 끝: 화면 위쪽 끝(+i·+j 로만 이어짐)과 정류장이 선 끝은 칸 끝까지, 나머지는 가운데 멈춤 턱까지
+    const full = nb.length === 1 && (nb[0] < 2 || RAILS[`${i},${j}`] === RAIL_STOP);
+    return { nb, pieces: nb.map((d) => ({ a: full ? m((d + 2) % 4) : c, b: m(d), cap: nb.length === 1 && d >= 2 })) };
   }
   railStroke(pieces, lift, dy = 0, dx = 0) {
     const ctx = this.ctx, P = ([a, b]) => [iso.x(a, b) + dx, iso.y(a, b) - lift + dy];
@@ -3876,6 +3924,15 @@ export class Scene {
       this.railStroke(this.railPieces(i, j).pieces, 0, 1.5, 3);
       if (up) ctx.restore();
     }
+    ctx.fillStyle = 'rgba(30,40,20,.13)';
+    for (const k of this.railStops) { // 🚉 승강장 그림자
+      if (this.ghost?.station && this.ghost.from === k) continue;
+      const [i, j] = k.split(',').map(Number), side = railNb(RAILS, i, j)[0] % 2 === 0, sl = stationSlide(RAILS, i, j) || 0, up = this.railLiftT(i, j, false);
+      ctx.beginPath();
+      for (const [u, v] of [[sl - 0.78, 0.15], [sl + 0.78, 0.15], [sl + 0.78, 0.85], [sl - 0.78, 0.85]]) { const [a, b] = side ? [i + 0.5 + u, j + 0.5 - v] : [i + 0.5 - v, j + 0.5 + u]; ctx.lineTo(iso.x(a, b) + 3, iso.y(a, b) + 1.5); }
+      ctx.fill();
+      if (up) ctx.restore();
+    }
     ctx.restore();
   }
   // 🏞️ 언덕 위 선로 칸은 그 땅 높이만큼 올려 그림
@@ -3883,7 +3940,7 @@ export class Scene {
   drawRailTileUp(i, j) {
     const r = this.riseAt(i + 0.5, j + 0.5);
     this.railNoPillar = r > 0.5;
-    if (this.railNoPillar && !this.railOverAt(i, j)) this.drawRisePillar(i, j, r);
+    if (this.railNoPillar && !this.railOverAt(i, j) && RAILS[`${i},${j}`] !== RAIL_STOP) this.drawRisePillar(i, j, r);
     if (!this.railLiftT(i, j)) { this.drawRailTile(i, j); this.railNoPillar = false; return; }
     this.drawRailTile(i, j); this.ctx.restore(); this.railNoPillar = false;
   }
@@ -3909,7 +3966,7 @@ export class Scene {
     const decor = this.state?.decor || [], nSp = Object.keys(this.sp || {}).length;
     const M = this.riseCache;
     if (M && M.decor === decor && M.rails === RAILS && M.nSp === nSp) return M;
-    const rise = {}, over = {};
+    const rise = {}, over = {}, back = {}; // back: 그 칸을 덮은 장식의 뒷모서리 깊이 (지붕 위 정류장의 다리를 장식 뒤에)
     if (Object.keys(RAILS).length) for (const d of decor) {
       if (WALKABLE_DECOR.has(d.id) || RAIL_TALL.has(d.id)) continue;
       const n = footOf(d.id), sp = this.sp[artOf(d)];
@@ -3922,6 +3979,7 @@ export class Scene {
         if (!railHas(RAILS, a, b)) continue;
         rise[k] = Math.max(rise[k] || 0, need);
         over[k] = Math.max(over[k] ?? -Infinity, front);
+        back[k] = Math.min(back[k] ?? Infinity, iso.y(d.i, d.j));
       }
     }
     // 장식 사이가 두 칸 이하면 내려갔다 오르지 않고 그 높이로 이어 건넘 (같은 줄로 곧게 이어진 선로만)
@@ -3948,7 +4006,7 @@ export class Scene {
       todo = next;
     }
     flattenRailBends(RAILS, rise);
-    return (this.riseCache = { decor, rails: RAILS, nSp, rise, over });
+    return (this.riseCache = { decor, rails: RAILS, nSp, rise, over, back });
   }
   // 선로 위 아무 점(i, j 실수)의 지붕 넘기 높이: 칸 가운데 값들 사이를 이어 매끈하게 (선로가 없는 칸은 그 점이 놓인 칸 값으로)
   riseAt(fi, fj) {
@@ -4089,7 +4147,7 @@ export class Scene {
   drawRailArt(i, j, nb, straight, A, C) {
     const ctx = this.ctx, x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
     // 부품 하나: mirror 면 칸 가운데 세로선 기준 좌우 반전, half: 1 = 오른쪽 반만, -1 = 왼쪽 반만
-    const put = (name, mirror = false, half = 0) => {
+    const put = (name, mirror = false, half = 0, edge = 0) => { // edge: 부품의 오른쪽 끝이 선로를 따라 이 자리(x)까지 오게 밀어 놓음
       const P = RAIL_PIECES[name], S = A[name];
       if (!S) return;
       ctx.save();
@@ -4100,10 +4158,11 @@ export class Scene {
       if (S.at) ({ x: px, y: py, w, h } = S.at); // 그림에서 잰 자리 (railFit)
       else if (P.right) { h = P.hb; w = h / S.a; px = P.x + P.w - w; }
       else if (P.bottom) py = P.y + P.hb - h;
-      ctx.drawImage(S.c, px, py, w, h);
+      const dx = edge ? edge - (px + w) : 0;
+      ctx.drawImage(S.c, px + dx, py + dx / 2, w, h);
       ctx.restore();
     };
-    if ((!straight || (i + j) % 2 === 0) && !this.railNoPillar) put('pillar'); // 지붕 넘기 칸은 drawRisePillar 가 긴 기둥을
+    if ((!straight || (i + j) % 2 === 0) && !this.railNoPillar && RAILS[`${i},${j}`] !== RAIL_STOP) put('pillar'); // 정류장 칸은 정류장 기둥이 받침 (앞을 막으면 나선 계단이 안 보임) · // 지붕 넘기 칸은 drawRisePillar 가 긴 기둥을
     const has = (d) => nb.includes(d), key = nb.slice().sort().join('');
     if (key === '02') put('straight');
     else if (key === '13') put('straight', true);
@@ -4111,19 +4170,142 @@ export class Scene {
     else if (key === '23') put('cup');
     else if (key === '03') put('side');
     else if (key === '12') put('side', true);
-    else if (key === '2') put('end');
-    else if (key === '3') put('end', true);
-    else if (nb.length) { // 갈림길·(+i 나 +j 로만 이어진) 끝: 이웃 쪽 반쪽 곧은 선로들
+    else if (key === '0' || key === '1') put('straight', key === '1'); // 화면 위쪽 끝: 마감된 선로 끝이 그대로 보임
+    else if (key === '2' || key === '3') {
+      if (RAILS[`${i},${j}`] === RAIL_STOP) { put('straight', key === '3'); put('end', key === '3', 0, 11.5); } // 정류장 앞에선 승강장 끝까지 이어 놓고 멈춤 턱
+      else put('end', key === '3');
+    } else if (nb.length) { // 갈림길: 이웃 쪽 반쪽 곧은 선로들
       if (has(0)) put('straight', false, 1);
       if (has(2)) put('straight', false, -1);
       if (has(1)) put('straight', true, 1);
       if (has(3)) put('straight', true, -1);
-      if (nb.length === 1) { // 멈춤 턱
-        const ty = y - RAIL.h;
-        ctx.fillStyle = C.stop[0]; ctx.fillRect(x - 2.6, ty - 3.4, 5.2, 3.6);
-        ctx.fillStyle = C.stop[1]; ctx.fillRect(x - 2.6, ty - 0.2, 5.2, 1.2);
-      }
     }
+  }
+  // 🚉 정류장: 선로 뒤쪽(화면 위쪽)에 붙은 승강장. 열차는 늘 그 앞을 지나감. 다리는 선로 기둥과 같은 그림으로 땅까지, 시곗바늘은 게임 시각
+  drawStation(i, j, flat = false) {
+    const A = this.railArts?.[this.railThemeId()], S = A?.station;
+    if (!S) return;
+    const ctx = this.ctx, { x, y, side } = this.stationSpot(i, j, flat);
+    const P = RAIL_PIECES.station, K = STATION_CLOCK;
+    if (flat || this.railOverAt(i, j) == null) this.drawStationLegs(i, j, flat);
+    ctx.save();
+    ctx.translate(x, y);
+    if (side < 0) ctx.scale(-1, 1);
+    ctx.drawImage(S.c, P.x, P.y, P.w, P.h);
+    ctx.restore();
+    const now = this.hourNow(), hand = (turn, len, w) => { const a = turn * Math.PI * 2 - Math.PI / 2, cx = x + side * K.x, cy = y + K.y; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len); ctx.stroke(); };
+    ctx.save();
+    ctx.strokeStyle = '#4a3322'; ctx.lineCap = 'round';
+    hand(now / 12, K.r * 0.5, 0.75); hand(now % 1, K.r * 0.78, 0.5);
+    ctx.restore();
+  }
+  // 승강장 밑 한가운데 줄: 앞쪽 끝은 기둥, 반대쪽 끝은 땅에서 올라오는 나선 계단. 지붕 위 정류장은 그 건물보다 먼저 따로 그려 지붕이 아래를 가림
+  drawStationLegs(i, j, flat = false) {
+    const A = this.railArts?.[this.railThemeId()], { x, y, side } = this.stationSpot(i, j, flat), rise = flat ? 0 : this.riseAt(i + 0.5, j + 0.5), Q = RAIL_PIECES.pillar;
+    if (!A) return;
+    for (const u of [-0.42, 0.42]) {
+      const px = x + side * (u + 0.65) * 16, py = y + (u - 0.65) * 8;
+      if (u < 0 && A.stairs) this.drawStairs(A.stairs.c, px, py + rise - 4.6, 21.8 + rise, side);
+      else if (A.pillar) this.ctx.drawImage(A.pillar.c, px + Q.x, py + Q.y - 1, Q.w, Q.h + rise);
+    }
+  }
+  // 나선 계단을 바닥 (x, y) 에서 높이 h 만큼 (위 끝은 승강장 그림이 덮음). 그림보다 높으면 맨 위 한 바퀴를 되풀이해 이어 붙임
+  drawStairs(img, x, y, h, side) {
+    const ctx = this.ctx, S = STAIRS, k = img.width / S.w, low = Math.min(h, S.reach);
+    ctx.save();
+    ctx.translate(x, y);
+    if (side < 0) ctx.scale(-1, 1);
+    const band = (from, to, at) => ctx.drawImage(img, 0, (S.foot - to) * k, img.width, (to - from) * k, -S.ax, -at - (to - from), S.w, to - from); // 그림의 높이 from~to 를 바닥에서 at 위에
+    for (let at = S.reach + S.turn * Math.max(0, Math.ceil((h - S.reach) / S.turn) - 1); at >= S.reach && h > S.reach; at -= S.turn) band(S.reach - S.turn - 0.1, S.reach - S.turn + Math.min(S.turn, h - at), at - 0.1);
+    band(S.foot - S.h, low, S.foot - S.h);
+    ctx.restore();
+  }
+  // 정류장 그림의 기준점(화면)과 방향. side: 1 = i 로 놓인 선로(↘), -1 = j(↙, 그림 반전). 그림 좌표 (px, py) → (x + side·px, y + py)
+  stationSpot(i, j, flat = false) {
+    const nb = railNb(RAILS, i, j), side = !nb.length || nb[0] % 2 === 0 ? 1 : -1, sl = flat ? 0 : stationSlide(RAILS, i, j) || 0;
+    return { side, x: iso.x(i + 0.5, j + 0.5) + side * (STATION_NEAR.x + sl * 16), y: iso.y(i + 0.5, j + 0.5) + STATION_NEAR.y + sl * 8 - (flat ? 0 : this.railUp(i + 0.5, j + 0.5)) };
+  }
+  stationHull(i, j) { const { x, y, side } = this.stationSpot(i, j); return STATION_HULL.map(([a, b]) => [x + side * a, y + b]); }
+  // 이 점(화면 논리 px)에 보이는 정류장 [i, j] — 겹치면 앞의 것
+  stationAt(x, y) {
+    let best = null;
+    for (const k of this.railStops || []) {
+      const [i, j] = k.split(',').map(Number), H = this.stationHull(i, j);
+      const s = H.map(([ax, ay], n) => { const [bx, by] = H[(n + 1) % H.length]; return (bx - ax) * (y - ay) - (by - ay) * (x - ax); });
+      if ((s.every((v) => v >= 0) || s.every((v) => v <= 0)) && (!best || i + j > best[0] + best[1])) best = [i, j];
+    }
+    return best;
+  }
+  // 이 점에 보이는(떠 있는 높이의) 선로 칸. 없으면 null
+  railSeenAt(x, y) {
+    let best = null, bd = 1.2;
+    for (const k of Object.keys(RAILS)) {
+      const [i, j] = k.split(',').map(Number), dx = Math.abs(iso.x(i + 0.5, j + 0.5) - x);
+      if (dx > 20) continue;
+      const d = dx / 16 + Math.abs(iso.y(i + 0.5, j + 0.5) - RAIL.h + 1 - this.railUp(i + 0.5, j + 0.5) - y) / 8;
+      if (d < bd) { bd = d; best = { i, j }; }
+    }
+    return best;
+  }
+  // 🚉 이 칸에 정류장을 세울 수 있나 (from: 옮기는 중인 정류장의 제자리). 못 하면 [이유, 값]
+  stationProblem(i, j, from = null) {
+    const k = `${i},${j}`, M = this.state?.monorail, ends = (a, b) => this.railUp(i + 0.5 + a, j + 0.5 + b), nb = railNb(RAILS, i, j);
+    if (!railHas(RAILS, i, j)) return ['선로 위에 세워요'];
+    if (k === from) return null;
+    if (RAILS[k] === RAIL_STOP) return ['정류장이 있는 곳이에요'];
+    if (!railStraight(RAILS, i, j)) return ['곧은 선로 위에만 세울 수 있어요'];
+    if (stationSlide(RAILS, i, j) == null) return ['양옆 선로가 굽어 있어 자리가 좁아요'];
+    if (Math.abs(nb[0] % 2 === 0 ? ends(0.49, 0) - ends(-0.49, 0) : ends(0, 0.49) - ends(0, -0.49)) > 1.5) return ['비탈진 선로에는 세울 수 없어요'];
+    return from == null && this.railStops.length >= (M?.stations ?? 0) ? ['정류장은 {n}개까지예요', { n: M?.stations ?? 0 }] : null;
+  }
+  // 밤 정류장: 차양 밑 노란 등불 (어둠을 덮은 뒤)
+  drawStationLights(night) {
+    if (!this.railStops?.length) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const k of this.railStops) {
+      const [i, j] = k.split(',').map(Number), q = this.stationSpot(i, j);
+      if (this.ghost?.station && this.ghost.from === k) continue;
+      const x = q.x + q.side * 10.5, y = q.y - 39, g = ctx.createRadialGradient(x, y, 1, x, y, 20);
+      g.addColorStop(0, `rgba(255,205,120,${0.5 * night})`); g.addColorStop(0.45, `rgba(255,190,100,${0.2 * night})`); g.addColorStop(1, 'rgba(255,190,100,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - 20, y - 20, 40, 40);
+    }
+    ctx.restore();
+  }
+  // 정류장을 들고 있는 동안: 세울 수 있는 곧은 칸을 금빛으로. 열차가 안 다니는 노선엔 말풍선도
+  drawStationSpots() {
+    const ctx = this.ctx, pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
+    const lines = railLines(RAILS);
+    for (const l of lines) {
+      ctx.save();
+      for (const [i, j] of l.tiles) {
+        if (this.stationProblem(i, j, this.ghost.from)) continue;
+        const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5) - RAIL.h - 1 - this.railUp(i + 0.5, j + 0.5);
+        ctx.beginPath(); ctx.ellipse(x, y, 4.6, 2.5, 0, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 206, 84, ${l.runs ? 0.45 : 0.7 + pulse * 0.3})`; ctx.fill();
+        ctx.strokeStyle = 'rgba(150,95,25,.8)'; ctx.lineWidth = 0.8; ctx.stroke();
+      }
+      ctx.restore();
+    }
+    for (const l of lines) if (!l.runs) {
+      const [i, j] = l.tiles.reduce((m, q) => (q[0] + q[1] < m[0] + m[1] ? q : m));
+      this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - RAIL.h - 20 - this.railUp(i + 0.5, j + 0.5), tr(msg('열차가 없는 선로')), false, 12);
+    }
+  }
+  // 이 칸의 노선에 열차가 다니는지
+  railRunsAt(i, j) { return !!railLines(RAILS).find((l) => l.tiles.some(([a, b]) => a === i && b === j))?.runs; }
+  railLinked(i, j) { return railNb(RAILS, i, j).length > 0; } // 옆 칸과 이어진 선로인지 (한 칸짜리는 노선이 아님)
+  // 꾸미기 칸에 보일 정류장 그림 (지금 테마 색 · 테마마다 한 번만 그림)
+  stationThumb() {
+    const t = this.railThemeId(), M = (this.stationThumbs ||= {});
+    if (M[t] || !this.railArts?.[t]?.station) return M[t] || '';
+    const c = document.createElement('canvas'), keep = [this.ctx, RAILS];
+    c.width = 132; c.height = 132;
+    this.ctx = c.getContext('2d');
+    this.ctx.setTransform(2.1, 0, 0, 2.1, 66 - 2.1 * (iso.x(0.5, 0.5) + 10), 128 - 2.1 * iso.y(0.5, 0.5));
+    try { RAILS = { '0,0': RAIL_STOP, '1,0': 1, '-1,0': 1 }; this.drawStation(0, 0, true); this.drawRailTile(0, 0); M[t] = c.toDataURL(); } catch { return ''; } finally { [this.ctx, RAILS] = keep; }
+    return M[t];
   }
   // 열차 한 칸의 바닥 네 꼭짓점 (월드): 앞오른·뒤오른·뒤왼·앞왼
   carCorners(c) {
@@ -4236,9 +4418,9 @@ export class Scene {
     this.trainGlow?.push({ lit: A[`${name}-lit`], x: now.cx, y: now.bottom - z - up, mirror, sx, sy, tilt });
   }
   // 🚝 낮에 달리는 열차 뒤로 테마 따라 흩날리는 것: 봄 벚꽃잎 · 여름 나뭇잎 · 가을 단풍잎 · 겨울 눈꽃 (멈춰 있을 땐 안 날림)
-  trainTrail(T, night) {
-    const h = T.cars[0], prev = this.trailHead, dt = this.lastDt || 0;
-    this.trailHead = [h.i, h.j];
+  trainTrail(T, night, n) {
+    const h = T.cars[0], prev = this.trailHeads[n], dt = this.lastDt || 0;
+    this.trailHeads[n] = [h.i, h.j];
     if (!prev || night >= 0.6 || !dt) return;
     const sp = Math.hypot(h.i - prev[0], h.j - prev[1]) / dt; // 칸/초
     if (sp < 0.15 || sp > 10) return; // 서 있거나 방향 바꾸며 앞 칸이 바뀐 순간
@@ -4254,8 +4436,10 @@ export class Scene {
   }
   // 🚝 밤 열차 불빛 (어둠을 덮은 뒤): 창문에 은은한 불빛 + 앞 칸 진행 방향으로 전조등 빛줄기
   drawTrainLights(night) {
-    const G = this.trainGlow, T = this.trainNow;
-    if (!G?.length || !T || night <= 0) return;
+    const G = this.trainGlow;
+    if (night <= 0) return;
+    this.drawStationLights(night);
+    if (!G?.length || !this.trains?.length) return;
     const ctx = this.ctx;
     ctx.save();
     for (const g of G) { // 창문: 불 켠 유리 그림을 어둠 위에 그대로 + 둘레에 옅은 번짐
@@ -4274,31 +4458,34 @@ export class Scene {
       gr.addColorStop(0, `rgba(255,190,100,${0.03 * night})`); gr.addColorStop(1, 'rgba(255,200,110,0)');
       ctx.fillStyle = gr; ctx.fillRect(g.x - r, cy - r, r * 2, r * 2);
     }
-    // 전조등: 맨 앞 칸 앞머리에서 나아가는 쪽으로 퍼지는 빛줄기 (멈춰 서 있을 땐 조금 약하게)
-    const h = T.cars[0], z = RAIL.h + 3 + this.railUp(h.i, h.j), L = RAIL.len / 2;
-    const at = (a, b) => [iso.x(a, b), iso.y(a, b) - z];
-    const [lx, ly] = at(h.i + h.ui * L, h.j + h.uj * L), reach = 3.2, side = 1.1;
-    const fi = h.i + h.ui * (L + reach), fj = h.j + h.uj * (L + reach), vi = -h.uj, vj = h.ui;
-    const [ax, ay] = at(fi + vi * side, fj + vj * side), [bx, by] = at(fi - vi * side, fj - vj * side), [mx, my] = at(fi, fj);
-    const lin = ctx.createLinearGradient(lx, ly, mx, my);
-    lin.addColorStop(0, `rgba(255,240,200,${0.42 * night})`); lin.addColorStop(0.5, `rgba(255,235,185,${0.14 * night})`); lin.addColorStop(1, 'rgba(255,235,185,0)');
-    ctx.fillStyle = lin;
-    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(ax, ay); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill();
-    const spot = ctx.createRadialGradient(lx, ly, 0.3, lx, ly, 6);
-    spot.addColorStop(0, `rgba(255,250,225,${0.9 * night})`); spot.addColorStop(1, 'rgba(255,240,200,0)');
-    ctx.fillStyle = spot; ctx.fillRect(lx - 6, ly - 6, 12, 12);
+    for (const T of this.trains) {
+      // 전조등: 맨 앞 칸 앞머리에서 나아가는 쪽으로 퍼지는 빛줄기 (멈춰 서 있을 땐 조금 약하게)
+      const h = T.cars[0], z = RAIL.h + 3 + this.railUp(h.i, h.j), L = RAIL.len / 2;
+      const at = (a, b) => [iso.x(a, b), iso.y(a, b) - z];
+      const [lx, ly] = at(h.i + h.ui * L, h.j + h.uj * L), reach = 3.2, side = 1.1;
+      const fi = h.i + h.ui * (L + reach), fj = h.j + h.uj * (L + reach), vi = -h.uj, vj = h.ui;
+      const [ax, ay] = at(fi + vi * side, fj + vj * side), [bx, by] = at(fi - vi * side, fj - vj * side), [mx, my] = at(fi, fj);
+      const lin = ctx.createLinearGradient(lx, ly, mx, my);
+      lin.addColorStop(0, `rgba(255,240,200,${0.42 * night})`); lin.addColorStop(0.5, `rgba(255,235,185,${0.14 * night})`); lin.addColorStop(1, 'rgba(255,235,185,0)');
+      ctx.fillStyle = lin;
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(ax, ay); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill();
+      const spot = ctx.createRadialGradient(lx, ly, 0.3, lx, ly, 6);
+      spot.addColorStop(0, `rgba(255,250,225,${0.9 * night})`); spot.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = spot; ctx.fillRect(lx - 6, ly - 6, 12, 12);
+    }
     ctx.restore();
   }
-  // 누른 곳에 열차 칸이 있나
-  trainHit(e) {
-    if (this.edit || !this.trainNow) return false;
+  // 누른 곳에 있는 열차 (없으면 -1)
+  trainAt(e) {
+    if (this.edit || !this.trains?.length) return -1;
     const p = this.toLocal(e);
-    return this.trainNow.cars.some((c) => Math.abs(p.x - iso.x(c.i, c.j)) < 15 && Math.abs(p.y - (iso.y(c.i, c.j) - RAIL.h - 5 - this.railUp(c.i, c.j))) < 10);
+    return this.trains.findIndex((T) => T.cars.some((c) => Math.abs(p.x - iso.x(c.i, c.j)) < 15 && Math.abs(p.y - (iso.y(c.i, c.j) - RAIL.h - 5 - this.railUp(c.i, c.j))) < 10));
   }
-  // 🎥 열차 타고 구경하기: 화면이 열차 가운데를 따라감 (화면을 끌면 내림)
-  followTrain() {
-    if (!this.trainNow) return false;
-    this.follow = { train: true, t: 0, z0: this.cam.z };
+  trainHit(e) { return this.trainAt(e) >= 0; }
+  // 🎥 열차 타고 구경하기: 화면이 누른 열차의 가운데를 따라감 (화면을 끌면 내림)
+  followTrain(n = this.tapTrain || 0) {
+    if (!this.trains?.length) return false;
+    this.follow = { train: true, n, t: 0, z0: this.cam.z };
     return true;
   }
   get riding() { return !!this.follow?.train; }
@@ -4314,6 +4501,9 @@ export class Scene {
     const inBld = Object.values(BLD).some((b) => i + 1 > b.i + 0.15 && i < b.i + b.w - 0.15 && j + 1 > b.j + 0.15 && j < b.j + b.d - 0.15);
     if (inBld) return ['건물 위엔 깔 수 없어요'];
     if ((this.state?.decor || []).some((d) => RAIL_TALL.has(d.id) && inFoot(d, i, j))) return ['높은 명소 위엔 깔 수 없어요'];
+    // 🚉 정류장 칸은 곧게만: 옆구리로 갈라지거나 꺾이게 잇지 않음
+    const next = { ...RAILS, [`${i},${j}`]: 1 };
+    if (RAIL_DIRS.some(([a, b]) => RAILS[`${i + a},${j + b}`] === RAIL_STOP && !railStraight(next, i + a, j + b)) || this.railStops.some((k) => { const q = k.split(',').map(Number); return stationSlide(RAILS, ...q) != null && stationSlide(next, ...q) == null; })) return ['정류장 옆으로는 선로를 이을 수 없어요'];
     // 🏞️ 절벽 벽을 넘어서는 못 잇고, 동쪽 끝 비탈로는 오르내리며 이을 수 있음 (일꾼 걸음과 같은 기준)
     if (RAIL_DIRS.some(([a, b]) => railHas(RAILS, i + a, j + b) && cliffBlocks(i, j, i + a, j + b))) return ['절벽을 넘어서는 선로를 이을 수 없어요 — 동쪽 끝 비탈로 올라가요'];
     return null;
@@ -4384,6 +4574,11 @@ export class Scene {
   }
   tileAt(e) {
     const p = this.toLocal(e);
+    // 🚝 정류장을 들었거나 선로를 지울 땐 발밑 땅이 아니라 눈에 보이는(떠 있는) 선로 칸을 고름
+    if (this.edit && (this.ghost?.station || this.ghost?.brush === 'rail-erase')) {
+      const r = this.railSeenAt(p.x, p.y) || (this.painting && this.lastPaintTile); // 끌어 지우다 선로에서 벗어나면 그 자리에 멈춤 (밑의 다른 선로를 지우지 않게)
+      if (r) return { i: r.i, j: r.j, x: p.x, y: p.y };
+    }
     if (this.edit && GRID_TILES) { // 꾸미기: 물·얼음 칸은 한 단 낮게 그려지므로(buildGround 의 sink) 눈에 보이는 그 칸을 고름
       const w = iso.inv(p.x, p.y - 7 * (32 / (this.tileMeta?.tileWidth || 32))), a = Math.floor(w.i), c = Math.floor(w.j);
       if (this.tileType(a, c) === 'water' && !BRIDGES[`${a},${c}`]) return { i: a, j: c, x: p.x, y: p.y };
@@ -4451,6 +4646,8 @@ export class Scene {
       const inFoot = i + 0.5 > b.i && i + 0.5 < b.i + b.w && j + 0.5 > b.j && j + 0.5 < b.j + b.d;
       if (inFoot || this.spriteHit(name, iso.x(b.i, b.j), iso.y(b.i, b.j), b.flip, x, y)) take(iso.y(b.i + b.w, b.j + b.d) - 4, { kind: 'building', name });
     }
+    const st = this.edit && this.stationAt(x, y); // 🚉 꾸미기에서만 집힘
+    if (st) take(iso.y(st[0] + 0.5, st[1] + 0.5), { kind: 'station', i: st[0], j: st[1] });
     if (!best) {
       const k = fieldIndexAt(i, j);
       if (k >= 0) best = { kind: 'field', k };
@@ -4600,6 +4797,7 @@ export class Scene {
   fenceFront(fk, pk) {
     const [i, j] = fk.split(','), fb = iso.y(+i + 1, +j + 1) - 3;
     if (pk.kind === 'decor') { const c = centerOf(pk.d); return fb > iso.y(c.i, c.j) + this.decorDip(pk.d); }
+    if (pk.kind === 'station') return fb > iso.y(pk.i + 0.5, pk.j + 0.5);
     if (pk.kind === 'building') { const b = BLD[pk.name]; return fb > iso.y(b.i + b.w, b.j + b.d) - 4; }
     return true;
   }
@@ -13608,6 +13806,7 @@ export class Scene {
       if (pk?.kind === 'field') { const f = FIELDS[pk.k]; poly([[f.i, f.j], [f.i + FN, f.j], [f.i + FN, f.j + FN], [f.i, f.j + FN]]); }
       else if (pk?.kind === 'building') { const o = BLD[pk.name]; poly([[o.i, o.j], [o.i + o.w, o.j], [o.i + o.w, o.j + o.d], [o.i, o.j + o.d]]); }
       else if (pk?.kind === 'decor') { const n = footOf(pk.d.id); poly([[pk.d.i, pk.d.j], [pk.d.i + n, pk.d.j], [pk.d.i + n, pk.d.j + n], [pk.d.i, pk.d.j + n]]); }
+      else if (pk?.kind === 'station') { ctx.beginPath(); this.stationHull(pk.i, pk.j).forEach((q) => ctx.lineTo(...q)); ctx.closePath(); }
       else cell(i, j);
       const dip = pk?.kind === 'decor' ? Math.max(0, this.decorDip(pk.d)) : 0; // 🎣 물 위 얼음 낚시터: 한 단 낮은 얼음 칸에 맞춰 강조 (언덕 위 높이는 poly 가 맞춤)
       ctx.save(); ctx.translate(0, dip);
@@ -13643,11 +13842,21 @@ export class Scene {
       const B = BRUSHES.find((b) => b.id === g.brush), cur = FENCES[`${i},${j},${side}`];
       const label = why ? tr(msg(why)) : g.brush === 'fence-erase' ? tr(msg('🧹 울타리 지우기 · +{c}🪙', { c: this.removeFee(this.state?.paintCost?.fence?.[cur?.replace('-gate', '')]) })) : g.brush === 'gate' ? tr(msg(cur.endsWith('-gate') ? '🚪 누르면 다시 울타리로' : '🚪 누르면 문으로')) : tr(msg('🪵 {name} · 한 토막 {c}🪙', { name: tr(msg(B.name)), c: this.state?.paintCost?.fence?.[B.fence] ?? 20 }));
       this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - this.liftAt(i, j + 0.5) - 20, label, !!why);
+    } else if (g.station) {
+      // 🚉 든 정류장: 세울 수 있으면 그 자리에 선 모습(+ 새로 사는 거면 값), 아니면 이유
+      const why = this.stationProblem(i, j, g.from), X = iso.x(i + 0.5, j + 0.5), Y = iso.y(i + 0.5, j + 0.5) - (railHas(RAILS, i, j) ? RAIL.h + this.railUp(i + 0.5, j + 0.5) : 0);
+      if (why) { ctx.save(); ctx.translate(0, Y - iso.y(i + 0.5, j + 0.5)); cell(i, j); paint(false, '', 'rgba(255,40,30,.6)'); ctx.restore(); this.drawPill(X, Y - 20, tr(msg(why[0], why[1])), true); } else {
+        ctx.save(); ctx.globalAlpha = 0.85; this.drawStation(i, j); ctx.restore(); this.drawRailTileUp(i, j);
+        if (g.from == null) this.drawCoinPill(X, Y + 16, `${fmtBig(this.state?.monorail?.station ?? 0)}🪙`);
+      }
     } else if (RAIL_BRUSH.has(g.brush)) {
       // 🚝 선로 붓: 칸을 초록(됨)·빨강(안 됨)으로 + 깔렸을 때 모습을 반투명하게 + 값 또는 안 되는 이유
       const why = this.railProblem(i, j, g.brush), k = `${i},${j}`, erase = g.brush === 'rail-erase';
+      const seen = erase && RAILS[k] ? RAIL.h + this.railUp(i + 0.5, j + 0.5) : 0; // 지우기: 표시도 떠 있는 선로 위에
+      ctx.save(); ctx.translate(0, -seen);
       cell(i, j);
       paint(!why, erase ? 'rgba(255,170,90,.6)' : 'rgba(110,230,120,.35)', 'rgba(255,40,30,.6)');
+      ctx.restore();
       if (!why && !erase && !RAILS[k] && !this.painting) {
         const keep = RAILS;
         RAILS = { ...RAILS, [k]: 1 };
@@ -13657,8 +13866,8 @@ export class Scene {
         RAILS = keep;
       }
       const M = this.state?.monorail, cost = M?.tile ?? 0;
-      const label = why ? tr(msg(why[0], why[1])) : erase ? tr(msg('🧹 선로 지우기 · +{c}🪙', { c: this.removeFee(cost) })) : tr(msg('🚝 선로 · 한 칸 {c}🪙', { c: cost.toLocaleString() }));
-      this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - this.liftAt(i, j + 0.5) - 20 - (erase || why ? 0 : RAIL.h), label, !!why);
+      const label = why ? tr(msg(why[0], why[1])) : erase ? tr(msg('🧹 선로 지우기 · +{c}🪙', { c: fmtBig(this.removeFee(cost) + (RAILS[k] === RAIL_STOP ? this.removeFee(M?.station) : 0)) })) : tr(msg('🚝 선로 · 한 칸 {c}🪙', { c: cost.toLocaleString() }));
+      this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - this.liftAt(i, j + 0.5) - 20 - (why ? 0 : RAIL.h), label, !!why);
     } else if (BRIDGE_BRUSH.has(g.brush)) {
       // 🌉 다리 붓: 칸을 초록(됨)·빨강(안 됨)으로 + 무엇·값 또는 안 되는 이유
       const why = this.bridgeProblem(i, j, g.brush), B = BRUSHES.find((x) => x.id === g.brush);

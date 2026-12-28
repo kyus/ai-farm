@@ -4394,7 +4394,7 @@ function editHelp() {
   const g = scene.ghost;
   const tree = !!(g && DECOR_SIZES[g.id]);
   const decor = !!(g && g.id && !g.brush);
-  const canFlip = !!(g && !g.brush && !g.sprinkler && !g.greenhouse && !g.group && g.field === undefined && !g.newField);
+  const canFlip = !!(g && !g.brush && !g.sprinkler && !g.greenhouse && !g.group && g.field === undefined && !g.newField && !g.station);
   const selN = !g && scene.sel ? scene.sel.decor.size + scene.sel.fences.size + scene.sel.fields.size : 0;
   // 손 도구: 지금 쓸 수 있는 것만 바 위에 띄움
   $('decor-flip').disabled = !canFlip;
@@ -4403,7 +4403,9 @@ function editHelp() {
   // 🌳 나무를 들면 나무 크기, 🖌️ 바닥 붓을 들면 붓 크기 (같은 S 키·같은 버튼)
   const sb = $('decor-size'), sbHtml = wide ? `🖌️<span>${t('붓 {n}×{n}', { n: scene.brushSize })}</span><kbd>S</kbd>` : `🌳<span>${t('크기')}</span><kbd>S</kbd>`;
   if (sb.dataset.mode !== sbHtml) { sb.dataset.mode = sbHtml; sb.innerHTML = sbHtml; sb.title = wide ? t('바닥 붓 크기 — 누를 때마다 1×1 ↔ 3×3 (S)') : t('들고 있는 나무 크기 바꾸기 — S: 크게, Shift+S: 작게'); }
-  $('decor-store').disabled = !(decor && g.uid) && !(selN && scene.sel.decor.size) && !(g?.greenhouse && g.from != null);
+  $('decor-store').disabled = !(decor && g.uid) && !(selN && scene.sel.decor.size) && !((g?.greenhouse || g?.station) && g.from != null);
+  const stb = $('decor-store'), stHtml = g?.station ? iconize(`🧹<span>${t('치우기')} +${fmt(removeFee(state.monorail.station))}🪙</span><kbd>Del</kbd>`) : `📦<span>${t('보관하기')}</span><kbd>Del</kbd>`;
+  if (stb.dataset.mode !== stHtml) { stb.dataset.mode = stHtml; stb.innerHTML = stHtml; stb.title = t(g?.station ? '정류장만 치워요 — 선로는 그대로예요' : '들고 있는 장식을 인벤토리로'); }
   $('decor-undo').disabled = !(state.paintUndo > 0) && !groupUndoReady;
   syncHeldTools();
   if (g?.group) return `🔲 ${t('{n}개를 함께 들었어요 — 모두 초록이면 놓을 수 있어요', { n: g.group.items.length + g.group.fences.length + g.group.fields.length })} · ${K('Esc')}·${t('우클릭 취소')}`;
@@ -4417,6 +4419,7 @@ function editHelp() {
   if (g.sprinkler) return `🚿 ${t('밭 구획을 누르면 가운데에 스프링클러를 세워요 · 이미 있으면 한 레벨 증축')} · ${K('Esc')} ${t('내려놓기')}`;
   if (g.greenhouse) return `🏡 ${t(g.from != null ? '온실을 옮길 밭 구획을 누르세요 · Del: 벗겨서 보관' : g.move ? '옮길 온실이 있는 밭 구획을 누르세요' : '온실을 씌울 밭 구획을 누르세요 · 이미 씌운 밭을 누르면 그 온실을 옮겨요')} · ${K('Esc')} ${t('내려놓기')}`;
   if (g.brush === 'axe') return `🪓 ${t('누른 채 끌면 주황색 칸의 나무를 벱니다')} · ${K('Esc')} ${t('내려놓기')}`;
+  if (g.station) return g.from == null ? `🚉 ${t('정류장을 세울 선로를 눌러요')} · ${fmt(state.monorail.station)}🪙 · ${K('Esc')} ${t('안 사기')}` : `🚉 ${t('정류장을 옮길 선로를 눌러요')} · ${K('Del')} ${t('치우고 {c}🪙 돌려받기', { c: fmt(removeFee(state.monorail.station)) })} · ${K('Esc')} ${t('그대로 두기')}`;
   if (g.brush) return `${t(wide && scene.brushSize >= 3 ? '클릭: 3×3 칸 · 꾹 눌렀다 끌기: 칠하기 · 그냥 끌기: 화면 이동' : '클릭: 한 칸 · 꾹 눌렀다 끌기: 칠하기 · 그냥 끌기: 화면 이동')}${state.paintUndo ? ` · ${K('Ctrl+Z')} ${t('되돌리기')}` : ''} · ${K('Esc')} ${t('붓 내려놓기')}`;
   const parts = [t('초록 칸에 놓기')];
   if (canFlip) parts.push(`${K('R')} ${t('좌우 뒤집기')}`);
@@ -4544,13 +4547,13 @@ function holdUpgrade(id) {
   setGhost({ ...(id === 'field' ? { newField: true } : { id, flip: false }), pay: { type: 'upgrade', id }, cost: u.cost, price: `${fmt(u.cost)}🪙` });
 }
 const holdField = () => (state.inventory.field > 0 ? setGhost({ newField: true }) : holdUpgrade('field'));
-// 가진 코인의 절반이 넘게 나가면 먼저 물어봄. keep: 거두면 보관함에 남는 것(장식)인지, 옮길 수만 있는 것(건물·밭)인지, 놓는 게 아닌 것(null: 열차·테마)인지
+// 가진 코인의 절반이 넘게 나가면 먼저 물어봄. keep: 거두면 보관함에 남는 것(장식)인지, 옮길 수만 있는 것(건물·밭)인지, 놓는 게 아닌 것(null: 열차·테마)인지, 지우면 반값이 돌아오는 것('half': 정류장)인지
 const bigSpend = (c) => c > state.coins * 0.5;
 async function askBuy(name, cost, keep = true) {
   if (!(cost > 0)) return true;
   if (state.coins < cost) { toast(t('🪙 코인이 부족해요')); return false; }
   if (!bigSpend(cost)) return true;
-  const pick = await confirmBox({ title: t('🛒 {name} 사기', { name }), body: `<p>${t('{c}🪙 · 사고 나면 {n}🪙 남아요', { c: fmt(cost), n: fmt(Math.floor(state.coins - cost)) })}</p><p class="muted">${t(keep == null ? '되팔 수는 없어요' : keep ? '되팔 수는 없어요 · 거두면 보관함에 남아요' : '되팔 수는 없어요 · 자리는 언제든 옮길 수 있어요').replace(/^./, (c) => c.toUpperCase())}</p>`,
+  const pick = await confirmBox({ title: t('🛒 {name} 사기', { name }), body: `<p>${t('{c}🪙 · 사고 나면 {n}🪙 남아요', { c: fmt(cost), n: fmt(Math.floor(state.coins - cost)) })}</p><p class="muted">${t(keep == null ? '되팔 수는 없어요' : keep === 'half' ? '치우면 절반을 돌려받아요 · 자리는 언제든 옮길 수 있어요' : keep ? '되팔 수는 없어요 · 거두면 보관함에 남아요' : '되팔 수는 없어요 · 자리는 언제든 옮길 수 있어요').replace(/^./, (c) => c.toUpperCase())}</p>`,
     buttons: [['go', t('사기'), 'go'], ['cancel', t('그냥 두기'), 'alt']] });
   return pick === 'go';
 }
@@ -4634,7 +4637,7 @@ function renderDecor(force) {
   const g = scene.ghost;
   if (!decorTabs().some((tb) => tb.id === decorTab)) decorTab = 'fx'; // 예전에 기억한 탭이 없어졌으면
   syncSelMode();
-  const key = JSON.stringify([decorTab, scene.brushSize, decorQuery, decorNew, state.train, state.railTheme, state.railThemes, state.inventory, Math.floor(state.coins), state.stream, state.expedition?.maps, g?.id, g?.uid, g?.brush, g?.sprinkler, g?.building, g?.field, g?.newField, state.sprinklers, Object.keys(state.buildings), state.level, state.houseTier, localStorage.getItem(SEEN_DECOR), state.upgrades.map((u) => [u.level, u.cost, u.need, u.nextAt])]);
+  const key = JSON.stringify([decorTab, scene.brushSize, decorQuery, decorNew, state.train, state.railTheme, state.railThemes, state.inventory, Math.floor(state.coins), state.stream, state.expedition?.maps, g?.id, g?.uid, g?.brush, g?.station, g?.from, g?.sprinkler, g?.building, g?.field, g?.newField, state.sprinklers, Object.keys(state.buildings), state.level, state.houseTier, localStorage.getItem(SEEN_DECOR), state.upgrades.map((u) => [u.level, u.cost, u.need, u.nextAt])]);
   if (key === decorKey && !force) return;
   decorKey = key;
   const brushes = (tab) => BRUSHES.filter((b) => (b.tex ? (b.kind === 'floor' ? 'floors' : 'paths') : EDGE_BRUSH.has(b.id) ? 'fences' : BRIDGE_BRUSH.has(b.id) ? 'bridges' : RAIL_BRUSH.has(b.id) ? 'rails' : 'tools') === tab).map(brushCell).join('');
@@ -4647,6 +4650,10 @@ function renderDecor(force) {
       <span class="axe">🚝</span><span>${t('모노레일 열차')}</span>${perkLine(t('🎥 눌러서 타고 구경'))}</div>${state.train ? `<span class="buy-none">${t('운행 중')}</span>`
       : railLocked() ? `<button class="pbtn buy" disabled title="${t('농장 레벨 {n}부터 쓸 수 있어요', { n: M.level })}">🔒 Lv.${M.level}</button>`
       : `<button class="pbtn buy" data-buytrain ${state.coins < M.train ? 'disabled' : ''} title="${t('모노레일 열차')} · ${(M.train ?? 0).toLocaleString()}🪙">${fmtCost(M.train ?? 0)}🪙 ${t('사기')}</button>`}</div>`;
+  // 🚉 정류장 칸: 들고 곧은 선로를 누르면 세움. 열차가 없던 노선이면 한 대가 새로 다님
+  const stationCell = () => { const sel = !!g?.station && g.from == null, ok = state.train && state.coins >= M.station, th = scene.stationThumb(); return !M.station ? '' : `<div class="dcell"><div class="slot effect ${sel ? 'selected' : ''} ${state.train ? '' : 'none'}" data-station="1" title="${t('정류장')} · ${M.station.toLocaleString()}🪙">
+      ${th ? `<img class="station-ic" src="${th}" alt="${t('정류장')}" />` : '<span class="axe">🚉</span>'}<span>${t('정류장')}</span>${perkLine(t('노선마다 열차 한 대'))}</div>${railLocked() ? `<button class="pbtn buy" disabled>🔒 Lv.${M.level}</button>`
+      : `<button class="pbtn buy" data-station="1" ${ok ? '' : 'disabled'} title="${t(!state.train ? '열차를 먼저 들여요' : ok ? '눌러서 들어 보세요 — 놓을 때 값을 내요' : '🪙 코인이 부족해요')}">${fmtCost(M.station)}🪙 ${t('사기')}</button>`}</div>`; };
   // 🚝 계절 테마 칸: 노선 전체가 한 테마. 가진 것은 눌러서 바꾸고(무료), 없는 것은 한 번 사면 됨. 넷 다 모으면 '계절 따라'
   const themeCells = () => {
     if (!state.train) return '';
@@ -4802,6 +4809,7 @@ function renderDecor(force) {
       ...(hit('밭 구획', t('밭 구획')) ? [field] : []),
       ...BRUSHES.filter((b) => hit(b.name, tr(b.name), b.id)).map(brushCell),
       ...(hit('모노레일 열차', t('모노레일 열차'), 'monorail', 'train') ? [trainCell()] : []),
+      ...(hit('정류장', t('정류장'), '모노레일', 'station', 'monorail') ? [stationCell()] : []),
     ];
     body = found.join('') || `<div class="decor-empty">${t('「{q}」에 맞는 꾸미기가 없어요', { q: esc(decorQuery) })}</div>`;
   } else if (decorTab === 'tools') {
@@ -4813,7 +4821,7 @@ function renderDecor(force) {
   else if (decorTab === 'fences') body = toolSub() + brushes('fences');
   else if (decorTab === 'floors' || decorTab === 'paths') body = toolSub() + brushes(decorTab);
   else if (decorTab === BRIDGE_TAB.id) body = toolSub() + brushes('bridges') + cells(BRIDGE_TAB.id).map(([, h]) => h).join('');
-  else if (decorTab === RAIL_TAB.id) body = toolSub() + trainCell() + brushes('rails') + themeCells();
+  else if (decorTab === RAIL_TAB.id) body = toolSub() + trainCell() + brushes('rails') + stationCell() + themeCells();
   else if (decorTab === 'gourmet' && boxes.length) {
     const list = cells('gourmet', decorBox).filter(([, , own]) => !decorNew || !own).map(([, h]) => h);
     const cur = boxes.find((b) => b.id === decorBox); // 🔒 아직 특등급 주문을 안 내는 이웃의 꾸러미: 흐리게 하고 그 위에 한마디 (하트 조건은 왼쪽 칸에)
@@ -4840,7 +4848,7 @@ function renderDecor(force) {
     markSlotScroll();
   }
   refreshFxCard();
-  $('decor-store').disabled = !g?.uid && !(!g && scene.sel?.decor.size) && !(g?.greenhouse && g.from != null);
+  $('decor-store').disabled = !g?.uid && !(!g && scene.sel?.decor.size) && !((g?.greenhouse || g?.station) && g.from != null);
   syncHeldTools();
   // 방금 산 것: 그 칸이 톡 튀며 초록으로 빛나고, 보이게 스크롤
   if (g?.fresh && !g.flashed) {
@@ -4941,6 +4949,7 @@ async function storeSel() {
 async function onDecorTile(tile, e) {
   const g = scene.ghost;
   if (g?.brush) return; // 칠하기는 누르는 순간 처리됨
+  if (g?.station) return placeStation(tile, g);
   if (g?.sprinkler) {
     // 🚿 누른 밭 구획 가운데에 설치 / 있으면 한 레벨 증축 (손에 그대로 들고 있어 다른 밭도 계속)
     const k = scene.fieldAt(tile.i, tile.j);
@@ -4983,6 +4992,7 @@ async function onDecorTile(tile, e) {
     if (sm) { if (await act({ type: 'removeSnowman', i: sm.i, j: sm.j })) toast(t('⛄ 눈사람을 치웠어요')); return; }
     const pk = scene.pickAt(tile.x, tile.y, tile.i, tile.j);
     if (pk?.kind === 'decor') return setGhost({ ...pk.d });
+    if (pk?.kind === 'station') return setGhost({ station: true, from: `${pk.i},${pk.j}` }); // 🚉 옮기거나 치우기
     const b = pk?.kind === 'building' ? pk.name : null;
     const fk = pk?.kind === 'field' ? pk.k : -1;
     if (fk >= 0) {
@@ -5204,6 +5214,11 @@ async function storeHeld() {
     if (await act({ type: 'storeGreenhouse', field: g.from })) toast(t('📦 온실을 벗겨 보관함에 넣었어요 — 다시 씌울 땐 공짜예요'));
     return setGhost(null);
   }
+  if (g?.station) {
+    if (g.from == null) return;
+    if (await act({ type: 'moveStation', from: g.from })) toast(t('🧹 정류장을 치웠어요 · +{c}🪙', { c: fmt(removeFee(state.monorail.station)) }));
+    return setGhost(null);
+  }
   if (g?.building || g?.field !== undefined) return toast(t('건물·밭은 보관할 수 없어요'));
   if (!g?.uid) return;
   await act({ type: 'storeDecor', uid: g.uid });
@@ -5405,8 +5420,8 @@ function paintRail(tile, brush) {
   const R = (state.rails ||= {}), k = `${tile.i},${tile.j}`, cur = R[k] ?? null, erase = brush === 'rail-erase';
   const why = scene.railProblem(tile.i, tile.j, brush);
   if (why) { const m = t(why[0], why[1]); if (fenceToast !== m) toast(m); fenceToast = m; return; }
-  if ((erase ? null : 1) === cur) return;
-  if (erase) state.coins += removeFee(state.monorail.tile); // 지우면 반값을 돌려받음
+  if (erase ? !cur : cur) return;
+  if (erase) state.coins += removeFee(state.monorail.tile) + (cur === 2 ? removeFee(state.monorail.station) : 0); // 지우면 반값을 돌려받음
   else {
     const c = state.monorail.tile;
     if (state.coins < c) { if (!paintPoorToast) toast(t('🪙 코인이 부족해요 — 선로 한 칸 {c}🪙', { c: fmt(c) })); paintPoorToast = true; return; }
@@ -5415,6 +5430,29 @@ function paintRail(tile, brush) {
   if (erase) delete R[k]; else R[k] = 1;
   pendingRail.set(k, [tile.i, tile.j, erase ? null : 1]);
   scene.railsChanged(R);
+}
+// 🚉 든 정류장을 누른 선로에: 새로 사서 세우기 · 집어 든 것(from)은 공짜로 옮기기. 놓았으면 true (끌어서 놓기도 같은 길)
+let stationBusy = false;
+async function placeStation({ i, j }, { from }) {
+  if (stationBusy) return true;
+  const k = `${i},${j}`;
+  if (k === from) { setGhost(null); return true; } // 제자리에 내려놓음
+  if (from == null && state.rails?.[k] === 2) { setGhost({ station: true, from: k }); return true; } // 새것을 든 채 있는 정류장을 누르면 그 정류장을 듦
+  const why = scene.stationProblem(i, j, from);
+  if (why) { toast(t(why[0], why[1])); return false; }
+  stationBusy = true;
+  try {
+    if (from != null) {
+      if (!(await act({ type: 'moveStation', from, to: k }))) return false;
+      setGhost(null); toast(t('🚉 정류장을 옮겼어요'));
+      return true;
+    }
+    const idle = !scene.railRunsAt(i, j);
+    if (!(await askBuy(t('정류장'), state.monorail.station, 'half')) || !(await act({ type: 'paintRail', tiles: [[i, j, 2]] }))) return false;
+    setGhost(null);
+    toast(t(idle ? '🚝 정류장을 세웠어요! 이 노선에도 열차가 다녀요' : '🚉 정류장을 세웠어요! 열차가 여기에 섰다 가요'));
+    return true;
+  } finally { stationBusy = false; }
 }
 async function flushPaint() {
   fenceToast = '';
@@ -5425,6 +5463,7 @@ async function flushPaint() {
     const r = await actResult({ type: 'paintRail', tiles });
     if (r.poor) toast(t('🪙 코인이 모자라 선로를 다 깔지 못했어요'));
     if (r.full) toast(t('선로는 {n}칸까지예요', { n: state.monorail.max }));
+    else if (!r.poor && state.train && state.monorail.station) { const e = tiles.findLast((e) => e[2]); if (e && !scene.railRunsAt(e[0], e[1]) && scene.railLinked(e[0], e[1])) toast(t('🚉 이 선로에 정류장을 세우면 열차가 와요')); }
     for (const e of tiles) { const k = `${e[0]},${e[1]}`; if (pendingRail.get(k)?.[2] === e[2]) pendingRail.delete(k); }
     renderEditHelp();
   }
@@ -5648,6 +5687,12 @@ $('decor-slots').addEventListener('click', async (e) => {
     return setGhost(scene.ghost?.newField ? null : { newField: true });
   }
   if (e.target.closest('[data-brushsize]')) return setBrushSize(scene.brushSize >= 3 ? 1 : 3);
+  if (e.target.closest('[data-station]')) { // 🚉 정류장: 든 것을 다시 누르면 내려놓음
+    if (scene.ghost?.station) return setGhost(null);
+    if (railLocked()) return toast(t('농장 레벨 {n}부터 쓸 수 있어요', { n: state.monorail.level }));
+    if (!state.train || state.coins < state.monorail.station) return toast(t(state.train ? '🪙 코인이 부족해요' : '열차를 먼저 들여요'));
+    return setGhost({ station: true });
+  }
   const br = e.target.closest('[data-brush]');
   if (br && RAIL_BRUSH.has(br.dataset.brush) && railLocked()) return toast(t('농장 레벨 {n}부터 쓸 수 있어요', { n: state.monorail.level }));
   if (br && texLocked(br.dataset.brush)) return toast(t('농장 레벨 {n}부터 쓸 수 있어요', { n: BRUSHES.find((x) => x.id === br.dataset.brush).level }));

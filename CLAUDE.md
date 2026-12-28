@@ -104,5 +104,7 @@ Claude 사용량 없이 화면만 보고 싶다면 `npm run demo` (포트 4318, 
     발바닥 높이를 맞춘 4열 아틀라스로 만든다. 고양이는 4줄째 사냥(뛰어오르기·날기·잡기·노리기)을 따로 받은 시트에서 붙인다.
     흰 털(회색 고양이 주둥이 등)이 지워지므로 사냥 시트는 `--holes` 없이 배경을 지운다
   - 🚝 모노레일 계절 테마 그림: `python3 -I tools/cut-monorail.py <spring|summer|autumn|winter> 열차.png 선로.png` (Gemini 가 가이드 `guide-2-train`·`guide-3-track` 대로 그린 두 장).
-    부품 순서는 위→아래, 왼쪽→오른쪽 (열차 ↘·→·↓ / 곧은·기둥·끝·곡선∩·∪·<). 놓는 자리·크기는 그림 크기와 상관없이 `scene.js` 의 `RAIL_PIECES` 상자에 맞춤
+    부품 순서는 위→아래, 왼쪽→오른쪽 (열차 ↘·→·↓ / 곧은·기둥·끝·곡선∩·∪·<). 놓는 자리·크기는 그림 크기와 상관없이 `scene.js` 의 `RAIL_PIECES` 상자에 맞춤.
+    🚉 정류장은 네 테마를 2×2 한 장으로 받아 `python3 -I tools/cut-monorail.py --stations 정류장.png` (다리·시곗바늘 없이 — 기둥과 바늘은 게임이 그림).
+    올라가는 나선 계단도 같은 순서 한 장으로 `--stairs 나선계단.png` (한 바퀴마다 똑같은 모양이어야 함 — 높은 선로에선 `drawStairs` 가 한 바퀴씩 이어 붙임)
   - 집 장식은 `game.js` `DECOR` 의 `cat: 'pets'` 탭, 그 집에 사는 동물은 같은 항목의 `pet`(동물 시트 이름). 꾸미기 칸 뱃지는 `pet-<동물>-face.webp`(앉기 동작에서 머리만 자른 것). 닭은 같은 방식의 `pet-chicken` 시트(`CHICKEN`)

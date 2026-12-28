@@ -16,6 +16,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 👴 Ask the village chief about expeditions any time at the expedition camp
 - 🔨 In Decorate, try an item out first and pay only when you place it
 - 🌱 Tend a single plot instead of a whole field with seeds and tools
+- 🚉 Put a station on your monorail track and every line gets its own train — you can ride each one
 - 🟫 The next-step line and locked plots tell you when you can expand your field
 - 👴 Build the relic dig site and the village chief comes right over with your first map
 - 🔥 Once a legend is yours, its boss still guards foxfires and snow scales — each one makes your pet brighter and stronger

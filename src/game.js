@@ -567,7 +567,10 @@ export const REMOVE_RATE = 0.5;
 // 선로 칸 값은 길게 깔수록 그대로, 지우기는 그 절반. guest: 구경 온 손님도 열차를 타 볼 수 있음 (visit.js GUEST_PLAY.monorail)
 // themes: 계절 테마 (노선 전체가 한 테마). 열차를 들일 때 그때 계절 테마 하나가 따라오고, 나머지는 하나씩 themeCost 로 사서 언제든 바꿈.
 // 넷을 다 모으면 'auto'(농장 계절 따라) 도 고를 수 있음
-export const MONORAIL = { level: 22, train: 20_000_000, tile: 50_000, max: 600, guest: true, themes: SEASONS, themeCost: 8_000_000 }; // 🎈 열기구(Lv.21) 다음: 하늘에서 내려다본 뒤 내가 짠 길로 구경
+// 선로 한 칸이 곧은지 (한쪽 끝이거나 마주 보는 두 칸과만 이어짐) — 정류장은 곧은 칸에만
+const railStraight = (R, i, j) => { const h = (a, b) => R[`${i + a},${j + b}`] != null, x = +h(1, 0) + +h(-1, 0), y = +h(0, 1) + +h(0, -1); return (x > 0) !== (y > 0); };
+// station: 🚉 정류장 하나 값 (선로 칸 값이 2 인 칸). 정류장이 있는 노선마다 열차가 한 대씩 다니고, 처음 산 열차는 정류장 없는 노선 중 가장 긴 곳을 다님
+export const MONORAIL = { level: 22, train: 20_000_000, tile: 50_000, max: 600, station: 5_000_000, stations: 10, guest: true, themes: SEASONS, themeCost: 8_000_000 }; // 🎈 열기구(Lv.21) 다음: 하늘에서 내려다본 뒤 내가 짠 길로 구경
 const removeFee = (cost) => Math.round((cost || 0) * REMOVE_RATE);
 const RESERVOIR_COST = costCurve(150, 1.9, 20, 1.5); // 예전 저수지 증축 값 (물길 4칸 값)
 const SPRINKLER_COST = costCurve(120, 1.9, 20, 1.5); // 예전 스프링클러 증축 값 (밭 구획 수만큼 나눠 한 개 값)
@@ -4453,6 +4456,7 @@ export class Game {
       case 'paintGround': return this.paintGround(action.tiles);
       case 'paintBridge': return this.paintBridge(action.tiles);
       case 'paintRail': return this.paintRail(action.tiles);
+      case 'moveStation': return this.moveStation(action.from, action.to);
       case 'buyTrain': return this.buyTrain();
       case 'buyRailTheme': return this.buyRailTheme(action.id);
       case 'setRailTheme': return this.setRailTheme(action.id);
@@ -5251,7 +5255,7 @@ export class Game {
     if (rec.length) { (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift(); }
     return poor ? { ok: true, poor: true, spent } : { ok: true, spent };
   }
-  // 🚝 모노레일 선로 칠하기: tiles = [[i, j, 1 | null], ...]. 고가라 아래 칸(장식·길·밭·물길)은 상관없음.
+  // 🚝 모노레일 선로 칠하기: tiles = [[i, j, 1 | 2 | null], ...] (2 = 🚉 이미 깔린 곧은 선로에 정류장 세우기). 고가라 아래 칸(장식·길·밭·물길)은 상관없음.
   // 새로 놓으면 한 칸 MONORAIL.tile, 지우면 그 절반을 돌려받음. 농장 레벨 MONORAIL.level 부터
   paintRail(tiles) {
     if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
@@ -5263,18 +5267,42 @@ export class Game {
       if (!Array.isArray(t)) continue;
       const [i, j, v] = t, key = `${i},${j}`;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
-      if (v !== null && v !== 1) continue;
+      if (v !== null && v !== 1 && v !== 2) continue;
       const prev = R[key] ?? null;
-      if (prev === v) continue;
-      if (v && Object.keys(R).length >= MONORAIL.max) { full = true; continue; }
-      const coin = v ? MONORAIL.tile : -removeFee(MONORAIL.tile); // 지우면 반값을 돌려받음 (음수)
+      if (prev === v || (v === 1 && prev)) continue; // 정류장이 선 칸을 선로 붓이 지나가도 그대로
+      if (v === 2) {
+        if (!s.train) return fail('열차를 먼저 들여요');
+        if (!prev || !railStraight(R, i, j)) return fail('곧은 선로 위에만 세울 수 있어요');
+        if (Object.values(R).filter((x) => x === 2).length >= MONORAIL.stations) return fail('정류장은 {n}개까지예요', { n: MONORAIL.stations });
+        if (s.coins < MONORAIL.station) return fail('코인이 부족해요');
+      }
+      if (v === 1 && Object.keys(R).length >= MONORAIL.max) { full = true; continue; }
+      const coin = v === 2 ? MONORAIL.station : v ? MONORAIL.tile : -(removeFee(MONORAIL.tile) + (prev === 2 ? removeFee(MONORAIL.station) : 0)); // 지우면 반값을 돌려받음 (음수)
       if (coin > 0 && s.coins < coin) { poor = true; continue; }
       s.coins -= coin; spent += coin;
-      if (v) R[key] = 1; else delete R[key];
+      if (v) R[key] = v; else delete R[key];
       rec.push({ r: key, prev, next: v, coin });
     }
     if (rec.length) { (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift(); }
     return { ok: true, spent, ...(poor && { poor: true }), ...(full && { full: true }) };
+  }
+  // 🚉 정류장 옮기기(공짜) · to 가 없으면 치우기(반값을 돌려받고 선로는 그대로). 둘 다 ↩ 되돌리기 됨
+  moveStation(from, to) {
+    const s = this.state, R = s.rails || {}, a = String(from), b = to == null ? null : String(to);
+    if (R[a] !== 2) return fail('잘못된 요청');
+    let rec;
+    if (b == null) {
+      const coin = -removeFee(MONORAIL.station);
+      s.coins -= coin;
+      rec = [{ r: a, prev: 2, next: 1, coin }];
+    } else {
+      if (R[b] !== 1 || !railStraight(R, ...b.split(',').map(Number))) return fail('곧은 선로 위에만 세울 수 있어요');
+      R[b] = 2;
+      rec = [{ r: a, prev: 2, next: 1, coin: 0 }, { r: b, prev: 1, next: 2, coin: 0 }];
+    }
+    R[a] = 1;
+    (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift();
+    return { ok: true };
   }
   // 🚝 열차 들이기 (한 번만)
   buyTrain() {

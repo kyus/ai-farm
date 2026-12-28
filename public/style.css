@@ -509,6 +509,7 @@ main { display: grid; grid-template-columns: 1fr 320px; gap: 22px; padding: 22px
 #decorbar .dcell { width: 80px; }
 .decorbar .slot img { width: 44px; height: 44px; }
 .decorbar .slot img.ic { width: 1.15em; height: 1.15em; }
+.decorbar .slot img.station-ic { width: 44px; height: 44px; object-fit: contain; }
 .decorbar .slot .count { position: absolute; right: 5px; top: 3px; font-size: 12px; font-weight: 700; }
 /* 효과 뱃지: 오른쪽 위 동그라미에 대표 효과 (왼쪽 위 반려동물 얼굴과 짝). 안 산 칸에서도 흐려지지 않게 — 효과가 있는지 사기 전에 보임 */
 .decorbar .slot .fx-badge {
