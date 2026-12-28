@@ -1,7 +1,7 @@
 // 🏕️ 원정대 야영지: 떠나기 전에 함께 갈 펫을 고르는 화면. 선반의 얼굴패를 누르면 그 펫이 모닥불 곁 제자리로 뛰어나옴.
 // 화면·시간·손은 adventure.js 것을 빌려 씀 (env). 여기선 고르기와 그리기만.
 import { t, tr } from './i18n.js';
-import { roleOf, EXP_HEARTS, ROLES, GIFTS, WARM_SAY, warmPct, warmRoles, EXP_GUIDE, GRADES, gradeOf, speciesOf, THEMES, EXP_PARTY, EXP_BREW, EXP_PLUS, EXP_PLUS_SAFE, plusStep, plusDrop, EXP_LUCK, luckChance, luckMax, EXP_WARN, EXP_GYM, EXP_GYM_K, EXP_TRAIN_XP_H, EXP_MEAL, mealXp, EXP_MAX_LV, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, EXP_LUNCH_FILL, EXP_LUNCH_EAT, EXP_FEAST, lunchMeals, lunchTurns, petStats, plusChance, EXP_PIECES, TROPHIES, legendOf, EXP_BOSS_MAP_P, richOf, giftOdds, pieceOdds, beadOdds, growOdds, growGain, growSum, growPct, recOf } from './expedition.js';
+import { HEART_STAR, heartStone, heartGift, stageOf, roleOf, EXP_HEARTS, ROLES, GIFTS, WARM_SAY, warmPct, warmRoles, EXP_GUIDE, GRADES, gradeOf, speciesOf, THEMES, EXP_PARTY, EXP_BREW, EXP_PLUS, EXP_PLUS_SAFE, plusStep, plusDrop, EXP_LUCK, luckChance, luckMax, EXP_WARN, EXP_GYM, EXP_GYM_K, EXP_TRAIN_XP_H, EXP_MEAL, mealXp, EXP_MAX_LV, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, EXP_LUNCH_FILL, EXP_LUNCH_EAT, EXP_FEAST, lunchMeals, lunchTurns, petStats, plusChance, EXP_PIECES, TROPHIES, legendOf, EXP_BOSS_MAP_P, richOf, giftOdds, pieceOdds, beadOdds, growOdds, growGain, growSum, growPct, recOf } from './expedition.js';
 import { drawGrowOne, growOf } from './legend-glow.js';
 import { landBoard, landPiece } from './land-map.js';
 import { MOOD } from './battle.js';
@@ -94,18 +94,20 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   }
 
   // ── 탐험 가방: 캔 지도를 별마다 · 어느 지도로 떠날지 고름
-  const owned = () => view().mapStars.map((n, i) => n + (run.phase === 'party' && run.star === i + 1 ? 1 : 0)); // 펼쳐 둔 지도도 셈
+  const held = () => (run.phase !== 'party' ? null : run.fare || run), owned = () => view().mapStars.map((n, i) => n + (held()?.star === i + 1 ? 1 : 0)); // 펼쳐 둔 지도도 셈 (숲의 심장은 내기로 한 지도)
+  const heart = () => view().heart, deepest = () => tier === HEART_STAR; // 🌳 숲의 심장이 열렸으면 { floor: 이번에 갈 층 }
   // 고르는 건 별과 스테이지까지. 길의 특징(MAP_TRAITS)은 떠난 뒤 동굴에 들어설 때 처음 밝혀짐 (adventure.js trail)
   const STAGES = Object.keys(THEMES), opened = (star, th = where) => run.phase === 'party' && run.star === star && run.theme === th;
-  const count = (star, th = where) => (view().mapKinds || []).reduce((a, k) => a + (k.star === star && k.theme === th ? k.n : 0), opened(star, th) ? 1 : 0), stagesOf = (star) => STAGES.filter((th) => count(star, th));
-  let where = run.phase === 'party' && run.star ? run.theme : 'moss', tier = run.phase === 'party' && run.star || owned().findLastIndex(Boolean) + 1 || 1; const MAPX = [466, 568, 670];
+  const count = (star, th = where) => (view().mapKinds || []).reduce((a, k) => a + (k.star === star && k.theme === th ? k.n : 0), held()?.star === star && held().theme === th ? 1 : 0), stagesOf = (star) => STAGES.filter((th) => count(star, th));
+  let where = run.phase === 'party' && run.star ? run.theme : 'moss', tier = run.phase === 'party' && run.star || owned().findLastIndex(Boolean) + 1 || 1; const MAPX = view().heart ? [446, 522, 598, 674] : [466, 568, 670], CELL = view().heart ? .82 : 1;
   // 가방 판은 가방에서 돌돌 풀려 나오고(roll 0→1), 펫이나 판 바깥을 누르면 도로 말려 들어감 · greet: 고를 지도가 여럿이면 야영지에 들어선 뒤 한 번 펼쳐 보임
   const BAG_KEYS = ['bag', 'hold', 'map', 'theme', 'item', 'loot', 'land'], ROLL_MS = 540; let bag = false, roll = 0, rollAt = 0, bulge = 0;
   let greet = !gym && run.phase === 'party' && run.star && [1, 2, 3].reduce((a, n) => a + stagesOf(n).length, 0) > 1;
-  if (!count(tier)) where = stagesOf(tier)[0] || where;
+  if (!deepest() && !count(tier)) where = stagesOf(tier)[0] || where;
   const none = (x, y, th) => { sfx.boing(); pop(x, y, t(THEMES[th]?.season === 'winter' && !api.winter() ? '겨울에만 나오는 지도예요' : '아직 이 지도가 없어요'), undefined, 25); };
   function flip(star) { // 별을 누르면 그 별의 지도를 펼침 (보던 스테이지 것이 없으면 있는 스테이지로)
-    if (busy) return; const has = stagesOf(star); if (!has.length) return none(MAPX[star - 1], 116); tier = star; if (!has.includes(where)) where = has[0]; unfold(MAPX[star - 1], 172);
+    if (busy) return; if (star === HEART_STAR) { if (!owned().some(Boolean)) return none(MAPX[3], 116); tier = star; where = 'heart'; return unfold(MAPX[3], 172); }
+    const has = stagesOf(star); if (!has.length) return none(MAPX[star - 1], 116); tier = star; if (!has.includes(where)) where = has[0]; unfold(MAPX[star - 1], 172);
   }
   const stageTabs = () => STAGES.map((th, i) => ({ th, n: count(tier, th), x: 424 + 122 + i * 248, w: 236 }));
   function turn(th) { // 스테이지 이름표를 누르면 같은 별의 그 스테이지 지도를 펼침
@@ -328,6 +330,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   // 🎁 얻을 수 있는 것: 고른 별·스테이지에 맞춰 한 줄 (길의 특징은 아직 모름). p: 이 별에서 나올 확률 — 0 이면 아예 안 보여 줌 (못 얻는 걸 얻을 수 있는 것처럼 놓지 않게)
   const LOOT_Y = 372, lootX = (i) => 410 + 516 / 8 * (i + .5);
   function loot() {
+    if (deepest()) { const f = heart()?.floor || 1, had = view().trophy || [], x = TROPHIES.find((q) => q.floor >= f && !had.includes(q.id)), luck = heartGift(f) === 'luck'; return [{ k: 'coin', name: '코인' }, { k: 'stone', name: '원석', say: '강화제를 만드는 재료예요', last: t('해치를 이기면 {n}개', { n: heartStone(f) }) }, { k: luck ? 'luck' : 'ward', name: luck ? '네잎클로버' : '이끼 부적', say: luck ? '강화할 때 성공률을 올려 줘요' : '강화 단계가 내려가는 걸 한 번 막아 줘요', last: t('해치를 이기면 꼭 나와요') }, x && { k: 'trophy', name: '해치 석상', title: x.name, art: P(x.id), count: t('{n}층', { n: x.floor }), say: '농장에 놓는 보스 장식이에요', last: t('{n}층을 이기면 받아요', { n: x.floor }) }].filter(Boolean); }
     const v = view(), odds = giftOdds(tier, where), x = TROPHIES.find((q) => q.boss === THEMES[where].boss.id && q.star === tier), had = v.trophy?.includes(x?.id), full = v.pieces >= EXP_PIECES, L = legendOf(where), G = L.grow, won = [].concat(v.bead || []).includes(L.id), n = v.grow?.[G.id] || 0;
     return [
       { k: 'coin', name: '코인', more: richOf(where, '', 'coins') }, { k: 'stone', name: '원석', more: richOf(where, '', 'stone'), say: '강화제를 만드는 재료예요' },
@@ -338,7 +341,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     ].filter((o) => o.p !== 0);
   }
   function lootRow() {
-    const pay = THEMES[where].pay || 1, n = now(); kit.text(t('얻을 수 있는 것'), 424, LOOT_Y - 42, 20, { align: 'left', fill: '#ffe9bd' });
+    const pay = stageOf(where).pay || 1, n = now(); kit.text(t('얻을 수 있는 것'), 424, LOOT_Y - 42, 20, { align: 'left', fill: '#ffe9bd' });
     if (pay > 1) { const s = t('보상 ×{n}', { n: pay }); c.font = "19px 'Jua'"; const w = Math.min(250, c.measureText(s).width + 26); c.save(); c.fillStyle = '#ffd65a'; c.strokeStyle = INK; c.lineWidth = 4; c.beginPath(); c.roundRect(912 - w, LOOT_Y - 56, w, 27, 13); c.stroke(); c.fill(); c.restore(); kit.text(s, 912 - w / 2, LOOT_Y - 42, fit(s, 19, w - 20), { ...INKY, fill: '#5a3208', lw: .01 }); }
     loot().forEach((o, i) => {
       const x = lootX(i), y = LOOT_Y, rare = { bead: GRADE_COLOR.legend, grow: GRADE_COLOR.legend, bell: GRADE_COLOR.epic }[o.k], key = o.k === 'piece' ? 'lb:land:' : `lb:loot:${o.k}`, up = hover() === key ? 3 : 0; c.save();
@@ -352,7 +355,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   }
   function lootNote(k) { // 얻을 것 쪽지: 무엇인지 · 보스 상자에서 나올 확률
     if (noteK !== `loot:${k}`) { noteK = `loot:${k}`; noteP = 0; } noteP = Math.min(1, noteP + .09); const all = loot(), i = all.findIndex((o) => o.k === k), o = all[i], line = (s, x, y, size = 21, col = '#4a2b12') => kit.text(s, x, y, fit(s, size, 310), { ...INKY, fill: col }); if (!o) return;
-    const last = o.had ? [t('이미 얻었어요'), '#2f7a3a'] : o.p ? [t('보스 상자에서 {n}%', { n: Math.round(o.p * 100) }), '#2f7a3a'] : [t('별이 많은 지도일수록 많이 나와요'), '#8a5a26'];
+    const last = o.last ? [o.last, '#2f7a3a'] : o.had ? [t('이미 얻었어요'), '#2f7a3a'] : o.p ? [t('보스 상자에서 {n}%', { n: Math.round(o.p * 100) }), '#2f7a3a'] : [t('별이 많은 지도일수록 많이 나와요'), '#8a5a26'];
     const say = o.say; c.save(); const x = sheetlet(lootX(i), 350, say && last ? 116 : 88, LOOT_Y + 60, 384, 948); line(t(o.title || (o.k === 'luck' ? '행운의 네잎클로버' : o.k === 'stone' ? '강화 원석' : o.name)), x, LOOT_Y + 90, 26); if (say) line(t(say), x, LOOT_Y + 123); if (last) line(last[0], x, LOOT_Y + (say ? 151 : 123), 21, last[1]); c.restore();
   }
   function scroll(x, y, w, r, z, turn, tied) { // 돌돌 말린 나무 두루마리
@@ -374,14 +377,15 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   function inside() { // 탐험 가방 속: 지도 · 원석 · 강화제 · 특등급 작물
     board(404, 96, 528, 338);
     const own = owned(), v = view(), best = pick.length ? team().reduce((a, p) => a + p.power, 0) : v.roster.filter((p) => !p.rest).map((p) => p.power).sort((a, b) => b - a).slice(0, EXP_PARTY).reduce((a, x) => a + x, 0);
-    own.forEach((n, i) => {
-      const star = i + 1, x = MAPX[i], y = 172, on = tier === star && n, hot = hover() === `lb:map:${star}`, need = recOf(star, where); c.save(); if (on) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 + Math.sin(now() / 300) * .12; c.drawImage(kit.glow('#ffc13d'), x - 84, y - 84, 168, 168); c.restore(); }
+    [...own, ...(heart() ? [own.some(Boolean) ? 1 : 0] : [])].forEach((n, i) => {
+      const star = i + 1, x = MAPX[i], y = 172, on = tier === star && n, hot = hover() === `lb:map:${star}`, need = recOf(star, where, star === HEART_STAR ? heart().floor : 0); c.save(); c.translate(x, y); c.scale(CELL, CELL); c.translate(-x, -y); if (on) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 + Math.sin(now() / 300) * .12; c.drawImage(kit.glow('#ffc13d'), x - 84, y - 84, 168, 168); c.restore(); }
       const g = c.createRadialGradient(x, y - 10, 4, x, y, 62); g.addColorStop(0, '#6b4526'); g.addColorStop(1, '#351f0e'); c.fillStyle = g; c.strokeStyle = on ? '#ffd65a' : hot && n ? '#e8b873' : INK; c.lineWidth = on ? 5 : 6; c.beginPath(); c.roundRect(x - 43, y - 50, 86, 100, 12); c.fill(); c.stroke(); c.globalAlpha = n ? 1 : .22;
-      parchment(x, y - 12 - (hot && n ? 3 : 0), 1.75, star); for (let k = 0; k < star; k++) kit.starPath(x + (k - i / 2) * 22, y + 33, 9.5, '#ffd65a'); if (n > 1) kit.text(`×${n}`, x + 32, y - 40, 22); c.restore();
-      if (n) kit.text(t('추천 {n}', { n: need }), x, y + 71, fit(t('추천 {n}', { n: need }), 19, 94), { fill: best >= need ? '#cdf59a' : best >= need * EXP_WARN ? '#ffe0a0' : '#ff9a7a' }); spots().push({ k: `lb:map:${star}`, x, y, w: 46, h: 54 });
+      if (star === HEART_STAR) { landBoard(c, x, y - 14 - (hot && n ? 3 : 0), 72, EXP_PIECES, { t: now() }); kit.text(t('{n}층', { n: heart().floor }), x + 26, y - 42, 24, { fill: '#cdf59a' }); } else parchment(x, y - 12 - (hot && n ? 3 : 0), 1.75, star); for (let k = 0; k < star; k++) kit.starPath(x + (k - i / 2) * (star === HEART_STAR ? 19 : 22), y + 33, star === HEART_STAR ? 8.5 : 9.5, '#ffd65a'); if (n > 1) kit.text(`×${n}`, x + 32, y - 40, 22); c.restore();
+      if (n) kit.text(t('추천 {n}', { n: need }), x, y + 71 * CELL + 4 * (1 - CELL), fit(t('추천 {n}', { n: need }), 19, CELL < 1 ? 66 : 94), { fill: best >= need ? '#cdf59a' : best >= need * EXP_WARN ? '#ffe0a0' : '#ff9a7a' }); spots().push({ k: `lb:map:${star}`, x, y, w: 46 * CELL, h: 54 * CELL });
     });
     c.strokeStyle = 'rgba(56,30,10,.55)'; c.lineWidth = 3; c.beginPath(); c.moveTo(424, 258); c.lineTo(912, 258); c.stroke();
-    for (const { th, n, x, w } of stageTabs()) { // 스테이지 이름표
+    if (deepest()) { const m = held(), s = m && t('{map} 지도 한 장으로 들어가요', { map: `${'★'.repeat(m.star)} ${t(THEMES[m.theme]?.name || '')}` }); if (m) { const z = fit(s, 23, 420); c.font = `${z}px 'Jua'`; const tw = c.measureText(s).width; parchment(668 - tw / 2 - 12, 284, .95, m.star); kit.text(s, 668 + 14, 285, z, { fill: '#ffe9a0' }); } } // 🌳 들어가는 값
+    else for (const { th, n, x, w } of stageTabs()) { // 스테이지 이름표
       const on = where === th && n, hot = hover() === `lb:theme:${th}`, label = t(THEMES[th].name); c.save(); c.globalAlpha = n ? 1 : .45; c.fillStyle = on ? '#8a5829' : '#4c2d16'; c.strokeStyle = on ? '#ffd65a' : hot && n ? '#e8b873' : INK; c.lineWidth = on ? 4 : 5; c.beginPath(); c.roundRect(x - w / 2, 267, w, 34, 10); c.fill(); c.stroke(); icon('boss', x - w / 2 + 21, 284, 12, th); kit.text(label, x - w / 2 + 42, 285, fit(label, 20, w - 92), { align: 'left', fill: on ? '#ffe9a0' : '#fff4d6' }); if (n) kit.text(`×${n}`, x + w / 2 - 14, 285, 18, { align: 'right' }); c.restore(); spots().push({ k: `lb:theme:${th}`, x, y: 284, w: w / 2, h: 18 });
     }
     lootRow();
@@ -404,7 +408,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   }
   function banner() { // 왼쪽 위: 어디로 · 얼마나 센 원정대인지 (깃발이 추천)
     if (run.phase !== 'party') return kit.text(t('원정대 야영지'), 32, 40, 40, { align: 'left', fill: kit.grad(40, 40, '#fffbe0', '#b9e36a') });
-    const need = recOf(run.star, run.theme), name = t(run.star ? THEMES[run.theme].name : EXP_GUIDE.name), sum = team().reduce((a, p) => a + p.power, 0); power = lerp(power, sum, .12); if (Math.abs(power - sum) < .6) power = sum; kit.text(name, 32, 40, 40, { align: 'left', fill: kit.grad(40, 40, '#fffbe0', (MOOD[run.theme] || MOOD.moss).title) }); c.font = "40px 'Jua'"; const tw = c.measureText(name).width; for (let i = 0; i < run.star; i++) kit.starPath(32 + tw + 32 + i * 34, 37, 15, '#ffd65a');
+    const need = recOf(run.star, run.theme, run.floor), name = run.floor ? `${t(stageOf(run.theme).name)} ${t('{n}층', { n: run.floor })}` : t(run.star ? THEMES[run.theme].name : EXP_GUIDE.name), sum = team().reduce((a, p) => a + p.power, 0); power = lerp(power, sum, .12); if (Math.abs(power - sum) < .6) power = sum; kit.text(name, 32, 40, 40, { align: 'left', fill: kit.grad(40, 40, '#fffbe0', (MOOD[run.theme] || MOOD.moss).title) }); c.font = "40px 'Jua'"; const tw = c.measureText(name).width; for (let i = 0; i < run.star; i++) kit.starPath(32 + tw + 32 + i * 34, 37, 15, '#ffd65a');
     const x = 36, y = 86, w = 330, max = Math.max(need * 1.5, sum), ok = sum >= need, X = x + (w * need) / max; kit.gauge(x, y, w, 18, power / max, power / max, ok ? ['#d3f57f', '#55b03a'] : ['#ffe27a', '#e8942c']); c.strokeStyle = INK; c.lineCap = 'round'; c.lineWidth = 8; c.beginPath(); c.moveTo(X, y + 22); c.lineTo(X, y - 16); c.stroke(); c.strokeStyle = '#fff1c9'; c.lineWidth = 3.5; c.stroke(); c.fillStyle = ok ? '#8fdc5a' : '#e2563a'; c.strokeStyle = INK; c.lineWidth = 3.5; c.lineJoin = 'round'; c.beginPath(); c.moveTo(X, y - 17); c.lineTo(X + 20, y - 10); c.lineTo(X, y - 3); c.closePath(); c.stroke(); c.fill();
     kit.text(`${t('원정대 힘')} ${Math.round(power)}`, x, y + 42, 24, { align: 'left', fill: ok ? '#cdf59a' : '#ffe0a0' }); kit.text(t('추천 {n}', { n: need }), x + w, y + 42, 20, { align: 'right', fill: '#e6d9bb' });
     CAN.forEach(([k, , f], i) => { const X = 54 + i * 52, Y = 172, has = team().some(f), hot = hover() === `lb:can:${k}`; lit[i] = lerp(lit[i], has ? 1 : 0, .16); const z = 1 + Math.sin(lit[i] * Math.PI) * .45 + (hot ? .1 : 0); if (lit[i] > .02) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = lit[i] * .5; c.drawImage(kit.glow('#ffd65a'), X - 36, Y - 36, 72, 72); c.restore(); } c.save(); c.globalAlpha = .28 + lit[i] * .72; (k === 'guard' || k === 'healer' ? kit.roleIcon : icon)(k, X, Y, 17 * z); c.restore(); spots().push({ k: `lb:can:${k}`, x: X, y: Y, r: 25 }); });

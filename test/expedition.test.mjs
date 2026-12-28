@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { GUMIHO_STONE_P, PET_SKILLS, Game, CROPS, DECOR, levelNeed, MAP_LV, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
-import { HEART, HEART_STAGE, stageOf, BREATH, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
+import { HEART, HEART_STAR, HEART_GATE, heartK, heartStone, HEART_STAGE, stageOf, BREATH, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
 
 const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
@@ -480,8 +480,34 @@ test('🌳 숲의 해치: 계절마다 싸우는 법 · 가을엔 날쌘 펫과 
   const mine = (q) => evs.filter((e) => e.season === q); assert.ok(mine(1).some((e) => e.blow) && !mine(0).some((e) => e.blow)); assert.ok(mine(2).some((e) => e.gust) && mine(3).some((e) => e.gust) && !mine(1).some((e) => e.gust)); assert.ok(mine(3).filter((e) => blows(e).some((x) => x.id === 'freeze')).length > mine(3).length * .7);
   const veil = evs.filter((e) => e.veil); assert.ok(veil.length > 20 && veil.every((e) => !['nimble', 'scout'].includes(roleOf({ p0: 'panda', p1: 'redpanda', p2: 'cat', p3: 'rabbit' }[e.a]))));
 });
-test('🌳 숲의 심장은 아직 게임 어디에도 안 나옴: 스테이지 목록 · 새 지도', () => {
+test('🌳 숲의 심장: 아직 진짜 농장에선 닫혀 있음 · 지도로는 안 나옴', () => {
+  assert.equal(HEART_GATE.open, false); const g = withParty(); g.state.expPieces = EXP_PIECES; assert.equal(g.view().expedition.heart, undefined); assert.equal(g.expOpen(HEART_STAR).ok, false); assert.equal(g.state.dig.maps.length, 2, '지도는 그대로');
   assert.ok(!('heart' in THEMES)); assert.equal(stageOf('heart'), HEART_STAGE); assert.equal(stageOf('moss'), THEMES.moss); assert.equal(stageOf('없는 곳'), THEMES.moss);
+});
+
+const inHeart = (f) => { HEART_GATE.open = true; try { f(); } finally { HEART_GATE.open = false; } };
+test('🌳 숲의 심장: 조각을 다 모아야 열림 · 쉬운 지도 한 장을 내고, 안 떠나면 돌려받음', () => inHeart(() => {
+  const g = withParty(), e = () => g.view().expedition; g.state.dig.maps = [{ star: 3, seed: 1, theme: 'moss' }, { star: 1, seed: 2, theme: 'ice' }, { star: 1, seed: 3, theme: 'moss', trait: 'gem' }];
+  g.state.expPieces = EXP_PIECES - 1; assert.equal(e().heart, undefined); assert.equal(g.expOpen(HEART_STAR).ok, false); g.state.expPieces = EXP_PIECES; assert.deepEqual(e().heart, { floor: 1 });
+  assert.ok(g.expOpen(HEART_STAR).ok); assert.deepEqual([e().run.star, e().run.floor, e().run.fare], [HEART_STAR, 1, { star: 1, theme: 'moss' }]); assert.deepEqual(g.state.dig.maps.map((m) => m.seed).sort(), [1, 2]);
+  assert.ok(g.expOpen(HEART_STAR).ok); assert.equal(g.state.dig.maps.length, 2, '다시 눌러도 한 장만'); assert.ok(g.expOpen(3, 'moss').ok, '다른 지도로 바꿔 펼 수 있음'); assert.equal(e().run.floor, null); assert.deepEqual(g.state.dig.maps.map((m) => m.seed).sort(), [2, 3]);
+  assert.ok(g.expOpen(HEART_STAR).ok); assert.ok(g.expClose().ok); assert.deepEqual(g.state.dig.maps.map((m) => [m.seed, m.trait]).sort(), [[1, undefined], [2, undefined], [3, 'gem']], '특징까지 그대로 돌려받음');
+  g.state.dig.maps = []; assert.equal(g.expOpen(HEART_STAR).ok, false); g.state.dig.maps = maps(1); g.expOpen(1); assert.ok(g.expOpen(HEART_STAR).ok, '펼쳐 둔 한 장도 낼 수 있음'); assert.equal(g.state.dig.maps.length, 0);
+}));
+
+test('🌳 숲의 심장: 계절마다 방 하나(갈래 둘) 뒤에 해치 · 이기면 한 층 더 깊이 · 홀수 층 클로버, 짝수 층 부적, 4·8·16·32층 석상 · 지면 층은 그대로', () => inHeart(() => {
+  const g = withParty(), bag = () => g.view().expedition.bag; g.state.expPieces = EXP_PIECES; g.state.stock['prem-pineapple'] = 9e6;
+  const go = (road, hp = 1e6) => { g.state.dig.maps = maps(1); assert.ok(g.expOpen(HEART_STAR).ok); const list = g.view().expedition.roster.map((p) => p.uid); for (const u of list) delete g.state.pets[u].restUntil; assert.ok(g.expStart(list, { pineapple: 3000 }).ok); const e = g.state.exp; for (const p of e.party) Object.assign(p, { hp, max: hp, atk: hp > 1e5 ? 1e5 : 1 }); const seen = []; while (e.phase === 'run') { const next = g.expNext(e), id = next[Math.min(road, next.length - 1)]; seen.push(e.nodes[id].type); g.expMove(id); if (e.event) g.expEvent('leave'); } return { ...e.result, seen }; };
+  const got = []; for (let f = 1; f <= 32; f++) { const st = bag().stone, r = go(f % 2); assert.equal(r.how, 'clear'); assert.equal(r.floor, f); assert.equal(r.gift, f % 2 ? 'luck' : 'ward'); assert.equal(r.maps, 0); assert.equal(r.piece, undefined); assert.equal(bag().stone - st, r.stone); assert.deepEqual(r.seen, f % 2 ? ['event', 'elite', 'elite', 'chest', 'boss'] : ['battle', 'battle', 'trap', 'spring', 'boss']); assert.equal(r.stone, heartStone(f) + (f % 2 ? 32 : 8)); if (r.statue) got.push([f, r.statue]); }
+  assert.deepEqual(got.map(([f]) => f), [4, 8, 16, 32]); for (const [, id] of got) { assert.equal(g.state.inventory[id], 1); assert.ok(fs.existsSync(`public/assets/props/${id}.webp`)); assert.ok(DECOR.some((d) => d.id === id && d.cost == null)); }
+  assert.deepEqual([g.state.expHeart, bag().luck, bag().ward, g.state.expBest], [32, 16, 16, 3]); assert.ok(g.addMap().star <= 3, '새 지도의 별은 그대로 셋까지');
+  const r = go(0, 5); assert.equal(r.how, 'wipe'); assert.equal(r.gift, undefined); assert.equal(g.state.expHeart, 32); assert.deepEqual(g.view().expedition.heart, { floor: 33 });
+}));
+
+test('🌳 숲의 심장: 깊어질수록 세지지만 두 배 깊어질 때마다 한 걸음 · 방은 어느 깊이든 같은 세기', () => {
+  const boss = (f) => makeFoes('heart', HEART_STAR, 4, 'boss', rng(1), undefined, f)[0], B = HEART_STAGE.boss; assert.deepEqual([boss(1).hp, boss(1).atk, boss(1).seasons], [B.hp, B.atk, true]);
+  for (const f of [2, 8, 64]) { assert.ok(Math.abs(boss(f).hp / B.hp - heartK(f)) < 0.001); assert.ok(Math.abs(heartK(f) - 1 - 0.03 * Math.log2(f)) < 1e-9); } assert.ok(recOf(HEART_STAR, 'heart', 8) > recOf(HEART_STAR, 'heart', 1));
+  const ids = (L) => new Set(Array.from({ length: 80 }, (_, k) => makeFoes('heart', HEART_STAR, L, 'battle', rng(k), undefined, 1)).flat().map((f) => f.id)), moss = THEMES.moss.foes.map((f) => f.id), ice = THEMES.ice.foes.map((f) => f.id); assert.deepEqual([...ids(0)].sort(), [...moss].sort()); assert.deepEqual([...ids(3)].sort(), [...ice].sort()); assert.equal(ids(2).size, 8);
 });
 
 // 🍀 행운의 네잎클로버
@@ -564,7 +590,7 @@ test('🐉 서리 브레스: 세 차례마다 한 번 (처음은 둘째 차례) 
 });
 
 test('🗿 보스 전리품: 별마다 한 번만 · 보관함으로 · 치워도 다시 안 줌 · 그림이 있음', () => {
-  const g = withParty(); for (const theme in THEMES) for (const star of [1, 2, 3]) for (let k = 0; k < 300; k++) beat(g, star, 40000 + k * 17, theme); assert.equal(TROPHIES.length, Object.keys(THEMES).length * 3); for (const x of TROPHIES) { const d = DECOR.find((q) => q.id === x.id); assert.ok(d && d.cost == null && d.noTrade && d.trophy === x.star); assert.equal(g.state.inventory[x.id], 1, x.id); assert.ok(fs.existsSync(`public/assets/props/${x.id}.webp`)); }
+  const g = withParty(); for (const theme in THEMES) for (const star of [1, 2, 3]) for (let k = 0; k < 300; k++) beat(g, star, 40000 + k * 17, theme); const mine = TROPHIES.filter((x) => !x.floor); assert.equal(mine.length, Object.keys(THEMES).length * 3); for (const x of mine) { const d = DECOR.find((q) => q.id === x.id); assert.ok(d && d.cost == null && d.noTrade && d.trophy === x.star); assert.equal(g.state.inventory[x.id], 1, x.id); assert.ok(fs.existsSync(`public/assets/props/${x.id}.webp`)); }
   g.state.inventory[TROPHIES[2].id] = 0; let none = 0; for (let k = 0; k < 1500; k++) { const x = beat(g, 3, 40000 + k * 17).gift; assert.ok(!x?.startsWith('trophy')); if (!x) none++; } assert.ok(Math.abs(none / 1500 - 0.4) < 0.04, '이미 얻은 전리품의 몫은 네잎클로버로'); assert.equal(g.state.inventory[TROPHIES[2].id], 0);
 });
 

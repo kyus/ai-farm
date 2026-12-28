@@ -13,6 +13,12 @@ export const SEASON = [
   { name: '가을', move: '낙엽 숨기', color: '#ffb060', tint: [226, 100, 26, .2], bits: ['#f08a34', '#d9502a', '#f7b84a'], edge: '#6e2a12' },
   { name: '겨울', move: '서리 방울', color: '#bfeaff', tint: [96, 160, 255, .26], bits: ['#ffffff', '#d5f0ff', '#a9dcf7'], edge: '' },
 ];
+export const createAir = () => Array.from({ length: 26 }, () => ({ x: rnd(0, W), y: rnd(0, H), v: rnd(34, 78), w: rnd(16, 40), s: rnd(6, 11), p: rnd(0, TAU) }));
+export function seasonSky(c, leafPath, air, S, now) { // 배경 위에 계절의 빛깔과 흩날리는 것 (S: from → to 로 mix 만큼)
+  const a = SEASON[S.from].tint, b = SEASON[S.to].tint, k = a.map((v, i) => lerp(v, b[i], S.mix)), T = now / 1000; c.save(); c.fillStyle = `rgba(${k[0] | 0},${k[1] | 0},${k[2] | 0},${k[3].toFixed(3)})`; c.fillRect(-4, -4, W + 8, H + 8);
+  air.forEach((p, i) => { const q = i / air.length < S.mix ? S.to : S.from, D = SEASON[q], x = (((p.x - T * p.w) % (W + 60)) + W + 60) % (W + 60) - 30 + Math.sin(T + p.p) * 16, y = (p.y + T * p.v * (q === 1 ? .45 : 1)) % (H + 40) - 20; c.globalAlpha = .8; c.fillStyle = D.bits[i % 3]; if (q === 3) { c.beginPath(); c.arc(x, y, p.s * .42, 0, TAU); c.fill(); } else { c.save(); c.translate(x, y); c.rotate(T * 1.3 + p.p); c.scale(1, .45 + .5 * Math.abs(Math.sin(T * 1.7 + p.p))); leafPath(c, p.s); c.fill(); c.restore(); } });
+  c.restore();
+}
 const chuckle = (ms) => { if (ms < 0 || ms >= 1840) return 0; const k = Math.floor(ms / 460); return [7.7, 6.5, 4.7, 3][k] * Math.sin(((ms / 460) % 1) * Math.PI) ** 2; }; // 허허허허: 머리와 가슴만 네 번 들썩
 export function drawBow(c, im, f, b = 0) { // 발끝이 (0,0). b: 머리가 들린 높이
   if (!im) return; const sx = (f % BOW.cols) * BOW.cw, sy = Math.floor(f / BOW.cols) * BOW.ch, x = -BOW.ax * Z, w = BOW.cw * Z, top = (BOW.foot - BOW.ch) * Z, cut = (y0, y1, l0, l1) => c.drawImage(im, sx, sy + y0, BOW.cw, y1 - y0, x, top + y0 * Z - l0, w, (y1 - y0) * Z + l0 - l1 + (y1 < BOW.ch ? .6 : 0));
@@ -24,7 +30,7 @@ export const drawMerry = (c, im, ms) => drawBow(c, im, LAUGH, chuckle(ms % 3600)
 export function createHaechi(u, h) {
   const { c, art, now, tween, sleep, move, burst, fx, ring, crack, rocks, dust, shake, flash, call, focus, unfocus, cam, cue, pop, land, by, tails, atX, midY, squash, setHp, spike, snow, gale, slash, keep, glow, leafPath, drawSprite, calm, skipping, pets } = h;
   const S = { from: 0, to: 0, mix: 1, wipe: null, hide: 0, bow: null, merry: 0, base: u.max, done: false, veils: 0 }; u.row = 0;
-  const air = Array.from({ length: 26 }, () => ({ x: rnd(0, W), y: rnd(0, H), v: rnd(34, 78), w: rnd(16, 40), s: rnd(6, 11), p: rnd(0, TAU) }));
+  const air = createAir();
   const bellAt = () => [atX(u) - 87, u.y - u.z - 106], bits = (q) => SEASON[q].bits[Math.floor(rnd(0, 3))];
   const petal = (q, x, y, o = {}) => (q === 3 ? { kind: 'dust', x, y, drag: 2, size: rnd(7, 16), life: rnd(600, 1100), color: bits(q), ...o } : { kind: 'leaf', x, y, sway: rnd(14, 40), size: rnd(7, 13), vr: rnd(-5, 5), life: rnd(700, 1300), color: bits(q), ...o });
   const jingle = (color, r = 170) => { const [x, y] = bellAt(); cue('bell'); for (let i = 0; i < 3; i++) sleep(i * 120).then(() => ring(...(() => { const b = bellAt(); return S.bow ? b : [x, y]; })(), r + i * 50, color, 620, 1, 8, 'over')); };
@@ -41,11 +47,7 @@ export function createHaechi(u, h) {
     else row(u.row);
     c.globalAlpha = a; leaves(true);
   }
-  function sky() { // 배경 위에 계절의 빛깔과 흩날리는 것
-    const a = SEASON[S.from].tint, b = SEASON[S.to].tint, k = a.map((v, i) => lerp(v, b[i], S.mix)), T = now() / 1000; c.save(); c.fillStyle = `rgba(${k[0] | 0},${k[1] | 0},${k[2] | 0},${k[3].toFixed(3)})`; c.fillRect(-4, -4, W + 8, H + 8);
-    air.forEach((p, i) => { const q = i / air.length < S.mix ? S.to : S.from, D = SEASON[q], x = (((p.x - T * p.w) % (W + 60)) + W + 60) % (W + 60) - 30 + Math.sin(T + p.p) * 16, y = (p.y + T * p.v * (q === 1 ? .45 : 1)) % (H + 40) - 20; c.globalAlpha = .8; c.fillStyle = D.bits[i % 3]; if (q === 3) { c.beginPath(); c.arc(x, y, p.s * .42, 0, TAU); c.fill(); } else { c.save(); c.translate(x, y); c.rotate(T * 1.3 + p.p); c.scale(1, .45 + .5 * Math.abs(Math.sin(T * 1.7 + p.p))); leafPath(c, p.s); c.fill(); c.restore(); } });
-    c.restore();
-  }
+  const sky = () => seasonSky(c, leafPath, air, S, now());
   // 체력 막대의 계절 눈금 (4분의 1마다)
   function marks(x, y, w, hh) { const k = S.base / u.max; for (let i = 1; i < 4; i++) { const X = x + w * k * (1 - i / 4); c.fillStyle = '#2a190d'; c.fillRect(X - 2.5, y - 3, 5, hh + 6); c.fillStyle = SEASON[i].color; c.beginPath(); c.arc(X, y + hh + 9, 6.5, 0, TAU); c.lineWidth = 4; c.strokeStyle = '#2a190d'; c.stroke(); c.fill(); } }
 

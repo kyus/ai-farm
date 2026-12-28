@@ -7,7 +7,7 @@ import { drawBreath, warmBreath, breathPose, breathMouth, BREATH_TAIL } from './
 import { flap, stageSrc, ROLE_COLOR, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit } from './stage-kit.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
-import { createHaechi, HAECHI_FOE, HAECHI_BOW } from './haechi.js';
+import { createHaechi, createAir, seasonSky, HAECHI_FOE, HAECHI_BOW } from './haechi.js';
 
 export const FOE = { slime: { cw: 210, ch: 200, h: 108 }, bat: { cw: 308, ch: 200, h: 118, fly: 58 }, shroom: { cw: 228, ch: 200, h: 142 }, rockturtle: { cw: 283, ch: 200, h: 128 }, golem: { cw: 451, ch: 400, h: 340 },
   puff: { cw: 207, ch: 200, h: 116 }, icebat: { cw: 308, ch: 200, h: 120, fly: 58 }, snowman: { cw: 210, ch: 200, h: 150, disc: [.52, .28, 1.75] }, frostfox: { cw: 285, ch: 200, h: 134, disc: [.33, .34, 1.7] }, mammoth: { cw: 482, ch: 400, h: 350, disc: [.33, .38, 1.9] }, haechi: HAECHI_FOE }; // disc: 얼굴패에 담을 자리와 배율
@@ -434,6 +434,7 @@ export function createBattle(canvas, o) {
   };
 
   // 🌳 숲의 해치: 계절마다 달라지는 수호자 (haechi.js)
+  const air = o.season != null ? createAir() : null; // 🌳 숲의 심장의 방: 그 계절의 빛깔
   const guest = units.find((u) => u.id === 'haechi'), lord = guest ? createHaechi(guest, { c, art, now: () => now, tween, sleep, move, burst, fx, ring, crack, rocks, dust, shake, flash, hitstop, call, focus, unfocus, cam, cue, pop, land, by, tails, atX, midY, squash, setHp, spike, snow, gale, slash, keep, glow, leafPath, drawSprite, calm, hush: o.onHush, skipping: () => skip || dead, pets: () => { for (const u of units) if (u.isPet && !u.down && !u.out) sleep(rnd(0, 160)).then(async () => { await hopTo(u, { ox: 0 }, 300, 50); squash(u); }); } }) : null;
   if (lord) ACT.haechi = lord.attack;
   async function turn(e, i) {
@@ -552,7 +553,7 @@ export function createBattle(canvas, o) {
     const dpr = canvas.width / W; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.fillStyle = '#0c1208'; c.fillRect(0, 0, W, H);
     const z = cam.z * (1 + cam.punch), sh = cam.shake, vx = W / 2 / z, vy = H / 2 / z, cx = clamp(cam.x + rnd(-sh, sh), vx, W - vx), cy = clamp(cam.y + rnd(-sh, sh), vy, H - vy); c.save(); c.translate(W / 2, H / 2); c.scale(z, z); c.rotate(calm ? 0 : rnd(-sh, sh) * .0004); c.translate(-cx, -cy);
     const bg = art[stageSrc(stage, o.star)]; if (bg) c.drawImage(bg, -4, -4, W + 8, H + 8);
-    lord?.sky(); if (stage === 'moss') for (let i = 0; i < 7; i++) { c.save(); c.translate(1222, 690); c.rotate(-2.6 + i * .36 + Math.sin(now / 1000 + i) * .04); c.translate(26, 0); leafPath(c, 27); c.lineWidth = 4; c.strokeStyle = '#1d2a14'; c.stroke(); c.fillStyle = i % 2 ? '#4f7a35' : '#3f662d'; c.fill(); c.restore(); } // 오른쪽 아래 풀 한 포기
+    if (lord) lord.sky(); else if (o.season != null) seasonSky(c, leafPath, air, { from: o.season, to: o.season, mix: 1 }, now); if (stage === 'moss') for (let i = 0; i < 7; i++) { c.save(); c.translate(1222, 690); c.rotate(-2.6 + i * .36 + Math.sin(now / 1000 + i) * .04); c.translate(26, 0); leafPath(c, 27); c.lineWidth = 4; c.strokeStyle = '#1d2a14'; c.stroke(); c.fillStyle = i % 2 ? '#4f7a35' : '#3f662d'; c.fill(); c.restore(); } // 오른쪽 아래 풀 한 포기
     c.save(); c.globalCompositeOperation = 'lighter'; if (!mood.dark) { c.globalAlpha = .16 + .1 * Math.sin(now / 1500); c.drawImage(glow('#fff2b0'), 480, -170, 520, 560); } if (mood.beat) { const [x, y, s] = mood.beat, p = (now % 2100) / 2100, b = Math.exp(-(((p - .12) / .06) ** 2)) + .65 * Math.exp(-(((p - .32) / .08) ** 2)), z = s * (1 + b * .12); c.globalAlpha = .26 + .34 * b; c.drawImage(glow('#ffbe5c'), x - z / 2, y - z / 2, z, z); } mood.glows.forEach(([col, x, y, s], k) => { c.globalAlpha = .3 + .18 * Math.sin(now / 760 + k * 1.7); c.drawImage(glow(col), x - s / 2, y - s / 2, s, s); }); for (const m of motes) { c.globalAlpha = .35 + .35 * Math.sin(now / 600 + m.p); c.drawImage(glow(mood.mote), m.x + Math.sin(now / 1400 + m.p) * 22, ((m.y + (now / 1000) * m.v * mood.fall) % 560 + 560) % 560 + 90, m.s, m.s); } c.restore();
     if (cam.dim > 0) { c.fillStyle = `rgba(8,10,16,${cam.dim})`; c.fillRect(-50, -50, W + 100, H + 100); }
     const layer = (n) => { for (const f of fxs) if (f.layer === n) { c.save(); f.draw(f.t / f.ms); c.restore(); } };

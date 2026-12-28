@@ -75,8 +75,16 @@ export const rollStar = (best, rand = Math.random) => { let x = rand(); const P 
 // pay: 코인·경험치가 별 하나짜리의 이만큼 · pack: 촌장이 챙겨 준 도시락거리 (내 창고는 안 줄어듦) · lend: 데려갈 펫이 둘도 안 되면 빌려주는 길동무
 export const EXP_GUIDE = { layers: 4, pay: 0.3, map: { star: 1, trait: 'dew', theme: 'moss' }, pack: { carrot: 3000 }, name: '이끼 숲 어귀', boss: '꼬마 이끼 골렘', small: 0.62, stone: { battle: 1, chest: 1, event: 1, boss: 3 }, foes: { 0: [['slime', 'slime'], 2, 0.24], 3: [['shroom', 'bat'], 2.4, 0.22], 4: [['boss'], 3, 0.26] },
   lend: [{ uid: 'chief-0', pet: 'dog-corgi', name: '촌장네 코기' }, { uid: 'chief-1', pet: 'rabbit-lop', name: '촌장네 토끼' }] };
-export const layersOf = (star) => (star ? EXP_LAYERS : EXP_GUIDE.layers); // 보스가 있는 칸
-export const EXP_TRAP = { 0: 0.1, 1: 0.12, 2: 0.24, 3: 0.3 }; // 덫: 최대 체력의 몫
+// 🌳 숲의 심장 (★4): 지도 조각을 다 모으면 열리는 짧은 던전. 봄·여름·가을·겨울 방을 하나씩 지나 숲의 해치와 싸우고, 이길 때마다 한 층 더 깊이 (끝없음)
+//   들어가는 값은 별과 상관없이 보물지도 한 장 (쉬운 것부터). 지면 층은 그대로
+export const HEART_STAR = 4, HEART_ROOMS = [['battle', 'event'], ['battle', 'elite'], ['trap', 'elite'], ['spring', 'chest']]; // 계절마다 두 갈래: 편한 길 · 욕심내는 길
+export const HEART_GATE = { open: false }; // 이끼 숲 땅이 만들어질 때까지 진짜 농장에선 닫아 둠 (테스트 서버가 열어 봄)
+const deep = (floor) => Math.log2(Math.max(1, floor || 1)); // 깊어질수록 천천히 — 두 배 깊어질 때마다 한 걸음
+export const heartK = (floor) => 1 + 0.03 * deep(floor); // 몬스터와 해치의 체력·힘 배수. Lv.30 +15 네 마리의 승률: 1층 70 · 4층 50 · 8층 41 · 32층 23%
+export const heartStone = (floor) => Math.round(60 + 15 * deep(floor)); // 해치가 주는 원석 (방에서는 편한 길 8 ~ 욕심내는 길 40)
+export const heartGift = (floor) => (floor % 2 ? 'luck' : 'ward'); // 홀수 층 🍀 · 짝수 층 🛡️ 를 꼭
+export const layersOf = (star) => (star === HEART_STAR ? HEART_ROOMS.length : star ? EXP_LAYERS : EXP_GUIDE.layers); // 보스가 있는 칸
+export const EXP_TRAP = { 0: 0.1, 1: 0.12, 2: 0.24, 3: 0.3, 4: 0.3 }; // 덫: 최대 체력의 몫
 // 보물 (레벨 구간 rewardGap 의 비율 · 별을 곱함). 코인은 덤: ★3 을 깨도 그 무렵 하루 벌이의 15% 안팎
 export const EXP_LOOT = { battle: 0.001, elite: 0.0027, chest: 0.0033, hidden: 0.0067, boss: 0.02, event: 0.005 };
 // 🗺️ 지도가 들어오는 길 다섯: 발굴(DIG_MAP_P) · 떠돌이 상인의 특상품 · 세계수 카드 · 보스 상자 · 심부름꾼의 소문(하루 한 장은 꼭). 다 합쳐 다섯 시간 일한 날 두 장, 여덟 시간 일한 날 세 장쯤 (하나를 올리면 다른 쪽을 내릴 것 · 상인과 세계수는 늘 ★3)
@@ -132,7 +140,8 @@ export const growSum = (n) => { let sum = 0; for (let k = 1; k <= n; k += EXP_GR
 export const growPct = (x) => Math.round(x * 1000) / 10; // 0.105 → 10.5
 export const GUMIHO_STONE_P = 0.2, gumihoStoneP = (n) => Math.min(1, GUMIHO_STONE_P + growSum(n) * 2); // 🌙 하트 5개 구미호: 유물 조각을 하나 캘 때 강화 원석이 함께 나올 확률 (여우불 하나에 두 배씩: +2%p)
 export const skillWith = (pet, text, n) => (pet === 'gumiho' && n ? text.replace('20%', `${Math.round(gumihoStoneP(n) * 100)}%`) : text); // 능력 글의 확률도 지금 값으로
-export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }, { id: 'trophy-mammoth-1', boss: 'mammoth', star: 1, name: '혼쭐난 서리 매머드' }, { id: 'trophy-mammoth-2', boss: 'mammoth', star: 2, name: '은빛 서리 매머드' }, { id: 'trophy-mammoth-3', boss: 'mammoth', star: 3, name: '금빛 서리 매머드' }];
+export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }, { id: 'trophy-mammoth-1', boss: 'mammoth', star: 1, name: '혼쭐난 서리 매머드' }, { id: 'trophy-mammoth-2', boss: 'mammoth', star: 2, name: '은빛 서리 매머드' }, { id: 'trophy-mammoth-3', boss: 'mammoth', star: 3, name: '금빛 서리 매머드' },
+  ...[[4, '숲의 해치 석상'], [8, '은빛 해치 석상'], [16, '금빛 해치 석상'], [32, '무지개 해치 석상']].map(([floor, name], i) => ({ id: `trophy-haechi-${i + 1}`, boss: 'haechi', star: HEART_STAR, floor, name }))]; // 🌳 숲의 심장은 그 층을 이기면 꼭 (floor)
 // 🔔 깨우는 방울: 챙겨 가면 싸우다 처음 쓰러진 펫을 최대 체력의 이만큼으로 한 번 일으키고 사라짐 (원정에 하나 · 안 울리면 그대로 남음). 쉬운 던전에서 얻어 어려운 던전에 쓰는 것
 export const EXP_BELL = { hp: 0.2 }; // 추천 힘에서 승률 ★1 37→63 · ★2 27→55 · ★3 24→51%
 export const luckChance = (chance, n) => Math.min(1, pct(chance + n * EXP_LUCK));
@@ -147,7 +156,7 @@ export function petStats(pet, lv, plus = 0, grow = 0) { // grow: 모은 여우�
   return { hp: Math.round((40 + lv * 9) * R.hp * k), atk: Math.round((8 + lv * 2.2) * R.atk * k), agi: Math.round((10 + lv * 1.6) * R.agi * k) };
 }
 export const powerOf = (st) => Math.round(st.hp / 4 + st.atk * 2 + st.agi);
-export const EXP_REC = { 0: 100, 1: 900, 2: 1130, 3: 1620 }; // 별마다 추천 전력 (원정대 넷의 합) — 이만하면 절반쯤 깸
+export const EXP_REC = { 0: 100, 1: 900, 2: 1130, 3: 1620, 4: 1720 }; // 별마다 추천 전력 (원정대 넷의 합) — 이만하면 절반쯤 깸
 
 // 🌸 이끼 숲 동굴 (샘플 테마 하나)
 // 👾 몬스터의 재주 (skill): 하나씩. 화면이 name 을 그 몬스터 머리 위에 띄움 (fx.id 가 재주 이름)
@@ -194,8 +203,9 @@ export const THEMES = {
     boss: { id: 'mammoth', name: '서리 매머드', angry: '성난 서리 매머드', emoji: '🦣', hp: 188, atk: 34, agi: 6, skill: 'gust', boss: true },
   },
 };
-// 🌳 숲의 심장 (★4): 아직 수호자와 싸우는 장면만 있어 THEMES 에 안 넣음 — 지도·야영지·보상 어디에도 안 나옴 (방과 보상이 정해지면 옮김)
-export const HEART_STAGE = { name: '숲의 심장', emoji: '🌳', cover: '이끼가 길을 덮었어요', pay: 0, foes: [], boss: { id: 'haechi', name: '숲의 해치', emoji: '🦁', hp: 4200, atk: 350, agi: 9, boss: true, seasons: true } };
+// 🌳 숲의 심장: 지도로 나오는 스테이지가 아니라 THEMES 에 안 넣음 (stageOf 로 찾기). 몬스터는 봄·여름 방에 이끼 숲, 가을 방에 둘 다, 겨울 방에 얼음 신전 것 (heartFoes)
+export const HEART_STAGE = { name: '숲의 심장', emoji: '🌳', cover: '이끼가 길을 덮었어요', foes: [], boss: { id: 'haechi', name: '숲의 해치', emoji: '🦁', hp: 4200, atk: 350, agi: 9, boss: true, seasons: true } };
+const heartFoes = (L) => [...(L < 3 ? THEMES.moss.foes : []), ...(L > 1 ? THEMES.ice.foes : [])];
 export const stageOf = (id) => (id === 'heart' ? HEART_STAGE : THEMES[themeOf(id)]);
 // 지도 하나가 주는 것: 특징 × 스테이지 (what: coins · stone · xp · prize)
 export const richOf = (theme, trait, what) => (traitOf(trait)[what] ?? 1) * (stageOf(theme).pay ?? 1);
@@ -205,7 +215,7 @@ export const giftOdds = (star, theme, trait) => { // 보스 상자의 특별한 
 export const pieceOdds = (star, theme, trait) => Math.min(1, (EXP_PIECE_P[star] || 0) * richOf(theme, trait, 'prize'));
 export const beadOdds = (star, theme, trait) => Math.min(1, (legendOf(theme)?.p[star] || 0) * richOf(theme, trait, 'prize')); // 그 스테이지의 전설이 나올 확률
 export const growOdds = (star, theme, trait) => Math.min(1, (EXP_GROW.p[star] || 0) * richOf(theme, trait, 'prize'));
-export const recOf = (star, theme) => Math.round(EXP_REC[star] * (THEMES[themeOf(theme)].rec ?? 1) / 10) * 10;
+export const recOf = (star, theme, floor) => Math.round(EXP_REC[star] * (stageOf(theme).rec ?? 1) * heartK(floor) / 10) * 10; // floor: 숲의 심장만
 export const themeOf = (id) => (Object.hasOwn(THEMES, id ?? '') ? id : 'moss'); // 예전 지도엔 스테이지가 안 적혀 있음 → 이끼 숲
 export const rollTheme = (season, rand = Math.random) => { const k = Object.keys(THEMES).filter((x) => !THEMES[x].season || THEMES[x].season === season); return k[Math.min(k.length - 1, Math.floor(rand() * k.length))]; };
 
@@ -221,6 +231,10 @@ export function makeDungeon(seed, star = 1, trait) {
   if (!star) { // 촌장의 낡은 지도: 늘 같은 굴
     const rooms = [[0, 0, 1, 'battle', [1, 2]], [1, 0, 2, 'spring', [3, 4]], [1, 1, 2, 'chest', [3, 4]], [2, 0, 2, 'trap', [5]], [2, 1, 2, 'event', [5]], [3, 0, 1, 'battle', [6]], [4, 0, 1, 'boss', []]];
     return { seed, star, nodes: rooms.map(([L, k, n, type, next], id) => ({ id, L, k, n, type, next, hidden: false })) };
+  }
+  if (star === HEART_STAR) { // 숲의 심장: 늘 같은 네 방, 방마다 두 갈래
+    const nodes = HEART_ROOMS.flatMap((row, L) => row.map((type, k) => ({ id: L * 2 + k, L, k, n: 2, type, next: L < 3 ? [L * 2 + 2, L * 2 + 3] : [8], hidden: false })));
+    return { seed, star, nodes: [...nodes, { id: 8, L: 4, k: 0, n: 1, type: 'boss', next: [], hidden: false }] };
   }
   const r = rng(seed), nodes = [], { rooms = {} } = traitOf(trait), many = (list) => list.map(([k, w]) => [k, w * (rooms[k] ?? 1)]);
   const layers = [];
@@ -257,14 +271,14 @@ export function makeDungeon(seed, star = 1, trait) {
 
 // 적 무리: 칸이 깊을수록·별이 높을수록 셈 · 정예는 하나가 크고 셈
 // 🔥 세기 (2026-12-27 다시 잡음): 처음 세 판은 거의 지고, 키우며 다니는 60판 전체로도 클리어율이 절반 아래. 바꾸면 '키우는 흐름'으로 다시 재기 — 한 레벨의 승률만 보면 실제보다 어렵게 보임
-export const EXP_FOE_K = { 1: 17, 2: 21.5, 3: 32 }, EXP_FOE_DEPTH = 0.1;
+export const EXP_FOE_K = { 1: 17, 2: 21.5, 3: 32, 4: 20 }, EXP_FOE_DEPTH = 0.1; // ★4 의 방은 해치 앞에서 조금 지치게 하는 만큼만 (깊은 방이라고 더 세지지 않음)
 export const EXP_BOSS_K = { 1: { hp: 8.6, atk: 7.4 }, 2: { hp: 9.4, atk: 10.2 }, 3: { hp: 13, atk: 17.6 }, 4: { hp: 1, atk: 1 } }; // 보스는 체력이 적고 힘이 셈: 길게 끌지 않고 40번 안팎에 끝남
-export function makeFoes(theme, star, L, kind, r, trait) {
-  const T = stageOf(theme), hard = T.foe || 1, k = EXP_FOE_K[star] * (1 + EXP_FOE_DEPTH * L);
-  if (kind === 'boss') { const b = EXP_BOSS_K[star], rage = traitOf(trait).boss || 1, m = rage * hard, hp = Math.round(T.boss.hp * b.hp * m); return [{ ...T.boss, ...(rage > 1 && { name: T.boss.angry }), key: 'e0', hp, max: hp, atk: Math.round(T.boss.atk * b.atk * m) }]; }
+export function makeFoes(theme, star, L, kind, r, trait, floor) { // floor: 숲의 심장의 층
+  const heart = star === HEART_STAR, T = stageOf(theme), pool = heart ? heartFoes(L) : T.foes, hard = heart ? 1 : T.foe || 1, k = EXP_FOE_K[star] * (heart ? heartK(floor) : 1 + EXP_FOE_DEPTH * L);
+  if (kind === 'boss') { const b = EXP_BOSS_K[star], rage = traitOf(trait).boss || 1, m = rage * hard * (heart ? heartK(floor) : 1), hp = Math.round(T.boss.hp * b.hp * m); return [{ ...T.boss, ...(rage > 1 && { name: T.boss.angry }), key: 'e0', hp, max: hp, atk: Math.round(T.boss.atk * b.atk * m) }]; }
   const n = kind === 'elite' ? 2 : 2 + (r() < 0.45 || star >= 3 ? 1 : 0), out = []; // ★3 부터는 늘 셋
   for (let i = 0; i < n; i++) {
-    const f = T.foes[Math.floor(r() * T.foes.length)];
+    const f = pool[Math.floor(r() * pool.length)];
     out.push(scaleFoe({ ...f, hp: f.hp * hard, atk: f.atk * hard }, k * (kind === 'elite' && i === 0 ? 2.1 : 1), i));
   }
   return out;
@@ -279,7 +293,7 @@ const scaleFoe = (f, k, i) => ({ ...f, key: `e${i}`, hp: Math.round(f.hp * k), m
 // 🧺 도시락 바구니: 특등급 작물을 담아 떠나고, 싸울 때 펫이 제 차례마다 식량을 EXP_LUNCH_EAT[별] 만큼 먹음 (EXP_LUNCH: 작물 하나의 식량 — 비쌀수록 큼). 다 떨어지면 배고파서 차례를 쉼
 export const EXP_LUNCH = { carrot: 1, tomato: 2, corn: 3, strawberry: 5, pumpkin: 8, watermelon: 12, blueberry: 16, grape: 20, pineapple: 25 };
 export const EXP_LUNCH_EAT = { 0: 10, 1: 10, 2: 15, 3: 20, 4: 20 }; // 네 마리가 알아서 담기만큼 먹으면 5,600 · 9,600 · 16,800 — 별 하나짜리 한 번이 첫 강화 한 번(당근 5,000)과 비슷한 무게
-export const EXP_LUNCH_LOW = 20, EXP_LUNCH_WARN = { 0: 20, 1: 80, 2: 100, 3: 130 }, EXP_LUNCH_FILL = { 0: 50, 1: 140, 2: 160, 3: 210 }; // 남은 턴: 이보다 적으면 빨갛게 · 별마다 떠나기 전에 한 번 물어봄 (네 마리로 끝까지 가면 보통 60~160턴) · FILL: 알아서 담을 때
+export const EXP_LUNCH_LOW = 20, EXP_LUNCH_WARN = { 0: 20, 1: 80, 2: 100, 3: 130, 4: 130 }, EXP_LUNCH_FILL = { 0: 50, 1: 140, 2: 160, 3: 210, 4: 170 }; // 남은 턴: 이보다 적으면 빨갛게 · 별마다 떠나기 전에 한 번 물어봄 (네 마리로 끝까지 가면 보통 60~160턴) · FILL: 알아서 담을 때
 // 🎉 승리 잔치: 보스를 이기면 남은 도시락을 모두 먹어 치움. turns 턴 치까지는 먹은 만큼 경험치가 더 오르고 (끝까지 xp 배), 그 위로는 그냥 먹기만 함 → 너무 많이 담으면 손해
 export const EXP_FEAST = { turns: 50, xp: 0.3 };
 export const feastBonus = (meals, pets, star) => (pets > 0 ? Math.min(1, meals / (EXP_FEAST.turns * pets * EXP_LUNCH_EAT[star])) * EXP_FEAST.xp : 0);
