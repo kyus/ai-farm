@@ -7,7 +7,7 @@ import { t } from './i18n.js';
 // sw: 밭에 꽂아 두는 푯말 — 누르면 꽂혀 계속 서 있고, 또 누르면 뽑힘 (한 번 쓰고 끝나는 농기구와 나눠 놓음)
 export const TOOLS = [
   { id: 'fert', ask: '비료를 줄 밭을 눌러요', name: '비료', img: '/assets/sprites/tool-fert.svg', pop: '/assets/sprites/icon-fert.svg', all: true, note: () => t('자라는 작물을 앞당겨요') },
-  { id: 'spr', ask: '스프링클러를 올릴 밭을 눌러요', name: '스프링클러', img: '/assets/props/sprinkler.webp', pop: '/assets/sprites/icon-water.svg', all: true, note: () => t('누를 때마다 한 레벨') },
+  { id: 'spr', ask: '스프링클러를 올릴 밭을 눌러요', name: '스프링클러', img: '/assets/props/sprinkler.webp', pop: '/assets/sprites/icon-water.svg', all: true, note: (s) => t(s.sprinklers.some((x) => x.yieldOn) ? '누를 때마다 더 빨리 자라고 더 많이 거둬요' : '누를 때마다 더 빨리 자라요') },
   { id: 'rush', ask: '몰아 키울 밭을 눌러요', name: '풀가동', img: '/assets/sprites/tool-rush.svg', pop: '/assets/sprites/tool-rush.svg', all: true, note: (s, h) => `${t('{m}분 ×{x}', { m: s.rush.min, x: s.rush.mult })} · 💧${h.fmt(s.rush.cost.water)} ☀️${h.fmt(s.rush.cost.sun)}` },
   { id: 'replow', ask: '갈아엎을 밭을 눌러요', name: '갈아엎기', img: '/assets/sprites/tool-replow.svg', pop: '/assets/sprites/tool-replow.svg', all: false, note: () => t('자라던 걸 버리고 새로 심어요') },
   { id: 'premium', sw: true, name: '특등급 재배', img: '/assets/sprites/tool-premium.svg', pop: '/assets/sprites/tool-premium.svg', all: true, note: () => t('꽂아 두면 특등급으로 키워요 · 또 누르면 뽑기') },
@@ -17,6 +17,16 @@ export const TOOLS = [
 ];
 export const TOOL = Object.fromEntries(TOOLS.map((o) => [o.id, o]));
 
+// 🚿 스프링클러를 한 레벨 올리면 달라지는 능력을 한 줄씩 (레벨 숫자 대신 이걸 보여 줌). 밭이 여럿이고 서로 다르면 낮은 곳~높은 곳
+// to: 올린 뒤의 레벨 (없으면 지금보다 한 레벨 위) — 올리고 난 뒤 농부가 말할 때는 서버가 준 레벨
+export function sprGain(xs, feedLv, to = (x) => x.lv + 1) {
+  const at = (x, lv, a, b) => x[a] + (lv - x.lv) * (x[b] - x[a]), num = (v, k) => String(Math.round(v * k) / k);
+  const span = (d, a, b, f) => { const v = xs.map((x) => at(x, to(x) + d, a, b)), lo = f(Math.min(...v)), hi = f(Math.max(...v)); return lo === hi ? lo : `${lo}~${hi}`; };
+  const line = (key, a, b, f) => t(key, { a: span(-1, a, b, f), b: span(0, a, b, f) }), out = [line('성장 ×{a} → ×{b}', 'grow', 'next', (v) => num(v, 100))];
+  if (xs.some((x) => x.yieldOn)) out.push(line('수확 덤 +{a}% → +{b}%', 'yield', 'yieldNext', (v) => num(v * 100, 1)));
+  if (xs.some((x) => to(x) === feedLv)) out.push(t('물비료를 쓸 수 있어요'));
+  return out;
+}
 const rich = (s) => Math.max(s.res?.sun || 0, s.res?.water || 0);
 // 아직 못 쓰는 농기구: { tag: 칸에 적는 조건, why: 눌렀을 때 한마디 } · 쓸 수 있으면 null
 export function toolLock(id, s, h) {
@@ -38,7 +48,7 @@ export function toolMark(id, k, s, h) {
   }
   if (id === 'spr') {
     const x = s.sprinklers[k];
-    return { on: false, no: s.coins < x.cost, tag: `Lv.${x.lv}`, tip: `Lv.${x.lv} → ${x.lv + 1} · ${h.fmt(x.cost)}🪙` };
+    return { on: false, no: s.coins < x.cost, tag: `Lv.${x.lv}`, tip: [...sprGain([x], s.feedLv), `${h.fmt(x.cost)}🪙`].join('\n') };
   }
   if (id === 'rush') {
     const until = s.rush.until[k] || 0, rest = until + s.rush.rest, C = s.rush.cost;

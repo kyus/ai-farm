@@ -14,6 +14,8 @@ import { RELICS, RELIC_PIECES } from './relics.js';
 import { TROPHIES, EXP_EGG, WAKE_FAST, wakeLeft } from './expedition.js';
 import { tintHat } from './hat-tint.js';
 import { GIRL, girlAt, girlSoak, girlSpan, girlStones, sweatAt, drawFoxGirl } from './fox-girl.js';
+import { sprGain } from './field-tools.js';
+import { DIP, dipAt, dipLoops, dipSpan, drawDragonBath } from './dragon-bath.js';
 import { PEARL_SEQ, PEARL_LEN, PEARL_FLY, PEARL_R, drawPearl, drawOrb, drawOrbGlow } from './fox-pearl.js';
 import { SNOWMAN_KINDS, snowmanKind, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
@@ -869,6 +871,7 @@ const IMG_TREES = {
   ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle', 'doghouse-bichon'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 249, crown: 0 }])),
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
   'gumiho-bath': { src: '/assets/props/gumiho-bath.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 🦊♨️ 온천에서 변신한 구미호 (fox-girl.js)
+  'dragon-bath': { src: '/assets/props/dragon-bath.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 🐉♨️ 온천에 간 눈꽃 아기 용 (dragon-bath.js)
   // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
   ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'dog-bichon', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'bear', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda', 'alpaca', 'penguin', 'hamster', 'polarbear', 'tit', 'parrot', 'otter', 'capybara', 'stag', 'owl', 'turtle', 'gumiho', 'dragon']
@@ -1353,6 +1356,7 @@ function auraCell(kind, D, f, img) {
   c.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, pad * Q, pad * Q, D.cw * Q, D.ch * Q); auraCells.set(key, b = { cv, pad }); return b;
 }
 const achooWord = () => t('에취!'); // drawPet 안에서는 t 가 시간
+const bathWords = () => ({ hot: t('아뜨뜨!'), blow: t('호~'), bliss: t('헤에~') });
 export const PETS = {
   'dog-brown': { cw: 135, ch: 119, ax: 74.1, ay: 115.5, s: 9 / 104.2 },
   'dog-corgi': { cw: 141, ch: 132, ax: 74.9, ay: 129.0, s: 9 / 117 },
@@ -1816,7 +1820,7 @@ const PIGGY = { every: 8, again: 30, near: 3.5, ride: [14, 26], hop: 0.5, go: 8,
   big: new Set(['panda', 'alpaca', 'turtle', 'bear']), // 거북이는 작아도 등딱지에 카피바라가 올라타 느릿느릿 가는 게 귀여워서 이쪽 · 아기 곰은 카피바라보다 커서 등에 태움
   seat: { capybara: [0.08, 0.57], panda: [0.24, 0.6], alpaca: [0.12, 0.5], turtle: [0.05, 0.75], bear: [0.16, 0.74] }, sit: { capybara: 9 }, front: new Set(['turtle', 'panda']),
   stand: { bear: 0 } }; // stand: 등에 태우고 멈춰 설 때 칸 (앉기 8 이 똑바로 앉은 자세라 등이 없는 동물) — 등 자리도 이 칸으로 잼
-const ONSEN_FAST = typeof location !== 'undefined' && new URLSearchParams(location.search).get('onsen') === 'fast'; // 개발용: 구미호가 쉴 때마다 온천으로
+const ONSEN_FAST = typeof location !== 'undefined' && new URLSearchParams(location.search).get('onsen') === 'fast'; // 개발용: 구미호·아기 용이 쉴 때마다 온천으로
 const BATH = { near: 12, path: 30, max: 4, p: 0.05, hop: 0.5, soak: [60, 120], again: 240, sink: 0.42 };
 // 🎆 불꽃놀이 언덕 그림(560×348) 기준: tubes = 통 입구 4개(빨·파·노·초), lamps = 등롱 2개. show: 밤 쇼 시각 [시작, 끝) · every 초마다 len 초 동안 · 누르면 click 초 동안
 const FIREWORKS = { K: 66 / 560, ax: 280, ay: 222, tubes: [[228, 40], [255, 30], [278, 20], [303, 10]], hues: [350, 210, 45, 135, 290, 20, 185, 320], lamps: [[120, 71], [452, 63]], show: [19, 24], every: 150, len: 16, click: 8 };
@@ -6955,7 +6959,7 @@ export class Scene {
       else if (!g.tgt && PETS[g.kind].lazy && Math.random() < PETS[g.kind].lazy) rest(g);
       else if (!g.tgt && PETS[g.kind].drinkSeq != null && !owl && Math.random() < 0.18 && this.goDrink(g, d, decor, pass)) {} // 🦌 이슬 샘에 물 마시러
       else if (!g.tgt && ferris && !owl && Math.random() < RIDE.p && this.goRide(g, d, ferris, pass, free)) {} // 🎡 가끔 관람차 타러
-      else if (!g.tgt && onsen && !owl && Math.random() < (g.kind !== 'gumiho' ? BATH.p : ONSEN_FAST ? 1 : GIRL.p) && this.goBath(g, d, onsen, pass, free)) {} // ♨️ 가끔 온천에 몸 담그러
+      else if (!g.tgt && onsen && !owl && Math.random() < (g.kind !== 'gumiho' && g.kind !== 'dragon' ? BATH.p : ONSEN_FAST ? 1 : g.kind === 'dragon' ? DIP.p : GIRL.p) && this.goBath(g, d, onsen, pass, free)) {} // ♨️ 가끔 온천에 몸 담그러
       else if (!g.tgt && worldTree && !owl && Math.random() < 0.1) { // 🌳 가끔 세계수 그늘로 놀러 감
         const W = worldTree, side = Math.random() < 0.5, u = 0.4 + Math.random() * 3.2, v = 4.3 + Math.random() * 0.6;
         const p = this.tilePath(g, side ? { i: W.i + u, j: W.j + v } : { i: W.i + v, j: W.j + u }, pass);
@@ -7023,11 +7027,11 @@ export class Scene {
     g.bathAgain = this.t + 20;
     const others = [...this.pets.values()].filter((o) => o !== g && (o.bathing || (o.bathGo && this.t - o.bathGo.t < 60))).map((o) => (o.bathing || o.bathGo).at);
     if (others.length >= BATH.max) return false;
-    const spots = [0.5, 1.5, 2.5].flatMap((k) => [[n + 0.45, k], [k, n + 0.45]])
-      .map(([a, b]) => ({ i: W.i + a, j: W.j + b })).filter((p) => free(p.i, p.j) && !others.some((o) => Math.hypot(o.i - p.i, o.j - p.j) < 0.5))
+    const spots = (g.kind === 'dragon' ? [0.45, 1.15] : [0.45]).flatMap((e) => [0.5, 1.5, 2.5].flatMap((k) => [[n + e, k, e], [k, n + e, e]]))
+      .map(([a, b, e]) => ({ i: W.i + a, j: W.j + b, e })).filter((p) => free(p.i, p.j) && !others.some((o) => Math.hypot(o.i - p.i, o.j - p.j) < 0.5))
       .sort((a, b) => Math.hypot(a.i - g.i, a.j - g.j) - Math.hypot(b.i - g.i, b.j - g.j));
-    if (g.kind === 'gumiho') { // 🦊 뛰어오를 바위에서 가까운 자리부터
-      const q = onsenPt(iso.x(c.i, c.j), this.gy(c.i, c.j), W.flip ? -1 : 1, GIRL.rock), far = (p) => Math.hypot(iso.x(p.i, p.j) - q.x, this.gy(p.i, p.j) - q.y); spots.sort((a, b) => far(a) - far(b));
+    if (g.kind === 'gumiho' || g.kind === 'dragon') { // 🦊 뛰어오를 바위에서 가까운 자리부터 · 🐉 나올 때 딛는 앞 바위에서 가까운 자리부터
+      const q = onsenPt(iso.x(c.i, c.j), this.gy(c.i, c.j), W.flip ? -1 : 1, g.kind === 'dragon' ? DIP.edge : GIRL.rock), far = (p) => Math.hypot(iso.x(p.i, p.j) - q.x, this.gy(p.i, p.j) - q.y) + (g.kind === 'dragon' && p.e < 1 ? 1e3 : 0); /* 아기 용은 엎어질 자리라 바위에서 한 걸음 떨어진 땅부터 */ spots.sort((a, b) => far(a) - far(b));
     }
     for (const at of spots) {
       const p = this.tilePath(g, at, pass, BATH.path);
@@ -7047,9 +7051,14 @@ export class Scene {
     const gx = iso.x(R.at.i, R.at.j), gy = this.gy(R.at.i, R.at.j);
     if (g.kind === 'gumiho' && this.spriteImgs['img-tree-gumiho-bath'] && !bathers.has('girl')) { // 🦊 구미호는 여자아이로 변신해 바위에 앉아 족욕
       const way = girlStones(ONSEN.ax + (iso.x(R.at.i, R.at.j) - cx) * m / ONSEN.K, ONSEN.ay + (this.gy(R.at.i, R.at.j) - cy) / ONSEN.K);
-      g.bathing = { uid: W.uid, k: 'girl', girl: true, t0: this.t, dur: girlSoak(), at: R.at, way, hops: way.length + 1 }; bathers.set('girl', g); g.tgt = null; g.pose = 'sit'; g.wait = 0; g.dir = m; return true;
+      g.bathing = { uid: W.uid, k: 'girl', girl: true, t0: this.t, dur: girlSoak(), at: R.at, way, hops: way.length + 1 }; g.bathing.span = girlSpan(g.bathing.dur, g.bathing.hops); bathers.set('girl', g); g.tgt = null; g.pose = 'sit'; g.wait = 0; g.dir = m; return true;
     }
-    const free = ONSEN.seats.map((p, k) => ({ k, p: onsenPt(cx, cy, m, p) })).filter(({ k }) => bathers.get(k)?.bathing?.k !== k)
+    const taken = (k) => bathers.get(k)?.bathing?.k === k;
+    if (g.kind === 'dragon') { // 🐉 아기 용은 혼자 돌진했다가 간보고 들어감 (dragon-bath.js). 누가 그 자리에 있으면 다음에
+      if (!this.spriteImgs['img-tree-dragon-bath'] || taken('dragon') || taken(DIP.seat)) return false;
+      const n = dipLoops(); g.bathing = { uid: W.uid, k: 'dragon', dragon: true, t0: this.t, n, span: dipSpan(n), at: R.at, dir: -m }; bathers.set('dragon', g); g.tgt = null; g.pose = 'sit'; g.wait = 0; g.dir = m; return true;
+    }
+    const free = ONSEN.seats.map((p, k) => ({ k, p: onsenPt(cx, cy, m, p) })).filter(({ k }) => !taken(k) && !(k === DIP.seat && taken('dragon')))
       .sort((a, b) => Math.hypot(a.p.x - gx, a.p.y - gy) - Math.hypot(b.p.x - gx, b.p.y - gy));
     if (!free.length) return false;
     const k = free[0].k;
@@ -7061,10 +7070,11 @@ export class Scene {
   // 목욕 중: 뛰어들기(hop) → 담그기(dur) → 뛰어나오기(hop). 그동안 땅에선 안 보이고 온천이 그림. 온천을 치우거나 꾸미기를 켜면 바로 나옴
   bathStep(g, decor) {
     const B = g.bathing, u = this.t - B.t0, gone = this.edit || !decor.some((x) => x.uid === B.uid);
-    if (!gone && u < (B.girl ? girlSpan(B.dur, B.hops) : B.dur + BATH.hop * 2)) { g.i = B.at.i; g.j = B.at.j; return 'bath'; }
+    if (!gone && u < (B.span ?? B.dur + BATH.hop * 2)) { g.i = B.at.i; g.j = B.at.j; return 'bath'; }
     this.bathers?.delete(B.k);
     g.bathing = null; g.bathAgain = this.t + (ONSEN_FAST ? 6 : BATH.again);
     Object.assign(g, B.at, { tgt: null, hunt: null, lift: 0, run: false, pose: 'wag', wait: 2.5 });
+    if (B.dir) g.dir = B.dir;
     if (!gone) g.react = { kind: 'pat', t: this.t }; // 개운해서 하트 퐁퐁
     return false;
   }
@@ -7074,9 +7084,12 @@ export class Scene {
     const fg = this.bathers?.get('girl'), FB = fg?.bathing?.uid === d.uid && fg.bathing, FS = FB && girlAt(t - FB.t0, FB.dur, FB.hops); // 🦊 바위 위면 물속 펫들보다 먼저, 땅·공중이면 맨 나중에
     const girl = () => drawFoxGirl(ctx, this.spriteImgs['img-tree-gumiho-bath'], FS, { gx: iso.x(FB.at.i, FB.at.j), gy: this.gy(FB.at.i, FB.at.j), P: onsenPt(x, y, m, GIRL.seat), R: onsenPt(x, y, m, GIRL.rock), way: FB.way.map((p) => onsenPt(x, y, m, p)), m, t, drops: sweatAt(t - FB.t0, FB.dur, FB.hops), fox: (a, b, f, dir) => this.drawRider({ kind: fg.kind, dir }, a, b, 1, f) });
     const onRock = FS && ['rock', 'down', 'seat', 'up'].includes(FS.at); if (onRock) girl();
+    const dg = this.bathers?.get('dragon'), DB = dg?.bathing?.uid === d.uid && dg.bathing, DS = DB && dipAt(t - DB.t0, DB.n); // 🐉 물가에 있는 동안은 구미호 바로 앞, 땅·공중이면 맨 나중에
+    const dragon = () => drawDragonBath(ctx, this.spriteImgs['img-tree-dragon-bath'], DS, { u: t - DB.t0, gx: iso.x(DB.at.i, DB.at.j), gy: this.gy(DB.at.i, DB.at.j), pt: (p) => onsenPt(x, y, m, p), m, t, say: bathWords(), dragon: (a, b, f, dir, rot = 0) => { ctx.save(); ctx.translate(a, b); ctx.rotate(rot * dir); this.drawRider({ kind: dg.kind, dir }, 0, 0, 1, f % 100); ctx.restore(); } });
+    const inPond = DS && ['under', 'hot', 'blow', 'toe', 'slide', 'soak'].includes(DS.at); if (inPond) dragon();
     for (const [k, g] of this.bathers || []) {
       const B = g.bathing;
-      if (!B || B.girl || B.k !== k || B.uid !== d.uid) continue;
+      if (!B || B.girl || B.dragon || B.k !== k || B.uid !== d.uid) continue;
       const u = t - B.t0, sp = onsenPt(x, y, m, ONSEN.seats[k]), box = this.sitBox(g.kind), dip = box.h * BATH.sink;
       const ox = sp.x - (g.dir < 0 ? -box.cx : box.cx);
       const hop = u < BATH.hop ? u / BATH.hop : u > B.dur + BATH.hop ? 1 - (u - B.dur - BATH.hop) / BATH.hop : null;
@@ -7120,7 +7133,7 @@ export class Scene {
       }
       ctx.restore();
     }
-    if (FS && !onRock) girl();
+    if (FS && !onRock) girl(); if (DS && !inPond) dragon();
     // 김: 물 위 아무 데서나 피어올라 커지며 흩어짐
     const [wx, wy, rx, ry] = ONSEN.water, c = onsenPt(x, y, m, [wx, wy]), K = ONSEN.K, winter = this.season === 'winter';
     const N = winter ? 16 : 10;
@@ -11354,10 +11367,20 @@ export class Scene {
       ctx.strokeStyle = m?.no && !m.on ? `rgba(150, 140, 125, ${on ? 0.95 : 0.6})` : on || m?.on ? 'rgba(255, 238, 150, .95)' : `rgba(255, 244, 200, ${0.45 + pulse * 0.35})`;
       ctx.lineWidth = on || m?.on ? 1.6 : 0.9;
       ctx.stroke();
-      const label = m && (on ? m.tip : m.tag);
-      if (label) this.drawPill(iso.x(f.i + FN / 2, f.j + FN / 2), iso.y(f.i + FN / 2, f.j + FN / 2) - 4, label, m.no && !m.on ? true : m.on && !m.rest ? 'good' : false, 14); // 든 농기구로 본 이 밭: 늘 보이는 말 · 올리면 누르면 될 일
     }
     ctx.restore();
+  }
+  // 든 농기구로 본 이 밭: 늘 보이는 말 · 올리면 누르면 될 일. 눈·노을빛에 바래지 않게 맨 나중에 그림
+  drawFieldLabels(v) {
+    if (!this.toolMarks || this.edit) return;
+    const nf = Math.min(FIELDS.length, Math.ceil((this.state?.plots.length || 0) / FP)), z = (this.cssScale || 2.5) * this.cam.z;
+    for (let k = 0; k < nf; k++) {
+      const f = FIELDS[k], m = this.toolMarks[k], label = m && (this.plantAll || k === this.plantField ? m.tip : m.tag), x = iso.x(f.i + FN / 2, f.j + FN / 2);
+      if (!label) continue;
+      let y = iso.y(f.i + FN / 2, f.j + FN / 2) - 4;
+      if (label.includes('\n')) { const h = this.pillBox(x, y, label, 14).h; y = Math.max(iso.y(f.i, f.j) - h * 0.35, v.y + 100 / z + h / 2); } // 여러 줄은 손에 든 농기구에 안 가리게 밭 위쪽 모서리에 (위 메뉴 아래로)
+      this.drawPill(x, y, label, m.no && !m.on ? true : m.on && !m.rest ? 'good' : false, 14);
+    }
   }
   // 밭 칸 하나로 화면 이동 (🟫 '밭부터 넓히기': 덜 넓힌 구획으로)
   focusPlot(n) {
@@ -13246,6 +13269,7 @@ export class Scene {
     this.drawQueenHouses(queenHouses, light.night);
     this.drawCrystals(crystals, light.night, rain);
     this.drawFireworks(dt, fwHills, light.night);
+    this.drawFieldLabels(v);
   }
 
   drawParticles(dt) {
@@ -13636,7 +13660,7 @@ export class Scene {
       const col = { path: 'rgba(200,150,80,.7)', stone: 'rgba(150,150,160,.7)', leaves: 'rgba(200,120,50,.7)', pebbles: 'rgba(170,170,150,.7)', erase: 'rgba(120,220,90,.6)', water: 'rgba(80,160,235,.7)' }[g.brush] || 'rgba(235,205,140,.6)';
       for (const [a, c] of this.brushTiles(i, j, g.brush)) { cell(a, c); paint(this.canPaint(a, c, g.brush), col, 'rgba(255,40,30,.6)'); } // 3×3 붓이면 아홉 칸 (못 칠하는 칸은 빨갛게 — 그 칸만 건너뜀)
     } else if (g.sprinkler) {
-      // 🚿 스프링클러를 들고 있으면: 누를 밭 구획을 파랗게 + 가운데에 서는 모습 + 설치/증축 뒤 배율과 값
+      // 🚿 스프링클러를 들고 있으면: 누를 밭 구획을 파랗게 + 가운데에 서는 모습 + 달라지는 능력과 값
       const k = fieldIndexAt(i, j), sp = this.state?.sprinklers?.[k];
       if (k >= 0 && sp) {
         const f = FIELDS[k], cx = iso.x(f.i + FN / 2, f.j + FN / 2), cy = iso.y(f.i + FN / 2, f.j + FN / 2);
@@ -13644,7 +13668,7 @@ export class Scene {
         ctx.fillStyle = 'rgba(90,180,255,.32)'; ctx.strokeStyle = '#d6efff'; ctx.lineWidth = 1; ctx.fill(); ctx.stroke();
         if (!sp.lv) ghostSprite('sprinkler', cx, cy, true, false);
         const cost = fmtBig(sp.cost);
-        this.drawPill(cx, cy - 30, tr(msg(sp.lv ? '🚿 증축 Lv.{a} → {b} · 성장 ×{x} → ×{y} · {c}🪙' : '🚿 가운데에 설치 · 성장 ×{x} → ×{y} · {c}🪙', { a: sp.lv, b: sp.lv + 1, x: sp.grow.toFixed(2), y: sp.next.toFixed(2), c: cost })), this.state.coins < sp.cost);
+        this.drawPill(cx, cy - 30, [...(sp.lv ? [] : [t('🚿 가운데에 설치')]), ...sprGain([sp], this.state.feedLv), `${cost}🪙`].join('\n'), this.state.coins < sp.cost);
       } else this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 16, tr(msg('🚿 밭 구획을 눌러 가운데에 설치해요')), true);
     } else if (g.greenhouse) {
       // 🏡 온실을 들고 있으면: 누를 밭 구획을 칠하고 그 위에 씌운 모습 + 값(처음)/옮기기
@@ -13962,23 +13986,24 @@ export class Scene {
   fieldAt(i, j) { return fieldIndexAt(i, j); }
   // 종이 알약 글씨 (가운데 x, y). warn = 붉은 경고. 확대·축소와 상관없이 화면에서 늘 13px 쯤으로
   // 알약 글씨가 그려질 자리·크기 (월드 px) — drawPill 과 같은 계산 (누르는 범위용)
+  // 여러 줄(\n)이면 가장 긴 줄에 맞춤
   pillBox(x, y, label, px = 13) {
     const ctx = this.ctx, fs = Math.max(2.5, Math.min(px * 6 / 13, px / ((this.cssScale || 2.5) * this.cam.z)));
     ctx.save(); ctx.font = `600 ${fs}px ui-rounded, system-ui, sans-serif`;
-    const w = ctx.measureText(label).width + fs * 1.15;
+    const lines = label.split('\n'), w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + fs * (lines.length > 1 ? 1.5 : 1.15);
     ctx.restore();
-    return { x, y, w, h: fs * 1.46, fs };
+    return { x, y, w, h: fs * (1.46 + (lines.length - 1) * 1.3), fs, lines };
   }
   // warn: true = 빨강(경고) · 'good' = 초록(좋음) · 그 밖 = 크림색
   drawPill(x, y, label, warn, px = 13) {
-    const ctx = this.ctx, { w: pw, h: ph, fs } = this.pillBox(x, y, label, px);
+    const ctx = this.ctx, { w: pw, h: ph, fs, lines } = this.pillBox(x, y, label, px);
     const [bg, line, ink] = warn === 'water' ? ['#e0f1ff', '#2f78b8', '#164f80'] : warn === 'good' ? ['#e2f5d4', '#3c8a2a', '#245a16'] : warn ? ['#ffe3dc', '#b33a24', '#8f2412'] : ['#fff6d2', '#8a6a1a', '#5a4210'];
     ctx.save();
     ctx.font = `600 ${fs}px ui-rounded, system-ui, sans-serif`;
     ctx.fillStyle = bg; ctx.strokeStyle = line; ctx.lineWidth = fs * 0.13;
-    ctx.beginPath(); ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, ph / 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, fs * 0.73); ctx.fill(); ctx.stroke();
     ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(label, x, y + 0.3);
+    lines.forEach((l, k) => ctx.fillText(l, x, y + 0.3 + (k - (lines.length - 1) / 2) * fs * 1.3));
     ctx.restore();
   }
 

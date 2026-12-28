@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Game, CROPS } from '../src/game.js';
-import { TOOLS, toolLock, toolMark, toolAllCost, fieldPlots, fertPlan } from '../public/field-tools.js';
+import { TOOLS, toolLock, toolMark, toolAllCost, sprGain, fieldPlots, fertPlan } from '../public/field-tools.js';
 
 const newGame = () => { const log = console.log; console.log = () => {}; try { return new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-tools-')), 'save.json')); } finally { console.log = log; } };
 const H = (s) => ({ cropOf: (id) => s.crops.find((c) => c.id === id), fertNeed: (p, c) => c.fert * 3 ** (p.fed | 0), fmt: String, mins: (ms) => `${Math.ceil(ms / 60_000)}m`, now: Date.now() });
@@ -34,6 +34,16 @@ test('🚿 스프링클러: 밭 하나는 그 밭만 한 레벨, 모든 밭 값�
   assert.equal(toolAllCost('spr', s0, [], H(s0)), `${g.sprinklerCost(0) * 2}🪙`);
   assert.ok(g.act({ type: 'upgradeSprinkler', field: 1 }).ok);
   assert.deepEqual(g.view().sprinklers.map((x) => x.lv), [0, 1]);
+});
+test('🚿 스프링클러를 올리면: 레벨 대신 오르는 능력을 보여 줌 (성장은 늘 · 수확 덤은 비료 효율 100% 부터 · 물비료가 열리는 때)', () => {
+  const g = two(), f = g.state.fields, gain = (ks, to) => { const s = g.view(); return sprGain(ks.map((k) => s.sprinklers[k]), s.feedLv, to); };
+  assert.deepEqual(gain([0]), ['성장 ×1 → ×1.15']);
+  f[0].spr = 9; f[1].spr = 4; assert.deepEqual(gain([0]), ['성장 ×2.35 → ×2.5', '물비료를 쓸 수 있어요']); assert.deepEqual(gain([0, 1]).slice(0, 1), ['성장 ×1.6~2.35 → ×1.75~2.5']);
+  g.state.buildings.barn ||= { i: 0, j: 0 }; g.state.upgrades.barn = 30; f[0].spr = f[1].spr = 22;
+  const up = ['성장 ×4.3 → ×4.45', '수확 덤 +44% → +46%']; assert.deepEqual(gain([0, 1]), up);
+  const s = g.view(), m = toolMark('spr', 0, s, H(s)); assert.equal(m.tip, [...up, `${s.sprinklers[0].cost}🪙`].join('\n')); assert.doesNotMatch(m.tip, /Lv/);
+  g.state.coins = 1e12; const r = g.act({ type: 'upgradeSprinkler', field: 0 }); assert.deepEqual(gain([0], () => r.lv), up, '올린 뒤 농부가 말하는 것도 누르기 전에 본 것과 같음');
+  assert.ok(Math.abs(g.fieldGrow()[0] - 4.45) < 1e-9);
 });
 test('⛏️ 갈아엎기: 정해 둔 작물과 다른 게 자라는 칸만 — 다 자란 칸·다른 밭은 그대로, 모자라면 자라던 걸 남김', () => {
   const g = two(), P = g.state.plots; g.level; g.cropLocked = () => false;

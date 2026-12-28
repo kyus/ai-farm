@@ -11,7 +11,7 @@ import { relicBookBody, relicFig, relicPips, fxText } from './relicbook.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
-import { TOOLS, TOOL, toolLock, toolMark, toolAllCost, fieldPlots as plotsOfField, fertPlan } from './field-tools.js';
+import { TOOLS, TOOL, toolLock, toolMark, toolAllCost, sprGain, fieldPlots as plotsOfField, fertPlan } from './field-tools.js';
 import { createExpedition } from './exp-ui.js';
 import { THEMES as EXP_STAGES, skillWith, growSum, growPct } from './expedition.js';
 import { legendGrow } from './legend-glow.js';
@@ -3121,7 +3121,7 @@ function renderPlotMenu() {
   if (sp) {
     const short = state.coins < sp.cost;
     more += `<div class="pm-sep"></div>
-    <button data-m="spr" ${short ? `disabled title="${t('코인 {n} 부족', { n: fmt(sp.cost - Math.floor(state.coins)) })}"` : ''}>🚿 ${sp.lv ? t('이 밭 스프링클러 증축 Lv.{a} → {b}', { a: sp.lv, b: sp.lv + 1 }) : t('이 밭 가운데에 스프링클러 세우기')} <span class="muted">${sp.yieldOn ? t('수확 덤 +{a}% → +{b}%', { a: Math.round(sp.yield * 100), b: Math.round(sp.yieldNext * 100) }) : t('성장 ×{a} → ×{b}', { a: fmtX(sp.grow), b: fmtX(sp.next) })} · ${fmt(sp.cost)}🪙</span></button>`;
+    <button data-m="spr" ${short ? `disabled title="${t('코인 {n} 부족', { n: fmt(sp.cost - Math.floor(state.coins)) })}"` : ''}>🚿 ${t(sp.lv ? '이 밭 스프링클러 올리기' : '이 밭 가운데에 스프링클러 세우기')} <span class="muted">${[...sprGain([sp], state.feedLv), `${fmt(sp.cost)}🪙`].join(' · ')}</span></button>`;
     // 밭이 둘 이상이면: 모든 밭 한 단계 (낮은 구획부터, 모자라면 되는 데까지)
     const all = state.sprinklers.length > 1 ? state.sprinklers.reduce((a, x) => a + x.cost, 0) : 0;
     const cheapest = Math.min(...state.sprinklers.map((x) => x.cost));
@@ -3129,7 +3129,7 @@ function renderPlotMenu() {
     if (sp.lv >= state.feedLv) more += `<button data-m="feed" data-on="${sp.feed ? 0 : 1}" title="${t('켜면 자라는 칸에 바로 한 번, 그 뒤엔 새로 심는 씨앗마다 한 번 줘요')}">🧪 ${t(sp.feed ? '이 밭 물비료 끄기' : '이 밭 물비료 켜기')}${sp.feed ? ` <span class="muted">${t('(켜짐)')}</span>` : ''}</button>
       <label class="pm-keep">🧪 ${t('비료 {n}개는 남겨 두기', { n: `<input type="number" id="feed-keep" min="0" step="10" value="${state.feedKeep}">` })}</label>`;
     else more += `<button disabled>🔒 ${t('스프링클러 Lv.{n}: 🧪 물비료', { n: state.feedLv })}</button>`;
-    if (all) more += `<button data-m="spr-all" ${state.coins < cheapest ? 'disabled' : ''} title="${t('레벨이 낮은 밭부터 올리고, 코인이 모자라면 되는 데까지만 올려요')}">🚿 ${t('모든 밭 스프링클러 한 단계 올리기')} <span class="muted">${t('밭 {n}곳 · 합계 {c}🪙', { n: state.sprinklers.length, c: fmt(all) })}</span></button>`;
+    if (all) more += `<button data-m="spr-all" ${state.coins < cheapest ? 'disabled' : ''} title="${t('레벨이 낮은 밭부터 올리고, 코인이 모자라면 되는 데까지만 올려요')}">🚿 ${t('모든 밭 스프링클러 올리기')} <span class="muted">${t('밭 {n}곳 · 합계 {c}🪙', { n: state.sprinklers.length, c: fmt(all) })}</span></button>`;
   }
   more += unlocked
     ? `<div class="pm-sep"></div>
@@ -4808,7 +4808,7 @@ async function onDecorTile(tile, e) {
     if (k < 0) return toast(t('🚿 밭 구획을 눌러 가운데에 설치해요'));
     const lv = state.sprinklers?.[k]?.lv || 0;
     const r = await actResult({ type: 'upgradeSprinkler', field: k });
-    if (r.ok) toast(lv ? (state.sprinklers[k].yieldOn ? t('🚿 스프링클러 Lv.{n} — 이 밭 구획 수확 덤 +{p}%', { n: r.lv, p: Math.round(state.sprinklers[k].yield * 100) }) : t('🚿 스프링클러 Lv.{n} — 이 밭 구획 성장 ×{x}', { n: r.lv, x: fmtX(state.sprinklers[k].grow) })) : t('🚿 밭 가운데에 스프링클러를 세웠어요'));
+    if (r.ok) toast(`🚿 ${[...(lv ? [] : [t('스프링클러를 세웠어요!')]), ...sprGain([state.sprinklers[k]], state.feedLv, () => r.lv)].join(' · ')}`);
     return r.ok;
   }
   if (g?.greenhouse) {
@@ -6437,13 +6437,14 @@ function swingTool() {
   hand.classList.remove('swing'); void hand.offsetWidth; hand.classList.add('swing');
 }
 // 한 번에 큰 코인이 나가고 되돌릴 수 없는 일: 몇 곳이 올라가고 얼마인지 보여 주고 물어봄. list: [레벨, 값] — 서버처럼 레벨이 낮은 곳부터 코인이 되는 데까지
-async function askSpend(title, list) {
-  const costs = [...list].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+// gain: 올릴 곳(차례대로 몇 번째인지)을 받아 무엇이 좋아지는지 줄들로
+async function askSpend(title, list, gain) {
+  const order = list.map((_, i) => i).sort((a, b) => list[a][0] - list[b][0]), costs = order.map((i) => list[i][1]);
   let n = 0, sum = 0;
   for (const c of costs) { if (sum + c > state.coins) break; sum += c; n++; }
   if (!n) { toast(t('🪙 코인이 부족해요')); return false; }
   const part = n < costs.length;
-  const pick = await confirmBox({ title, body: `<p>${t(part ? '{a}곳 중 {n}곳 · {c}🪙' : '{n}곳 · {c}🪙', { a: costs.length, n, c: fmt(sum) })}</p>${part ? `<p class="muted">${t('코인이 모자라 레벨이 낮은 곳부터 올려요')}</p>` : ''}`,
+  const pick = await confirmBox({ title, body: `${gain ? gain(order.slice(0, n)).map((x) => `<p><b>${x}</b></p>`).join('') : ''}<p>${t(part ? '{a}곳 중 {n}곳 · {c}🪙' : '{n}곳 · {c}🪙', { a: costs.length, n, c: fmt(sum) })}</p>${part ? `<p class="muted">${t('코인이 모자라 레벨이 낮은 곳부터 올려요')}</p>` : ''}`,
     buttons: [['go', t('올리기'), 'go'], ['cancel', t('그냥 두기'), 'alt']] });
   return pick === 'go';
 }
@@ -6515,7 +6516,7 @@ async function careField(id, k, on) {
   const plots = plotsOfField(state, k), r = await actResult({ fert: { type: 'fertilizeField', field: k }, spr: { type: 'upgradeSprinkler', field: k }, rush: { type: 'rushField', field: k }, premium: { type: 'setFieldPremium', field: k, on }, feed: { type: 'setFieldFeed', field: k, on },
     auto: { type: 'setPlotAuto', plots, on }, hold: { type: 'setPlotHold', plots, on }, replow: { type: 'replowField', field: k } }[id], (why) => fieldSay([k], id, why.replace(/^[^\p{L}\p{N}]+/u, ''), { no: true }));
   if (!r.ok) return;
-  const line = id === 'spr' ? (r.lv === 1 ? t('스프링클러를 세웠어요!') : [5, 10].includes(r.lv) ? t('Lv.{n}! 스프링클러가 새 모습이 됐어요', { n: r.lv }) : t('스프링클러를 Lv.{n}로 올렸어요!', { n: r.lv }))
+  const line = id === 'spr' ? [t(r.lv === 1 ? '스프링클러를 세웠어요!' : [5, 10].includes(r.lv) ? '스프링클러가 새 모습이 됐어요!' : '스프링클러를 올렸어요!'), ...sprGain([state.sprinklers[k]], state.feedLv, () => r.lv)].join('\n')
     : id === 'replow' ? t('{n}칸 갈아엎고 새로 심었어요!', { n: r.n }) : id === 'fert' ? toolLine.fert(r) : toolLine[id](on, r, [k]);
   const rest = !r.skipped ? '' : id === 'fert' ? t('{n}칸은 비료가 모자라요', { n: r.skipped }) : id === 'replow' ? t('{n}칸은 자원이 모자라요', { n: r.skipped }) : '';
   fieldSay([k], id, line, { off: SWITCH.has(id) && !r.fed, rest }); // 푯말은 꽂히는 모습으로 충분 — 물비료가 바로 들어간 때만 칸마다 비료병
@@ -6537,9 +6538,9 @@ async function useToolAll() {
 }
 async function careAll(id) {
   if (id === 'spr') {
-    if (!(await askSpend(t('🚿 모든 밭 스프링클러 한 레벨'), state.sprinklers.map((x) => [x.lv, x.cost])))) return;
+    if (!(await askSpend(`🚿 ${t('모든 밭 스프링클러 올리기')}`, state.sprinklers.map((x) => [x.lv, x.cost]), (ks) => sprGain(ks.map((k) => state.sprinklers[k]), state.feedLv)))) return;
     const was = state.sprinklers.map((x) => x.lv), r = await actResult({ type: 'upgradeSprinklerAll' }), up = state.sprinklers.flatMap((x, k) => (x.lv > was[k] ? [k] : []));
-    if (r.ok) fieldSay(up, id, t('한 레벨씩 올렸어요!'), { all: true, rest: up.length < was.length ? t('{n}곳은 코인이 모자라요', { n: was.length - up.length }) : '' });
+    if (r.ok) fieldSay(up, id, [t('스프링클러를 올렸어요!'), ...sprGain(up.map((k) => state.sprinklers[k]), state.feedLv, (x) => x.lv)].join('\n'), { all: true, rest: up.length < was.length ? t('{n}곳은 코인이 모자라요', { n: was.length - up.length }) : '' });
     return;
   }
   const h = toolHelp(), every = state.fields.map((_, k) => k), marks = every.map((k) => toolMark(id, k, state, h)), open = every.filter((k) => !marks[k].no), on = open.some((k) => !marks[k].on);
