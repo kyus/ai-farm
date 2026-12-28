@@ -1951,6 +1951,7 @@ const FEAT_SHOW = {
   'f-golden': { n: 3, c: [1.5, 1.5], k: 4.6, fy: 0.62, sky: ['#fff4c2', '#fffbea'], need: 'crop-golden-4', tile: (i, j) => (i >= 0 && i < 3 && j === 1 ? 'soil' : null) }, // 🌟 황금열매 세 칸을 차례로 거두면 ☀️·💧·🧪 가 하나씩
 };
 const PRISM_FLOAT_Y = -12, PRISM_REST_Y = 10; // 🔆 프리즘 가운데 높이 (받침 그림 300px 기준): 일할 땐 요람 위에 떠 있고, 쉴 땐 요람에 내려앉음
+const BIG_BAND = 64; // 여러 칸 장식을 모아 두는 세로 띠의 폭 (화면 px)
 const centerOf = (d) => { const n = footOf(d.id); return { i: d.i + n / 2, j: d.j + n / 2 }; };
 const footTiles = (d) => { const n = footOf(d.id), out = []; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) out.push([d.i + a, d.j + c]); return out; };
 const inFoot = (d, i, j) => { const n = footOf(d.id); return i >= d.i && i < d.i + n && j >= d.j && j < d.j + n; };
@@ -3979,7 +3980,7 @@ export class Scene {
   // 그 칸을 지붕 위 RAIL_OVER.clear px 까지, 이어진 칸으로는 한 칸에 RAIL_OVER.slope px 씩 내려가는 경사로.
   // over: 장식 위 칸 → 그 장식 앞모서리 깊이 (그 장식보다 나중에 그림). 장식·선로·그림이 바뀔 때만 다시 셈
   railRiseMap() {
-    const decor = this.state?.decor || [], nSp = Object.keys(this.sp || {}).length;
+    const decor = this.state?.decor || [], nSp = this.spCount();
     const M = this.riseCache;
     if (M && M.decor === decor && M.rails === RAILS && M.nSp === nSp) return M;
     const rise = {}, over = {}, back = {}; // back: 그 칸을 덮은 장식의 뒷모서리 깊이 (지붕 위 정류장의 다리를 장식 뒤에)
@@ -12037,15 +12038,41 @@ export class Scene {
   // 여러 칸 장식 옆(앞쪽: i 나 j 가 장식 끝 이상)에서 화면상 그림 폭 안이면 그 장식보다 나중에(앞에) 그릴 깊이
   bigDecorBase(i, j, base) {
     const x = iso.x(i, j);
-    for (const d of this.state?.decor || []) {
+    for (const d of this.bigDecorNear(x)) {
       const n = footOf(d.id);
-      if (n < 2 || WALKABLE_DECOR.has(d.id) || !(i >= d.i + n || j >= d.j + n)) continue;
+      if (!(i >= d.i + n || j >= d.j + n)) continue;
       if (!this.liftAt(i, j) !== !this.decorLift(d)) continue; // 🏞️ 언덕 위와 아래는 서로 앞뒤를 따지지 않음 (높이가 달라 겹쳐 보이는 자리가 다름)
       const cx = iso.x(d.i + n / 2, d.j + n / 2), half = Math.max(iso.x(n, 0) - iso.x(0, 0), (this.sp[artOf(d)]?.w || 0) / 2);
       if (x < cx - half - 2 || x > cx + half + 2) continue;
       base = Math.max(base, iso.y(d.i + n, d.j + n) - 4 + 0.01);
     }
     return base;
+  }
+  // 화면 x 근처의 여러 칸 장식만 (세로 띠 BIG_BAND px 마다 모아 둠) — 그리는 장식·동물마다 농장의 모든 장식을 훑지 않게. 장식이나 그림이 바뀔 때만 다시 모음
+  bigDecorNear(x) {
+    const decor = this.state?.decor || [], nSp = this.spCount();
+    let M = this.bigBands;
+    if (!M || M.decor !== decor || M.nSp !== nSp) {
+      M = this.bigBands = { decor, nSp, at: new Map() };
+      for (const d of decor) {
+        const n = footOf(d.id);
+        if (n < 2 || WALKABLE_DECOR.has(d.id)) continue;
+        const cx = iso.x(d.i + n / 2, d.j + n / 2), half = Math.max(iso.x(n, 0) - iso.x(0, 0), (this.sp[artOf(d)]?.w || 0) / 2) + 2; // bigDecorBase 가 보는 폭과 같게
+        for (let b = Math.floor((cx - half) / BIG_BAND); b <= Math.floor((cx + half) / BIG_BAND); b++) {
+          if (!M.at.has(b)) M.at.set(b, []);
+          M.at.get(b).push(d);
+        }
+      }
+    }
+    return M.at.get(Math.floor(x / BIG_BAND)) || [];
+  }
+  // 불러온 그림 수 (한 장면에 한 번만 셈 — 선로 칸·장식마다 물어봄)
+  spCount() {
+    const C = this.spCounted;
+    if (C && C.t === this.t && C.sp === this.sp) return C.n;
+    const n = Object.keys(this.sp || {}).length;
+    this.spCounted = { t: this.t, sp: this.sp, n };
+    return n;
   }
   actorBase(i, j, y) {
     let base = y + this.liftAt(i, j); // 🏞️ 언덕 위에 올려 그린 y 를 받아도 정렬은 평지 자리 기준
