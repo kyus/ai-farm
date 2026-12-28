@@ -2649,6 +2649,7 @@ export const EN = {
   '🧹 정류장을 치웠어요 · +{c}🪙': '🧹 Station removed · +{c}🪙',
   '🚉 정류장을 옮겼어요': '🚉 Station moved',
   '양옆 선로가 굽어 있어 자리가 좁아요': 'The track bends on both sides — not enough room',
+  '물 한가운데라 계단을 내릴 땅이 없어요': 'Too far out on the water — no land for the stairs',
   '비탈진 선로에는 세울 수 없어요': 'Stations don\'t fit on sloping track',
   '곧은 선로 위에만 세울 수 있어요': 'Stations only fit on straight track',
   '정류장은 {n}개까지예요': 'You can have up to {n} stations',
