@@ -955,6 +955,21 @@ test('알아서 심기: 평소엔 가장 이득인 작물, 주문에 모자란 �
   assert.equal(g.state.plots[0].crop, 'blueberry');
 });
 
+test('씨앗을 들고 밭을 누르면(sow) 빈칸은 그 자리에서 심기고, 자라던 칸은 거둔 뒤에 바뀜', () => {
+  const g = barnGame(1, false), P = g.state.plots, blank = () => { for (let i = 0; i < 4; i++) P[i] = { crop: null, progress: 0, last: 'carrot' }; };
+  g.state.lifetime.coins = LEVELS[10]; g.state.res = { sun: 1e6, water: 1e6, fert: 0 };
+  blank(); P[1] = { crop: 'tomato', progress: 5, last: 'tomato' }; P[2].hold = true;
+  const r = g.act({ type: 'reservePlots', plots: [0, 1, 2, 3], crop: 'carrot', sow: true });
+  assert.deepEqual([r.ok, r.sown, r.short], [true, 2, 0]); assert.deepEqual([0, 1, 2, 3].map((i) => P[i].crop), ['carrot', 'tomato', null, 'carrot'], '파종 멈춤 칸은 비워 둠');
+  assert.equal(P[1].pin, 'carrot'); assert.equal(g.state.seed, 'carrot');
+  // 이미 그 작물로 정해 둔 빈칸도 다시 누르면 심김 ("이미 키우고 있어요"라며 빈 채로 두지 않음)
+  blank(); assert.equal(g.act({ type: 'reservePlots', plots: [0, 1], crop: 'corn' }).sown, 0, 'sow 가 없으면 정해 두기만'); assert.equal(P[0].crop, null);
+  const again = g.act({ type: 'reservePlots', plots: [0, 1], crop: 'corn', sow: true }); assert.deepEqual([again.count, again.sown], [0, 2]);
+  // 씨앗값이 모자라면 되는 데까지 심고 몇 칸이 모자랐는지 알려 줌 (자원은 0 아래로 안 감)
+  blank(); const c = g.plantCost('corn', 0); g.state.res = { sun: c.sun * 2, water: c.water * 2, fert: 0 };
+  const few = g.act({ type: 'reservePlots', plots: [0, 1, 2, 3], crop: 'corn', sow: true }); assert.deepEqual([few.sown, few.short], [2, 2]); assert.ok(g.state.res.sun >= 0 && g.state.res.water >= 0);
+});
+
 test('칸은 🔖 고정 작물과 🤖 알아서 둘 중 하나: 예약하면 알아서 심기가 꺼지고 계속 그 작물, 알아서 심기를 켜면 예약이 풀림', () => {
   const g = barnGame(1, false);
   g.state.lifetime.coins = LEVELS[10];
@@ -1712,6 +1727,19 @@ test('하트 5개 앵무새: 주문 보상 +10%, 레서판다와 함께면 +20% 
   const g = barnGame(5, true);
   g.state.coins = 1e6;
   assert.equal(g.act({ type: 'buyDecor', id: 'parrot-stand' }).ok, false, 'Lv.10 전엔 못 삼');
+});
+
+test('화면의 ×배율·남은 시간은 실제 수집·성장과 같음: 펫·개척지·풍요의 바람·벌통까지', () => {
+  const { g } = skillGame('turtle-house'), s = g.state, use = { output: 2500, input: 0, cacheRead: 0, cacheWrite: 0, toolUses: 200, at: Date.now() };
+  s.frontier = { ...s.frontier, meadow: { start: 0, done: 0, open: true }, lake: { start: 0, done: 0, open: true } }; s.buffs = { gain: Date.now() + 60_000 };
+  const fx = g.view().gainFx, mul = fx.all.reduce((a, x) => a * x.mul, 1); assert.ok(fx.sun.some((x) => x.id === 'turtle') && fx.sun.some((x) => x.zone === 'meadow') && fx.water.some((x) => x.zone === 'lake') && fx.all.some((x) => x.id === 'bounty'));
+  // 장식을 뺀 나머지(펫·개척지)를 걷어 내면 장식 몫만 남음 → 내역을 다 더하고 곱한 것이 실제 수집과 같음
+  const deco = (k) => g.decorBonus[k] - fx[k].reduce((a, x) => a + x.add, 0), got = g.onUsage(use);
+  assert.ok(Math.abs(got.sun - 100 * (1 + 0.2 * (s.upgrades.solar || 0) + deco('sun') + fx.sun.reduce((a, x) => a + x.add, 0)) * mul) < 1e-6); assert.ok(Math.abs(got.water - 100 * (1 + g.decorBonus.water) * mul) < 1e-6);
+  // 남은 시간: 화면이 받는 칸 빠르기 × 시간 = 실제로 자란 만큼
+  s.buffs.grow = Date.now() + 60_000; const at = plotTile(s.fields, 0); s.decor.push({ id: 'beehive', uid: 9901, i: at.i, j: at.j });
+  s.plots.forEach((_, i) => { s.plots[i] = { crop: 'pumpkin', progress: 0, last: 'pumpkin' }; }); const rate = g.view().plotRate; assert.ok(rate[0] > g.growthSpeed, '벌통 옆 칸은 평균보다 빠름');
+  g.advance(10, true); s.plots.forEach((p, i) => assert.ok(Math.abs(p.progress - 10 * rate[i]) < 0.02, `칸 ${i}`));
 });
 
 test('하트 5개 거북이: ☀️ 햇빛 수집 +10% · 가게에서 20만 코인 (하트 4개면 그대로)', () => {

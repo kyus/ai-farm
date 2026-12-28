@@ -798,7 +798,7 @@ export const DECOR = [
   { id: 'beehive', name: '벌통', cat: 'fx', cost: 200, perk: msg('주변 {n}칸 밭 성장 +{p}% (여러 개가 겹쳐도 최대 +{m}%)', { n: HIVE_RANGE, p: HIVE_BONUS * 100, m: HIVE_MAX * 100 }), short: `🌱 +${HIVE_BONUS * 100}%` },
   { id: 'chicken-coop', name: '닭장', cat: 'fx', cost: 600, perk: msg('🧪 비료 1 / {m}분', { m: COOP_FERT_EVERY_S / 60 }), short: msg('🧪 1/{m}분', { m: COOP_FERT_EVERY_S / 60 }) },
   { id: 'wheelbarrow', name: '손수레', cat: 'farm', cost: 60 },
-  { id: 'mailbox', name: '우체통', cat: 'farm', cost: 50 },
+  { id: 'mailbox', name: '우체통', cat: 'farm', look: true, cost: 50, perk: '💌 누르면 지난 소식과 방명록을 꺼내 봐요' },
   { id: 'hay-bales', name: '건초 더미', cat: 'farm', cost: 40 },
   { id: 'flower-bed', name: '꽃밭 상자', cat: 'nature', cost: 100 },
   { id: 'flower-pot', name: '화분', cat: 'nature', cost: 25 },
@@ -1555,11 +1555,35 @@ export class Game {
   // 놓인 장식이 주는 수집 보너스
   get decorBonus() {
     const lv = this.level, count = (id) => this.state.decor.filter((d) => d.id === id).length, n = (id) => Math.min(fxCap(id, lv), count(id));
-    const zone = (k) => FRONTIER.reduce((a, z) => a + (this.frontierOpen(z.id) ? FRONTIER_BONUS[z.id]?.[k] || 0 : 0), 0); // 🗺️ 열린 개척지
+    const more = (k) => this.gainAdds(k).reduce((a, x) => a + x.add, 0);
     return {
-      water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS + (this.otterSplashing() ? OTTER_WATER * this.petBoost('otter') : 0) + zone('water'),
-      sun: sunflowerSun(this.sunflowerCount) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN * this.petBoost('tit') : 0) + (this.hasSkilledPet('turtle') ? TURTLE_SUN * this.petBoost('turtle') : 0) + zone('sun'),
+      water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS + more('water'),
+      sun: sunflowerSun(this.sunflowerCount) + n('crystal-garden') * CRYSTAL_SUN + more('sun'),
     };
+  }
+  // 장식 말고 햇빛·물 수집에 더해지는 몫: 펫 능력 · 열린 개척지 (화면의 ×배율 내역도 이 목록을 그대로 씀)
+  gainAdds(kind) {
+    const out = [], pet = (id, v) => out.push({ id, add: v * this.petBoost(id) });
+    if (kind === 'water' && this.otterSplashing()) pet('otter', OTTER_WATER);
+    if (kind === 'sun' && this.titSinging()) pet('tit', TIT_SUN);
+    if (kind === 'sun' && this.hasSkilledPet('turtle')) pet('turtle', TURTLE_SUN);
+    for (const z of FRONTIER) { const add = this.frontierOpen(z.id) && FRONTIER_BONUS[z.id]?.[kind]; if (add) out.push({ zone: z.id, add }); }
+    return out;
+  }
+  // 모두 더한 뒤 수집 전체(☀️·💧·🧪)에 곱하는 것: 🌾 풍요의 바람 · 🏺 유물 · 🦉 밤 부엉이
+  gainMuls(now = Date.now()) {
+    const out = [];
+    if (this.buffOn('gain')) out.push({ id: 'bounty', mul: 1 + BUFF_FX.gain });
+    if (this.relicFx.gain) out.push({ id: 'relic', mul: 1 + this.relicFx.gain });
+    if (nightHour(now) && this.hasSkilledPet('owl')) out.push({ id: 'owl', mul: 1 + OWL_NIGHT_GAIN * this.petBoost('owl') });
+    return out;
+  }
+  // 칸마다 지금 자라는 빠르기 (1 = 저절로 자라는 빠르기). 자라는 계산과 화면의 '남은 시간'이 같은 값을 씀
+  plotRates(live = true, now = Date.now()) {
+    const s = this.state, all = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow) * (live && this.iceOn ? this.iceMult : 1); // 🌿 쑥쑥 자라라 · 🏺 유물 · 🍧 빙수
+    const rush = this.fieldRush(now), fg = this.fieldGrow().map((v, k) => v * rush[k]); // 스프링클러 × ⚡ 풀가동
+    const hive = this.hiveBonus(), rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => this.petSkillNear('rabbit', i) * RABBIT_GROW) : null, bear = this.bearGrow();
+    return s.plots.map((p, i) => all * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * (p.crop ? this.ghGrow(i, p.crop, now) : 1) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
   }
 
   // 🌻 효과로 치는 해바라기 수: 🌻 햇살 들판(열렸을 때) 안에 놓은 것은 두 개로 셈
@@ -1905,9 +1929,7 @@ export class Game {
   onUsage(u) {
     const s = this.state, t = this.day; // 세기 전에 오늘 기록부터 (날이 바뀌었으면 아침 누적을 먼저 찍음)
     const gain = usageToResources(u, s.upgrades, this.decorBonus);
-    if (this.buffOn('gain')) for (const k of Object.keys(gain)) gain[k] *= 1 + BUFF_FX.gain; // 🌾 풍요의 바람
-    if (this.relicFx.gain) for (const k of Object.keys(gain)) gain[k] *= 1 + this.relicFx.gain; // ⛏️ 유물
-    const owl = nightHour(Date.now()) && this.hasSkilledPet('owl') ? this.petBoost('owl') : 0; if (owl) for (const k of Object.keys(gain)) gain[k] *= 1 + OWL_NIGHT_GAIN * owl; // 🦉 밤엔 부엉이
+    for (const { mul } of this.gainMuls()) for (const k of Object.keys(gain)) gain[k] *= mul;
     for (const k of Object.keys(gain)) {
       s.res[k] += gain[k];
       s.lifetime[k] += gain[k];
@@ -2144,14 +2166,10 @@ export class Game {
       wait.set(k + i, at);
       return now - at >= MACHINE_HELP_MS;
     };
-    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow) * (live && this.iceOn ? this.iceMult : 1), fg0 = this.fieldGrow(), rush = this.fieldRush(now); // 🌿 쑥쑥 자라라
-    const fg = fg0.map((v, k) => v * rush[k]); // ⚡ 풀가동 구획은 ×RUSH_MULT
-    const hive = this.hiveBonus();
-    const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => this.petSkillNear('rabbit', i) * RABBIT_GROW) : null;
-    const bear = this.bearGrow();
+    const rate = this.plotRates(live, now);
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
-      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * this.ghGrow(i, p.crop, now) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
+      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * rate[i]);
       if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machineMay('h', i)) {
         this.harvest(i, true);
       }
@@ -4221,7 +4239,8 @@ export class Game {
   // 다음 작물 예약 = 이 칸 작물 고정: 칸이 기억하는 작물(last)을 바꿔 둠. 지금 자라는 건 그대로, 거둔 뒤부터 일꾼·파종기가 계속 이걸 심음
   // 칸은 '🔖 고정 작물'과 '🤖 알아서' 둘 중 하나 — 예약하면 알아서 심기를 끄고, 알아서 심기를 켜면 예약이 풀림 (같은 버튼이 늘 같은 일)
   // cropId 가 null 이면 예약 취소 (기억은 지금 자라는 작물로, 알아서 심기면 다시 알아서)
-  reservePlots(plots, cropId) {
+  // sow: 씨앗을 들고 누른 것 → 빈칸은 일꾼·파종기를 기다리지 않고 지금 심음 (씨앗값이 되는 데까지 · ✋ 파종 멈춤 칸은 비워 둠). sown 심은 칸 · short 씨앗값이 모자라 못 심은 칸
+  reservePlots(plots, cropId, sow = false) {
     const s = this.state, c = cropId == null ? null : own(CROP, cropId);
     if ((cropId != null && !c) || !Array.isArray(plots)) return fail('잘못된 요청');
     if (c && this.cropLocked(c)) return this.cropLockFail(c);
@@ -4238,8 +4257,11 @@ export class Game {
       // 예약 = 이 칸 작물 고정 ('앞으로 계속'). 🤖 알아서 심기와는 둘 중 하나라 켜져 있으면 끔
       if (p.last !== c.id || p.pin !== c.id || p.auto) { p.last = c.id; p.pin = c.id; delete p.auto; n++; }
     }
-    if (n && c) this.addLog('🔖 밭 {n}칸: 다음엔 {emoji} {name}', { n, emoji: c.emoji, name: c.name });
-    return { ok: true, count: n };
+    let sown = 0, short = 0;
+    if (c && sow) for (const i of ids) { const p = s.plots[i]; if (!p.crop && !p.hold) this.plant(i, c.id, true).ok ? sown++ : short++; }
+    if (sown) { s.seed = c.id; this.addLog('{emoji} {name} {n}칸 심음', { n: sown, emoji: c.emoji, name: c.name }); }
+    if (n > sown && c) this.addLog('🔖 밭 {n}칸: 다음엔 {emoji} {name}', { n, emoji: c.emoji, name: c.name });
+    return { ok: true, count: n, sown, short };
   }
   // 칸마다 자동 파종 멈추기(on)·다시 하기. 멈춘 칸은 일꾼·파종기가 심지 않고(수확은 함), 직접 심기만
   setPlotHold(plots, on) {
@@ -4454,7 +4476,7 @@ export class Game {
       case 'petAnimal': return this.petAnimal(action.uid);
       case 'petBubble': return this.petBubble(action.uid);
       case 'sellStock': return this.sellStock(action.crop ?? null, action.n ?? null, !!action.keep);
-      case 'reservePlots': return this.reservePlots(action.plots, action.crop);
+      case 'reservePlots': return this.reservePlots(action.plots, action.crop, action.sow === true);
       case 'setPlotHold': return this.setPlotHold(action.plots, !!action.on);
       case 'setPlotAuto': return this.setPlotAuto(action.plots, action.on);
       case 'pauseWorkshop': return this.pauseWorkshop(action.id, action.on);
@@ -5442,7 +5464,8 @@ export class Game {
       kitchenBoxes: KITCHEN_BOXES.map((b) => ({ id: b.id, emoji: b.emoji, from: b.from, likes: b.likes, items: b.items.map(([id]) => id), open: this.premiumAskers().includes(b) })), boxHearts: BOX_HEARTS, // 🎁 이웃 꾸러미 탭: 사람별로 나눠 봄
       errand: { rumor: this.rumorView, pet: (() => { const hungry = this.petHungry(); return { cost: this.petErrandCost(), today: this.petErrandToday(), n: this.petHomes().length, hungry, done: !hungry }; })(), job: s.errandJob ? { kind: s.errandJob.kind, pick: s.errandJob.pick || null, at: s.errandJob.at, doneAt: s.errandJob.doneAt } : null, back: s.errandBack || null, cost: this.errandCost(), gift: ERRAND_GIFT, today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen, seen: !!s.gourmetSeen }, // 📮 심부름센터 (seen: 특등급 주문을 받아 본 적 있음 — 짓기 안내 때)
       greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
-      fieldGrow: this.fieldGrow().map((v, k) => v * this.fieldRush()[k]), // 밭 구획마다 성장 배율 (스프링클러 × ⚡ 풀가동) — 남은 시간 계산
+      plotRate: this.plotRates().map((v) => Math.round(v * 1000) / 1000), // 칸마다 지금 자라는 빠르기 — 남은 시간 계산
+      gainFx: { sun: this.gainAdds('sun'), water: this.gainAdds('water'), all: this.gainMuls() }, // 장식 말고 수집에 붙는 것 — ×배율 내역
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,
       fieldSign: FIELD_SIGN_SPOTS.includes(s.fieldSign) ? s.fieldSign : FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리

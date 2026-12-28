@@ -12,7 +12,7 @@ export const TOOLS = [
   { id: 'replow', ask: '갈아엎을 밭을 눌러요', name: '갈아엎기', img: '/assets/sprites/tool-replow.svg', pop: '/assets/sprites/tool-replow.svg', all: false, note: () => t('자라던 걸 버리고 새로 심어요') },
   { id: 'premium', sw: true, name: '특등급 재배', img: '/assets/sprites/tool-premium.svg', pop: '/assets/sprites/tool-premium.svg', all: true, note: () => t('꽂아 두면 특등급으로 키워요 · 또 누르면 뽑기') },
   { id: 'feed', sw: true, name: '물비료', img: '/assets/props/sprinkler-tank.webp', pop: '/assets/sprites/icon-fert.svg', all: true, note: () => t('꽂아 두면 심을 때마다 비료 한 번 · 또 누르면 뽑기') },
-  { id: 'auto', sw: true, name: '알아서 심기', img: '/assets/sprites/tool-auto.svg', pop: '/assets/sprites/tool-auto.svg', all: true, note: () => t('꽂아 두면 벌이 좋은 작물을 골라 심어요 · 또 누르면 뽑기') },
+  { id: 'auto', sw: true, name: '알아서 심기', img: '/assets/sprites/tool-auto.svg', pop: '/assets/sprites/tool-auto.svg', all: true, note: () => t('꽂아 두면 주문에 모자란 작물부터, 없으면 벌이 좋은 걸 심어요 · 또 누르면 뽑기') },
   { id: 'hold', sw: true, name: '파종 멈춤', img: '/assets/sprites/tool-hold.svg', pop: '/assets/sprites/tool-hold.svg', all: true, note: () => t('꽂아 두면 거둔 자리를 비워 둬요 · 또 누르면 뽑기') },
 ];
 export const TOOL = Object.fromEntries(TOOLS.map((o) => [o.id, o]));

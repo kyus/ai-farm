@@ -309,8 +309,8 @@ h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3
 .hud.wood { flex-wrap: nowrap; }
 .hud > * { flex-shrink: 0; }
 .hud .resources { flex: 0 0 auto; display: grid; grid-template-columns: auto auto; gap: 6px 8px; } /* 자원은 늘 2×2 (줄어들며 세로로 늘어나지 않게) */
-.hud .status { flex-shrink: 1; min-width: 34px; overflow: hidden; }
-.hud .status #claude-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud .status #claude-text { white-space: pre; }
+.hud.fold-0 .st-who { display: none; } /* 넘치면 '누가 일하는지'부터 접고 (불빛 색으로 보임) 성장 숫자는 남김 */
 .hud .resources + .status { margin-left: auto; }
 @media (max-width: 1640px) {
   .hud.wood { gap: 14px; }
@@ -337,7 +337,7 @@ h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3
 .hud .reward-chip .rc-n { display: none; margin-left: 3px; font: 400 14px/1 var(--game); opacity: 1; }
 .hud.fold-1 .res .lbl, .hud.fold-1 .bt, .hud.fold-1 .season-btn:not(.merchant-chip):not(.build-chip) small, .hud.fold-1 .clock, .hud.fold-1 .level-next { display: none; }
 .hud.fold-1 { gap: 10px; }
-.hud.fold-2 .merchant-chip small, .hud.fold-2 .status #claude-text, .hud.fold-2 .reward-chip .rc-t { display: none; }
+.hud.fold-2 .merchant-chip small, .hud.fold-2 .st-lbl, .hud.fold-2 .reward-chip .rc-t { display: none; }
 .hud.fold-2 .reward-chip .rc-n { display: inline; }
 .hud.fold-3 #season-btn, .hud.fold-3 .buff-chip small { display: none; }
 .hud.fold-3 { gap: 7px; padding-left: 12px; padding-right: 12px; }
@@ -345,7 +345,7 @@ h1 { margin: 0; font: 400 25px/1 var(--game); letter-spacing: .5px; color: #fff3
 .hud.fold-3 .bar { width: 60px; }
 .hud.fold-4 #ver, .hud.fold-4 #level-text { display: none; }
 @media (max-width: 860px) {
-  .hud .status #claude-text { display: none; } /* 점만: 일하는 중이면 빨갛게 깜빡 */
+  .hud .st-who, .hud .st-lbl { display: none; } /* 불빛과 숫자만: 일하는 중이면 빨갛게 깜빡 */
   .hud .season-btn:not(.merchant-chip), .hud .merchant-chip small { display: none; }
   .hud h1 { font-size: 18px; }
   .hud .bar { width: 60px; }
@@ -1777,7 +1777,6 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .convert .cv-sec ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.55; color: #5a4128; }
 .convert .cv-sec li { margin: 2px 0; }
 .convert .r-foot { display: flex; gap: 8px; justify-content: flex-end; }
-.reward .rw-new { margin: -2px auto 10px; width: fit-content; padding: 4px 12px; border-radius: 999px; background: #fff1c4; border: 1px solid #e8c25a; color: #7a4a12; font-size: 12.5px; font-weight: 600; }
 .reward .rw-sub { margin: -4px 0 12px; color: var(--muted); font-size: 13px; }
 .reward .rw-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding-top: 6px; }
 .reward .rw-opt { position: relative; min-width: 0; display: grid; justify-items: center; gap: 4px; padding: 12px 6px 10px; border-radius: 12px; border: 2px solid #e0cba4; background: #fffdf6; cursor: pointer; font: inherit; color: inherit; transition: transform .12s, box-shadow .12s; }

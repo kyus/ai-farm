@@ -99,6 +99,7 @@ async function act(action) {
 async function actResult(action, onFail = toast) {
   const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action) }).then((r) => r.json());
   if (!r.ok) onFail(r.msg ? tr(r.msg) : r.error);
+  else guideMine.add(action.type);
   update(r.state);
   return r;
 }
@@ -138,7 +139,7 @@ function petPerksHtml(p) {
     [at.joy, t('쓰다듬으면 폴짝폴짝 기뻐해요')],
     [at.buddy, t('쉬는 일꾼 옆에 와서 같이 쉬어요')],
     [at.name, t('이름 지어 주기')],
-    [at.skill, skillWith(sp, tr(state.petSkills[sp] || ''), p.grow) + (p.boost ? ` <b>♨️ ×${state.capyBoost.x}</b>` : ''), false],
+    ...(state.petSkills[sp] ? [[at.skill, skillWith(sp, tr(state.petSkills[sp]), p.grow) + (p.boost ? ` <b>♨️ ×${state.capyBoost.x}</b>` : ''), false]] : []),
     ...(p.grow ? [[at.skill, `${{ 'fox-fire': '🔥', 'snow-scale': '❄️' }[legendGrow(p.pet).id]} ${t(legendGrow(p.pet).name)} ×${p.grow} · ${t('체력·힘·재주')} +${growPct(growSum(p.grow))}%`, true]] : []),
     ...(p.pals?.length ? [[at.skill, `♨️ ${t('지금 힘을 받는 친구: {who}', { who: p.pals.map((u) => esc(petInfo(u)?.name || '')).filter(Boolean).join(' · ') })}`]] : []),
     ...(state.decor.some((d) => d.id === 'dig-site') ? [[at.skill, `🗺️ ${t('보물지도 원정에 함께 가요')}`, p.trip]] : []), // 한 번 채우면 하트가 줄어도 그대로
@@ -156,7 +157,7 @@ function renderPetCard(x, y) {
   const treatIc = { fish: '🐟', carrot: '🥕', bone: '🦴', seed: '🌻' }[treatOf(p.pet)];
   const how = !room ? t('🌙 오늘 오를 애정은 다 채웠어요 — 내일 또 돌봐 주세요')
     : need > room ? t('애정은 하루에 {cap}까지 올라요 — 이 하트까지 {d}일쯤 더 돌봐 주세요', { cap, d: `<b>${1 + Math.ceil((need - room) / cap)}</b>` })
-    : t('{treat} 간식 {a}번이나 ✋ 쓰다듬기 {b}번이면 하트가 하나 늘어요', { treat: treatIc, a: `<b>${Math.ceil(need / tl)}</b>`, b: `<b>${Math.ceil(need / pl)}</b>` });
+    : t('{treat} 간식 {a}번이나 ✋ 쓰다듬기 {b}번이면 하트가 하나 늘어요 (쓰다듬기는 15초에 한 번씩)', { treat: treatIc, a: `<b>${Math.ceil(need / tl)}</b>`, b: `<b>${Math.ceil(need / pl)}</b>` });
   const bond = p.hearts < 5
     ? `<div class="bond"><div class="bond-h"><span>${t('💗 다음 하트까지')}</span><span>${t('애정 {a} / {b}', { a: got, b: span })}</span></div>
       <div class="bond-bar"><i style="width:${(got / span) * 100}%"></i></div>
@@ -399,7 +400,15 @@ syncHud();
 addEventListener('resize', syncHud);
 // 상단 바가 넘치면(꼬리표 — 상인·카드 효과·보상 — 가 한꺼번에 뜨거나 창이 좁을 때) 덜 중요한 것부터 한 단계씩 접음.
 // 화면 폭만 보는 @media 로는 꼬리표가 몇 개 떴는지 모르므로, 실제로 넘치는지 재서 접음 (style.css 의 .hud.fold-N)
-const HUD_FOLD = ['fold-1', 'fold-2', 'fold-3', 'fold-4'];
+const HUD_FOLD = ['fold-0', 'fold-1', 'fold-2', 'fold-3', 'fold-4'];
+// 위쪽 'Claude 작업 중 · 성장 x2.00' 을 셋으로 나눠 씀: 좁아지면 앞에서부터 접고 (fold-0 · fold-2) 숫자는 끝까지 남김. 접힌 말은 마우스를 올리면
+function setStatus(say) {
+  const el = $('claude-text');
+  if (el.dataset.t === say) return;
+  const [, who = '', lbl = '', x = ''] = say.match(/^(.* · )?(.*?)(x[\d.]+)?$/) || [];
+  el.dataset.t = say; el.innerHTML = `<span class="st-who">${esc(who)}</span><span class="st-lbl">${esc(lbl)}</span>${x}`;
+  $('claude-status').title = say;
+}
 function fitHud() {
   const h = document.querySelector('header.hud');
   h.classList.remove(...HUD_FOLD);
@@ -896,6 +905,7 @@ async function onPetClick(uid, x, y) {
   const r = await actResult({ type: 'petAnimal', uid });
   if (!r.ok) return;
   scene.petReact(uid, 'pat');
+  if (!r.gained && r.hearts < 5 && petInfo(uid)?.loveRoom > 0) toast(t('💗 방금 쓰다듬었어요 — 조금 있다 또 쓰다듬으면 애정이 올라요'));
   petCardUid = uid;
   petCardHome = false;
   renderPetCard(x, y);
@@ -1967,8 +1977,8 @@ const scene = new Scene($('farm'), {
   // Shift + 클릭/끌기로 훑은 칸: 고른 씨앗으로 다음 작물 예약
   async onReserve(plots) {
     const c = cropOf(selectedCrop), wasAuto = autoIn(plots);
-    const r = await actResult({ type: 'reservePlots', plots, crop: selectedCrop });
-    if (r.ok) plantSay(plots, c, r.count, wasAuto);
+    const r = await actResult({ type: 'reservePlots', plots, crop: selectedCrop, sow: true });
+    if (r.ok) plantSay(plots, c, r, wasAuto);
   },
   onPlotMenu: (n, x, y) => openPlotMenu(n, x, y),
   onPlantField: (k) => (fieldTool ? useTool(k) : plantFields([k])),
@@ -2119,20 +2129,15 @@ const rewardLater = new Set(); // '나중에 받기' 한 업적 (이 화면에�
 // 화면을 열 때 이미 쌓여 있던 보상은 창을 띄우지 않고 위쪽 '🏆 받을 보상' 꼬리표로만 알림 (켜자마자 창이 연달아 뜨지 않게).
 // 농장을 보는 동안 그 자리에서 달성한 업적만 바로 창을 띄움
 let rewardBoot = false;
-// 업적 보상을 처음 고르는 사람에게 한 번만: 이번 업데이트부터 골라 받는다는 안내
-const REWARD_INTRO = 'aiFarmRewardIntro';
-const rewardIntro = () => { try { return !localStorage.getItem(REWARD_INTRO); } catch { return false; } };
-const rewardIntroDone = () => { try { localStorage.setItem(REWARD_INTRO, '1'); } catch {} };
 function openReward(id) { rewardFor = id; rewardLater.delete(id); $('reward').dataset.key = ''; renderReward(); renderRewardChip(); }
 function closeReward(later = true) {
-  if (rewardFor) rewardIntroDone();
-  if (later && rewardFor) rewardLater.add(rewardFor);
+  if (later && rewardFor) for (const a of state?.achPending || []) rewardLater.add(a.id); // 밀린 것도 함께 미룸 (닫자마자 다음 창이 뜨지 않게)
   rewardFor = null; $('reward').hidden = true;
 }
 // 다른 창이 떠 있지 않을 때 아직 안 고른 보상이 있으면 저절로 띄움
 function maybeReward() {
   if (!rewardBoot && state) { rewardBoot = true; for (const a of state.achPending || []) rewardLater.add(a.id); }
-  if (!rewardFor && !convertOpen && state?.achPending?.length && !diary.open && !diary.recapOpen && !editing && $('thanks').hidden && versionChecked && !pendingUpdate && !recapDue() && !merchantNotice && !updateNotice) {
+  if (guideDone && performance.now() > guideQuiet && !rewardFor && !convertOpen && state?.achPending?.length && !diary.open && !diary.recapOpen && !editing && $('thanks').hidden && versionChecked && !pendingUpdate && !recapDue() && !merchantNotice && !updateNotice) {
     const a = state.achPending.find((x) => !rewardLater.has(x.id));
     if (a) openReward(a.id);
   }
@@ -2164,7 +2169,6 @@ function renderReward() {
     <button class="r-x" data-rw="later" title="${t('나중에 받기')}" aria-label="${t('닫기')}">×</button>
     <div class="r-head"><span class="r-tag">${t('🏆 업적 달성')}</span></div>
     <div class="r-title">${a.icon} ${esc(tr(a.name))}</div>
-    ${rewardIntro() ? `<p class="rw-new">${t('✨ 이번 업데이트부터 업적 보상을 직접 골라 받아요')}</p>` : ''}
     <p class="rw-sub">${t('보상을 하나 골라 받아요 · 지금 모자란 것이 앞에 있어요')}</p>
     <div class="rw-grid">${a.opts.map((o) => {
       const G = PICKS[o.id];
@@ -2338,6 +2342,7 @@ function update(s) {
   maybeRecap();
   renderSeason();
   maybeReward();
+  maybeBarnSay();
   maybeLayWater();
   maybeConvertNote();
   renderVillageBadge();
@@ -2365,14 +2370,35 @@ function maybeRecap() {
 const GUIDE_KEY = 'ai-farm-guide', GOAL_KEY = 'ai-farm-goal';
 let guideDone = localStorage.getItem(GUIDE_KEY) === 'done', goalMin = localStorage.getItem(GOAL_KEY) === 'min', goalKey = '', goalKind = '';
 const ripe = (s) => s.plots.filter((p) => p.crop && p.progress >= (cropOf(p.crop)?.grow ?? Infinity)).length;
+// did: 심기·수확을 일꾼이 먼저 해 버렸을 때의 말 — 할 일 대신 무슨 일이 있었는지 알려 줌
 const GUIDE = [
-  { done: (s) => s.plots.some((p) => p.crop) || s.lifetime.coins > 0,
-    text: () => t('빈 밭을 눌러 🥕 당근을 심어 보게. 씨앗값은 ☀️ 햇빛과 💧 물이라네') },
+  { mine: ['plant', 'reservePlots'], done: (s) => s.plots.some((p) => p.crop) || s.lifetime.coins > 0,
+    text: () => t('빈 밭을 눌러 🥕 당근을 심어 보게. 씨앗값은 ☀️ 햇빛과 💧 물이라네'),
+    did: () => t('일꾼이 벌써 심었구먼! Claude 가 일하면 나와서 밭일을 거든다네. 씨앗값은 ☀️ 햇빛과 💧 물이지') },
   { done: (s) => ripe(s) > 0 || s.lifetime.coins > 0,
     text: (s) => s.boosted ? t('옳지! Claude 가 일하는 동안엔 작물이 훨씬 빨리 자란다네. 다 자랄 때까지 조금만 기다리게')
       : t('작물은 저절로도 자라지만, Claude·Codex 에게 일을 시키면 ☀️💧 가 들어오고 쑥쑥 자란다네') },
-  { done: (s) => s.lifetime.coins > 0, text: () => t('다 자랐네! 작물을 눌러 수확하면 판매대에서 🪙 코인이 된다네. 코인을 모으면 농장 레벨이 오르지') },
+  { mine: ['harvest', 'harvestAll'], done: (s) => s.lifetime.coins > 0,
+    text: () => t('다 자랐네! 작물을 눌러 수확하면 판매대에서 🪙 코인이 된다네. 번 만큼 농장 레벨이 오르고, 써도 내려가지 않지'),
+    did: () => t('일꾼이 벌써 거뒀구먼! 거둔 작물은 판매대에서 🪙 코인이 된다네. 번 만큼 농장 레벨이 오르고, 써도 내려가지 않지') },
 ];
+// 안내마다 GUIDE_MS 는 눈에 보이게: 로딩·다른 창에 가려진 동안은 세지 않음. 직접 해낸 단계는 바로 다음으로
+const GUIDE_MS = 7500, guideMine = new Set();
+let guideStep = -1, guideSeen = 0, guideTick = 0, guideSaid = '', guideQuiet = 0; // guideQuiet: 안내가 막 끝난 뒤 업적 창을 잠깐 참는 때
+const guideClear = () => !$('loading') && !document.hidden && !bigOpen() && !levelUpOpen && !editing && $('confirm-pop').hidden;
+function endGuide() { guideDone = true; localStorage.setItem(GUIDE_KEY, 'done'); }
+function guideNow(s) {
+  if (guideStep < 0) { if (s.level >= 2) { endGuide(); return -1; } guideStep = 0; } // 이미 키우던 농장(Lv.2 이상)은 안내 없이 목표부터
+  const now = performance.now(), g = GUIDE[guideStep], done = g.done(s), mine = g.mine?.some((k) => guideMine.has(k)), said = `${guideStep}:${!!(done && !mine && g.did)}`;
+  if (said !== guideSaid) { guideSaid = said; guideSeen = 0; } else if (guideClear()) guideSeen += Math.min(1500, now - guideTick);
+  guideTick = now;
+  if (!done || (!mine && guideSeen < GUIDE_MS)) return guideStep;
+  if (++guideStep < GUIDE.length) return guideNow(s);
+  endGuide(); guideQuiet = now + 9000;
+  setTimeout(() => toast(t('🎉 첫 수확! 이제부터 씨앗 바 위에 다음 할 일을 알려 줄게요')), 4000); // 첫 수확 업적 알림 뒤에
+  return -1;
+}
+const guideText = (s) => { const g = GUIDE[guideStep]; return guideSaid.endsWith('true') ? g.did(s) : g.text(s); };
 // 자원이 모자라 쉬는 칸: 잠깐 바닥났다 바로 차는 경우는 빼고, 5초 넘게 이어질 때만 알림
 let waitSince = 0;
 let goalGo = null; // 다음 목표 줄을 눌렀을 때 갈 곳 (nextGoal 이 문장과 함께 정함)
@@ -2382,6 +2408,7 @@ function nextGoal(s) {
   waitSince = w ? waitSince || Date.now() : 0;
   const orders = (s.orders || []).filter((o) => o.ready).length;
   if (s.hasBoard && orders && (goalGo = { to: 'orders' })) return t('📋 납품할 수 있는 주문이 {n}개 있어요 · 주문 게시판을 눌러요', { n: orders });
+  if (barnNew() === 'sell') { const v = stockValue(); if (v && (goalGo = { to: 'stock' })) return t('📦 창고에 작물 {n}개가 쌓였어요 · 팔면 +{c}🪙', { n: fmt(stockTotal()), c: fmt(v) }); }
   const r = ripe(s);
   if (r >= 2 && (goalGo = { to: 'harvest' })) return t('🧺 다 자란 작물 {n}칸 · 수확 전부를 눌러요', { n: r });
   // 🏠 농가 증축이 열렸으면 (코인이 되면) 바로 권함 — 농가를 누를 일이 없으면 못 찾고 지나침
@@ -2439,15 +2466,13 @@ function nextGoal(s) {
 }
 function renderGoal() {
   const el = $('goal'), s = state;
-  // 이미 키우던 농장(Lv.2 이상)은 안내 없이 목표부터
-  if (!guideDone && s.level >= 2) { guideDone = true; localStorage.setItem(GUIDE_KEY, 'done'); }
-  const step = guideDone ? -1 : GUIDE.findIndex((g) => !g.done(s));
-  if (step < 0 && !guideDone) { guideDone = true; localStorage.setItem(GUIDE_KEY, 'done'); setTimeout(() => toast(t('🎉 첫 수확! 이제부터 씨앗 바 위에 다음 할 일을 알려 줄게요')), 4000); } // 첫 수확 업적 알림 뒤에
+  const step = guideDone ? -1 : guideNow(s);
   el.hidden = editing;
   let key, html;
   if (step >= 0) {
-    key = `g${step}:${GUIDE[step].text(s)}`;
-    html = `<img class="face" src="/assets/portraits/chief.webp" alt=""><span class="step">${step + 1}/${GUIDE.length}</span><span>${GUIDE[step].text(s)}</span><button class="x" data-goal="skip">${t('건너뛰기')}</button>`;
+    const text = guideText(s);
+    key = `g${step}:${text}`;
+    html = `<img class="face" src="/assets/portraits/chief.webp" alt=""><span class="step">${step + 1}/${GUIDE.length}</span><span>${text}</span><button class="x" data-goal="skip">${t('건너뛰기')}</button>`;
   } else {
     const g = nextGoal(s);
     el.hidden ||= !g;
@@ -2467,7 +2492,7 @@ function renderGoal() {
 }
 $('goal').addEventListener('click', (e) => {
   const b = e.target.closest('[data-goal]');
-  if (b?.dataset.goal === 'skip') { guideDone = true; localStorage.setItem(GUIDE_KEY, 'done'); }
+  if (b?.dataset.goal === 'skip') endGuide();
   else if (b?.dataset.goal === 'min') { goalMin = true; localStorage.setItem(GOAL_KEY, 'min'); }
   else if (goalMin) { goalMin = false; localStorage.removeItem(GOAL_KEY); } // 접힌 🎯 를 누르면 다시 펼침
   else if (b?.dataset.goal === 'go' && goalGo) { e.stopPropagation(); return goTo(goalGo, b.getBoundingClientRect()); }
@@ -2531,6 +2556,7 @@ async function openFrontier(id) {
   renderBuildChip();
 }
 function goTo(go, at) {
+  if (go.to === 'stock') { if (panelOff()) openBarnPop(at.left + at.width / 2, at.top, 'barn'); return pulse($('stock').querySelector('.sell-all')); }
   if (go.to === 'frontier') { scene.focusFrontier?.(go.id, true); return; }
   if (go.to === 'orders') boardClick(at.left + at.width / 2, at.top);
   else if (go.to === 'harvest') pulse($('harvest-all'));
@@ -2580,7 +2606,20 @@ function renderEditButton() {
   if (bigOpen()) $('edit-callout').hidden = true;
   pc.hidden = editing || !toPlace || toPlace <= seen || !$('edit-callout').hidden || bigOpen();
   if (!pc.hidden) pc.querySelector('.msg').innerHTML = t('📦 아직 놓지 않은 물건이 <b>{n}개</b> 있어요 — 눌러서 놓으러 가기', { n: toPlace });
+  fitCallout();
 }
+// 왼쪽 아래 말풍선이 씨앗 줄 뒤로 숨지 않게: 그 사이 폭에 맞춰 좁히고, 너무 좁으면 씨앗 줄 위로 올림
+function fitCallout() {
+  if ($('edit-callout').hidden && $('place-callout').hidden) return;
+  const bar = $('seedbar').getBoundingClientRect(), room = bar.left - 14 - 10, up = bar.width && room < 150, goal = $('goal').getBoundingClientRect();
+  const top = goal.width && goal.left < 290 ? Math.min(bar.top, goal.top) : bar.top; // '다음 할 일' 줄이 왼쪽까지 뻗어 있으면 그 위로
+  for (const id of ['edit-callout', 'place-callout']) {
+    const el = $(id); if (el.hidden) continue;
+    el.style.maxWidth = !up && bar.width && room < 260 ? `${Math.floor(room)}px` : '';
+    el.style.bottom = up ? `${Math.round(innerHeight - top + 14)}px` : '';
+  }
+}
+addEventListener('resize', fitCallout);
 $('place-callout').addEventListener('click', (e) => {
   if (e.target.closest('.x')) { sessionStorage.setItem('placeSeen', String(toPlaceCount())); $('place-callout').hidden = true; return; }
   setEditing(true);
@@ -2609,8 +2648,17 @@ function bonusBreakdown(kind) {
   const items = kind === 'sun' ? [fx('crystal-garden', 25)] : [fx('windmill', 15)];
   const EMO = { 'crystal-garden': '💎', windmill: '🌀' };
   for (const f of items) if (f.n || f.id !== 'crystal-garden') rows.push({ ...f, label: `${EMO[f.id]} ${decorName(f.id)} <b>${f.n}/${f.cap}</b>`, pct: f.used * f.each, merchant: f.id === 'crystal-garden' });
-  return { rows, mult: 1 + rows.reduce((a, r) => a + r.pct, 0) / 100 };
+  const sum = () => 1 + rows.reduce((a, r) => a + r.pct, 0) / 100, base = sum(); // base: 놓은 것·올린 것만 (펫·날씨·카드처럼 저절로 오르내리는 건 빼고)
+  // 펫 능력·개척지는 더하고, 풍요의 바람·유물·밤 부엉이는 다 더한 뒤 곱함 (서버가 수집할 때 쓰는 목록 그대로)
+  for (const x of s.gainFx?.[kind] || []) {
+    const z = x.zone && s.frontier?.find((f) => f.id === x.zone);
+    rows.push({ label: z ? `${z.emoji} ${tr(z.name)}` : `${PET_GAIN[x.id] || '🐾'} ${petNameOf(x.id)}`, pct: x.add * 100 });
+  }
+  const muls = (s.gainFx?.all || []).map((x) => ({ label: { bounty: `🌾 ${t('풍요의 바람')}`, relic: `🏺 ${t('진열대 효과')}` }[x.id] || `🦉 ${petNameOf(x.id)}`, mul: x.mul }));
+  return { rows, muls, base, mult: muls.reduce((a, m) => a * m.mul, sum()) };
 }
+const PET_GAIN = { otter: '🦦', tit: '🐤', turtle: '🐢' };
+const petNameOf = (sp) => tr([...(state.decorCatalog || []), ...(state.treePets || [])].find((d) => d.pet?.split('-')[0] === sp && d.petName)?.petName || '');
 const multText = (m) => `×${m >= 10 ? m.toFixed(1).replace(/\.0$/, '') : m.toFixed(2).replace(/\.?0+$/, '')}`;
 let bonusPop = null, lastMult = null; // bonusPop: 'sun' | 'water' (누르면 고정 pinned)
 function renderBonusPop() {
@@ -2631,7 +2679,7 @@ function renderBonusPop() {
       else note = t('Lv.{lv}에 한도 +1', { lv: r.next });
     }
     return `<li><span class="bl">${r.label}</span><span class="bp">+${pctText(r.pct)}%</span>${note ? `<small>${note}</small>` : ''}</li>`;
-  }).join('');
+  }).join('') + B.muls.map((m) => `<li><span class="bl">${m.label}</span><span class="bp">${multText(m.mul)}</span></li>`).join('');
   placeBonusPop(el, kind, `<div class="bh">${kind === 'sun' ? t('☀️ 햇빛 수집') : t('💧 물 수집')} <b>${multText(B.mult)}</b></div>
     <ul><li><span class="bl">${t('기본')}</span><span class="bp">×1</span><small>${kind === 'sun' ? t('출력 토큰 25개당 1') : t('입력·캐시 읽기 토큰·도구 사용')}</small></li>${rows}</ul>
     ${flowHtml(kind)}
@@ -2674,7 +2722,7 @@ function levelCard(u, got = false) {
     return card(img(th.src, th.filter), tr(d.name), t('새 꾸미기'), `${perk} <b class="lv-cost">${fmt(d.cost)}🪙</b>${hl ? lvLockNote(hl) : ''}`);
   }
   if (u.kind === 'field') return card(emo('🌾'), t('밭 구획 +1'), t('밭'), t('🔨 꾸미기에서 새 밭 구획(16칸)을 사서 놓을 수 있어요'));
-  if (u.kind === 'auto') return card(emo('🤖'), t('알아서 심기'), t('밭'), t('농기구로 켜 둔 밭엔, 그때그때 가장 벌이가 좋은 작물을 알아서 골라 심어요'));
+  if (u.kind === 'auto') return card(emo('🤖'), t('알아서 심기'), t('밭'), t('농기구로 켜 둔 밭엔, 주문에 모자란 작물부터 심고 없으면 가장 벌이가 좋은 작물을 심어요'));
   if (u.kind === 'merchant') return card(img('/assets/props/merchant-wagon.webp'), t('떠돌이 상인'), t('손님'), t('몇 시간마다 마차를 끌고 와서, 창고 작물을 받고 희귀한 꾸미기·반려동물을 내줘요'));
   if (u.kind === 'ghMore') return card(img('/assets/props/greenhouse.webp'), t('사계절 온실텃밭 +{n}채', { n: u.n }), t('밭'), t('🔨 꾸미기에서 밭 구획에 온실을 더 씌울 수 있어요 · 한 채마다 {c}🪙', { c: fmt(u.cost) }));
   if (u.kind === 'monorail') return card(img('/assets/props/rail-spring-car-a.webp'), t('모노레일'), t('새 꾸미기'), t('🔨 꾸미기에서 기둥 위 선로를 깔면 열차가 그 위를 달리며 농장을 구경시켜 줘요'));
@@ -2773,7 +2821,7 @@ function fertPopHtml() {
         : li(`🐔 ${t('닭장')}`, '—', t('🔨 꾸미기에서 닭장({c}🪙)을 놓으면 {m}분마다 1개', { c: fmt(coopCost || 0), m: s.coopEvery / 60 }))}
       ${li(t('주문 보상 · 업적 · 레벨 선물'), t('가끔'))}</ul>
     <div class="sub">${t('한 번 주면')}</div>
-    <ul>${li(t('자라는 시간을 앞당겨요 (20분어치까지 · 한 작물에 한 번)'), `${Math.round((s.fertPower || 0.5) * 100)}%`, s.buildings?.barn ? t('창고 Lv.{n} · 창고를 올리면 더 많이', { n: barn?.level || 0 }) : t('창고를 지으면 더 많이'))}
+    <ul>${li(t('자라는 시간을 앞당겨요 (20분어치까지 · 또 주면 {m}배씩 더 들어요)', { m: s.fertRepeat || 3 }), `${Math.round((s.fertPower || 0.5) * 100)}%`, s.buildings?.barn ? t('창고 Lv.{n} · 창고를 올리면 더 많이', { n: barn?.level || 0 }) : t('창고를 지으면 더 많이'))}
       ${hedgehog ? li(`🦔 ${t('고슴도치 집 둘레 밭')}`, `+${Math.round((s.hedgehogFert || 0.1) * 100)}%`, t('고슴도치 하트 5개부터')) : ''}</ul>`;
 }
 // 🪙 코인 수입: 최근 1시간(켠 지 얼마 안 됐으면 그만큼) 레벨에 쌓인 코인을 시간당으로 · 어디서 벌었는지 갈래별로 (켠 지 5분은 지나야 셈 — 처음엔 들쭉날쭉)
@@ -2814,7 +2862,7 @@ addEventListener('pointerdown', (e) => { if (bonusPop?.pinned && !e.target.close
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && bonusPop) { bonusPop = null; renderBonusPop(); } });
 // 상단 칸 ×배율. 장식을 놓거나 치우거나 온실·저수지를 올려 배율이 바뀌면 알림 + 칸이 톡
 function renderMult() {
-  const now = { sun: bonusBreakdown('sun').mult, water: bonusBreakdown('water').mult };
+  const B = { sun: bonusBreakdown('sun'), water: bonusBreakdown('water') }, now = { sun: B.sun.mult, water: B.water.mult };
   for (const k of ['sun', 'water']) {
     // 최근 기록에서 쓰는 게 들어오는 것보다 5% 넘게 많으면 ▼ (켠 지 5분은 지나야 — 처음엔 들쭉날쭉)
     const F = state.flow?.[k], short = !!F && state.flow.mins >= 5 && F.out > F.in * 1.05;
@@ -2822,13 +2870,13 @@ function renderMult() {
     setText(mEl, `${multText(now[k])}${short ? ' ▼' : ''}`);
     mEl.classList.toggle('short', short);
     setTitle(mEl.closest('.res'), short ? t('최근 {n}분 동안 쓰는 게 들어오는 것보다 많아요 · 눌러서 자세히', { n: state.flow.mins }) : t('눌러서 수집 내역 보기'));
-    if (lastMult && Math.abs(now[k] - lastMult[k]) > 1e-9) {
-      toast(t(k === 'sun' ? '☀️ 햇빛 수집 {a} → {b}' : '💧 물 수집 {a} → {b}', { a: multText(lastMult[k]), b: multText(now[k]) }));
+    if (lastMult && Math.abs(B[k].base - lastMult[k].base) > 1e-9) {
+      toast(t(k === 'sun' ? '☀️ 햇빛 수집 {a} → {b}' : '💧 물 수집 {a} → {b}', { a: multText(lastMult[k].mult), b: multText(now[k]) }));
       const chip = document.querySelector(`[data-bonus="${k}"]`);
       chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump');
     }
   }
-  lastMult = now;
+  lastMult = B;
   if (bonusPop) renderBonusPop();
 }
 // 🎁 선물이 날아와 꽂히는 동안엔 상단 코인·비료를 꽂힌 만큼씩만 올려 보여 줌 (null 이면 상태 그대로)
@@ -2884,8 +2932,8 @@ function renderHud() {
     $('level-text').textContent = 'MAX';
   }
   $('claude-status').className = `status ${s.boosted ? 'active' : 'idle'}`;
-  $('claude-text').textContent = s.boosted && s.lastAi === 'codex' ? t('Codex 작업 중 · 성장 x{x}', { x: s.speed.toFixed(2) })
-    : t(s.boosted ? 'Claude 작업 중 · 성장 x{x}' : 'Claude 대기 · 성장 x{x}', { x: s.speed.toFixed(2) });
+  setStatus(s.boosted && s.lastAi === 'codex' ? t('Codex 작업 중 · 성장 x{x}', { x: s.speed.toFixed(2) })
+    : t(s.boosted ? 'Claude 작업 중 · 성장 x{x}' : 'Claude 대기 · 성장 x{x}', { x: s.speed.toFixed(2) }));
   const nRipe = ripe(s);
   $('harvest-all').disabled = !nRipe;
   $('harvest-n').hidden = !nRipe;
@@ -3155,8 +3203,8 @@ $('plot-menu').addEventListener('click', async (e) => {
     const id = seed.dataset.seed, c = cropOf(id), n = plotMenu.n, scope = pmScopeNow();
     const plots = scope === 'plot' ? [n] : state.plots.map((_, k) => k).filter((k) => scope === 'all' || Math.floor(k / 16) === Math.floor(n / 16));
     selectCrop(id); // Shift+끌기도 같은 씨앗으로
-    const wasAuto = autoIn(plots), r = await actResult({ type: 'reservePlots', plots, crop: id });
-    if (r.ok) plantSay(plots, c, r.count, wasAuto);
+    const wasAuto = autoIn(plots), r = await actResult({ type: 'reservePlots', plots, crop: id, sow: true });
+    if (r.ok) plantSay(plots, c, r, wasAuto);
     return renderPlotMenu();
   }
   if (e.target.closest('[data-x="more"]')) { localStorage.setItem('pmMore', localStorage.getItem('pmMore') === '1' ? '0' : '1'); return renderPlotMenu(); }
@@ -3197,6 +3245,19 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && plotMenu) closePl
 const isPrem = (id) => id.startsWith('prem-');
 // 창고에 쌓인 개수 — 🍷 저장고가 있으면 특등급은 저장고 몫이라 뺌
 const stockTotal = () => Object.entries(state.stock || {}).reduce((a, [id, n]) => a + (state.cellarCap && isPrem(id) ? 0 : n), 0);
+// 다 자란 칸을 거두면: 창고(특등급은 저장고)에 자리가 있으면 쌓이고, 없으면 그 자리에서 팔림
+const ripeGain = (p, c) => {
+  const cel = p.premium && state.cellarCap, room = cel ? cellarTotal() < state.cellarCap : stockTotal() < (state.stockCap || 0);
+  return room ? t('📦 창고에 넣기') : `+${fmt((p.premium && itemOf(`prem-${c.id}`)?.sell) || c.sell)}🪙`;
+};
+const stockValue = () => [...state.crops, ...(state.goods || [])].reduce((a, c) => a + c.sell * (state.stock?.[c.id] || 0), 0);
+// 📦 창고를 막 지은 농장: 그때부터 거둔 작물이 바로 팔리지 않고 쌓임 → 'say' 꾸미기를 끝내면 농부가 한마디 → 'sell' 처음 팔 때까지 '다음 할 일'에
+const BARN_NEW = 'ai-farm-barn-new', barnNew = () => localStorage.getItem(BARN_NEW);
+function maybeBarnSay() {
+  if (barnNew() !== 'say' || !state.stockCap || editing || bigOpen() || !$('confirm-pop').hidden) return;
+  localStorage.setItem(BARN_NEW, 'sell');
+  fieldSay([], { img: '/assets/buildings/barn.webp', name: '창고' }, `${t('이제 거둔 작물은 창고에 쌓여요!')}\n${t('팔아야 코인이 돼요')}`, { off: true });
+}
 const cellarTotal = () => Object.entries(state.stock || {}).reduce((a, [id, n]) => a + (isPrem(id) ? n : 0), 0);
 const mins = (ms) => (ms >= 3600_000 ? t('{h}시간 {m}분', { h: Math.floor(ms / 3600_000), m: Math.floor((ms % 3600_000) / 60_000) }) : t('{m}분', { m: Math.max(1, Math.ceil(ms / 60_000)) }));
 let barnKey = '';
@@ -3330,7 +3391,7 @@ function renderSellMenu() {
 }
 async function sellNow(action) {
   const r = await actResult({ type: 'sellStock', ...action });
-  if (r.ok) toast(t('📦 판매 +{coins}🪙', { coins: fmt(r.coins) }));
+  if (r.ok) { localStorage.removeItem(BARN_NEW); toast(t('📦 판매 +{coins}🪙', { coins: fmt(r.coins) })); }
   return r;
 }
 $('sell-menu').addEventListener('input', (e) => {
@@ -3830,7 +3891,7 @@ function maybeMapKeep() {
 const MAP_INTRO_SEEN = 'ai-farm-chief-map-answered';
 let mapIntroShown = false;
 function maybeMapIntro() {
-  if (mapIntroShown || document.visibilityState !== 'visible' || localStorage.getItem(MAP_INTRO_SEEN) || !state.expedition?.guide || state.expedition.run || !(Object.keys(state.dig?.got || {}).length || state.expedition.maps) || expUi.open || relicBook || performance.now() < 5000 || !introQuiet()) return;
+  if (mapIntroShown || document.visibilityState !== 'visible' || localStorage.getItem(MAP_INTRO_SEEN) || !state.expedition?.guide || state.expedition.run || expUi.open || relicBook || performance.now() < 5000 || !introQuiet()) return;
   mapIntroShown = true; clearTimeout(thanksTimer);
   const answered = (f) => () => { localStorage.setItem(MAP_INTRO_SEEN, '1'); f(); };
   chiefInvite($('thanks'), { maps: state.expedition.maps, close: closeThanks, tap: () => sfx.plant?.(), go: answered(() => expUi.start(true)), later: answered(() => toast(t('🗺️ 지도는 유물 도감에 끼워 두겠네. 마음이 내키면 펼쳐 보게!'), 5000)) });
@@ -4870,6 +4931,7 @@ async function onDecorTile(tile, e) {
     const i = tile.i + g.di, j = tile.j + g.dj;
     if (!scene.canPlaceBuilding(g.building, i, j, g.flip)) return toast(t('여기엔 놓을 수 없어요 — 밭·물길·다른 건물·장식과 겹쳐요'));
     const ok = await act({ type: g.isNew ? 'placeBuilding' : 'moveBuilding', id: g.building, i, j, flip: g.flip });
+    if (ok && g.isNew && g.building === 'barn') localStorage.setItem(BARN_NEW, 'say');
     if (ok) toast(t(g.isNew ? '{name} 완공! 맵에서 건물을 누르면 Lv 를 올릴 수 있어요 — 문 앞까지 길도 칠해 주세요' : '{name|을} 옮겼어요 — 문 앞까지 길을 칠해 주세요', { name: BUILDING_KO[g.building] }));
     setGhost(null);
     return ok;
@@ -5077,8 +5139,7 @@ const waterBrushText = () => (state.stream?.free ? t('무료 {f}칸', { f: state
 let layingWater = false;
 // 그 밭 칸의 성장 배율: Claude 작업 중 ×2 × 그 구획의 스프링클러
 // 🏡 온실 안 제철 작물은 성장 +30%
-const plotSpeed = (n) => (state.boosted ? 2 : 1) * (state.fieldGrow?.[Math.floor(n / 16)] ?? 1)
-  * ((state.greenhouses || []).includes(Math.floor(n / 16)) && state.crops?.find((c) => c.id === state.plots?.[n]?.crop)?.season ? 1 + state.ghFx.grow : 1);
+const plotSpeed = (n) => state.plotRate?.[n] || state.speed || 1;
 async function maybeLayWater() {
   if (layingWater || !(state?.stream?.pending > 0) || !scene.ready) return;
   layingWater = true;
@@ -5582,7 +5643,7 @@ function renderTooltip() {
       + `<br><span class="muted">${t('클릭: {name} 심기', { name: c.name })} (💧${costAt(c, hoverPlot).water} ☀️${costAt(c, hoverPlot).sun}${saveAt(hoverPlot) ? ` · ${t('🐹 햄스터 할인')}` : ''})</span>`;
   } else {
     const c = cropOf(p.crop);
-    if (p.progress >= c.grow) html = `${t('{name} — 수확 가능!', { name: c.name })}<br><span class="muted">${t('클릭')}: ${c.golden ? t('☀️·💧·🧪 중 하나') : `+${c.sell}🪙`}</span>`;
+    if (p.progress >= c.grow) html = `${t('{name} — 수확 가능!', { name: c.name })}<br><span class="muted">${t('클릭')}: ${c.golden ? t('☀️·💧·🧪 중 하나') : ripeGain(p, c)}</span>`;
     else {
       const pct = Math.floor((p.progress / c.grow) * 100);
       html = `${c.name} ${pct}%<br>${t('남은 시간 {t}', { t: fmtTime((c.grow - p.progress) / plotSpeed(hoverPlot)) })}<br>${c.golden ? `<span class="muted">${t('🧪 비료가 안 들어요')}</span>` : (p.fed ? `<span class="muted">${t('클릭: {k}번째 비료 🧪{n} (+{t} 앞당김 · 줄 때마다 {m}배)', { k: (p.fed | 0) + 1, n: fmt(fertNeed(p, c)), t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)), m: state.fertRepeat || 3 })}</span>` : `<span class="muted">${t('클릭: 비료 🧪{n} (+{t} 앞당김)', { n: fertNeed(p, c), t: fmtTime((state.fertPower || 0.5) * Math.min(c.grow, state.fertSpanS || 1200)) })}</span>`)}`;
@@ -6316,7 +6377,7 @@ function connect() {
     toast(t('⚠️ 새 버전을 받지 못했어요. 지금 농장은 그대로예요 (자세한 건 서버 로그)'));
     if (latest) { latest.stuck = true; latest.updating = false; pendingLatest = true; pumpNotices(); }
   });
-  es.onerror = () => ($('claude-text').textContent = t('서버 연결 끊김…'));
+  es.onerror = () => setStatus(t('서버 연결 끊김…'));
 }
 
 // ---------- 입력 ----------
@@ -6466,7 +6527,7 @@ function fieldSay(ks, id, line, { all = false, off = false, no = false, rest = '
   if (!off && !no) scene.fieldPop(ks, o.pop);
   const again = !el.hidden && !el.classList.contains('out');
   clearTimeout(farmerTimer);
-  farmerField = all || ks.length > 1 ? -1 : ks[0];
+  farmerField = all || ks.length !== 1 ? -1 : ks[0];
   if (!again) {
     el.innerHTML = `<div class="card"><div class="person"><img src="/assets/portraits/farmer.webp" alt=""></div><div class="body"><div class="who"></div><div class="say"></div></div></div>`;
     el.classList.remove('out'); el.hidden = false;
@@ -6574,15 +6635,17 @@ async function plantFields(ks) {
   const c = cropOf(plantMode), all = ks === 'all';
   const plots = state.plots.map((_, k) => k).filter((k) => all || ks.includes(Math.floor(k / 16)));
   if (!plots.length) return;
-  const wasAuto = autoIn(plots), r = await actResult({ type: 'reservePlots', plots, crop: plantMode });
-  if (r.ok) plantSay(plots, c, r.count, wasAuto);
+  const wasAuto = autoIn(plots), r = await actResult({ type: 'reservePlots', plots, crop: plantMode, sow: true });
+  if (r.ok) plantSay(plots, c, r, wasAuto);
 }
-// 심기로 한 작물이 언제부터 자라는지 농부가 말함 (자라던 건 거둔 뒤에 바뀌어 그 자리에선 달라진 게 안 보이므로). 밭 몇 칸만 고른 것도 같이
-function plantSay(plots, c, n, wasAuto) {
+// 빈칸은 그 자리에서 심기고(sown), 자라던 칸은 거둔 뒤에 바뀜 → 농부가 어느 쪽인지 말함. 밭 몇 칸만 고른 것도 같이
+function plantSay(plots, c, { count: n, sown = 0, short = 0 }, wasAuto) {
   const ks = [...new Set(plots.map((i) => Math.floor(i / 16)))], P = plots.map((i) => state.plots[i]).filter(Boolean), some = P.length < 16, tool = { img: `/assets/sprites/crop-${c.id}-4.svg`, pop: `/assets/sprites/crop-${c.id}-4.svg`, name: c.name };
-  if (!n) return fieldSay(ks, tool, t('이미 {name|을} 키우고 있어요', { name: c.name }), { no: true });
-  const when = P.every((p) => p.hold) ? '파종 멈춤 푯말을 뽑으면 심을게요' : P.some((p) => p.crop && p.crop !== c.id) ? '지금 자라는 건 거둔 뒤에 바꿀게요' : P.some((p) => !p.crop) ? '빈자리부터 심을게요' : '거둘 때마다 다시 심을게요';
-  fieldSay(ks, tool, `${t(some ? '{n}칸에 {name|을} 심을게요!' : '{name|을} 심을게요!', { n: P.length, name: c.name })}\n${t(when)}`, { all: ks.length > 1 && !some, off: some, rest: wasAuto ? t('알아서 심기는 껐어요') : '' });
+  if (!n && !sown) return fieldSay(ks, tool, short ? t('햇빛이나 물이 모자라요') : t('이미 {name|을} 키우고 있어요', { name: c.name }), { no: true });
+  const when = P.every((p) => p.hold) ? '파종 멈춤 푯말을 뽑으면 심을게요' : P.some((p) => p.crop && p.crop !== c.id) ? '지금 자라는 건 거둔 뒤에 바꿀게요' : short && !sown ? '햇빛과 물이 모이면 심을게요' : P.some((p) => !p.crop && !p.hold) && !sown ? '빈자리부터 심을게요' : '거둘 때마다 다시 심을게요';
+  const line = sown ? t(sown < P.length ? '{n}칸에 {name|을} 심었어요!' : '{name|을} 심었어요!', { n: sown, name: c.name }) : t(some ? '{n}칸에 {name|을} 심을게요!' : '{name|을} 심을게요!', { n: P.length, name: c.name });
+  const rest = [sown && short ? t('나머지는 햇빛이나 물이 모자라요') : '', wasAuto ? t('알아서 심기는 껐어요') : ''].filter(Boolean).join('\n');
+  fieldSay(ks, tool, `${line}\n${t(when)}`, { all: ks.length > 1 && !some && !(sown && sown < P.length), off: some, rest });
 }
 $('plant-bar').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pb]');
