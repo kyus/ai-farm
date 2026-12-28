@@ -9,7 +9,7 @@ import { GROUND_STYLES, GROUND_BY_ID, BASE_STYLES, BASE_STYLE_OF } from './groun
 import { RELICS, RELIC_PIECES } from './relics.js';
 import { TROPHIES } from './expedition.js';
 import { tintHat } from './hat-tint.js';
-import { GIRL, girlAt, girlSoak, girlSpan, girlStones, drawFoxGirl } from './fox-girl.js';
+import { GIRL, girlAt, girlSoak, girlSpan, girlStones, sweatAt, drawFoxGirl } from './fox-girl.js';
 import { PEARL_SEQ, PEARL_LEN, PEARL_FLY, PEARL_R, drawPearl, drawOrb, drawOrbGlow } from './fox-pearl.js';
 import { SNOWMAN_KINDS, snowmanKind, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
@@ -7040,7 +7040,7 @@ export class Scene {
   drawOnsen(d, x, y) {
     const ctx = this.ctx, t = this.t, m = d.flip ? -1 : 1;
     const fg = this.bathers?.get('girl'), FB = fg?.bathing?.uid === d.uid && fg.bathing, FS = FB && girlAt(t - FB.t0, FB.dur, FB.hops); // 🦊 바위 위면 물속 펫들보다 먼저, 땅·공중이면 맨 나중에
-    const girl = () => drawFoxGirl(ctx, this.spriteImgs['img-tree-gumiho-bath'], FS, { gx: iso.x(FB.at.i, FB.at.j), gy: this.gy(FB.at.i, FB.at.j), P: onsenPt(x, y, m, GIRL.seat), R: onsenPt(x, y, m, GIRL.rock), way: FB.way.map((p) => onsenPt(x, y, m, p)), m, t, fox: (a, b, f, dir) => this.drawRider({ kind: fg.kind, dir }, a, b, 1, f) });
+    const girl = () => drawFoxGirl(ctx, this.spriteImgs['img-tree-gumiho-bath'], FS, { gx: iso.x(FB.at.i, FB.at.j), gy: this.gy(FB.at.i, FB.at.j), P: onsenPt(x, y, m, GIRL.seat), R: onsenPt(x, y, m, GIRL.rock), way: FB.way.map((p) => onsenPt(x, y, m, p)), m, t, drops: sweatAt(t - FB.t0, FB.dur, FB.hops), fox: (a, b, f, dir) => this.drawRider({ kind: fg.kind, dir }, a, b, 1, f) });
     const onRock = FS && ['rock', 'down', 'seat', 'up'].includes(FS.at); if (onRock) girl();
     for (const [k, g] of this.bathers || []) {
       const B = g.bathing;

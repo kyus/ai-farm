@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { GIRL, girlAt, girlIn, girlSoak, girlSpan, girlStones, tailAt, TAIL_POP, TAIL_DONE } from '../public/fox-girl.js';
+import { GIRL, girlAt, girlIn, girlSoak, girlSpan, girlStones, sweatAt, tailAt, TAIL_POP, TAIL_DONE } from '../public/fox-girl.js';
 
 test('🦊♨️ 구미호 온천: 여우로 바위에 폴짝 → 변신 → 족욕 → 다시 여우로 내려옴', () => {
   assert.ok(existsSync(new URL('../public/assets/props/gumiho-bath.webp', import.meta.url)));
@@ -22,9 +22,19 @@ test('🦊💦 물장구: 두 발을 번갈아 차고, 발이 물을 칠 때마�
   const show = []; for (let u = 0; u < t0; u += 0.02) { const s = girlAt(u, dur, n); if (s.at === 'rock' && show.at(-1) !== s.f) show.push(s.f); } assert.deepEqual(show, [-1, 0, 1, 2, 3, 4, 5, 6, 7], '변신은 차례대로');
 });
 
-test('🦊💤 졸 때 꼬리: 하나씩 스멀스멀 나오다가 움츠렸다 한꺼번에 뿅', () => {
-  const at = (v) => Array.from({ length: 7 }, (_, i) => tailAt(i, v)), hide = at(0).map((x) => x.k), part = (v) => at(v).map((x, i) => (x.k - hide[i]) / (1 - hide[i]));
-  assert.ok(part(0.7).every((x) => x === 0), '처음엔 다 숨음'); const mid = part(1.8); assert.ok(mid.some((x) => x > 0.1) && mid.some((x) => x === 0), '하나씩 나옴');
-  for (let v = 0; v < TAIL_POP; v += 0.02) assert.ok(part(v).every((x) => x >= 0 && x < 0.85), '터지기 전엔 다 안 나옴'); assert.ok(Math.max(...part(TAIL_POP - 0.02)) < Math.max(...part(TAIL_POP - 0.35)), '터지기 직전에 움츠림');
-  assert.ok(part(TAIL_POP + 0.15).every((x) => x > 0.95), '뿅'); assert.ok(at(TAIL_DONE).every((x) => Math.abs(x.k - 1) < 0.02 && x.rot === 0), '다 편 그림으로 매끄럽게 바뀜');
+test('🦊💤 졸 때 꼬리: 엉덩이 뒤에서 하나씩, 나왔다 물러났다 기어 나오다가 움츠렸다 한꺼번에 뿅', () => {
+  const at = (v) => Array.from({ length: 7 }, (_, i) => tailAt(i, v)), lens = (v) => at(v).map((x) => x.len);
+  assert.ok(lens(0.5).every((x) => x === 0), '처음엔 다 숨음'); assert.ok(lens(1.8).some((x) => x > 40) && lens(1.8).some((x) => x === 0), '하나씩 나옴');
+  for (let i = 0; i < 7; i++) { let back = 0, was = 20; for (let v = 0; v < TAIL_POP - 0.4; v += 0.02) { const { len } = tailAt(i, v); if (!len) continue; assert.ok(Math.abs(len - was) < 5, '갑자기 나타나지 않음'); if (len < was - 1e-6) back++; was = len; } assert.ok(back > 5, '살짝 물러나기도 함'); assert.ok(was > 90, String(was)); }
+  assert.ok(lens(TAIL_POP - 0.02).every((x, i) => x < lens(TAIL_POP - 0.4)[i] * 0.7), '터지기 직전에 움츠림');
+  assert.ok(at(TAIL_POP + 0.2).every((x) => x.k > 0.95), '뿅'); assert.ok(at(TAIL_DONE).every((x) => Math.abs(x.k - 1) < 0.02), '다 편 그림으로 매끄럽게 바뀜');
+});
+
+test('🦊💦 땀: 두 귀를 붙잡고 당황할 때와 꼬리를 들켜 두리번거릴 때만 삐질삐질', () => {
+  const n = 2, dur = girlSoak(0), t0 = girlIn(n), on = new Set(); let most = 0;
+  for (let u = 0; u < girlSpan(dur, n); u += 0.02) {
+    const s = girlAt(u, dur, n), list = sweatAt(u, dur, n); most = Math.max(most, list.length); for (const d of list) assert.ok(d.q >= 0 && d.q < 1);
+    if (list.length) on.add(s.f); if (s.f === 6 && s.v > 0.2) assert.ok(list.length, '귀를 붙잡으면 땀'); if (s.tag === 'worry') assert.ok(list.some((d) => d.kind === 'bead'), '두리번거리는 내내 땀');
+  }
+  assert.ok([...on].every((f) => [6, 7, 16, 19, 21, 22, 23, 24].includes(f)), [...on].join()); assert.ok(most >= 3 && most < 12, String(most)); assert.equal(sweatAt(t0 + 1, dur, n).length, 0, '느긋할 땐 없음');
 });
