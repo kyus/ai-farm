@@ -433,7 +433,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   function onDown(ev) {
     if (mode === 'cover') return hurry();
     if (guide.busy) { onMove(ev); return hover === 'chief:skip' ? guide.skip() : guide.next(); }
-    onMove(ev); const k = hover; press = k; if (!k) return;
+    onMove(ev); const k = hover; press = k; if (!k) { if (mode === 'lobby' && spot(ev) === 'depart') lob.nobody(); return; }
     if (k.startsWith('go:')) return go(Number(k.slice(3))); if (k.startsWith('opt:')) return ui.ask?.pick(k.slice(4)); if (k.startsWith('lb:')) return lob.press(k.slice(3)); if (k === 'depart') return setOut(); if (k === 'regroup') return regroup(); if (k === 'fold') return leave(true); if (k === 'shut') return showMap(false); if (k === 'out' || k === 'home') return leave(); sfx.tap(); if (k === 'map') return showMap(true); if (k === 'music') return music.toggle(); if (k === 'sfx') return toggleSfx();
     if (k === 'flag') { ui.ask = { p: 0, title: t('이만 물러날까요?'), opts: [['yes', t('물러난다')], ['no', t('더 간다')]], pick: retreat }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back); }
   }
