@@ -7,11 +7,11 @@ import { drawEgg, drawHatch, drawHatchFx, drawRim, eggStage, EGG_AT, HATCH } fro
 import { drawGrow, LAP_S } from './legend-glow.js';
 import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
 import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shoreTiles, setLakeOpen, isLakeOpen, lakeDist, wheelReach, wheelFront } from './water.js';
-import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream } from './frontier.js';
+import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream, MOSS, LANDS, MOSS_GLADES, mossOpenAt, mossTrailDist, inMossLand } from './frontier.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, penMoods, penRing, penSpreadPlan } from './pens.js';
 import { GROUND_STYLES, GROUND_BY_ID, BASE_STYLES, BASE_STYLE_OF } from './grounds.js';
 import { RELICS, RELIC_PIECES } from './relics.js';
-import { TROPHIES, EXP_EGG, WAKE_FAST, wakeLeft } from './expedition.js';
+import { TROPHIES, EXP_EGG, WAKE_FAST, wakeLeft, growPct } from './expedition.js';
 import { tintHat } from './hat-tint.js';
 import { GIRL, girlAt, girlSoak, girlSpan, girlStones, sweatAt, drawFoxGirl } from './fox-girl.js';
 import { sprGain } from './field-tools.js';
@@ -29,23 +29,30 @@ const ZONE_SHOWN = new Set(FRONTIER.map((z) => z.id)); // 🗺️ 그리는 개�
 // 열린 개척지만큼 넓힌 월드 경계
 function frontierWorld(open) {
   const w = { ...WORLD_BASE };
-  for (const z of FRONTIER) if (open.has(z.id)) {
+  for (const z of LANDS) if (open.has(z.id)) {
     if (z.dir === 'west') w.x0 -= z.grow; else if (z.dir === 'east') w.x1 += z.grow;
     else if (z.dir === 'north') w.y0 -= z.grow; else if (z.dir === 'south') w.y1 += z.grow;
   }
   return w;
 }
-const VIEW = frontierWorld(ZONE_SHOWN); // 개척지까지 다 연 땅 — 잠긴 곳은 안개 아래
+const VIEW = frontierWorld(ZONE_SHOWN); // 개척지까지 다 연 땅 — 잠긴 곳은 안개 아래 (🍄 이끼 숲은 열려야 넓어짐: applyFrontier)
 const DRAW_PAD = 170; // 땅·숲·안개를 VIEW 너머로 더 그리는 px (상단 바·패널 너머로 화면을 밀어도 빈 곳이 안 보이게)
 const DRAW = { x0: VIEW.x0 - DRAW_PAD, y0: VIEW.y0 - DRAW_PAD, x1: VIEW.x1 + DRAW_PAD, y1: VIEW.y1 + DRAW_PAD };
+const drawBox = () => ({ x0: VIEW.x0 - DRAW_PAD, y0: VIEW.y0 - DRAW_PAD, x1: VIEW.x1 + DRAW_PAD, y1: VIEW.y1 + DRAW_PAD });
+const MOSS_X = WORLD_BASE.x1, MOSS_LIFT = 3.4; // 🍄 이끼 숲이 시작되는 화면 x · 열릴 때 구름이 걷히는 초
+// 늘 초록인 칸인지: 이끼 숲 땅 (눈밭과 만나는 가장자리는 들쭉날쭉)
+const mossAt = (i, j) => ZONE_SHOWN.has('moss') && i - j > 38 && i - j >= 43 + (fbm(i * 0.22, j * 0.22, 71) - 0.5) * 9;
+const topY = (x) => (ZONE_OPEN.has('moss') && x > MOSS_X ? VIEW.y0 : WORLD.y0); // 쓸 수 있는 땅의 위쪽 끝 (🍄 이끼 숲은 북쪽 개척지와 상관없이 끝까지)
+const mossXY = (x, y) => { const d = (x - OX) / 16, s = (y - OY) / 8; return mossAt((s + d) / 2, (s - d) / 2); };
 const FOG_PEEK = 130; // 🌫️ 잠긴 개척지 쪽으로 카메라가 더 갈 수 있는 px (구름 속 숲 몇 줄까지만)
 const FOG_LIFT = 1.6; // 🌫️ 개척지가 열릴 때 구름이 그쪽으로 슉 밀려나며 걷히는 초
 // 카메라 범위: 쓸 수 있는 땅 + 잠긴 쪽으로 FOG_PEEK 만큼
 function camWorld() {
   const w = { ...WORLD };
+  if (ZONE_OPEN.has('moss')) w.y0 = VIEW.y0;
   for (const z of FRONTIER) if (!ZONE_OPEN.has(z.id)) {
     if (z.dir === 'west') w.x0 = Math.max(VIEW.x0, w.x0 - FOG_PEEK); else if (z.dir === 'east') w.x1 = Math.min(VIEW.x1, w.x1 + FOG_PEEK);
-    else if (z.dir === 'north') w.y0 = Math.max(VIEW.y0, w.y0 - FOG_PEEK); else if (z.dir === 'south') w.y1 = Math.min(VIEW.y1, w.y1 + FOG_PEEK);
+    else if (z.dir === 'north') w.y0 = Math.max(VIEW.y0, w.y0 - FOG_PEEK); /* 이끼 숲이 열렸으면 이미 끝까지 */ else if (z.dir === 'south') w.y1 = Math.min(VIEW.y1, w.y1 + FOG_PEEK);
   }
   return w;
 }
@@ -552,7 +559,7 @@ function pathTile(ti, tj) {
 }
 // 🗺️ 개척지의 빈터: 🏞️ 호수와 둘레 · 🌻 햇살 들판 (숲 나무·그늘 없음)
 function zoneClearing(i, j) {
-  return (ZONE_SHOWN.has('lake') && lakeDist(i - 0.5, j - 0.5) < LAKE_CLEAR && !behindCliff(Math.floor(i), Math.floor(j))) || (ZONE_SHOWN.has('meadow') && inMeadow(i, j));
+  return (ZONE_SHOWN.has('moss') && mossOpenAt(i, j)) || (ZONE_SHOWN.has('lake') && lakeDist(i - 0.5, j - 0.5) < LAKE_CLEAR && !behindCliff(Math.floor(i), Math.floor(j))) || (ZONE_SHOWN.has('meadow') && inMeadow(i, j));
 }
 function forestArea(i, j) {
   return !zoneClearing(i, j) && forestRaw(i, j);
@@ -836,6 +843,7 @@ const IMG_TREES = {
   'obs-scope': { src: '/assets/props/obs-scope.webp', ax: 0, ay: 0, crown: 0, raw: true },
   'balloon': { src: '/assets/props/balloon.webp', ax: 111, ay: 352, crown: 0 }, // 바구니 밑 (코드로 띄움)
   'balloon-port-front': { src: '/assets/props/balloon-port-front.webp', ax: 210, ay: 178, crown: 0 }, // 정류장에서 앞 기둥·밧줄·깃발만 외곽선 따라 오린 것 (열기구 위에 다시)
+  'heart-tree': { src: '/assets/props/heart-tree.webp', ax: 804, ay: 1558, crown: 0.42 }, // 🍄 4×4 심장 나무 (문은 왼쪽 앞을 봄)
   'world-tree': { src: '/assets/props/world-tree.webp', ax: 791, ay: 1520.7, crown: 0 }, // 4×4: 잎은 예전 크기 그대로, 줄기 아래~받침만 4/3배로 넓힘 (잎이 받침보다 1.8배 — 위가 덜 무거워 보이게)
   'beehive': { src: '/assets/props/beehive.webp', ax: 100, ay: 221, crown: 0 },
   'chicken-coop': { src: '/assets/props/chicken-coop.webp', ax: 180, ay: 316, crown: 0 },
@@ -1139,6 +1147,8 @@ const TREE_VARIANTS = {
   'balloon-port': { img: 'balloon-port', w: 60 },
   'observatory': { img: 'observatory', w: 55.6 }, // 몸통 폭 56 과 같은 배율 (정지 그림은 508px)
   'observatory-base': { img: 'observatory-base', w: 56 },
+  'heart-tree': { img: 'heart-tree', w: 158.9 },
+  'moss-shroom-0': { img: 'glow-mushrooms', w: 15 }, 'moss-shroom-1': { img: 'glow-mushrooms', w: 12, flip: true }, 'moss-shroom-2': { img: 'glow-mushrooms', w: 18, flip: true }, // 🍄 저절로 난 빛나는 버섯
   'world-tree': { img: 'world-tree', w: 230.6 }, // 잎 폭은 0.17.0 처음 그대로 · 받침판은 4×4
   'beehive': { img: 'beehive', w: 22 },
   'chicken-coop': { img: 'chicken-coop', w: 44 },
@@ -1296,7 +1306,7 @@ const SNOW_TREE_BULBS = [[96, 192, 'Y'], [226, 192, 'G'], [212, 222, 'B'], [169,
   .map(([x, y, c]) => [x, y, { Y: '255,214,110', R: '255,110,90', B: '120,190,255', G: '130,235,120' }[c]]);
 const DECOR_ART = {
   bush: 'bush', barrel: 'barrel', crate: 'crate', 'order-board': 'order-board', 'goddess-statue': 'goddess-statue', 'name-sign': 'name-sign',
-  lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'errand-center': 'errand-center', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', 'dig-site': 'dig-site', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
+  'heart-tree': 'heart-tree', lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'errand-center': 'errand-center', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', 'dig-site': 'dig-site', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar', greenhouse: 'greenhouse', waterwheel: 'waterwheel',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
@@ -2041,7 +2051,7 @@ const ROCKET = { W: 352, w: 35, ax: 172, ay: 395, knot: [245, 222], soil: [145, 
   T: { grab: 0.7, pop: 3.7, up: 4.3, gone: 5.6, back: 8.2, land: 8.9, end: 9.6 }, hand: [[9.19, -5.54], [8.82, -6.46]] }; // hand: 뽑기 그림 0·1 의 앞으로 뻗은 주먹 (블렌더 모델 팔 뼈 끝)
 CATAPULT.full = CATAPULT.hop0 + CATAPULT.hopGap * (CATAPULT.fill.length - 1) + CATAPULT.hopDur + 0.1; // 마지막 알이 담기면 가득 찬 그림으로
 const mfxPt = (F, x, y, m, [px, py]) => ({ x: x + m * (px - F.ax) * (F.w / F.W), y: y + (py - F.ay) * (F.w / F.W) });
-const WORKSHOP_IDS = new Set(['dig-site', 'jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen', 'chicken-coop', 'goddess-statue', 'name-sign', 'mailbox', 'golden-coop', 'observatory', 'seed-lab', 'errand-center']); // 누르면 카드·창 (우체통: 방명록, 황금 닭장: 황금알 줍기, 관측소: 별자리 도감)
+const WORKSHOP_IDS = new Set(['dig-site', 'heart-tree', 'jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen', 'chicken-coop', 'goddess-statue', 'name-sign', 'mailbox', 'golden-coop', 'observatory', 'seed-lab', 'errand-center']); // 누르면 카드·창 (우체통: 방명록, 황금 닭장: 황금알 줍기, 관측소: 별자리 도감)
 // 🥚 황금알: 서버가 정한 노린 자리(닭장 가운데 + at)에서 가장 가까운 빈 땅 칸 (닭장에서 GOLDEN_EGG_RANGE 칸 안. 서버 game.js 와 같은 값)
 const GOLDEN_EGG_RANGE = 12;
 // 통로 장식은 한쪽 방향으로만 지나감: 그림 그대로면 i 축(오른쪽 아래 ↔ 왼쪽 위), 뒤집으면 j 축. 옆은 벽·기둥이라 못 지나감
@@ -2812,6 +2822,84 @@ export class Scene {
     const end = performance.now() + ms;
     while (this.rasterJob && n-- > 0 && performance.now() < end) if (this.rasterJob.next().done) this.rasterJob = null;
   }
+  // 일러스트 나무·장식 한 장을 지금 배율로. season 'moss': 🍄 이끼 숲 안의 것 — 눈·단풍 입히기 전 그림에 이끼 빛
+  treeSprite(name, v, k, season = this.season, imgs = this.spriteImgs) {
+    const S = this.spriteMeta.scale;
+    // 겨울엔 잎 나무·덤불을 겨울 그림으로 (원래 그림과 같은 높이로 맞춤)
+    const wk = seasonTreeArt(season, name, v);
+    const key = wk || v.img, t = IMG_TREES[key], img = imgs[`img-tree-${key}`], ref = imgs[`img-tree-${v.img}`];
+    const s = wk ? img.height / ((v.w * ref.height) / ref.width) : img.width / v.w;
+    const lw = img.width / s, lh = img.height / s;
+    const c = document.createElement('canvas');
+    // 원본보다 크게 래스터화해 봐야 선명해지지 않으니 원본 크기까지만 (아주 큰 나무가 메모리를 많이 먹지 않게)
+    const kk = Math.min(k, img.width / lw);
+    c.width = Math.ceil(lw * kk); c.height = Math.ceil(lh * kk);
+    const cx = c.getContext('2d');
+    cx.imageSmoothingQuality = 'high';
+    const f = wk ? '' : [v.filter, treeFilter(season, name, v)].filter(Boolean).join(' ');
+    if (f) cx.filter = f;
+    if (v.flip) { cx.translate(c.width, 0); cx.scale(-1, 1); }
+    cx.drawImage(img, 0, 0, c.width, c.height);
+    const ax = (v.flip ? img.width - t.ax : t.ax) / s;
+    return { c, w: lw, h: lh, ax, ay: t.ay / s, ds: 1, m: { r: lw * t.crown * S } };
+  }
+  // 🍄 이끼 숲 안의 그림 모음: 없는 것은 this.sp 그대로 비침 (Object.create). 배율이 바뀌면 한 장면에 하나씩 다시 만듦
+  greenSp(name) {
+    const G = (this.spGreen ||= Object.create(this.sp)), v = TREE_VARIANTS[name], k = this.k * this.rz;
+    if (!v || IMG_TREES[v.img].raw || !this.origImgs?.[`img-tree-${v.img}`]) return G;
+    const had = Object.hasOwn(G, name) ? G[name] : null;
+    if (!had || (had.k !== k && this.greenAt !== this.t)) { if (had) this.greenAt = this.t; G[name] = { ...this.treeSprite(name, v, k, 'moss', this.origImgs), k }; }
+    return G;
+  }
+  drawGreen(name, x, y) { const keep = this.sp; this.sp = this.greenSp(name); this.drawSprite(name, x, y); this.sp = keep; }
+  // 그 안의 장식은 겨울·가을에도 눈과 단풍 없이: fn 이 도는 동안만 원본 그림·봄으로 바꿔 끼움
+  inGreen(name, fn) {
+    const keep = [this.sp, this.partCache, this.spriteImgs, this.season];
+    this.sp = this.greenSp(name); this.partCache = (this.greenParts ||= {}); this.spriteImgs = this.origImgs; this.season = 'spring';
+    try { return fn(); } finally { [this.sp, this.partCache, this.spriteImgs, this.season] = keep; }
+  }
+  fenceKitArts(kind, K, k, imgs) {
+    const r = Math.min(1, K.s * k * 1.5), pre = (name, P, dark) => {
+      const img = imgs[`img-tree-fence-${kind}-${name}`];
+      if (!img?.width) return null;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
+      const cx = c.getContext('2d');
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(img, 0, 0, c.width, c.height);
+      cx.globalCompositeOperation = 'source-atop';
+      cx.scale(r, r);
+      const m = P.xr != null ? (P.yr - P.yl) / (P.xr - P.xl) : 0, y0 = P.xr != null ? P.yl - m * P.xl : P.ay, fade = img.height * 0.42;
+      cx.transform(1, m, 0, 1, 0, 0); // 밑선 y = y0 + m·x 를 따라
+      const gr = cx.createLinearGradient(0, y0 - fade, 0, y0 + img.height * 0.12);
+      gr.addColorStop(0, 'rgba(20,32,14,0)'); gr.addColorStop(0.6, `rgba(20,32,14,${dark * 0.45})`); gr.addColorStop(1, `rgba(20,32,14,${dark})`);
+      cx.fillStyle = gr; cx.fillRect(-img.width, y0 - fade, img.width * 3, fade + img.height);
+      return c;
+    };
+    const wd = K.rails ? 0 : 0.55;
+    return { kit: K, r, post: pre('post', K.post, 0.5), a: pre('wall-a', K.a, wd), b: pre('wall-b', K.b, wd), gate: pre('gate', K.gate, K.rails ? 0.15 : 0.35) };
+  }
+  bridgeKitArts(kind, rb, imgs) {
+    const A = { r: rb };
+    for (const p of Object.keys(BRIDGE_PIECES)) {
+      const img = imgs[`img-tree-bridge-${kind}-${p}`];
+      if (!img?.width) continue;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * rb)); c.height = Math.max(1, Math.round(img.height * rb));
+      const cx = c.getContext('2d');
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(img, 0, 0, c.width, c.height);
+      A[p] = c;
+    }
+    return A;
+  }
+  // 🍄 이끼 숲에 놓은 울타리·다리: 겨울에도 눈 없는 조각 (종류마다 배율이 바뀔 때만)
+  greenArts(what, kind) {
+    const k = this.k * this.rz, key = `${what}:${kind}`, C = (this.greenKit ||= {}), hit = C[key];
+    if (hit?.k === k) return hit.A;
+    C[key] = { k, A: what === 'fence' ? this.fenceKitArts(kind, FENCE_KIT[kind], k, this.origImgs) : this.bridgeKitArts(kind, Math.min(1, (k / 8) * 1.5), this.origImgs) };
+    return C[key].A;
+  }
   *rasterSteps(soft = false) {
     const k = this.k * this.rz;
     const S = this.spriteMeta.scale;
@@ -2834,23 +2922,7 @@ export class Scene {
     // 일러스트 나무
     for (const [name, v] of first(Object.entries(TREE_VARIANTS))) {
       if (IMG_TREES[v.img].raw) continue;
-      // 겨울엔 잎 나무·덤불을 겨울 그림으로 (원래 그림과 같은 높이로 맞춤)
-      const wk = seasonTreeArt(this.season, name, v);
-      const key = wk || v.img, t = IMG_TREES[key], img = this.spriteImgs[`img-tree-${key}`], ref = this.spriteImgs[`img-tree-${v.img}`];
-      const s = wk ? img.height / ((v.w * ref.height) / ref.width) : img.width / v.w;
-      const lw = img.width / s, lh = img.height / s;
-      const c = document.createElement('canvas');
-      // 원본보다 크게 래스터화해 봐야 선명해지지 않으니 원본 크기까지만 (아주 큰 나무가 메모리를 많이 먹지 않게)
-      const kk = Math.min(k, img.width / lw);
-      c.width = Math.ceil(lw * kk); c.height = Math.ceil(lh * kk);
-      const cx = c.getContext('2d');
-      cx.imageSmoothingQuality = 'high';
-      const f = wk ? '' : [v.filter, treeFilter(this.season, name, v)].filter(Boolean).join(' ');
-      if (f) cx.filter = f;
-      if (v.flip) { cx.translate(c.width, 0); cx.scale(-1, 1); }
-      cx.drawImage(img, 0, 0, c.width, c.height);
-      const ax = (v.flip ? img.width - t.ax : t.ax) / s;
-      this.sp[name] = { c, w: lw, h: lh, ax, ay: t.ay / s, ds: 1, m: { r: lw * t.crown * S } };
+      this.sp[name] = this.treeSprite(name, v, k);
       yield;
     }
     // 울타리 한 칸: 이미지 속 가운데 기둥(A) → 오른쪽 기둥(B) 구간을 잘라 쓴다
@@ -2875,26 +2947,8 @@ export class Scene {
       // 꾸미기 울타리 조각: 화면 배율에 맞춰 미리 줄여 둠 (r = 줄인 비율, 그릴 때 1/r 로 되돌림)
       for (const [kind, K] of Object.entries(FENCE_KIT)) {
         // 밑동 그늘: 땅에 가까울수록 어둡게 (벽은 비스듬한 밑선을 따라, 기둥은 밑면 위로) — 그림 위에만 (source-atop)
-        const r = Math.min(1, K.s * k * 1.5), pre = (name, P, dark) => {
-          const img = this.spriteImgs[`img-tree-fence-${kind}-${name}`];
-          if (!img?.width) return null;
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
-          const cx = c.getContext('2d');
-          cx.imageSmoothingQuality = 'high';
-          cx.drawImage(img, 0, 0, c.width, c.height);
-          cx.globalCompositeOperation = 'source-atop';
-          cx.scale(r, r);
-          const m = P.xr != null ? (P.yr - P.yl) / (P.xr - P.xl) : 0, y0 = P.xr != null ? P.yl - m * P.xl : P.ay, fade = img.height * 0.42;
-          cx.transform(1, m, 0, 1, 0, 0); // 밑선 y = y0 + m·x 를 따라
-          const gr = cx.createLinearGradient(0, y0 - fade, 0, y0 + img.height * 0.12);
-          gr.addColorStop(0, 'rgba(20,32,14,0)'); gr.addColorStop(0.6, `rgba(20,32,14,${dark * 0.45})`); gr.addColorStop(1, `rgba(20,32,14,${dark})`);
-          cx.fillStyle = gr; cx.fillRect(-img.width, y0 - fade, img.width * 3, fade + img.height);
-          return c;
-        };
-        const wd = K.rails ? 0 : 0.55;
         yield;
-        fenceArts[kind] = { kit: K, r, post: pre('post', K.post, 0.5), a: pre('wall-a', K.a, wd), b: pre('wall-b', K.b, wd), gate: pre('gate', K.gate, K.rails ? 0.15 : 0.35) };
+        fenceArts[kind] = this.fenceKitArts(kind, K, k, this.spriteImgs);
       }
       this.fenceArts = fenceArts;
       // 🚝 모노레일 그림: 놓을 폭(논리 px)의 화면 배율 1.5배로 미리 줄여 둠. { c: 캔버스, a: 그림 가로세로 비율(세로/가로) }
@@ -2925,19 +2979,8 @@ export class Scene {
       const bridgeArts = {};
       const rb = Math.min(1, (k / 8) * 1.5);
       for (const kind of BRIDGE_KINDS) {
-        const A = { r: rb };
-        for (const p of Object.keys(BRIDGE_PIECES)) {
-          const img = this.spriteImgs[`img-tree-bridge-${kind}-${p}`];
-          if (!img?.width) continue;
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(img.width * rb)); c.height = Math.max(1, Math.round(img.height * rb));
-          const cx = c.getContext('2d');
-          cx.imageSmoothingQuality = 'high';
-          cx.drawImage(img, 0, 0, c.width, c.height);
-          A[p] = c;
-          yield;
-        }
-        bridgeArts[kind] = A;
+        bridgeArts[kind] = this.bridgeKitArts(kind, rb, this.spriteImgs);
+        yield;
       }
       this.bridgeArts = bridgeArts;
     }
@@ -3528,7 +3571,7 @@ export class Scene {
     const up = isLakeOpen() && behindCliff(i, j);
     if (up && !this.onPlateau(i, j)) return false; // 🏞️ 능선 위: 절벽 끝 한 줄·물길·동쪽 비탈은 비움
     const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5) - (up ? this.cliffH(j + 0.5) : 0); // 언덕 위는 올려 그린 자리로 맵 안인지 봄
-    return x > WORLD.x0 + 10 && x < WORLD.x1 - 10 && y > WORLD.y0 + 16 && y < WORLD.y1 - 4;
+    return x > WORLD.x0 + 10 && x < WORLD.x1 - 10 && y > topY(x) + 16 && y < WORLD.y1 - 4;
   }
   // 🏞️ 바위 능선 위 높은 땅 중 물건을 올릴 수 있는 칸: 절벽 끝 한 줄(i = CLIFF.i-1)·폭포 물길·동쪽 끝 완만한 비탈은 뺌
   // 🏞️ 동쪽 끝 비탈 칸 (능선 뒤인데 아직 다 오르지 않은 곳) — 선로는 여기로 오르내림. 장식은 기울어 보여서 안 놓음
@@ -3544,7 +3587,7 @@ export class Scene {
   // 능선 위 칸이 올려 그린 자리로 맵 안에 드는가
   highInView(i, j) {
     const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5) - this.cliffH(j + 0.5);
-    return x > WORLD.x0 + 10 && x < WORLD.x1 - 10 && y > WORLD.y0 + 16 && y < WORLD.y1 - 4;
+    return x > WORLD.x0 + 10 && x < WORLD.x1 - 10 && y > topY(x) + 16 && y < WORLD.y1 - 4;
   }
   onPlateau(i, j) {
     return isLakeOpen() && behindCliff(i, j) && i < CLIFF.i - 1 && !inCliffStream(i, j) && Math.min(this.cliffH(j), this.cliffH(j + 1)) >= 58;
@@ -3582,10 +3625,10 @@ export class Scene {
     for (let a = d.i; a < d.i + n; a++) for (let c = d.j; c < d.j + n; c++) if (!this.iceWet(a, c)) return 0;
     return 7;
   }
-  iceWet(a, c) { return this.wetAt(a, c); } // 겨울에 어는 물 칸 (물길 · 열린 호수)
+  iceWet(a, c) { return this.wetAt(a, c) && !mossAt(a, c); } // 겨울에 어는 물 칸 (물길 · 열린 호수 — 🍄 이끼 숲의 물은 안 얾)
   wetAt(a, c) { return isLake(a, c) || this.groundAt(a, c) === 'water'; } // 물 칸 (칠한 물길 · 열린 호수)
   // ❄️ 지금 얼음 위인가 (겨울 · 다리 위가 아님 · 둑 가까이 내려가는 길목은 빼고 얼음 한가운데 쪽)
-  onIce(i, j) { return this.season === 'winter' && this.bridgeLift(i, j) < -3; }
+  onIce(i, j) { return this.season === 'winter' && !mossAt(Math.floor(i), Math.floor(j)) && this.bridgeLift(i, j) < -3; }
   // 미끄러지는 일꾼의 기울기(라디안, 화면 시계 방향 +): 가는 쪽으로 몸을 숙이고 살랑 · 넘어지면 옆으로 픽 쓰러졌다가 일어남
   skateAngle(f) {
     const sx = { right: 1, up: 1, left: -1, down: -1 }[f.dir] || 1; // 화면에서 가는 쪽 (+i 오른쪽 아래 · -j 오른쪽 위)
@@ -3787,7 +3830,7 @@ export class Scene {
     const b = sizeOf(name, flip), i1 = ci + b.w, j1 = cj + b.d;
     for (const [a, c] of [[ci, cj], [i1, cj], [ci, j1], [i1, j1]]) {
       const x = iso.x(a, c), y = iso.y(a, c);
-      if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < WORLD.y0 + 40 || y > WORLD.y1 - 4) return false;
+      if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < topY(x) + 40 || y > WORLD.y1 - 4) return false;
     }
     const hit = (a0, b0, a1, b1, g = 0) => ci < a1 + g && i1 > a0 - g && cj < b1 + g && j1 > b0 - g;
     if (FIELDS.some((f) => fieldHits(f, ci, cj, i1, j1, 0.3))) return false;
@@ -4602,7 +4645,7 @@ export class Scene {
     const i0 = ci - 1, j0 = cj - 1, i1 = ci + FN + 1, j1 = cj + FN + 1;
     for (const [a, c] of [[i0, j0], [i1, j0], [i0, j1], [i1, j1]]) {
       const x = iso.x(a, c), y = iso.y(a, c);
-      if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < WORLD.y0 + 30 || y > WORLD.y1 - 4) return false;
+      if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < topY(x) + 30 || y > WORLD.y1 - 4) return false;
     }
     const hit = (a0, b0, a1, b1, g = 0) => i0 < a1 + g && i1 > a0 - g && j0 < b1 + g && j1 > b0 - g;
     const me = { i: ci, j: cj };
@@ -4994,7 +5037,7 @@ export class Scene {
     const g = this.groundAt(i, j);
     const pt = this.paintedTile(g, i, j);
     if (pt) return pt;
-    return this.shore().has(`${i},${j}`) ? 'sand' : 'grass'; // 🏖️ 넓은 물 둘레 모래
+    return this.shore().has(`${i},${j}`) && !mossAt(i, j) ? 'sand' : 'grass'; // 🏖️ 넓은 물 둘레 모래 (🍄 이끼 숲은 물가까지 풀밭)
   }
   // 칠한 바닥 → 칸 그림 종류 (칠하지 않았거나 물길이면 null). 돌바닥은 두 무늬를 섞음
   paintedTile(g, i, j) {
@@ -5011,15 +5054,16 @@ export class Scene {
 
   // 🌻 햇살 들판엔 꽃 칸이 네 배 (겨울엔 flowerRate 가 0 이라 그대로 눈밭)
   meadowFlowers(i, j) { return ZONE_SHOWN.has('meadow') && inMeadow(i + 0.5, j + 0.5) ? 4 : 1; }
+  flowerAt(i, j) { return mossAt(i, j) ? 0.07 : flowerRate(this.season) * this.meadowFlowers(i, j); }
   tileImage(t, i, j) {
     if (t === 'pebbles') return `pebbles-${Math.floor(hash(i, j, 36) * PEBBLE_SETS.length)}`; // 🪨 징검돌 길: 돌 놓임 몇 가지를 섞음
     if (GRID_TILES) {
       if (t === 'leaves') { const v = Math.floor(hash(i, j, 35) * 3); return v ? `leaves-${v}` : 'leaves'; } // 낙엽 3가지를 섞어 반복이 안 보이게
-      if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < flowerRate(this.season) * this.meadowFlowers(i, j)) return 'grass-flowers';
+      if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < this.flowerAt(i, j)) return 'grass-flowers';
       return t;
     }
     const fv = this.tileMeta.flatVariants || {};
-    if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < flowerRate(this.season) * this.meadowFlowers(i, j) && fv['grass-flowers']) return `grass-flowers-flat-${Math.floor(hash(i, j, 33) * fv['grass-flowers'])}`;
+    if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < this.flowerAt(i, j) && fv['grass-flowers']) return `grass-flowers-flat-${Math.floor(hash(i, j, 33) * fv['grass-flowers'])}`;
     if (fv[t]) return `${t}-flat-${Math.floor(hash(i, j, 34) * fv[t])}`;
     return t;
   }
@@ -5183,9 +5227,8 @@ export class Scene {
       this.tileCache = {};
       this.tileCacheAlt = {};
     }
-    const img = (name) => this.tileCanvas(name);
-    const cells = [];
-    for (let sum = -80; sum < 112; sum++) { if (sum % 24 === 0) yield; for (let i = Math.floor((sum + 92) / 2); i >= Math.ceil((sum - 92) / 2); i--) { // 🗺️ 개척지 너머까지 (DRAW 밖은 건너뜀)
+    const cells = [], east = Math.max(92, Math.ceil((DRAW.x1 + 20 - OX) / 16)); // 🍄 이끼 숲이 열리면 동쪽으로 더
+    for (let sum = -80; sum < 112; sum++) { if (sum % 24 === 0) yield; for (let i = Math.floor((sum + east) / 2); i >= Math.ceil((sum - 92) / 2); i--) { // 🗺️ 개척지 너머까지 (DRAW 밖은 건너뜀)
       const j = sum - i;
       const x = iso.x(i, j), y = iso.y(i, j);
       if (x < DRAW.x0 - 20 || x > DRAW.x1 + 20 || y < DRAW.y0 - 20 || y > DRAW.y1 + 10) continue;
@@ -5202,7 +5245,7 @@ export class Scene {
       const sink = GRID_TILES && name === 'water' ? 7 * f : 0; // 물은 한 단 낮게
       const lift = isLakeOpen() && behindCliff(i, j) ? [this.cliffH(j), this.cliffH(j + 1)] : null; // 🏞️ 능선 위 높은 땅
       cells.push({
-        x, y, c: img(name), dx: x - (TWs / 2 + pad) * f - g, dy: y - pad * f - g / 2 + sink, w: tw + g * 2, h: th + g, lift, vy: lift ? y - Math.max(...lift) : y,
+        x, y, c: mossAt(i, j) ? this.tileCanvas(name, 'moss') : this.tileCanvas(name), dx: x - (TWs / 2 + pad) * f - g, dy: y - pad * f - g / 2 + sink, w: tw + g * 2, h: th + g, lift, vy: lift ? y - Math.max(...lift) : y,
         shade: forestArea(i + 0.5, j + 0.5) && this.tileType(i, j) === 'grass' && !this.state?.cleared?.[`${i},${j}`],
       });
     } }
@@ -5286,6 +5329,7 @@ export class Scene {
       else if (r < (forest ? 0.42 : 0.2)) name = pine[Math.floor(R() * 3)];
       else name = round[Math.floor(R() * 4)];
       const t = { name, x: x + (R() - 0.5) * 10, y: y + (R() - 0.5) * 6, ti: i, tj: j, forest };
+      if (mossAt(i, j)) { t.green = true; if (name === 'tree-orange' || name === 'tree-yellow') t.name = round[(i + j) & 3]; } // 🍄 이끼 숲과 만나는 가장자리
       if (!zoneClearing(i + 0.5, j + 0.5)) trees.push(t); // 열린 호숫가 빈터(처음 맵에 걸친 둘레)는 비움 — 난수는 그대로 써서 다른 나무는 안 바뀜
     }
     for (let n = 0; n < 14; n++) {
@@ -5299,20 +5343,31 @@ export class Scene {
   // 🗺️ 개척지의 숲 (처음 맵 바깥 띠 — 잠긴 곳도 안개 아래 그림). 칸마다 hash 로 정해서 구역이 열려도 그대로
   zoneTrees() {
     const round = ['tree-round-0', 'tree-round-1', 'tree-round-2', 'tree-round-3'], pine = ['tree-pine-0', 'tree-pine-1', 'tree-pine-2'], trees = [];
-    for (let i = -80; i < 110; i++) for (let j = -80; j < 110; j++) {
+    const wide = ZONE_SHOWN.has('moss') ? 34 : 0; // 🍄 동쪽으로 넓어진 만큼 (i 는 더 크게, j 는 더 작게)
+    for (let i = -80; i < 110 + wide; i++) for (let j = wide ? -128 : -80; j < 110; j++) {
       const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
       if (x < DRAW.x0 || x > DRAW.x1 || y < DRAW.y0 || y > DRAW.y1 + 60) continue;
       const high = ZONE_SHOWN.has('lake') && behindCliff(i, j); // 🏞️ 바위 능선 위 높은 땅 — 절벽 높이만큼 올려 심음
+      const moss = mossAt(i, j);
+      if (moss) { const s = this.mossShroom(i, j, x, y); if (s) { trees.push(s); continue; } }
       if (inBaseWorld(x, y, 40) || zoneClearing(i + 0.5, j + 0.5) || (!high && shoreDist(i, j) < 2.2)) continue;
       if (high && i === CLIFF.i - 1) continue; // 절벽 끝 한 줄은 비움 (끝에 걸친 나무는 밑동이 둔덕에 묻히거나 절벽 앞에 뜬 것처럼 보임)
       if (high && [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => inCliffStream(i + a, j + b)))) continue; // 물길과 그 둑
       if (hash(i, j, 61) > 0.5) continue;
       const r = hash(i, j, 62);
-      const name = r < 0.04 ? 'tree-orange' : r < 0.07 ? 'tree-yellow' : r < 0.42 ? pine[Math.floor(hash(i, j, 63) * 3)] : round[Math.floor(hash(i, j, 64) * 4)];
+      const name = moss ? (r < 0.46 ? pine[Math.floor(hash(i, j, 63) * 3)] : round[Math.floor(hash(i, j, 64) * 4)]) : r < 0.04 ? 'tree-orange' : r < 0.07 ? 'tree-yellow' : r < 0.42 ? pine[Math.floor(hash(i, j, 63) * 3)] : round[Math.floor(hash(i, j, 64) * 4)];
       const up = high ? this.cliffH(j + 0.5) : 0; // y 는 올려 그린 자리, 정렬은 평지 자리(y + up)
-      trees.push({ name, x: x + (hash(i, j, 65) - 0.5) * 10, y: y + (hash(i, j, 66) - 0.5) * 6 - up, up, ti: i, tj: j, forest: true });
+      trees.push({ name, x: x + (hash(i, j, 65) - 0.5) * 10, y: y + (hash(i, j, 66) - 0.5) * 6 - up, up, ti: i, tj: j, forest: true, ...(moss && { green: true }) });
     }
     return trees;
+  }
+  // 🍄 이끼 숲에 저절로 난 빛나는 버섯: 버섯 뜰에 빽빽하게, 오솔길 가와 빈터에 드문드문 (나무처럼 베거나, 그 칸에 무언가 놓으면 없어짐)
+  mossShroom(i, j, x, y) {
+    if ([0, 1, 2, 3].some((k) => !mossOpenAt(i + k + 0.5, j + k + 0.5))) return null; // 앞이 트인 자리만 (나무에 가려지지 않게)
+    const T = MOSS.tree, tx = x - iso.x(T.i + 2, T.j + 2), ty = y - iso.y(T.i + 2, T.j + 2); if (Math.abs(tx) < 100 && ty < 30 && ty > -200) return null; // 심장 나무에 가리는 자리
+    const [gi, gj, gr] = MOSS_GLADES[3], yard = Math.hypot(i + 0.5 - gi, j + 0.5 - gj) < gr - 0.6, trail = mossTrailDist(i + 0.5, j + 0.5);
+    if (hash(i, j, 81) > (yard ? 0.42 : trail < 2.4 ? 0.12 : 0.03)) return null;
+    return { name: `moss-shroom-${Math.floor(hash(i, j, 82) * 3)}`, x: x + (hash(i, j, 83) - 0.5) * 9, y: y + (hash(i, j, 84) - 0.5) * 5, ti: i, tj: j, green: true, glow: 1 + hash(i, j, 85) * 6 };
   }
   // 열린 개척지에 맞춰 월드 경계·호수·숲을 다시 (상태가 바뀔 때 — 주인 화면·구경 화면 모두)
   applyFrontier(open = []) {
@@ -5321,7 +5376,14 @@ export class Scene {
     const first = this.frontierKey === undefined;
     this.frontierKey = key;
     ZONE_OPEN.clear();
-    for (const id of open) if (FRONTIER_BY_ID[id]) ZONE_OPEN.add(id);
+    for (const id of open) if (FRONTIER_BY_ID[id] || id === 'moss') ZONE_OPEN.add(id);
+    if (ZONE_SHOWN.has('moss') !== ZONE_OPEN.has('moss')) { // 🍄 이끼 숲: 열려야 그리는 땅도 넓어짐
+      if (ZONE_OPEN.has('moss')) ZONE_SHOWN.add('moss'); else ZONE_SHOWN.delete('moss');
+      Object.assign(VIEW, frontierWorld(ZONE_SHOWN)); Object.assign(DRAW, drawBox());
+      this.fogKey = undefined; // 잠긴 개척지 구름도 새 크기로
+      this.mossFog = !first && ZONE_OPEN.has('moss') ? { ...this.fogImage((x, y) => x - MOSS_X, { ...DRAW, x0: MOSS_X - 40 }), id: 'moss', dur: MOSS_LIFT } : null; // 막 열렸으면 보여 줄 때까지(liftMoss) 구름 아래
+      for (let n = this.clouds.length; n < (ZONE_OPEN.has('moss') ? 11 : 6); n++) this.clouds.push({ x: MOSS_X + (n - 6) * 380, y: WORLD.y0 + 80 + ((n * 170) % 460), r: 50 + (n % 3) * 10, v: 4 + (n % 3) });
+    }
     setLakeOpen(true); // 화면에선 잠긴 호숫가(호수·능선·폭포)도 늘 그림 — 놓기·걷기·베기는 WORLD 경계(inWorld)가 막음 (서버는 저장의 실제 상태로 따로 판단)
     Object.assign(WORLD, frontierWorld(ZONE_OPEN));
     this.trees = [...this.plantForest(), ...this.zoneTrees()];
@@ -5474,7 +5536,7 @@ export class Scene {
   // flip: 칸 안에서 좌우로 뒤집기(정원다리 바닥판) — 그때 오르막은 그림의 다른 변을 따라
   // clip: 이 선(두 점) 위쪽만 보이게 — 교각이 앞쪽 둑 땅 밑으로 들어간 부분을 가림
   drawBridgePiece(kind, name, x, y, lift, s, mirror, flip = false, clip = null) {
-    const A = this.bridgeArts?.[kind], img = A?.[name], P = BRIDGE_PIECES[name];
+    const A = this.season === 'winter' && mossXY(x, y) ? this.greenArts('bridge', kind) : this.bridgeArts?.[kind], img = A?.[name], P = BRIDGE_PIECES[name];
     if (!img) return;
     const ctx = this.ctx;
     ctx.save();
@@ -5591,7 +5653,7 @@ export class Scene {
   }
 
   drawFenceSeg(s) {
-    const ctx = this.ctx, A = (s.kind && this.fenceArts?.[s.kind]) || this.fenceArt;
+    const ctx = this.ctx, A = (s.kind && (this.season === 'winter' && mossAt(s.a.i, s.a.j) ? this.greenArts('fence', s.kind) : this.fenceArts?.[s.kind])) || this.fenceArt;
     if (!A) return;
     if (A.kit) { // 꾸미기 울타리: 기둥 / 벽 / 문짝
       const K = A.kit, sc = K.s, r = A.r;
@@ -8929,7 +8991,7 @@ export class Scene {
     for (let i = Math.floor(ci - R); i <= Math.ceil(ci + R); i++) for (let j = Math.floor(cj - R); j <= Math.ceil(cj + R); j++) {
       if (Math.hypot(i + 0.5 - ci, j + 0.5 - cj) > R) continue;
       const k = `${i},${j}`, x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
-      if (x < WORLD.x0 + 20 || x > WORLD.x1 - 20 || y < WORLD.y0 + 20 || y > WORLD.y1 - 20) continue;
+      if (x < WORLD.x0 + 20 || x > WORLD.x1 - 20 || y < topY(x) + 20 || y > WORLD.y1 - 20) continue;
       if (taken.has(k) || RAILS[k] || fieldIndexAt(i, j, 1) >= 0 || this.tileType(i, j) === 'water' || this.blockedTile(i, j)) continue; // 밭 둘레 한 칸(울타리 뒤)도 뺌
       if (taken.has(`${i + 1},${j}`) || taken.has(`${i},${j + 1}`) || taken.has(`${i + 1},${j + 1}`)) continue; // 바로 앞(화면 아래) 칸에 장식이 있으면 통째로 가려짐
       if (!cleared[k] && (forestArea(i + 0.5, j + 0.5) || treeAt.has(k))) continue;
@@ -11266,20 +11328,21 @@ export class Scene {
   // 🌫️ 안 열린 개척지를 덮는 안개 — 그 너머 땅(호수·능선·들판)이 희미하게 비침 (공사 중엔 옅어지며 일렁임)
   drawFrontierMist() {
     const ctx = this.ctx, fog = this.fogLayers();
-    if (!fog.length && !this.fogGone?.length) return;
+    if (!fog.length && !this.fogGone?.length && !this.mossFog) return;
     const by = Object.fromEntries((this.state?.frontier || []).map((z) => [z.id, z]));
     ctx.save();
-    for (const { id, img } of fog) {
+    if (this.mossFog) ctx.drawImage(this.mossFog.img, ...this.mossFog.box);
+    for (const { id, img, box } of fog) {
       ctx.globalAlpha = by[id]?.st === 'building' ? 0.86 + Math.sin(this.t * 1.5) * 0.07 : 1; // 🔨 공사 중엔 살짝 옅어지며 일렁임
-      ctx.drawImage(img, DRAW.x0, DRAW.y0, DRAW.x1 - DRAW.x0, DRAW.y1 - DRAW.y0);
+      ctx.drawImage(img, ...box);
     }
     // 방금 열린 구역: 구름이 그쪽(바깥)으로 슉 밀려나며 옅어짐
-    this.fogGone = (this.fogGone || []).filter((g) => this.t - g.t0 < FOG_LIFT);
+    this.fogGone = (this.fogGone || []).filter((g) => this.t - g.t0 < (g.dur || FOG_LIFT));
     for (const g of this.fogGone) {
-      const u = (this.t - g.t0) / FOG_LIFT, e = 1 - (1 - u) ** 3, z = FRONTIER_BY_ID[g.id], far = (z?.grow || 200) * 1.1 * e;
+      const u = Math.max(0, this.t - g.t0) / (g.dur || FOG_LIFT), e = g.id === 'moss' ? u * u * (3 - 2 * u) : 1 - (1 - u) ** 3, z = g.id === 'moss' ? MOSS : FRONTIER_BY_ID[g.id], far = (z?.grow || 200) * 1.1 * e;
       const dx = z?.dir === 'west' ? -far : z?.dir === 'east' ? far : 0, dy = z?.dir === 'north' ? -far : z?.dir === 'south' ? far : 0;
       ctx.globalAlpha = 1 - u * u;
-      ctx.drawImage(g.img, DRAW.x0 + dx, DRAW.y0 + dy, DRAW.x1 - DRAW.x0, DRAW.y1 - DRAW.y0);
+      ctx.drawImage(g.img, g.box[0] + dx, g.box[1] + dy, g.box[2], g.box[3]);
     }
     ctx.restore();
   }
@@ -11289,29 +11352,33 @@ export class Scene {
     const key = `${lock.map((z) => z.id).join(',')}|${WORLD.x0},${WORLD.y0},${WORLD.x1},${WORLD.y1}`;
     if (this.fogKey === key) return this.fogImgs;
     const prev = this.fogImgs || [];
-    if (this.fogKey !== undefined) for (const g of prev) if (!lock.some((z) => z.id === g.id)) (this.fogGone ||= []).push({ id: g.id, img: g.img, t0: this.t });
+    if (this.fogKey !== undefined) for (const g of prev) if (!lock.some((z) => z.id === g.id)) (this.fogGone ||= []).push({ id: g.id, img: g.img, box: g.box, t0: this.t });
     this.fogKey = key;
-    const S = 4, w = Math.ceil((DRAW.x1 - DRAW.x0) / S), h = Math.ceil((DRAW.y1 - DRAW.y0) / S);
-    const out = (z) => (x, y) => (z.dir === 'west' ? WORLD.x0 - x : z.dir === 'east' ? x - WORLD.x1 : z.dir === 'north' ? WORLD.y0 - y : y - WORLD.y1);
+    const out = (z) => (x, y) => (z.dir === 'west' ? WORLD.x0 - x : z.dir === 'east' ? x - WORLD.x1 : z.dir === 'north' ? Math.min(WORLD.y0 - y, ZONE_OPEN.has('moss') ? MOSS_X + 46 - x : 1e9) : y - WORLD.y1); // 북쪽 구름은 이끼 숲 앞에서 멈춤
     const fns = lock.map(out);
-    this.fogImgs = lock.map((z, n) => {
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const g = c.getContext('2d'), im = g.createImageData(w, h);
-      for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
-        const x = DRAW.x0 + (px + 0.5) * S, y = DRAW.y0 + (py + 0.5) * S, d = fns[n](x, y);
-        if (fns.some((f, m) => m !== n && f(x, y) > d)) continue; // 두 구역이 겹치는 모서리는 더 깊이 들어간 쪽 몫 (안개가 겹쳐 짙어지지 않게)
-        const dd = d + (fbm(x / 80, y / 44, 91) - 0.5) * 44; // 구름 가장자리 굽이
-        const r = Math.min(1, Math.max(0, (dd + 6) / 96)), ramp = r * r * (3 - 2 * r);
-        const a = ramp * (0.93 + 0.06 * fbm(x / 60, y / 34, 83)); // 깊은 곳은 거의 안 비침
-        const sh = 0.86 + 0.14 * fbm(x / 110, y / 60, 95); // 뭉게구름 명암
-        const o = (py * w + px) * 4;
-        im.data[o] = 248 * sh; im.data[o + 1] = 250 * sh; im.data[o + 2] = 253 * sh; im.data[o + 3] = Math.round(a * 255);
-      }
-      g.putImageData(im, 0, 0);
-      return { id: z.id, img: c };
-    });
+    // 구름마다 제 자리만: 서쪽은 옛 경계 언저리까지 (맵이 넓어져도 그림이 커지지 않게)
+    this.fogImgs = lock.map((z, n) => ({ id: z.id, ...this.fogImage(fns[n], { ...DRAW, x1: z.dir === 'west' ? Math.min(DRAW.x1, WORLD.x0 + 60) : DRAW.x1, y1: z.dir === 'north' ? Math.min(DRAW.y1, WORLD.y0 + 60) : DRAW.y1 }, (x, y, d) => fns.some((f, m) => m !== n && f(x, y) > d)) })); // 두 구역이 겹치는 모서리는 더 깊이 들어간 쪽 몫 (안개가 겹쳐 짙어지지 않게)
     return this.fogImgs;
   }
+  // 구름 그림 한 장: depth(x, y) = 경계에서 안쪽으로 들어간 px · B 그릴 범위 → { img, box: [x, y, w, h] }
+  fogImage(depth, B, skip = null) {
+    const S = 4, w = Math.ceil((B.x1 - B.x0) / S), h = Math.ceil((B.y1 - B.y0) / S), c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), im = g.createImageData(w, h);
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const x = B.x0 + (px + 0.5) * S, y = B.y0 + (py + 0.5) * S, d = depth(x, y);
+      if (d < -30 || skip?.(x, y, d)) continue;
+      const dd = d + (fbm(x / 80, y / 44, 91) - 0.5) * 44; // 구름 가장자리 굽이
+      const r = Math.min(1, Math.max(0, (dd + 6) / 96)), ramp = r * r * (3 - 2 * r);
+      const a = ramp * (0.93 + 0.06 * fbm(x / 60, y / 34, 83)); // 깊은 곳은 거의 안 비침
+      const sh = 0.86 + 0.14 * fbm(x / 110, y / 60, 95); // 뭉게구름 명암
+      const o = (py * w + px) * 4;
+      im.data[o] = 248 * sh; im.data[o + 1] = 250 * sh; im.data[o + 2] = 253 * sh; im.data[o + 3] = Math.round(a * 255);
+    }
+    g.putImageData(im, 0, 0);
+    return { img: c, box: [B.x0, B.y0, w * S, h * S] };
+  }
+  // 🍄 막 열린 이끼 숲을 덮어 둔 구름을 걷음 (app 이 화면을 그리로 옮길 때)
+  liftMoss() { if (!this.mossFog) return; (this.fogGone ||= []).push({ ...this.mossFog, t0: this.t + 0.9 }); this.mossFog = null; } // 화면이 다 옮겨 간 뒤부터
   fishingAt(e) {
     if (this.edit) return null;
     const p = this.toLocal(e), s = this.sp['ice-fishing'];
@@ -11634,10 +11701,11 @@ export class Scene {
   // 🗺️ 개척지로 화면을 옮김: 안 열렸으면 🚧 팻말, 열렸으면 그 구역 한가운데 (호수 · 들판)
   // lift: 팻말을 화면 위쪽에 두기 (가운데에 뜨는 안내 창에 가리지 않게)
   focusFrontier(id, { lift = false } = {}) {
-    const z = (this.state?.frontier || []).find((x) => x.id === id) || FRONTIER_BY_ID[id];
+    const z = id === 'moss' ? MOSS : (this.state?.frontier || []).find((x) => x.id === id) || FRONTIER_BY_ID[id];
     if (!z) return;
-    const open = (this.state?.frontierOpen || []).includes(id);
-    const c = open ? { lake: LAKE, meadow: MEADOW }[id] : { i: z.sign.i + 0.5, j: z.sign.j + 0.5 };
+    const open = id === 'moss' || (this.state?.frontierOpen || []).includes(id);
+    if (id === 'moss') this.liftMoss();
+    const c = open ? { lake: LAKE, meadow: MEADOW, moss: MOSS.look }[id] : { i: z.sign.i + 0.5, j: z.sign.j + 0.5 };
     if (c) this.focusPoint(iso.x(c.i, c.j), iso.y(c.i, c.j) - (open ? 0 : 14) + (lift && !open ? (H / 1.8) * 0.27 : 0), open ? 1.2 : 1.8);
   }
   // 🏠 농가로 화면 이동 (증축 잔치를 '나중에'로 닫았을 때 어디 있는지 보여 줌)
@@ -12116,7 +12184,7 @@ export class Scene {
   // 밭 안은 걸을 수 있지만 울타리를 넘을 수는 없다 → crossOK 가 문으로만 드나들게 함
   blockedTile(i, j) {
     if (this.decorBlock?.has(`${i},${j}`)) return true;
-    const frozen = this.season === 'winter'; // ❄️ 겨울엔 물길·호수가 얼어 그 위로 걸어 다님
+    const frozen = this.season === 'winter' && !mossAt(i, j); // ❄️ 겨울엔 물길·호수가 얼어 그 위로 걸어 다님
     if (isLakeOpen() && inCliffStream(i, j) && !frozen && !BRIDGES[`${i},${j}`]) return true; // 🏞️ 능선 위 물길: 다리로만 건넘 (절벽 벽은 fenceBlocks 가 막음)
     if (!frozen && isLake(i, j) && !BRIDGES[`${i},${j}`]) return true; // 호수: 다리를 놓은 칸으로만 건넘
     if (!frozen && this.groundAt(i, j) === 'water' && !this.stoneAt?.has(`${i},${j}`) && !BRIDGES[`${i},${j}`]) return true; // 물길: 디딤돌·다리를 놓은 칸으로만 건넘
@@ -12628,14 +12696,15 @@ export class Scene {
     ctx.fillStyle = 'rgba(10,40,10,.25)';
     ctx.beginPath();
     for (const tr of trees) {
-      const sp = this.sp[tr.name];
+      if (tr.glow) continue; // 버섯은 작아서 그림자 없이
+      const sp = tr.green ? this.greenSp(tr.name)[tr.name] : this.sp[tr.name];
       const r = ((sp.m.r || 30) / S) * sp.ds;
       ctx.moveTo(tr.x + 4 + r * 0.95, tr.y);
       ctx.ellipse(tr.x + 4, tr.y, r * 0.95, r * 0.42, 0, 0, Math.PI * 2);
     }
     // 꾸미기로 심은 나무(크기 고르는 나무·사과나무)도 같은 그림자. 큰 나무는 그림자도 커서 화면 밖 밑동도 봄
     for (const d of s?.decor || []) {
-      if (!DECOR_SIZES[d.id] || (this.edit && this.held(d.uid))) continue;
+      if ((!DECOR_SIZES[d.id] && d.id !== 'heart-tree') || (this.edit && this.held(d.uid))) continue;
       const sp = this.sp[artOf(d)];
       if (!sp) continue;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) - this.decorLift(d);
@@ -12816,7 +12885,7 @@ export class Scene {
         draw.push({ base: y - Math.abs(mid) / 2 - 0.2, f: () => this.drawGreenhouse(x, y, light.night, x0, x1, false, door) });
       }
     }
-    for (const tr of trees) draw.push({ base: tr.y + (tr.up || 0), f: () => this.drawSprite(tr.name, tr.x, tr.y) }); // 🏞️ 언덕 위 나무도 평지 자리 기준으로 앞뒤
+    for (const tr of trees) draw.push({ base: tr.y + (tr.up || 0), f: () => (tr.green ? this.drawGreen(tr.name, tr.x, tr.y) : this.drawSprite(tr.name, tr.x, tr.y)) }); // 🏞️ 언덕 위 나무도 평지 자리 기준으로 앞뒤
     for (const m of s?.snowmen || []) {
       // 🏞️ 폭포 언덕(능선 뒤) 위 눈사람은 땅 높이만큼 올려 그림 · 앞뒤 순서는 언덕 위 나무처럼 평지 자리 기준
       const x = iso.x(m.i + 0.5, m.j + 0.5), y0 = iso.y(m.i + 0.5, m.j + 0.5), y = this.gy(m.i + 0.5, m.j + 0.5);
@@ -12886,7 +12955,8 @@ export class Scene {
     const themeLights = [], starLamps = [], queenHouses = [], crystals = [], beacons = [], treeLights = [], digBulbs = [], digTents = [], ferrisLights = [], warmLamps = [], fwHills = [], emberHoles = [], ufoWins = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     const bigN = decor.some((d) => footOf(d.id) > 1 && !WALKABLE_DECOR.has(d.id));
-    decor.forEach((d) => {
+    const evergreen = ZONE_SHOWN.has('moss') && (this.season === 'winter' || this.season === 'autumn');
+    const drawDecor = (d) => {
       if (this.edit && this.held(d.uid)) return;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) + this.decorDip(d);
       if (d.id === 'balloon-port') this.balloonFx(d, x, y, draw, night); // 🎈 정류장이 화면 밖이어도 나는 열기구는 보이게 (컬링 전에)
@@ -13073,6 +13143,11 @@ export class Scene {
         fires.push({ x, y });
         if (fire > 0.03) draw.push({ base: base + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) }); // 모닥불 그림 바로 위 (큰 장식 앞이라 앞으로 당겨 그린 모닥불이면 불꽃도 같이 — 아니면 돌에 가려 뒤로 숨음)
       }
+    };
+    decor.forEach((d) => { // 🍄 이끼 숲 안의 장식은 눈·단풍 없는 그림으로
+      if (!evergreen || !mossAt(d.i, d.j)) return drawDecor(d);
+      const n0 = draw.length, name = artOf(d); this.inGreen(name, () => drawDecor(d));
+      for (let k = n0; k < draw.length; k++) { const it = draw[k], f = it.f; it.f = () => this.inGreen(name, f); }
     });
     // 닭: 닭장마다 세 마리가 근처를 돌아다니며 모이를 쪼고, 밤에는 닭장 앞에 나란히 앉아 졺
     for (const c of this.updateChickens(dt, decor, light.night)) {
@@ -13343,7 +13418,7 @@ export class Scene {
       this.float(`+💧${(s.rainWater * 10).toFixed(1)}`, iso.x(P.i, P.j), iso.y(P.i, P.j) - 14, '#bfe6ff');
     }
     // 계절에 날리는 것 (겨울엔 늘 눈, 비 오는 날은 함박눈)
-    if (!this.edit) seasonParticles(this.season, this.particles, v, dt, rain);
+    if (!this.edit) seasonParticles(this.season, this.particles, v, dt, rain, ZONE_SHOWN.has('moss') ? (x) => x > MOSS_X + 10 : null); // 🍄 이끼 숲엔 눈·낙엽이 안 내림
     // 빗줄기 (겨울엔 눈으로 대신)
     if (this.season !== 'winter') for (let n = Math.floor(rain * dt * 220 + Math.random()); n > 0; n--) {
       const gx = v.x + Math.random() * (v.w + 40) - 20, gy = v.y + Math.random() * (v.h + 20);
@@ -13392,6 +13467,7 @@ export class Scene {
       }
     }
 
+    this.drawMossMotes(v, light.night);
     // 나비 / 반딧불
     for (const b of this.critters.slice(0, critterCount(this.season))) {
       b.ph += dt;
@@ -13472,6 +13548,10 @@ export class Scene {
       for (const l of lamps) glow(l.x, l.y, 22 + Math.sin(this.t * 3 + l.x) * 1.5, 0.5);
       // 햇빛 온실: 낮에 모은 햇빛이 유리 안에서 은은하게 (줄지어 있어도 너무 밝지 않게 옅게, 천천히 숨 쉬듯)
       for (const g of greens) glow(g.x, g.y, 15, 0.2 + Math.sin(this.t * 0.9 + g.seed) * 0.04);
+      for (const d of decor) if (d.id === 'heart-tree') { const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j); if (inView(x, y)) { const m = d.flip ? -1 : 1, lamp = (col, a, dx, dy, r) => { ctx.globalAlpha = a * light.night; ctx.drawImage(this.softGlow(col), x + dx * m - r, y + dy - r, r * 2, r * 2); }; lamp('255,190,100', 0.5 + Math.sin(this.t * 1.1) * 0.08, -19.5, -6, 27); lamp('255,190,100', 0.42 + Math.sin(this.t * 2.3) * 0.05, -46.5, -4, 11); lamp('120,225,235', 0.34 + Math.sin(this.t * 0.9) * 0.06, 35.5, -13, 12); } } // 🌳 문 · 돌등 · 뿌리 옆 버섯에서 새어 나오는 빛
+      // 🍄 이끼 숲에 저절로 난 버섯: 미리 그려 둔 빛 한 장을 숨 쉬듯
+      if (ZONE_SHOWN.has('moss')) for (const tr of trees) if (tr.glow) { ctx.globalAlpha = (0.42 + Math.sin(this.t * 1.3 + tr.glow) * 0.18) * light.night; ctx.drawImage(this.softGlow('120,240,225'), tr.x - 15, tr.y - 21, 30, 30); }
+      ctx.globalAlpha = 1;
       // 버섯 군락: 어둠 위에 분홍빛으로 숨 쉬듯 빛나고, 포자가 반짝이며 떠오름
       for (const m of shrooms) {
         const pulse = 0.7 + Math.sin(this.t * 1.6 + m.seed) * 0.3, cy = m.y - 5;
@@ -13853,11 +13933,11 @@ export class Scene {
       ctx.fill(); ctx.stroke();
     };
     // 그림이 칸을 가려도 알 수 있게 그림 자체에 초록/빨강 테두리 (막혔으면 그림도 붉게)
+    const evergreen = ZONE_SHOWN.has('moss') && (this.season === 'winter' || this.season === 'autumn'), asPlaced = (name, a, c, f) => (evergreen && mossAt(a, c) ? this.inGreen(name, f) : f()); // 🍄 이끼 숲 위에서는 놓였을 때처럼 눈·단풍 없이
     const ghostDraw = (name, sx, sy, flip, id, dip = 0) => {
       // 그림은 칸에 맞추지 않고 마우스를 그대로 따라감 (어디에 놓일지는 바닥 칸 표시가 칸에 맞춰 보여 줌) · dip: 한 단 낮은 얼음 칸 기준
       sx += x - iso.x(i + 0.5, j + 0.5); sy += y - iso.y(i + 0.5, j + 0.5) - dip;
-      if (PILES[id]) this.drawPile(id, name, sx, sy, flip);
-      else this.drawSprite(name, sx, sy, flip);
+      asPlaced(name, i, j, () => (PILES[id] ? this.drawPile(id, name, sx, sy, flip) : this.drawSprite(name, sx, sy, flip)));
     };
     const ghostPx = (1 / this.k) * 3;
     const ghostLook = (ok) => ok ? [`drop-shadow(0 0 ${ghostPx}px #3f3) drop-shadow(0 0 ${ghostPx}px #3f3)`, 0.85] : [`grayscale(1) sepia(1) saturate(6) hue-rotate(-45deg) drop-shadow(0 0 ${ghostPx}px #f22)`, 0.55];
@@ -13931,6 +14011,7 @@ export class Scene {
       const at = ({ d, n }) => () => ghostDraw(artOf(d), iso.x(d.i + di + n / 2, d.j + dj + n / 2), iso.y(d.i + di + n / 2, d.j + dj + n / 2), d.flip, d.id);
       ghostBatch(true, items.filter((t) => t.ok).map(at));
       ghostBatch(false, items.filter((t) => !t.ok).map(at));
+      const home = items.find(({ d, ok }) => ok && this.mossGain(d.id, d.i + di, d.j + dj)); if (home) this.mossPill(home.d.id, home.d.i + di, home.d.j + dj);
       return;
     }
     if (!g) {
@@ -13940,8 +14021,7 @@ export class Scene {
         const px = (1 / this.k) * 3;
         ctx.globalAlpha = 0.45;
         ctx.filter = `brightness(1.6) sepia(1) saturate(3) drop-shadow(0 0 ${px}px #ffe14a) drop-shadow(0 0 ${px}px #ffe14a)`;
-        if (PILES[id]) this.drawPile(id, name, sx, sy, flip);
-        else this.drawSprite(name, sx, sy, flip);
+        asPlaced(name, i, j, () => (PILES[id] ? this.drawPile(id, name, sx, sy, flip) : this.drawSprite(name, sx, sy, flip)));
         ctx.filter = 'none';
         ctx.globalAlpha = 1;
       };
@@ -14167,6 +14247,7 @@ export class Scene {
       this.drawPrice(g, i + n, j + n);
       if (WR) this.drawPill(iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2) - 60, tr(!WR.on ? msg('💧 파란 두 칸 모두 물길이어야 바퀴가 돌아요') : WR.fields.length ? msg('🌊 밭 {n}곳에 물이 닿아요', { n: WR.fields.length }) : msg('🌊 바퀴는 돌아요 — 물길을 밭 울타리까지 이어 주세요')), WR.on && WR.fields.length ? 'good' : false);
       // 벌통: 이 자리에서 효과 받을 밭 칸 수 (없으면 붉게 '효과 없음')
+      if (ok && this.mossGain(g.id, i, j)) this.mossPill(g.id, i, j);
       if (PI) this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 26, tr(this.petLabel(PI)), !PI.gain);
       if (CI) this.drawPill(iso.x(CI.cx, CI.cy), iso.y(CI.cx, CI.cy) - 34, tr(this.capyLabel(CI)), !CI.gain);
       if (g.id === 'beehive') { const H = this.hiveInfo(i, j, g.uid); this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 30, tr(this.hiveLabel(H)), !H.gain); }
@@ -14174,6 +14255,9 @@ export class Scene {
       if (ok && PEN_KINDS.includes(g.id)) { const P = this.penPreview(g.id, i, j, g.uid || 0); this.drawPill(iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2) - UP_BADGE_Y[g.id] - 8, this.penLabel(P), P.mood === 'stress' || P.worse > 0); }
     }
   }
+  // 🍄 펫 집을 이끼 숲 (i, j) 에 놓으면 원정에서 오르는 체력·힘 (펫 집이 아니거나 숲 밖이면 0)
+  mossGain(id, i, j) { return this.petOf?.[id] && inMossLand(i, j) ? this.state?.expedition?.land || 0 : 0; }
+  mossPill(id, i, j) { const m = footOf(id) / 2; this.drawPill(iso.x(i + m, j + m), iso.y(i + m, j + m) - 30 - m * 16, tr(msg('🍄 원정에서 체력·힘 +{n}%', { n: growPct(this.mossGain(id, i, j)) })), 'good'); }
   // 벌통 자리 (i, j) 의 범위 안 밭 칸 수 (서버 hiveBonus 와 같은 거리 규칙)
   hivePlots(i, j) { return this.hiveInfo(i, j).plots.length; }
   // 벌통을 (i, j) 에 놓으면: 범위 안 밭(plots), 그중 실제로 더 빨라질 칸 수(gain), 다른 벌통들로 이미 최대라 그대로인 칸(maxed).
@@ -14405,6 +14489,20 @@ export class Scene {
 
   // 일렁이는 카툰 불꽃: 혀 모양 불꽃 3겹(바깥 주황 → 노랑 → 흰 노랑), 높이·휘어짐이 계속 출렁인다
   // 무지개 버섯: 둘레에서 무지갯빛 작은 별이 하나씩 반짝였다 사라짐 (낮에도, 밤엔 더 밝게)
+  softGlow(col) { // 둥근 빛 한 장 (빛깔마다 한 번)
+    return (this.softGlows ||= {})[col] ||= (() => { const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, `rgba(${col},1)`); r.addColorStop(0.45, `rgba(${col},.34)`); r.addColorStop(1, `rgba(${col},0)`); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return c; })();
+  }
+  // 🍄 이끼 숲에 떠다니는 홀씨: 땅에 고정한 격자마다 하나씩 피어올랐다 사라짐 (보이는 곳만, 멀리서 보면 성기게)
+  drawMossMotes(v, night) {
+    if (!ZONE_SHOWN.has('moss') || this.edit || this.mossFog || v.x + v.w < MOSS_X) return;
+    const ctx = this.ctx, C = v.w > 1300 ? 170 : v.w > 700 ? 110 : 70, r = Math.max(0.55, v.w / 1500);
+    ctx.fillStyle = night > 0.4 ? 'rgb(190,255,225)' : 'rgb(248,255,214)';
+    for (let gx = Math.floor(Math.max(v.x, MOSS_X + 20) / C); gx * C < Math.min(v.x + v.w, VIEW.x1); gx++) for (let gy = Math.floor(v.y / C); gy * C < v.y + v.h; gy++) {
+      const h = hash(gx, gy, 91), u = (this.t * (0.06 + h * 0.05) + h * 7) % 1, a = Math.sin(u * Math.PI) * (0.4 + night * 0.4);
+      ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(gx * C + hash(gx, gy, 92) * C + Math.sin(this.t * 0.6 + h * 20) * 7, gy * C + hash(gx, gy, 93) * C + 20 - u * 44, r * (0.8 + h * 0.6), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
   drawShroomSparkles(shrooms, night) {
     if (this.edit) return;
     const ctx = this.ctx, t = this.t;

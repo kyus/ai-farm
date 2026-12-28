@@ -1,5 +1,6 @@
 // 👴 촌장 할아버지가 농장에 찾아와 보물지도 이야기를 들려주는 장면
 //  chiefInvite: 자기 낡은 지도를 건넴 (발굴지를 짓자마자 한 번 · 수락하면 별 0 원정으로)
+//  chiefMoss: 이끼 숲이 처음 열렸을 때 펫 집을 옮겨 보라고 두 마디
 //  chiefKeep: 발굴지를 짓기 전에 지도를 얻을 때마다 잘 모아 두라고 한마디 (처음엔 세 마디)
 import { t } from './i18n.js';
 
@@ -21,12 +22,16 @@ export function chiefKeep(el, { n, first, lv, ready, ...on }) {
   const lines = first ? [t(KEEP[0]), ready ? t(KEEP_NOW) : t(KEEP[1], { lv }), t(KEEP[2])] : [t(MORE[n % MORE.length], { n })];
   talk(el, { ...on, lines, btns: [['go', t('잘 모아 둘게요!'), null]] });
 }
-// 한마디씩 넘기고 마지막에 지도와 버튼. Esc 는 마지막 버튼과 같음
-function talk(el, { lines, btns, close, tap }) {
+const MOSS = ['허허, 이끼 숲이 열렸구먼! 여긴 숲의 힘이 서린 땅이라네.', '펫 집을 이끼 숲으로 옮겨 보게. 원정에서 체력과 힘이 세질 걸세!'];
+export function chiefMoss(el, { done, ...on }) {
+  talk(el, { ...on, lines: MOSS.map((x) => t(x)), btns: [['go', t('옮겨 볼게요!'), done]], pic: '<img class="cm-map" src="/assets/props/moss-land.webp" alt="">' });
+}
+// 한마디씩 넘기고 마지막에 그림과 버튼. Esc 는 마지막 버튼과 같음
+function talk(el, { lines, btns, close, tap, pic = MAP }) {
   let i = 0;
   const draw = () => { // keep-scroll-ok: 짧은 말풍선이라 스크롤이 없음
     const last = i === lines.length - 1;
-    el.innerHTML = `<div class="card special chief-map${i ? ' on' : ''}"><div class="person"><img src="/assets/portraits/chief.webp" alt="">${last ? MAP : ''}</div>
+    el.innerHTML = `<div class="card special chief-map${i ? ' on' : ''}"><div class="person"><img src="/assets/portraits/chief.webp" alt="">${last ? pic : ''}</div>
       <div class="body"><div class="who">${t('촌장 할아버지')}</div><div class="say">${lines[i]}</div>
       ${last ? `<div class="btns">${btns.map(([k, label], n) => `<button class="pbtn ${k}" data-cm="${n}">${label}</button>`).join('')}</div>` : `<button class="cm-next" data-cm="next" aria-label="${t('다음')}">▼</button>`}</div></div>`;
     el.firstElementChild.onclick = (e) => {

@@ -178,7 +178,9 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
       const G = LEGENDS.find((L) => L.grow.id === r.grow.id).grow, fire = G.id === 'fox-fire', v = ui.charm = { id: G.id, n: r.grow.n, x: o.x, y: o.y - 90, r: 12, a: 1 }; sfx.signUp(3); sparkle(o.x, o.y - 120, 26, fire ? '#d79bff' : '#a9dcff', 100);
       await tween(calm ? 160 : 620, (p) => { v.y = o.y - 90 - p * 175; v.r = 12 + p * 44; }, E.back); if (!on) return; sfx.unlock(); pop(o.x, o.y - 362, `${t(G.name)}!`, fire ? ['#f6e6ff', '#b478ff'] : ['#f2fbff', '#6fb8ff'], 42); pop(o.x, o.y - 322, `${t('체력·힘·재주')} +${growPct(growGain(r.grow.n))}%`, undefined, 26); await sleep(1700); if (!on) return; await tween(240, (p) => { v.a = 1 - p; }); ui.charm = null;
     }
-    if (r.piece) { await newPiece(o, r.piece); if (!on) return; } await fade(o);
+    if (r.piece) { await newPiece(o, r.piece); if (!on) return; }
+    if (r.land) { sfx.signUp(3); sfx.win(); shake(6); for (const d of [-190, -65, 65, 190]) sparkle(640 + d, 300, 16, '#a6f06a', 90); pop(640, 250, t('이끼 숲이 열렸어요!'), ['#f4ffd8', '#8fdc5a'], 60); await sleep(2100); if (!on) return; } // 🍄 처음 이기면 새 땅
+    await fade(o);
   }
   async function newPiece(o, n) { // 🧩 상자에서 떠오른 조각이 커다랗게 빛나다 빈 지도판의 제자리에 끼워짐
     const v = ui.piece = { n, a: 0, q: 0, board: 0, fit: 0, glow: 1, x: o.x, y: o.y - 110 }; sfx.paper(true); sfx.signUp(3); tween(300, (p) => { v.a = p; }); await tween(calm ? 200 : 760, (p) => { v.q = p; }, E.out); if (!on) return; sfx.win(); await sleep(900);

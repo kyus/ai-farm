@@ -6,11 +6,11 @@ import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
 import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
-import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
+import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS, LANDS, inMossLand, mossGround } from '../public/frontier.js';
 import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
-import { HEART_STAR, HEART_GATE, heartStone, heartGift, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_MAX_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
+import { HEART_STAR, HEART_GATE, mossPower, heartStone, heartGift, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_MAX_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
@@ -713,6 +713,7 @@ export const FAIRY_FERT = 0.25;
 // 여왕 요정: 요정의 집을 받을 때 이 확률로 여왕 요정의 집. 물은 일반 요정의 2배,
 // 비료 차례엔 '여왕의 축복'으로 그 밭과 둘레(한 칸 안) 자라는 밭 모두에 FAIRY_FERT
 export const FAIRY_QUEEN_CHANCE = 0.05;
+const MOSS_TREE = 'heart-tree'; // 🌳 이끼 숲의 심장 나무 (누르면 숲의 심장 원정)
 export const FAIRY_HOUSES = ['fairy-house', 'fairy-house-queen'];
 // 벌통: 벌통 중심에서 HIVE_RANGE 칸 안의 밭 칸은 꽃가루받이로 성장 +HIVE_BONUS (벌통 여러 개면 겹쳐서 최대 HIVE_MAX)
 export const HIVE_RANGE = 3, HIVE_BONUS = 0.2, HIVE_MAX = 0.4;
@@ -829,6 +830,7 @@ export const DECOR = [
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
   { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
+  { id: MOSS_TREE, name: '심장 나무', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, foot: 4, max: 1, perk: '🌳 뿌리 사이 문으로 들어가면 숲의 심장이에요', short: '🌳 숲의 심장' }, // 🍄 이끼 숲이 열릴 때 숲 안쪽에 서 있음 (옮길 수 있음)
   { id: 'name-sign', name: '이름팻말', cat: 'village', look: true, cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'nature', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
@@ -1230,7 +1232,7 @@ function startGround() {
   }
   return g;
 }
-const MAP_MIN = -70, MAP_MAX = 110; // 월드 범위 (scene.js WORLD 보다 넉넉히 · 🗺️ 개척지로 넓어진 곳까지)
+const MAP_MIN = -112, MAP_MAX = 124; // 월드 범위 (scene.js WORLD 보다 넉넉히 · 🗺️ 개척지와 🍄 이끼 숲으로 넓어진 곳까지)
 const inMap = (n) => typeof n === 'number' && Number.isFinite(n) && n >= MAP_MIN && n <= MAP_MAX;
 
 const BASE_PLOTS = 4;
@@ -1634,7 +1636,27 @@ export class Game {
       this.addLog('🗺️ {emoji} {name} 개척 공사가 끝났어요 — 맵이 넓어졌어요!', { emoji: z.emoji, name: z.name });
     }
     if (n) { s.groundVer = (s.groundVer || 0) + 1; this.syncFrontier(); }
+    if (HEART_GATE.open && s.expHeart >= 1 && !s.frontier?.moss) this.openMoss(now); // 땅이 생기기 전에 1층을 이긴 농장
   }
+  // 🍄 이끼 숲: 숲의 심장 1층을 이기면 열리는 땅 (공사·코인 없음). 빈 칸에 개울·연못·오솔길·다리를 깔고 숲 안쪽에 심장 나무를 세움
+  openMoss(now = Date.now()) {
+    const s = this.state, g = s.ground;
+    if (s.frontier?.moss) return false;
+    (s.frontier ||= {}).moss = { open: true, at: now };
+    const G = mossGround(), empty = (k) => !g[k] && this.freeTile(...k.split(',').map(Number));
+    for (const k of G.water) if (empty(k)) g[k] = 'water';
+    for (const k of G.trail) if (empty(k)) g[k] = 'mulch';
+    for (const [k, v] of Object.entries(G.bridges)) if (g[k] === 'water') (s.bridges ||= {})[k] ??= v;
+    if (!s.decor.some((d) => d.id === MOSS_TREE) && !s.inventory[MOSS_TREE]) {
+      if (this.freeTile(MOSS.tree.i, MOSS.tree.j, 0, footOf(MOSS_TREE), MOSS_TREE)) s.decor.push({ id: MOSS_TREE, i: MOSS.tree.i, j: MOSS.tree.j, flip: false, uid: s.nextUid++ });
+      else s.inventory[MOSS_TREE] = 1;
+    }
+    s.groundVer = (s.groundVer || 0) + 1;
+    this.addLog('🍄 숲의 심장에서 나오는 길에 이끼 숲이 열렸어요 — 맵이 넓어졌어요!');
+    return true;
+  }
+  // 🍄 그 집에 사는 펫이 이끼 숲에서 얻는 힘 (원정에서 체력·힘 +) — 숲의 심장을 깊이 이길수록 오름
+  mossPowerOf(d) { return this.frontierOpen('moss') && inMossLand(d.i, d.j) ? mossPower(this.state.expHeart) : 0; }
   frontierView(now = Date.now()) {
     const s = this.state, lv = this.level, busy = FRONTIER.some((x) => s.frontier?.[x.id] && !s.frontier[x.id].open);
     return FRONTIER.map((z) => {
@@ -1675,9 +1697,12 @@ export class Game {
   // 어디에 칠했든·이어졌든 상관없음 — 처음 물을 지워 다른 곳에 칠해도(옮기기) 보너스는 그대로
   get waterTiles() {
     const s = this.state;
-    if (this._waterVer !== s.groundVer || this._water == null) { this._water = waterCount(s.ground); this._waterVer = s.groundVer; }
+    if (this._waterVer !== s.groundVer || this._water == null) { this._water = waterCount(s.ground) - this.wildWater; this._waterVer = s.groundVer; }
     return this._water;
   }
+  // 🍄 이끼 숲에 처음부터 흐르던 물은 땅에 딸린 것 — 물길 값·💧 보너스에서 빼고 세고, 지워도 무료 칸이 안 생기고, 그 자리엔 다시 거저 냄
+  wildWaterAt(k) { return !!this.state.frontier?.moss && mossGround().water.has(k); }
+  get wildWater() { let n = 0; if (this.state.frontier?.moss) for (const k of mossGround().water) if (this.state.ground[k] === 'water') n++; return n; }
   get streamTiles() {
     return Math.max(0, this.waterTiles - START_WATER_N) + (this.state.waterPending || 0);
   }
@@ -3769,8 +3794,8 @@ export class Game {
     return this.petHomes().flatMap(({ d, pet, name }) => {
       const r = s.pets?.[d.uid];
       if (!this.expOk(r, pet)) return [];
-      const lv = this.expLv(r), plus = r.plus || 0, grow = this.growOf(pet), st = petStats(pet, lv, plus, grow);
-      return [{ uid: d.uid, pet, name: r.name || name, role: roleOf(pet), lv, plus, grow, chance: plusChance(plus, r.fails), xp: Math.floor(r.xp || 0), need: lv >= EXP_MAX_LV ? 0 : xpNeed(lv), ...st, power: powerOf(st), rest: Math.max(0, (r.restUntil || 0) - now), gym: this.gym.includes(String(d.uid)), meals: this.mealsLeft(r, now), food: this.foodOf(pet) }];
+      const lv = this.expLv(r), plus = r.plus || 0, grow = this.growOf(pet), land = this.mossPowerOf(d), st = petStats(pet, lv, plus, grow, land);
+      return [{ uid: d.uid, pet, name: r.name || name, role: roleOf(pet), lv, plus, grow, land, chance: plusChance(plus, r.fails), xp: Math.floor(r.xp || 0), need: lv >= EXP_MAX_LV ? 0 : xpNeed(lv), ...st, power: powerOf(st), rest: Math.max(0, (r.restUntil || 0) - now), gym: this.gym.includes(String(d.uid)), meals: this.mealsLeft(r, now), food: this.foodOf(pet) }];
     });
   }
   // 🏋️ 훈련 자리: 치운 집·없는 펫은 빼고 셈
@@ -3877,9 +3902,10 @@ export class Game {
   // 이긴 층의 보상: 홀수 층 🍀 · 짝수 층 🛡️ 를 꼭, 정해진 층에선 해치 석상도
   heartPrize(e) {
     const s = this.state, gift = heartGift(e.floor), x = TROPHIES.find((q) => q.floor === e.floor); s.expHeart = Math.max(s.expHeart || 0, e.floor); this.expBag[gift] = (this.expBag[gift] || 0) + 1;
-    if (!x || s.expTrophy?.[x.id]) return { gift };
+    const land = this.openMoss() || undefined; // 🍄 처음 이기면 이끼 숲이 열림
+    if (!x || s.expTrophy?.[x.id]) return { gift, land };
     (s.expTrophy ||= {})[x.id] = 1; (s.inventory ||= {})[x.id] = (s.inventory[x.id] || 0) + 1; this.addLog('🗿 보스 전리품 {name|을} 얻었어요 → 🔨 꾸미기 보관함', { name: x.name });
-    return { gift, statue: x.id };
+    return { gift, statue: x.id, land };
   }
   freshExp(star, seed, trait, theme = 'moss') { return { phase: 'party', star, trait, theme, seed, step: 0, nodes: makeDungeon(seed, star, trait).nodes, party: [], pos: null, path: [], loot: { coins: 0, maps: 0, stone: 0 }, xp: 0, event: null, result: null }; }
   get expGuide() { return !this.state.expGuided && this.state.decor.some((d) => d.id === 'dig-site'); } // 촌장의 지도를 아직 안 깼음
@@ -4087,7 +4113,7 @@ export class Game {
   }
   // 화면용: 정찰이 없으면 두 칸 너머 방은 '?' · 숨은 방은 정찰·강아지가 있어야
   expView(now = Date.now()) {
-    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, early: !s.expGuided && !this.hasDigSite, roster: this.expRoster(now), shy: this.expShy(), heart: this.heartReady ? { floor: (s.expHeart || 0) + 1 } : undefined, trophy: Object.keys(s.expTrophy || {}), bead: LEGENDS.filter((L) => s[L.key]?.got).map((L) => L.id), grow: Object.fromEntries(LEGENDS.map((L) => [L.grow.id, s[L.key]?.grow || 0])), gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, bell: s.expBag?.bell || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
+    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, early: !s.expGuided && !this.hasDigSite, roster: this.expRoster(now), shy: this.expShy(), heart: this.heartReady ? { floor: (s.expHeart || 0) + 1 } : undefined, land: this.frontierOpen('moss') ? mossPower(s.expHeart) : undefined, trophy: Object.keys(s.expTrophy || {}), bead: LEGENDS.filter((L) => s[L.key]?.got).map((L) => L.id), grow: Object.fromEntries(LEGENDS.map((L) => [L.grow.id, s[L.key]?.grow || 0])), gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, bell: s.expBag?.bell || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
     if (!e) return base;
     if (e.phase === 'party' && !e.star) base.roster = [...this.expLent(base.roster), ...base.roster];
     const { scout, far, nose } = this.expSees(e), at = e.pos == null ? -1 : e.nodes[e.pos].L, next = e.phase === 'run' ? this.expNext(e) : [];
@@ -5196,14 +5222,15 @@ export class Game {
       const r = { k, prev: g[k] ?? null, next: kind, coin: 0, used: 0, got: 0 };
       if (kind === 'water') {
         if (isLake(i, j) || !this.freeTile(i, j, 0, 1, '__water')) continue; // 땅 위 디딤돌 밑으로는 물길을 냄 (화면 canPaint 와 같게)
-        if (s.waterFree > 0) { s.waterFree--; r.used = 1; }
+        if (this.wildWaterAt(k)) r.wild = 1;
+        else if (s.waterFree > 0) { s.waterFree--; r.used = 1; }
         else {
           const c = this.waterTileCost();
           if (s.coins < c) { poor = true; continue; }
           s.coins -= c; spent += c; r.coin = c;
         }
       }
-      if (g[k] === 'water') { s.waterFree = (s.waterFree || 0) + 1; r.got = 1; }
+      if (g[k] === 'water' && !this.wildWaterAt(k)) { s.waterFree = (s.waterFree || 0) + 1; r.got = 1; }
       // 🛤️ 길과 바닥은 겹침: 바닥 위에 길을 깔거나 길 칸에 바닥을 칠하면 바닥은 길 밑에 (public/grounds.js layGround)
       const next = lay.top, nextUnder = lay.under;
       if (next) g[k] = next;
@@ -5516,7 +5543,7 @@ export class Game {
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,
       fieldSign: FIELD_SIGN_SPOTS.includes(s.fieldSign) ? s.fieldSign : FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
       frontier: this.frontierView(), // 🗺️ 개척지 (주인 화면: 공사 상태·비용)
-      frontierOpen: FRONTIER.filter((z) => this.frontierOpen(z.id)).map((z) => z.id), // 열린 구역 (구경 화면도 맵을 넓혀 그림)
+      frontierOpen: LANDS.filter((z) => this.frontierOpen(z.id)).map((z) => z.id), // 열린 구역 (구경 화면도 맵을 넓혀 그림)
       premium: { min: PREMIUM_MIN, cost: this.premiumCost, mult: PREMIUM_MULT, fields: s.fields.map((f) => !!f.premium) }, // ✨ 특등급 재배
       sprinklers: s.fields.map((f) => ({ lv: f.spr || 0, feed: !!f.feed, grow: 1 + SPRINKLER_GROW * (f.spr || 0), next: 1 + SPRINKLER_GROW * ((f.spr || 0) + 1), yieldOn: this.fertPower >= FERT_MAX, yield: SPRINKLER_YIELD * (f.spr || 0), yieldNext: SPRINKLER_YIELD * ((f.spr || 0) + 1), cost: this.sprinklerCost(f.spr || 0) })),
       paintUndo: this.paintUndo?.length || 0, // ↩ 되돌릴 수 있는 칠하기 수
@@ -5577,6 +5604,7 @@ export class Game {
           boost: h >= PET_SKILL_HEARTS && !NO_BOOST.includes(petSpecies(pet)) && this.petWarm(d) || undefined, // ♨️ 카피바라 친구라 능력이 CAPY_BOOST 배
           pals: pet === 'capybara' && h >= PET_SKILL_HEARTS ? this.petHomes().filter((q) => !NO_BOOST.includes(petSpecies(q.pet)) && petHearts(this.state.pets?.[q.d.uid]?.love) >= PET_SKILL_HEARTS && this.capyFriend(q.d, [d])).map((q) => q.d.uid) : undefined, // 이 온천 덕에 세진 친구들
           grow: this.growOf(pet) || undefined, // 🔥❄️ 모은 여우불·눈꽃 비늘
+          land: this.expOk(r, pet) ? this.mossPowerOf(d) || undefined : undefined, // 🍄 이끼 숲에 사는 펫이 원정에서 얻는 힘
           trip: this.expOk(r, pet), // 🗺️ 원정에 함께 갈 수 있음 (하트 5개를 한 번이라도 채움)
           gift: r.gift, name: r.name || null, treatIn: Math.max(0, PET_TREAT_COOLDOWN_MS - (Date.now() - r.treatAt)) }];
       })),

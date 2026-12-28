@@ -2,6 +2,7 @@
 // 규칙·결과는 서버(game.js · public/expedition.js)가 정함.
 import { createAdventure } from './adventure.js';
 import { currentSeason } from './season.js';
+import { HEART_STAR } from './expedition.js';
 
 export function createExpedition({ actResult, getState, fmtCost, sfx, toggleSfx, music, pets, onTrip }) {
   const view = () => getState()?.expedition || { roster: [] };
@@ -13,8 +14,9 @@ export function createExpedition({ actResult, getState, fmtCost, sfx, toggleSfx,
     train: (uid) => actResult({ type: 'expTrain', uid }), meal: (uid) => actResult({ type: 'expMeal', uid }),
     brew: () => actResult({ type: 'expBrew' }), enhance: (uid, luck, ward) => actResult({ type: 'expEnhance', uid, luck, ward }),
   } });
-  async function start(guide = false) { // 지도 펼치기 (펼쳐 둔 지도나 가던 길이 있으면 그대로 이어서) · 지도가 없으면 야영지만 (펫 강화) · guide: 촌장의 낡은 지도로
-    const e = view().run; if (guide ? e?.phase !== 'run' && !(e && !e.star) : !e && view().maps > 0) if (!(await actResult(guide ? { type: 'expOpen', star: 0 } : { type: 'expOpen' })).ok) return;
+  async function start(guide = false, heart = false) { // heart: 🌳 이끼 숲의 심장 나무로 들어옴 — 숲의 심장 지도를 바로 펼침 · 지도 펼치기 (펼쳐 둔 지도나 가던 길이 있으면 그대로 이어서) · 지도가 없으면 야영지만 (펫 강화) · guide: 촌장의 낡은 지도로
+    const e = view().run; if (heart && view().heart && e?.phase !== 'run') { if (e?.star !== HEART_STAR && (view().maps > 0 || (e?.phase === 'party' && e.star)) && !(await actResult({ type: 'expOpen', star: HEART_STAR })).ok) return; }
+    else if (guide ? e?.phase !== 'run' && !(e && !e.star) : !e && view().maps > 0) if (!(await actResult(guide ? { type: 'expOpen', star: 0 } : { type: 'expOpen' })).ok) return;
     trip.enter();
   }
   return { start, get open() { return trip.open; } };

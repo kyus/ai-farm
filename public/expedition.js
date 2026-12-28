@@ -81,6 +81,7 @@ export const HEART_STAR = 4, HEART_ROOMS = [['battle', 'event'], ['battle', 'eli
 export const HEART_GATE = { open: false }; // 이끼 숲 땅이 만들어질 때까지 진짜 농장에선 닫아 둠 (테스트 서버가 열어 봄)
 const deep = (floor) => Math.log2(Math.max(1, floor || 1)); // 깊어질수록 천천히 — 두 배 깊어질 때마다 한 걸음
 export const heartK = (floor) => 1 + 0.03 * deep(floor); // 몬스터와 해치의 체력·힘 배수. Lv.30 +15 네 마리의 승률: 1층 70 · 4층 50 · 8층 41 · 32층 23%
+export const mossPower = (floor) => (floor >= 1 ? 0.03 + 0.01 * deep(floor) : 0); // 🍄 이끼 숲에 집을 둔 펫의 체력·힘: 이긴 층 1 → +3% · 2 → 4 · 4 → 5 · 8 → 6 · 16 → 7 (끝없이, 천천히)
 export const heartStone = (floor) => Math.round(60 + 15 * deep(floor)); // 해치가 주는 원석 (방에서는 편한 길 8 ~ 욕심내는 길 40)
 export const heartGift = (floor) => (floor % 2 ? 'luck' : 'ward'); // 홀수 층 🍀 · 짝수 층 🛡️ 를 꼭
 export const layersOf = (star) => (star === HEART_STAR ? HEART_ROOMS.length : star ? EXP_LAYERS : EXP_GUIDE.layers); // 보스가 있는 칸
@@ -151,9 +152,9 @@ export const xpNeed = (lv) => Math.round(100 * 1.18 ** (lv - 1)); // lv → lv+1
 export const roleOf = (pet) => SPECIES_ROLE[pet.split('-')[0]] || 'striker';
 
 // 펫 능력치 (레벨·역할·등급·강화)
-export function petStats(pet, lv, plus = 0, grow = 0) { // grow: 모은 여우불·비늘 수
+export function petStats(pet, lv, plus = 0, grow = 0, land = 0) { // grow: 모은 여우불·비늘 수 · land: 🍄 이끼 숲에 사는 펫이 얻는 힘 (mossPower)
   const R = ROLES[roleOf(pet)], k = GRADES[gradeOf(pet)].k * (1 + EXP_PLUS * plus) * (1 + growSum(grow));
-  return { hp: Math.round((40 + lv * 9) * R.hp * k), atk: Math.round((8 + lv * 2.2) * R.atk * k), agi: Math.round((10 + lv * 1.6) * R.agi * k) };
+  return { hp: Math.round((40 + lv * 9) * R.hp * k * (1 + land)), atk: Math.round((8 + lv * 2.2) * R.atk * k * (1 + land)), agi: Math.round((10 + lv * 1.6) * R.agi * k) };
 }
 export const powerOf = (st) => Math.round(st.hp / 4 + st.atk * 2 + st.agi);
 export const EXP_REC = { 0: 100, 1: 900, 2: 1130, 3: 1620, 4: 1720 }; // 별마다 추천 전력 (원정대 넷의 합) — 이만하면 절반쯤 깸

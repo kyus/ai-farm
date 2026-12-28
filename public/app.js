@@ -15,7 +15,7 @@ import { cellMark, keepStep, TOOLS, TOOL, toolLock, toolMark, toolAllCost, sprGa
 import { createExpedition } from './exp-ui.js';
 import { THEMES as EXP_STAGES, skillWith, growSum, growPct } from './expedition.js';
 import { legendGrow } from './legend-glow.js';
-import { chiefInvite, chiefKeep } from './chief-map.js';
+import { chiefInvite, chiefKeep, chiefMoss } from './chief-map.js';
 import './click-rescue.js'; // 누르는 사이 다시 그려져 바뀐 단추도 클릭되게
 // 자주(약 1초) 다시 그리는 칸: 내용이 그대로면 새로 쓰지 않음 — 단추가 그대로 남아 마우스 올림 표시가 깜빡이지 않고 누르는 중에도 안 바뀜.
 // 다른 곳이 그 칸을 직접 고쳐 썼으면(첫 자식이 바뀜) 같은 내용이어도 다시 씀
@@ -142,6 +142,7 @@ function petPerksHtml(p) {
     [at.buddy, t('쉬는 일꾼 옆에 와서 같이 쉬어요')],
     [at.name, t('이름 지어 주기')],
     ...(state.petSkills[sp] ? [[at.skill, skillWith(sp, tr(state.petSkills[sp]), p.grow) + (p.boost ? ` <b>♨️ ×${state.capyBoost.x}</b>` : ''), false]] : []),
+    ...(p.land ? [[at.skill, `🍄 ${t('집이 이끼 숲에 있어요')} · ${t('체력·힘')} +${growPct(p.land)}%`, true]] : []),
     ...(p.grow ? [[at.skill, `${{ 'fox-fire': '🔥', 'snow-scale': '❄️' }[legendGrow(p.pet).id]} ${t(legendGrow(p.pet).name)} ×${p.grow} · ${t('체력·힘·재주')} +${growPct(growSum(p.grow))}%`, true]] : []),
     ...(p.pals?.length ? [[at.skill, `♨️ ${t('지금 힘을 받는 친구: {who}', { who: p.pals.map((u) => esc(petInfo(u)?.name || '')).filter(Boolean).join(' · ') })}`]] : []),
     ...(state.decor.some((d) => d.id === 'dig-site') ? [[at.skill, `🗺️ ${t('보물지도 원정에 함께 가요')}`, p.trip]] : []), // 한 번 채우면 하트가 줄어도 그대로
@@ -776,7 +777,19 @@ const tripMusic = {
   toggle() { setMusic(!music.on); },
   leave() { if (localStorage.getItem('bgm') !== '1') music.stop(); music.setTheme('farm', 0.6); music.dropTapes(); },
 };
-const expUi = createExpedition({ actResult, getState: () => state, fmtCost, sfx: tripSfx, toggleSfx: () => setSfx(!sfx.on), music: tripMusic, pets: PETS, onTrip: (away) => { tripSfx.on = sfx.on; sfx.quiet = away; scene.paused = away; } });
+const expUi = createExpedition({ actResult, getState: () => state, fmtCost, sfx: tripSfx, toggleSfx: () => setSfx(!sfx.on), music: tripMusic, pets: PETS, onTrip: (away) => { tripSfx.on = sfx.on; sfx.quiet = away; scene.paused = away; if (!away) setTimeout(showMoss, 700); } });
+// 🍄 숲의 심장 1층을 이기고 농장으로 돌아오면: 이끼 숲을 덮은 구름이 걷히고 그리로 화면을 옮겨 보여 줌
+let mossNews = false, mossSeenAt = -1e9;
+const MOSS_INTRO_SEEN = 'ai-farm-moss-intro';
+function showMoss() {
+  if (!mossNews || expUi.open) return;
+  mossNews = false; mossSeenAt = performance.now(); scene.focusFrontier?.('moss'); sfx.tada?.();
+}
+// 구름이 다 걷힌 뒤 촌장 할아버지가 땅의 힘을 일러 줌 (끝까지 들어야 봤음으로 적음: 그 전에 새로고침해도 다시 나옴)
+function maybeMossIntro() {
+  if (!state.frontierOpen?.includes('moss') || mossNews || expUi.open || localStorage.getItem(MOSS_INTRO_SEEN) || document.visibilityState !== 'visible' || performance.now() < 5000 || performance.now() - mossSeenAt < 4500 || !introQuiet()) return;
+  scene.focusFrontier?.('moss'); clearTimeout(thanksTimer); chiefMoss($('thanks'), { close: closeThanks, tap: () => sfx.plant?.(), done: () => localStorage.setItem(MOSS_INTRO_SEEN, '1') });
+}
 function openRelicBook(season = null) {
   relicBook = { season: season || currentSeason(state?.season) };
   renderRelicBook();
@@ -2002,7 +2015,7 @@ const scene = new Scene($('farm'), {
   onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
   onBubblePop: () => sfx.bubblePop?.(),
   onShardClick,
-  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void openRelicBook(); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
+  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void openRelicBook(); if (id === 'heart-tree') return void expUi.start(false, true); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
     workCardId = `bld:${id}`; workCardUid = null; renderWorkCard(x, y);
@@ -2320,6 +2333,7 @@ function update(s) {
   state = s;
   scene.setState(s);
   for (const id of opened) {
+    if (id === 'moss') { mossNews = true; localStorage.removeItem(MOSS_INTRO_SEEN); showMoss(); continue; }
     const z = s.frontier?.find((x) => x.id === id);
     if (!z) continue;
     toast(t('🗺️ {emoji} {name} 개척 완료 — 맵이 넓어졌어요!', { emoji: z.emoji, name: tr(z.name) }));
@@ -2929,6 +2943,7 @@ function renderHud() {
   maybePremiumIntro();
   maybeGuestRoomIntro();
   maybeDigIntro();
+  maybeMossIntro();
   maybeMapIntro(); maybeMapKeep();
   maybeWheelIntro();
   maybeErrandIntro();
