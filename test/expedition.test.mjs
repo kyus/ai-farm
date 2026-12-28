@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { GUMIHO_STONE_P, PET_SKILLS, Game, CROPS, DECOR, levelNeed, MAP_LV, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
-import { BREATH, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
+import { HEART, HEART_STAGE, stageOf, BREATH, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
 
 const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
@@ -461,6 +461,27 @@ test('👾 화면이 이벤트만 따라가도 끝난 체력이 서버와 같음
     const r = rng(k * 31 + 1), party = ['bear', 'dog', 'rabbit', 'cat'].map((p, i) => hero(`p${i}`, p, { hp: 900, max: 900, atk: 120 })), foes = makeFoes(theme, 1 + k % 3, k % 12, ['battle', 'elite', 'boss'][k % 3], r), hp = Object.fromEntries([...party, ...foes].map((x) => [x.key, x.hp])), o = fight(party, foes, r);
     for (const q of kidsIn(o.events)) hp[q.key] = q.hp; for (const e of o.events) for (const f of blows(e)) hp[f.t] = Math.max(0, hp[f.t] + (f.heal || 0) - (f.dmg || 0)); assert.deepEqual(hp, Object.fromEntries([...party, ...foes].map((x) => [x.key, x.hp])), `${theme} ${k}`);
   }
+});
+
+// 🌳 숲의 해치 (★4 수호자)
+const haechi = (o = {}) => ({ ...HEART_STAGE.boss, key: 'e0', max: HEART_STAGE.boss.hp, ...o }), four = (plus) => ['panda', 'redpanda', 'cat', 'rabbit'].map((pet, k) => { const s = petStats(pet, 30, plus, 0); return hero(`p${k}`, pet, { hp: s.hp, max: s.hp, atk: s.atk, agi: s.agi, front: k < 2 }); });
+test('🌳 숲의 해치: 봄·여름·가을·겨울이 차례로 하나씩 · 겨울을 오래 끌면 다시 봄 · 화면이 이벤트만 따라가도 끝 체력이 같음', () => {
+  let wins = 0, full = 0, again = 0;
+  for (let k = 1; k <= 150; k++) {
+    const P = four(15), F = [haechi()], hp = Object.fromEntries([...P, ...F].map((x) => [x.key, x.hp])), o = fight(P, F, rng(k)), mine = o.events.filter((e) => e.season !== undefined); let was = 0, buds = 0;
+    for (const e of mine) { assert.ok(e.season === was || e.season === was + 1 || (e.again && was === 3 && e.season === 0), `${k}: ${was}→${e.season}`); assert.equal(!!e.turned, e.season !== was); if (e.again) buds = 0; buds += blows(e).filter((x) => x.id === 'bud').length; assert.ok(buds <= HEART.buds); was = e.season; }
+    for (const e of o.events) { if (e.again) hp.e0 += e.again; for (const f of blows(e)) hp[f.t] = Math.max(0, hp[f.t] + (f.heal || 0) - (f.dmg || 0)); } assert.deepEqual(hp, Object.fromEntries([...P, ...F].map((x) => [x.key, x.hp])), `${k}`);
+    wins += o.win; again += mine.some((e) => e.again); full += o.win && new Set(mine.map((e) => e.season)).size === 4;
+  }
+  assert.ok(wins > 75 && wins < 130, `Lv.30 +15 이 이긴 판 ${wins}/150`); assert.ok(full > wins * .75, '이긴 판은 거의 네 계절을 다 봄'); assert.ok(again > 0, '다시 봄이 오는 판도 있음');
+});
+test('🌳 숲의 해치: 계절마다 싸우는 법 · 가을엔 날쌘 펫과 정찰만 제대로 맞힘 · 겨울엔 차례마다 얼림', () => {
+  const evs = []; for (let k = 1; k <= 60; k++) { const P = four(15); for (const e of fight(P, [haechi()], rng(k)).events) evs.push(e); }
+  const mine = (q) => evs.filter((e) => e.season === q); assert.ok(mine(1).some((e) => e.blow) && !mine(0).some((e) => e.blow)); assert.ok(mine(2).some((e) => e.gust) && mine(3).some((e) => e.gust) && !mine(1).some((e) => e.gust)); assert.ok(mine(3).filter((e) => blows(e).some((x) => x.id === 'freeze')).length > mine(3).length * .7);
+  const veil = evs.filter((e) => e.veil); assert.ok(veil.length > 20 && veil.every((e) => !['nimble', 'scout'].includes(roleOf({ p0: 'panda', p1: 'redpanda', p2: 'cat', p3: 'rabbit' }[e.a]))));
+});
+test('🌳 숲의 심장은 아직 게임 어디에도 안 나옴: 스테이지 목록 · 새 지도', () => {
+  assert.ok(!('heart' in THEMES)); assert.equal(stageOf('heart'), HEART_STAGE); assert.equal(stageOf('moss'), THEMES.moss); assert.equal(stageOf('없는 곳'), THEMES.moss);
 });
 
 // 🍀 행운의 네잎클로버

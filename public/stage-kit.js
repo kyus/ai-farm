@@ -19,7 +19,8 @@ export const E = {
   back: (p) => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2, bounce: (p) => 1 - Math.abs(Math.cos(p * Math.PI * 2.5)) * (1 - p) ** 1.6,
 };
 const imgs = new Map();
-export const stageSrc = (theme, star) => `/assets/stages/${theme}.webp${star >= 3 ? '#deep' : ''}`;
+const BORROW = { heart: 'moss' }; // 🌳 배경 그림이 오기 전까지 이끼 숲을 빌려 씀
+export const stageSrc = (theme, star) => `/assets/stages/${BORROW[theme] || theme}.webp${star >= 3 && !BORROW[theme] ? '#deep' : ''}`;
 // 초당 그리는 장수를 농장(scene.js FPS)과 같게: 보는 동안 60, 다른 창을 쓰는 동안 30. 120Hz 화면에서 두 배로 그리지 않게
 export function pacer() {
   let due = 0;
@@ -30,7 +31,7 @@ export function load(src) {
     if (!imgs.has(src)) imgs.set(src, load(src.slice(0, -5)).then((i) => { if (!i) return i; const k = document.createElement('canvas'), g = k.getContext('2d'); k.width = i.width; k.height = i.height; g.drawImage(i, 0, 0); g.globalCompositeOperation = 'color'; g.globalAlpha = .55; g.fillStyle = '#7a4fd0'; g.fillRect(0, 0, k.width, k.height); g.globalCompositeOperation = 'multiply'; g.globalAlpha = 1; g.fillStyle = '#b9a6ea'; g.fillRect(0, 0, k.width, k.height); return k; }));
     return imgs.get(src);
   }
-  if (!imgs.has(src)) imgs.set(src, new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; }));
+  if (!imgs.has(src)) imgs.set(src, new Promise((ok) => { const i = new Image(); i.onload = () => (src.includes('haechi') ? createImageBitmap(i).then(ok, () => ok(i)) : ok(i)); /* 큰 그림은 미리 풀어 둠 (그릴 때마다 풀면 느림) */ i.onerror = () => ok(null); i.src = src; }));
   return imgs.get(src);
 }
 

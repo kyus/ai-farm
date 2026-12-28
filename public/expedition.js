@@ -160,7 +160,13 @@ export const TRICKS = {
   cover: { name: '내가 막을게!', p: 0.45, k: 0.8 }, // 옆 친구 대신 맞음 (날쌘 펫은 돌아서 감)
   freeze: { name: '꽁꽁!', p: 0.25 }, // 얼면 한 차례 쉼 · 치유 펫이 돌보면 녹음 · 추위에 사는 펫(COLDPROOF)은 안 얾
   gust: { name: '눈보라!', every: 3, k: 0.48 }, // every 번째 차례마다 모두를 때리고 하나를 얼림
+  bud: { name: '새순' }, again: { name: '다시 봄' }, // 🌸 숲의 해치: 봄마다 돋는 새순 · 겨울을 넘기면 다시 봄 (HEART)
 };
+// 🌳 숲의 수호자 (seasons): 체력이 한 칸(4분의 1) 줄 때마다 계절이 바뀌고 싸우는 법도 바뀜. 제 차례에 한 계절씩만 넘어감
+// 봄 0: 때리고 heal 만큼 회복 (buds 번까지) · 여름 1: blowEvery 번째마다 blow 배 · 가을 2: 낙엽에 숨어 날쌘·정찰이 아니면 veil 만큼 덜 아프고, gustAEvery 번째마다 모두를 침
+// 겨울 3: gustWEvery 번째마다 모두를 치고 차례마다 하나를 얼림. winter 번을 버티면 again 만큼 회복하고 rage 배 세져서 다시 봄
+export const HEART = { heal: 0.06, buds: 3, blow: 1.7, soft: 0.8, blowEvery: 2, veil: 0.55, gustA: 0.4, gustAEvery: 3, gustW: 0.42, gustWEvery: 2, winter: 5, again: 0.3, rage: 2 };
+export const SEASONS4 = ['spring', 'summer', 'autumn', 'winter'];
 export const COLDPROOF = ['polarbear', 'penguin', 'dragon'];
 export const kidsIn = (events) => (events || []).flatMap((e) => blows(e).flatMap((b) => b.kids || [])); // 싸우다 갈라져 나온 적들
 export const blows = (e) => [e, ...(e.fx || []), ...(e.gust || []).flatMap(blows)]; // 한 차례에 일어난 일을 납작하게 (t · dmg · heal)
@@ -188,8 +194,11 @@ export const THEMES = {
     boss: { id: 'mammoth', name: '서리 매머드', angry: '성난 서리 매머드', emoji: '🦣', hp: 188, atk: 34, agi: 6, skill: 'gust', boss: true },
   },
 };
+// 🌳 숲의 심장 (★4): 아직 수호자와 싸우는 장면만 있어 THEMES 에 안 넣음 — 지도·야영지·보상 어디에도 안 나옴 (방과 보상이 정해지면 옮김)
+export const HEART_STAGE = { name: '숲의 심장', emoji: '🌳', stage: 'moss', cover: '이끼가 길을 덮었어요', pay: 0, foes: [], boss: { id: 'haechi', name: '숲의 해치', emoji: '🦁', hp: 4200, atk: 350, agi: 9, boss: true, seasons: true } };
+export const stageOf = (id) => (id === 'heart' ? HEART_STAGE : THEMES[themeOf(id)]);
 // 지도 하나가 주는 것: 특징 × 스테이지 (what: coins · stone · xp · prize)
-export const richOf = (theme, trait, what) => (traitOf(trait)[what] ?? 1) * (THEMES[themeOf(theme)].pay ?? 1);
+export const richOf = (theme, trait, what) => (traitOf(trait)[what] ?? 1) * (stageOf(theme).pay ?? 1);
 export const giftOdds = (star, theme, trait) => { // 보스 상자의 특별한 것: 셋을 합쳐 100% 를 넘으면 고르게 줄임 (뒤쪽 것이 안 밀려나게)
   const P = EXP_GIFT_P[star] || {}, sum = Object.values(P).reduce((a, x) => a + x, 0), k = Math.min(richOf(theme, trait, 'prize'), sum ? 1 / sum : 0); return Object.fromEntries(Object.entries(P).map(([id, p]) => [id, p * k]));
 };
@@ -249,9 +258,9 @@ export function makeDungeon(seed, star = 1, trait) {
 // 적 무리: 칸이 깊을수록·별이 높을수록 셈 · 정예는 하나가 크고 셈
 // 🔥 세기 (2026-12-27 다시 잡음): 처음 세 판은 거의 지고, 키우며 다니는 60판 전체로도 클리어율이 절반 아래. 바꾸면 '키우는 흐름'으로 다시 재기 — 한 레벨의 승률만 보면 실제보다 어렵게 보임
 export const EXP_FOE_K = { 1: 17, 2: 21.5, 3: 32 }, EXP_FOE_DEPTH = 0.1;
-export const EXP_BOSS_K = { 1: { hp: 8.6, atk: 7.4 }, 2: { hp: 9.4, atk: 10.2 }, 3: { hp: 13, atk: 17.6 } }; // 보스는 체력이 적고 힘이 셈: 길게 끌지 않고 40번 안팎에 끝남
+export const EXP_BOSS_K = { 1: { hp: 8.6, atk: 7.4 }, 2: { hp: 9.4, atk: 10.2 }, 3: { hp: 13, atk: 17.6 }, 4: { hp: 1, atk: 1 } }; // 보스는 체력이 적고 힘이 셈: 길게 끌지 않고 40번 안팎에 끝남
 export function makeFoes(theme, star, L, kind, r, trait) {
-  const T = THEMES[theme], hard = T.foe || 1, k = EXP_FOE_K[star] * (1 + EXP_FOE_DEPTH * L);
+  const T = stageOf(theme), hard = T.foe || 1, k = EXP_FOE_K[star] * (1 + EXP_FOE_DEPTH * L);
   if (kind === 'boss') { const b = EXP_BOSS_K[star], rage = traitOf(trait).boss || 1, m = rage * hard, hp = Math.round(T.boss.hp * b.hp * m); return [{ ...T.boss, ...(rage > 1 && { name: T.boss.angry }), key: 'e0', hp, max: hp, atk: Math.round(T.boss.atk * b.atk * m) }]; }
   const n = kind === 'elite' ? 2 : 2 + (r() < 0.45 || star >= 3 ? 1 : 0), out = []; // ★3 부터는 늘 셋
   for (let i = 0; i < n; i++) {
@@ -269,7 +278,7 @@ const scaleFoe = (f, k, i) => ({ ...f, key: `e${i}`, hp: Math.round(f.hp * k), m
 
 // 🧺 도시락 바구니: 특등급 작물을 담아 떠나고, 싸울 때 펫이 제 차례마다 식량을 EXP_LUNCH_EAT[별] 만큼 먹음 (EXP_LUNCH: 작물 하나의 식량 — 비쌀수록 큼). 다 떨어지면 배고파서 차례를 쉼
 export const EXP_LUNCH = { carrot: 1, tomato: 2, corn: 3, strawberry: 5, pumpkin: 8, watermelon: 12, blueberry: 16, grape: 20, pineapple: 25 };
-export const EXP_LUNCH_EAT = { 0: 10, 1: 10, 2: 15, 3: 20 }; // 네 마리가 알아서 담기만큼 먹으면 5,600 · 9,600 · 16,800 — 별 하나짜리 한 번이 첫 강화 한 번(당근 5,000)과 비슷한 무게
+export const EXP_LUNCH_EAT = { 0: 10, 1: 10, 2: 15, 3: 20, 4: 20 }; // 네 마리가 알아서 담기만큼 먹으면 5,600 · 9,600 · 16,800 — 별 하나짜리 한 번이 첫 강화 한 번(당근 5,000)과 비슷한 무게
 export const EXP_LUNCH_LOW = 20, EXP_LUNCH_WARN = { 0: 20, 1: 80, 2: 100, 3: 130 }, EXP_LUNCH_FILL = { 0: 50, 1: 140, 2: 160, 3: 210 }; // 남은 턴: 이보다 적으면 빨갛게 · 별마다 떠나기 전에 한 번 물어봄 (네 마리로 끝까지 가면 보통 60~160턴) · FILL: 알아서 담을 때
 // 🎉 승리 잔치: 보스를 이기면 남은 도시락을 모두 먹어 치움. turns 턴 치까지는 먹은 만큼 경험치가 더 오르고 (끝까지 xp 배), 그 위로는 그냥 먹기만 함 → 너무 많이 담으면 손해
 export const EXP_FEAST = { turns: 50, xp: 0.3 };
@@ -321,7 +330,8 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
       const fs = alive(foes);
       t = is(x, 'penguin') ? fs.sort((a, b) => a.hp - b.hp)[0] : x.role === 'striker' ? fs.sort((a, b) => b.hp - a.hp)[0] : fs[Math.floor(r() * fs.length)];
       const man = x.role !== 'nimble' && fs.find((f) => f.skill === 'cover' && f !== t); if (man && r() < TRICKS.cover.p) { hit(x, man, true, TRICKS.cover.k, [{ k: man.key, id: 'cover', t: man.key, from: t.key }]); return; }
-    } else if (x.skill === 'gust' && turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key) % TRICKS.gust.every === 0) return gust(x);
+    } else if (x.seasons) return guardian(x);
+    else if (x.skill === 'gust' && turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key) % TRICKS.gust.every === 0) return gust(x);
     else {
       const row = alive(party).filter((p) => !!p.front === (x.skill !== 'back')), pool = row.length ? row : alive(party);
       const guards = pool.filter((p) => p.role === 'guard');
@@ -334,8 +344,19 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
   function breath(x) { // 서리 브레스: 눈보라처럼 한 차례의 일이라 이벤트 하나로 (breath: 화면이 뿜는 동작을 고름)
     const at = events.length, fs = alive(foes); for (const f of fs) hit(x, f, true, fs.length > 1 ? BREATH.k : BREATH.solo); const [first, ...rest] = events.splice(at); events.push({ ...first, gust: rest, breath: true });
   }
-  function gust(x) { // 눈보라: 모두를 한 번에 때리고 하나를 얼림 (한 차례의 일이라 이벤트 하나로)
-    const at = events.length; for (const p of alive(party)) hit(x, p, false, TRICKS.gust.k); const [first, ...rest] = events.splice(at); events.push({ ...first, gust: rest });
+  function sweep(x, k) { const at = events.length; for (const p of alive(party)) hit(x, p, false, k); const [first, ...rest] = events.splice(at); events.push({ ...first, gust: rest }); } // 모두를 한 번에 (한 차례의 일이라 이벤트 하나로)
+  function guardian(x) { // 🌳 숲의 해치. 이벤트에 season: 지금 계절 · turned: 막 바뀜 · blow: 천둥 발구르기
+    const H = HEART, at = events.length, n = turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key), was = x.season || 0, up = Math.min(3, Math.floor((1 - x.hp / (x.base || x.max)) * 4 + 1e-9)); let again = 0;
+    let q = Math.min(was + 1, Math.max(was, up)); // 한 번에 크게 깎여도 계절은 하나씩
+    if (q === 3 && (x.cold = (x.cold || 0) + 1) > H.winter) { q = x.cold = x.buds = 0; const hp = Math.min(x.max, x.hp + Math.round(x.max * H.again)); again = hp - x.hp; x.hp = x.base = hp; x.atk = Math.round(x.atk * H.rage); }
+    x.season = q; const aim = () => { const row = alive(party).filter((p) => p.front), pool = row.length ? row : alive(party), g = pool.filter((p) => p.role === 'guard'); return g.length && r() < 0.65 ? g[Math.floor(r() * g.length)] : pool[Math.floor(r() * pool.length)]; }, blow = q === 1 && n % H.blowEvery === 0;
+    if (q === 2 && n % H.gustAEvery === 0) sweep(x, H.gustA); else if (q === 3 && n % H.gustWEvery === 0) sweep(x, H.gustW); else hit(x, aim(), false, q === 1 ? (blow ? H.blow : H.soft) : 1);
+    const ev = events[at], add = (id, t, more) => (ev.fx ||= []).push({ k: x.key, id, t, ...more }); ev.season = q; if (q !== was) ev.turned = true; if (blow) ev.blow = true; if (again) ev.again = again;
+    if (q === 0 && !again && (x.buds = (x.buds || 0) + 1) <= H.buds && x.hp > 0) { const h = Math.min((x.base || x.max) - x.hp, Math.round(x.max * H.heal)); if (h > 0) { x.hp += h; add('bud', x.key, { heal: h }); } }
+    if (q === 3) { const p = alive(party).filter((c) => canFreeze(c)); if (p.length) freeze(x, p[Math.floor(r() * p.length)], (ev.fx ||= [])); }
+  }
+  function gust(x) { // 눈보라: 모두를 한 번에 때리고 하나를 얼림
+    sweep(x, TRICKS.gust.k);
     const p = alive(party).filter((q) => canFreeze(q)); if (p.length) freeze(x, p[Math.floor(r() * p.length)], (events.at(-1).fx ||= []));
   }
   function canFreeze(p) { return !stun.has(p.key) && !COLDPROOF.includes(speciesOf(p.pet)); }
@@ -351,6 +372,7 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     if (isPet && alive(party).some((p) => is(p, 'parrot'))) dmg *= GIFT.parrot;
     if (isPet && warm('striker')) dmg *= 1 + WARM.striker; if (!isPet && warm('guard')) dmg *= 1 - WARM.guard;
     if (is(x, 'bear') && x.hp < x.max * GIFT.bearAt) { dmg *= GIFT.bear; gift(x, x); }
+    const veil = isPet && t.seasons && t.season === 2 && x.role !== 'nimble' && x.role !== 'scout'; if (veil) dmg *= 1 - HEART.veil; // 🍂 낙엽에 가려 빗맞음
     if (weak.has(x.key)) dmg *= GIFT.alpaca;
     if (isPet && sneezy.delete(x.key)) dmg *= TRICKS.sneeze.k;
     if (shell.delete(t.key)) { dmg *= GIFT.turtle; gift(t, t); }
@@ -358,7 +380,7 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     const tail = !isPet && saves > 0 && dmg >= t.hp && !is(t, 'gumiho') && alive(party).find((p) => is(p, 'gumiho') && !stun.has(p.key));
     if (tail) { saves--; gift(tail, tail); events.push({ a: x.key, t: tail.key, dmg: 0, save: t.key, fx }); return false; } // 구미호가 뛰어들어 꼬리로 다 막음
     t.hp = Math.max(0, t.hp - dmg);
-    const ev = { a: x.key, t: t.key, dmg, crit: crit || undefined, ko: t.hp === 0 || undefined }; events.push(ev);
+    const ev = { a: x.key, t: t.key, dmg, crit: crit || undefined, ko: t.hp === 0 || undefined }; if (veil) ev.veil = true; events.push(ev);
     if (x.skill === 'drain' && x.hp > 0 && x.hp < x.max) { const h = Math.min(x.max - x.hp, Math.max(1, Math.round(dmg * TRICKS.drain.k))); x.hp += h; trick('drain', x, x, { heal: h }); }
     if (x.skill === 'sneeze' && t.hp > 0 && !sneezy.has(t.key) && r() < TRICKS.sneeze.p) { sneezy.add(t.key); trick('sneeze', x, t); }
     if (x.skill === 'freeze' && t.hp > 0 && canFreeze(t) && r() < TRICKS.freeze.p) freeze(x, t, fx);
