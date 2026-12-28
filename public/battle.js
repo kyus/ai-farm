@@ -2,7 +2,7 @@
 // createBattle(canvas, { party, foes, events, win, pets: 동물 시트 표(scene.js PETS), … }) → { play, stop, skip }. 화면은 1280×720 으로 그리고 칸에 맞춰 늘림.
 import { t, tr } from './i18n.js';
 import { GIFTS, WARM_SAY, warmPct, EXP_LUNCH, EXP_LUNCH_LOW, eatLunch, lunchTurns, TRICKS, kidsIn, blows } from './expedition.js';
-import { drawGrow, growOf } from './legend-glow.js';
+import { drawGrow, drawGrowOne, growOf } from './legend-glow.js';
 import { drawBreath, warmBreath, breathPose, breathMouth, BREATH_TAIL } from './frost-breath.js';
 import { flap, stageSrc, ROLE_COLOR, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit } from './stage-kit.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
@@ -32,6 +32,7 @@ const MOCK = {
 export const petSpot = (k) => [[500, 372, 244, 116][k], k % 2 ? 606 : 522];
 export const foeSpot = (k, n, boss) => [n === 1 ? 960 : (n === 2 ? [830, 1060] : [800, 960, 1130])[k], boss ? 612 : k % 2 ? 522 : 606];
 
+const ORB = '/assets/props/fox-orb.webp';
 const CRUMB = { carrot: '#ff9a3c', tomato: '#f0523c', corn: '#ffd84d', strawberry: '#f0445a', pumpkin: '#f09a2e', watermelon: '#f2596a', blueberry: '#5a7be0', grape: '#9a5ad0', pineapple: '#ffd24a' }; // 먹을 때 튀는 부스러기
 export function createBattle(canvas, o) {
   const c = canvas.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -73,6 +74,7 @@ export function createBattle(canvas, o) {
   function tip() { if (!chief || hud.in < 1 || ended) return; if (hud.turn < 4) chief.hint('덩굴에 걸린 얼굴 순서대로 움직인다네', [52, 112, 1], 700); else if (hud.turn < 9) chief.hint('바구니의 식량을 먹으며 힘을 내는구먼', [LX, LY - 46], 700); }
   function root(e, a, x) {
     if (skip || dead || e.ko && x === lord?.u) return; const name = tr(a.isPet ? a.name : x.name), calm1 = keep.quiet(900);
+    if (e.charm) return void (calm1 && keep.joy(t(any(['저것 봐, 홀렸어!', '자기들끼리 싸운다!']))));
     if (e.ko) return a.isPet ? keep.joy(t(any(['해치웠다!', '좋았어!', '최고야!']))) : keep.gasp(t('안 돼!'), 1300); if (!a.isPet && !e.miss && e.dmg > x.max * .2 && calm1) return keep.gasp(t(any(['앗, 조심해!', '아프겠다…'])));
     if (a.isPet && e.crit && calm1) return keep.cheer(t('바로 그거야!')); if (e.heal && calm1) return keep.cheer(t('고마워, {name}!', { name })); if (!a.isPet && e.miss && calm1) return keep.cheer(t('잘 피했어!'));
     if (a.isPet && keep.quiet(2400)) keep.cheer(Math.random() < .5 ? t('{name}, 힘내!', { name }) : t(any(['할 수 있어!', '조금만 더!', '잘한다!'])));
@@ -207,8 +209,8 @@ export function createBattle(canvas, o) {
   }
   async function guardUp(u) { if (skip) return null; const st = { on: 0, hit: 0, off: false }; shieldFx(u, st); u.frame = u.mock?.hide ?? u.idle; dust(atX(u), u.y, 4); move(u, { ox: u.ox + 26, sx: 1.08, sy: .94 }, 160, E.back); await tween(170, (p) => { st.on = p; }, E.out); return st; }
   function guardDown(u, st) { if (!st || st.gone) return; st.gone = true; tween(220, (p) => { st.on = 1 - p; }).then(() => { st.off = true; }); move(u, { ox: 0, sx: 1, sy: 1 }, 260, E.io); }
-  function strike(a, x, e, { color = '#ffd27a', heavy = false, st = null, smash = false } = {}) { // smash: 위에서 내려찍혀 납작해졌다 튀어 오름
-    const dir = a.isPet ? 1 : -1, X = atX(x), Y = midY(x), big = heavy || e.crit || e.ko;
+  function strike(a, x, e, { color = '#ffd27a', heavy = false, st = null, smash = false, dir = a.isPet ? 1 : -1 } = {}) { // smash: 위에서 내려찍혀 납작해졌다 튀어 오름 · dir: 밀리는 쪽
+    const X = atX(x), Y = midY(x), big = heavy || e.crit || e.ko;
     a.bv += dir * 620 * a.soft; if (!skip && !calm) { cam.punch = st ? .035 : e.crit || e.ko ? .11 : big ? .075 : .04; if (e.crit || e.ko) slowMs = e.ko ? 260 : 170; }
     setHp(x, x.hp - e.dmg); cue(st ? 'clang' : smash ? 'thud' : e.crit ? 'crit' : x.id === 'shroom' ? 'puff' : big ? 'smack' : 'hit'); if (e.ko && x !== lord?.u) cue('ko', x.boss); if (e.veil) lord?.veiled();
     if (st) { // 방패로 받아 냄
@@ -235,7 +237,7 @@ export function createBattle(canvas, o) {
     if (u.boss) { flash(.5); shake(26); hitstop(260); ring(X, u.y, 420, '#d9ffb0', 900, .32, 26); crack(X, u.y, 260); for (let i = 0; i < 6; i++) sleep(i * 110).then(() => { rocks(X + rnd(-90, 90), Y + rnd(-60, 80), 8); impact(X + rnd(-100, 100), Y + rnd(-110, 110), 70, '#c6ff9a'); shake(12); }); }
     if (!u.boss) { move(u, { ox: u.ox + 170, rot: 3.6 }, 460, E.out); tween(460, (p) => { u.z = Math.sin(p * Math.PI * .8) * 130; }, E.lin); } // 빙글 돌며 날아감
     tween(u.boss ? 900 : 480, (p) => { u.alpha = 1 - p; u.flash = p < .6 ? 1 - p : 0; u.sy = 1 - p * .35; u.sx = 1 + p * .18; }, E.in);
-    burst(u.boss ? 50 : 18, () => ({ x: X + rnd(-u.h * .4, u.h * .4), y: Y + rnd(-u.h * .4, u.h * .4), vx: rnd(-50, 50), vy: rnd(-190, -40), size: rnd(10, 26), life: rnd(600, 1300), color: mood.ko })); litter(X, Y, u.boss ? 24 : 8, 60); u.ice = false;
+    burst(u.boss ? 50 : 18, () => ({ x: X + rnd(-u.h * .4, u.h * .4), y: Y + rnd(-u.h * .4, u.h * .4), vx: rnd(-50, 50), vy: rnd(-190, -40), size: rnd(10, 26), life: rnd(600, 1300), color: mood.ko })); litter(X, Y, u.boss ? 24 : 8, 60); u.ice = u.charm = false; u.rime = 0;
   }
   function dodge(a, x) { cue('whoosh'); ghost(x, '#ffffff', 320); pop(x, t('빗나감'), 'miss'); move(x, { ox: (a.isPet ? 1 : -1) * 54, z: 34 }, 130, E.out).then(() => move(x, { ox: 0, z: 0 }, 230, E.io)); }
   // 🎁 고유 재주: 그 펫 머리 위에 재주 이름이 뜨고 받는 쪽에 표시가 남음
@@ -247,12 +249,20 @@ export function createBattle(canvas, o) {
     if (g.id === 'capybara') { if (x === u) cue('heal'); burst(6, () => ({ kind: 'dot', x: atX(x) + rnd(-34, 34), y: x.y - rnd(20, 70), vx: rnd(-14, 14), vy: rnd(-90, -40), size: rnd(12, 24), life: rnd(500, 900), color: '#fff3dc' })); } // ♨️ 김
     if (g.id === 'bear') { x.flash = .5; x.flashC = '#ff8a4a'; ring(atX(x), x.y, 130, '#ff8a4a', 420); }
     if (g.id === 'polarbear') { x.ice = true; x.flash = .8; x.flashC = '#9fe4ff'; sparks(atX(x), midY(x), 16, '#bff0ff'); }
+    if (g.id === 'dragon') x.boss ? frost(x) : freezeUp(x, t(TRICKS.freeze.name));
     if (g.id === 'alpaca') { x.flash = .5; x.flashC = '#c9f07a'; burst(10, () => ({ kind: 'goo', x: atX(x), y: midY(x), vx: rnd(-160, 160), vy: rnd(-220, -40), g: 900, floor: x.y, size: rnd(4, 9), life: rnd(400, 700), color: '#d9f2a0' })); }
+  }
+  const freezeUp = (x, name) => { x.ice = true; x.flash = .9; x.flashC = '#9fe4ff'; x.jit = 6; pop(x, name, 'guard', x.role === 'guard' ? -92 : -34); snow(atX(x), midY(x), 12, .7); ring(atX(x), x.y, 100, '#bfeaff', 420); cue('unlock'); };
+  const frost = (x) => { x.rime = 1; x.flash = .8; x.flashC = '#9fe4ff'; sleep(260).then(() => { if (x.rime) pop({ ...x, ox: x.ox - 52 }, t('서리가 앉았다!'), 'guard', -64); }); snow(atX(x), midY(x), 14, .8); cue('unlock'); }; // 보스는 안 얼고 서리만 앉음: 다음 한 대에 깨짐
+  function shatter(x) { // ❄️ 언 적을 때리면 얼음이 깨지며 더 아픔
+    const X = atX(x), Y = midY(x); x.ice = false; x.rime = 0; pop(x, t(TRICKS.crack.name), 'guard', -66); cue('clang'); flash(.22, '#dff4ff'); impact(X, Y, x.boss ? 150 : 104, '#bfe9ff'); sparks(X, Y, 18, '#e8f8ff', 1.1); snow(X, Y, 14, 1.1);
+    burst(x.boss ? 26 : 16, () => ({ kind: 'rock', x: X + rnd(-34, 34), y: Y + rnd(-50, 40), vx: rnd(-420, 420), vy: rnd(-620, -160), g: 1400, floor: x.y + rnd(0, 14), size: rnd(6, 15), vr: rnd(-11, 11), life: rnd(600, 950), color: ['#a9e0f8', '#e6f8ff', '#7cc4ec'][Math.floor(rnd(0, 3))] }));
   }
   // 👾 몬스터의 재주
   function trick(g) {
     const u = by[g.k], x = by[g.t], name = t(TRICKS[g.id].name); if (!u || !x) return;
-    if (g.id === 'freeze') { x.ice = true; x.flash = .9; x.flashC = '#9fe4ff'; x.jit = 6; pop(x, name, 'guard', x.role === 'guard' ? -92 : -34); snow(atX(x), midY(x), 12, .7); ring(atX(x), x.y, 100, '#bfeaff', 420); cue('unlock'); }
+    if (g.id === 'freeze') freezeUp(x, name);
+    else if (g.id === 'crack') shatter(x);
     else if (g.id === 'drain') { setHp(x, x.hp + g.heal); pop(u, `+${g.heal}`, 'heal', -20); pop(u, name, 'mock', -56); }
     else if (g.id === 'sneeze') { pop(x, name, 'mock', x.role === 'guard' ? -92 : -34); spores(atX(x) + 24, x.y - x.h * x.k * .6, 9, .7); squash(x, .22); }
     else if (g.id === 'soft') { pop(x, name, 'mock', -40); squash(x, .3); }
@@ -284,8 +294,17 @@ export function createBattle(canvas, o) {
     return lost(u, why);
   }
   async function lost(u, why) { // 차례를 놓침: 꽁꽁 얼었거나 깜짝 놀람
-    const cold = why === 'cold'; u.flash = .9; u.flashC = cold ? '#9fe4ff' : '#fff2b0'; pop(u, t(cold ? '꽁꽁!' : '깜짝!'), cold ? 'guard' : 'mock'); if (cold) sparks(atX(u), midY(u), 14, '#bff0ff', .6);
+    if (why === 'charm') { pop(u, t('헤롱헤롱~'), 'mock'); hearts(u, 6); await tween(760, (p) => { u.rot = Math.sin(p * TAU * 2) * .12; }, E.lin); u.rot = 0; u.charm = false; return sleep(120); } // 혼자 남아 홀린 채 멍하니
+    const cold = why === 'cold'; u.flash = .9; u.flashC = cold ? '#9fe4ff' : '#fff2b0'; pop(u, t(cold ? (u.ice ? '꽁꽁!' : '얼얼…') : '깜짝!'), cold ? 'guard' : 'mock'); if (cold) sparks(atX(u), midY(u), 14, '#bff0ff', .6);
     for (let i = 0; i < 4; i++) { u.jit = u.boss ? 4 : 7; await sleep(90); } if (u.ice) { u.ice = false; snow(atX(u), midY(u), 14, .8); } await sleep(160);
+  }
+  function heart(x, y, r, col, rot = 0) { c.save(); c.translate(x, y); c.rotate(rot); c.scale(r / 10, r / 10); c.beginPath(); c.moveTo(0, 9); c.bezierCurveTo(-15, -2, -9, -13, 0, -5); c.bezierCurveTo(9, -13, 15, -2, 0, 9); c.closePath(); c.lineWidth = 4.5; c.lineJoin = 'round'; c.strokeStyle = INK; c.stroke(); c.fillStyle = col; c.fill(); c.fillStyle = 'rgba(255,255,255,.65)'; c.beginPath(); c.ellipse(-4.2, -4.4, 2.3, 1.6, -.6, 0, TAU); c.fill(); c.restore(); }
+  function hearts(u, n) { const X = atX(u), Y = u.y - u.z - (u.fly || 0) - u.h * u.k * .8; for (let i = 0; i < n; i++) { const dx = rnd(-44, 44), up = rnd(50, 110), r = rnd(8, 13), w = rnd(0, TAU); sleep(i * 70).then(() => fx(rnd(700, 1000), (p) => { c.globalAlpha = Math.min(1, (1 - p) * 2.4); heart(X + dx + Math.sin(p * 7 + w) * 9, Y - up * E.out(p), r * Math.min(1, p * 6), i % 2 ? '#ff9ed2' : '#d79bff', Math.sin(p * 6 + w) * .3); })); } }
+  function charmMark(u) { // 홀린 표시: 머리 위를 도는 하트 셋
+    const X = atX(u), Y = u.y - u.z - (u.fly || 0) - u.h * u.k - 44, R = 38; for (let i = 0; i < 3; i++) { const a = now / 460 + i * TAU / 3; heart(X + Math.cos(a) * R, Y + Math.sin(a) * R * .3, 9.5 * (1 + Math.sin(a) * .22), i % 2 ? '#d79bff' : '#ff9ed2', Math.cos(a) * .2); }
+  }
+  function frostMark(u) { // 서리 앉은 보스: 머리 둘레를 도는 눈 결정
+    const X = atX(u) - 6, Y = u.y - u.z - u.h * u.k * .86, R = u.h * u.k * .36; for (let i = 0; i < 5; i++) { const a = now / 900 + i * TAU / 5, d = Math.sin(a); drawGrowOne(c, 'snow-scale', X + Math.cos(a) * R, Y + d * R * .3 + Math.sin(now / 300 + i) * 4, 14 * (1 + d * .28), { rot: now / 1400 + i, al: .7 + .3 * d }); }
   }
   function badge(u, role, say) { // 받은 온기: 역할 문양과 숫자가 머리 위로 떠오름
     const x = atX(u), y = Math.max(150, u.y - u.h * u.k - 34); fx(1500, (p) => { const q = E.back(clamp(p * 5, 0, 1)); c.globalAlpha = clamp((1 - p) * 4, 0, 1); c.translate(x, y - E.out(p) * 26); c.scale(q, q); roleIcon(role, 0, -26, 17); text(say, 0, 14, 27, { fill: ROLE_COLOR[role] }); });
@@ -343,6 +362,34 @@ export function createBattle(canvas, o) {
       const push = tween(DUR * 1000, (p) => { const b = p * DUR, P = breathPose(b, TURN); a.frame = b < TURN ? 23 : 24; a.jit = b < TURN ? 1 : 3; a.rot = P.rot; a.ox = ox0 + P.dx * s; }, (p) => p); await sleep(300);
       for (const g of all) { const u = by[g.t]; land(a, u, g, { color: '#bfe6ff' }); if (!g.miss) { u.flashC = '#9fe4ff'; snow(atX(u), midY(u), 9); } await sleep(all.length > 1 ? 230 : 90); } await push;
       a.frame = 25; a.rot = a.jit = 0; move(cam, { dim: 0 }, 300); const [px, py] = mouth(24); burst(5, () => ({ kind: 'dust', x: px, y: py, vx: rnd(30, 90), vy: rnd(-60, -10), drag: 2, size: rnd(8, 15), life: rnd(400, 700), color: '#eaf7ff' })); await move(a, { z: 30, sx: 1.04, sy: .95 }, 420, E.io); await sleep(260); a.sx = a.sy = 1; unfocus(); a.frame = a.idle; await home(a, y, 360, 40); a.z = 0;
+    },
+    async lure(a, x, e) { // 🦊 여우 홀림: 여우구슬을 띄워 적의 눈앞에서 추처럼 흔듦
+      const img = art[ORB], s = a.h * a.k, X0 = atX(a) + s * .3, Y0 = a.y - s * .82, L = 92, X = atX(x) - 8, Y = x.y - (x.fly || 0) - x.h * x.k * .62 - L, st = { x: X0, y: Y0, r: 0, an: 0, cord: 0, off: false }, big = 25;
+      call(t('여우 홀림'), '#f0c2ff'); focus((atX(a) + X) / 2 + 40, 420, 1.08, 320); move(cam, { dim: .36 }, 280); a.frame = 22; squash(a, .12); cue('charm');
+      fxs.push({ t: 0, ms: 9000, layer: 'over', done: () => st.off, draw: () => {
+        const z = st.r * 5.2; if (st.cord > 0) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = st.cord * .55; c.strokeStyle = '#f3b8ff'; c.lineWidth = 3; c.setLineDash([3, 9]); c.lineDashOffset = -now / 40; c.beginPath(); c.moveTo(X, Y); c.lineTo(st.x, st.y); c.stroke(); c.restore(); }
+        c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .8 + .2 * Math.sin(now / 120); c.drawImage(glow('#f3a8ff'), st.x - z / 2, st.y - z / 2, z, z); c.restore(); c.save(); c.translate(st.x, st.y); c.rotate(-st.an * .6); if (img) c.drawImage(img, -st.r, -st.r, st.r * 2, st.r * 2); c.restore(); } });
+      let n = 0; const trail = () => { if (n++ % 2 === 0) part({ kind: 'dot', x: st.x + rnd(-8, 8), y: st.y + rnd(-8, 8), vy: rnd(10, 60), size: rnd(12, 24), life: rnd(320, 620), color: n % 4 ? '#f3a8ff' : '#c98bff' }); };
+      await tween(300, (p) => { st.r = big * .8 * p; st.y = Y0 - 34 * E.out(p); }, E.back); const y1 = st.y, sw = .72, x2 = X - Math.sin(sw) * L, y2 = Y + Math.cos(sw) * L;
+      await tween(460, (p) => { st.x = lerp(X0, x2, p); st.y = lerp(y1, y2, p) - Math.sin(p * Math.PI) * 120; st.r = lerp(big * .8, big, p); trail(); }, E.io); a.frame = 12; const SW = 3, r0 = x.rot;
+      await tween(SW * 380, (p) => { const q = Math.cos(p * SW * Math.PI), soft = 1 - p * .25; st.cord = Math.min(1, p * 8, (1 - p) * 6); st.an = -sw * q * soft; st.x = X + Math.sin(st.an) * L; st.y = Y + Math.cos(st.an) * L; x.rot = r0 - q * .11 * Math.min(1, p * 2.4); a.frame = [12, 30, 13, 31][Math.floor(p * 8) % 4]; trail(); if (n % 14 === 0) ring(st.x, st.y, 78, '#f3b8ff', 420, 1, 5, 'over'); }, E.lin);
+      const x3 = st.x, y3 = st.y; x.charm = true; x.flash = .7; x.flashC = '#ffc2ec'; pop(x, t('홀렸다!'), 'gift', -78); hearts(x, 7); ring(atX(x), x.y, 120, '#f3a8ff', 560); squash(x, .14); cue('heal'); tween(260, (p) => { x.rot = lerp(x.rot, 0, p); });
+      a.frame = 15; await tween(380, (p) => { st.x = lerp(x3, X0, p); st.y = lerp(y3, Y0, p) - Math.sin(p * Math.PI) * 90; st.r = lerp(big, 6, p); st.an = 0; trail(); }, E.io); st.off = true; sparks(X0, Y0, 6, '#f3b8ff', .4); move(cam, { dim: 0 }, 240); await sleep(160); unfocus(); a.frame = a.idle;
+    },
+    async foxfire(a, x, e) { // 🔥 보스는 안 홀리니 꼬리 끝에서 여우불 세 송이를 피워 던짐
+      const s = a.h * a.k, CX = atX(a) - s * .1, CY = a.y - s * .5, F = [-2.25, -1.57, -.89].map((g, i) => ({ i, x: CX + Math.cos(g) * s * .62, y: CY + Math.sin(g) * s * .72, r: 0, rot: 0, on: true })), X = atX(x) - x.h * x.k * .06 + (e.miss ? 330 : 0), Y = midY(x) - (e.miss ? 70 : 12), n = Math.max(1, a.grow || 1);
+      call(t('여우불'), '#d79bff'); focus((atX(a) + atX(x)) / 2, 420, 1.06, 320); move(cam, { dim: .42 }, 280); a.frame = 22; squash(a, .12);
+      fxs.push({ t: 0, ms: 9000, layer: 'over', done: () => F.every((f) => !f.on), draw: () => { for (const f of F) if (f.on && f.r > 0) { const z = f.r * 5.4; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .6 + .15 * Math.sin(now / 90 + f.i * 2); c.drawImage(glow('#c08bff'), f.x - z / 2, f.y - z / 2, z, z); c.restore(); drawGrowOne(c, 'fox-fire', f.x, f.y, f.r * (1 + Math.sin(now / 60 + f.i * 2) * .06), { n, rot: f.rot + Math.sin(now / 130 + f.i * 1.7) * .12 }); } } });
+      await Promise.all(F.map(async (f) => { await sleep(f.i * 150); cue('foxfire'); sparks(f.x, f.y, 6, '#e2b6ff', .35); const y0 = f.y; await tween(300, (p) => { f.r = 27 * p; f.y = y0 - 10 * p; }, E.back); })); a.frame = 12; await sleep(170);
+      await Promise.all(F.map(async (f) => { const k = 2 - f.i, x0 = f.x, y0 = f.y, up = 150 - k * 55; await sleep(k * 170); cue('whoosh', 1.3); a.frame = 15; let m = 0, px = x0, py = y0; const last = k === 2;
+        await tween(380, (p) => { f.x = lerp(x0, X, p); f.y = lerp(y0, Y + (k - 1) * 34, p) - Math.sin(p * Math.PI) * up; f.rot = Math.atan2(f.y - py, f.x - px) - Math.PI / 2; px = f.x; py = f.y; if (m++ % 2 === 0) part({ kind: 'dot', x: f.x + rnd(-9, 9), y: f.y + rnd(-9, 9), vy: rnd(-70, -10), size: rnd(14, 28), life: rnd(260, 480), color: m % 4 ? '#c98bff' : '#f3a8ff' }); }, E.in); f.on = false;
+        if (e.miss) { if (!k) land(a, x, e); return; } if (last) land(a, x, e, { color: '#d79bff', heavy: true }); else { cue('hit'); x.jit = 7; x.flash = .5; x.flashC = '#d79bff'; } impact(f.x, f.y, last ? 110 : 60, '#c98bff'); sparks(f.x, f.y, last ? 18 : 9, '#f3c8ff'); burst(last ? 16 : 7, () => ({ x: f.x + rnd(-40, 40), y: f.y + rnd(-30, 30), vx: rnd(-60, 60), vy: rnd(-240, -70), size: rnd(12, 26), life: rnd(420, 800), color: rnd(0, 1) < .5 ? '#b77bff' : '#ff9ee6' })); }));
+      move(cam, { dim: 0 }, 260); await sleep(320); unfocus(); a.frame = a.idle;
+    },
+    async dazed(a, x, e, y) { // 홀린 적이 돌아서서 제 편을 꽁
+      const d = x.x + x.y * .001 >= a.x + a.y * .001 ? 1 : -1; hearts(a, 4); await tween(420, (p) => { a.rot = Math.sin(p * TAU * 1.5) * .12; }, E.lin); a.rot = 0; await move(a, { sx: .2 }, 70, E.in); a.mir = d > 0; await move(a, { sx: 1 }, 90, E.out); a.frame = 1; cue('boing');
+      await hopTo(a, { ox: x.x - a.x - d * 78, y: x.y + 2 }, 360, 92); squash(a, .3); await move(a, { rot: d * .34 }, 90, E.in); land(a, x, e, { color: '#ffb0e2', heavy: true, dir: d }); move(a, { rot: 0 }, 200, E.back); await sleep(240); if (!e.ko) { pop(x, t('왜 나를?!'), 'mock', -30); anger(x, 700); }
+      a.charm = false; a.frame = a.idle; await sleep(200); pop(a, '?', 'mock', -8); a.mir = false; await home(a, y, 340, 80);
     },
     async nimble(a, x, e, y) { // 연기처럼 사라졌다 적 위에서 할큄
       const puff = (X, Y) => burst(9, () => ({ kind: 'dust', x: X + rnd(-14, 14), y: Y + rnd(-30, 20), vx: rnd(-110, 110), vy: rnd(-90, 20), drag: 4, size: rnd(18, 34), life: rnd(300, 520), color: '#cdb6f2' }));
@@ -445,7 +492,7 @@ export function createBattle(canvas, o) {
     let st = null, up = null; const guard = !a.isPet && x.role === 'guard' && !e.miss && !e.ko && !e.gust, cover = (e.fx || []).find((g) => g.id === 'cover'), back = (cover || e.save) && !skip ? await shield(x, by[cover?.from || e.save]) : null;
     if (guard) { st = { on: 0, hit: 0, off: true }; up = sleep(a.boss ? 700 : 120).then(() => guardUp(x)).then((s) => { if (s) Object.assign(st, { real: s }); }); }
     const ref = guard ? new Proxy({}, { get: (_, k) => (k === 'real' ? st.real : st.real?.[k]), set: (_, k, v) => { if (st.real) st.real[k] = v; return true; } }) : null;
-    await ACT[aid ? 'heal' : e.breath ? 'breath' : a.wing ? 'swoop' : a.isPet ? a.role : a.id](a, x, e, y, ref); await up; if (st?.real) guardDown(x, st.real); if (back) await back(); if (e.gust) for (const g of e.gust) by[g.t].teased = false;
+    await ACT[aid ? 'heal' : e.lure ? 'lure' : e.fire ? 'foxfire' : e.charm ? 'dazed' : e.breath ? 'breath' : a.wing ? 'swoop' : a.isPet ? a.role : a.id](a, x, e, y, ref); await up; if (st?.real) guardDown(x, st.real); if (back) await back(); if (e.gust) for (const g of e.gust) by[g.t].teased = false;
     for (const g of blows(e).filter((q) => q.id)) if (g.dmg && !skip) { gift(g); await sleep(g.ko ? 520 : 300); } else if (g.up) await raise(g);
     if (x.teased) { x.teased = false; if (++shows <= 2 && !skip) { focus(x.x + 70, x.y - 70, 1.28, 180); await sleep(620); unfocus(200); } } // 처음 두 번은 약 올리는 얼굴을 당겨 비춤
     a.y = y; if (a.isPet) move(a, { lift: 0 }, 200); await sleep(90); if (guest && guest.hp <= 0 && !skip) await lord.bow();
@@ -468,13 +515,13 @@ export function createBattle(canvas, o) {
     unfocus(); const t0 = hud.title; tween(300, (p) => { hud.title = t0 * (1 - p); }); await tween(320, (p) => { hud.in = p; }, E.back);
   }
   async function outro() {
-    if (skip) { skip = false; hud.in = 1; hud.title = 0; hud.iris = 1; hud.call = null; Object.assign(cam, { x: W / 2, y: H / 2, z: 1.03, dim: 0, lines: 0, shake: 0, punch: 0 }); slowMs = 0; for (const u of units) { if (u.kid) u.out = false; const v = o.after?.[u.key] ?? u.hp; u.hp = u.hpv = v; Object.assign(u, { ox: 0, z: 0, sx: 1, sy: 1, rot: 0, run: 0, lift: 0, bend: 0, bv: 0, str: 0, px: 0, pz: 0 }); u.down = v <= 0; if (u.wing) u.fly = u.down ? 0 : u.wing.air; u.frame = u.down && u.isPet ? 11 : u.idle; u.alpha = u.out || (u.down && !u.isPet) ? 0 : 1; } lord?.settle(win, events.findLast((e) => e.season !== undefined)?.season); }
+    if (skip) { skip = false; hud.in = 1; hud.title = 0; hud.iris = 1; hud.call = null; Object.assign(cam, { x: W / 2, y: H / 2, z: 1.03, dim: 0, lines: 0, shake: 0, punch: 0 }); slowMs = 0; for (const u of units) { if (u.kid) u.out = false; const v = o.after?.[u.key] ?? u.hp; u.hp = u.hpv = v; Object.assign(u, { charm: false, rime: 0, mir: false, ox: 0, z: 0, sx: 1, sy: 1, rot: 0, run: 0, lift: 0, bend: 0, bv: 0, str: 0, px: 0, pz: 0 }); u.down = v <= 0; if (u.wing) u.fly = u.down ? 0 : u.wing.air; u.frame = u.down && u.isPet ? 11 : u.idle; u.alpha = u.out || (u.down && !u.isPet) ? 0 : 1; } lord?.settle(win, events.findLast((e) => e.season !== undefined)?.season); }
     await sleep(500); o.onResult?.(win); tween(260, (p) => { hud.in = 1 - p; });
     if (win) keep.joy(t('해냈다!'), 9000); else { keep.mood = ''; keep.flag = false; keep.say(t('다들 고생했어…'), 6000); } if (win) { flash(.3, '#fff6c8'); for (const u of units) if (u.isPet && !u.down) (async () => { if (u.wing) u.frame = u.wing.win; for (let i = 0; i < 4 && !dead; i++) { await sleep(rnd(0, 90)); await hopTo(u, { ox: 0 }, 320, 54); squash(u); } })(); if (lord) lord.petals(); else burst(46, () => ({ kind: 'coin', x: 960 + rnd(-120, 120), y: 520, vx: rnd(-420, 160), vy: rnd(-900, -420), g: 1500, floor: rnd(540, 640), size: rnd(9, 13), vr: rnd(4, 11), life: rnd(1800, 2600) })); }
     tween(500, (p) => { cam.dim = p * (win ? .4 : .72); }); await tween(900, (p) => { hud.end = p; }, E.lin); ended = true; tween(500, (p) => { hud.tap = p; });
   }
   async function play() {
-    const srcs = [...new Set([...KEEPER_ART, ...(chief ? GUIDE_ART : []), ...units.map((u) => u.src), ...party.map((p) => `/assets/props/pet-${p.pet}-face.webp`), ...(lord ? [HAECHI_BOW] : []), stageSrc(stage, o.star)])];
+    const srcs = [...new Set([...KEEPER_ART, ...(chief ? GUIDE_ART : []), ...units.map((u) => u.src), ...party.map((p) => `/assets/props/pet-${p.pet}-face.webp`), ...(lord ? [HAECHI_BOW] : []), ...(party.some((p) => p.pet === 'gumiho') ? [ORB] : []), stageSrc(stage, o.star)])];
     await Promise.all([...srcs.map(async (s) => { art[s] = await load(s); }), document.fonts?.load("40px 'Jua'")]);
     if (dead) return; if (units.some((u) => u.wing)) warmBreath(); last = performance.now(); raf = requestAnimationFrame(loop);
     await intro(); await provoke(); await opening(); for (let i = 0; i < events.length && !dead && !skip; i++) { o.onHeat?.(i / events.length); tempo = i === events.length - 1 ? 1 : Math.min(1.8, 1 + Math.max(0, i - 3) * .08) + Math.min(3, Math.max(0, i - 60) * .02); /* 긴 싸움은 갈수록 빨리 */ await turn(events[i], i); } tempo = 1; // 첫 바퀴는 제 속도로, 그 뒤로 조금씩 빨라지다 마지막 한 방은 다시 제 속도로
@@ -483,7 +530,7 @@ export function createBattle(canvas, o) {
 
 
   // ── 그리기: 무대
-  function place(u, idle) { const fly = (u.fly || 0) * (u.alpha ? 1 : 0), b = idle ? Math.sin(now / 420 + u.ph) : 0; c.translate(atX(u) + (u.jit ? rnd(-u.jit, u.jit) : 0), u.y - u.z - (fly ? fly + b * 8 : 0)); c.translate(0, -u.h * u.k / 2); c.rotate(u.rot); c.translate(0, u.h * u.k / 2); c.scale(u.k * u.sx * (1 - u.str * .7) * (1 - (fly ? 0 : b * .012)), u.k * u.sy * (1 + u.str) * (1 + (fly ? 0 : b * .022))); }
+  function place(u, idle) { const fly = (u.fly || 0) * (u.alpha ? 1 : 0), b = idle ? Math.sin(now / 420 + u.ph) : 0; c.translate(atX(u) + (u.jit ? rnd(-u.jit, u.jit) : 0), u.y - u.z - (fly ? fly + b * 8 : 0)); c.translate(0, -u.h * u.k / 2); c.rotate(u.rot); c.translate(0, u.h * u.k / 2); c.scale((u.mir ? -1 : 1) * u.k * u.sx * (1 - u.str * .7) * (1 - (fly ? 0 : b * .012)), u.k * u.sy * (1 + u.str) * (1 + (fly ? 0 : b * .022))); }
   function drawUnit(u) {
     if (u.alpha <= 0 || !art[u.src]) return; const s = clamp(1 - (u.z + (u.fly || 0)) / 420, .35, 1), w = (u.cw / u.ch) * u.h * u.k;
     c.save(); c.globalAlpha = .42 * u.alpha * s; c.fillStyle = '#0d1406'; c.beginPath(); c.ellipse(atX(u), u.y - 2, Math.min(w, u.h * 1.15, u.isPet ? 170 : 999) * .4 * s, 13 * s * (u.boss ? 2 : 1), 0, 0, TAU); c.fill(); c.restore();
@@ -492,7 +539,7 @@ export function createBattle(canvas, o) {
     if (u.elite) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = u.alpha * (.5 + .2 * Math.sin(now / 200)); const g = u.h * 1.9; c.drawImage(glow('#ff5a34'), -g / 2, -u.h / 2 - g / 2, g, g); c.restore(); }
     const ring1 = (front) => { if (!u.grow || u.down) return; const [R, r, gx, gy] = u.wing?.ring || [.62, .1, -.08, -.46]; drawGrow(c, growOf(u.pet), u.grow, now / 1000, u.h * R, u.h * r, u.h * gx, u.h * gy, { front }); }; ring1(false); // 🔥❄️ 모은 여우불·눈꽃 비늘 (몸 뒤 → 앞)
     // 얼면 명암은 남기고 푸르게
-    if (u === guest) lord.paint(sx, sy); else drawSprite(u, art[u.src], sx, sy, u.cw, u.ch); if (u.flash > .02 && !(u === guest && lord.sitting)) { c.globalAlpha = u.alpha * Math.min(1, u.flash); drawSprite(u, silhouette(u, sx, sy, u.flashC), 0, 0, u.cw, u.ch); } if (u.ice && !u.down) for (const [mix, k, col] of [['color', .9, '#4db4f5'], ['screen', .42, '#5c9fc4']]) { c.globalCompositeOperation = mix; c.globalAlpha = u.alpha * k; drawSprite(u, silhouette(u, sx, sy, col), 0, 0, u.cw, u.ch); } c.globalCompositeOperation = 'source-over'; c.globalAlpha = u.alpha; ring1(true); c.restore(); if (u.ice && !u.down) shards(atX(u), u.y, u.h * u.k);
+    if (u === guest) lord.paint(sx, sy); else drawSprite(u, art[u.src], sx, sy, u.cw, u.ch); if (u.flash > .02 && !(u === guest && lord.sitting)) { c.globalAlpha = u.alpha * Math.min(1, u.flash); drawSprite(u, silhouette(u, sx, sy, u.flashC), 0, 0, u.cw, u.ch); } if (u.ice && !u.down) for (const [mix, k, col] of [['color', .9, '#4db4f5'], ['screen', .42, '#5c9fc4']]) { c.globalCompositeOperation = mix; c.globalAlpha = u.alpha * k; drawSprite(u, silhouette(u, sx, sy, col), 0, 0, u.cw, u.ch); } if (u.rime && !u.ice && !u.down && !(u === guest && lord.sitting)) for (const [mix, k, col] of [['color', .3, '#4db4f5'], ['screen', .2, '#5c9fc4']]) { c.globalCompositeOperation = mix; c.globalAlpha = u.alpha * k; drawSprite(u, silhouette(u, sx, sy, col), 0, 0, u.cw, u.ch); } c.globalCompositeOperation = 'source-over'; c.globalAlpha = u.alpha; ring1(true); c.restore(); if (u.ice && !u.down) shards(atX(u), u.y, u.h * u.k);
     if (u.isPet && u.down && !u.out && !ended) { c.save(); for (let i = 0; i < 3; i++) { const a = now / 420 + i * 2.09; c.globalAlpha = .9; starPath(atX(u) + 26 + Math.cos(a) * 30, u.y - u.h * u.k * .62 + Math.sin(a) * 8, 8, '#ffe27a'); } c.restore(); }
   }
   function shards(x, y, h) { // 언 발치에 돋은 고드름
@@ -561,6 +608,7 @@ export function createBattle(canvas, o) {
     for (const u of [...units, keep].sort((a, b) => a.y - b.y)) if (u === keep) keep.draw(); else drawUnit(u); drawLunch(); layer('mid'); for (const p of parts) drawPart(p); layer('over');
     if (hud.in > 0) for (const u of units) if (!u.isPet && !u.boss && u.alpha > .5 && !u.down) { const w = u.elite ? 116 : 86, x = atX(u) - w / 2, y = u.y - u.z - (u.fly || 0) - u.h * u.k - 22; c.save(); c.globalAlpha = hud.in; gauge(x, y, w, 9, u.hpv / u.max, u.hpg / u.max, ['#ffab74', '#cf4326']); if (u.elite) starPath(x - 8, y + 4, 13, '#ff7a45'); c.restore(); }
     for (const u of units) if (lured(u)) { if (u.boss) furyFace(atX(u) + 118, u.y - u.z - u.h * u.k * .9, 25); else furyFace(atX(u) + (u.elite ? 82 : 65), u.y - u.z - (u.fly || 0) - u.h * u.k - 18, 15); }
+    for (const u of units) if (!u.down && hud.end === 0) { if (u.charm) charmMark(u); if (u.rime) frostMark(u); }
     for (const p of pops) drawPop(p); c.restore();
     if (cam.lines > 0) { c.save(); c.translate((cam.lx - cx) * z + W / 2, (cam.ly - cy) * z + H / 2); c.fillStyle = '#fff8dc'; for (let i = 0; i < 44; i++) { const a = rnd(0, TAU), d = rnd(300, 420), w = rnd(.004, .016); c.globalAlpha = cam.lines * rnd(.25, .6); c.beginPath(); c.moveTo(Math.cos(a) * d, Math.sin(a) * d); c.lineTo(Math.cos(a - w) * 1500, Math.sin(a - w) * 1500); c.lineTo(Math.cos(a + w) * 1500, Math.sin(a + w) * 1500); c.fill(); } c.restore(); }
     const v = c.createRadialGradient(W / 2, H * .52, 360, W / 2, H * .52, 800); v.addColorStop(0, 'rgba(6,10,4,0)'); v.addColorStop(1, 'rgba(6,10,4,.72)'); c.fillStyle = v; c.fillRect(0, 0, W, H);

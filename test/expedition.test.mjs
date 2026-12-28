@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { GUMIHO_STONE_P, PET_SKILLS, Game, CROPS, DECOR, levelNeed, MAP_LV, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
-import { HEART, HEART_STAR, HEART_GATE, heartK, heartStone, HEART_STAGE, stageOf, BREATH, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
+import { HEART, HEART_STAR, HEART_GATE, heartK, heartStone, HEART_STAGE, stageOf, BREATH, CHARM, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
 
 const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
@@ -587,6 +587,31 @@ test('🐉 서리 브레스: 세 차례마다 한 번 (처음은 둘째 차례) 
   const mean = (n) => { let sum = 0, c = 0; for (let s = 1; s < 200; s++) for (const e of fight([mk()], Array.from({ length: n }, (_, k) => foe(k, { hp: 4000, max: 4000 })), rng(s)).events) if (e.breath && (n === 1 || e.gust.length === n - 1)) for (const g of [e, ...e.gust]) if (g.dmg && !g.ko) { sum += g.dmg; c++; } return sum / c; }; assert.ok(Math.abs(mean(1) / mean(3) - BREATH.solo / BREATH.k) < 0.1);
   const kids = fight([mk()], [0, 1, 2].map((k) => foe(k, { id: 'puff', skill: 'split', hp: 20, max: 20 })), rng(3)); assert.ok(kids.win); const all = new Set(['p0', 'e0', 'e1', 'e2', ...kidsIn(kids.events).map((q) => q.key)]); for (const e of kids.events) for (const q of blows(e)) assert.ok(all.has(q.t)); // 갈라져 나온 작은 적도 화면이 아는 적
   for (const f of ['pet-dragon', 'pet-dragon-l', 'pet-dragon-face']) assert.ok(fs.existsSync(`public/assets/props/${f}.webp`), f);
+});
+
+test('🦊 여우 홀림: 세 차례마다 한 번 가장 센 적을 홀림 · 홀린 적은 제 편을 때리고, 혼자면 멍하니 쉼 · 보스는 안 홀리고 대신 여우불을 맞음', () => {
+  const mk = (over = {}) => { const s = petStats('gumiho', 12); return { key: 'p0', pet: 'gumiho', role: roleOf('gumiho'), ...s, agi: 60, hp: 9e4, max: 9e4, front: true, ...over }; }, foe = (k, m = {}) => ({ id: 'slime', key: `e${k}`, hp: 900, max: 900, atk: 10 + k, agi: 5, ...m });
+  let o = fight([mk()], [foe(0), foe(1), foe(2)], rng(4)); const mine = o.events.filter((e) => e.a === 'p0'), full = mine.findIndex((e) => e.ko); assert.equal(mine[0].t, 'e2', '가장 센 적부터');
+  mine.slice(0, full).forEach((e, i) => assert.equal(!!e.lure, (i + 1) % CHARM.every === CHARM.first, `${i + 1}번째 차례`)); assert.ok(mine.filter((e) => e.lure).every((e) => e.dmg === undefined && !e.miss));
+  for (const [i, e] of o.events.entries()) if (e.lure && !e.miss) { const next = o.events.slice(i + 1).find((q) => q.a === e.t || q.t === e.t && q.ko); if (next && next.a === e.t) assert.ok(next.charm && next.t[0] === 'e' && next.t !== e.t && next.dmg > 0 || next.skip === 'charm'); }
+  assert.ok(o.events.some((e) => e.charm)); assert.ok(o.events.filter((e) => e.a[0] === 'e' && !e.charm && !e.skip).every((e) => e.t === 'p0'));
+  o = fight([mk()], [foe(0, { hp: 4000, max: 4000 })], rng(4)); assert.ok(!o.events.some((e) => e.charm)); assert.ok(o.events.some((e) => e.skip === 'charm'), '혼자면 멍하니');
+  for (let s = 1; s < 30; s++) { const E = fight([mk()], [foe(0, { boss: true, atk: 99, hp: 3000, max: 3000 }), foe(1)], rng(s)).events; assert.ok(E.every((e) => !(e.lure && e.t === 'e0') && !(e.a === 'e0' && (e.skip || e.charm))), '보스는 안 홀리고 차례를 안 놓침'); assert.ok(E.some((e) => e.lure && e.t === 'e1')); assert.ok(E.every((e) => !e.fire || e.a === 'p0' && e.t === 'e0')); }
+  { let f = [0, 0], q = [0, 0]; for (let s = 1; s < 40; s++) fight([mk()], [foe(0, { boss: true, hp: 6000, max: 6000 })], rng(s)).events.filter((e) => e.a === 'p0').forEach((e, i) => { assert.equal(!!e.fire, (i + 1) % CHARM.every === CHARM.first); if (e.dmg && !e.ko) { const w = e.fire ? f : q; w[0] += e.dmg; w[1]++; } }); assert.ok(Math.abs(f[0] / f[1] / (q[0] / q[1]) - CHARM.fire) < 0.12, '보스에겐 여우불'); }
+  // 제 편에게 쓰러져도 구미호의 방패·수사슴·방울은 우리 편에만 · 갈라지는 적은 갈라짐
+  const kids = fight([mk({ atk: 1 }), { ...mk(), key: 'p1', pet: 'stag', role: 'healer', atk: 1 }], [foe(0, { id: 'puff', skill: 'split', hp: 8, max: 8 }), foe(1, { atk: 40, hp: 400, max: 400 })], rng(2), { bell: true }); const down = kids.events.find((e) => e.charm && e.ko);
+  assert.ok(down.fx.some((g) => g.id === 'split' && g.kids.length === 2)); assert.ok(!kids.events.some((e) => e.charm && (e.save || (e.fx || []).some((g) => g.up)))); assert.ok(kids.rung === false);
+});
+
+test('❄️ 동결: 서리 브레스에 맞은 적이 얼어 한 차례 쉼 · 언 적은 처음 한 대만 얼음이 깨지며 더 아픔 · 보스는 안 얼고 서리만 앉아 다음 한 대가 더 아픔', () => {
+  const s = petStats('dragon', 12), mk = () => [{ key: 'p0', pet: 'dragon', role: roleOf('dragon'), ...s, agi: 60, hp: 9e4, max: 9e4, front: true }, { key: 'p1', pet: 'fox', role: 'striker', ...s, agi: 50, hp: 9e4, max: 9e4, front: true }], foe = (k, m = {}) => ({ id: 'slime', key: `e${k}`, hp: 9000, max: 9000, atk: 1, agi: 5, ...m }), ices = (e) => [e, ...(e.gust || [])].filter((g) => (g.fx || []).some((f) => f.id === 'dragon'));
+  let ice = 0, n = 0, c = [0, 0], d = [0, 0]; for (let k = 1; k < 80; k++) {
+    const E = fight(mk(), [foe(0), foe(1), foe(2)], rng(k)).events, cold = new Set(); for (const e of E) {
+      if (e.skip === 'cold') { assert.ok(cold.delete(e.a), '언 적만 쉼'); continue; } assert.ok(!cold.has(e.a), '얼어 있으면 못 움직임');
+      if (e.breath) { for (const g of [e, ...e.gust]) if (!g.miss && !g.ko && !cold.has(g.t)) n++; for (const g of ices(e)) { assert.ok(!cold.has(g.t)); cold.add(g.t); ice++; } }
+      else if (e.a === 'p1' && e.dmg && !e.ko) { const w = +!(e.fx || []).some((f) => f.id === 'crack'); c[w] += e.dmg; d[w]++; } }
+    let rime = false; for (const e of fight(mk(), [foe(0, { boss: true })], rng(k)).events) { assert.ok(!e.skip, '보스는 안 얾'); if (e.a[0] === 'e' || e.miss) continue; const cr = (e.fx || []).some((f) => f.id === 'crack'); assert.equal(cr, rime, '서리 앉은 뒤 처음 한 대만'); rime = !!e.breath && !e.ko; assert.equal(ices(e).length, +rime); } }
+  assert.ok(Math.abs(ice / n - BREATH.ice) < 0.05, `얼 확률 ${ice / n}`); assert.ok(Math.abs(c[0] / d[0] / (c[1] / d[1]) - BREATH.crack) < 0.12);
 });
 
 test('🗿 보스 전리품: 별마다 한 번만 · 보관함으로 · 치워도 다시 안 줌 · 그림이 있음', () => {

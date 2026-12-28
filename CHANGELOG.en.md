@@ -12,7 +12,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 - 🎄 Every snowflake tree on your farm now gets its own gift box once a day — and very rarely a treasure map is inside
 - 🥚 The Ice Temple boss guards a legendary egg — keep it in its nest on your farm and a baby snowflake dragon hatches, even faster while you work with Claude
-- 🐉 Take the baby snowflake dragon on expeditions and its frost breath hits every foe at once
+- 🐉 Take the baby snowflake dragon on an expedition and its frost breath hits every foe at once and freezes them
+- 🦊 The baby gumiho now charms foes on expeditions — a charmed foe hits its own side
 - 👴 Ask the village chief about expeditions any time at the expedition camp
 - 🔨 In Decorate, try an item out first and pay only when you place it
 - 🌱 Tend a single plot instead of a whole field with seeds and tools

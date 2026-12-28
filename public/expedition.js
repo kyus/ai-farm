@@ -25,13 +25,15 @@ export const GIFTS = {
   cat: { name: '사냥 본능', say: '급소를 더 자주 노려요' }, raccoon: { name: '날랜 손', say: '덫을 다 풀고 원석을 챙겨요' }, hedgehog: { name: '따끔 가시', say: '앞에 서면 때린 적도 아파요' },
   parrot: { name: '응원 노래', say: '모두 조금 더 세져요' }, tit: { name: '쏙 피하기', say: '앞에 서도 잘 안 맞아요' }, owl: { name: '밤눈', say: '세 칸 앞 방까지 봐요' },
   rabbit: { name: '포근한 낮잠', say: '쉼터에서 더 많이 나아요' }, deer: { name: '풀잎 간호', say: '싸움이 끝나면 모두 나아요' }, hamster: { name: '볼주머니', say: '코인을 더 챙겨 와요' }, stag: { name: '숲의 숨결', say: '쓰러진 친구를 한 번 일으켜요' },
-  gumiho: { name: '꼬리 방패', say: '쓰러질 친구를 두 번 지켜요' }, dragon: { name: '서리 브레스', say: '세 번에 한 번 적 모두를 공격해요' },
+  gumiho: { name: '꼬리 방패', say: '쓰러질 친구를 지키고 적을 홀려요' }, dragon: { name: '서리 브레스', say: '적 모두를 공격하고 꽁꽁 얼려요' },
 };
 export const speciesOf = (pet) => pet.split('-')[0];
 // 재주의 세기 (몫·확률)
 export const GIFT = { bear: 1.8, bearAt: 0.6, polarbear: 0.2, polarbearBoss: 0.12, panda: 0.02, alpaca: 0.94, turtle: 0.1, penguin: 1.5, capybara: 0.07, fox: 0.85, cat: 0.36, hedgehog: 0.4, parrot: 1.05, tit: 0.15, rabbit: 0.6, deer: 0.05, hamster: 1.1, stag: 0.1, gumiho: 2 };
 // 🐉 서리 브레스: 아기 용은 세 차례마다 한 번 (처음은 둘째 차례에) 덮치는 대신 적 모두에게 k 배로 뿜음 (막아서는 적도 못 막음) · solo: 적이 하나면 한곳에 모아 더 세게
-export const BREATH = { every: 3, first: 2, k: 0.8, solo: 1.5 };
+export const BREATH = { every: 3, first: 2, k: 1.2, solo: 3, ice: 0.7, crack: 2 }; // ice: 맞은 적이 얼 확률 (한 차례 쉼 · 보스는 안 얼고 서리만 앉음) · crack: 언 적이나 서리 앉은 보스를 처음 때리면 얼음이 깨지며 더 아픔
+// 🦊 여우 홀림: 세 번에 한 번, 가장 센 적을 홀림. 홀린 적은 다음 차례에 제 편을 때리고 (k: 제 힘의 몇 배), 혼자면 멍하니 차례를 놓침 · 보스는 안 홀림 · fire: 홀릴 적이 없으면 대신 보스에게 던지는 여우불의 힘
+export const CHARM = { every: 3, first: 1, k: 2.4, fire: 2.5 };
 // ♨️ 느긋한 온기: 카피바라와 함께 간 친구의 역할마다 원정대 모두가 받는 것 (같은 역할은 한 번 · 카피바라와 그 친구가 서 있는 동안)
 // striker 힘 · nimble 급소를 노릴 확률 · scout 피할 확률 · healer 카피바라가 때릴 때마다 모두 회복 · guard 맞는 피해 줄임
 export const WARM = { striker: 0.04, nimble: 0.06, scout: 0.03, healer: 0.01, guard: 0.04 };
@@ -168,6 +170,7 @@ export const TRICKS = {
   split: { name: '데굴데굴', n: 2, hp: 0.35, atk: 0.6, small: 0.66 }, // 쓰러지면 작은 둘로
   back: { name: '슈웅' }, // 앞줄을 넘어 뒷줄을 노림
   cover: { name: '내가 막을게!', p: 0.45, k: 0.8 }, // 옆 친구 대신 맞음 (날쌘 펫은 돌아서 감)
+  crack: { name: '쨍그랑!' }, // 서리 브레스에 언 적이 깨지며 더 아픔 (우리 쪽 재주지만 언 적 위에 뜨는 글이라 여기에)
   freeze: { name: '꽁꽁!', p: 0.25 }, // 얼면 한 차례 쉼 · 치유 펫이 돌보면 녹음 · 추위에 사는 펫(COLDPROOF)은 안 얾
   gust: { name: '눈보라!', every: 3, k: 0.48 }, // every 번째 차례마다 모두를 때리고 하나를 얼림
   bud: { name: '새순' }, again: { name: '다시 봄' }, // 🌸 숲의 해치: 봄마다 돋는 새순 · 겨울을 넘기면 다시 봄 (HEART)
@@ -313,7 +316,7 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
   // revive: 은빛 수사슴이 아직 아무도 안 일으켰음 (원정에 한 번) · bell: 챙겨 온 방울이 아직 안 울렸음
   const belled = bell;
   const events = [], open = [], alive = (xs) => xs.filter((x) => x.hp > 0);
-  let saves = GIFT.gumiho; const is = (x, sp) => !!x.pet && speciesOf(x.pet) === sp, stun = new Map(), weak = new Set(), sneezy = new Set(), turns = new Map(), shell = new Set(alive(party).filter((p) => is(p, 'turtle')).map((p) => p.key));
+  let saves = GIFT.gumiho; const is = (x, sp) => !!x.pet && speciesOf(x.pet) === sp, stun = new Map(), weak = new Set(), sneezy = new Set(), iced = new Set(), turns = new Map(), shell = new Set(alive(party).filter((p) => is(p, 'turtle')).map((p) => p.key));
   const warm = (role) => { const up = alive(party), c = up.find((p) => is(p, 'capybara')); return !!c && up.some((p) => p !== c && p.role === role); };
   for (const p of alive(party)) {
     if (is(p, 'capybara') && !open.some((o) => o.id === 'capybara')) { const pals = Object.keys(WARM).flatMap((role) => { const q = alive(party).find((x) => x !== p && x.role === role); return q ? [{ role, k: q.key }] : []; }); if (pals.length) open.push({ k: p.key, id: 'capybara', t: p.key, pals }); }
@@ -326,7 +329,8 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     for (const x of order) {
       if (x.hp <= 0 || !alive(party).length || !alive(foes).length) continue;
       const isPet = party.includes(x);
-      if (stun.has(x.key)) { events.push({ a: x.key, t: x.key, skip: stun.get(x.key) }); stun.delete(x.key); continue; }
+      if (stun.get(x.key) === 'charm') { stun.delete(x.key); dazed(x); continue; }
+      if (stun.has(x.key)) { events.push({ a: x.key, t: x.key, skip: stun.get(x.key) }); stun.delete(x.key); if (!x.boss) iced.delete(x.key); continue; }
       if (isPet && food !== undefined) { if (food <= 0) { events.push({ a: x.key, t: x.key, skip: 'hungry' }); continue; } food = Math.max(0, food - eat); }
       const at = events.length; act(x, isPet); if (isPet && food !== undefined) events[at].food = food;
     }
@@ -341,6 +345,7 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     }
     let t;
     if (isPet && is(x, 'dragon') && turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key) % BREATH.every === BREATH.first) return breath(x);
+    if (isPet && is(x, 'gumiho') && turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key) % CHARM.every === CHARM.first) { const f = alive(foes).filter((q) => !q.boss && !stun.has(q.key)).sort((a, b) => b.atk - a.atk)[0], b = alive(foes).find((q) => q.boss); if (f) return lure(x, f); if (b) return foxfire(x, b); }
     if (isPet) {
       const fs = alive(foes);
       t = is(x, 'penguin') ? fs.sort((a, b) => a.hp - b.hp)[0] : x.role === 'striker' ? fs.sort((a, b) => b.hp - a.hp)[0] : fs[Math.floor(r() * fs.length)];
@@ -357,7 +362,19 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
   }
 
   function breath(x) { // 서리 브레스: 눈보라처럼 한 차례의 일이라 이벤트 하나로 (breath: 화면이 뿜는 동작을 고름)
-    const at = events.length, fs = alive(foes); for (const f of fs) hit(x, f, true, fs.length > 1 ? BREATH.k : BREATH.solo); const [first, ...rest] = events.splice(at); events.push({ ...first, gust: rest, breath: true });
+    const at = events.length, fs = alive(foes); for (const f of fs) hit(x, f, true, fs.length > 1 ? BREATH.k : BREATH.solo);
+    for (const ev of events.slice(at)) { const f = fs.find((q) => q.key === ev.t); if (ev.miss || !(f?.hp > 0) || (!f.boss && (stun.has(f.key) || r() >= BREATH.ice))) continue; if (!f.boss) stun.set(f.key, 'cold'); iced.add(f.key); (ev.fx ||= []).push({ k: x.key, id: 'dragon', t: f.key }); }
+    const [first, ...rest] = events.splice(at); events.push({ ...first, gust: rest, breath: true });
+  }
+  function lure(x, f) { stun.set(f.key, 'charm'); events.push({ a: x.key, t: f.key, lure: true }); } // 구미호가 여우구슬을 흔들어 홀림 (lure: 화면이 고르는 동작)
+  function foxfire(x, b) { const at = events.length; hit(x, b, true, CHARM.fire); events[at].fire = true; } // 보스에겐 홀림이 안 통해 여우불을 던짐
+  function dazed(x) { // 홀린 적의 차례: 곁의 제 편을 때림. 혼자면 멍하니 서 있음
+    const pals = alive(foes).filter((f) => f !== x), t = pals[Math.floor(r() * pals.length)]; if (!t) { events.push({ a: x.key, t: x.key, skip: 'charm' }); return; }
+    const dmg = Math.max(1, Math.round(x.atk * CHARM.k * (0.85 + r() * 0.3))), fx = []; t.hp = Math.max(0, t.hp - dmg); if (t.hp === 0) burst(t, fx);
+    events.push({ a: x.key, t: t.key, dmg, charm: true, ko: t.hp === 0 || undefined, fx: fx.length ? fx : undefined });
+  }
+  function burst(t, fx) { // 쓰러지며 갈라지는 적 (눈뭉치)
+    if (t.skill !== 'split') return; const S = TRICKS.split, kids = Array.from({ length: S.n }, (_, i) => { const hp = Math.max(1, Math.round(t.max * S.hp)); return { ...t, skill: undefined, elite: undefined, key: `${t.key}${'ab'[i]}`, from: t.key, hp, max: hp, atk: Math.max(1, Math.round(t.atk * S.atk)), small: (t.small || 1) * S.small }; }); foes.push(...kids); fx.push({ k: t.key, id: 'split', t: t.key, kids: kids.map((q) => ({ ...q })) });
   }
   function sweep(x, k) { const at = events.length; for (const p of alive(party)) hit(x, p, false, k); const [first, ...rest] = events.splice(at); events.push({ ...first, gust: rest }); } // 모두를 한 번에 (한 차례의 일이라 이벤트 하나로)
   function guardian(x) { // 🌳 숲의 해치. 이벤트에 season: 지금 계절 · turned: 막 바뀜 · blow: 천둥 발구르기
@@ -390,6 +407,7 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     const veil = isPet && t.seasons && t.season === 2 && x.role !== 'nimble' && x.role !== 'scout'; if (veil) dmg *= 1 - HEART.veil; // 🍂 낙엽에 가려 빗맞음
     if (weak.has(x.key)) dmg *= GIFT.alpaca;
     if (isPet && sneezy.delete(x.key)) dmg *= TRICKS.sneeze.k;
+    if (isPet && iced.delete(t.key)) { dmg *= BREATH.crack; trick('crack', t, t); }
     if (shell.delete(t.key)) { dmg *= GIFT.turtle; gift(t, t); }
     dmg = Math.max(1, Math.round(dmg));
     const tail = !isPet && saves > 0 && dmg >= t.hp && !is(t, 'gumiho') && alive(party).find((p) => is(p, 'gumiho') && !stun.has(p.key));
@@ -399,7 +417,7 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     if (x.skill === 'drain' && x.hp > 0 && x.hp < x.max) { const h = Math.min(x.max - x.hp, Math.max(1, Math.round(dmg * TRICKS.drain.k))); x.hp += h; trick('drain', x, x, { heal: h }); }
     if (x.skill === 'sneeze' && t.hp > 0 && !sneezy.has(t.key) && r() < TRICKS.sneeze.p) { sneezy.add(t.key); trick('sneeze', x, t); }
     if (x.skill === 'freeze' && t.hp > 0 && canFreeze(t) && r() < TRICKS.freeze.p) freeze(x, t, fx);
-    if (t.skill === 'split' && t.hp === 0) { const S = TRICKS.split, kids = Array.from({ length: S.n }, (_, i) => { const hp = Math.max(1, Math.round(t.max * S.hp)); return { ...t, skill: undefined, elite: undefined, key: `${t.key}${'ab'[i]}`, from: t.key, hp, max: hp, atk: Math.max(1, Math.round(t.atk * S.atk)), small: (t.small || 1) * S.small }; }); foes.push(...kids); trick('split', t, t, { kids: kids.map((q) => ({ ...q })) }); }
+    if (t.hp === 0) burst(t, fx);
     if (is(x, 'polarbear') && t.hp > 0 && !stun.has(t.key) && r() < (t.boss ? GIFT.polarbearBoss : GIFT.polarbear)) { stun.set(t.key, 'cold'); gift(x, t); }
     if (is(x, 'alpaca') && t.hp > 0 && !weak.has(t.key)) { weak.add(t.key); gift(x, t); }
     if (is(x, 'panda') && x.hp < x.max) { const h = Math.min(x.max - x.hp, Math.round(x.max * GIFT.panda)); x.hp += h; gift(x, x, { heal: h }); }
