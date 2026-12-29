@@ -670,6 +670,7 @@ export const CLOUD_RAIN_DELAY_MS = 9000; // 햇빛은 바꾸는 순간 빠지고
 export const STAR_DUST = 0.25;     // 별가루 하나 = 별 하나 몫의 0.25배 코인
 export const STAR_DUST_SUN = 0.1;  // + 별 하나 몫의 0.1배 값어치 ☀️ (REWARD_PER.sun 으로 환산 — 하룻밤 별가루 햇빛이 하루 햇빛 수입을 넘지 않게)
 export const STAR_SEASON_FERT = 300;
+export const STAR_MAP_P = 0.05;     // 🗺️ 하늘을 스쳐 가는 별을 잡으면 보물지도가 딸려 올 확률 (바닥에 떨어진 별은 안 줌 · 별폭풍 유성은 5분에 20개라 뺌)
 // ⛏️ 고대 유적 발굴지 (Lv.28 랜드마크): Claude 가 일하는 동안만(성장 ×2 와 같은 때) 파서, 일한 DIG_EVERY_S 마다 유물 조각 하나가 발굴지에 나옴.
 //   눌러서 줍기 전까지 DIG_MAX 개까지 쌓이고, 다 차면 쉼. 조각은 지금 계절 유물(public/relics.js) 중 덜 맞춘 것 하나에 무작위로 들어감 → 다 맞추면 진열대에 오르고 영구 효과
 //   + 받침대에 올린 그 유물(꾸미기 'relic-<id>')이 보관함으로. DIG_GOLD_P 확률로 금빛 조각(두 조각어치), DIG_MAP_P 확률로 🗺️ 고대 보물지도 (별과 특징은 그때 정해짐 — addMap)
@@ -3662,6 +3663,13 @@ export class Game {
     this.noteLevel(before);
     return out;
   }
+  // 🗺️ 스쳐 가던 별이 흘린 보물지도 (mapsOut 부터 · 별 등급은 땅에서 나올 때와 같은 비율) → { map: { star, theme } } 또는 null
+  starMap(rand) {
+    if (!this.mapsOut || rand() >= STAR_MAP_P) return null;
+    const m = this.addMap(rand);
+    this.addLog('🗺️ 별똥별이 고대 보물지도를 떨어뜨리고 갔어요 (★{n})', { n: m.star });
+    return { map: { star: m.star, theme: m.theme } };
+  }
   collectStar(id, now = Date.now()) {
     const st = this.state.stars;
     const i = st?.fallen?.findIndex((f) => f.id === id) ?? -1;
@@ -3670,7 +3678,7 @@ export class Game {
     return { ok: true, n: 1, ...this.addStars(1, now) };
   }
   // 하늘을 스쳐 가는 별 잡기 (화면이 볼 때만 띄움): 밤·관측소가 있을 때, STAR_CATCH_GAP_S 에 한 번까지
-  catchStar(now = Date.now()) {
+  catchStar(now = Date.now(), rand = Math.random) {
     const st = (this.state.stars ||= freshStars());
     const storm = this.buffOn('storm', now); // 🌠 별폭풍 카드: 관측소·밤 없이도
     if (!storm && !this.state.decor.some((d) => d.id === 'observatory')) return fail('별 관측소가 없어요');
@@ -3683,7 +3691,7 @@ export class Game {
     this.state.coins += out.coins; this.state.lifetime.coins += out.coins; this.state.res.sun += out.sun;
     this.earn('etc', out.coins);
     this.noteLevel(before);
-    return { ok: true, n: 1, ...out };
+    return { ok: true, n: 1, ...out, ...(storm ? null : this.starMap(rand)) };
   }
   // ⛏️ 발굴: 발굴지가 있고 Claude 가 일하는 동안(boosted) 흐른 시간만 쌓아 조각을 내놓음 (DIG_MAX 개까지). 발굴지를 치우면 나와 있던 조각도 묻힘
   advanceDig(dt, live) {

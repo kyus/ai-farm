@@ -11612,8 +11612,14 @@ export class Scene {
     setTimeout(() => this.float(label, x, map ? y + 12 : y - 16, '#ffe9a8', true), pop * 1000);
     return pop;
   }
+  // 🗺️ 스쳐 가던 별이 흘린 보물지도: 별을 잡은 하늘에서 팔랑팔랑 내려와 펼쳐짐. 돌려주는 값: 펼쳐지기 시작하는 때(초)
+  starMapFx(x, y, map) {
+    (this.giftPops ||= []).push({ x, y, t0: this.t, seed: Math.random() * 100, map, pop: 0.25, fall: true, life: 5.55 });
+    return 1.85;
+  }
   drawGiftPop(p, day = false) { // day: 밝은 땅·눈밭에선 더하기 빛이 안 보여 지도 상자의 금빛을 그대로 칠함
     const ctx = this.ctx, t = this.t - p.t0, POP = p.pop;
+    if (p.fall) { if (t >= POP) this.drawGiftMap(p, t - POP, day); return; } // 별에서 나온 지도: 상자·색종이 없이
     if (p.map && t < POP) { // 덜컹덜컹 점점 세게, 뚜껑 틈으로 새는 금빛
       const u = t / POP, hop = Math.abs(Math.sin(u * Math.PI * 4)) * (1 + u * 2.5), D = day ? '255,184,40' : '255,205,90', g = ctx.createRadialGradient(p.x, p.y - 9, 0, p.x, p.y - 9, 10 + 16 * u);
       g.addColorStop(0, `rgba(${day ? '255,214,80' : '255,240,170'},${0.85 * u})`); g.addColorStop(0.5, `rgba(${D},${0.4 * u})`); g.addColorStop(1, `rgba(${D},0)`);
@@ -11649,9 +11655,15 @@ export class Scene {
   // 🗺️ 상자에서 나온 지도 (s: 열린 뒤 초): 말린 채 빙글 떠오름 → 양옆으로 펼쳐짐 → 별이 하나씩 · 가는 곳 → 위로 사라짐
   drawGiftMap(p, s, day = false) {
     const ctx = this.ctx, cl = (v) => Math.max(0, Math.min(1, v)), k = Math.max(1, 1.9 / this.cam.z), HW = 17, HH = 12;
-    const up = 1 - (1 - cl(s / 0.75)) ** 3, op = cl((s - 0.7) / 0.6), o = op * op * (3 - 2 * op), out = cl((s - 3.8) / 0.55), a = cl(s / 0.15) * (1 - out);
+    const seen = cl(s / 0.15), fl = p.fall ? cl(s / 1.65) : 1; if (p.fall) s = Math.max(0, s - 0.9); // 내려오는 지도: 1.65초 동안 흔들리며 내려온 다음 펼쳐짐
+    const up = p.fall ? 1 - (1 - fl) ** 2 : 1 - (1 - cl(s / 0.75)) ** 3, op = cl((s - 0.7) / 0.6), o = op * op * (3 - 2 * op), out = cl((s - 3.8) / 0.55), a = seen * (1 - out);
     const room = p.y - this.toLocal({ clientX: 0, clientY: 96 }).y - (HH + 14) * k; // 화면 위 바에 가리지 않는 만큼만 떠오름
-    const X = p.x, Y = p.y - 8 - Math.max(20, Math.min(48 * k, room)) * up - out * 8 + (s > 0.75 ? Math.sin((s - 0.75) * 2.4) * 0.9 : 0);
+    const bob = s > 0.75 ? Math.sin((s - 0.75) * 2.4) * 0.9 : 0, sway = Math.sin(fl * Math.PI * 4) * (1 - fl); // 좌우로 두 번 크게, 점점 작게
+    let X = p.x, Y = p.y - 8 - Math.max(20, Math.min(48 * k, room)) * up - out * 8 + bob;
+    if (p.fall) { // 별을 잡은 하늘에서 아래로 (위쪽 별가루 카드·아래 농기구 줄에 가리지 않는 높이까지만)
+      const top = this.toLocal({ clientX: 0, clientY: 226 }).y + (HH + 16) * k, low = this.toLocal({ clientX: 0, clientY: innerHeight - 230 }).y - (HH + 16) * k;
+      X += sway * 26 * k; Y = p.y + (Math.max(top, Math.min(low, p.y + 62 * k)) - p.y) * up - Math.abs(sway) * 5 * k - out * 8 + bob;
+    }
     ctx.save();
     ctx.globalAlpha = a;
     // 상자에서 지도까지 빛기둥 · 지도 뒤에서 천천히 도는 빛살
@@ -11667,7 +11679,7 @@ export class Scene {
     ctx.globalCompositeOperation = 'source-over';
     // 지도: 가운데에서 두 두루마리 끝이 벌어지며 드러남
     ctx.save();
-    ctx.translate(X, Y); ctx.scale(k, k); ctx.rotate((1 - up) * -5.5 + (1 - o) * 0.5 * up);
+    ctx.translate(X, Y); ctx.scale(k, k); ctx.rotate(p.fall ? sway * 0.7 + (1 - o) * 0.25 * fl : (1 - up) * -5.5 + (1 - o) * 0.5 * up);
     const w = HW * o, rod = 2.3;
     if (o > 0.01) { ctx.save(); ctx.beginPath(); ctx.rect(-w, -HH - 2, w * 2, HH * 2 + 4); ctx.clip(); ctx.drawImage(this.giftMapArt(), -HW, -HH, HW * 2, HH * 2); ctx.restore(); }
     ctx.lineWidth = 0.9; ctx.strokeStyle = '#2b1a0c';

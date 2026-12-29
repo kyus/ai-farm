@@ -2848,6 +2848,11 @@ export const EN = {
   // 🎄 눈꽃 트리
   "눈꽃 트리": "Snowflake tree",
   "🎁 하루 한 번 트리마다 선물 상자 — 열면 코인 · 🧪{f} · 많을수록 하나의 몫은 조금씩 줄어요": "🎁 A gift box under each tree once a day — open it for coins · 🧪{f} · the more trees, the smaller each extra gift",
+  "🗺️ 별똥별이 고대 보물지도를 떨어뜨리고 갔어요 (★{n})": "🗺️ A shooting star dropped an ancient treasure map (★{n})",
+  "별똥별을 잡았더니 낡은 지도가 함께 딸려 왔어요": "You caught a shooting star, and an old map came with it",
+  "별똥별 꼬리에 낡은 지도 한 장이 걸려 있었어요": "An old map was caught on the shooting star's tail",
+  "오래전 누군가 별에 숨겨 둔 보물지도예요": "Someone hid this treasure map on a star long ago",
+  "유물 도감에 넣어 두었어요": "Kept in your relic book",
   "🗺️ 눈꽃 트리 밑 선물 상자에서 고대 보물지도가 나왔어요 (★{n})": "🗺️ An ancient treasure map was in the gift box under the snowflake tree (★{n})",
   "🎁 눈꽃 트리 밑 선물 상자 → +{c}🪙 · 🧪 +{f}": "🎁 Gift box under the snowflake tree → +{c}🪙 · 🧪 +{f}",
   "오늘 선물은 벌써 열었어요": "You've already opened today's gift",

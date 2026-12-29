@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, DECOR, levelNeed, rewardGap, nightSeconds, STAR_FALL_MAX, STAR_SHARE, STAR_DUST, STAR_SEASON_FERT, STAR_CATCH_GAP_S, STAR_DUST_SUN, STORM_CATCH_GAP_S, STORM_DUST_K, TREE_CARDS } from '../src/game.js';
+import { Game, DECOR, levelNeed, rewardGap, nightSeconds, STAR_FALL_MAX, STAR_SHARE, STAR_DUST, STAR_SEASON_FERT, STAR_CATCH_GAP_S, STAR_DUST_SUN, STORM_CATCH_GAP_S, STORM_DUST_K, STAR_MAP_P, MAP_LV, TREE_CARDS } from '../src/game.js';
 import { CONSTELLATIONS, seasonStarTotal } from '../public/stars.js';
 import { ACHIEVEMENTS } from '../src/records.js';
 
@@ -124,6 +124,25 @@ test('🔭 지나가는 별 잡기: 밤·관측소일 때만 ✨ 별가루 하�
   assert.equal(g.catchStar(NIGHT + STAR_CATCH_GAP_S * 1000).ok, true);
   assert.equal(g.state.stars.caught, 2);
   assert.equal(g.act({ type: 'catchStar' }).ok !== undefined, true);
+});
+
+test('🗺️ 스쳐 가는 별을 잡으면 5%로 보물지도 (떨어진 별·별폭풍 유성은 빼고 · 레벨 24부터)', () => {
+  assert.equal(STAR_MAP_P, 0.05);
+  const g = withObs(), maps = () => g.mapBag.length, seq = (first) => { let n = 0; return () => (n++ ? 0.5 : first); }, later = (k) => NIGHT + k * STAR_CATCH_GAP_S * 1000;
+  const no = g.catchStar(NIGHT, seq(0.05));
+  assert.equal(no.ok, true); assert.equal(no.map, undefined); assert.equal(maps(), 0, '5% 를 넘으면 안 나옴');
+  const yes = g.catchStar(later(1), seq(0.049));
+  assert.equal(yes.dust, 1, '별가루는 그대로'); assert.equal(maps(), 1);
+  assert.deepEqual(yes.map, { star: g.mapBag[0].star, theme: g.mapBag[0].theme }); assert.ok(yes.map.star >= 1 && yes.map.star <= 3);
+  assert.equal(g.state.log.filter((l) => /별똥별이 고대 보물지도/.test(JSON.stringify(l))).length, 1, '어디서 나왔는지 기록');
+  // 떨어진 별은 안 줌 (운이 가장 좋아도)
+  const real = Math.random; Math.random = () => 0;
+  try { g.state.stars.fallen = [{ id: 901, di: 1, dj: 1 }]; assert.equal(g.collectStar(901, NIGHT).map, undefined); } finally { Math.random = real; }
+  assert.equal(maps(), 1);
+  // 별폭풍 유성은 안 줌 · 레벨 24 전엔 안 줌
+  g.buffOn = (k) => k === 'storm'; assert.equal(g.catchStar(later(9), seq(0)).map, undefined); assert.equal(maps(), 1);
+  const low = withObs(); low.state.lifetime.coins = (levelNeed(MAP_LV - 1) + levelNeed(MAP_LV)) / 2;
+  assert.equal(low.catchStar(NIGHT, seq(0)).map, undefined); assert.equal(low.mapBag.length, 0);
 });
 
 test('🔭 화면용 starsView · 구경 화면엔 별 기록이 나가지 않음', async () => {

@@ -645,16 +645,28 @@ async function onStarClick(sk) {
   else { sfx.starPick?.(); if (state?.stars) state.stars.fallen = state.stars.fallen.filter((f) => f.id !== sk.id); }
   scene.starSpotCache = null;
   const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sk.passing ? { type: 'catchStar' } : { type: 'collectStar', id: sk.id }) }).then((x) => x.json());
+  if (r.map) mapShowUntil = performance.now() + 9000; // 지도 연출이 끝난 뒤에 촌장 할아버지가 옴
   update(r.state);
   if (!r.ok) { if (sk.passing) toast(r.msg ? tr(r.msg) : r.error); return; }
   if (!sk.passing) scene.starFx(at.x, at.y, '+1 ⭐');
   showStarPop(r);
+  if (r.map) showStarMap(r.map, at);
   if (starBook) renderStarBook();
+}
+// 🗺️ 스쳐 가던 별이 흘린 보물지도: 하늘에서 내려와 펼쳐지는 연출 + 별가루 카드 다음에 이야기 한 줄이 적힌 지도 카드 (누르면 유물 도감)
+let mapShowUntil = 0;
+const STAR_MAP_TALES = ['별똥별을 잡았더니 낡은 지도가 함께 딸려 왔어요', '별똥별 꼬리에 낡은 지도 한 장이 걸려 있었어요', '오래전 누군가 별에 숨겨 둔 보물지도예요'];
+function showStarMap({ star, theme }, at) {
+  const E = EXP_STAGES[theme], open = scene.starMapFx(at.x, at.y, { star, place: E ? `${E.emoji} ${t(E.name)}` : t('고대 보물지도') }) * 1000;
+  setTimeout(() => sfx.paper?.(), open); setTimeout(() => sfx.tada?.(), open + 600);
+  setTimeout(() => popStarCard(`<div class="sp-card done map"><img class="sp-map" src="${scene.giftMapArt().toDataURL()}" alt=""><div class="sp-txt">
+      <b>${t('고대 보물지도')} ${'★'.repeat(star)}</b>${E ? `<span class="sp-season">${E.emoji} ${t(E.name)}</span>` : ''}
+      <small>${t(STAR_MAP_TALES[Math.floor(Math.random() * STAR_MAP_TALES.length)])}</small>${state.expedition?.early ? '' : `<small class="sp-where">${t('유물 도감에 넣어 두었어요')}</small>`}</div></div>`, 6000, true), open + 300);
 }
 // 별을 주우면 화면 위쪽에 별자리 카드: 방금 켠 별이 그 자리에서 반짝 켜짐. 완성하면 금빛 카드 + 보상, 계절을 다 채우면 그것도.
 // 별자리를 다 채운 뒤의 별은 별가루 카드. 카드를 누르면 별자리 도감
 function showStarPop(r) {
-  const el = $('star-pop'), done = r.done[0], last = r.lit.at(-1);
+  const done = r.done[0], last = r.lit.at(-1);
   const id = done || last?.id, c = id && CONSTELLATION[id];
   let html;
   if (c) {
@@ -673,13 +685,17 @@ function showStarPop(r) {
   } else {
     html = `<div class="sp-card dust"><div class="sp-dust">✨</div><div class="sp-txt"><b>${t('별가루')}</b><span class="sp-gain">+${fmtCost(r.dustCoins)}🪙 ☀️+${fmtCost(r.sun)}</span><small>${r.storm ? t('별폭풍 유성이 별가루를 뿌리고 갔어요') : r.passing ? t('지나가던 별이 별가루를 뿌리고 갔어요') : t('이번 계절 별자리를 다 채워서 별이 별가루가 됐어요')}</small></div></div>`;
   }
-  el.innerHTML = iconize(html);
+  popStarCard(html, done || r.seasonDone ? 5200 : 3200);
+}
+function popStarCard(html, ms, map = false) {
+  const el = $('star-pop');
+  el.innerHTML = iconize(html); el.dataset.map = map ? '1' : '';
   el.hidden = false;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   clearTimeout(showStarPop.t);
-  showStarPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, done || r.seasonDone ? 5200 : 3200);
+  showStarPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, ms);
 }
-$('star-pop').addEventListener('click', () => { $('star-pop').classList.remove('show'); $('star-pop').hidden = true; openStarBook(); });
+$('star-pop').addEventListener('click', () => { const el = $('star-pop'); el.classList.remove('show'); el.hidden = true; if (!el.dataset.map) openStarBook(); else if (!state.expedition?.early) openRelicBook(); });
 // ⛏️ 발굴지 조각 줍기: 누르면 바로 사라지고(두 번 눌러도 한 번), 위쪽에 유물 카드 — 흙덩이가 붙은 채 나와 저절로 갈라지고, 맞춘 만큼 색이 차오름. 다 맞추면 금빛 + 효과
 async function onShardClick(sh) {
   localStorage.setItem(DIG_SHARD_SEEN, '1'); scene.digHint = '';
@@ -3936,7 +3952,7 @@ function maybeDigIntro() {
 const MAP_KEEP_SEEN = 'ai-farm-map-keep';
 function maybeMapKeep() {
   const X = state.expedition, n = X?.maps || 0, seen = +localStorage.getItem(MAP_KEEP_SEEN) || 0;
-  if (!X?.early || n <= seen || document.visibilityState !== 'visible' || performance.now() < 5000 || !introQuiet() || !$('card-draw').hidden || !$('merchant-shop').hidden) return;
+  if (!X?.early || n <= seen || performance.now() < mapShowUntil || document.visibilityState !== 'visible' || performance.now() < 5000 || !introQuiet() || !$('card-draw').hidden || !$('merchant-shop').hidden) return;
   const lv = decorOf('dig-site')?.level || 28; localStorage.setItem(MAP_KEEP_SEEN, String(n)); clearTimeout(thanksTimer); sfx.tada?.();
   chiefKeep($('thanks'), { n, first: !seen, lv, ready: state.level >= lv, close: closeThanks, tap: () => sfx.plant?.() });
 }

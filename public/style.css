@@ -2019,6 +2019,10 @@ body.panel-off .edit-help { left: calc(50% + 119px); max-width: calc(100vw - 280
 .sp-gain { font-size: 20px; font-weight: 800; color: #ffe27a; }
 .sp-season { font-size: 13.5px; font-weight: 700; color: #c9f5d0; }
 .sp-txt small { font-size: 12.5px; color: #c9d0f5; }
+.sp-card.map .sp-txt { max-width: 290px; word-break: keep-all; }
+.sp-map { width: 124px; flex: none; filter: drop-shadow(0 0 9px rgba(255,214,110,.7)); animation: sp-unroll .55s .2s cubic-bezier(.3,1,.5,1) both; }
+@keyframes sp-unroll { from { clip-path: inset(-12px 50%); } to { clip-path: inset(-12px -12px); } }
+.sp-card small.sp-where { color: #ffe9a8; }
 .sp-pet { width: 84px; height: 84px; flex: none; filter: drop-shadow(0 0 10px rgba(243,190,255,.8)); }
 .sp-dust { font-size: 46px; filter: drop-shadow(0 0 10px rgba(255,226,122,.8)); }
 .sb-sky circle.new { animation: sp-new 1s cubic-bezier(.2,1.6,.4,1) both; transform-box: fill-box; transform-origin: center; }
