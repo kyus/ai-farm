@@ -372,8 +372,8 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
       { k: 'coin', name: '코인', more: richOf(where, '', 'coins') }, { k: 'stone', name: '원석', more: richOf(where, '', 'stone'), say: '강화제를 만드는 재료예요' },
       { k: 'luck', name: '네잎클로버', p: odds.luck + (had ? odds.trophy : 0), say: '강화할 때 성공률을 올려 줘요' }, { k: 'ward', name: '이끼 부적', p: odds.ward, say: '강화 단계가 내려가는 걸 한 번 막아 줘요' }, { k: 'map', name: '보물지도', p: EXP_BOSS_MAP_P, say: '다음에 떠날 지도 한 장' },
       { k: 'piece', name: '지도 조각', count: `${v.pieces || 0}/${EXP_PIECES}`, had: full, p: pieceOdds(tier, where) }, { k: 'trophy', name: '전리품', title: x?.name, art: x && P(x.id), had, p: odds.trophy, say: '농장에 놓는 보스 장식이에요' },
-      won && v.grow ? { k: 'grow', name: G.name, id: G.id, n, count: n ? `×${n}` : '', p: growOdds(tier, where), say: `${t(G.petName)} · ${t('체력·힘·재주')} +${growPct(growGain(n + 1))}%` } : { k: 'bead', name: L.name, art: P(L.id), had: won, p: beadOdds(tier, where), say: L.say }, // 이미 얻은 전설은 키우는 것으로
       { k: 'bell', name: '깨우는 방울', p: odds.bell || 0, say: '쓰러진 친구를 한 번 일으켜 줘요' }, dew(tier, where),
+      won && v.grow ? { k: 'grow', name: G.name, id: G.id, n, count: n ? `×${n}` : '', p: growOdds(tier, where), say: `${t(G.petName)} · ${t('체력·힘·재주')} +${growPct(growGain(n + 1))}%` } : { k: 'bead', name: L.name, art: P(L.id), had: won, p: beadOdds(tier, where), say: L.say }, // 이미 얻은 전설은 키우는 것으로 · 전설은 늘 줄의 맨 끝
     ].filter((o) => o.p !== 0);
   }
   function lootRow() {
