@@ -503,6 +503,19 @@ test('🌳 숲의 심장: 계절마다 방 하나(갈래 둘) 뒤에 해치 · �
   const r = go(0, 5); assert.equal(r.how, 'wipe'); assert.equal(r.gift, undefined); assert.equal(g.state.expHeart, 32); assert.deepEqual(g.view().expedition.heart, { floor: 33 });
 });
 
+test('🌳 숲의 심장: 이긴 자리에서 바로 다음 층으로 — 같은 원정대·같은 양의 도시락·지도 한 장 · 못 가면 왜인지', () => {
+  const g = withParty(), run = () => g.view().expedition.run, prem = (id) => g.state.stock[`prem-${id}`] || 0; g.state.expPieces = EXP_PIECES; g.state.dig.maps = maps(1); g.state.stock['prem-pineapple'] = 5000; g.state.stock['prem-grape'] = g.state.stock['prem-carrot'] = 0;
+  assert.ok(g.expOpen(HEART_STAR).ok); const team = g.view().expedition.roster.map((p) => p.uid); assert.ok(g.expStart(team, { pineapple: 3000 }).ok); assert.equal(run().deeper, undefined, '가는 중엔 없음'); assert.equal(g.expNextFloor().ok, false);
+  const win = () => { const e = g.state.exp; for (const p of e.party) Object.assign(p, { hp: 1e6, max: 1e6, atk: 1e5 }); while (e.phase === 'run') { g.expMove(g.expNext(e)[0]); if (e.event) g.expEvent('leave'); } assert.equal(e.result.how, 'clear'); };
+  win(); g.state.dig.maps = []; assert.deepEqual(run().deeper, { why: 'map' }); assert.equal(g.expNextFloor().ok, false); assert.equal(g.state.exp.phase, 'done', '못 가면 결과판 그대로');
+  g.state.dig.maps = maps(3); assert.deepEqual(run().deeper, { why: 'food' }, '2000개만 남음'); assert.equal(prem('pineapple'), 2000); assert.equal(g.expNextFloor().ok, false); assert.equal(g.state.dig.maps.length, 1, '못 가면 지도도 그대로');
+  g.state.stock['prem-grape'] = 90000; const { meals } = run().deeper, need = lunchMeals({ items: { pineapple: 3000 }, open: 0 }); assert.ok(meals >= need && meals < need * 1.01, '모자란 만큼 다른 특등급으로');
+  g.state.pets[team[0]].restUntil = Date.now() + 1e6; assert.deepEqual(run().deeper, { why: 'rest' }); delete g.state.pets[team[0]].restUntil;
+  assert.ok(g.expNextFloor().ok); assert.deepEqual([run().phase, run().star, run().floor, run().lunch.meals], ['run', HEART_STAR, 2, meals]); assert.deepEqual(run().party.map((p) => p.uid), team); assert.equal(g.state.dig.maps.length, 0); assert.equal(prem('pineapple'), 0); assert.ok(prem('grape') < 90000);
+  win(); assert.equal(g.state.expHeart, 2); assert.equal(g.expClose().ok, true); assert.equal(g.expNextFloor().ok, false, '닫은 뒤엔 야영지에서');
+  g.state.dig.maps = maps(1); g.state.stock['prem-pineapple'] = 9000; g.expOpen(1); g.expStart(team, { pineapple: 3000 }); win(); assert.equal(run().deeper, undefined, '지도 원정에는 다음 층이 없음');
+});
+
 test('🌳 숲의 심장: 깊어질수록 세지지만 두 배 깊어질 때마다 한 걸음 · 방은 어느 깊이든 같은 세기', () => {
   const boss = (f) => makeFoes('heart', HEART_STAR, 4, 'boss', rng(1), undefined, f)[0], B = HEART_STAGE.boss; assert.deepEqual([boss(1).hp, boss(1).atk, boss(1).seasons], [B.hp, B.atk, true]);
   for (const f of [2, 8, 64]) { assert.ok(Math.abs(boss(f).hp / B.hp - heartK(f)) < 0.001); assert.ok(Math.abs(heartK(f) - 1 - 0.03 * Math.log2(f)) < 1e-9); } assert.ok(recOf(HEART_STAR, 'heart', 8) > recOf(HEART_STAR, 'heart', 1));
@@ -588,7 +601,7 @@ test('🐉 서리 브레스: 세 차례마다 한 번 (처음은 둘째 차례) 
   for (const f of ['pet-dragon', 'pet-dragon-l', 'pet-dragon-face']) assert.ok(fs.existsSync(`public/assets/props/${f}.webp`), f);
 });
 
-test('🦊 여우 홀림: 세 차례마다 한 번 가장 센 적을 홀림 · 홀린 적은 제 편을 때리고, 혼자면 멍하니 쉼 · 보스는 안 홀리고 대신 여우불을 맞음', () => {
+test('🦊 혼몽: 세 차례마다 한 번 가장 센 적을 홀림 · 홀린 적은 제 편을 때리고, 혼자면 멍하니 쉼 · 보스는 안 홀리고 대신 여우불을 맞음', () => {
   const mk = (over = {}) => { const s = petStats('gumiho', 12); return { key: 'p0', pet: 'gumiho', role: roleOf('gumiho'), ...s, agi: 60, hp: 9e4, max: 9e4, front: true, ...over }; }, foe = (k, m = {}) => ({ id: 'slime', key: `e${k}`, hp: 900, max: 900, atk: 10 + k, agi: 5, ...m });
   let o = fight([mk()], [foe(0), foe(1), foe(2)], rng(4)); const mine = o.events.filter((e) => e.a === 'p0'), full = mine.findIndex((e) => e.ko); assert.equal(mine[0].t, 'e2', '가장 센 적부터');
   mine.slice(0, full).forEach((e, i) => assert.equal(!!e.lure, (i + 1) % CHARM.every === CHARM.first, `${i + 1}번째 차례`)); assert.ok(mine.filter((e) => e.lure).every((e) => e.dmg === undefined && !e.miss));

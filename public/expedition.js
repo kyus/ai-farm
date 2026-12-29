@@ -32,7 +32,7 @@ export const speciesOf = (pet) => pet.split('-')[0];
 export const GIFT = { bear: 1.8, bearAt: 0.6, polarbear: 0.2, polarbearBoss: 0.12, panda: 0.02, alpaca: 0.94, turtle: 0.1, penguin: 1.5, capybara: 0.07, fox: 0.85, cat: 0.36, hedgehog: 0.4, parrot: 1.05, tit: 0.15, rabbit: 0.6, deer: 0.05, hamster: 1.1, stag: 0.1, gumiho: 2 };
 // 🐉 서리 브레스: 아기 용은 세 차례마다 한 번 (처음은 둘째 차례에) 덮치는 대신 적 모두에게 k 배로 뿜음 (막아서는 적도 못 막음) · solo: 적이 하나면 한곳에 모아 더 세게
 export const BREATH = { every: 3, first: 2, k: 1.2, solo: 3, ice: 0.7, crack: 2 }; // ice: 맞은 적이 얼 확률 (한 차례 쉼 · 보스는 안 얼고 서리만 앉음) · crack: 언 적이나 서리 앉은 보스를 처음 때리면 얼음이 깨지며 더 아픔
-// 🦊 여우 홀림: 세 번에 한 번, 가장 센 적을 홀림. 홀린 적은 다음 차례에 제 편을 때리고 (k: 제 힘의 몇 배), 혼자면 멍하니 차례를 놓침 · 보스는 안 홀림 · fire: 홀릴 적이 없으면 대신 보스에게 던지는 여우불의 힘
+// 🦊 혼몽: 세 번에 한 번, 가장 센 적을 홀림. 홀린 적은 다음 차례에 제 편을 때리고 (k: 제 힘의 몇 배), 혼자면 멍하니 차례를 놓침 · 보스는 안 홀림 · fire: 홀릴 적이 없으면 대신 보스에게 던지는 여우불의 힘
 export const CHARM = { every: 3, first: 1, k: 2.4, fire: 2.5 };
 // ♨️ 느긋한 온기: 카피바라와 함께 간 친구의 역할마다 원정대 모두가 받는 것 (같은 역할은 한 번 · 카피바라와 그 친구가 서 있는 동안)
 // striker 힘 · nimble 급소를 노릴 확률 · scout 피할 확률 · healer 카피바라가 때릴 때마다 모두 회복 · guard 맞는 피해 줄임
@@ -144,7 +144,7 @@ export const growPct = (x) => Math.round(x * 1000) / 10; // 0.105 → 10.5
 export const GUMIHO_STONE_P = 0.2, gumihoStoneP = (n) => Math.min(1, GUMIHO_STONE_P + growSum(n) * 2); // 🌙 하트 5개 구미호: 유물 조각을 하나 캘 때 강화 원석이 함께 나올 확률 (여우불 하나에 두 배씩: +2%p)
 export const skillWith = (pet, text, n) => (pet === 'gumiho' && n ? text.replace('20%', `${Math.round(gumihoStoneP(n) * 100)}%`) : text); // 능력 글의 확률도 지금 값으로
 export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }, { id: 'trophy-mammoth-1', boss: 'mammoth', star: 1, name: '혼쭐난 서리 매머드' }, { id: 'trophy-mammoth-2', boss: 'mammoth', star: 2, name: '은빛 서리 매머드' }, { id: 'trophy-mammoth-3', boss: 'mammoth', star: 3, name: '금빛 서리 매머드' },
-  ...[[4, '숲의 해치 석상'], [8, '은빛 해치 석상'], [16, '금빛 해치 석상'], [32, '무지개 해치 석상']].map(([floor, name], i) => ({ id: `trophy-haechi-${i + 1}`, boss: 'haechi', star: HEART_STAR, floor, name }))]; // 🌳 숲의 심장은 그 층을 이기면 꼭 (floor)
+  ...[[4, '숲의 해치 석상'], [8, '은빛 해치 석상'], [16, '금빛 해치 석상'], [32, '사계절 해치 석상']].map(([floor, name], i) => ({ id: `trophy-haechi-${i + 1}`, boss: 'haechi', star: HEART_STAR, floor, name }))]; // 🌳 숲의 심장은 그 층을 이기면 꼭 (floor)
 // 🔔 깨우는 방울: 챙겨 가면 싸우다 처음 쓰러진 펫을 최대 체력의 이만큼으로 한 번 일으키고 사라짐 (원정에 하나 · 안 울리면 그대로 남음). 쉬운 던전에서 얻어 어려운 던전에 쓰는 것
 export const EXP_BELL = { hp: 0.2 }; // 추천 힘에서 승률 ★1 37→63 · ★2 27→55 · ★3 24→51%
 export const luckChance = (chance, n) => Math.min(1, pct(chance + n * EXP_LUCK));

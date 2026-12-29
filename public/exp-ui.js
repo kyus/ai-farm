@@ -6,11 +6,11 @@ import { HEART_STAR } from './expedition.js';
 
 export function createExpedition({ actResult, getState, fmtCost, sfx, toggleSfx, music, pets, onTrip }) {
   const view = () => getState()?.expedition || { roster: [] };
-  const trip = createAdventure({ pets, sfx, toggleSfx, music, fmtCost, onEnter: () => onTrip(true), onLeave: () => onTrip(false), api: {
+  const trip = createAdventure({ pets, sfx, toggleSfx, music, fmtCost, onEnter: () => onTrip(true), onLeave: (to) => onTrip(false, to), api: {
     view, working: () => !!getState()?.boosted, winter: () => currentSeason(getState()?.season) === 'winter',
     rumor: () => { const s = getState(), R = s?.errand?.rumor; return R?.doneAt ? 'away' : !s?.decor?.some((d) => d.id === 'errand-center') ? 'build' : R && !R.today ? 'ask' : ''; }, // 지도가 없을 때 구할 길: 심부름센터의 소문
     run: () => view().run, open: (star, theme) => actResult({ type: 'expOpen', star, theme }), start: (party, lunch, bell) => actResult({ type: 'expStart', party, lunch, bell }), move: (id) => actResult({ type: 'expMove', id }), event: (choice) => actResult({ type: 'expEvent', choice }),
-    retreat: () => actResult({ type: 'expRetreat' }), close: () => actResult({ type: 'expClose' }),
+    retreat: () => actResult({ type: 'expRetreat' }), close: () => actResult({ type: 'expClose' }), deeper: () => actResult({ type: 'expNextFloor' }),
     train: (uid) => actResult({ type: 'expTrain', uid }), meal: (uid) => actResult({ type: 'expMeal', uid }),
     brew: () => actResult({ type: 'expBrew' }), enhance: (uid, luck, ward) => actResult({ type: 'expEnhance', uid, luck, ward }),
   } });

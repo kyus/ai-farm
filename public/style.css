@@ -986,9 +986,10 @@ body:not(.panel-off) .farmer-say.right { padding-right: 340px; }
 .dcell .slot .map-keep { position: absolute; left: 50%; top: 32px; transform: translateX(-50%); z-index: 2; padding: 1px 6px; border-radius: 8px; white-space: nowrap; font: 700 10.5px/1.4 var(--sans); color: #fff6d8; background: #7a4a22; border: 1px solid #4b2a10; }
 /* 👴 보물지도를 건네는 촌장: 한마디씩 넘기고 마지막에 지도를 내밂 */
 .thanks .chief-map .body { max-width: 420px; }
-.thanks .chief-map .say { font-size: 21px; word-break: keep-all; }
+.thanks .chief-map .say { font-size: 21px; word-break: keep-all; text-wrap: balance; }
 .thanks .chief-map.on .person, .thanks .chief-map.on .body { animation: none; }
 .thanks .chief-map .cm-map { position: absolute; right: -14px; bottom: 4px; width: 116px; transform: rotate(-8deg); filter: drop-shadow(0 5px 6px rgba(30, 16, 4, .4)); animation: thanks-pop .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+.thanks .chief-map .cm-shroom { transform: none; bottom: 0; }
 .thanks .chief-map .btns { display: flex; gap: 8px; margin-left: 6px; }
 .thanks .chief-map .btns .pbtn { font-size: 16px; padding: 8px 16px; margin: 0; }
 .thanks .chief-map .cm-next { align-self: flex-end; margin-right: 10px; border: 0; background: none; cursor: pointer; font-size: 20px; color: #ffd36a; text-shadow: 0 2px 0 #6b4310; animation: cm-nod .7s ease-in-out infinite alternate; }
@@ -2311,6 +2312,7 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 .adv canvas { grid-area: 1 / 1; position: relative; display: block; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; touch-action: none; }
 /* 원정 화면이 다 덮은 동안 밑의 농장 화면은 숨김: 안 보이는 단추의 반짝임이 매 프레임 화면 전체를 다시 합치게 해 끊겼음 */
 body.adv-on > :not(.adv):not(.adv-iris):not(.loading) { visibility: hidden; }
+.adv-light { position: fixed; inset: 0; z-index: 910; background: #f4ffdc; pointer-events: none; } /* 🍄 심장의 빛을 지나 이끼 숲으로 */
 .adv-iris { position: fixed; left: 50%; top: 50%; z-index: 910; translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 200vmax #0c1208; pointer-events: none; }
 .rb-go { display: flex; justify-content: center; gap: 8px; margin: 8px 0 2px; }
 .pbtn.exp-open { padding: 7px 18px; font: 400 16px/1 var(--game); }

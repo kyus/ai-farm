@@ -1,6 +1,7 @@
 // 👴 촌장 할아버지가 농장에 찾아와 보물지도 이야기를 들려주는 장면
 //  chiefInvite: 자기 낡은 지도를 건넴 (발굴지를 짓자마자 한 번 · 수락하면 별 0 원정으로)
 //  chiefMoss: 이끼 숲이 처음 열렸을 때 펫 집을 옮겨 보라고 두 마디
+//  chiefForest: 이끼 숲의 나무·버섯을 베거나 개울을 메우려는 순간, 손을 대기 전에 한마디
 //  chiefKeep: 발굴지를 짓기 전에 지도를 얻을 때마다 잘 모아 두라고 한마디 (처음엔 세 마디)
 import { t } from './i18n.js';
 
@@ -26,8 +27,17 @@ const MOSS = ['허허, 이끼 숲이 열렸구먼! 여긴 숲의 힘이 서린 �
 export function chiefMoss(el, { done, ...on }) {
   talk(el, { ...on, lines: MOSS.map((x) => t(x)), btns: [['go', t('옮겨 볼게요!'), done]], pic: '<img class="cm-map" src="/assets/props/moss-land.webp" alt="">' });
 }
-// 한마디씩 넘기고 마지막에 그림과 버튼. Esc 는 마지막 버튼과 같음
-function talk(el, { lines, btns, close, tap, pic = MAP }) {
+// [말, 그대로 두기, 그래도 하기, 돌아서며 하는 말]
+const FOREST = {
+  tree: ['그 그늘이 내 낮잠 자리였는데… 아닐세, 베게. 베어.', '그늘은 남겨 둘게요', '영영 벨래요', '백 년 뒤에나 다시 눕겠구먼.'],
+  brook: ['메우는 건 공짜지. 되살리는 건… 나는 소를 세 마리 팔았다네.', '소는 지킬래요', '그래도 메울래요', '자네 소한테는 내가 잘 말해 두겠네.'],
+};
+export function chiefForest(el, { kind, img, keep, go, ...on }) {
+  const [say, stay, cut, bye] = FOREST[kind].map((x) => t(x));
+  return talk(el, { ...on, lines: [say], pic: img ? `<img class="cm-map cm-shroom" src="${img}" alt="">` : '', btns: [['go', stay, keep], ['alt', cut, go, bye]], esc: 0 });
+}
+// 한마디씩 넘기고 마지막에 그림과 버튼. Esc 는 esc 번째 버튼과 같음 (없으면 마지막). 버튼에 넷째 값이 있으면 누른 뒤 그 말을 남기고 감. 돌려주는 함수 = 아무것도 안 고르고 닫기
+function talk(el, { lines, btns, close, tap, pic = MAP, esc = btns.length - 1 }) {
   let i = 0;
   const draw = () => { // keep-scroll-ok: 짧은 말풍선이라 스크롤이 없음
     const last = i === lines.length - 1;
@@ -36,10 +46,13 @@ function talk(el, { lines, btns, close, tap, pic = MAP }) {
       ${last ? `<div class="btns">${btns.map(([k, label], n) => `<button class="pbtn ${k}" data-cm="${n}">${label}</button>`).join('')}</div>` : `<button class="cm-next" data-cm="next" aria-label="${t('다음')}">▼</button>`}</div></div>`;
     el.firstElementChild.onclick = (e) => {
       e.stopPropagation(); const k = e.target.closest('[data-cm]')?.dataset.cm;
-      if (!last) { i++; tap?.(); return draw(); } if (k) end(btns[+k][2]);
+      if (!last) { i++; tap?.(); return draw(); } if (k) end(btns[+k]);
     };
   };
-  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(btns.at(-1)[2]); } else if ((e.key === 'Enter' || e.key === ' ') && i < lines.length - 1) { e.preventDefault(); e.stopPropagation(); i++; tap?.(); draw(); } };
-  const end = (f) => { removeEventListener('keydown', onKey, true); close(); f?.(); };
-  addEventListener('keydown', onKey, true); el.classList.remove('out'); draw(); el.hidden = false;
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(btns[esc]); } else if ((e.key === 'Enter' || e.key === ' ') && i < lines.length - 1) { e.preventDefault(); e.stopPropagation(); i++; tap?.(); draw(); } };
+  const end = ([, , f, bye] = []) => {
+    removeEventListener('keydown', onKey, true); if (!bye) { close(); return f?.(); }
+    f?.(); el.querySelector('.say').textContent = bye; el.querySelector('.btns').remove(); el.querySelector('.cm-shroom')?.remove(); const card = el.firstElementChild; card.classList.add('on'); card.onclick = close; setTimeout(() => { if (el.firstElementChild === card) close(); }, 2200); // 그새 다른 창이 떴으면 그대로 둠
+  };
+  addEventListener('keydown', onKey, true); el.classList.remove('out'); draw(); el.hidden = false; return () => end();
 }
