@@ -1,15 +1,23 @@
 // 아이소메트릭 농장 씬: SVG 에셋(assets/tiles, assets/sprites)을 화면 배율로 래스터화해 그린다.
 // 화면(캔버스)의 논리 크기. 브라우저 창 크기에 따라 setSize 가 바꾼다
 import { tr, t, msg } from './i18n.js';
+import { drawSneeze, SNEEZE_S } from './snow-sneeze.js';
+import { drawBreath, warmBreath, breathPose, breathMouth, BREATH_PIVOT, BREATH_ART, BREATH_TAIL } from './frost-breath.js';
+import { drawEgg, drawHatch, drawHatchFx, drawRim, eggStage, EGG_AT, HATCH } from './snow-egg.js';
+import { drawGrow, LAP_S } from './legend-glow.js';
 import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
 import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shoreTiles, setLakeOpen, isLakeOpen, lakeDist, wheelReach, wheelFront } from './water.js';
-import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream } from './frontier.js';
+import { gateOn, inHole, GATE_Z, MID, drawSwirl, drawGateLit, drawGateFloor, drawPortalBurst, PORTAL_ART, PORTAL_OPEN } from './portal.js';
+import { REVEAL, walkerAt, holeR, camAt, revealEnd, punch, glideStops, glideStep, glideZoom } from './moss-reveal.js';
+import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream, MOSS, LANDS, MOSS_GLADES, MOSS_GIANTS, MOSS_GATE, mossOpenAt, mossTrailDist, inMossLand } from './frontier.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, penMoods, penRing, penSpreadPlan } from './pens.js';
 import { GROUND_STYLES, GROUND_BY_ID, BASE_STYLES, BASE_STYLE_OF } from './grounds.js';
 import { RELICS, RELIC_PIECES } from './relics.js';
-import { TROPHIES } from './expedition.js';
+import { TROPHIES, EXP_EGG, WAKE_FAST, wakeLeft, growPct } from './expedition.js';
 import { tintHat } from './hat-tint.js';
-import { GIRL, girlAt, girlSoak, girlSpan, girlStones, drawFoxGirl } from './fox-girl.js';
+import { GIRL, girlAt, girlSoak, girlSpan, girlStones, sweatAt, drawFoxGirl } from './fox-girl.js';
+import { sprGain } from './field-tools.js';
+import { DIP, dipAt, dipLoops, dipSpan, drawDragonBath } from './dragon-bath.js';
 import { PEARL_SEQ, PEARL_LEN, PEARL_FLY, PEARL_R, drawPearl, drawOrb, drawOrbGlow } from './fox-pearl.js';
 import { SNOWMAN_KINDS, snowmanKind, currentSeason, treeFilter, seasonTreeArt, recolorBlossom, recolorLeaves, flowerRate, critterCount, grassFilter, winterImage, snowTile, seasonParticles, drawSeasonParticle, seasonTint } from './season.js';
 export let W = 440;
@@ -23,23 +31,33 @@ const ZONE_SHOWN = new Set(FRONTIER.map((z) => z.id)); // 🗺️ 그리는 개�
 // 열린 개척지만큼 넓힌 월드 경계
 function frontierWorld(open) {
   const w = { ...WORLD_BASE };
-  for (const z of FRONTIER) if (open.has(z.id)) {
+  for (const z of LANDS) if (open.has(z.id)) {
     if (z.dir === 'west') w.x0 -= z.grow; else if (z.dir === 'east') w.x1 += z.grow;
     else if (z.dir === 'north') w.y0 -= z.grow; else if (z.dir === 'south') w.y1 += z.grow;
   }
   return w;
 }
-const VIEW = frontierWorld(ZONE_SHOWN); // 개척지까지 다 연 땅 — 잠긴 곳은 안개 아래
+const VIEW = frontierWorld(ZONE_SHOWN); // 개척지까지 다 연 땅 — 잠긴 곳은 안개 아래 (🍄 이끼 숲은 열려야 넓어짐: applyFrontier)
 const DRAW_PAD = 170; // 땅·숲·안개를 VIEW 너머로 더 그리는 px (상단 바·패널 너머로 화면을 밀어도 빈 곳이 안 보이게)
 const DRAW = { x0: VIEW.x0 - DRAW_PAD, y0: VIEW.y0 - DRAW_PAD, x1: VIEW.x1 + DRAW_PAD, y1: VIEW.y1 + DRAW_PAD };
+const drawBox = () => ({ x0: VIEW.x0 - DRAW_PAD, y0: VIEW.y0 - DRAW_PAD, x1: VIEW.x1 + DRAW_PAD, y1: VIEW.y1 + DRAW_PAD });
+const MOSS_X = WORLD_BASE.x1; // 🍄 이끼 숲이 시작되는 화면 x
+// 늘 초록인 칸인지: 이끼 숲 땅 (눈밭과 만나는 가장자리는 들쭉날쭉)
+const mossAt = (i, j) => ZONE_SHOWN.has('moss') && i - j > 38 && i - j >= 43 + (fbm(i * 0.22, j * 0.22, 71) - 0.5) * 9;
+// 🍄 큰 버섯이 밤에 빛나는 자리 (밑점에서 논리 px · 작은 것은 그만큼 줄여서)
+const TEAL_GLOW = '120,240,225', PURPLE_GLOW = '196,160,255';
+const GIANT_LAMPS = { teal: [[0, -50, 44, TEAL_GLOW, 0.6]], purple: [[-1, -51, 42, PURPLE_GLOW, 0.62]], family: [[0, -55, 36, TEAL_GLOW, 0.58], [25, -33, 23, TEAL_GLOW, 0.5], [35, -12, 14, PURPLE_GLOW, 0.5]] };
+const topY = (x) => (ZONE_OPEN.has('moss') && x > MOSS_X ? VIEW.y0 : WORLD.y0); // 쓸 수 있는 땅의 위쪽 끝 (🍄 이끼 숲은 북쪽 개척지와 상관없이 끝까지)
+const mossXY = (x, y) => { const d = (x - OX) / 16, s = (y - OY) / 8; return mossAt((s + d) / 2, (s - d) / 2); };
 const FOG_PEEK = 130; // 🌫️ 잠긴 개척지 쪽으로 카메라가 더 갈 수 있는 px (구름 속 숲 몇 줄까지만)
 const FOG_LIFT = 1.6; // 🌫️ 개척지가 열릴 때 구름이 그쪽으로 슉 밀려나며 걷히는 초
 // 카메라 범위: 쓸 수 있는 땅 + 잠긴 쪽으로 FOG_PEEK 만큼
 function camWorld() {
   const w = { ...WORLD };
+  if (ZONE_OPEN.has('moss')) w.y0 = VIEW.y0;
   for (const z of FRONTIER) if (!ZONE_OPEN.has(z.id)) {
     if (z.dir === 'west') w.x0 = Math.max(VIEW.x0, w.x0 - FOG_PEEK); else if (z.dir === 'east') w.x1 = Math.min(VIEW.x1, w.x1 + FOG_PEEK);
-    else if (z.dir === 'north') w.y0 = Math.max(VIEW.y0, w.y0 - FOG_PEEK); else if (z.dir === 'south') w.y1 = Math.min(VIEW.y1, w.y1 + FOG_PEEK);
+    else if (z.dir === 'north') w.y0 = Math.max(VIEW.y0, w.y0 - FOG_PEEK); /* 이끼 숲이 열렸으면 이미 끝까지 */ else if (z.dir === 'south') w.y1 = Math.min(VIEW.y1, w.y1 + FOG_PEEK);
   }
   return w;
 }
@@ -151,6 +169,8 @@ const RAIL = { h: 26, speed: 1.15, cars: 3, gap: 1.12, len: 0.9, wide: 0.46, tal
 const WT_DY = (1520.7 - 1428) * 230.6 / 1560; // 🌳 4×4 세계수: 줄기가 길어져 잎이 예전보다 위로 (화면 px)
 const CAR_SHEAR = 0.45, CAR_SHEAR_MAX = 0.22; // 비탈에서 열차 그림을 세로로 비트는 정도 (기울기 대비 · 최대)
 const RAIL_OVER = { clear: 8, slope: 8 }; // slope: 한 칸에 오르는 px (가파르면 열차가 툭 꺾여 보여 완만하게)
+const RAIL_STOP = 2, RAIL_STAY = 3; // 🚉 정류장이 선 칸의 값 · 정류장에서 서 있는 초
+const RAIL_SHADE = 0.42; // 🚝 선로 그림자: 높이 1px 마다 오른쪽으로 떨어지는 px
 const RAIL_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 let RAILS = {};
 // 🚝 계절 테마 색 (그림이 오기 전까지·그림이 없는 부분). 서버 state.railTheme: 'spring'…'winter' | 'auto'(농장 계절 따라)
@@ -174,7 +194,13 @@ const RAIL_PIECES = {
   side: { x: 1.94, y: -30.74, w: 7.58, hb: 13.71, right: true },
   end: { x: -9.52, y: -31.55, w: 0 }, // 폭은 곧은 선로와 같은 배율로 (그림마다 선로 길이가 달라서): w = straight.w × 그림 폭 비율
   pillar: { x: -4.19, y: -24.13, w: 8.39, h: 22.58 },
+  stairs: { w: 18 }, // 자리는 STAIRS (drawStairs)
+  station: { x: -8.64, y: -59.43, w: 39.29, h: 39.29 }, // 🚉 승강장 + 차양 (네 테마 같은 상자 — cut-monorail.py --stations). 선로가 j 로 놓인 칸은 좌우 반전
 };
+const STAIRS = { w: 18, h: 33, ax: 9, foot: 29, turn: 13, reach: 28.5 }; // 🚉 나선 계단 그림: 크기 · 기둥 가운데 x · 위에서 바닥까지 · 한 바퀴 높이 · 그대로 쓰는 높이(더 높으면 한 바퀴씩 이어 붙임)
+const STATION_NEAR = { x: -2.4, y: 4.6 }; // 승강장을 선로 쪽으로 당기고 내려, 바닥 앞 가장자리가 선로 윗면에 바로 맞닿게
+const STATION_HULL = [[-7.4, -49.4], [3.6, -58.6], [29.8, -46.3], [28.7, -29.5], [17.2, -20.5], [-7.9, -35.7]]; // 그림의 둘레 (눌러서 들 때)
+const STATION_CLOCK = { x: 11.18, y: -52.63, r: 2.88 }; // 정류장 그림 속 빈 시계판의 가운데·반지름 (바늘은 게임이 그림)
 // 열차 칸 그림 (가이드 guide-2-train·guide-4-turn, 모두 위에서 내려다본 아이소메트릭): car-a ↘ (↙ 는 반전) ·
 // car-b → (위에서 본 옆, 곡선 한가운데) · car-c ↓ (위에서 본 앞). b·c 가 없는 테마는 car-a 를 폭만 좁혀 곡선을 돎.
 // 값: 미리 줄일 때 쓸 대략 폭(논리 px)
@@ -191,6 +217,13 @@ const railNb = (R, i, j) => RAIL_DIRS.map(([a, c], d) => (railHas(R, i + a, j + 
 // 꺾임·갈림 칸은 그 칸 높이 그대로 평평하게 그림 (railRiseT) → 맞닿은 곧은 칸 끝도 그 높이에 맞춰야 끊기지 않음 (#39)
 //   곧은 칸: 양 끝 높이 ↔ 가운데(제 값)를 이어 오르내림. 끝 높이 = 이웃이 꺾임이면 그 값, 곧은 칸이면 두 칸의 가운데 값
 const railBend = (R, i, j) => { const nb = railNb(R, i, j); return nb.length > 2 || (nb.length === 2 && (nb[0] + 2) % 4 !== nb[1]); }; // 꺾임·갈림(세·네 갈래)
+export const railStraight = (R, i, j) => { const nb = railNb(R, i, j); return nb.length === 1 || (nb.length === 2 && (nb[0] + 2) % 4 === nb[1]); }; // 🚉 정류장을 세울 수 있는 곧은 칸
+// 승강장이 선로를 따라 비켜 설 만큼(칸). 승강장은 한 칸보다 길어서, 뒤쪽 대각선 칸으로 선로가 굽으면 그 반대쪽으로 비킴. 양쪽 다 굽었으면 null (못 세움)
+export function stationSlide(R, i, j) {
+  const alongI = railHas(R, i + 1, j) || railHas(R, i - 1, j), near = railHas(R, i - 1, j - 1), far = alongI ? railHas(R, i + 1, j - 1) : railHas(R, i - 1, j + 1);
+  const [a, b] = alongI ? [1, 0] : [0, 1], next = railHas(R, i + a, j + b), prev = railHas(R, i - a, j - b);
+  return near && far ? null : far ? -0.3 : near ? 0.3 : next && !prev ? 0.3 : prev && !next ? -0.3 : 0; // 선로 끝에선 선로가 있는 쪽으로
+}
 // 꺾임 칸끼리 바로 붙어 있으면(좁은 U자 등) 둘 다 평평해 사이가 끊기므로, 이어진 꺾임 칸 무리는 그중 가장 높은 값으로 맞춤
 export function flattenRailBends(rails, rise) {
   const done = new Set();
@@ -221,13 +254,9 @@ export function railRiseOn(rails, rise, fi, fj) {
   const e0 = alongI ? edge(ti - 1, tj) : edge(ti, tj - 1), e1 = alongI ? edge(ti + 1, tj) : edge(ti, tj + 1);
   return u < 0.5 ? e0 + (own - e0) * u * 2 : own + (e1 - own) * (u - 0.5) * 2;
 }
-// 선로망 → 열차가 도는 길. 가장 큰 이어진 덩어리 하나만.
-// 걷기: 곧장 → 왼쪽 → 오른쪽 중 갈 수 있는 갈래로, 갈림길은 지날 때마다 다음 갈래. 막다른 끝에서만 되돌아감.
-// 모든 칸을 한 번은 지나고 처음 칸에서 처음 방향으로 다시 나설 때 한 바퀴. 되돌아가는 곳이 없으면 고리(loop),
-// 있으면 끝에서 끝까지를 한 구간(leg)으로 나눠 구간마다 섰다가 출발
-export function buildRailNet(R) {
-  const seen = new Set();
-  let best = [];
+// 선로망 → 열차가 다니는 노선들. 이어진 덩어리 하나가 한 노선이고 열차는 노선마다 한 대: 🚉 정류장이 있는 노선 모두 + 정류장 없는 노선 중 가장 긴 하나(처음 산 열차)
+export function railLines(R) {
+  const seen = new Set(), out = [];
   for (const k0 of Object.keys(R)) {
     if (seen.has(k0)) continue;
     const comp = [], q = [k0.split(',').map(Number)];
@@ -240,9 +269,19 @@ export function buildRailNet(R) {
         if (!seen.has(k)) { seen.add(k); q.push([x, y]); }
       }
     }
-    if (comp.length > best.length) best = comp;
+    if (comp.length > 1) out.push(comp);
   }
-  if (best.length < 2) return null;
+  out.sort((a, b) => b.length - a.length);
+  const stops = out.map((tiles) => tiles.some(([i, j]) => R[`${i},${j}`] === RAIL_STOP)), free = stops.indexOf(false);
+  return out.map((tiles, n) => ({ tiles, runs: stops[n] || n === free }));
+}
+export const buildRailNets = (R) => railLines(R).filter((l) => l.runs).map((l) => railNetOf(R, l.tiles));
+export const buildRailNet = (R) => buildRailNets(R)[0] || null; // 가장 긴 노선
+// 노선 하나 → 열차가 도는 길.
+// 걷기: 곧장 → 왼쪽 → 오른쪽 중 갈 수 있는 갈래로, 갈림길은 지날 때마다 다음 갈래. 막다른 끝에서만 되돌아감.
+// 모든 칸을 한 번은 지나고 처음 칸에서 처음 방향으로 다시 나설 때 한 바퀴. 되돌아가는 곳이 없으면 고리(loop),
+// 있으면 끝에서 끝까지를 한 구간(leg)으로 나눠 구간마다 섰다가 출발
+function railNetOf(R, best) {
   best.sort((a, b) => a[0] + a[1] - (b[0] + b[1]) || a[0] - b[0]);
   const start = best.find(([i, j]) => railNb(R, i, j).length === 1) || best[0], d0 = railNb(R, ...start)[0];
   const turns = new Map(), route = [], visited = new Set();
@@ -261,9 +300,10 @@ export function buildRailNet(R) {
   const same = (a, b) => a[0] === b[0] && a[1] === b[1];
   const turnsAt = [];
   for (let k = 0; k < n; k++) if (same(at(k - 1), at(k + 1))) turnsAt.push(k);
+  const stop = (t) => R[`${t[0]},${t[1]}`] === RAIL_STOP, slide = (t, a, b) => (stop(t) ? (stationSlide(R, ...t) || 0) * Math.sign(b[0] - a[0] + b[1] - a[1]) : null); // 정류장이 비켜 선 만큼 열차도 그 앞에 섬 (달리는 방향 기준)
   const mk = (segs) => { let s0 = 0; for (const g of segs) { g.s0 = s0; g.len = segLen(g); s0 += g.len; } return { segs, len: s0 }; };
   let paths;
-  if (!turnsAt.length) paths = [mk(route.map((t, k) => ({ p0: M(at(k - 1), t), c: C(t), p2: M(t, at(k + 1)) })))];
+  if (!turnsAt.length) paths = [mk(route.map((t, k) => ({ p0: M(at(k - 1), t), c: C(t), p2: M(t, at(k + 1)), stop: slide(t, at(k - 1), at(k + 1)) })))];
   else {
     paths = turnsAt.map((a, m) => {
       const b = m + 1 < turnsAt.length ? turnsAt[m + 1] : turnsAt[0] + n, ts = [];
@@ -272,14 +312,32 @@ export function buildRailNet(R) {
       for (let k = 0; k < ts.length; k++) {
         const p0 = k === 0 ? C(ts[0]) : M(ts[k - 1], ts[k]), p2 = k === ts.length - 1 ? C(ts[k]) : M(ts[k], ts[k + 1]);
         if (k === 0 || k === ts.length - 1) segs.push({ p0, c: [(p0[0] + p2[0]) / 2, (p0[1] + p2[1]) / 2], p2 });
-        else segs.push({ p0, c: C(ts[k]), p2 });
+        else segs.push({ p0, c: C(ts[k]), p2, stop: slide(ts[k], p0, p2) });
       }
-      return mk(segs);
+      return Object.assign(mk(segs), { stop0: stop(ts[0]) });
     });
   }
   const shortest = Math.min(...paths.map((p) => p.len));
   const cars = Math.max(1, Math.min(RAIL.cars, Math.floor((shortest - (turnsAt.length ? 0.4 : 0)) / RAIL.gap) + (turnsAt.length ? 1 : 0)));
-  return { loop: !turnsAt.length, paths, cars };
+  const net = { loop: !turnsAt.length, paths, cars };
+  net.runs = railRuns(net);
+  net.cycle = net.runs?.reduce((s, r) => s + r.dwell + r.T, 0);
+  return net;
+}
+// 섰다 가는 한 토막씩: [p 길, from 맨 앞 칸이 떠나는 자리, move 갈 거리, dwell 떠나기 전 서 있는 초, r 빨라지는 초, T 달리는 초].
+// 서는 곳은 막다른 끝과 🚉 정류장(열차 가운데가 정류장 칸 가운데에 옴). 정류장 없는 고리는 안 서고 계속 도니 null
+function railRuns(net) {
+  const span = (net.cars - 1) * RAIL.gap, v = net.loop ? RAIL.speed : RAIL.speed * 1.3;
+  const run = (p, from, to, dwell) => { const move = Math.max(0, to - from), r = Math.min(RAIL.ramp, move / v); return { p, from, move, dwell, v, r, T: move ? move / v + r : 0 }; }; // 짧은 구간은 오르내리기만
+  const heads = (p) => p.segs.filter((g) => g.stop != null).map((g) => g.s0 + g.len / 2 + g.stop + span / 2);
+  if (net.loop) {
+    const p = net.paths[0], hs = heads(p);
+    return hs.length ? hs.map((h, k) => run(p, h, k + 1 < hs.length ? hs[k + 1] : hs[0] + p.len, RAIL_STAY)) : null;
+  }
+  return net.paths.flatMap((p) => {
+    const end = Math.max(span, p.len), hs = heads(p).filter((h) => h > span + 0.5 && h < end - 0.5); // 끝에 바짝 붙은 정류장은 끝에서 서는 걸로
+    return [span, ...hs].map((h, k) => run(p, h, k < hs.length ? hs[k] : end, k || p.stop0 ? RAIL_STAY : RAIL.dwell));
+  });
 }
 function segLen(g) {
   let L = 0, prev = g.p0;
@@ -302,24 +360,18 @@ export function trainCars(net, t) {
   if (!net) return null;
   const N = net.cars, span = (N - 1) * RAIL.gap;
   let P, head;
-  if (net.loop) {
+  if (!net.runs) {
     P = net.paths[0];
     head = (t * RAIL.speed) % P.len;
   } else {
-    // 한 구간: 역에서 dwell 초 섰다가, ramp 초 동안 부드럽게 빨라지고 → 같은 빠르기(v) → 끝 ramp 초 동안 부드럽게 서기
-    const v = RAIL.speed * 1.3;
-    const legs = net.paths.map((p) => {
-      const move = Math.max(0, p.len - span), r = Math.min(RAIL.ramp, move / v); // 짧은 구간은 오르내리기만
-      return { p, move, r, T: move ? move / v + r : 0 };
-    });
-    const cycle = legs.reduce((a, l) => a + RAIL.dwell + l.T, 0);
-    let tau = t % cycle, L = legs[0];
-    for (const l of legs) { L = l; if (tau < RAIL.dwell + l.T) break; tau -= RAIL.dwell + l.T; }
-    const x = tau < RAIL.dwell || !L.T ? 0 : Math.min(L.T, tau - RAIL.dwell), r = L.r;
+    // 한 토막: dwell 초 섰다가, ramp 초 동안 부드럽게 빨라지고 → 같은 빠르기(v) → 끝 ramp 초 동안 부드럽게 서기
+    let tau = t % net.cycle, L = net.runs[0];
+    for (const l of net.runs) { L = l; if (tau < l.dwell + l.T) break; tau -= l.dwell + l.T; }
+    const x = tau < L.dwell || !L.T ? 0 : Math.min(L.T, tau - L.dwell), { r, v } = L;
     // 빠르기가 (1 - cos)/2 로 0→v 오르는 동안 간 거리 (r 초 동안 v·r/2)
     const ramp = (q) => (r ? v * (q / 2 - (r / (2 * Math.PI)) * Math.sin((Math.PI * q) / r)) : 0);
     P = L.p;
-    head = span + (x < r ? ramp(x) : x > L.T - r ? L.move - ramp(L.T - x) : (v * r) / 2 + v * (x - r)); // 천천히 출발해 천천히 섬
+    head = L.from + (x < r ? ramp(x) : x > L.T - r ? L.move - ramp(L.T - x) : (v * r) / 2 + v * (x - r)); // 천천히 출발해 천천히 섬
   }
   const pos = (s) => railPathAt(P, net.loop ? ((s % P.len) + P.len) % P.len : Math.max(0, Math.min(P.len, s)));
   const cars = [];
@@ -512,7 +564,7 @@ function pathTile(ti, tj) {
 }
 // 🗺️ 개척지의 빈터: 🏞️ 호수와 둘레 · 🌻 햇살 들판 (숲 나무·그늘 없음)
 function zoneClearing(i, j) {
-  return (ZONE_SHOWN.has('lake') && lakeDist(i - 0.5, j - 0.5) < LAKE_CLEAR && !behindCliff(Math.floor(i), Math.floor(j))) || (ZONE_SHOWN.has('meadow') && inMeadow(i, j));
+  return (ZONE_SHOWN.has('moss') && mossOpenAt(i, j)) || (ZONE_SHOWN.has('lake') && lakeDist(i - 0.5, j - 0.5) < LAKE_CLEAR && !behindCliff(Math.floor(i), Math.floor(j))) || (ZONE_SHOWN.has('meadow') && inMeadow(i, j));
 }
 function forestArea(i, j) {
   return !zoneClearing(i, j) && forestRaw(i, j);
@@ -796,6 +848,10 @@ const IMG_TREES = {
   'obs-scope': { src: '/assets/props/obs-scope.webp', ax: 0, ay: 0, crown: 0, raw: true },
   'balloon': { src: '/assets/props/balloon.webp', ax: 111, ay: 352, crown: 0 }, // 바구니 밑 (코드로 띄움)
   'balloon-port-front': { src: '/assets/props/balloon-port-front.webp', ax: 210, ay: 178, crown: 0 }, // 정류장에서 앞 기둥·밧줄·깃발만 외곽선 따라 오린 것 (열기구 위에 다시)
+  'heart-tree': { src: '/assets/props/heart-tree.webp', ax: 696.2, ay: 1300.1, crown: 0.42 }, // 🍄 4×4 심장 나무 (문은 왼쪽 앞을 봄)
+  'moss-giant-teal': { src: '/assets/props/moss-giant-teal.webp', ax: 248, ay: 621, crown: 0.34 }, 'moss-giant-purple': { src: '/assets/props/moss-giant-purple.webp', ax: 197, ay: 685.8, crown: 0.38 }, 'moss-giant-family': { src: '/assets/props/moss-giant-family.webp', ax: 188.8, ay: 618.4, crown: 0.4 }, // 🍄 나무만큼 큰 버섯
+  'spirit-gate': { src: '/assets/props/moss-gate.webp', ax: 396, ay: 662.2, crown: 0, icon: '/assets/props/spirit-gate-icon.webp' }, // 🌀 농장에 놓는 돌문 (꾸미기 칸 그림은 빛이 켜진 것)
+  'moss-gate': { src: '/assets/props/moss-gate.webp', ax: 396, ay: 662.2, crown: 0 }, // 이끼 낀 돌문 (밑점: 두 기둥 가운데)
   'world-tree': { src: '/assets/props/world-tree.webp', ax: 791, ay: 1520.7, crown: 0 }, // 4×4: 잎은 예전 크기 그대로, 줄기 아래~받침만 4/3배로 넓힘 (잎이 받침보다 1.8배 — 위가 덜 무거워 보이게)
   'beehive': { src: '/assets/props/beehive.webp', ax: 100, ay: 221, crown: 0 },
   'chicken-coop': { src: '/assets/props/chicken-coop.webp', ax: 180, ay: 316, crown: 0 },
@@ -853,6 +909,7 @@ const IMG_TREES = {
   'fountain': { src: '/assets/props/fountain.webp', ax: 210, ay: 330, crown: 0 },
   'pond': { src: '/assets/props/pond.webp', ax: 240, ay: 205, crown: 0 },
   'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
+  'flea-mat': { src: '/assets/props/flea-mat.webp', ax: 350, ay: 194, crown: 0 }, 'flea-mat-2': { src: '/assets/props/flea-mat-2.webp', ax: 505, ay: 272, crown: 0 }, 'flea-mat-3': { src: '/assets/props/flea-mat-3.webp', ax: 660, ay: 350, crown: 0 }, // 🧺 조각보 돗자리 — 넓어질수록 같은 크기의 천 조각이 더 많음 (올려 둔 물건은 fleaFx 가 그 위에)
   'tree-apple': { src: '/assets/props/tree-apple.webp', ax: 190, ay: 410, crown: 0.36 },
   // 자연 4차: 벚나무(큰 나무도 선명하게 2배 해상도)·버섯 군락·갈대. 앵커 = 밑동 가운데
   'tree-cherry': { src: '/assets/props/tree-cherry.webp', ax: 400, ay: 840, crown: 0.36 },
@@ -865,9 +922,10 @@ const IMG_TREES = {
   ...Object.fromEntries(['doghouse-corgi', 'doghouse-poodle', 'doghouse-bichon'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 150, ay: 249, crown: 0 }])),
   ...Object.fromEntries(['cat-tower', 'cat-tower-calico', 'cat-tower-gray', 'cat-tower-black'].map((n) => [n, { src: `/assets/props/${n}.webp`, ax: 215, ay: 380, crown: 0 }])),
   'gumiho-bath': { src: '/assets/props/gumiho-bath.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 🦊♨️ 온천에서 변신한 구미호 (fox-girl.js)
+  'dragon-bath': { src: '/assets/props/dragon-bath.webp', ax: 0, ay: 0, crown: 0, raw: true }, // 🐉♨️ 온천에 간 눈꽃 아기 용 (dragon-bath.js)
   // 토끼장: 앵커 = 아래 우리 바닥 마름모 가운데 (흰 토끼·롭이어 같은 그림)
   ...Object.fromEntries(['rabbit-hutch', 'rabbit-hutch-lop'].map((n) => [n, { src: '/assets/props/rabbit-hutch.webp', ax: 222, ay: 352, crown: 0 }])),
-  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'dog-bichon', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'bear', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda', 'alpaca', 'penguin', 'hamster', 'polarbear', 'tit', 'parrot', 'otter', 'capybara', 'stag', 'owl', 'turtle', 'gumiho']
+  ...Object.fromEntries(['dog-brown', 'dog-corgi', 'dog-poodle', 'dog-bichon', 'cat-orange', 'cat-gray', 'cat-calico', 'cat-black', 'chicken', 'chick-yellow', 'chick-striped', 'rabbit-white', 'rabbit-lop', 'fox', 'bear', 'raccoon', 'hedgehog', 'deer', 'redpanda', 'panda', 'alpaca', 'penguin', 'hamster', 'polarbear', 'tit', 'parrot', 'otter', 'capybara', 'stag', 'owl', 'turtle', 'gumiho', 'dragon']
     .map((n) => [`pet-${n}`, { src: `/assets/props/pet-${n}.webp`, ax: 0, ay: 0, crown: 0, raw: true }])), // 동물 동작 시트 (PETS)
   // 해바라기 화단: 앵커 = 바닥 마름모 가운데 (왼쪽 끝 y≈206·오른쪽 끝 y≈193·앞 모서리 y≈291)
   'sunflower-bed': { src: '/assets/props/sunflower-bed.webp', ax: 160, ay: 200, crown: 0 },
@@ -925,6 +983,7 @@ const IMG_TREES = {
   'crystal-garden': { src: '/assets/props/crystal-garden.webp', ax: 160, ay: 290, crown: 0 },
   'star-lamp': { src: '/assets/props/star-lamp.webp', ax: 228, ay: 700, crown: 0 },
   'wishing-well': { src: '/assets/props/wishing-well.webp', ax: 170, ay: 380, crown: 0 },
+  'ice-egg': { src: '/assets/props/snow-nest.webp', icon: '/assets/props/ice-egg.webp', ax: 293, ay: 205, crown: 0 }, // 🥚 눈구름 둥지 (1칸): 알과 앞 테두리는 drawSnowEgg 가 따로 그림
   'fox-bead': { src: '/assets/props/fox-cushion.webp', icon: '/assets/props/fox-bead.webp', ax: 279.4, ay: 204.5, crown: 0 }, // 🪷 여우구슬 방석 (1칸): 구슬은 drawFoxBead 가 따로 그림 · icon 은 구슬까지 있는 그림
   'dew-spring': { src: '/assets/props/dew-spring.webp', ax: 170, ay: 203, crown: 0 }, // 1칸 — 바닥 마름모 가운데 (흙 받침은 지우고 풀만 흐리게 남김)
   'world-sapling': { src: '/assets/props/world-sapling.webp', ax: 149, ay: 368, crown: 0.28 }, // 1칸 세계수 묘목 (흙 받침 지움)
@@ -1020,7 +1079,7 @@ const THEME_ART = [
 const themeAy = (W, H, dy = 0) => Math.round(H - W / 4 - dy); // dy(그림 px): 다리·말뚝이 발자국 밖으로 내려온 그림은 그만큼 기준점을 올려 그림을 내림
 // 🏺 받침대에 올린 유물 (240×320, 바닥 마름모 가운데 120·262 — tools 의 relic_stand.py 로 돌 받침대 + 유물 그림을 합성)
 for (const r of Object.values(RELICS).flat()) for (const id of [`relic-${r.id}`, `relic-gold-${r.id}`]) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: 120, ay: 262, crown: 0 }; // relic-gold-: ✨ 금빛 복원판
-for (const { id } of TROPHIES) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: 120, ay: 312, crown: 0 }; // 🗿 보스 전리품 (240×370 · tools/trophy-stand.py)
+for (const { id } of TROPHIES) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: 150, ay: 356, crown: 0 }; // 🗿 보스 전리품 (300×410 · tools/trophy-stand.py)
 for (const [id, w, n, W, H, dy, dx = 0] of THEME_ART) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: W / 2 + dx, ay: themeAy(W, H, dy), crown: 0 }; // dx(그림 px): 바닥 가운데가 그림 가운데에서 비낀 만큼
 // 🎪 밤에 켜지는 테마 소품: 그림 픽셀 자리 [x, y] (그림 원본 크기 기준) · r 빛 반경 · a 세기 · col 빛깔 · pulse 반딧불처럼 깜빡
 const THEME_DIM = Object.fromEntries(THEME_ART.map(([id, w, n, W, H, dy, dx = 0]) => [id, { K: w / W, ax: W / 2 + dx, ay: themeAy(W, H, dy) }]));
@@ -1097,6 +1156,10 @@ const TREE_VARIANTS = {
   'balloon-port': { img: 'balloon-port', w: 60 },
   'observatory': { img: 'observatory', w: 55.6 }, // 몸통 폭 56 과 같은 배율 (정지 그림은 508px)
   'observatory-base': { img: 'observatory-base', w: 56 },
+  'heart-tree': { img: 'heart-tree', w: 164.1 },
+  'spirit-gate': { img: 'spirit-gate', w: 76.24 }, // 🌀 농장에 놓는 돌문: 이끼 숲 오솔길의 것보다 조금 작게 (GATE_Z)
+  'moss-giant-teal': { img: 'moss-giant-teal', w: 59.5 }, 'moss-giant-teal-s': { img: 'moss-giant-teal', w: 48.8 }, 'moss-giant-purple': { img: 'moss-giant-purple', w: 44.5 }, 'moss-giant-purple-s': { img: 'moss-giant-purple', w: 36.5 }, 'moss-giant-family': { img: 'moss-giant-family', w: 67.8 }, 'moss-gate': { img: 'moss-gate', w: 95.3 },
+  'moss-shroom-0': { img: 'glow-mushrooms', w: 15 }, 'moss-shroom-1': { img: 'glow-mushrooms', w: 12, flip: true }, 'moss-shroom-2': { img: 'glow-mushrooms', w: 18, flip: true }, // 🍄 저절로 난 빛나는 버섯
   'world-tree': { img: 'world-tree', w: 230.6 }, // 잎 폭은 0.17.0 처음 그대로 · 받침판은 4×4
   'beehive': { img: 'beehive', w: 22 },
   'chicken-coop': { img: 'chicken-coop', w: 44 },
@@ -1141,6 +1204,7 @@ const TREE_VARIANTS = {
   'fountain': { img: 'fountain', w: 56 },
   'pond': { img: 'pond', w: 66 },
   'picnic': { img: 'picnic', w: 56 },
+  'flea-mat': { img: 'flea-mat', w: 69 }, 'flea-mat-2': { img: 'flea-mat-2', w: 100.2 }, 'flea-mat-3': { img: 'flea-mat-3', w: 131.2 },
   'tree-apple': { img: 'tree-apple', w: 40 },
   'tree-cherry': { img: 'tree-cherry', w: 42 },
   'mushrooms': { img: 'mushrooms', w: 19 },
@@ -1193,6 +1257,7 @@ const TREE_VARIANTS = {
   'star-lamp': { img: 'star-lamp', w: 19 },
   'wishing-well': { img: 'wishing-well', w: 38 },
   'fox-bead': { img: 'fox-bead', w: 28 },
+  'ice-egg': { img: 'ice-egg', w: 28 },
   'dew-spring': { img: 'dew-spring', w: 31 },
   'world-sapling': { img: 'world-sapling', w: 33 },
   'fairy-house': { img: 'fairy-house', w: 38 },
@@ -1253,19 +1318,19 @@ const SNOW_TREE_BULBS = [[96, 192, 'Y'], [226, 192, 'G'], [212, 222, 'B'], [169,
   .map(([x, y, c]) => [x, y, { Y: '255,214,110', R: '255,110,90', B: '120,190,255', G: '130,235,120' }[c]]);
 const DECOR_ART = {
   bush: 'bush', barrel: 'barrel', crate: 'crate', 'order-board': 'order-board', 'goddess-statue': 'goddess-statue', 'name-sign': 'name-sign',
-  lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'errand-center': 'errand-center', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', 'dig-site': 'dig-site', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
+  'heart-tree': 'heart-tree', 'spirit-gate': 'spirit-gate', 'flea-mat': 'flea-mat', 'flea-mat-2': 'flea-mat-2', 'flea-mat-3': 'flea-mat-3', lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'errand-center': 'errand-center', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', 'dig-site': 'dig-site', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar', greenhouse: 'greenhouse', waterwheel: 'waterwheel',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
   'windmill': 'windmill', 'cow-pen': 'cow-pen', 'jam-workshop': 'jam-workshop', 'bakery': 'bakery', 'cheese-workshop': 'cheese-workshop', 'fountain': 'fountain', 'sprinkler': 'sprinkler', 'pond': 'pond', 'picnic': 'picnic', 'tree-apple': 'tree-apple', 'tree-cherry': 'tree-cherry', 'mushrooms': 'mushrooms', 'reeds': 'reeds',
   'doghouse': 'doghouse', 'doghouse-corgi': 'doghouse-corgi', 'doghouse-poodle': 'doghouse-poodle', 'doghouse-bichon': 'doghouse-bichon',
   'cat-tower': 'cat-tower', 'cat-tower-calico': 'cat-tower-calico', 'cat-tower-gray': 'cat-tower-gray', 'cat-tower-black': 'cat-tower-black', 'rabbit-hutch': 'rabbit-hutch', 'rabbit-hutch-lop': 'rabbit-hutch-lop', 'sunflower-bed': 'sunflower-bed', 'woodpile': 'woodpile', 'watering-can': 'watering-can',
-  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'bear-den': 'bear-den', 'turtle-house': 'turtle-house', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'fox-bead': 'fox-bead', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'sakura-teahouse': 'sakura-teahouse', 'shaved-ice-stand': 'shaved-ice-stand', 'wine-cellar': 'wine-cellar', 'bungeoppang-stall': 'bungeoppang-stall', 'bubble-machine': 'bubble-machine', 'chestnut-brazier': 'chestnut-brazier', 'ice-fishing': 'ice-fishing', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
+  'polar-bear-den': 'polar-bear-den', 'tit-perch': 'tit-perch', 'parrot-stand': 'parrot-stand', 'otter-holt': 'otter-holt', 'bear-den': 'bear-den', 'turtle-house': 'turtle-house', 'capybara-onsen': 'capybara-onsen', 'fox-den': 'fox-den', 'raccoon-log': 'raccoon-log', 'hedgehog-burrow': 'hedgehog-burrow', 'fawn-nest': 'fawn-nest', 'red-panda-stump': 'red-panda-stump', 'panda-house': 'panda-house', 'alpaca-barn': 'alpaca-barn', 'penguin-igloo': 'penguin-igloo', 'hamster-house': 'hamster-house', 'golden-coop': 'golden-coop', 'rainbow-mushrooms': 'rainbow-mushrooms', 'crystal-garden': 'crystal-garden', 'star-lamp': 'star-lamp', 'wishing-well': 'wishing-well', 'fox-bead': 'fox-bead', 'ice-egg': 'ice-egg', 'dew-spring': 'dew-spring', 'world-sapling': 'world-sapling', 'fairy-house': 'fairy-house', 'fairy-house-queen': 'fairy-house-queen', 'snow-tree': 'snow-tree', 'lantern-pavilion': 'lantern-pavilion', 'sakura-teahouse': 'sakura-teahouse', 'shaved-ice-stand': 'shaved-ice-stand', 'wine-cellar': 'wine-cellar', 'bungeoppang-stall': 'bungeoppang-stall', 'bubble-machine': 'bubble-machine', 'chestnut-brazier': 'chestnut-brazier', 'ice-fishing': 'ice-fishing', 'easel': 'easel', 'sun-prism': 'sun-prism', 'cloud-machine': 'cloud-machine',
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'knitting-basket': 'knitting-basket', 'old-suitcases': 'old-suitcases', 'newspaper-stand': 'newspaper-stand', 'jangdokdae': 'jangdokdae', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock', 'quilt-rack': 'quilt-rack',
 };
 for (const [id, w] of THEME_ART) { TREE_VARIANTS[id] = { img: id, w }; DECOR_ART[id] = id; } // 🎪 테마 소품
 for (const r of Object.values(RELICS).flat()) for (const id of [`relic-${r.id}`, `relic-gold-${r.id}`]) { TREE_VARIANTS[id] = { img: id, w: 25 }; DECOR_ART[id] = id; } // 🏺 받침대 유물 (받침 바닥 192px → 20, 칸 32)
-for (const { id } of TROPHIES) { TREE_VARIANTS[id] = { img: id, w: 30 }; DECOR_ART[id] = id; } // 🗿 보스 전리품 (유물 받침대보다 조금 크게)
+for (const { id } of TROPHIES) { TREE_VARIANTS[id] = { img: id, w: 37.5 }; DECOR_ART[id] = id; } // 🗿 보스 전리품 (유물 받침대보다 조금 크게)
 IMG_TREES['swan-dock-winter'] = { ...IMG_TREES['swan-dock'], src: '/assets/props/swan-dock-winter.webp' }; TREE_VARIANTS['swan-dock-winter'] = { ...TREE_VARIANTS['swan-dock'], img: 'swan-dock-winter' }; // ❄️ 겨울 휴업한 선착장 (밧줄·팻말)
 // 크기를 고를 수 있는 나무: 기본 그림의 0.6배 ~ 6배(아름드리·고목), 15단계. d.size 가 없으면 1배(예전 저장과 같은 크기)
 // 단계 번호(d.size)는 예전 저장과 그대로 맞음 (0~7 은 예전 그대로, 8~ 가 새로 늘어난 큰 나무). 서버 game.js 의 TREE_SIZE_STEPS 와 개수를 맞출 것
@@ -1302,7 +1367,7 @@ const artOf = (d) => {
 // 인벤토리 칸에 쓸 그림: 원본 이미지 + 색조 필터
 export function decorThumb(id) {
   const v = TREE_VARIANTS[DECOR_ART[id]], im = v && IMG_TREES[v.img];
-  if (!im) return { src: '', filter: '' }; // 그림이 없는 칸(세계수 전설 동물 등) 하나 때문에 꾸미기 줄 전체가 멈추지 않게
+  if (!im) return { src: id === 'tree-owl' || id === 'tree-stag' ? `/assets/props/${id}.webp` : '', filter: '' }; // 세계수 전설 동물은 맵에 놓는 그림이 따로 없어서 동물 그림으로 (다른 칸도 그림 하나 때문에 꾸미기 줄 전체가 멈추지 않게)
   return { src: im.icon || im.src, filter: v.filter || '' };
 }
 // 동물 동작 시트: 4열, 칸 cw×ch px, 칸 안 발 기준점 (ax, ay), s: 논리 px / 시트 px. 그림은 오른쪽을 봄
@@ -1313,7 +1378,7 @@ export function decorThumb(id) {
 // 개집 3종(300×325)·여우 굴(320×246, 둥근 굴 입구)·너구리 통나무(320×277, 왼쪽 끝 구멍)
 const oval = (cx, cy, rx, ry) => ({ oval: [cx, cy, rx, ry], L: cx - rx, R: cx + rx, T: cy - ry, BL: cy + ry, BR: cy + ry });
 // 동물이 제 집 위에 올라가 자는 집 (고양이 지붕 낮잠 후보에서 뺌)
-const CLIMB_HOMES = new Set(['red-panda-stump', 'panda-house', 'capybara-onsen', 'otter-holt', 'parrot-stand', 'fox-bead']);
+const CLIMB_HOMES = new Set(['red-panda-stump', 'panda-house', 'capybara-onsen', 'otter-holt', 'parrot-stand', 'fox-bead', 'ice-egg']);
 // 밤잠: 집 그림의 이 자리(발 위치, 그림 px)에 좌우 뒤집어(머리가 집 안쪽) 벌렁 기대 잠 — 판다가 굴 입구에 등을 기댐 (PETS.leanNight)
 const LEANS = { 'panda-house': [140, 269] };
 // 집에 오를 때 지나는 점 (그림 px, 아래→위): 레서판다 그루터기 오른쪽 밧줄 사다리 아래·위. 없으면 발치에서 잠자리로 곧게
@@ -1336,6 +1401,18 @@ const DEN_NAP = { otter: 18 };
 // 입구에서 안쪽으로 더 들어가 자는 만큼 [오른쪽 px, 위로 px] (너구리는 통나무 속 깊이)
 const NAP_IN = { raccoon: [16, 5] };
 const rep = (n, a) => Array.from({ length: n }, () => a).flat();
+// ✨ 전설 동물의 빛 번짐: 매 장면 ctx.filter 로 번지게 하면 GPU 가 그때마다 화면만 한 판을 여러 장 만들어 무거움
+// → 칸마다 한 번만 만들어 두고 그림 밑에 얹음 (번지는 빛이라 절반 크기로 충분). 은빛, 구미호는 분홍빛, 용은 하늘빛
+const auraCells = new Map();
+function auraCell(kind, D, f, img) {
+  const key = `${kind}:${f}`; let b = auraCells.get(key); if (b) return b;
+  const Q = 0.5, u = 1 / D.s, pad = Math.ceil(6.8 * u), cv = document.createElement('canvas'), [A1, A2, A3] = D.aura === true ? ['185,205,245', '150,180,240', '200,215,250'] : D.aura;
+  cv.width = Math.ceil((D.cw + pad * 2) * Q); cv.height = Math.ceil((D.ch + pad * 2) * Q); const c = cv.getContext('2d'), px = (n) => `${(n * u * Q).toFixed(1)}px`; c.imageSmoothingQuality = 'high';
+  c.filter = `drop-shadow(0 0 ${px(0.7)} rgb(${A1})) drop-shadow(0 0 ${px(2)} rgba(${A2},.75)) drop-shadow(0 0 ${px(4)} rgba(${A3},.5))`;
+  c.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, pad * Q, pad * Q, D.cw * Q, D.ch * Q); auraCells.set(key, b = { cv, pad }); return b;
+}
+const achooWord = () => t('에취!'); // drawPet 안에서는 t 가 시간
+const bathWords = () => ({ hot: t('아뜨뜨!'), blow: t('호~'), bliss: t('헤에~') });
 export const PETS = {
   'dog-brown': { cw: 135, ch: 119, ax: 74.1, ay: 115.5, s: 9 / 104.2 },
   'dog-corgi': { cw: 141, ch: 132, ax: 74.9, ay: 129.0, s: 9 / 117 },
@@ -1451,13 +1528,20 @@ export const PETS = {
   // 아기 구미호 (이끼 숲 보스의 여우구슬 · 전설): 1줄 걷기 0~3 · 2줄 뛰기 4~7 · 3줄 앉기 8 · 갸웃 9 · 발 핥기 10 · 잠 11 ·
   // 4줄 입 가리고 웃기 12 · 꼬리 왼·오른 13·14 · 윙크 15 · 5줄 꼬리 방패 16 · 밀림 17 · 꼬리 이불 18 · 털기 19 · 6줄 구슬 놀이 20~23 ·
   // 7줄 앉아 꼬리 살랑 24~27 (왼쪽 끝 → 오른쪽 끝) · 8줄 자며 숨쉬기 28·29 · 웃기 사이 칸 30·31 · 걷기 이어서 32~43 · 구슬 놀이 꼬리 물결 44~71 (농장 시트에만). 원정은 2.5배 시트(pet-gumiho-l)
-  gumiho: { cw: 232, ch: 220, ax: 138, ay: 217, frameDx: { 16: -34, 17: -34 }, /* 싸움에서 막기·밀림: 꼬리를 크게 펼치려고 몸을 왼쪽으로 옮겨 그린 만큼 */ s: 10.4 / 118, frameDy: { 4: 11, 5: 11, 6: 11, 7: 11, ...Object.fromEntries([0, 1, 2, 3, ...Array.from({ length: 12 }, (_, i) => 32 + i)].map((f) => [f, f % 2 ? 13.5 : 11])) }, /* 걷기는 비스듬히 본 그림이라 네 발 가운데가 기준점에 오게 · 홀수 칸은 그림 속 몸이 2.5 높아서 맞춤 */
+  gumiho: { glow: { id: 'fox-fire', R: 12.5, r: 2.1, x: -1.5, y: -8.5, nap: 0.72 }, cw: 232, ch: 220, ax: 138, ay: 217, frameDx: { 16: -34, 17: -34 }, /* 싸움에서 막기·밀림: 꼬리를 크게 펼치려고 몸을 왼쪽으로 옮겨 그린 만큼 */ s: 10.4 / 118, frameDy: { 4: 11, 5: 11, 6: 11, 7: 11, ...Object.fromEntries([0, 1, 2, 3, ...Array.from({ length: 12 }, (_, i) => 32 + i)].map((f) => [f, f % 2 ? 13.5 : 11])) }, /* 걷기는 비스듬히 본 그림이라 네 발 가운데가 기준점에 오게 · 홀수 칸은 그림 속 몸이 2.5 높아서 맞춤 */
     climb: true, hopUp: true, napLen: [20, 20], /* 잘 때는 방석으로 폴짝 올라가 구슬을 물고 잠 */ walkFps: 4.8, walkV: 0.9, tip: true, /* 사뿐사뿐: 천천히, 걸음마다 아주 조금만 떠오름 (튀거나 눌리면 촐랑대 보임) */ walkSeq: [0, 1, 2, 3, ...Array.from({ length: 12 }, (_, i) => 32 + i)], /* 다리는 네 칸마다, 꼬리는 16칸에 걸쳐 천천히 물결 */ runV: 5.2, romp: 0.3, /* 가끔 구슬 뒤에서 앞으로 질주 */ gallop: [0.06, 0.17, 0.06, 0.07], /* 박차기·도약·착지·모으기 (초): 도약을 길게 해야 날쌔 보임 */ aura: ['246,205,240', '208,176,246', '250,224,248'], act: true, actRest: 0.4, bookSeqs: [0, 1, 2],
     pearl: 0, /* 구슬 놀이 순서 번호 */ wave: { from: 20, n: 8, at: 44, fps: 4 }, /* 구슬 놀이 네 자세는 자세마다 꼬리 물결 8칸 */ sits: [8, 25, 24, 24, 25, 8, 26, 27, 27, 26], naps: [11, 28, 29, 28],
     actSeqs: [PEARL_SEQ, /* 🔮 여우구슬 놀이: 구슬은 fox-pearl.js 가 그림 */
       [[8, 0.3], [12, 0.25], [30, 0.16], [13, 0.22], [30, 0.16], [12, 0.16], [31, 0.16], [14, 0.22], [31, 0.16], [12, 0.25], [15, 1.1], [8, 0.3]],
       [[9, 1.0], [8, 0.3], [10, 0.45], [8, 0.18], [10, 0.45], [8, 0.18], [10, 0.45], [8, 0.4]],
       [[19, 0.8], [8, 0.2], [18, 1.6], [8, 0.3]]], actW: [3, 2, 2, 1] },
+  // 눈꽃 아기 용 (얼음 신전 전설): 1줄 날갯짓 0~3 (위·옆·아래·접어 올리기, 얼굴 자리를 맞춤) · 2줄 재채기 4~7 (간질간질·들이마심·에취·깜짝, 간질간질은 꼬리 흔드는 칸마다 하나씩 4·13·14) · 3줄 앉아 꼬리 8~10 (낮게·중간·높이) · 4줄 눈웃음 12 · 꼬리를 안고 잠 11·15 (내쉼·들이쉼) · 꿈에서도 날기 16·17 (날개 위·반쯤) · 원정 18~21 (덤빔·덮침·아야·만세) · 서리 브레스 22~25. 원정은 2.5배 시트(pet-dragon-l, 농장에서만 쓰는 칸은 비움)
+  // fly: 걷지 않고 늘 낮게 날아다님 [느긋할 때, 서두를 때 초당 칸] — 떠나면 솟고 멈추면 내려앉음 (flyAir)
+  dragon: { glow: { id: 'snow-scale', R: 12, r: 2, x: 0, y: -9.5, nap: 0.85 }, cw: 258, ch: 236, ax: 126, ay: 192, fit: 205, /* 도감에서 크기를 맞출 높이 */ s: 1 / 11.5, tall: 12.2, /* 머리 끝 높이: 누르는 자리·선물 상자·하트 자리 (없으면 강아지 키) */ fly: [8.5, 13], walkV: 1.7, runV: 3.4, aura: ['190,225,255', '150,190,250', '225,215,255'],
+    climb: true, napLen: [22, 20], /* 잘 때는 눈구름 둥지로 날아가 앉음 */ act: true, actRest: 0.3, bookSeqs: [1, 2], sits: [8, 9, 10, 9, 8, 9, 10, 9, 8, 9, 10, 12], zz: [6, 9.5], /* 'z' 가 피어오르는 자리 (앞으로, 위로) */ napSeq: [[11, 1.3], [15, 1.3], [11, 1.3], [15, 1.1], [17, 0.14], [16, 0.2], [17, 0.14], [16, 0.2], [17, 0.14], [16, 0.7], [17, 0.16], [16, 0.2], [17, 0.35], [11, 1.4], [15, 1.3]], achoo: { f: 6, x: 24, y: -40 }, /* 눈꽃이 나오는 칸과 입 자리 (시트 px) */ breath: { cells: [22, 23, 24, 25], secs: [0.95, 1.05, 0.95, 1.25], from: [[64, -56, 0.02], [36, -102, 0.06]], len: 27, up: 4.4 }, /* 서리 브레스: 들이마심·뿜기·온 힘·헤롱, 칸마다 초 · 입 자리와 기울기 · 뻗는 거리와 떠오르는 높이 (칸 단위) */ actW: [3, 2, 2],
+    actSeqs: [[[9, 0.16], [10, 0.2], [9, 0.16], [8, 0.2], [9, 0.16], [10, 0.2], [12, 0.8], [9, 0.16], [10, 0.2], [12, 0.6], [8, 0.3]],
+      [[4, 0.26], [13, 0.24], [14, 0.28], [13, 0.22], [8, 0.35], [9, 0.2], [13, 0.18], [14, 0.16], [13, 0.12], [4, 0.11], [13, 0.09], [14, 0.09], [13, 0.07], [4, 0.07], [13, 0.06], [14, 0.06], [5, 0.75], [6, 0.55], [7, 1.5], [8, 0.35], [12, 0.8], [8, 0.3]],
+      [[8, 0.35], [9, 0.18], [10, 0.22], [22, 0.95], [23, 1.05], [24, 0.95], [25, 1.25], [8, 0.35], [12, 0.9], [8, 0.3]]] /* 나올 듯 말 듯(꼬리가 점점 빨리 떨림) → 에취 → 제 재채기에 깜짝 → 헤헤 */ },
   // 은빛 수사슴 (세계수 전설): 1줄 걷기 0~3 · 2줄 뛰기 4~7 · 3줄 서기 8 · 고개 돌려 보기 9·10 · 잠 11 ·
   // 4줄 풀 뜯기 12·13 · 물 마시기 14 · 오물오물 15 · 5줄 누워 경계 16 · 턱 괴고 17 · 잠 18·19 ·
   // 6줄 뒷발로 일어서기 20·21 · 고개 숙여 인사 22 · 하늘 보기 23 · 7줄 누워 몸단장 24 · 누워 머리 털기 25
@@ -1524,6 +1608,7 @@ const ROOFS = {
   'tree-owl': [1070, 967], // 세계수 오른쪽 아래 가지 위 (등불이 매달린 가지 — 그림은 world-tree, roofSpot 이 세계수 그림으로 봄) // 온천 물 가운데 (카피바라 온천욕 칸의 잔물결 가운데가 물 가운데에 오게 발 기준점을 아래로)
   'cat-tower': [222, 70], 'cat-tower-calico': [222, 70], 'cat-tower-gray': [222, 70], 'cat-tower-black': [222, 70],
   'pumpkin-carriage': [290, 92], // 🎃 호박 마차 지붕 오른쪽 비탈 (고양이 낮잠)
+  'ice-egg': [293, 178], // 🥚 눈구름 둥지 가운데 (눈꽃 아기 용 잠자리)
   'fox-bead': [279, 210], // 🪷 연꽃 방석 가운데 (아기 구미호 잠자리)
   'parrot-stand': [118, 52], // 횃대 막대 위 (기둥 왼쪽, 그네와 기둥 사이) — 앵무새 잠자리
 };
@@ -1741,7 +1826,9 @@ export function petClip(kind) {
   else if (D.hunt) seq = [[8, 0.8], ...rep(4, [[9, 0.2], [10, 0.2]]), [HUNT.stalk[0], 1.2], [HUNT.launch[0], 0.16], [HUNT.leap[0], 0.4], [HUNT.catch[0], 1]];
   else if (D.act) seq = [[8, 1], ...rep(2, [[12, 0.35], [13, 0.35], [14, 0.35], [15, 0.35]]), [8, 0.6]];
   else seq = [[8, 0.7], ...rep(5, [[9, 0.15], [10, 0.15]]), ...rep(2, [0, 1, 2, 3].map((f) => [f, 0.13]))];
-  return { src: `/assets/props/pet-${kind}.webp`, cw: D.cw, ch: D.ch, ax: D.ax, ay: D.ay, dy: D.frameDy || {}, seq, wave: (f, t) => waveCell(D, f, t), pearl: D.pearl != null };
+  const A = D.achoo, at = A ? seq.findIndex(([f]) => f === A.f) : -1; // 🤧 에취! 하는 때 (도감에서도 눈꽃이 튀어 나가게)
+  const B = D.breath, when = (n) => seq.slice(0, n).reduce((a, [, d]) => a + d, 0), b0 = B ? seq.findIndex(([f]) => f === B.cells[1]) : -1;
+  return { fit: D.fit || D.ch, breath: b0 < 0 ? null : { ...B, px: 1 / D.s, at: when(b0) }, achoo: at < 0 ? null : { x: A.x, y: A.y, px: 1 / D.s, from: when(at) }, src: `/assets/props/pet-${kind}.webp`, cw: D.cw, ch: D.ch, ax: D.ax, ay: D.ay, dy: D.frameDy || {}, seq, wave: (f, t) => waveCell(D, f, t), pearl: D.pearl != null };
 }
 // 칸의 다음 작물 예약: 알아서 심기가 켜져 있으면 플레이어가 예약한 것(pin)만, 꺼져 있으면 기억한 작물(last)이 지금과 다를 때
 // (빈 칸은 꺼져 있으면 기억한 작물 그대로)
@@ -1789,7 +1876,7 @@ const PIGGY = { every: 8, again: 30, near: 3.5, ride: [14, 26], hop: 0.5, go: 8,
   big: new Set(['panda', 'alpaca', 'turtle', 'bear']), // 거북이는 작아도 등딱지에 카피바라가 올라타 느릿느릿 가는 게 귀여워서 이쪽 · 아기 곰은 카피바라보다 커서 등에 태움
   seat: { capybara: [0.08, 0.57], panda: [0.24, 0.6], alpaca: [0.12, 0.5], turtle: [0.05, 0.75], bear: [0.16, 0.74] }, sit: { capybara: 9 }, front: new Set(['turtle', 'panda']),
   stand: { bear: 0 } }; // stand: 등에 태우고 멈춰 설 때 칸 (앉기 8 이 똑바로 앉은 자세라 등이 없는 동물) — 등 자리도 이 칸으로 잼
-const ONSEN_FAST = typeof location !== 'undefined' && new URLSearchParams(location.search).get('onsen') === 'fast'; // 개발용: 구미호가 쉴 때마다 온천으로
+const ONSEN_FAST = typeof location !== 'undefined' && new URLSearchParams(location.search).get('onsen') === 'fast'; // 개발용: 구미호·아기 용이 쉴 때마다 온천으로
 const BATH = { near: 12, path: 30, max: 4, p: 0.05, hop: 0.5, soak: [60, 120], again: 240, sink: 0.42 };
 // 🎆 불꽃놀이 언덕 그림(560×348) 기준: tubes = 통 입구 4개(빨·파·노·초), lamps = 등롱 2개. show: 밤 쇼 시각 [시작, 끝) · every 초마다 len 초 동안 · 누르면 click 초 동안
 const FIREWORKS = { K: 66 / 560, ax: 280, ay: 222, tubes: [[228, 40], [255, 30], [278, 20], [303, 10]], hues: [350, 210, 45, 135, 290, 20, 185, 320], lamps: [[120, 71], [452, 63]], show: [19, 24], every: 150, len: 16, click: 8 };
@@ -1886,6 +1973,7 @@ const FEAT_SHOW = {
   'f-golden': { n: 3, c: [1.5, 1.5], k: 4.6, fy: 0.62, sky: ['#fff4c2', '#fffbea'], need: 'crop-golden-4', tile: (i, j) => (i >= 0 && i < 3 && j === 1 ? 'soil' : null) }, // 🌟 황금열매 세 칸을 차례로 거두면 ☀️·💧·🧪 가 하나씩
 };
 const PRISM_FLOAT_Y = -12, PRISM_REST_Y = 10; // 🔆 프리즘 가운데 높이 (받침 그림 300px 기준): 일할 땐 요람 위에 떠 있고, 쉴 땐 요람에 내려앉음
+const BIG_BAND = 64; // 여러 칸 장식을 모아 두는 세로 띠의 폭 (화면 px)
 const centerOf = (d) => { const n = footOf(d.id); return { i: d.i + n / 2, j: d.j + n / 2 }; };
 const footTiles = (d) => { const n = footOf(d.id), out = []; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) out.push([d.i + a, d.j + c]); return out; };
 const inFoot = (d, i, j) => { const n = footOf(d.id); return i >= d.i && i < d.i + n && j >= d.j && j < d.j + n; };
@@ -1975,7 +2063,11 @@ const ROCKET = { W: 352, w: 35, ax: 172, ay: 395, knot: [245, 222], soil: [145, 
   T: { grab: 0.7, pop: 3.7, up: 4.3, gone: 5.6, back: 8.2, land: 8.9, end: 9.6 }, hand: [[9.19, -5.54], [8.82, -6.46]] }; // hand: 뽑기 그림 0·1 의 앞으로 뻗은 주먹 (블렌더 모델 팔 뼈 끝)
 CATAPULT.full = CATAPULT.hop0 + CATAPULT.hopGap * (CATAPULT.fill.length - 1) + CATAPULT.hopDur + 0.1; // 마지막 알이 담기면 가득 찬 그림으로
 const mfxPt = (F, x, y, m, [px, py]) => ({ x: x + m * (px - F.ax) * (F.w / F.W), y: y + (py - F.ay) * (F.w / F.W) });
-const WORKSHOP_IDS = new Set(['dig-site', 'jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen', 'chicken-coop', 'goddess-statue', 'name-sign', 'mailbox', 'golden-coop', 'observatory', 'seed-lab', 'errand-center']); // 누르면 카드·창 (우체통: 방명록, 황금 닭장: 황금알 줍기, 관측소: 별자리 도감)
+const FLEA_AT = { // 🧺 돗자리 크기마다 물건이 놓이는 자리 [칸 번호, x, y] — 뒤에서 앞으로
+  'flea-mat': [[1, 0, -4.5], [0, -14, 2.5], [2, 14, 2.5]], 'flea-mat-2': [[1, 0, -13], [0, -16, -5], [2, 16, -5], [3, -31, 3], [5, 31, 3], [4, 0, 6]],
+  'flea-mat-3': [[1, 0, -18], [0, -19.5, -8.5], [2, 19.5, -8.5], [3, -39, 1], [4, 0, 1], [5, 39, 1], [6, -19.5, 10.5], [8, 19.5, 10.5], [7, 0, 20]] };
+const SCRAPS = ['#cb5648', '#e2aa4c', '#89a562', '#5c8bb4', '#8e5c92', '#589e94', '#e89b78', '#f3e4c4'];
+const WORKSHOP_IDS = new Set(['dig-site', 'heart-tree', 'spirit-gate', 'flea-mat', 'flea-mat-2', 'flea-mat-3', 'jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen', 'chicken-coop', 'goddess-statue', 'name-sign', 'mailbox', 'golden-coop', 'observatory', 'seed-lab', 'errand-center']); // 누르면 카드·창 (우체통: 방명록, 황금 닭장: 황금알 줍기, 관측소: 별자리 도감)
 // 🥚 황금알: 서버가 정한 노린 자리(닭장 가운데 + at)에서 가장 가까운 빈 땅 칸 (닭장에서 GOLDEN_EGG_RANGE 칸 안. 서버 game.js 와 같은 값)
 const GOLDEN_EGG_RANGE = 12;
 // 통로 장식은 한쪽 방향으로만 지나감: 그림 그대로면 i 축(오른쪽 아래 ↔ 왼쪽 위), 뒤집으면 j 축. 옆은 벽·기둥이라 못 지나감
@@ -2057,7 +2149,7 @@ function cloudLobes(r, seed) {
 }
 
 export class Scene {
-  constructor(canvas, { onFishCatch, onFishingClick, onSlideClick, onRocketClick, onCarriageClick, onPopcornClick, onMasterPlay, onUfoClick, onMilkClick, onIceClick, onTargetClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onPlantField, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onShardClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad, onFrontierClick, onBuildSound, onSelChange, onSelNote, onPetHomeClick }) {
+  constructor(canvas, { onSleeperPoke, onFishCatch, onFishingClick, onSlideClick, onRocketClick, onCarriageClick, onPopcornClick, onMasterPlay, onUfoClick, onMilkClick, onIceClick, onTargetClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onPlantField, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onShardClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad, onFrontierClick, onBuildSound, onSelChange, onSelNote, onPetHomeClick }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -2078,7 +2170,7 @@ export class Scene {
     this.ctx = canvas.getContext('2d');
     this.onPlotClick = onPlotClick;
     this.onPetClick = onPetClick;
-    this.onPetHomeClick = onPetHomeClick;
+    this.onPetHomeClick = onPetHomeClick; this.onSleeperPoke = onSleeperPoke;
     this.onSelChange = onSelChange; this.onSelNote = onSelNote; // 🔲 여러 개 고르기: 고른 것이 바뀜 · 고를 수 없는 탭에서 Shift+끌기
     this.onWorkerClick = onWorkerClick;
     this.onWorkshopClick = onWorkshopClick;
@@ -2119,6 +2211,7 @@ export class Scene {
     this.reserving = null; // Shift 를 누른 채 훑는 중인 밭 칸들
     // 🌱 심기 모드: 씨앗 칸을 누르면 켜짐 → 밭 구획을 누르면 그 4×4 전체가 앞으로 그 작물. 마우스가 올라간 구획(plantField)·'모든 밭' 버튼 위(plantAll)를 미리보기
     this.plantMode = null; this.plantField = -1; this.plantAll = false;
+    this.oneCell = false; this.plantCell = -1; this.cellTip = null; // '한 칸' 을 골랐을 때: 마우스가 올라간 칸 · cellTip(n) 누르면 될 일 { on, no, tip }
     this.toolMarks = null; // 🧰 농기구를 든 동안: 밭마다 { on, no, tag, tip } (field-tools.js toolMark). 누르는 법은 심기 모드와 같음
     this.seed = null; // 씨앗 칸에서 고른 작물 (예약 미리보기용)
     this.onBoardHover = onBoardHover;
@@ -2135,8 +2228,8 @@ export class Scene {
 
     this.trees = this.plantForest();
     this.treeTiles = new Map(); // "i,j" → 그 칸의 나무들 (나무 베기용)
-    for (const tr of this.trees) {
-      const k = `${tr.ti},${tr.tj}`;
+    for (const tr of this.trees) if (!tr.gate) for (const [a, c] of tr.cells || [[tr.ti, tr.tj]]) {
+      const k = `${a},${c}`;
       if (!this.treeTiles.has(k)) this.treeTiles.set(k, []);
       this.treeTiles.get(k).push(tr);
     }
@@ -2250,7 +2343,7 @@ export class Scene {
     // 휠 버튼을 누르면 브라우저가 자동 스크롤 모드로 들어가지 않게 (휠 끌기 = 화면 이동)
     canvas.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
     canvas.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
-    canvas.addEventListener('mouseleave', () => { this.lastPtr = null; this.hoverPet = null; this.plantField = -1; this.hoverWorker = null; this.hoverUid = null; this.hover = -1; this.editTile = null; this.onHover(null); });
+    canvas.addEventListener('mouseleave', () => { this.lastPtr = null; this.hoverPet = null; this.plantField = this.plantCell = -1; this.hoverWorker = null; this.hoverUid = null; this.hover = -1; this.editTile = null; this.onHover(null); });
     // 우클릭: 밭 메뉴 (다음 작물 예약·갈아엎기)
     canvas.addEventListener('contextmenu', (e) => {
       if (this.edit) return;
@@ -2262,7 +2355,7 @@ export class Scene {
     canvas.addEventListener('click', (e) => {
       if (this.justDragged) return;
       if (this.edit) return this.onTileClick?.(this.tileAt(e), e);
-      if (this.plantMode || this.toolMarks) { const n = this.plotAt(e); if (n >= 0) return this.onPlantField?.(Math.floor(n / FP)); }
+      if (this.plantMode || this.toolMarks) { const n = this.plotAt(e); if (n >= 0) return this.onPlantField?.(Math.floor(n / FP), n); }
       const sk = (this.downStar && !this.downStar.passing.caught ? this.downStar : null) || this.starAt(e);
       this.downStar = null;
       if (sk) return this.onStarClick?.(sk); // 🔭 별똥별: 지나가는 별 잡기 · 떨어진 별 줍기 (무엇보다 먼저)
@@ -2290,12 +2383,12 @@ export class Scene {
       const pop = this.popcornAt(e); if (pop) return this.onPopcornClick ? this.onPopcornClick(pop) : this.callPopcorn(pop); // 🍿 누르면 설명 창 (한 솥 튀기기 → 근처 일꾼이 와서 손잡이를 돌림)
       const carriage = this.carriageAt(e); if (carriage) return this.onCarriageClick ? this.onCarriageClick(carriage) : this.callCarriage(carriage); // 🎃 누르면 설명 창 (파티룩 갈아입기 → 근처 손님·일꾼이 타고 한 바퀴)
       const rocket = this.rocketAt(e); if (rocket) return this.onRocketClick ? this.onRocketClick(rocket) : this.callRocket(rocket); // 🥕 누르면 설명 창 (뽑아서 발사! → 근처 일꾼이 와서 밧줄을 당김) // 🍉 누르면 설명 창 (미끄럼 태우기 → 가까운 일꾼 한 명이 와서 두세 판)
-      if (this.season === 'winter' && this.swanAt(e)) { const v = this.swanAt(e); return this.float(tr('겨울에는 운행 안 해요'), v.x, v.y - 26, '#e6f3ff'); } // ❄️ 얼어붙은 백조 보트·선착장
+      const swan = this.season === 'winter' && this.swanAt(e); if (swan?.iced) return this.float(tr('겨울에는 운행 안 해요'), swan.x, swan.y - 26, '#e6f3ff'); // ❄️ 얼어붙은 백조 보트·선착장
       const ww = this.decorHit(e, 'waterwheel'); if (ww) { this.wheelShow = { uid: ww.uid, t: this.t }; return; } // 🌊 누르면 몇 초 동안 물길과 물이 닿는 밭을 환하게
       const conv = this.convAt(e);
       if (conv) return this.onConvClick?.(conv, e.clientX, e.clientY); // 🔆☁️ 장치 카드: 지금 상태 · 지금 맞추기 // 🎁 눈꽃 트리 밑 선물 상자
       if (this.boardAt(e)) { this.boardPoke = this.t; return this.onBoardClick?.(); } // 누르면 게시판이 톡 눌렸다 튀어 오름
-      if (this.trainHit(e)) return this.onTrainClick?.(e.clientX, e.clientY); // 🚝 열차: 타고 구경하기
+      if (this.trainHit(e)) { this.tapTrain = this.trainAt(e); return this.onTrainClick?.(e.clientX, e.clientY); } // 🚝 열차: 타고 구경하기
       const bp = this.balloonPortAt(e);
       if (bp) return this.onBalloonClick?.(bp, e.clientX, e.clientY); // 🎈 정류장: 카드의 '지금 띄우기'로 출발
       const fh = this.fireworksAt(e);
@@ -2331,6 +2424,8 @@ export class Scene {
       const bd = this.upBuildingAt(e);
       if (bd) return this.onBuildingClick?.(bd, e.clientX, e.clientY);
       // 🐾 반려동물 집: 그 펫 카드 (🐾 펫 보기로 지금 있는 곳 찾기)
+      const sl = this.sleeperAt(e);
+      if (sl) return this.pokeSleeper(sl);
       const ph = this.petHomeAt(e);
       if (ph) return this.onPetHomeClick?.(ph.uid, e.clientX, e.clientY);
       // 눈사람: 누르면 흔들흔들
@@ -2452,7 +2547,7 @@ export class Scene {
     for (const [name, v] of Object.entries(TREE_VARIANTS)) if (v.img && !v.raw && !name.includes('@')) (ws[v.img] ||= []).push(v.w);
     for (const [img, list] of Object.entries(ws)) { list.sort((a, b) => a - b); minW[img] = list[Math.floor(list.length / 2)]; }
     for (const n of Object.keys(IMG_TREES)) {
-      if (/^(balloon|balloon-port-front|windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck|chestnut-brazier|chestnut|chestnut-wheel|chestnut-crank|waterwheel-spin|ice-fishing|ice-fish|ice-fish-.*|quilt-rack.*)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜 · 🌰 불 피운 화로엔 눈이 안 쌓임 · 🐟 막 낚은 물고기도
+      if (/^(flea-mat(-\d)?|balloon|balloon-port-front|windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck|chestnut-brazier|chestnut|chestnut-wheel|chestnut-crank|waterwheel-spin|ice-fishing|ice-fish|ice-fish-.*|quilt-rack.*|moss-giant-.*|moss-gate)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜 · 🌰 불 피운 화로엔 눈이 안 쌓임 · 🐟 막 낚은 물고기도
       const img = this.origImgs[`img-tree-${n}`];
       if (!img) continue;
       const k = n === 'fence' ? 14 : minW[n] ? img.width / minW[n] : 0;
@@ -2571,8 +2666,14 @@ export class Scene {
   followCam(dt) {
     const F = this.follow;
     this.rideVignette(F?.balloon != null);
+    if (F?.moss) { if (!this.reveal || !this.mossFog) this.follow = null; else this.mossCam(camAt(this.reveal.n, this.t - this.reveal.t0)); return; } // 🍄 안개가 걷히는 만큼 물러남 (화면을 끌면 그만)
+    if (F?.glide) {
+      const G = F.glide, c = this.cam, last = G.n === G.stops.length - 1; F.t += dt; Object.assign(G, glideStep(G, G.stops[G.n], dt));
+      const z = glideZoom(G), x = G.x0 + (G.x1 - G.x0) * G.k, y = G.y0 + (G.y1 - G.y0) * G.k; Object.assign(c, { z, x: x - W / 2 / z, y: y - H / 2 / z }); this.camChanged();
+      if (last && G.k > 0.999) this.follow = null; return;
+    }
     if (F?.train) { // 🚝 열차 가운데를 따라감. 조금 당겨서 보고, 지나가는 명소 이름도
-      const m = this.trainNow?.mid;
+      const m = (this.trains?.[F.n] || this.trains?.[0])?.mid;
       if (!m) { this.follow = null; return; }
       F.t += dt;
       const c = this.cam, k = 1 - Math.exp(-dt * (F.t < 1.5 ? 2.5 : 6));
@@ -2743,6 +2844,91 @@ export class Scene {
     const end = performance.now() + ms;
     while (this.rasterJob && n-- > 0 && performance.now() < end) if (this.rasterJob.next().done) this.rasterJob = null;
   }
+  // 일러스트 나무·장식 한 장을 지금 배율로. season 'moss': 🍄 이끼 숲 안의 것 — 눈·단풍 입히기 전 그림에 이끼 빛
+  treeSprite(name, v, k, season = this.season, imgs = this.spriteImgs) {
+    const S = this.spriteMeta.scale;
+    // 겨울엔 잎 나무·덤불을 겨울 그림으로 (원래 그림과 같은 높이로 맞춤)
+    const wk = seasonTreeArt(season, name, v);
+    const key = wk || v.img, t = IMG_TREES[key], img = imgs[`img-tree-${key}`], ref = imgs[`img-tree-${v.img}`];
+    const s = wk ? img.height / ((v.w * ref.height) / ref.width) : img.width / v.w;
+    const lw = img.width / s, lh = img.height / s;
+    const c = document.createElement('canvas');
+    // 원본보다 크게 래스터화해 봐야 선명해지지 않으니 원본 크기까지만 (아주 큰 나무가 메모리를 많이 먹지 않게)
+    const kk = Math.min(k, img.width / lw);
+    c.width = Math.ceil(lw * kk); c.height = Math.ceil(lh * kk);
+    const cx = c.getContext('2d');
+    cx.imageSmoothingQuality = 'high';
+    const f = wk ? '' : [v.filter, treeFilter(season, name, v)].filter(Boolean).join(' ');
+    if (f) cx.filter = f;
+    if (v.flip) { cx.translate(c.width, 0); cx.scale(-1, 1); }
+    cx.drawImage(img, 0, 0, c.width, c.height);
+    const ax = (v.flip ? img.width - t.ax : t.ax) / s;
+    return { c, w: lw, h: lh, ax, ay: t.ay / s, ds: 1, m: { r: lw * t.crown * S } };
+  }
+  // 🍄 이끼 숲 안의 그림 모음: 없는 것은 this.sp 그대로 비침 (Object.create). 배율이 바뀌면 한 장면에 하나씩 다시 만듦
+  greenSp(name) {
+    const G = (this.spGreen ||= Object.create(this.sp)), v = TREE_VARIANTS[name], k = this.k * this.rz;
+    if (!v || IMG_TREES[v.img].raw || !this.origImgs?.[`img-tree-${v.img}`]) return G;
+    const had = Object.hasOwn(G, name) ? G[name] : null;
+    if (!had || (had.k !== k && this.greenAt !== this.t)) { if (had) this.greenAt = this.t; G[name] = { ...this.treeSprite(name, v, k, 'moss', this.origImgs), k }; }
+    return G;
+  }
+  drawGateParts(draw, tr) {
+    for (const [a, b, base] of [[-60, -6, -8], [-6, 6, 6], [6, 60, 16]]) draw.push({ base: tr.y + base, f: () => {
+      const s = this.greenSp(tr.name)[tr.name]; if (!s) return;
+      const k = s.c.width / s.w, x0 = Math.max(0, Math.round((s.ax + a) * k)), x1 = Math.min(s.c.width, Math.round((s.ax + b) * k) + (b < 60 ? 1 : 0)); // 이음새가 안 보이게 1px 겹침
+      this.ctx.drawImage(s.c, x0, 0, x1 - x0, s.c.height, tr.x - s.ax + x0 / k, tr.y - s.ay, (x1 - x0) / k, s.h);
+    } });
+  }
+  drawGreen(name, x, y) { const keep = this.sp; this.sp = this.greenSp(name); this.drawSprite(name, x, y); this.sp = keep; }
+  // 그 안의 장식은 겨울·가을에도 눈과 단풍 없이: fn 이 도는 동안만 원본 그림·봄으로 바꿔 끼움
+  inGreen(name, fn) {
+    const keep = [this.sp, this.partCache, this.spriteImgs, this.season, this.outSeason];
+    this.outSeason ??= this.season; this.sp = this.greenSp(name); this.partCache = (this.greenParts ||= {}); this.spriteImgs = this.origImgs; this.season = 'spring';
+    try { return fn(); } finally { [this.sp, this.partCache, this.spriteImgs, this.season, this.outSeason] = keep; }
+  }
+  fenceKitArts(kind, K, k, imgs) {
+    const r = Math.min(1, K.s * k * 1.5), pre = (name, P, dark) => {
+      const img = imgs[`img-tree-fence-${kind}-${name}`];
+      if (!img?.width) return null;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
+      const cx = c.getContext('2d');
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(img, 0, 0, c.width, c.height);
+      cx.globalCompositeOperation = 'source-atop';
+      cx.scale(r, r);
+      const m = P.xr != null ? (P.yr - P.yl) / (P.xr - P.xl) : 0, y0 = P.xr != null ? P.yl - m * P.xl : P.ay, fade = img.height * 0.42;
+      cx.transform(1, m, 0, 1, 0, 0); // 밑선 y = y0 + m·x 를 따라
+      const gr = cx.createLinearGradient(0, y0 - fade, 0, y0 + img.height * 0.12);
+      gr.addColorStop(0, 'rgba(20,32,14,0)'); gr.addColorStop(0.6, `rgba(20,32,14,${dark * 0.45})`); gr.addColorStop(1, `rgba(20,32,14,${dark})`);
+      cx.fillStyle = gr; cx.fillRect(-img.width, y0 - fade, img.width * 3, fade + img.height);
+      return c;
+    };
+    const wd = K.rails ? 0 : 0.55;
+    return { kit: K, r, post: pre('post', K.post, 0.5), a: pre('wall-a', K.a, wd), b: pre('wall-b', K.b, wd), gate: pre('gate', K.gate, K.rails ? 0.15 : 0.35) };
+  }
+  bridgeKitArts(kind, rb, imgs) {
+    const A = { r: rb };
+    for (const p of Object.keys(BRIDGE_PIECES)) {
+      const img = imgs[`img-tree-bridge-${kind}-${p}`];
+      if (!img?.width) continue;
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * rb)); c.height = Math.max(1, Math.round(img.height * rb));
+      const cx = c.getContext('2d');
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(img, 0, 0, c.width, c.height);
+      A[p] = c;
+    }
+    return A;
+  }
+  // 🍄 이끼 숲에 놓은 울타리·다리: 겨울에도 눈 없는 조각 (종류마다 배율이 바뀔 때만)
+  greenArts(what, kind) {
+    const k = this.k * this.rz, key = `${what}:${kind}`, C = (this.greenKit ||= {}), hit = C[key];
+    if (hit?.k === k) return hit.A;
+    C[key] = { k, A: what === 'fence' ? this.fenceKitArts(kind, FENCE_KIT[kind], k, this.origImgs) : this.bridgeKitArts(kind, Math.min(1, (k / 8) * 1.5), this.origImgs) };
+    return C[key].A;
+  }
   *rasterSteps(soft = false) {
     const k = this.k * this.rz;
     const S = this.spriteMeta.scale;
@@ -2765,23 +2951,7 @@ export class Scene {
     // 일러스트 나무
     for (const [name, v] of first(Object.entries(TREE_VARIANTS))) {
       if (IMG_TREES[v.img].raw) continue;
-      // 겨울엔 잎 나무·덤불을 겨울 그림으로 (원래 그림과 같은 높이로 맞춤)
-      const wk = seasonTreeArt(this.season, name, v);
-      const key = wk || v.img, t = IMG_TREES[key], img = this.spriteImgs[`img-tree-${key}`], ref = this.spriteImgs[`img-tree-${v.img}`];
-      const s = wk ? img.height / ((v.w * ref.height) / ref.width) : img.width / v.w;
-      const lw = img.width / s, lh = img.height / s;
-      const c = document.createElement('canvas');
-      // 원본보다 크게 래스터화해 봐야 선명해지지 않으니 원본 크기까지만 (아주 큰 나무가 메모리를 많이 먹지 않게)
-      const kk = Math.min(k, img.width / lw);
-      c.width = Math.ceil(lw * kk); c.height = Math.ceil(lh * kk);
-      const cx = c.getContext('2d');
-      cx.imageSmoothingQuality = 'high';
-      const f = wk ? '' : [v.filter, treeFilter(this.season, name, v)].filter(Boolean).join(' ');
-      if (f) cx.filter = f;
-      if (v.flip) { cx.translate(c.width, 0); cx.scale(-1, 1); }
-      cx.drawImage(img, 0, 0, c.width, c.height);
-      const ax = (v.flip ? img.width - t.ax : t.ax) / s;
-      this.sp[name] = { c, w: lw, h: lh, ax, ay: t.ay / s, ds: 1, m: { r: lw * t.crown * S } };
+      this.sp[name] = this.treeSprite(name, v, k);
       yield;
     }
     // 울타리 한 칸: 이미지 속 가운데 기둥(A) → 오른쪽 기둥(B) 구간을 잘라 쓴다
@@ -2806,26 +2976,8 @@ export class Scene {
       // 꾸미기 울타리 조각: 화면 배율에 맞춰 미리 줄여 둠 (r = 줄인 비율, 그릴 때 1/r 로 되돌림)
       for (const [kind, K] of Object.entries(FENCE_KIT)) {
         // 밑동 그늘: 땅에 가까울수록 어둡게 (벽은 비스듬한 밑선을 따라, 기둥은 밑면 위로) — 그림 위에만 (source-atop)
-        const r = Math.min(1, K.s * k * 1.5), pre = (name, P, dark) => {
-          const img = this.spriteImgs[`img-tree-fence-${kind}-${name}`];
-          if (!img?.width) return null;
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
-          const cx = c.getContext('2d');
-          cx.imageSmoothingQuality = 'high';
-          cx.drawImage(img, 0, 0, c.width, c.height);
-          cx.globalCompositeOperation = 'source-atop';
-          cx.scale(r, r);
-          const m = P.xr != null ? (P.yr - P.yl) / (P.xr - P.xl) : 0, y0 = P.xr != null ? P.yl - m * P.xl : P.ay, fade = img.height * 0.42;
-          cx.transform(1, m, 0, 1, 0, 0); // 밑선 y = y0 + m·x 를 따라
-          const gr = cx.createLinearGradient(0, y0 - fade, 0, y0 + img.height * 0.12);
-          gr.addColorStop(0, 'rgba(20,32,14,0)'); gr.addColorStop(0.6, `rgba(20,32,14,${dark * 0.45})`); gr.addColorStop(1, `rgba(20,32,14,${dark})`);
-          cx.fillStyle = gr; cx.fillRect(-img.width, y0 - fade, img.width * 3, fade + img.height);
-          return c;
-        };
-        const wd = K.rails ? 0 : 0.55;
         yield;
-        fenceArts[kind] = { kit: K, r, post: pre('post', K.post, 0.5), a: pre('wall-a', K.a, wd), b: pre('wall-b', K.b, wd), gate: pre('gate', K.gate, K.rails ? 0.15 : 0.35) };
+        fenceArts[kind] = this.fenceKitArts(kind, K, k, this.spriteImgs);
       }
       this.fenceArts = fenceArts;
       // 🚝 모노레일 그림: 놓을 폭(논리 px)의 화면 배율 1.5배로 미리 줄여 둠. { c: 캔버스, a: 그림 가로세로 비율(세로/가로) }
@@ -2856,19 +3008,8 @@ export class Scene {
       const bridgeArts = {};
       const rb = Math.min(1, (k / 8) * 1.5);
       for (const kind of BRIDGE_KINDS) {
-        const A = { r: rb };
-        for (const p of Object.keys(BRIDGE_PIECES)) {
-          const img = this.spriteImgs[`img-tree-bridge-${kind}-${p}`];
-          if (!img?.width) continue;
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(img.width * rb)); c.height = Math.max(1, Math.round(img.height * rb));
-          const cx = c.getContext('2d');
-          cx.imageSmoothingQuality = 'high';
-          cx.drawImage(img, 0, 0, c.width, c.height);
-          A[p] = c;
-          yield;
-        }
-        bridgeArts[kind] = A;
+        bridgeArts[kind] = this.bridgeKitArts(kind, rb, this.spriteImgs);
+        yield;
       }
       this.bridgeArts = bridgeArts;
     }
@@ -3459,7 +3600,7 @@ export class Scene {
     const up = isLakeOpen() && behindCliff(i, j);
     if (up && !this.onPlateau(i, j)) return false; // 🏞️ 능선 위: 절벽 끝 한 줄·물길·동쪽 비탈은 비움
     const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5) - (up ? this.cliffH(j + 0.5) : 0); // 언덕 위는 올려 그린 자리로 맵 안인지 봄
-    return x > WORLD.x0 + 10 && x < WORLD.x1 - 10 && y > WORLD.y0 + 16 && y < WORLD.y1 - 4;
+    return x > WORLD.x0 + 10 && x < WORLD.x1 - 10 && y > topY(x) + 16 && y < WORLD.y1 - 4;
   }
   // 🏞️ 바위 능선 위 높은 땅 중 물건을 올릴 수 있는 칸: 절벽 끝 한 줄(i = CLIFF.i-1)·폭포 물길·동쪽 끝 완만한 비탈은 뺌
   // 🏞️ 동쪽 끝 비탈 칸 (능선 뒤인데 아직 다 오르지 않은 곳) — 선로는 여기로 오르내림. 장식은 기울어 보여서 안 놓음
@@ -3475,7 +3616,7 @@ export class Scene {
   // 능선 위 칸이 올려 그린 자리로 맵 안에 드는가
   highInView(i, j) {
     const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5) - this.cliffH(j + 0.5);
-    return x > WORLD.x0 + 10 && x < WORLD.x1 - 10 && y > WORLD.y0 + 16 && y < WORLD.y1 - 4;
+    return x > WORLD.x0 + 10 && x < WORLD.x1 - 10 && y > topY(x) + 16 && y < WORLD.y1 - 4;
   }
   onPlateau(i, j) {
     return isLakeOpen() && behindCliff(i, j) && i < CLIFF.i - 1 && !inCliffStream(i, j) && Math.min(this.cliffH(j), this.cliffH(j + 1)) >= 58;
@@ -3513,10 +3654,10 @@ export class Scene {
     for (let a = d.i; a < d.i + n; a++) for (let c = d.j; c < d.j + n; c++) if (!this.iceWet(a, c)) return 0;
     return 7;
   }
-  iceWet(a, c) { return this.wetAt(a, c); } // 겨울에 어는 물 칸 (물길 · 열린 호수)
+  iceWet(a, c) { return this.wetAt(a, c) && !mossAt(a, c); } // 겨울에 어는 물 칸 (물길 · 열린 호수 — 🍄 이끼 숲의 물은 안 얾)
   wetAt(a, c) { return isLake(a, c) || this.groundAt(a, c) === 'water'; } // 물 칸 (칠한 물길 · 열린 호수)
   // ❄️ 지금 얼음 위인가 (겨울 · 다리 위가 아님 · 둑 가까이 내려가는 길목은 빼고 얼음 한가운데 쪽)
-  onIce(i, j) { return this.season === 'winter' && this.bridgeLift(i, j) < -3; }
+  onIce(i, j) { return this.season === 'winter' && !mossAt(Math.floor(i), Math.floor(j)) && this.bridgeLift(i, j) < -3; }
   // 미끄러지는 일꾼의 기울기(라디안, 화면 시계 방향 +): 가는 쪽으로 몸을 숙이고 살랑 · 넘어지면 옆으로 픽 쓰러졌다가 일어남
   skateAngle(f) {
     const sx = { right: 1, up: 1, left: -1, down: -1 }[f.dir] || 1; // 화면에서 가는 쪽 (+i 오른쪽 아래 · -j 오른쪽 위)
@@ -3718,7 +3859,7 @@ export class Scene {
     const b = sizeOf(name, flip), i1 = ci + b.w, j1 = cj + b.d;
     for (const [a, c] of [[ci, cj], [i1, cj], [ci, j1], [i1, j1]]) {
       const x = iso.x(a, c), y = iso.y(a, c);
-      if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < WORLD.y0 + 40 || y > WORLD.y1 - 4) return false;
+      if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < topY(x) + 40 || y > WORLD.y1 - 4) return false;
     }
     const hit = (a0, b0, a1, b1, g = 0) => ci < a1 + g && i1 > a0 - g && cj < b1 + g && j1 > b0 - g;
     if (FIELDS.some((f) => fieldHits(f, ci, cj, i1, j1, 0.3))) return false;
@@ -3779,7 +3920,7 @@ export class Scene {
   }
   fencesChanged() { FENCES = { ...(this.state?.fences || {}) }; this.fence = this.buildFence(); }
   bridgesChanged(b = this.state?.bridges) { BRIDGES = { ...(b || {}) }; this.bridgeRuns = this.buildBridges(); }
-  railsChanged(r = this.state?.rails) { RAILS = { ...(r || {}) }; this.railNet = buildRailNet(RAILS); }
+  railsChanged(r = this.state?.rails) { RAILS = { ...(r || {}) }; this.railNets = buildRailNets(RAILS); this.trailHeads = []; this.railStops = Object.keys(RAILS).filter((k) => RAILS[k] === RAIL_STOP); }
   // 지금 쓰는 계절 테마 이름·색 ('auto' 면 농장 계절)
   railThemeId() { const t = this.state?.railTheme; return RAIL_THEMES[t] ? t : t === 'auto' && RAIL_THEMES[this.state?.season] ? this.state.season : 'spring'; }
   railPal() { return RAIL_THEMES[this.railThemeId()]; }
@@ -3787,42 +3928,57 @@ export class Scene {
   // 열차 칸은 걸친 칸 중 가장 앞 칸보다 조금 뒤에 (자기가 올라탄 선로에 가리지 않게)
   railParts(draw, inView, night = 0) {
     const keys = Object.keys(RAILS);
-    this.trainNow = null;
+    this.trains = []; // 지금 달리는 열차들 (노선 순서: 긴 것부터)
     if (!keys.length) return;
     draw.push({ base: -1e9, f: () => this.drawRailShadows(keys) });
     for (const k of keys) {
       const [i, j] = k.split(',').map(Number), x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
       const up = this.railUp(i + 0.5, j + 0.5); // 🏞️ 언덕 위 선로는 그 땅 높이만큼 · 높은 장식 위는 지붕 위로 올려 그림
       // 여러 칸 장식 바로 앞(옆) 칸이면 그 장식보다 나중에 — 정자 같은 큰 장식의 앞모서리 기준 때문에 옆 선로·기둥이 가려지지 않게 (일꾼과 같은 규칙)
-      if (inView(x, y - up)) draw.push({ base: this.railTileBase(i, j), f: () => this.drawRailTileUp(i, j) });
+      if (!inView(x, y - up)) continue;
+      const base = this.railTileBase(i, j);
+      if (RAILS[k] === RAIL_STOP && !(this.ghost?.station && this.ghost.from === k)) {
+        const back = this.railRiseMap().back[k];
+        if (back != null) draw.push({ base: back, f: () => this.drawStationLegs(i, j) });
+        // 승강장은 한 칸보다 길어 뒤쪽 이웃 칸까지 걸침: 걸친 쪽은 그 칸의 선로·열차보다 먼저, 나머지는 이 칸 깊이로 (선로가 끊겨 보이지 않게)
+        const side = railNb(RAILS, i, j)[0] % 2 === 0 ? 1 : -1, [pi, pj] = side > 0 ? [i - 1, j] : [i, j - 1], cut = iso.x(i + 0.5, j + 0.5) - side * 6.4;
+        const lap = (sd) => (sd === side ? 0 : 0.8), half = (sd) => () => { const c = this.ctx; c.save(); c.beginPath(); c.rect(sd > 0 ? cut - lap(sd) : cut - 80, y - up - 160, 80 + lap(sd), 260); c.clip(); this.drawStation(i, j); c.restore(); };
+        if (railHas(RAILS, pi, pj)) { draw.push({ base: Math.min(base, this.railTileBase(pi, pj)) - 0.01, f: half(-side) }); draw.push({ base: base - 0.01, f: half(side) }); }
+        else draw.push({ base: base - 0.01, f: () => this.drawStation(i, j) });
+      } // 🚉 승강장은 선로 뒤쪽 — 열차가 그 앞을 지나감
+      draw.push({ base, f: () => this.drawRailTileUp(i, j) });
     }
+    if (this.edit && this.ghost?.station) draw.push({ base: 1e8, f: () => this.drawStationSpots() });
     if (!this.state?.train) return;
-    const T = trainCars(this.railNet, this.t);
-    if (!T) return;
-    this.trainNow = T;
-    this.trainTrail(T, night);
     this.trainGlow = night > 0 ? [] : null; // 밤: 그린 칸들의 창문 불빛 자리 (어둠을 덮은 뒤 drawTrainLights 가 그림)
-    for (const c of T.cars) {
-      const x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
-      if (!inView(x, y)) continue;
-      const b0 = Math.max(...this.carCorners(c).map(([a, b]) => iso.y(a, b))) + 0.6;
-      // 기준은 칸 가운데 — 몸 모서리(꺾이는 곳에선 비스듬히 튀어나옴)로 잡으면 선로를 가리는 나무보다도 앞으로 나와 잎 위로 지나감
-      let base = y + 0.6;
-      // 열차는 선로 위에 앉아 있으므로, 칸 몸이 걸친 선로 칸(앞뒤로 조금 넉넉히)보다는 늘 나중에 그림 — 앞 칸 선로가 코를 덮지 않게
-      for (const s of [-0.7, -0.35, 0, 0.35, 0.7]) {
-        const ti = Math.floor(c.i + c.ui * s), tj = Math.floor(c.j + c.uj * s);
-        if (RAILS[`${ti},${tj}`]) base = Math.max(base, this.railTileBase(ti, tj) + 0.2); // 선로 칸이 받은 깊이(큰 장식 옆·지붕 위면 올라간 값)보다 늘 뒤
+    this.railNets.forEach((net, n) => {
+      const T = trainCars(net, this.t + n * 7.3); // 노선마다 엇갈려 출발
+      this.trains.push(T);
+      this.trainTrail(T, night, n);
+      for (const c of T.cars) {
+        const x = iso.x(c.i, c.j), y = iso.y(c.i, c.j);
+        if (!inView(x, y)) continue;
+        const b0 = Math.max(...this.carCorners(c).map(([a, b]) => iso.y(a, b))) + 0.6;
+        // 기준은 칸 가운데 — 몸 모서리(꺾이는 곳에선 비스듬히 튀어나옴)로 잡으면 선로를 가리는 나무보다도 앞으로 나와 잎 위로 지나감
+        let base = y + 0.6;
+        // 열차는 선로 위에 앉아 있으므로, 칸 몸이 걸친 선로 칸(앞뒤로 조금 넉넉히)보다는 늘 나중에 그림 — 앞 칸 선로가 코를 덮지 않게
+        for (const s of [-0.7, -0.35, 0, 0.35, 0.7]) {
+          const ti = Math.floor(c.i + c.ui * s), tj = Math.floor(c.j + c.uj * s);
+          if (RAILS[`${ti},${tj}`]) base = Math.max(base, this.railTileBase(ti, tj) + 0.2); // 선로 칸이 받은 깊이(큰 장식 옆·지붕 위면 올라간 값)보다 늘 뒤
+        }
+        base = this.bigDecorBase(c.i, c.j, base) + 0.002; // 큰 장식 옆을 지날 땐 그 장식보다 앞 (선로보다도 살짝 뒤에 그려 코가 덮이지 않게)
+        base += b0 * 1e-6; // 같은 칸에 걸친 칸끼리는 원래 앞뒤 순서대로
+        draw.push({ base, f: () => this.drawCar(c, night) });
       }
-      base = this.bigDecorBase(c.i, c.j, base) + 0.002; // 큰 장식 옆을 지날 땐 그 장식보다 앞 (선로보다도 살짝 뒤에 그려 코가 덮이지 않게)
-      base += b0 * 1e-6; // 같은 칸에 걸친 칸끼리는 원래 앞뒤 순서대로
-      draw.push({ base, f: () => this.drawCar(c, night) });
-    }
+    });
   }
   // 한 칸의 선로 모양 (월드 좌표 조각들): 꺾이는 칸은 곡선, 나머지는 가운데에서 이웃 쪽 변 가운데까지
   railPieces(i, j) {
     const nb = railNb(RAILS, i, j), c = [i + 0.5, j + 0.5], m = (d) => [c[0] + RAIL_DIRS[d][0] / 2, c[1] + RAIL_DIRS[d][1] / 2];
     if (nb.length === 2 && (nb[0] + 2) % 4 !== nb[1]) return { nb, pieces: [{ a: m(nb[0]), q: c, b: m(nb[1]) }] };
-    return { nb, pieces: nb.map((d) => ({ a: c, b: m(d), cap: nb.length === 1 })) };
+    // 막다른 끝: 화면 위쪽 끝(+i·+j 로만 이어짐)과 정류장이 선 끝은 칸 끝까지, 나머지는 가운데 멈춤 턱까지
+    const full = nb.length === 1 && (nb[0] < 2 || RAILS[`${i},${j}`] === RAIL_STOP);
+    return { nb, pieces: nb.map((d) => ({ a: full ? m((d + 2) % 4) : c, b: m(d), cap: nb.length === 1 && d >= 2 })) };
   }
   railStroke(pieces, lift, dy = 0, dx = 0) {
     const ctx = this.ctx, P = ([a, b]) => [iso.x(a, b) + dx, iso.y(a, b) - lift + dy];
@@ -3833,15 +3989,39 @@ export class Scene {
     }
     ctx.stroke();
   }
+  // 선로·장식·바닥·다리가 바뀔 때만 다시 셈하는 것들 (땅 그림자 모양 · 정류장 계단이 내려오는 곳)
+  railMemo() {
+    const key = [this.railRiseMap(), this.state?.ground, BRIDGES, isLakeOpen()], C = this.railMemoC;
+    return C && key.every((v, n) => v === C.key[n]) ? C : (this.railMemoC = { key, rise: key[0].rise, stairs: {}, shadows: {} });
+  }
+  // 땅 그림자: 왼쪽 위에서 드는 빛 — 높이 h 인 곳은 오른쪽으로 h × RAIL_SHADE 만큼 떨어진 땅에. 기둥·계단은 발밑에서 뻗어 선로 그림자와 만나고, 열차 그림자도 같이 달림.
+  // 모두 같은 방향으로 도는 다각형으로 한 경로에 모아 한 번만 칠함 (따로 칠하면 겹치는 자리가 두 배로 까매짐)
   drawRailShadows(keys) {
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.strokeStyle = 'rgba(30,40,20,.16)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-    for (const k of keys) {
-      const [i, j] = k.split(',').map(Number), up = this.railLiftT(i, j, false); // 그림자는 땅에 (지붕 넘기 높이는 빼고)
-      this.railStroke(this.railPieces(i, j).pieces, 0, 1.5, 3);
-      if (up) ctx.restore();
+    const ctx = this.ctx, C = this.railMemo(), hold = (this.ghost?.station && this.ghost.from) || '', rise = (a, c) => railRiseOn(RAILS, C.rise, a, c), far = (h) => Math.min(h, 62) * RAIL_SHADE, G = (a, b, h = 0, dy = 0) => [iso.x(a, b) + far(h), iso.y(a, b) - this.liftAt(a, b) + dy], FOOT = -4; // 기둥 발 한가운데는 칸 가운데보다 조금 위
+    const poly = (...P) => { let area = 0; P.forEach(([x, y], n) => { const [u, v] = P[(n + 1) % P.length]; area += x * v - u * y; }); if (area < 0) P.reverse(); P.forEach((q, n) => (n ? path.lineTo(...q) : path.moveTo(...q))); path.closePath(); };
+    let path = new Path2D(); // 모아 칠할 경로
+    const leg = (x, y, h, r) => poly([x, y - r], [x + far(h), y - r], [x + far(h), y + r], [x, y + r]); // 땅에서 h 까지 선 것
+    if (!C.shadows[hold]) for (const k of keys) {
+      const [i, j] = k.split(',').map(Number), c = [i + 0.5, j + 0.5], { nb, pieces } = this.railPieces(i, j), h = RAIL.h + rise(...c), over = this.railOverAt(i, j) != null;
+      const at = (q) => { const m = [0, 1].map((n) => q[n] + (c[n] - q[n]) * 0.004); return [iso.x(...q) + far(RAIL.h + rise(...m)), iso.y(...q) - this.liftAt(...m) + FOOT]; };
+      for (const q of pieces) { // 선로 띠 (굽은 칸은 여섯 토막)
+        const n = q.q ? 6 : 1, pt = (t) => at(q.q ? [0, 1].map((x) => (1 - t) ** 2 * q.a[x] + 2 * t * (1 - t) * q.q[x] + t * t * q.b[x]) : t ? q.b : q.a);
+        for (let m = 0; m < n; m++) { const [x0, y0] = pt(m / n), [x1, y1] = pt((m + 1) / n), L = Math.hypot(x1 - x0, y1 - y0) || 1, ex = (x1 - x0) / L / 3, ey = (y1 - y0) / L / 3, ox = -ey * 6, oy = ex * 6; poly([x0 + ox - ex, y0 + oy - ey], [x1 + ox + ex, y1 + oy + ey], [x1 - ox + ex, y1 - oy + ey], [x0 - ox - ex, y0 - oy - ey]); } // 양 끝을 1/3px 겹쳐 실금이 없게
+        if (q.q) for (let m = 1; m < n; m++) { const [x, y] = pt(m / n); path.moveTo(x + 2, y); path.arc(x, y, 2, 0, Math.PI * 2); }
+      }
+      const stop = RAILS[k] === RAIL_STOP, straight = nb.length === 2 && (nb[0] + 2) % 4 === nb[1];
+      if (!stop && !over && (!straight || (i + j) % 2 === 0)) leg(...G(...c, 0, FOOT), h, 2);
+      if (!stop || hold === k) continue;
+      // 🚉 승강장과 차양 · 나선 계단 · 기둥
+      const { side, x, y } = this.stationSpot(i, j), sl = stationSlide(RAILS, i, j) || 0, gy = y + rise(...c), spot = (u, v) => (side > 0 ? [c[0] + sl + u, c[1] - v] : [c[0] - v, c[1] + sl + u]);
+      for (const [H, u, v0, v1] of [[h, 0.78, 0.12, 0.85], [h + 20, 0.72, 0.2, 0.85]]) poly(...[[-u, v0], [u, v0], [u, v1], [-u, v1]].map((q) => G(...spot(...q), H)));
+      if (!over) { const su = this.stationStairs(i, j).u; for (const u of [-0.42, 0.42]) leg(x + side * (u + 0.65) * 16, gy + (u - 0.65) * 8 - 4.6, h, u === su ? 4 : 2); }
     }
+    path = new Path2D(C.shadows[hold] ||= path);
+    for (const T of this.trains || []) for (const v of T.cars) { const h = RAIL.h + 6 + rise(v.i, v.j); poly(...this.carCorners(v).map(([a, b]) => G(a, b, h, FOOT))); }
+    ctx.save();
+    ctx.fillStyle = 'rgba(40,50,45,.15)';
+    ctx.fill(path);
     ctx.restore();
   }
   // 🏞️ 언덕 위 선로 칸은 그 땅 높이만큼 올려 그림
@@ -3849,7 +4029,7 @@ export class Scene {
   drawRailTileUp(i, j) {
     const r = this.riseAt(i + 0.5, j + 0.5);
     this.railNoPillar = r > 0.5;
-    if (this.railNoPillar && !this.railOverAt(i, j)) this.drawRisePillar(i, j, r);
+    if (this.railNoPillar && !this.railOverAt(i, j) && RAILS[`${i},${j}`] !== RAIL_STOP) this.drawRisePillar(i, j, r);
     if (!this.railLiftT(i, j)) { this.drawRailTile(i, j); this.railNoPillar = false; return; }
     this.drawRailTile(i, j); this.ctx.restore(); this.railNoPillar = false;
   }
@@ -3872,10 +4052,10 @@ export class Scene {
   // 그 칸을 지붕 위 RAIL_OVER.clear px 까지, 이어진 칸으로는 한 칸에 RAIL_OVER.slope px 씩 내려가는 경사로.
   // over: 장식 위 칸 → 그 장식 앞모서리 깊이 (그 장식보다 나중에 그림). 장식·선로·그림이 바뀔 때만 다시 셈
   railRiseMap() {
-    const decor = this.state?.decor || [], nSp = Object.keys(this.sp || {}).length;
+    const decor = this.state?.decor || [], nSp = this.spCount();
     const M = this.riseCache;
     if (M && M.decor === decor && M.rails === RAILS && M.nSp === nSp) return M;
-    const rise = {}, over = {};
+    const rise = {}, over = {}, back = {}; // back: 그 칸을 덮은 장식의 뒷모서리 깊이 (지붕 위 정류장의 다리를 장식 뒤에)
     if (Object.keys(RAILS).length) for (const d of decor) {
       if (WALKABLE_DECOR.has(d.id) || RAIL_TALL.has(d.id)) continue;
       const n = footOf(d.id), sp = this.sp[artOf(d)];
@@ -3888,6 +4068,7 @@ export class Scene {
         if (!railHas(RAILS, a, b)) continue;
         rise[k] = Math.max(rise[k] || 0, need);
         over[k] = Math.max(over[k] ?? -Infinity, front);
+        back[k] = Math.min(back[k] ?? Infinity, iso.y(d.i, d.j));
       }
     }
     // 장식 사이가 두 칸 이하면 내려갔다 오르지 않고 그 높이로 이어 건넘 (같은 줄로 곧게 이어진 선로만)
@@ -3914,7 +4095,7 @@ export class Scene {
       todo = next;
     }
     flattenRailBends(RAILS, rise);
-    return (this.riseCache = { decor, rails: RAILS, nSp, rise, over });
+    return (this.riseCache = { decor, rails: RAILS, nSp, rise, over, back });
   }
   // 선로 위 아무 점(i, j 실수)의 지붕 넘기 높이: 칸 가운데 값들 사이를 이어 매끈하게 (선로가 없는 칸은 그 점이 놓인 칸 값으로)
   riseAt(fi, fj) {
@@ -4055,7 +4236,7 @@ export class Scene {
   drawRailArt(i, j, nb, straight, A, C) {
     const ctx = this.ctx, x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
     // 부품 하나: mirror 면 칸 가운데 세로선 기준 좌우 반전, half: 1 = 오른쪽 반만, -1 = 왼쪽 반만
-    const put = (name, mirror = false, half = 0) => {
+    const put = (name, mirror = false, half = 0, edge = 0) => { // edge: 부품의 오른쪽 끝이 선로를 따라 이 자리(x)까지 오게 밀어 놓음
       const P = RAIL_PIECES[name], S = A[name];
       if (!S) return;
       ctx.save();
@@ -4066,10 +4247,11 @@ export class Scene {
       if (S.at) ({ x: px, y: py, w, h } = S.at); // 그림에서 잰 자리 (railFit)
       else if (P.right) { h = P.hb; w = h / S.a; px = P.x + P.w - w; }
       else if (P.bottom) py = P.y + P.hb - h;
-      ctx.drawImage(S.c, px, py, w, h);
+      const dx = edge ? edge - (px + w) : 0;
+      ctx.drawImage(S.c, px + dx, py + dx / 2, w, h);
       ctx.restore();
     };
-    if ((!straight || (i + j) % 2 === 0) && !this.railNoPillar) put('pillar'); // 지붕 넘기 칸은 drawRisePillar 가 긴 기둥을
+    if ((!straight || (i + j) % 2 === 0) && !this.railNoPillar && RAILS[`${i},${j}`] !== RAIL_STOP) put('pillar'); // 정류장 칸은 정류장 기둥이 받침 (앞을 막으면 나선 계단이 안 보임) · // 지붕 넘기 칸은 drawRisePillar 가 긴 기둥을
     const has = (d) => nb.includes(d), key = nb.slice().sort().join('');
     if (key === '02') put('straight');
     else if (key === '13') put('straight', true);
@@ -4077,19 +4259,172 @@ export class Scene {
     else if (key === '23') put('cup');
     else if (key === '03') put('side');
     else if (key === '12') put('side', true);
-    else if (key === '2') put('end');
-    else if (key === '3') put('end', true);
-    else if (nb.length) { // 갈림길·(+i 나 +j 로만 이어진) 끝: 이웃 쪽 반쪽 곧은 선로들
+    else if (key === '0' || key === '1') put('straight', key === '1'); // 화면 위쪽 끝: 마감된 선로 끝이 그대로 보임
+    else if (key === '2' || key === '3') {
+      if (RAILS[`${i},${j}`] === RAIL_STOP) { put('straight', key === '3'); put('end', key === '3', 0, 11.5); } // 정류장 앞에선 승강장 끝까지 이어 놓고 멈춤 턱
+      else put('end', key === '3');
+    } else if (nb.length) { // 갈림길: 이웃 쪽 반쪽 곧은 선로들
       if (has(0)) put('straight', false, 1);
       if (has(2)) put('straight', false, -1);
       if (has(1)) put('straight', true, 1);
       if (has(3)) put('straight', true, -1);
-      if (nb.length === 1) { // 멈춤 턱
-        const ty = y - RAIL.h;
-        ctx.fillStyle = C.stop[0]; ctx.fillRect(x - 2.6, ty - 3.4, 5.2, 3.6);
-        ctx.fillStyle = C.stop[1]; ctx.fillRect(x - 2.6, ty - 0.2, 5.2, 1.2);
+    }
+  }
+  // 🚉 정류장: 선로 뒤쪽(화면 위쪽)에 붙은 승강장. 열차는 늘 그 앞을 지나감. 다리는 선로 기둥과 같은 그림으로 땅까지, 시곗바늘은 게임 시각
+  drawStation(i, j, flat = false) {
+    const A = this.railArts?.[this.railThemeId()], S = A?.station;
+    if (!S) return;
+    const ctx = this.ctx, { x, y, side } = this.stationSpot(i, j, flat);
+    const P = RAIL_PIECES.station, K = STATION_CLOCK;
+    if (flat || this.railOverAt(i, j) == null) this.drawStationLegs(i, j, flat);
+    ctx.save();
+    ctx.translate(x, y);
+    if (side < 0) ctx.scale(-1, 1);
+    ctx.drawImage(S.c, P.x, P.y, P.w, P.h);
+    ctx.restore();
+    this.drawStationClock(x + side * K.x, y + K.y, K.r, flat);
+  }
+  // 정류장 시계: 12·3·6·9시 눈금 · 굵고 짧은 시침 · 가늘고 긴 분침 · 1초마다 째깍 도는 빨간 초침 (still: 꾸미기 칸 그림은 10시 10분에 멈춤)
+  drawStationClock(cx, cy, r, still = false) {
+    const ctx = this.ctx, now = still ? 10 + 10 / 60 : this.hourNow(), ms = Date.now() % 60000, sec = Math.floor(ms / 1000), f = Math.min(1, (ms % 1000) / 140);
+    const line = (turn, from, to, w, col) => { const a = turn * Math.PI * 2 - Math.PI / 2, c = Math.cos(a), q = Math.sin(a); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(cx + c * from * r, cy + q * from * r); ctx.lineTo(cx + c * to * r, cy + q * to * r); ctx.stroke(); };
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let n = 0; n < 4; n++) line(n / 4, 0.8, 0.94, n ? 0.42 : 0.62, '#7a5a3c');
+    line(now / 12, 0, 0.46, 0.95, '#4a3322');
+    line(now % 1, 0, 0.74, 0.5, '#4a3322');
+    if (!still) line((sec - 1 + f + Math.sin(f * Math.PI) * 0.25) / 60, -0.22, 0.8, 0.3, '#d8452e'); // 넘어갈 때 살짝 튕김
+    ctx.fillStyle = still ? '#4a3322' : '#d8452e'; ctx.beginPath(); ctx.arc(cx, cy, 0.46, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // 승강장 밑 한가운데 줄: 앞쪽 끝은 기둥, 반대쪽 끝은 땅에서 올라오는 나선 계단. 지붕 위 정류장은 그 건물보다 먼저 따로 그려 지붕이 아래를 가림
+  drawStationLegs(i, j, flat = false) {
+    const A = this.railArts?.[this.railThemeId()], { x, y, side } = this.stationSpot(i, j, flat), rise = flat ? 0 : this.riseAt(i + 0.5, j + 0.5), Q = RAIL_PIECES.pillar;
+    if (!A) return;
+    const { u: su, deck } = flat ? { u: -0.42 } : this.stationStairs(i, j);
+    if (deck) for (const [a, b] of deck.at) this.drawBridgePiece('wood', 'deck', iso.x(a, b), iso.y(a, b), 0, 0, deck.axis === 'j'); // 물 위: 계단 밑에서 땅까지 나무 발판
+    for (const u of [-0.42, 0.42]) {
+      const px = x + side * (u + 0.65) * 16, py = y + (u - 0.65) * 8;
+      if (u === su && A.stairs) this.drawStairs(A.stairs.c, px, py + rise - 4.6, 21.8 + rise, side);
+      else if (A.pillar) this.ctx.drawImage(A.pillar.c, px + Q.x, py + Q.y - 1, Q.w, Q.h + rise);
+    }
+  }
+  // 정류장 계단이 내려오는 곳. u: 승강장의 어느 쪽 끝(±0.42, 반대쪽 끝은 기둥) — 땅에 닿는 쪽으로.
+  // 양쪽 다 물이면 가까운 땅까지 놓을 나무 발판 deck { axis, at: [[i, j] 한 칸 크기 조각의 위 꼭짓점] }. 두 칸 안에 땅이 없으면 far
+  stationStairs(i, j) { return this.railMemo().stairs[`${i},${j}`] ||= this.findStationStairs(i, j); }
+  findStationStairs(i, j) {
+    const { x, y, side } = this.stationSpot(i, j), gy = y + this.railUp(i + 0.5, j + 0.5) - iso.y(0, 0);
+    const wet = (a, b) => this.wetAt(Math.floor(a), Math.floor(b)) && !BRIDGES[`${Math.floor(a)},${Math.floor(b)}`];
+    let best = null;
+    for (const u of [-0.42, 0.42]) {
+      const X = (x + side * (u + 0.65) * 16 - iso.x(0, 0)) / 16, Y = (gy + (u - 0.65) * 8 - 4.6) / 8, a = (X + Y) / 2, b = (Y - X) / 2, R = 0.28;
+      if (![[R, R], [R, -R], [-R, R], [-R, -R]].some(([c, d]) => wet(a + c, b + d))) return { u };
+      for (const [c, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        let n = 0;
+        while (n <= 2.5 && [-R, R].some((e) => wet(a + c * n + (c ? 0 : e), b + d * n + (d ? 0 : e)))) n += 0.1;
+        if (n <= 2.5 && (!best || n < best.n - 0.05)) best = { n, u, deck: { axis: c ? 'i' : 'j', at: Array.from({ length: Math.max(0, Math.ceil(n - 0.15)) + 1 }, (_, k) => [a - 0.5 + c * Math.min(k, n), b - 0.5 + d * Math.min(k, n)]).sort((p, q) => p[0] + p[1] - q[0] - q[1]) } };
       }
     }
+    return best || { u: -0.42, far: true };
+  }
+  // 나선 계단을 바닥 (x, y) 에서 높이 h 만큼 (위 끝은 승강장 그림이 덮음). 그림보다 높으면 맨 위 한 바퀴를 되풀이해 이어 붙임
+  drawStairs(img, x, y, h, side) {
+    const ctx = this.ctx, S = STAIRS, k = img.width / S.w, low = Math.min(h, S.reach);
+    ctx.save();
+    ctx.translate(x, y);
+    if (side < 0) ctx.scale(-1, 1);
+    const band = (from, to, at) => ctx.drawImage(img, 0, (S.foot - to) * k, img.width, (to - from) * k, -S.ax, -at - (to - from), S.w, to - from); // 그림의 높이 from~to 를 바닥에서 at 위에
+    for (let at = S.reach + S.turn * Math.max(0, Math.ceil((h - S.reach) / S.turn) - 1); at >= S.reach && h > S.reach; at -= S.turn) band(S.reach - S.turn - 0.1, S.reach - S.turn + Math.min(S.turn, h - at), at - 0.1);
+    band(S.foot - S.h, low, S.foot - S.h);
+    ctx.restore();
+  }
+  // 정류장 그림의 기준점(화면)과 방향. side: 1 = i 로 놓인 선로(↘), -1 = j(↙, 그림 반전). 그림 좌표 (px, py) → (x + side·px, y + py)
+  stationSpot(i, j, flat = false) {
+    const nb = railNb(RAILS, i, j), side = !nb.length || nb[0] % 2 === 0 ? 1 : -1, sl = flat ? 0 : stationSlide(RAILS, i, j) || 0;
+    return { side, x: iso.x(i + 0.5, j + 0.5) + side * (STATION_NEAR.x + sl * 16), y: iso.y(i + 0.5, j + 0.5) + STATION_NEAR.y + sl * 8 - (flat ? 0 : this.railUp(i + 0.5, j + 0.5)) };
+  }
+  stationHull(i, j) { const { x, y, side } = this.stationSpot(i, j); return STATION_HULL.map(([a, b]) => [x + side * a, y + b]); }
+  // 이 점(화면 논리 px)에 보이는 정류장 [i, j] — 겹치면 앞의 것
+  stationAt(x, y) {
+    let best = null;
+    for (const k of this.railStops || []) {
+      const [i, j] = k.split(',').map(Number), H = this.stationHull(i, j);
+      const s = H.map(([ax, ay], n) => { const [bx, by] = H[(n + 1) % H.length]; return (bx - ax) * (y - ay) - (by - ay) * (x - ax); });
+      if ((s.every((v) => v >= 0) || s.every((v) => v <= 0)) && (!best || i + j > best[0] + best[1])) best = [i, j];
+    }
+    return best;
+  }
+  // 이 점에 보이는(떠 있는 높이의) 선로 칸. 없으면 null
+  railSeenAt(x, y) {
+    let best = null, bd = 1.2;
+    for (const k of Object.keys(RAILS)) {
+      const [i, j] = k.split(',').map(Number), dx = Math.abs(iso.x(i + 0.5, j + 0.5) - x);
+      if (dx > 20) continue;
+      const d = dx / 16 + Math.abs(iso.y(i + 0.5, j + 0.5) - RAIL.h + 1 - this.railUp(i + 0.5, j + 0.5) - y) / 8;
+      if (d < bd) { bd = d; best = { i, j }; }
+    }
+    return best;
+  }
+  // 🚉 이 칸에 정류장을 세울 수 있나 (from: 옮기는 중인 정류장의 제자리). 못 하면 [이유, 값]
+  stationProblem(i, j, from = null) {
+    const k = `${i},${j}`, M = this.state?.monorail, ends = (a, b) => this.railUp(i + 0.5 + a, j + 0.5 + b), nb = railNb(RAILS, i, j);
+    if (!railHas(RAILS, i, j)) return ['선로 위에 세워요'];
+    if (k === from) return null;
+    if (RAILS[k] === RAIL_STOP) return ['정류장이 있는 곳이에요'];
+    if (!railStraight(RAILS, i, j)) return ['곧은 선로 위에만 세울 수 있어요'];
+    if (stationSlide(RAILS, i, j) == null) return ['양옆 선로가 굽어 있어 자리가 좁아요'];
+    if (Math.abs(nb[0] % 2 === 0 ? ends(0.49, 0) - ends(-0.49, 0) : ends(0, 0.49) - ends(0, -0.49)) > 1.5) return ['비탈진 선로에는 세울 수 없어요'];
+    if (this.stationStairs(i, j).far) return ['물 한가운데라 계단을 내릴 땅이 없어요'];
+    return from == null && this.railStops.length >= (M?.stations ?? 0) ? ['정류장은 {n}개까지예요', { n: M?.stations ?? 0 }] : null;
+  }
+  // 밤 정류장: 차양 밑 노란 등불 (어둠을 덮은 뒤)
+  drawStationLights(night) {
+    if (!this.railStops?.length) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const k of this.railStops) {
+      const [i, j] = k.split(',').map(Number), q = this.stationSpot(i, j);
+      if (this.ghost?.station && this.ghost.from === k) continue;
+      const x = q.x + q.side * 10.5, y = q.y - 39, g = ctx.createRadialGradient(x, y, 1, x, y, 20);
+      g.addColorStop(0, `rgba(255,205,120,${0.5 * night})`); g.addColorStop(0.45, `rgba(255,190,100,${0.2 * night})`); g.addColorStop(1, 'rgba(255,190,100,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - 20, y - 20, 40, 40);
+    }
+    ctx.restore();
+  }
+  // 정류장을 들고 있는 동안: 세울 수 있는 곧은 칸을 금빛으로. 열차가 안 다니는 노선엔 말풍선도
+  drawStationSpots() {
+    const ctx = this.ctx, pulse = 0.5 + 0.5 * Math.sin(this.t * 4);
+    const lines = railLines(RAILS);
+    for (const l of lines) {
+      ctx.save();
+      for (const [i, j] of l.tiles) {
+        if (this.stationProblem(i, j, this.ghost.from)) continue;
+        const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5) - RAIL.h - 1 - this.railUp(i + 0.5, j + 0.5);
+        ctx.beginPath(); ctx.ellipse(x, y, 4.6, 2.5, 0, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 206, 84, ${l.runs ? 0.45 : 0.7 + pulse * 0.3})`; ctx.fill();
+        ctx.strokeStyle = 'rgba(150,95,25,.8)'; ctx.lineWidth = 0.8; ctx.stroke();
+      }
+      ctx.restore();
+    }
+    for (const l of lines) if (!l.runs) {
+      const [i, j] = l.tiles.reduce((m, q) => (q[0] + q[1] < m[0] + m[1] ? q : m));
+      this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - RAIL.h - 20 - this.railUp(i + 0.5, j + 0.5), tr(msg('열차가 없는 선로')), false, 12);
+    }
+  }
+  // 이 칸의 노선에 열차가 다니는지
+  railRunsAt(i, j) { return !!railLines(RAILS).find((l) => l.tiles.some(([a, b]) => a === i && b === j))?.runs; }
+  railLinked(i, j) { return railNb(RAILS, i, j).length > 0; } // 옆 칸과 이어진 선로인지 (한 칸짜리는 노선이 아님)
+  // 꾸미기 칸에 보일 정류장 그림 (지금 테마 색 · 테마마다 한 번만 그림)
+  stationThumb() {
+    const t = this.railThemeId(), M = (this.stationThumbs ||= {});
+    if (M[t] || !this.railArts?.[t]?.station) return M[t] || '';
+    const c = document.createElement('canvas'), keep = [this.ctx, RAILS];
+    c.width = 132; c.height = 132;
+    this.ctx = c.getContext('2d');
+    this.ctx.setTransform(2.1, 0, 0, 2.1, 66 - 2.1 * (iso.x(0.5, 0.5) + 10), 128 - 2.1 * iso.y(0.5, 0.5));
+    try { RAILS = { '0,0': RAIL_STOP, '1,0': 1, '-1,0': 1 }; this.drawStation(0, 0, true); this.drawRailTile(0, 0); M[t] = c.toDataURL(); } catch { return ''; } finally { [this.ctx, RAILS] = keep; }
+    return M[t];
   }
   // 열차 한 칸의 바닥 네 꼭짓점 (월드): 앞오른·뒤오른·뒤왼·앞왼
   carCorners(c) {
@@ -4202,9 +4537,9 @@ export class Scene {
     this.trainGlow?.push({ lit: A[`${name}-lit`], x: now.cx, y: now.bottom - z - up, mirror, sx, sy, tilt });
   }
   // 🚝 낮에 달리는 열차 뒤로 테마 따라 흩날리는 것: 봄 벚꽃잎 · 여름 나뭇잎 · 가을 단풍잎 · 겨울 눈꽃 (멈춰 있을 땐 안 날림)
-  trainTrail(T, night) {
-    const h = T.cars[0], prev = this.trailHead, dt = this.lastDt || 0;
-    this.trailHead = [h.i, h.j];
+  trainTrail(T, night, n) {
+    const h = T.cars[0], prev = this.trailHeads[n], dt = this.lastDt || 0;
+    this.trailHeads[n] = [h.i, h.j];
     if (!prev || night >= 0.6 || !dt) return;
     const sp = Math.hypot(h.i - prev[0], h.j - prev[1]) / dt; // 칸/초
     if (sp < 0.15 || sp > 10) return; // 서 있거나 방향 바꾸며 앞 칸이 바뀐 순간
@@ -4220,8 +4555,10 @@ export class Scene {
   }
   // 🚝 밤 열차 불빛 (어둠을 덮은 뒤): 창문에 은은한 불빛 + 앞 칸 진행 방향으로 전조등 빛줄기
   drawTrainLights(night) {
-    const G = this.trainGlow, T = this.trainNow;
-    if (!G?.length || !T || night <= 0) return;
+    const G = this.trainGlow;
+    if (night <= 0) return;
+    this.drawStationLights(night);
+    if (!G?.length || !this.trains?.length) return;
     const ctx = this.ctx;
     ctx.save();
     for (const g of G) { // 창문: 불 켠 유리 그림을 어둠 위에 그대로 + 둘레에 옅은 번짐
@@ -4240,31 +4577,34 @@ export class Scene {
       gr.addColorStop(0, `rgba(255,190,100,${0.03 * night})`); gr.addColorStop(1, 'rgba(255,200,110,0)');
       ctx.fillStyle = gr; ctx.fillRect(g.x - r, cy - r, r * 2, r * 2);
     }
-    // 전조등: 맨 앞 칸 앞머리에서 나아가는 쪽으로 퍼지는 빛줄기 (멈춰 서 있을 땐 조금 약하게)
-    const h = T.cars[0], z = RAIL.h + 3 + this.railUp(h.i, h.j), L = RAIL.len / 2;
-    const at = (a, b) => [iso.x(a, b), iso.y(a, b) - z];
-    const [lx, ly] = at(h.i + h.ui * L, h.j + h.uj * L), reach = 3.2, side = 1.1;
-    const fi = h.i + h.ui * (L + reach), fj = h.j + h.uj * (L + reach), vi = -h.uj, vj = h.ui;
-    const [ax, ay] = at(fi + vi * side, fj + vj * side), [bx, by] = at(fi - vi * side, fj - vj * side), [mx, my] = at(fi, fj);
-    const lin = ctx.createLinearGradient(lx, ly, mx, my);
-    lin.addColorStop(0, `rgba(255,240,200,${0.42 * night})`); lin.addColorStop(0.5, `rgba(255,235,185,${0.14 * night})`); lin.addColorStop(1, 'rgba(255,235,185,0)');
-    ctx.fillStyle = lin;
-    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(ax, ay); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill();
-    const spot = ctx.createRadialGradient(lx, ly, 0.3, lx, ly, 6);
-    spot.addColorStop(0, `rgba(255,250,225,${0.9 * night})`); spot.addColorStop(1, 'rgba(255,240,200,0)');
-    ctx.fillStyle = spot; ctx.fillRect(lx - 6, ly - 6, 12, 12);
+    for (const T of this.trains) {
+      // 전조등: 맨 앞 칸 앞머리에서 나아가는 쪽으로 퍼지는 빛줄기 (멈춰 서 있을 땐 조금 약하게)
+      const h = T.cars[0], z = RAIL.h + 3 + this.railUp(h.i, h.j), L = RAIL.len / 2;
+      const at = (a, b) => [iso.x(a, b), iso.y(a, b) - z];
+      const [lx, ly] = at(h.i + h.ui * L, h.j + h.uj * L), reach = 3.2, side = 1.1;
+      const fi = h.i + h.ui * (L + reach), fj = h.j + h.uj * (L + reach), vi = -h.uj, vj = h.ui;
+      const [ax, ay] = at(fi + vi * side, fj + vj * side), [bx, by] = at(fi - vi * side, fj - vj * side), [mx, my] = at(fi, fj);
+      const lin = ctx.createLinearGradient(lx, ly, mx, my);
+      lin.addColorStop(0, `rgba(255,240,200,${0.42 * night})`); lin.addColorStop(0.5, `rgba(255,235,185,${0.14 * night})`); lin.addColorStop(1, 'rgba(255,235,185,0)');
+      ctx.fillStyle = lin;
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(ax, ay); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill();
+      const spot = ctx.createRadialGradient(lx, ly, 0.3, lx, ly, 6);
+      spot.addColorStop(0, `rgba(255,250,225,${0.9 * night})`); spot.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = spot; ctx.fillRect(lx - 6, ly - 6, 12, 12);
+    }
     ctx.restore();
   }
-  // 누른 곳에 열차 칸이 있나
-  trainHit(e) {
-    if (this.edit || !this.trainNow) return false;
+  // 누른 곳에 있는 열차 (없으면 -1)
+  trainAt(e) {
+    if (this.edit || !this.trains?.length) return -1;
     const p = this.toLocal(e);
-    return this.trainNow.cars.some((c) => Math.abs(p.x - iso.x(c.i, c.j)) < 15 && Math.abs(p.y - (iso.y(c.i, c.j) - RAIL.h - 5 - this.railUp(c.i, c.j))) < 10);
+    return this.trains.findIndex((T) => T.cars.some((c) => Math.abs(p.x - iso.x(c.i, c.j)) < 15 && Math.abs(p.y - (iso.y(c.i, c.j) - RAIL.h - 5 - this.railUp(c.i, c.j))) < 10));
   }
-  // 🎥 열차 타고 구경하기: 화면이 열차 가운데를 따라감 (화면을 끌면 내림)
-  followTrain() {
-    if (!this.trainNow) return false;
-    this.follow = { train: true, t: 0, z0: this.cam.z };
+  trainHit(e) { return this.trainAt(e) >= 0; }
+  // 🎥 열차 타고 구경하기: 화면이 누른 열차의 가운데를 따라감 (화면을 끌면 내림)
+  followTrain(n = this.tapTrain || 0) {
+    if (!this.trains?.length) return false;
+    this.follow = { train: true, n, t: 0, z0: this.cam.z };
     return true;
   }
   get riding() { return !!this.follow?.train; }
@@ -4280,6 +4620,9 @@ export class Scene {
     const inBld = Object.values(BLD).some((b) => i + 1 > b.i + 0.15 && i < b.i + b.w - 0.15 && j + 1 > b.j + 0.15 && j < b.j + b.d - 0.15);
     if (inBld) return ['건물 위엔 깔 수 없어요'];
     if ((this.state?.decor || []).some((d) => RAIL_TALL.has(d.id) && inFoot(d, i, j))) return ['높은 명소 위엔 깔 수 없어요'];
+    // 🚉 정류장 칸은 곧게만: 옆구리로 갈라지거나 꺾이게 잇지 않음
+    const next = { ...RAILS, [`${i},${j}`]: 1 };
+    if (RAIL_DIRS.some(([a, b]) => RAILS[`${i + a},${j + b}`] === RAIL_STOP && !railStraight(next, i + a, j + b)) || this.railStops.some((k) => { const q = k.split(',').map(Number); return stationSlide(RAILS, ...q) != null && stationSlide(next, ...q) == null; })) return ['정류장 옆으로는 선로를 이을 수 없어요'];
     // 🏞️ 절벽 벽을 넘어서는 못 잇고, 동쪽 끝 비탈로는 오르내리며 이을 수 있음 (일꾼 걸음과 같은 기준)
     if (RAIL_DIRS.some(([a, b]) => railHas(RAILS, i + a, j + b) && cliffBlocks(i, j, i + a, j + b))) return ['절벽을 넘어서는 선로를 이을 수 없어요 — 동쪽 끝 비탈로 올라가요'];
     return null;
@@ -4331,7 +4674,7 @@ export class Scene {
     const i0 = ci - 1, j0 = cj - 1, i1 = ci + FN + 1, j1 = cj + FN + 1;
     for (const [a, c] of [[i0, j0], [i1, j0], [i0, j1], [i1, j1]]) {
       const x = iso.x(a, c), y = iso.y(a, c);
-      if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < WORLD.y0 + 30 || y > WORLD.y1 - 4) return false;
+      if (x < WORLD.x0 + 10 || x > WORLD.x1 - 10 || y < topY(x) + 30 || y > WORLD.y1 - 4) return false;
     }
     const hit = (a0, b0, a1, b1, g = 0) => i0 < a1 + g && i1 > a0 - g && j0 < b1 + g && j1 > b0 - g;
     const me = { i: ci, j: cj };
@@ -4350,6 +4693,11 @@ export class Scene {
   }
   tileAt(e) {
     const p = this.toLocal(e);
+    // 🚝 정류장을 들었거나 선로를 지울 땐 발밑 땅이 아니라 눈에 보이는(떠 있는) 선로 칸을 고름
+    if (this.edit && (this.ghost?.station || this.ghost?.brush === 'rail-erase')) {
+      const r = this.railSeenAt(p.x, p.y) || (this.painting && this.lastPaintTile); // 끌어 지우다 선로에서 벗어나면 그 자리에 멈춤 (밑의 다른 선로를 지우지 않게)
+      if (r) return { i: r.i, j: r.j, x: p.x, y: p.y };
+    }
     if (this.edit && GRID_TILES) { // 꾸미기: 물·얼음 칸은 한 단 낮게 그려지므로(buildGround 의 sink) 눈에 보이는 그 칸을 고름
       const w = iso.inv(p.x, p.y - 7 * (32 / (this.tileMeta?.tileWidth || 32))), a = Math.floor(w.i), c = Math.floor(w.j);
       if (this.tileType(a, c) === 'water' && !BRIDGES[`${a},${c}`]) return { i: a, j: c, x: p.x, y: p.y };
@@ -4417,6 +4765,8 @@ export class Scene {
       const inFoot = i + 0.5 > b.i && i + 0.5 < b.i + b.w && j + 0.5 > b.j && j + 0.5 < b.j + b.d;
       if (inFoot || this.spriteHit(name, iso.x(b.i, b.j), iso.y(b.i, b.j), b.flip, x, y)) take(iso.y(b.i + b.w, b.j + b.d) - 4, { kind: 'building', name });
     }
+    const st = this.edit && this.stationAt(x, y); // 🚉 꾸미기에서만 집힘
+    if (st) take(iso.y(st[0] + 0.5, st[1] + 0.5), { kind: 'station', i: st[0], j: st[1] });
     if (!best) {
       const k = fieldIndexAt(i, j);
       if (k >= 0) best = { kind: 'field', k };
@@ -4566,6 +4916,7 @@ export class Scene {
   fenceFront(fk, pk) {
     const [i, j] = fk.split(','), fb = iso.y(+i + 1, +j + 1) - 3;
     if (pk.kind === 'decor') { const c = centerOf(pk.d); return fb > iso.y(c.i, c.j) + this.decorDip(pk.d); }
+    if (pk.kind === 'station') return fb > iso.y(pk.i + 0.5, pk.j + 0.5);
     if (pk.kind === 'building') { const b = BLD[pk.name]; return fb > iso.y(b.i + b.w, b.j + b.d) - 4; }
     return true;
   }
@@ -4625,6 +4976,7 @@ export class Scene {
     if (fp) return fp;
     return E.reach ? '' : '일꾼이 밭·판매대로 가는 길을 막아요';
   }
+  stopPaint() { this.painting = false; this.cv.style.cursor = ''; } // 끌어 칠하던 손을 멈춤
   paintAt(e) {
     const t = this.tileAt(e), key = `${t.i},${t.j}`;
     if (key === this.lastPaint) return;
@@ -4671,6 +5023,7 @@ export class Scene {
       const k = `${a},${c}`;
       if (this.treeTiles.has(k) && !this.state?.cleared?.[k] && this.inWorld(a, c)) out.push([a, c]);
     }
+    for (const [a, c] of [...out]) for (const tr of this.treeTiles.get(`${a},${c}`)) for (const q of tr.cells || []) if (!out.some(([x, y]) => x === q[0] && y === q[1])) out.push(q); // 🍄 버섯 한 무더기는 함께
     return out;
   }
   chopFx(i, j) {
@@ -4681,6 +5034,7 @@ export class Scene {
   }
   // 바닥이 바뀌었을 때(길 칠하기) 바로 다시 그림
   groundChanged() {
+    this.railMemoC = null;
     if (this.ready) this.buildGround();
   }
   // 꾸미기 모드 켜기/끄기.
@@ -4714,7 +5068,7 @@ export class Scene {
     const g = this.groundAt(i, j);
     const pt = this.paintedTile(g, i, j);
     if (pt) return pt;
-    return this.shore().has(`${i},${j}`) ? 'sand' : 'grass'; // 🏖️ 넓은 물 둘레 모래
+    return this.shore().has(`${i},${j}`) && !mossAt(i, j) ? 'sand' : 'grass'; // 🏖️ 넓은 물 둘레 모래 (🍄 이끼 숲은 물가까지 풀밭)
   }
   // 칠한 바닥 → 칸 그림 종류 (칠하지 않았거나 물길이면 null). 돌바닥은 두 무늬를 섞음
   paintedTile(g, i, j) {
@@ -4731,15 +5085,16 @@ export class Scene {
 
   // 🌻 햇살 들판엔 꽃 칸이 네 배 (겨울엔 flowerRate 가 0 이라 그대로 눈밭)
   meadowFlowers(i, j) { return ZONE_SHOWN.has('meadow') && inMeadow(i + 0.5, j + 0.5) ? 4 : 1; }
+  flowerAt(i, j) { return mossAt(i, j) ? 0.07 : flowerRate(this.season) * this.meadowFlowers(i, j); }
   tileImage(t, i, j) {
     if (t === 'pebbles') return `pebbles-${Math.floor(hash(i, j, 36) * PEBBLE_SETS.length)}`; // 🪨 징검돌 길: 돌 놓임 몇 가지를 섞음
     if (GRID_TILES) {
       if (t === 'leaves') { const v = Math.floor(hash(i, j, 35) * 3); return v ? `leaves-${v}` : 'leaves'; } // 낙엽 3가지를 섞어 반복이 안 보이게
-      if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < flowerRate(this.season) * this.meadowFlowers(i, j)) return 'grass-flowers';
+      if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < this.flowerAt(i, j)) return 'grass-flowers';
       return t;
     }
     const fv = this.tileMeta.flatVariants || {};
-    if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < flowerRate(this.season) * this.meadowFlowers(i, j) && fv['grass-flowers']) return `grass-flowers-flat-${Math.floor(hash(i, j, 33) * fv['grass-flowers'])}`;
+    if (t === 'grass' && !forestArea(i + 0.5, j + 0.5) && hash(i, j, 32) < this.flowerAt(i, j) && fv['grass-flowers']) return `grass-flowers-flat-${Math.floor(hash(i, j, 33) * fv['grass-flowers'])}`;
     if (fv[t]) return `${t}-flat-${Math.floor(hash(i, j, 34) * fv[t])}`;
     return t;
   }
@@ -4903,9 +5258,8 @@ export class Scene {
       this.tileCache = {};
       this.tileCacheAlt = {};
     }
-    const img = (name) => this.tileCanvas(name);
-    const cells = [];
-    for (let sum = -80; sum < 112; sum++) { if (sum % 24 === 0) yield; for (let i = Math.floor((sum + 92) / 2); i >= Math.ceil((sum - 92) / 2); i--) { // 🗺️ 개척지 너머까지 (DRAW 밖은 건너뜀)
+    const cells = [], east = Math.max(92, Math.ceil((DRAW.x1 + 20 - OX) / 16)); // 🍄 이끼 숲이 열리면 동쪽으로 더
+    for (let sum = -80; sum < 112; sum++) { if (sum % 24 === 0) yield; for (let i = Math.floor((sum + east) / 2); i >= Math.ceil((sum - 92) / 2); i--) { // 🗺️ 개척지 너머까지 (DRAW 밖은 건너뜀)
       const j = sum - i;
       const x = iso.x(i, j), y = iso.y(i, j);
       if (x < DRAW.x0 - 20 || x > DRAW.x1 + 20 || y < DRAW.y0 - 20 || y > DRAW.y1 + 10) continue;
@@ -4922,7 +5276,7 @@ export class Scene {
       const sink = GRID_TILES && name === 'water' ? 7 * f : 0; // 물은 한 단 낮게
       const lift = isLakeOpen() && behindCliff(i, j) ? [this.cliffH(j), this.cliffH(j + 1)] : null; // 🏞️ 능선 위 높은 땅
       cells.push({
-        x, y, c: img(name), dx: x - (TWs / 2 + pad) * f - g, dy: y - pad * f - g / 2 + sink, w: tw + g * 2, h: th + g, lift, vy: lift ? y - Math.max(...lift) : y,
+        x, y, c: mossAt(i, j) ? this.tileCanvas(name, 'moss') : this.tileCanvas(name), dx: x - (TWs / 2 + pad) * f - g, dy: y - pad * f - g / 2 + sink, w: tw + g * 2, h: th + g, lift, vy: lift ? y - Math.max(...lift) : y,
         shade: forestArea(i + 0.5, j + 0.5) && this.tileType(i, j) === 'grass' && !this.state?.cleared?.[`${i},${j}`],
       });
     } }
@@ -5006,6 +5360,7 @@ export class Scene {
       else if (r < (forest ? 0.42 : 0.2)) name = pine[Math.floor(R() * 3)];
       else name = round[Math.floor(R() * 4)];
       const t = { name, x: x + (R() - 0.5) * 10, y: y + (R() - 0.5) * 6, ti: i, tj: j, forest };
+      if (mossAt(i, j)) { t.green = true; if (name === 'tree-orange' || name === 'tree-yellow') t.name = round[(i + j) & 3]; } // 🍄 이끼 숲과 만나는 가장자리
       if (!zoneClearing(i + 0.5, j + 0.5)) trees.push(t); // 열린 호숫가 빈터(처음 맵에 걸친 둘레)는 비움 — 난수는 그대로 써서 다른 나무는 안 바뀜
     }
     for (let n = 0; n < 14; n++) {
@@ -5019,20 +5374,48 @@ export class Scene {
   // 🗺️ 개척지의 숲 (처음 맵 바깥 띠 — 잠긴 곳도 안개 아래 그림). 칸마다 hash 로 정해서 구역이 열려도 그대로
   zoneTrees() {
     const round = ['tree-round-0', 'tree-round-1', 'tree-round-2', 'tree-round-3'], pine = ['tree-pine-0', 'tree-pine-1', 'tree-pine-2'], trees = [];
-    for (let i = -80; i < 110; i++) for (let j = -80; j < 110; j++) {
+    const wide = ZONE_SHOWN.has('moss') ? 34 : 0; // 🍄 동쪽으로 넓어진 만큼 (i 는 더 크게, j 는 더 작게)
+    for (let i = -80; i < 110 + wide; i++) for (let j = wide ? -128 : -80; j < 110; j++) {
       const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
       if (x < DRAW.x0 || x > DRAW.x1 || y < DRAW.y0 || y > DRAW.y1 + 60) continue;
       const high = ZONE_SHOWN.has('lake') && behindCliff(i, j); // 🏞️ 바위 능선 위 높은 땅 — 절벽 높이만큼 올려 심음
+      const moss = mossAt(i, j);
+      if (moss && this.mossCrowded(x, y)) continue;
+      if (moss) { const s = !this.mossCrowded(x, y, 84) && this.mossShroom(i, j, x, y); if (s) { trees.push(s); continue; } }
       if (inBaseWorld(x, y, 40) || zoneClearing(i + 0.5, j + 0.5) || (!high && shoreDist(i, j) < 2.2)) continue;
       if (high && i === CLIFF.i - 1) continue; // 절벽 끝 한 줄은 비움 (끝에 걸친 나무는 밑동이 둔덕에 묻히거나 절벽 앞에 뜬 것처럼 보임)
       if (high && [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => inCliffStream(i + a, j + b)))) continue; // 물길과 그 둑
       if (hash(i, j, 61) > 0.5) continue;
       const r = hash(i, j, 62);
-      const name = r < 0.04 ? 'tree-orange' : r < 0.07 ? 'tree-yellow' : r < 0.42 ? pine[Math.floor(hash(i, j, 63) * 3)] : round[Math.floor(hash(i, j, 64) * 4)];
+      const name = moss ? (r < 0.46 ? pine[Math.floor(hash(i, j, 63) * 3)] : round[Math.floor(hash(i, j, 64) * 4)]) : r < 0.04 ? 'tree-orange' : r < 0.07 ? 'tree-yellow' : r < 0.42 ? pine[Math.floor(hash(i, j, 63) * 3)] : round[Math.floor(hash(i, j, 64) * 4)];
       const up = high ? this.cliffH(j + 0.5) : 0; // y 는 올려 그린 자리, 정렬은 평지 자리(y + up)
-      trees.push({ name, x: x + (hash(i, j, 65) - 0.5) * 10, y: y + (hash(i, j, 66) - 0.5) * 6 - up, up, ti: i, tj: j, forest: true });
+      trees.push({ name, x: x + (hash(i, j, 65) - 0.5) * 10, y: y + (hash(i, j, 66) - 0.5) * 6 - up, up, ti: i, tj: j, forest: true, ...(moss && { green: true }) });
     }
+    if (ZONE_SHOWN.has('moss')) trees.push(...this.mossGiants());
     return trees;
+  }
+  // 🍄 이끼 숲의 큰 버섯(숲 나무처럼 베거나, 그 칸에 무언가 놓으면 없어짐)과 오솔길의 돌문(못 벰 · 기둥 자리에 장식이나 선로를 두면 치울 때까지 안 보임)
+  mossGiants() {
+    const out = MOSS_GIANTS.map(([i, j, kind], n) => {
+      const ti = Math.floor(i), tj = Math.floor(j), small = kind !== 'family' && n % 3 === 2, z = small ? 0.82 : 1;
+      return { name: `moss-giant-${kind}${small ? '-s' : ''}`, x: iso.x(i, j), y: iso.y(i, j), ti, tj, green: true, ...(kind === 'family' && { cells: [[ti, tj], [ti + 1, tj - 1]] }), lamps: GIANT_LAMPS[kind].map(([a, b, r, col, q]) => [a * z, b * z, r * z, col, q]), ph: hash(ti, tj, 86) * 6 };
+    });
+    const [gi, gj] = MOSS_GATE; out.push({ name: 'moss-gate', x: iso.x(gi + 0.5, gj + 0.5), y: iso.y(gi + 0.5, gj + 0.5), ti: gi, tj: gj, green: true, gate: [gi - 2, gi - 1, gi + 1, gi + 2] });
+    return out;
+  }
+  // 큰 버섯과 돌문을 가리거나 겹치는 자리 (숲 나무·작은 버섯을 비움). behind: 그 뒤에 가려지는 자리까지 (작은 버섯의 불빛이 뚫고 비치지 않게)
+  mossCrowded(x, y, behind = 9) {
+    const near = (this.mossRoom ||= MOSS_GIANTS.map(([i, j, k]) => [iso.x(i, j) + (k === 'family' ? 12 : 0), iso.y(i, j), k === 'family' ? 42 : 32]));
+    if (near.some(([a, b, r]) => Math.abs(x - a) < r && y > b - behind && y < b + 27)) return true;
+    const dx = x - iso.x(MOSS_GATE[0] + 0.5, MOSS_GATE[1] + 0.5), dy = y - iso.y(MOSS_GATE[0] + 0.5, MOSS_GATE[1] + 0.5) - dx / 2; return Math.abs(dx) < 62 && dy > -behind && dy < 42;
+  }
+  // 🍄 이끼 숲에 저절로 난 빛나는 버섯: 버섯 뜰에 빽빽하게, 오솔길 가와 빈터에 드문드문 (나무처럼 베거나, 그 칸에 무언가 놓으면 없어짐)
+  mossShroom(i, j, x, y) {
+    if ([0, 1, 2, 3].some((k) => !mossOpenAt(i + k + 0.5, j + k + 0.5))) return null; // 앞이 트인 자리만 (나무에 가려지지 않게)
+    const T = MOSS.tree, tx = x - iso.x(T.i + 2, T.j + 2), ty = y - iso.y(T.i + 2, T.j + 2); if (Math.abs(tx) < 100 && ty < 30 && ty > -200) return null; // 심장 나무에 가리는 자리
+    const [gi, gj, gr] = MOSS_GLADES[3], yard = Math.hypot(i + 0.5 - gi, j + 0.5 - gj) < gr - 0.6, trail = mossTrailDist(i + 0.5, j + 0.5);
+    if (hash(i, j, 81) > (yard ? 0.42 : trail < 2.4 ? 0.12 : 0.03)) return null;
+    return { name: `moss-shroom-${Math.floor(hash(i, j, 82) * 3)}`, x: x + (hash(i, j, 83) - 0.5) * 9, y: y + (hash(i, j, 84) - 0.5) * 5, ti: i, tj: j, green: true, glow: 1 + hash(i, j, 85) * 6 };
   }
   // 열린 개척지에 맞춰 월드 경계·호수·숲을 다시 (상태가 바뀔 때 — 주인 화면·구경 화면 모두)
   applyFrontier(open = []) {
@@ -5041,13 +5424,20 @@ export class Scene {
     const first = this.frontierKey === undefined;
     this.frontierKey = key;
     ZONE_OPEN.clear();
-    for (const id of open) if (FRONTIER_BY_ID[id]) ZONE_OPEN.add(id);
+    for (const id of open) if (FRONTIER_BY_ID[id] || id === 'moss') ZONE_OPEN.add(id);
+    if (ZONE_SHOWN.has('moss') !== ZONE_OPEN.has('moss')) { // 🍄 이끼 숲: 열려야 그리는 땅도 넓어짐
+      if (ZONE_OPEN.has('moss')) ZONE_SHOWN.add('moss'); else ZONE_SHOWN.delete('moss');
+      Object.assign(VIEW, frontierWorld(ZONE_SHOWN)); Object.assign(DRAW, drawBox());
+      this.fogKey = undefined; // 잠긴 개척지 구름도 새 크기로
+      this.mossFog = (!first || this.state?.expedition?.out) && ZONE_OPEN.has('moss') ? { ...this.fogImage((x, y) => x - MOSS_X, { ...DRAW, x0: MOSS_X - 40 }) } : null; // 막 열렸으면 보여 줄 때까지(revealMoss) 구름 아래
+      for (let n = this.clouds.length; n < (ZONE_OPEN.has('moss') ? 11 : 6); n++) this.clouds.push({ x: MOSS_X + (n - 6) * 380, y: WORLD.y0 + 80 + ((n * 170) % 460), r: 50 + (n % 3) * 10, v: 4 + (n % 3) });
+    }
     setLakeOpen(true); // 화면에선 잠긴 호숫가(호수·능선·폭포)도 늘 그림 — 놓기·걷기·베기는 WORLD 경계(inWorld)가 막음 (서버는 저장의 실제 상태로 따로 판단)
     Object.assign(WORLD, frontierWorld(ZONE_OPEN));
     this.trees = [...this.plantForest(), ...this.zoneTrees()];
     this.treeTiles = new Map();
-    for (const tr of this.trees) {
-      const k = `${tr.ti},${tr.tj}`;
+    for (const tr of this.trees) if (!tr.gate) for (const [a, c] of tr.cells || [[tr.ti, tr.tj]]) {
+      const k = `${a},${c}`;
       if (!this.treeTiles.has(k)) this.treeTiles.set(k, []);
       this.treeTiles.get(k).push(tr);
     }
@@ -5194,7 +5584,7 @@ export class Scene {
   // flip: 칸 안에서 좌우로 뒤집기(정원다리 바닥판) — 그때 오르막은 그림의 다른 변을 따라
   // clip: 이 선(두 점) 위쪽만 보이게 — 교각이 앞쪽 둑 땅 밑으로 들어간 부분을 가림
   drawBridgePiece(kind, name, x, y, lift, s, mirror, flip = false, clip = null) {
-    const A = this.bridgeArts?.[kind], img = A?.[name], P = BRIDGE_PIECES[name];
+    const A = this.season === 'winter' && mossXY(x, y) ? this.greenArts('bridge', kind) : this.bridgeArts?.[kind], img = A?.[name], P = BRIDGE_PIECES[name];
     if (!img) return;
     const ctx = this.ctx;
     ctx.save();
@@ -5311,7 +5701,7 @@ export class Scene {
   }
 
   drawFenceSeg(s) {
-    const ctx = this.ctx, A = (s.kind && this.fenceArts?.[s.kind]) || this.fenceArt;
+    const ctx = this.ctx, A = (s.kind && (this.season === 'winter' && mossAt(s.a.i, s.a.j) ? this.greenArts('fence', s.kind) : this.fenceArts?.[s.kind])) || this.fenceArt;
     if (!A) return;
     if (A.kit) { // 꾸미기 울타리: 기둥 / 벽 / 문짝
       const K = A.kit, sc = K.s, r = A.r;
@@ -5344,6 +5734,7 @@ export class Scene {
 
   // ---------- 상태/이벤트 ----------
   setState(s) {
+    if (['ready', 'place'].includes(s?.expedition?.spirit?.stage)) for (const n of [...PORTAL_ART, PORTAL_OPEN]) this.propImg(n); // 🌀 돌문을 놓자마자 끊김 없이 열리게 미리 받아 둠
     if (s.decorCatalog) {
       FOOT = Object.fromEntries(s.decorCatalog.filter((d) => d.foot).map((d) => [d.id, d.foot]));
       // 반려동물 집 → 그 집에 사는 동물 (꾸미기 목록의 pet)
@@ -5467,7 +5858,7 @@ export class Scene {
     const at = (k, slot) => { const f = FIELDS[k], i = f.i + 0.72 + slot * 0.92, j = f.j + 0.14; return { x: iso.x(i, j), y: iso.y(i, j) }; };
     for (const m of M.values()) {
       if (!FIELDS[m.k] || (this.edit && this.ghost?.field === m.k)) continue;
-      const p = at(m.k, m.o.slot), im = this.popImg(m.o.img), hot = H?.id === m.o.id && (this.plantAll || this.plantField === m.k) && m.out == null;
+      const p = at(m.k, m.o.slot), im = this.popImg(m.o.img), hot = H?.id === m.o.id && !this.oneCell && (this.plantAll || this.plantField === m.k) && m.out == null;
       if (!inView(p.x, p.y)) continue;
       const u = (this.t - m.t0) / 0.26, v = m.out == null ? 0 : Math.max(0, (this.t - m.out) / 0.5);
       if (u < 0) continue;
@@ -5477,7 +5868,7 @@ export class Scene {
       draw.push({ base: v || u < 1 ? 1e9 : p.y + 0.4, f: () => this.drawStake(p.x, p.y - up, im, { ang: wob + (v ? Math.sin(v * 24) * 0.12 : hot ? Math.sin(this.t * 9) * 0.09 : 0), a: v ? Math.min(1, (1 - v) * 2.2) : 1, rest: !!m.o.rest, glow: hot }) });
     }
     if (H) FIELDS.forEach((f, k) => { // 아직 안 꽂힌 밭: 꽂힐 자리
-      if (!(this.plantAll || this.plantField === k) || !this.fieldSigns[k] || this.toolMarks?.[k]?.no || this.fieldSigns[k].some((o) => o.id === H.id)) return;
+      if (this.oneCell || !(this.plantAll || this.plantField === k) || !this.fieldSigns[k] || this.toolMarks?.[k]?.no || this.fieldSigns[k].some((o) => o.id === H.id)) return;
       const p = at(k, H.slot), im = this.popImg(H.img);
       draw.push({ base: 1e9, f: () => this.drawStake(p.x, p.y - 2.5 - Math.sin(this.t * 5) * 1.5, im, { a: 0.62, glow: true }) });
     });
@@ -6007,6 +6398,10 @@ export class Scene {
   // 🦢 백조 보트: 선착장 앞 물 칸(그림 그대로면 오른쪽 아래 +i, 뒤집으면 +j 먼저)에서 쉬다가 이어진 물길·호수를 몇 칸 돌고 가장 짧은 길로 돌아옴.
   // 다리·디딤돌 칸은 안 지나감 · 겨울엔 물이 얼어 선착장에 묶여 있음 · 물 칸이 안 닿으면 보트 없이 선착장만
   swanWet(a, c) { const k = `${a},${c}`; return this.wetAt(a, c) && !BRIDGES[k] && !this.stoneAt?.has(k) && !this.swanBlock?.has(k); }
+  // ❄️ 그 선착장의 물이 얼었나 (🍄 이끼 숲의 물은 겨울에도 흘러 보트가 그대로 다님)
+  get wintry() { return (this.outSeason ?? this.season) === 'winter'; } // 숲 그림으로 바꿔 끼운 동안에도 진짜 계절로
+  dockIced(d) { if (!this.wintry) return false; const h = this.swanHome(d); return h ? this.iceWet(h.a, h.c) : !mossAt(d.i, d.j); }
+  swanGo(a, c) { return this.swanWet(a, c) && !(this.wintry && this.iceWet(a, c)); } // 보트가 지나갈 수 있는 물 (언 물로는 못 감)
   swanHome(d) {
     const sides = d.flip ? [[0, 1], [1, 0], [0, -1], [-1, 0]] : [[1, 0], [0, 1], [-1, 0], [0, -1]];
     for (const [di, dj] of sides) if (this.swanWet(d.i + di, d.j + dj)) return { a: d.i + di, c: d.j + dj, di, dj };
@@ -6016,7 +6411,7 @@ export class Scene {
     const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], pts = [];
     let a = h.a, c = h.c, prev = null;
     for (let k = 0, n = 6 + Math.floor(Math.random() * 11); k < n; k++) {
-      const opts = D.map(([x, y]) => [a + x, c + y]).filter(([x, y]) => this.swanWet(x, y) && !(prev && prev[0] === x && prev[1] === y));
+      const opts = D.map(([x, y]) => [a + x, c + y]).filter(([x, y]) => this.swanGo(x, y) && !(prev && prev[0] === x && prev[1] === y));
       const nx = opts.length ? opts[Math.floor(Math.random() * opts.length)] : prev; // 막다른 곳이면 되돌아감
       if (!nx) break;
       prev = [a, c]; [a, c] = nx; pts.push([a + 0.5, c + 0.5]);
@@ -6027,7 +6422,7 @@ export class Scene {
     while (q.length && from.size < 3000) {
       const [x, y] = q.shift();
       if (x === h.a && y === h.c) break;
-      for (const [dx, dy] of D) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (!from.has(k) && this.swanWet(nx, ny)) { from.set(k, [x, y]); q.push([nx, ny]); } }
+      for (const [dx, dy] of D) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (!from.has(k) && this.swanGo(nx, ny)) { from.set(k, [x, y]); q.push([nx, ny]); } }
     }
     const back = [];
     for (let s = from.get(key(h.a, h.c)) && [h.a, h.c]; s; s = from.get(key(s[0], s[1]))) back.unshift([s[0] + 0.5, s[1] + 0.5]);
@@ -6048,7 +6443,8 @@ export class Scene {
     b.last = this.t;
     if (b.rider && sitter()?.key !== b.rider) b.rider = null; // 탄 일꾼이 집에 가는 등으로 사라짐 → 빈 배로 마저 돎
     const route = () => { const r = this.swanRoute(h); r.push([hi, hj]); return r.length >= 2 ? r : []; };
-    if (this.season === 'winter') {
+    const iced = this.dockIced(d);
+    if (iced) {
       if (b.rider) getOff(sitter());
       b.rider = null; b.path = []; b.i = hi; b.j = hj;
       const f = sitter(); // ❄️ 타러 왔다가 얼어붙은 보트를 보고 잠깐 서성이다 한마디 하고 돌아감
@@ -6067,11 +6463,11 @@ export class Scene {
       } else { b.i += (dx / L) * v; b.j += (dy / L) * v; }
     }
     const [di, dj] = b.hd, side = Math.abs(di) > Math.abs(dj);
-    const art = ((side ? di : dj) > 0 ? 'swan-boat-front' : 'swan-boat-back') + (this.season === 'winter' ? '-winter' : ''), flip = side; // ❄️ 겨울엔 덮개 씌운 보트
+    const art = ((side ? di : dj) > 0 ? 'swan-boat-front' : 'swan-boat-back') + (iced ? '-winter' : ''), flip = side; // ❄️ 겨울엔 덮개 씌운 보트
     const x = iso.x(b.i, b.j), y0 = iso.y(b.i, b.j), ph = d.uid % 7;
-    const still = this.season === 'winter'; // ❄️ 겨울엔 물길이 얼어 선착장에 묶인 채 꼼짝 않음
+    const still = iced; // ❄️ 겨울엔 물길이 얼어 선착장에 묶인 채 꼼짝 않음
     const y = y0 + 5 + (still ? 0 : Math.sin(this.t * 1.7 + ph) * 0.6), tilt = b.rider || still ? 0 : Math.sin(this.t * 1.3 + ph) * 0.03; // 물 높이로 내려 둥실 · 빈 배는 살짝 기우뚱 (탄 일꾼과 어긋나지 않게 탔을 땐 바로)
-    b.view = { art, flip, x, y, base: y0 + 0.3, dir: side ? (di > 0 ? 'right' : 'up') : dj > 0 ? 'left' : 'up' }; // 탄 일꾼은 백조 머리 쪽을 봄 (뒷모습 배면 등을 보임)
+    b.view = { art, flip, x, y, iced, base: y0 + 0.3, dir: side ? (di > 0 ? 'right' : 'up') : dj > 0 ? 'left' : 'up' }; // 탄 일꾼은 백조 머리 쪽을 봄 (뒷모습 배면 등을 보임)
     if (still) { // ❄️ 얼음에 갇힌 보트: 뒤엔 얼음판, 앞엔 뱃전 밑동을 덮는 얼음 테 (보트 바닥 타원 = 3D 모델 몸통 둘레)
       draw.push({ base: y0 + 0.29, f: () => this.drawSwanIce(x, y, flip, false, b.i, b.j) });
       draw.push({ base: y0 + 0.31, f: () => this.drawSwanIce(x, y, flip, true) });
@@ -6492,6 +6888,9 @@ export class Scene {
     }
     if (d.id === 'balloon-port') return; // 열기구는 컬링 전에 따로 (balloonFx)
     if (d.id === 'world-tree') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawWorldTreeFx(d, x, y, seed, night) }); return; }
+    if (d.id === 'spirit-gate') return this.gateFx(d, x, y, draw);
+    if (FLEA_AT[d.id]) return this.fleaFx(d, x, y, draw);
+    if (d.id === 'heart-tree') { const f = this.state?.expedition?.heart?.floor; if (f > 1 && !this.edit && !this.reveal && this.cam.z > 0.8) draw.push({ base: 1e9, f: () => this.drawHintLabel(x + REVEAL.door[0] * (d.flip ? -1 : 1), y - 26, tr({ k: '{n}층', v: { n: f } })) }); return; }
     if (d.id === 'dig-site') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawDigFx(d, x, y) }); return; }
     if (d.id === 'dew-spring') { draw.push({ base: iso.y(d.i + 1, d.j + 1) - 4 + 0.02, f: () => this.drawDewFx(d, x, y, seed) }); return; }
     if (d.id === 'name-sign') {
@@ -6624,10 +7023,11 @@ export class Scene {
   updatePets(dt, decor, night) {
     this.pets ||= new Map();
     const petOf = this.petOf || {};
+    if (this.hatch && this.eggHold && this.t - this.hatch.at >= HATCH.out) { this.eggHold = false; this.eggOut = this.hatch.uid; }
     // 같은 집이 붙어 있으면 한 덩어리로 보고 한 마리만
     const homes = [], seen = [];
     for (const d of decor) {
-      if (!petOf[d.id] || (this.edit && this.held(d.uid)) || (d.id === 'fox-bead' && !this.state?.pets?.[d.uid])) continue; // 🔮 구슬 주인은 아직 안 왔음
+      if (!petOf[d.id] || (this.edit && this.held(d.uid)) || this.homeEmpty(d)) continue;
       if (!seen.some((h) => h.id === d.id && Math.abs(h.i - d.i) <= 1 && Math.abs(h.j - d.j) <= 1)) homes.push(d);
       seen.push(d);
     }
@@ -6718,6 +7118,7 @@ export class Scene {
         // deckSeq: 이 동작은 집 마루에 올라가서만 (판다 누워서 냠냠) — 마루로 가서 climbHome 이 이어서
         if (g.seq === PETS[g.kind].deckSeq) { g.pose = 'sit'; g.wantDeck = true; g.wait = 0; }
       }
+      if (P.fly) g.wait += 0.75; // 내려앉는 동안
     };
     const out = [];
     for (const d of homes) {
@@ -6785,6 +7186,7 @@ export class Scene {
           rest(g);
         }
       }
+      if (this.eggOut === d.uid) { this.eggOut = null; Object.assign(g, { roof: { uid: d.uid, ph: 'down', t: 0, foot: { i: door.i, j: door.j }, climb: true, show: true, len: 0 }, tgt: null, react: null, pose: 'sit', wait: 0, awake: this.t + 40 }); } // 🥚 방금 알에서 날아 나옴
       if (this.foxHold && PETS[g.kind].hopUp && g.roof?.ph !== 'nap' && !this.edit) { Object.assign(g, { roof: { uid: d.uid, ph: 'nap', t: 0, foot: { i: door.i, j: door.j }, climb: true, len: 1e9 }, i: door.i, j: door.j, tgt: null, frame: null, pose: 'nap', wait: 0, dir: 1 }); } // 🌙 깨는 장면(wakeFox)을 볼 때까지 방석에서 잠
       g.home = { i: d.i + 0.5, j: d.j + 0.5 };
       if (den) { // 개집 그림 자리 (안에서 잘 때 문 모양으로 잘라 그림)
@@ -6923,7 +7325,7 @@ export class Scene {
       else if (!g.tgt && PETS[g.kind].lazy && Math.random() < PETS[g.kind].lazy) rest(g);
       else if (!g.tgt && PETS[g.kind].drinkSeq != null && !owl && Math.random() < 0.18 && this.goDrink(g, d, decor, pass)) {} // 🦌 이슬 샘에 물 마시러
       else if (!g.tgt && ferris && !owl && Math.random() < RIDE.p && this.goRide(g, d, ferris, pass, free)) {} // 🎡 가끔 관람차 타러
-      else if (!g.tgt && onsen && !owl && Math.random() < (g.kind !== 'gumiho' ? BATH.p : ONSEN_FAST ? 1 : GIRL.p) && this.goBath(g, d, onsen, pass, free)) {} // ♨️ 가끔 온천에 몸 담그러
+      else if (!g.tgt && onsen && !owl && Math.random() < (g.kind !== 'gumiho' && g.kind !== 'dragon' ? BATH.p : ONSEN_FAST ? 1 : g.kind === 'dragon' ? DIP.p : GIRL.p) && this.goBath(g, d, onsen, pass, free)) {} // ♨️ 가끔 온천에 몸 담그러
       else if (!g.tgt && worldTree && !owl && Math.random() < 0.1) { // 🌳 가끔 세계수 그늘로 놀러 감
         const W = worldTree, side = Math.random() < 0.5, u = 0.4 + Math.random() * 3.2, v = 4.3 + Math.random() * 0.6;
         const p = this.tilePath(g, side ? { i: W.i + u, j: W.j + v } : { i: W.i + v, j: W.j + u }, pass);
@@ -6991,11 +7393,11 @@ export class Scene {
     g.bathAgain = this.t + 20;
     const others = [...this.pets.values()].filter((o) => o !== g && (o.bathing || (o.bathGo && this.t - o.bathGo.t < 60))).map((o) => (o.bathing || o.bathGo).at);
     if (others.length >= BATH.max) return false;
-    const spots = [0.5, 1.5, 2.5].flatMap((k) => [[n + 0.45, k], [k, n + 0.45]])
-      .map(([a, b]) => ({ i: W.i + a, j: W.j + b })).filter((p) => free(p.i, p.j) && !others.some((o) => Math.hypot(o.i - p.i, o.j - p.j) < 0.5))
+    const spots = (g.kind === 'dragon' ? [0.45, 1.15] : [0.45]).flatMap((e) => [0.5, 1.5, 2.5].flatMap((k) => [[n + e, k, e], [k, n + e, e]]))
+      .map(([a, b, e]) => ({ i: W.i + a, j: W.j + b, e })).filter((p) => free(p.i, p.j) && !others.some((o) => Math.hypot(o.i - p.i, o.j - p.j) < 0.5))
       .sort((a, b) => Math.hypot(a.i - g.i, a.j - g.j) - Math.hypot(b.i - g.i, b.j - g.j));
-    if (g.kind === 'gumiho') { // 🦊 뛰어오를 바위에서 가까운 자리부터
-      const q = onsenPt(iso.x(c.i, c.j), this.gy(c.i, c.j), W.flip ? -1 : 1, GIRL.rock), far = (p) => Math.hypot(iso.x(p.i, p.j) - q.x, this.gy(p.i, p.j) - q.y); spots.sort((a, b) => far(a) - far(b));
+    if (g.kind === 'gumiho' || g.kind === 'dragon') { // 🦊 뛰어오를 바위에서 가까운 자리부터 · 🐉 나올 때 딛는 앞 바위에서 가까운 자리부터
+      const q = onsenPt(iso.x(c.i, c.j), this.gy(c.i, c.j), W.flip ? -1 : 1, g.kind === 'dragon' ? DIP.edge : GIRL.rock), far = (p) => Math.hypot(iso.x(p.i, p.j) - q.x, this.gy(p.i, p.j) - q.y) + (g.kind === 'dragon' && p.e < 1 ? 1e3 : 0); /* 아기 용은 엎어질 자리라 바위에서 한 걸음 떨어진 땅부터 */ spots.sort((a, b) => far(a) - far(b));
     }
     for (const at of spots) {
       const p = this.tilePath(g, at, pass, BATH.path);
@@ -7015,9 +7417,14 @@ export class Scene {
     const gx = iso.x(R.at.i, R.at.j), gy = this.gy(R.at.i, R.at.j);
     if (g.kind === 'gumiho' && this.spriteImgs['img-tree-gumiho-bath'] && !bathers.has('girl')) { // 🦊 구미호는 여자아이로 변신해 바위에 앉아 족욕
       const way = girlStones(ONSEN.ax + (iso.x(R.at.i, R.at.j) - cx) * m / ONSEN.K, ONSEN.ay + (this.gy(R.at.i, R.at.j) - cy) / ONSEN.K);
-      g.bathing = { uid: W.uid, k: 'girl', girl: true, t0: this.t, dur: girlSoak(), at: R.at, way, hops: way.length + 1 }; bathers.set('girl', g); g.tgt = null; g.pose = 'sit'; g.wait = 0; g.dir = m; return true;
+      g.bathing = { uid: W.uid, k: 'girl', girl: true, t0: this.t, dur: girlSoak(), at: R.at, way, hops: way.length + 1 }; g.bathing.span = girlSpan(g.bathing.dur, g.bathing.hops); bathers.set('girl', g); g.tgt = null; g.pose = 'sit'; g.wait = 0; g.dir = m; return true;
     }
-    const free = ONSEN.seats.map((p, k) => ({ k, p: onsenPt(cx, cy, m, p) })).filter(({ k }) => bathers.get(k)?.bathing?.k !== k)
+    const taken = (k) => bathers.get(k)?.bathing?.k === k;
+    if (g.kind === 'dragon') { // 🐉 아기 용은 혼자 돌진했다가 간보고 들어감 (dragon-bath.js). 누가 그 자리에 있으면 다음에
+      if (!this.spriteImgs['img-tree-dragon-bath'] || taken('dragon') || taken(DIP.seat)) return false;
+      const n = dipLoops(); g.bathing = { uid: W.uid, k: 'dragon', dragon: true, t0: this.t, n, span: dipSpan(n), at: R.at, dir: -m }; bathers.set('dragon', g); g.tgt = null; g.pose = 'sit'; g.wait = 0; g.dir = m; return true;
+    }
+    const free = ONSEN.seats.map((p, k) => ({ k, p: onsenPt(cx, cy, m, p) })).filter(({ k }) => !taken(k) && !(k === DIP.seat && taken('dragon')))
       .sort((a, b) => Math.hypot(a.p.x - gx, a.p.y - gy) - Math.hypot(b.p.x - gx, b.p.y - gy));
     if (!free.length) return false;
     const k = free[0].k;
@@ -7029,10 +7436,11 @@ export class Scene {
   // 목욕 중: 뛰어들기(hop) → 담그기(dur) → 뛰어나오기(hop). 그동안 땅에선 안 보이고 온천이 그림. 온천을 치우거나 꾸미기를 켜면 바로 나옴
   bathStep(g, decor) {
     const B = g.bathing, u = this.t - B.t0, gone = this.edit || !decor.some((x) => x.uid === B.uid);
-    if (!gone && u < (B.girl ? girlSpan(B.dur, B.hops) : B.dur + BATH.hop * 2)) { g.i = B.at.i; g.j = B.at.j; return 'bath'; }
+    if (!gone && u < (B.span ?? B.dur + BATH.hop * 2)) { g.i = B.at.i; g.j = B.at.j; return 'bath'; }
     this.bathers?.delete(B.k);
     g.bathing = null; g.bathAgain = this.t + (ONSEN_FAST ? 6 : BATH.again);
     Object.assign(g, B.at, { tgt: null, hunt: null, lift: 0, run: false, pose: 'wag', wait: 2.5 });
+    if (B.dir) g.dir = B.dir;
     if (!gone) g.react = { kind: 'pat', t: this.t }; // 개운해서 하트 퐁퐁
     return false;
   }
@@ -7040,11 +7448,14 @@ export class Scene {
   drawOnsen(d, x, y) {
     const ctx = this.ctx, t = this.t, m = d.flip ? -1 : 1;
     const fg = this.bathers?.get('girl'), FB = fg?.bathing?.uid === d.uid && fg.bathing, FS = FB && girlAt(t - FB.t0, FB.dur, FB.hops); // 🦊 바위 위면 물속 펫들보다 먼저, 땅·공중이면 맨 나중에
-    const girl = () => drawFoxGirl(ctx, this.spriteImgs['img-tree-gumiho-bath'], FS, { gx: iso.x(FB.at.i, FB.at.j), gy: this.gy(FB.at.i, FB.at.j), P: onsenPt(x, y, m, GIRL.seat), R: onsenPt(x, y, m, GIRL.rock), way: FB.way.map((p) => onsenPt(x, y, m, p)), m, t, fox: (a, b, f, dir) => this.drawRider({ kind: fg.kind, dir }, a, b, 1, f) });
+    const girl = () => drawFoxGirl(ctx, this.spriteImgs['img-tree-gumiho-bath'], FS, { gx: iso.x(FB.at.i, FB.at.j), gy: this.gy(FB.at.i, FB.at.j), P: onsenPt(x, y, m, GIRL.seat), R: onsenPt(x, y, m, GIRL.rock), way: FB.way.map((p) => onsenPt(x, y, m, p)), m, t, drops: sweatAt(t - FB.t0, FB.dur, FB.hops), fox: (a, b, f, dir) => this.drawRider({ kind: fg.kind, dir }, a, b, 1, f) });
     const onRock = FS && ['rock', 'down', 'seat', 'up'].includes(FS.at); if (onRock) girl();
+    const dg = this.bathers?.get('dragon'), DB = dg?.bathing?.uid === d.uid && dg.bathing, DS = DB && dipAt(t - DB.t0, DB.n); // 🐉 물가에 있는 동안은 구미호 바로 앞, 땅·공중이면 맨 나중에
+    const dragon = () => drawDragonBath(ctx, this.spriteImgs['img-tree-dragon-bath'], DS, { u: t - DB.t0, gx: iso.x(DB.at.i, DB.at.j), gy: this.gy(DB.at.i, DB.at.j), pt: (p) => onsenPt(x, y, m, p), m, t, say: bathWords(), dragon: (a, b, f, dir, rot = 0) => { ctx.save(); ctx.translate(a, b); ctx.rotate(rot * dir); this.drawRider({ kind: dg.kind, dir }, 0, 0, 1, f % 100); ctx.restore(); } });
+    const inPond = DS && ['under', 'hot', 'blow', 'toe', 'slide', 'soak'].includes(DS.at); if (inPond) dragon();
     for (const [k, g] of this.bathers || []) {
       const B = g.bathing;
-      if (!B || B.girl || B.k !== k || B.uid !== d.uid) continue;
+      if (!B || B.girl || B.dragon || B.k !== k || B.uid !== d.uid) continue;
       const u = t - B.t0, sp = onsenPt(x, y, m, ONSEN.seats[k]), box = this.sitBox(g.kind), dip = box.h * BATH.sink;
       const ox = sp.x - (g.dir < 0 ? -box.cx : box.cx);
       const hop = u < BATH.hop ? u / BATH.hop : u > B.dur + BATH.hop ? 1 - (u - B.dur - BATH.hop) / BATH.hop : null;
@@ -7088,7 +7499,7 @@ export class Scene {
       }
       ctx.restore();
     }
-    if (FS && !onRock) girl();
+    if (FS && !onRock) girl(); if (DS && !inPond) dragon();
     // 김: 물 위 아무 데서나 피어올라 커지며 흩어짐
     const [wx, wy, rx, ry] = ONSEN.water, c = onsenPt(x, y, m, [wx, wy]), K = ONSEN.K, winter = this.season === 'winter';
     const N = winter ? 16 : 10;
@@ -7858,7 +8269,7 @@ export class Scene {
   // 밤·비가 오거나 지붕이 사라지면 바로 내려옴. 지붕 위에선 g.scr(화면 좌표)에 그림
   roofNap(g, dt, decor, owl, walkTo, face) {
     const R = g.roof, d = decor.find((x) => x.uid === R.uid), top = d && this.roofSpot(d, R.lean ? LEANS : ROOFS);
-    const done = () => { if (R.show) { Object.assign(g, { roof: null, scr: null, frame: null, lift: 0, tgt: null, pose: 'wag', seq: PETS[g.kind].pearl, nextSeq: null, wagAt: null, wait: PETS[g.kind].actRest + PEARL_LEN + 0.2, awake: this.t + PEARL_LEN + 9 }); return; } /* 🌙 깨자마자 구슬 놀이 → 질주 */ g.roof = null; g.scr = null; g.frame = null; g.lift = 0; g.tgt = null; g.pose = 'sit'; g.wait = 1 + Math.random() * 2; };
+    const done = () => { if (R.show && PETS[g.kind].fly) { Object.assign(g, { roof: null, scr: null, frame: null, lift: 0, tgt: null, pose: 'wag', seq: 1, nextSeq: null, wagAt: null, wait: 9.5 }); return; } /* 🥚 태어나자마자 첫 재채기 */ if (R.show) { Object.assign(g, { roof: null, scr: null, frame: null, lift: 0, tgt: null, pose: 'wag', seq: PETS[g.kind].pearl, nextSeq: null, wagAt: null, wait: PETS[g.kind].actRest + PEARL_LEN + 0.2, awake: this.t + PEARL_LEN + 9 }); return; } /* 🌙 깨자마자 구슬 놀이 → 질주 */ g.roof = null; g.scr = null; g.frame = null; g.lift = 0; g.tgt = null; g.pose = 'sit'; g.wait = 1 + Math.random() * 2; };
     if (!top) { if (R.ph === 'go' || R.ph === 'crouch') return done(); Object.assign(g, R.foot); return done(); }
     const fx = iso.x(R.foot.i, R.foot.j), fy = this.gy(R.foot.i, R.foot.j);
     // 레서판다(R.climb)는 제 집 위라 비·밤에도 그대로 자고, 낮엔 실컷 잔 뒤 내려옴
@@ -7895,6 +8306,11 @@ export class Scene {
       if (PETS[g.kind].hopUp) { // 🌙 아기 구미호: 방석으로 폴짝
         const u = Math.min(1, R.t / FOX_BED.up), p = arc({ x: fx, y: fy }, top, u, 6); g.frame = u < 0.75 ? 5 : 6; g.dir = top.x >= fx ? 1 : -1; g.scr = { x: p.x, y: p.y, base: u < 0.45 ? Math.max(fy, top.base) : top.base };
         if (u >= 1) { R.ph = 'nap'; R.t = 0; g.pose = 'nap'; g.frame = null; g.wait = 0; g.dir = 1; }
+        return;
+      }
+      if (PETS[g.kind].fly) { // 🐉 눈꽃 아기 용: 파닥파닥 둥지로 내려앉음
+        const u = Math.min(1, R.t / 1.1), e = u * u * (3 - 2 * u), p = arc({ x: fx, y: fy }, top, e, 0); g.lift = Math.sin(e * Math.PI) * 8; g.frame = Math.floor(R.t * 11) % 4; g.dir = top.x >= fx ? 1 : -1; g.scr = { x: p.x, y: p.y, base: u < 0.4 ? Math.max(fy, top.base) : top.base };
+        if (u >= 1) { R.ph = 'nap'; R.t = 0; g.pose = 'nap'; g.frame = null; g.wait = 0; g.lift = 0; }
         return;
       }
       if (PETS[g.kind].perch) { // 부엉이: 날갯짓하며 가지로 날아오름
@@ -7951,6 +8367,11 @@ export class Scene {
     if (R.climb && R.ph === 'down' && PETS[g.kind].hopUp) {
       const u = Math.min(1, R.t / FOX_BED.up), p = arc(top, { x: fx, y: fy }, u, 5); g.frame = u < 0.75 ? 5 : 6; g.dir = fx >= top.x ? 1 : -1; g.scr = { x: p.x, y: p.y, base: u < 0.55 ? top.base : Math.max(fy, top.base) };
       if (u >= 1) { R.ph = 'land'; R.t = 0; Object.assign(g, R.foot); }
+      return;
+    }
+    if (R.climb && R.ph === 'down' && PETS[g.kind].fly) { // 🐉 둥지에서 날아 내려옴 (태어날 땐 더 높이)
+      const u = Math.min(1, R.t / (R.show ? 1.8 : 1.1)), e = u * u * (3 - 2 * u), p = arc(top, { x: fx, y: fy }, e, 0); g.lift = R.show ? 3 * (1 - e) + Math.sin(e * Math.PI) * 15 : Math.sin(e * Math.PI) * 8; g.frame = Math.floor(R.t * 11) % 4; g.dir = fx >= top.x ? 1 : -1; g.scr = { x: p.x, y: p.y, base: R.show ? 1e8 : u < 0.6 ? top.base : Math.max(fy, top.base) };
+      if (u >= 1) { R.ph = 'land'; R.t = 0; g.lift = 0; Object.assign(g, R.foot); }
       return;
     }
     if (R.climb && R.ph === 'down' && PETS[g.kind].perch) { // 부엉이: 가지에서 날아 내려옴
@@ -8237,6 +8658,7 @@ export class Scene {
   napFrame(g, D = {}) {
     g.napAt ??= this.t; // 잠들기 시작한 때 (깨면 drawPet 에서 지움)
     const e = this.t - g.napAt;
+    if (D.napSeq) { let v = e % (D.napSeq.len ??= D.napSeq.reduce((a, [, s]) => a + s, 0)); for (const [f, s] of D.napSeq) if ((v -= s) < 0) return f; } // 눈꽃 아기 용: 새근새근 자다가 꿈에서도 날개를 파닥
     if (D.naps) return D.naps[Math.floor(e / 0.75) % D.naps.length]; // 구미호: 꼬리를 덮고 새근새근
     if (D.napF != null) return D.napF; // 잠 칸이 한 장뿐인 동물 (아기 곰)
     // 판다 벌렁 잠: 숨쉬기 42·43 을 천천히 오가다 가끔 팔 뻗기(44)·콧방울(45)
@@ -8280,6 +8702,26 @@ export class Scene {
     const u = ((this.t + g.ph * 10) * PETS[g.kind].walkFps % 2) / 2;
     return (1 + Math.cos((u - 0.75) * 2 * Math.PI)) / 2;
   }
+  // 늘 나는 동물(fly): u 떠 있는 정도 0~1 · k 날갯짓 칸 · z 높이 (날개를 내리치면 몸이 들림) · sway 뒤뚱거림
+  flyAir(g) {
+    const [slow, fast] = PETS[g.kind].fly, A = (g.air ||= { u: g.tgt ? 1 : 0, p: g.ph * 4, at: this.t }), dt = Math.min(0.1, Math.max(0, this.t - A.at)), up = !!g.tgt && g.frame == null; A.at = this.t;
+    A.u = Math.min(1, Math.max(0, A.u + dt * (up ? 2.2 : -1.4))); A.p = (A.p + dt * ((up && A.u < 1) || g.run ? fast : slow)) % 4;
+    const e = A.u * A.u * (3 - 2 * A.u);
+    g.airZ = e * 4.6; // 누르는 자리·선물 상자가 따라 올라갈 높이
+    return { u: A.u, k: Math.floor(A.p), z: g.airZ - e * Math.cos((A.p - 0.5) * Math.PI / 2) * 0.6, sway: e * Math.sin((this.t + g.ph * 10) * 2.3) * 0.05 };
+  }
+  // 🐉 서리 브레스 한 번 (칸은 actSeqs 가 정함): up 떠오른 높이 · dx 밀린 만큼 · sx·sy 부푼 배. 뿜기 시작한 자리와 때는 g.breath.at 에 적어 drawBreath 가 이어 그림
+  breathOf(g, D, f, x, y) {
+    const B = D.breath, k = B.cells.indexOf(f), G = (g.breath ||= { k: -1 });
+    if (k < 0) { if (G.k >= 0 && G.at) G.at.dur = Math.min(G.at.dur, this.t - G.at.t); G.k = -1; return null; } // 도중에 떠나면 거기서 뚝
+    if (G.k < 0 || k < G.k) { G.t = this.t; G.at = null; } if (k !== G.k) { G.k = k; G.kt = this.t; }
+    const ease = (u) => { const q = Math.min(1, Math.max(0, u)); return q * q * (3 - 2 * q); }, all = B.secs.reduce((a, b) => a + b, 0), e = this.t - G.t, q = this.t - G.kt, up = B.up * ease(e / 0.6) * (1 - ease((e - all + 0.5) / 0.5)) + Math.sin(this.t * 5) * 0.12, blow = k === 1 || k === 2, puff = k === 0 ? ease(q / B.secs[0]) : 0;
+    if (k === 0 && (G.warm = (G.warm || 0) + 1) <= BREATH_ART + 3) { if (G.warm <= BREATH_ART) warmBreath(G.warm - 1); else auraCell(g.kind, D, B.cells[G.warm - BREATH_ART], this.spriteImgs[`img-tree-pet-${g.kind}`]); } // 들이마시는 동안 김 그림과 다음 칸의 빛을 한 장면에 하나씩
+    g.airZ = (g.airZ || 0) + up * 1.75; // 선물 상자·하트가 일어선 머리 위로 올라가게
+    if (blow && !G.at) G.at = { t: this.t, dur: B.secs[1] + B.secs[2], dir: g.dir < 0 ? -1 : 1, x, y: y - (g.lift || 0) - up };
+    const pose = blow ? breathPose(this.t - G.at.t, B.secs[1], k === 2) : { rot: 0, dx: k === 3 ? -10 * (1 - ease(q / 0.4)) : 0 };
+    return { on: true, up, rot: pose.rot, dx: pose.dx * D.s + (blow ? Math.sin(this.t * 52) * 0.1 : 0), sx: 1 + 0.07 * puff - (k === 3 ? 0.03 * Math.sin(q * 6) : 0), sy: 1 + 0.05 * puff + (k === 3 ? 0.03 * Math.sin(q * 6) : 0) };
+  }
   // 날쌘 달리기(gallop): k 칸 · u 도약이 지나간 정도 0~1 · air 떠 있는 정도 0~1
   gallop(g) {
     const G = PETS[g.kind].gallop, p = (this.t + g.ph * 10) % G.reduce((a, b) => a + b, 0); let q = p, k = 0;
@@ -8318,6 +8760,33 @@ export class Scene {
     for (const g of this.pets?.values() || []) if (g.uid === uid && PETS[g.kind].hopUp && g.roof) { this.foxHold = false; g.roof.ph = 'wake'; g.roof.t = 0; g.wait = 0; return FOX_BED.wake.reduce((a, [, s]) => a + s, 0); }
     return 0;
   }
+  // 아직 주인이 없는 집: 여우구슬 방석(구미호가 자는 중) · 얼음 알(태어나기 전, 또는 깨고 나오는 장면을 볼 때까지)
+  homeEmpty(d) { return d.id === 'fox-bead' ? !this.state?.pets?.[d.uid] : d.id === 'ice-egg' && (!this.state?.pets?.[d.uid] || !!this.eggHold); }
+  // 🥚 얼음 알이 깨지는 장면을 시작. 걸리는 초를 돌려줌 (둥지가 없으면 0)
+  hatchEgg(uid) { if (!this.state?.decor.some((d) => d.uid === uid && d.id === 'ice-egg')) return 0; this.eggHold = true; this.hatch = { uid, at: this.t }; return HATCH.out + 2; }
+  // 깨어날 때까지 남은 시간 (Claude 가 일하는 동안엔 ⚡ 몇 배로 빨리 줄어드는지도)
+  wakeText(icon, s) { return `${icon} ${wakeLeft(s).map(([u, n]) => t(u, { n })).join(' ')}${this.state?.boosted ? ` ⚡${this.aiName()} ×${WAKE_FAST}` : ''}`; }
+  aiName() { return this.state?.lastAi === 'codex' ? 'Codex' : 'Claude'; }
+  // 아직 자는 알·구미호를 누르면 뒤척이며 한마디: 일하면 빨리 깨어난다는 것
+  sleeperAt(e) {
+    if (this.edit || !this.petOf) return null; const p = this.toLocal(e);
+    return (this.state?.decor || []).find((d) => { if ((d.id === 'ice-egg' ? this.state.iceEgg : d.id === 'fox-bead' ? this.state.foxBead : null)?.left == null) return false; const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) - this.decorLift(d); return (Math.abs(p.x - x) < 8 && p.y < y && p.y > y - 17) || this.spriteHit(artOf(d), x, y, d.flip, p.x, p.y); }) || null;
+  }
+  pokeSleeper(d) { this.sleepPoke = { uid: d.uid, at: this.t }; this.onSleeperPoke?.(d.id); }
+  pokeOf(d) { const e = this.sleepPoke?.uid === d.uid ? this.t - this.sleepPoke.at : 99; return { e, tilt: e < 1.3 ? 0.15 * Math.sin(e * 22) * Math.exp(-e * 3.2) : 0 }; }
+  wakeSay(d, x, y) { const { e } = this.pokeOf(d); if (e > 4.5) return; this.ctx.save(); this.ctx.globalAlpha = Math.min(1, e * 8, (4.5 - e) * 3); this.ctx.translate(x, y - 13 / this.cam.z); this.ctx.scale(0.58, 0.58); this.drawHintLabel(0, 0, t('{who} 와 일하면 {n}배 빨리 깨어나요', { who: this.aiName(), n: WAKE_FAST })); this.ctx.restore(); }
+  // 🥚 눈구름 둥지: 깨어나기 전엔 알(남은 시간만큼 금이 감), 태어난 뒤엔 용의 침대. 앞 테두리는 알·용보다 앞에
+  drawSnowEgg(d, x, y, draw) {
+    const at = this.roofSpot(d, { 'ice-egg': EGG_AT }), sp = this.sp['ice-egg'], E = this.state?.iceEgg, c = this.ctx, t = this.t; if (!at || !sp) return;
+    const put = (base, X, Y, f, m = 1) => draw.push({ base, f: () => { c.save(); c.translate(X, Y); c.scale(m, 1); f(); c.restore(); } });
+    put(at.base + 0.0008, x, y, () => drawRim(c, sp.w, sp.ax, sp.ay), d.flip ? -1 : 1);
+    const H = this.hatch?.uid === d.uid ? t - this.hatch.at : -1; if (H > HATCH.end) this.hatch = null;
+    if (H >= 0) { put(at.base + 0.0004, at.x, at.y, () => drawHatch(c, H, t)); put(1e9, at.x, at.y, () => drawHatchFx(c, H)); return; }
+    if (E?.left == null && !this.homeEmpty(d)) return;
+    const n = E?.left == null ? (this.eggHold ? 2 : 0) : eggStage(E.left, EXP_EGG.wait), S = (this.eggSeen ||= { n, at: -9 }); if (n !== S.n) { if (n > S.n) S.at = t; S.n = n; } // 새로 금이 간 순간
+    put(at.base + 0.0004, at.x, at.y, () => { c.rotate(this.pokeOf(d).tilt); drawEgg(c, t, n, t - S.at); });
+    if (E?.left != null && !this.edit) draw.push({ base: 1e9, f: () => { this.drawPill(x, y - 17, this.wakeText('🥚', E.left), false, 11); this.wakeSay(d, x, y - 17); } });
+  }
   // 🪷 여우구슬 방석: 평소엔 구슬이 떠 있고, 구미호가 자는 동안은 구슬 자리에 구미호. 처음 놓았을 땐 깨어날 때까지 남은 시간
   drawFoxBead(d, x, y, base, draw) {
     const top = this.roofSpot(d), at = this.roofSpot(d, FOX_BED.rest); if (!top || !at) return;
@@ -8326,8 +8795,8 @@ export class Scene {
     const glow = (dir) => draw.push({ base: top.base + 0.0002, f: () => drawOrbGlow(this.ctx, top.x + dir * 0.6, top.y - 3.6, 6.5, t) });
     if (left != null && !g) { // 🌙 아직 긴 잠: 구슬을 문 채 꼬리를 말고
       const q = (this.foxSleeper ||= { kind: 'gumiho', ph: 0.3, pose: 'nap', dir: 1, hearts: 0, i: d.i, j: d.j });
-      draw.push({ base: top.base, f: () => this.drawPet(top.x, top.y, q) }); glow(1); draw.push({ base: 1e9, f: () => this.drawZzz(top.x, top.y, q) });
-      if (!this.edit) draw.push({ base: 1e9, f: () => this.drawPill(x, y - 21, `🌙 ${Math.floor(left / 3600)}:${String(Math.floor(left / 60) % 60).padStart(2, '0')}:${String(Math.floor(left) % 60).padStart(2, '0')}`, false, 11) });
+      draw.push({ base: top.base, f: () => { const c = this.ctx, w = this.pokeOf(d).tilt; c.save(); c.translate(top.x, top.y); c.rotate(w * 0.35); c.scale(1 + w * 0.3, 1 - w * 0.3); this.drawPet(0, 0, q); c.restore(); } }); glow(1); draw.push({ base: 1e9, f: () => this.drawZzz(top.x, top.y, q) });
+      if (!this.edit) draw.push({ base: 1e9, f: () => { this.drawPill(x, y - 21, this.wakeText('🌙', left), false, 11); this.wakeSay(d, x, y - 21); } });
       return;
     }
     const R = g?.roof?.uid === d.uid ? g.roof : null, mouth = g?.scr && { x: g.scr.x + g.dir * 3.4, y: g.scr.y - 7.5, r: 0.6 };
@@ -8344,6 +8813,12 @@ export class Scene {
     }
     if (o) draw.push({ base: z, f: () => { const c = this.ctx; if (o === rest) { c.fillStyle = 'rgba(110,60,140,.22)'; c.beginPath(); c.ellipse(at.x, at.y + 0.2, r * 0.72, r * 0.2, 0, 0, Math.PI * 2); c.fill(); } drawOrb(c, o.x, o.y, o.r, t, a); } });
   }
+  // 🔥 여우불이 한 바퀴 돌기 시작한 지 몇 초 (안 도는 중이면 -1): 15~20초에 한 번, 쓰다듬거나 간식을 주면 바로. 자는 동안은 일렁이기만
+  fireLap(g) {
+    const F = (g.fire ||= { at: -99, next: this.t + 4 + Math.random() * 8, react: g.react?.t }), on = this.t - F.at < LAP_S, nap = g.pose === 'nap' && !g.tgt, R = g.react?.t;
+    if (!on && !nap && (this.t >= F.next || (R != null && R !== F.react))) { F.at = this.t; F.next = this.t + LAP_S + 15 + Math.random() * 5; F.react = R; }
+    return this.t - F.at < LAP_S ? this.t - F.at : -1;
+  }
   drawPet(x, y, g) {
     const img = this.spriteImgs[`img-tree-pet-${g.kind}`];
     if (!img) return;
@@ -8352,7 +8827,8 @@ export class Scene {
     if (g.pose !== 'wag' || g.tgt || H || g.frame != null) g.wagAt = null; // 두 팔 번쩍은 멈춰 선 때부터 셈
     const iceSlide = g.tgt && g.frame == null && !H && !g.ride && this.onIce(g.i, g.j); // ❄️ 얼음 위: 다리를 모으고 미끄러짐 (걷기 첫 칸에 멈춤)
     const dash = D.gallop && g.tgt && g.run && g.frame == null && !H && !iceSlide ? this.gallop(g) : null;
-    const f0 = g.frame != null ? g.frame : H ? HUNT[H.ph][0] : dash ? 4 + dash.k
+    const air = D.fly && !H ? this.flyAir(g) : null;
+    const f0 = g.frame != null ? g.frame : H ? HUNT[H.ph][0] : dash ? 4 + dash.k : air?.u > 0 ? air.k
       : iceSlide ? (g.run ? 4 : 0)
       : g.tgt ? (g.run ? 4 + (Math.floor(t * (D.runFps || 12)) % 4) : D.walkSeq ? D.walkSeq[Math.floor(t * D.walkFps) % D.walkSeq.length] : Math.floor(t * (D.walkFps || 8)) % 4)
       : g.pose === 'wag' ? (D.hop ? this.rabbitIdle(t) : D.act ? this.actIdle(D.actSeqs ? this.t - (g.wagAt ??= this.t) : t, D, g) : 9 + (Math.floor(t * 6) % 2)) : g.pose === 'nap' ? (D.act ? this.napFrame(g, D) : 11) : g.passenger && PIGGY.stand[g.kind] != null ? PIGGY.stand[g.kind] : D.sits ? D.sits[Math.floor(t * 4) % D.sits.length] : 8; // 🦫 등에 태우고 멈춰 선 곰: 앉지 않고 서 있기
@@ -8375,31 +8851,37 @@ export class Scene {
     const R0 = g.react, jt = R0 && g.hearts >= 2 ? this.t - R0.t : 9;
     const joy = jt < 1 && !D.noJoy ? Math.abs(Math.sin(jt * Math.PI * 2)) * 2 : 0;
     // flyRun: 뛸 때(날기) 땅에서 떠서 위아래로 살랑
-    const fly = D.flyRun && g.tgt && g.run ? 3 + Math.sin(t * 7) * 0.5 : 0;
-    const lift = (g.lift || 0) + hop + joy + fly, sh = D.hop ? 0.72 : 1;
+    const fly = air ? air.z : D.flyRun && g.tgt && g.run ? 3 + Math.sin(t * 7) * 0.5 : 0;
+    const br = D.breath ? this.breathOf(g, D, f, x, y) : null, lift = (g.lift || 0) + hop + joy + fly + (br?.up || 0), sh = D.hop ? 0.72 : 1;
     const SF = D.fitShadow && this.petShadow(g.kind, img, D)?.[f];
     if (D.wash && f === D.wash.f && g.roof?.eat) this.drawWashRipple(x + (g.dir < 0 ? -1 : 1) * D.wash.x * D.s, y + D.wash.y * D.s, t);
     if (D.bath && f >= 20 && f <= 23) {} // 온천욕: 물속이라 그림자 없음 (잔물결이 그 자리)
     else if (SF) {
       // 그림 아랫부분 폭에 맞춘 그림자 (누우면 몸 길이만큼 길게, 칸이 바뀌어도 몸 밑에)
       ctx.beginPath(); ctx.ellipse(x + SF.cx * D.s * (g.dir < 0 ? -1 : 1), y - 0.3, SF.hw * D.s * Math.max(0.35, 1 - lift * 0.08), Math.max(1.2, SF.hw * D.s * 0.3), 0, 0, Math.PI * 2); ctx.fill();
+    } else if (D.fly) { ctx.beginPath(); ctx.ellipse(x, y, 5.6 * Math.max(0.5, 1 - lift * 0.07), 1.9 * Math.max(0.5, 1 - lift * 0.07), 0, 0, Math.PI * 2); ctx.fill();
     } else { ctx.beginPath(); ctx.ellipse(x, y, (f === 11 ? 4.6 : 3.8) * sh * Math.max(0.35, 1 - lift * 0.08), 1.3 * sh, 0, 0, Math.PI * 2); ctx.fill(); }
     if (dash) this.dashTrail(x, y - lift + (D.frameDy?.[f] || 0) * D.s, g, f, img, D); else g.trail = null;
     // frameDy: 칸마다 그림을 아래로 내리는 만큼 (시트 px) — 판다 누워서 냠냠은 앞으로 뻗은 발이 바닥이라 몸이 떠 보여서
     ctx.translate(x, y - lift + (D.frameDy?.[f] || 0) * D.s);
     if (g.dir < 0) ctx.scale(-1, 1);
+    if (air?.sway) { ctx.translate(0, -6); ctx.rotate(air.sway); ctx.translate(0, 6); }
+    if (D.achoo) { // 🤧 에취! 하는 순간의 자리를 적어 둠 (눈꽃은 거기서 날아감)
+      if (f === D.achoo.f) g.achoo ??= { t: this.t, x, y: y - lift, dir: g.dir < 0 ? -1 : 1 }; else if (f === 4 || f === 5) g.achoo = null;
+      if (f === D.achoo.f) { const k = Math.exp(-(this.t - g.achoo.t) * 8); ctx.scale(1 + 0.1 * k, 1 - 0.08 * k); }
+    }
+    if (br?.on) { const h = BREATH_PIVOT * D.s; ctx.translate(br.dx, -h); ctx.rotate(br.rot); ctx.translate(0, h); ctx.scale(br.sx, br.sy); } // 🐉 들이마시면 빵빵해지고, 뿜는 동안은 제 힘에 밀림
     if (dash) { ctx.translate(0, -6); ctx.rotate((dash.u - 0.5) * 0.16); ctx.scale(1 + 0.07 * dash.air, 1 - 0.05 * dash.air); ctx.translate(0, 6); } // 솟을 때 앞을 들고 내려올 때 숙임 · 몸을 앞으로 쭉
     if (wiggle) { const [px, py] = STALK_PIVOT.map((v) => v * D.s); ctx.translate(px, py); ctx.rotate(wiggle); ctx.translate(-px, -py); }
     ctx.imageSmoothingQuality = 'high';
     if (pearlU >= 0) { ctx.save(); ctx.scale(D.s, D.s); drawPearl(ctx, pearlU, 'back', pearlH); ctx.restore(); }
-    if (D.aura) {
-      const [A1, A2, A3] = D.aura === true ? ['185,205,245', '150,180,240', '200,215,250'] : D.aura;
-      // ✨ 전설 동물: 몸 둘레에 은빛(구미호는 분홍빛) 빛 (천천히 숨 쉬듯 밝아졌다 어두워짐). 빛 크기는 확대와 상관없이 몸에 맞게
-      const M = ctx.getTransform(), k = Math.hypot(M.a, M.b), pu = 0.7 + 0.3 * Math.sin(t * 1.8); // t 에 이미 동물마다 다른 g.ph 가 섞여 있음 (세계수 동물 uid 는 'tree-stag' 같은 글자라 쓰지 않음)
-      ctx.filter = `drop-shadow(0 0 ${(0.7 * k).toFixed(1)}px rgba(${A1},${pu.toFixed(2)})) drop-shadow(0 0 ${(2 * k).toFixed(1)}px rgba(${A2},${(0.75 * pu).toFixed(2)})) drop-shadow(0 0 ${(4 * k).toFixed(1)}px rgba(${A3},${(0.5 * pu).toFixed(2)}))`;
+    const lit = D.glow && this.state?.pets?.[g.uid]?.grow, fires = lit ? (front) => { const G = D.glow, z = g.pose === 'nap' && !g.tgt ? G.nap : 1; drawGrow(ctx, G.id, lit, t, G.R * z, G.r * z ** 0.5, G.x, G.y * z, { lap: this.fireLap(g), front }); } : null; // 🔥❄️ 모은 여우불·눈꽃 비늘
+    fires?.(false);
+    if (D.aura) { // ✨ 전설 동물: 몸 둘레의 은은한 빛 (천천히 숨 쉬듯 밝아졌다 어두워짐. t 에 이미 동물마다 다른 g.ph 가 섞여 있음)
+      const b = auraCell(g.kind, D, f, img); ctx.save(); ctx.globalAlpha *= 0.7 + 0.3 * Math.sin(t * 1.8); ctx.drawImage(b.cv, -(D.ax + b.pad) * D.s, -(D.ay + b.pad) * D.s, (D.cw + b.pad * 2) * D.s, (D.ch + b.pad * 2) * D.s); ctx.restore();
     }
     ctx.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, -D.ax * D.s, -D.ay * D.s, D.cw * D.s, D.ch * D.s);
-    if (D.aura) ctx.filter = 'none';
+    fires?.(true);
     if (pearlU >= 0) { ctx.scale(D.s, D.s); drawPearl(ctx, pearlU, 'front', pearlH); }
     ctx.restore();
     if (D.aura) {
@@ -8414,6 +8896,13 @@ export class Scene {
         ctx.lineTo(sx, sy + r * 2.2); ctx.lineTo(sx - r * 0.5, sy + r * 0.5); ctx.lineTo(sx - r * 2.2, sy); ctx.lineTo(sx - r * 0.5, sy - r * 0.5); ctx.closePath(); ctx.fill();
       }
       ctx.restore();
+    }
+    if (g.breath?.at) { // 🐉 서리 브레스 (자리를 떠나도 뿜은 김은 제자리에서 흩어짐)
+      const A = g.breath.at, B = D.breath, e = this.t - A.t, d1 = B.secs[1]; if (e < A.dur + BREATH_TAIL) { ctx.save(); ctx.translate(A.x, A.y); ctx.scale(A.dir, 1); drawBreath(ctx, e, { dur: A.dur, len: B.len, from: (b) => { const [mx, my, a] = breathMouth(b, d1, B.from); return [mx * D.s, my * D.s, a]; }, dense: 40, rim: this.season === 'winter' ? 0.85 : 0.55, flake: 1.9 }); ctx.restore(); } else g.breath.at = null;
+    }
+    if (g.achoo && this.t - g.achoo.t < SNEEZE_S) {
+      const A = g.achoo, e = this.t - A.t, u = e / 0.9; ctx.save(); ctx.translate(A.x + A.dir * D.achoo.x * D.s, A.y + D.achoo.y * D.s); ctx.scale(A.dir, 1); drawSneeze(ctx, e); ctx.restore();
+      if (u < 1) { const z = Math.min(1, e * 12) * (1 + 0.25 * Math.exp(-e * 10)); ctx.save(); ctx.translate(A.x + A.dir * 7, A.y - 10.5 - u * 2); ctx.rotate(A.dir * -0.1); ctx.scale(z, z); ctx.globalAlpha = Math.min(1, (1 - u) * 3); ctx.font = "4.6px 'Jua', sans-serif"; ctx.textAlign = A.dir > 0 ? 'left' : 'right'; ctx.lineJoin = 'round'; ctx.lineWidth = 1.3; ctx.strokeStyle = '#35619a'; ctx.fillStyle = '#f4fbff'; const w = achooWord(); ctx.strokeText(w, 0, 0); ctx.fillText(w, 0, 0); ctx.restore(); }
     }
     // 하트 5개 강아지: 밭에서 물고 오는 작물
     if (g.stolen) { // 🎣 훔친 물고기: 입에 물고 (달리면 파닥) · 앉아서 먹는 동안 점점 작아짐
@@ -8431,7 +8920,7 @@ export class Scene {
       for (let k = 0; k < n; k++) {
         const q = rt / 1.8 - k * 0.12;
         if (q <= 0 || q >= 1) continue;
-        this.drawHeart(x + (k - (n - 1) / 2) * 2.2 + Math.sin((q + k) * 9) * 0.7, y - 10 - lift - q * 8, 1.1 + q * 0.4, 1 - q * q);
+        this.drawHeart(x + (k - (n - 1) / 2) * 2.2 + Math.sin((q + k) * 9) * 0.7, y - (D.tall || 11) + 1 - lift - q * 8, 1.1 + q * 0.4, 1 - q * q);
       }
     }
   }
@@ -8559,7 +9048,7 @@ export class Scene {
     for (let i = Math.floor(ci - R); i <= Math.ceil(ci + R); i++) for (let j = Math.floor(cj - R); j <= Math.ceil(cj + R); j++) {
       if (Math.hypot(i + 0.5 - ci, j + 0.5 - cj) > R) continue;
       const k = `${i},${j}`, x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
-      if (x < WORLD.x0 + 20 || x > WORLD.x1 - 20 || y < WORLD.y0 + 20 || y > WORLD.y1 - 20) continue;
+      if (x < WORLD.x0 + 20 || x > WORLD.x1 - 20 || y < topY(x) + 20 || y > WORLD.y1 - 20) continue;
       if (taken.has(k) || RAILS[k] || fieldIndexAt(i, j, 1) >= 0 || this.tileType(i, j) === 'water' || this.blockedTile(i, j)) continue; // 밭 둘레 한 칸(울타리 뒤)도 뺌
       if (taken.has(`${i + 1},${j}`) || taken.has(`${i},${j + 1}`) || taken.has(`${i + 1},${j + 1}`)) continue; // 바로 앞(화면 아래) 칸에 장식이 있으면 통째로 가려짐
       if (!cleared[k] && (forestArea(i + 0.5, j + 0.5) || treeAt.has(k))) continue;
@@ -8739,14 +9228,13 @@ export class Scene {
     this.drawTwinkle(p.x, p.y, (1.3 + Math.sin(this.t * 30) * 0.2) * k, 1, '255,252,235');
     ctx.restore();
   }
-  // 황금알을 주우면: 알 자리에서 금빛 반짝이가 흩어지고 받은 것이 떠오름
-  goldenEggFx(uid, label, at) {
+  // 황금알을 주우면: 알 자리에서 금빛 반짝이가 흩어짐 (무엇이 나왔는지는 알이 깨질 때 — app.js crackEgg)
+  goldenEggFx(uid, at) {
     const d = this.state?.decor?.find((x) => x.uid === uid);
     const e = at || (d && this.goldenEggSpot(d));
     if (!e) return;
     const x = iso.x(e.i, e.j), y = this.gy(e.i, e.j);
     for (let k = 0; k < 14; k++) this.particles.push({ k: 'spark', x: x + (Math.random() - 0.5) * 10, y: y - 2 - Math.random() * 8, life: 0.9, d: k * 0.04 });
-    this.float(label, x, y - 12, '#ffe58a');
   }
   drawGift(x, y, t, special = false) {
     const ctx = this.ctx, b = Math.abs(Math.sin(t * 3)) * 1.2;
@@ -9032,7 +9520,7 @@ export class Scene {
   drawZzz(x, y, g) {
     const ctx = this.ctx, t = this.t + g.ph * 10;
     {
-      const hx = x + g.dir * 3, hy = y - 6;
+      const [fx, up] = PETS[g.kind]?.zz || [3, 6], hx = x + g.dir * fx, hy = y - up;
       ctx.save();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
@@ -9254,7 +9742,7 @@ export class Scene {
   // 이 칸에 고른 씨앗을 미리 보여 줄지: Shift 로 훑는 중 · 심기 모드에서 마우스가 올라간 구획(또는 '모든 밭')
   previewing(n) {
     if (this.reserving) return !!this.seed && this.reserving.has(n);
-    return !!this.plantMode && (this.plantAll || Math.floor(n / FP) === this.plantField);
+    return !!this.plantMode && (this.plantAll || (this.oneCell ? n === this.plantCell : Math.floor(n / FP) === this.plantField));
   }
   plotAt(e) {
     const p = this.toLocal(e);
@@ -9265,7 +9753,7 @@ export class Scene {
     this.hoverPet = null; // 아래에서 동물 위일 때만 다시 정함 (일찍 끝나는 갈래에서도 멈춘 채 남지 않게)
     if ((this.plantMode || this.toolMarks) && !this.edit) {
       const n = this.plotAt(e);
-      this.plantField = n >= 0 ? Math.floor(n / FP) : -1;
+      this.plantField = n >= 0 ? Math.floor(n / FP) : -1; this.plantCell = n;
       this.cv.style.cursor = n >= 0 ? (this.toolMarks ? 'pointer' : 'copy') : '';
       if (n >= 0) { this.hover = -1; this.hoverWorker = null; return void this.onHover(null); } // 칸 설명 말풍선은 숨김 (구획이 빛나는 것으로 충분)
     }
@@ -9289,7 +9777,7 @@ export class Scene {
     this.hoverPet = g?.uid ?? null;
     const ws = !g && !board ? this.workshopAt(e) : null;
     this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
-    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.guestBadgeAt(e) || this.starAt(e) || this.shardAt(e) || this.frontierAt(e) || this.eggAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e) || this.fishingAt(e) || this.slideAt(e) || this.rocketAt(e) || this.carriageAt(e) || this.popcornAt(e) || this.ufoAt(e) || this.milkAt(e) || this.catapultAt(e) || this.decorHit(e, 'grape-trampoline') || this.decorHit(e, 'pineapple-stage')) { // 🍉🥕 누르면 일꾼을 부를 수 있는 명인 꾸미기도 손가락
+    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.guestBadgeAt(e) || this.starAt(e) || this.shardAt(e) || this.frontierAt(e) || this.eggAt(e) || this.sleeperAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e) || this.fishingAt(e) || this.slideAt(e) || this.rocketAt(e) || this.carriageAt(e) || this.popcornAt(e) || this.ufoAt(e) || this.milkAt(e) || this.catapultAt(e) || this.decorHit(e, 'grape-trampoline') || this.decorHit(e, 'pineapple-stage')) { // 🍉🥕 누르면 일꾼을 부를 수 있는 명인 꾸미기도 손가락
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;
@@ -9353,21 +9841,21 @@ export class Scene {
     for (const d of this.state?.decor || []) {
       if (!WORKSHOP_IDS.has(d.id)) continue;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) - this.decorLift(d);
-      if (y > base && this.spriteHit(artOf(d), x, y, d.flip, p.x, p.y)) { best = d; base = y; }
+      if (y > base && (this.spriteHit(artOf(d), x, y, d.flip, p.x, p.y) || (d.id === 'spirit-gate' && inHole((p.x - x) * (d.flip ? -1 : 1), p.y - y)))) { best = d; base = y; }
       // 🥚 황금알 자체도 누를 수 있게 (닭장 그림 밖 바닥에 있음)
     }
     return this.eggAt(e) || best;
   }
   // 🥚 누른 곳의 황금알 (농장 어딘가 바닥): 알을 누름 → 줍기 (닭장을 누르면 설명 카드).
   // 공방·건물 뒤에 숨어 반짝임만 보여도 주울 수 있게, 클릭에서 별똥별 다음으로 먼저 봄 (앞의 그림이 가려도). 멀리서 봐도 누르기 쉽게 확대에 따라 넓게
-  // 🎄 선물 상자 자리: 처음 놓은 눈꽃 트리의 앞 오른쪽 (뒤집으면 앞 왼쪽)
+  // 🎄 선물 상자 자리: 오늘 아직 안 연 눈꽃 트리마다 앞 오른쪽 (뒤집으면 앞 왼쪽)
   treeGiftSpot(d) { const c = centerOf(d), m = d.flip ? -1 : 1; return { x: iso.x(c.i, c.j) + m * 11, y: this.gy(c.i, c.j) + 5 }; }
-  giftTree() { return this.state?.treeGift ? (this.state.decor || []).filter((d) => d.id === 'snow-tree').sort((a, b) => (a.uid || 0) - (b.uid || 0))[0] : null; }
+  hasGift(d) { const g = this.state?.treeGift; return !!g && d.id === 'snow-tree' && (g === true || g.includes(d.uid)); }
   giftAt(e) {
-    const d = !this.edit && this.giftTree();
-    if (!d) return null;
-    const p = this.toLocal(e), g = this.treeGiftSpot(d);
-    return Math.hypot(p.x - g.x, p.y - (g.y - 7)) < Math.max(8, 16 / this.cam.z) ? { uid: d.uid, x: g.x, y: g.y - 8 } : null;
+    if (this.edit || !this.state?.treeGift) return null;
+    const p = this.toLocal(e); let best = null, near = Math.max(8, 16 / this.cam.z); // 트리가 붙어 있으면 가장 가까운 상자
+    for (const d of this.state.decor || []) { if (!this.hasGift(d)) continue; const g = this.treeGiftSpot(d), far = Math.hypot(p.x - g.x, p.y - (g.y - 7)); if (far < near) { near = far; best = { uid: d.uid, x: g.x, y: g.y - 8 }; } }
+    return best;
   }
   // 불빛 (x, y) 가 그보다 앞(깊이 base 보다 큼)에 그린 장식 그림의 불투명한 곳에 덮였나 — 그림 알파를 한 번 읽어 둠
   coveredAt(fronts, x, y, base) {
@@ -9585,6 +10073,23 @@ export class Scene {
   drawNote(x, y, a, seed) {
     const c = this.ctx; c.save(); c.globalAlpha = a; c.font = 'bold 5px sans-serif'; c.textAlign = 'center'; c.lineWidth = 1.2; c.strokeStyle = 'rgba(255,255,255,.9)'; c.fillStyle = seed > 0 ? '#c2410c' : '#7c3aed';
     const ch = seed > 0 ? '♪' : '♫'; c.strokeText(ch, x, y); c.fillText(ch, x, y); c.restore();
+  }
+  // 🍃 사계절 해치 석상: 꽃·잎·단풍·얼음이 석상 둘레를 천천히 돎. 뒤쪽 조각은 석상보다 먼저, 앞쪽은 나중에 그림 (조각 그림: tools/trophy-stand.py)
+  seasonRing(d, x, y, base, draw) {
+    const im = this.propImg('trophy-season'); if (!im) return null;
+    const c = this.ctx, t = this.t + (d.uid || 1) * 3.7, N = 16, back = [], front = [];
+    for (let n = 0; n < N; n++) {
+      const r = (k) => { const q = Math.sin((n + 1) * 12.9898 + k * 78.233) * 43758.5453; return q - Math.floor(q); };
+      const a = t * 0.42 + ((n + r(1) * 0.5) / N) * Math.PI * 2, z = Math.sin(a), R = 13.5 + r(2) * 2.6;
+      (z < 0 ? back : front).push([n >> 2, x + Math.cos(a) * R, y - 25 + z * 4.6 - Math.cos(a) * 5 + (r(3) - 0.5) * 6 + Math.sin(t * 1.3 + n * 2) * 0.8, (3.3 + r(4) * 1.2) * (1 + z * 0.16), Math.sin(t * 0.9 + n * 1.7) * 0.8 + n, 0.45 + 0.55 * Math.abs(Math.cos(t * 0.8 + n)), Math.min(1, Math.max(0, z) * 1.8)]);
+    }
+    const put = (L, lit) => () => { for (const [k, px, py, s, rot, w, near] of L) { c.save(); if (lit) c.globalAlpha *= near; c.translate(px, py); c.rotate(rot); c.scale(k === 3 ? 1 : w, 1); c.drawImage(im, k * 96, 0, 96, 96, -s / 2, -s / 2, s, s); c.restore(); } };
+    const glow = () => {
+      const g = (this.ringGlow ||= (() => { const o = document.createElement('canvas'); o.width = o.height = 64; const q = o.getContext('2d'), f = q.createRadialGradient(32, 32, 2, 32, 32, 32); f.addColorStop(0, 'rgba(255,246,214,.75)'); f.addColorStop(1, 'rgba(255,246,214,0)'); q.fillStyle = f; q.fillRect(0, 0, 64, 64); return o; })());
+      c.save(); c.globalAlpha *= 0.62 + 0.2 * Math.sin(t * 1.1); c.drawImage(g, x - 18, y - 45, 36, 36); c.restore();
+    };
+    draw.push({ base: base - 0.01, f: () => { glow(); put(back)(); } }, { base: base + 0.01, f: put(front) });
+    return () => { c.save(); c.globalAlpha *= 0.75 * this.daylight().night; put(front, true)(); c.restore(); }; // 밤: 어둠 위에 앞쪽 조각을 한 번 더 (앞으로 나올수록 서서히 밝게)
   }
   drawPetal(x, y, a, ang) {
     const c = this.ctx; c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(ang); c.fillStyle = ['#f472b6', '#fb7185', '#fde047'][Math.floor(Math.abs(ang * 3)) % 3];
@@ -10897,20 +11402,21 @@ export class Scene {
   // 🌫️ 안 열린 개척지를 덮는 안개 — 그 너머 땅(호수·능선·들판)이 희미하게 비침 (공사 중엔 옅어지며 일렁임)
   drawFrontierMist() {
     const ctx = this.ctx, fog = this.fogLayers();
-    if (!fog.length && !this.fogGone?.length) return;
+    if (!fog.length && !this.fogGone?.length && !this.mossFog) return;
     const by = Object.fromEntries((this.state?.frontier || []).map((z) => [z.id, z]));
     ctx.save();
-    for (const { id, img } of fog) {
+    if (this.mossFog) this.drawMossFog();
+    for (const { id, img, box } of fog) {
       ctx.globalAlpha = by[id]?.st === 'building' ? 0.86 + Math.sin(this.t * 1.5) * 0.07 : 1; // 🔨 공사 중엔 살짝 옅어지며 일렁임
-      ctx.drawImage(img, DRAW.x0, DRAW.y0, DRAW.x1 - DRAW.x0, DRAW.y1 - DRAW.y0);
+      ctx.drawImage(img, ...box);
     }
     // 방금 열린 구역: 구름이 그쪽(바깥)으로 슉 밀려나며 옅어짐
     this.fogGone = (this.fogGone || []).filter((g) => this.t - g.t0 < FOG_LIFT);
     for (const g of this.fogGone) {
-      const u = (this.t - g.t0) / FOG_LIFT, e = 1 - (1 - u) ** 3, z = FRONTIER_BY_ID[g.id], far = (z?.grow || 200) * 1.1 * e;
+      const u = Math.max(0, this.t - g.t0) / FOG_LIFT, e = 1 - (1 - u) ** 3, z = FRONTIER_BY_ID[g.id], far = (z?.grow || 200) * 1.1 * e;
       const dx = z?.dir === 'west' ? -far : z?.dir === 'east' ? far : 0, dy = z?.dir === 'north' ? -far : z?.dir === 'south' ? far : 0;
       ctx.globalAlpha = 1 - u * u;
-      ctx.drawImage(g.img, DRAW.x0 + dx, DRAW.y0 + dy, DRAW.x1 - DRAW.x0, DRAW.y1 - DRAW.y0);
+      ctx.drawImage(g.img, g.box[0] + dx, g.box[1] + dy, g.box[2], g.box[3]);
     }
     ctx.restore();
   }
@@ -10920,29 +11426,100 @@ export class Scene {
     const key = `${lock.map((z) => z.id).join(',')}|${WORLD.x0},${WORLD.y0},${WORLD.x1},${WORLD.y1}`;
     if (this.fogKey === key) return this.fogImgs;
     const prev = this.fogImgs || [];
-    if (this.fogKey !== undefined) for (const g of prev) if (!lock.some((z) => z.id === g.id)) (this.fogGone ||= []).push({ id: g.id, img: g.img, t0: this.t });
+    if (this.fogKey !== undefined) for (const g of prev) if (!lock.some((z) => z.id === g.id)) (this.fogGone ||= []).push({ id: g.id, img: g.img, box: g.box, t0: this.t });
     this.fogKey = key;
-    const S = 4, w = Math.ceil((DRAW.x1 - DRAW.x0) / S), h = Math.ceil((DRAW.y1 - DRAW.y0) / S);
-    const out = (z) => (x, y) => (z.dir === 'west' ? WORLD.x0 - x : z.dir === 'east' ? x - WORLD.x1 : z.dir === 'north' ? WORLD.y0 - y : y - WORLD.y1);
+    const out = (z) => (x, y) => (z.dir === 'west' ? WORLD.x0 - x : z.dir === 'east' ? x - WORLD.x1 : z.dir === 'north' ? Math.min(WORLD.y0 - y, ZONE_OPEN.has('moss') ? MOSS_X + 46 - x : 1e9) : y - WORLD.y1); // 북쪽 구름은 이끼 숲 앞에서 멈춤
     const fns = lock.map(out);
-    this.fogImgs = lock.map((z, n) => {
-      const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const g = c.getContext('2d'), im = g.createImageData(w, h);
-      for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
-        const x = DRAW.x0 + (px + 0.5) * S, y = DRAW.y0 + (py + 0.5) * S, d = fns[n](x, y);
-        if (fns.some((f, m) => m !== n && f(x, y) > d)) continue; // 두 구역이 겹치는 모서리는 더 깊이 들어간 쪽 몫 (안개가 겹쳐 짙어지지 않게)
-        const dd = d + (fbm(x / 80, y / 44, 91) - 0.5) * 44; // 구름 가장자리 굽이
-        const r = Math.min(1, Math.max(0, (dd + 6) / 96)), ramp = r * r * (3 - 2 * r);
-        const a = ramp * (0.93 + 0.06 * fbm(x / 60, y / 34, 83)); // 깊은 곳은 거의 안 비침
-        const sh = 0.86 + 0.14 * fbm(x / 110, y / 60, 95); // 뭉게구름 명암
-        const o = (py * w + px) * 4;
-        im.data[o] = 248 * sh; im.data[o + 1] = 250 * sh; im.data[o + 2] = 253 * sh; im.data[o + 3] = Math.round(a * 255);
-      }
-      g.putImageData(im, 0, 0);
-      return { id: z.id, img: c };
-    });
+    // 구름마다 제 자리만: 서쪽은 옛 경계 언저리까지 (맵이 넓어져도 그림이 커지지 않게)
+    this.fogImgs = lock.map((z, n) => ({ id: z.id, ...this.fogImage(fns[n], { ...DRAW, x1: z.dir === 'west' ? Math.min(DRAW.x1, WORLD.x0 + 60) : DRAW.x1, y1: z.dir === 'north' ? Math.min(DRAW.y1, WORLD.y0 + 60) : DRAW.y1 }, (x, y, d) => fns.some((f, m) => m !== n && f(x, y) > d)) })); // 두 구역이 겹치는 모서리는 더 깊이 들어간 쪽 몫 (안개가 겹쳐 짙어지지 않게)
     return this.fogImgs;
   }
+  // 구름 그림 한 장: depth(x, y) = 경계에서 안쪽으로 들어간 px · B 그릴 범위 → { img, box: [x, y, w, h] }
+  fogImage(depth, B, skip = null) {
+    const S = 4, w = Math.ceil((B.x1 - B.x0) / S), h = Math.ceil((B.y1 - B.y0) / S), c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), im = g.createImageData(w, h);
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const x = B.x0 + (px + 0.5) * S, y = B.y0 + (py + 0.5) * S, d = depth(x, y);
+      if (d < -30 || skip?.(x, y, d)) continue;
+      const dd = d + (fbm(x / 80, y / 44, 91) - 0.5) * 44; // 구름 가장자리 굽이
+      const r = Math.min(1, Math.max(0, (dd + 6) / 96)), ramp = r * r * (3 - 2 * r);
+      const a = ramp * (0.93 + 0.06 * fbm(x / 60, y / 34, 83)); // 깊은 곳은 거의 안 비침
+      const sh = 0.86 + 0.14 * fbm(x / 110, y / 60, 95); // 뭉게구름 명암
+      const o = (py * w + px) * 4;
+      im.data[o] = 248 * sh; im.data[o + 1] = 250 * sh; im.data[o + 2] = 253 * sh; im.data[o + 3] = Math.round(a * 255);
+    }
+    g.putImageData(im, 0, 0);
+    return { img: c, box: [B.x0, B.y0, w * S, h * S] };
+  }
+  // 🍄 막 열린 이끼 숲: 안개에 덮인 심장 나무 앞에서 시작해 나무 둘레부터 둥글게 걷힘. crew: 함께 싸우고 나온 펫 종류들 (없으면 걸어 나오는 이 없이)
+  revealMoss(crew = null) {
+    if (!this.mossFog) return 0;
+    const d = this.state?.decor?.find((x) => x.id === 'heart-tree'), c = d ? centerOf(d) : { i: MOSS.tree.i + 2, j: MOSS.tree.j + 2 }, x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), m = d?.flip ? -1 : 1;
+    const kinds = crew ? crew.filter((k) => PETS[k]).slice(0, 4) : [], at = iso.inv(x + REVEAL.door[0] * m, y + REVEAL.door[1]);
+    this.reveal = { t0: this.t, n: crew ? kinds.length + 1 : 0, x, y, m, at, base: d ? iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 : y, pets: kinds.map((kind, k) => ({ kind, uid: 0, i: 0, j: 0, fi: 0, fj: 1, dir: -1, ph: k * 0.23, tgt: null, run: false, pose: 'sit', hunt: null, react: null, wait: 0, hearts: 5 })) };
+    this.follow = { moss: true, t: 0 }; Object.assign(this.cam, { z: REVEAL.near }); this.mossCam(0);
+    return revealEnd(this.reveal.n);
+  }
+  // 🍄 촌장이 말하는 동안: 심장 나무 → 숲과 농장의 경계 → 마을회관. 말을 넘길 때마다 한 자리씩 옮겨 가, 이 숲이 농장 어느 쪽인지 눈으로 알게 함
+  glideHome() {
+    const b = BLD.hall.built ? BLD.hall : HOUSE, c = this.cam; if (c.x + W / 2 / c.z < MOSS_X) { const z = Math.max(REVEAL.far, zMin()), i = MOSS.tree.i + 2, j = MOSS.tree.j + 2; Object.assign(c, { z, x: iso.x(i, j) - W / 2 / z, y: iso.y(i, j) - 36 - H / 2 / z }); this.clampCam(); }
+    const x0 = c.x + W / 2 / c.z, y0 = c.y + H / 2 / c.z, x1 = iso.x(b.i + b.w / 2, b.j + b.d / 2), y1 = iso.y(b.i + b.w / 2, b.j + b.d / 2) - 26;
+    this.follow = { t: 0, glide: { k: 0, v: 0, n: 0, stops: glideStops(x0, x1, MOSS_X), z0: c.z, z1: 1.15, x0, y0, x1, y1 } };
+  }
+  glideOn(end = false) { const G = this.follow?.glide; if (G) G.n = end ? G.stops.length - 1 : Math.min(G.stops.length - 1, G.n + 1); }
+  mossCam(u) { // 나무 앞 → 숲 전체가 보일 만큼 물러남
+    const R = this.reveal, c = this.cam, z = REVEAL.near * (Math.max(REVEAL.far, zMin()) / REVEAL.near) ** u, tx = iso.x(MOSS.look.i, MOSS.look.j), ty = iso.y(MOSS.look.i, MOSS.look.j), k = u * 0.2, x = R.x - 8 + (tx - R.x) * k, y = R.y - 12 - 24 * Math.min(1, u * 4) + (ty - R.y + 34) * k;
+    Object.assign(c, { z, x: x - W / 2 / z, y: y - H / 2 / z }); this.camChanged();
+  }
+  drawMossFog() {
+    const R = this.reveal, F = this.mossFog, ctx = this.ctx, [bx, by, bw, bh] = F.box; if (!R) { ctx.drawImage(F.img, ...F.box); return; }
+    const h = this.t - R.t0; if (h > revealEnd(R.n)) { this.mossFog = null; return; }
+    const S = F.img.width / bw; ctx.drawImage(punch(this.fogWork ||= document.createElement('canvas'), F.img, (R.x - bx) * S, (R.y - 36 - by) * S, holeR(R.n, h) * S, h), bx, by, bw, bh);
+  }
+  // 문에서 걸어 나오는 클로드 일꾼과 펫들 · 문 안의 빛
+  pushReveal(draw) {
+    const R = this.reveal; if (!R) return; const h = this.t - R.t0; if (h > Math.max(revealEnd(R.n), R.n ? REVEAL.stay + REVEAL.off : 0)) { this.reveal = null; return; }
+    const lit = Math.min(1, h * 2 + 0.4) * Math.max(0, Math.min(1, (REVEAL.stay - h) / 2)); if (lit > 0) draw.push({ base: R.base + 0.001, f: () => { const ctx = this.ctx, x = R.x + REVEAL.door[0] * R.m, y = R.y + REVEAL.door[1]; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (0.62 + Math.sin(this.t * 2.1) * 0.08) * lit; ctx.drawImage(this.softGlow('255,226,130'), x - 26, y - 38, 52, 52); ctx.globalAlpha *= 0.6; ctx.drawImage(this.softGlow('206,244,130'), x - 48, y - 14, 80, 36); ctx.restore(); } });
+    for (let k = 0; k < R.n; k++) {
+      const w = walkerAt(k, h); if (!w) continue;
+      const i = R.at.i + (R.m > 0 ? w.a : w.b), j = R.at.j + (R.m > 0 ? w.b : w.a), x = iso.x(i, j), y = iso.y(i, j), base = Math.max(y, R.base + 0.01 + (y - R.y) * 1e-4), cheer = w.hop > 0.15 && w.hop < 1.05 ? Math.abs(Math.sin((w.hop - 0.15) / 0.9 * Math.PI * 2)) * 3 : 0;
+      if (!k) { const dir = w.walk ? 'down' : 'left', fr = w.walk ? Math.floor(h * 7) % 2 : 0; draw.push({ base, f: () => this.withAlpha(w.alpha, () => { const c = this.ctx; c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(x, y, 4.6, 1.7, 0, 0, 7); c.fill(); this.drawSprite(`farmer-${h < REVEAL.clear || w.walk ? 'down' : dir}-${fr}`, x, y - cheer); }) }); if (h > REVEAL.clear + 0.5 && h < REVEAL.clear + 3.2) draw.push({ base: 1e9, f: () => this.drawHintLabel(x, y - 25, tr('우와…!')) }); continue; }
+      const g = R.pets[k - 1]; g.i = i; g.j = j; g.tgt = w.walk || null; g.run = h > REVEAL.stay; g.dir = (w.side || -1) * R.m; if (!w.walk) { g.pose = 'wag'; if (w.hop && !g.react) g.react = { t: this.t, kind: 'pat' }; } else if (h > REVEAL.stay) g.react = null;
+      draw.push({ base, f: () => this.withAlpha(w.alpha, () => this.drawPet(x, y, g)) });
+    }
+  }
+  // 🌀 이끼 돌문 (나루의 영로): 장식으로 놓으면 문 안에 빛이 켜짐. openGate: 방금 놓은 문이 열리는 장면
+  openGate() { const d = this.state?.decor?.find((x) => x.id === 'spirit-gate'); if (!d) return false; this.gateT0 = this.t; const c = centerOf(d); this.focusPoint(iso.x(c.i, c.j), iso.y(c.i, c.j) - 24, 1.9); return true; }
+  gateH() { return this.t - (this.gateT0 ?? -99); } // 놓은 뒤 지난 초 (놓는 걸 본 게 아니면 이미 다 열린 것)
+  gateLit() { return gateOn(this.gateH()); }
+  // 🧺 돗자리 위 세 자리: 올려 둔 물건은 작게, 이웃이 바꿔 간 자리엔 보따리 (갓 놓인 듯 가끔 들썩)
+  fleaFx(d, x, y, draw) {
+    const slots = this.state?.flea?.slots; if (!slots) return; const ctx = this.ctx, base = iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4, bag = slots.some((s) => s?.by);
+    const at = FLEA_AT[d.id], n0 = footOf(d.id); this.fleaSewFx(d, x, y, n0, base, draw);
+    at.forEach(([k, dx, dy], n) => { const s = slots[k]; if (!s) return; draw.push({ base: base + 0.01 * (n + 1), f: () => {
+      const X = x + dx, Y = y + dy; ctx.save(); ctx.fillStyle = 'rgba(60,34,14,.22)'; ctx.beginPath(); ctx.ellipse(X, Y, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+      if (s.by) { const im = this.propImg('flea-bag'), hop = Math.max(0, Math.sin(this.t * 2.2 + k * 2.1) - 0.75) * 4; if (im) ctx.drawImage(im, X - 8.5, Y - 14.2 - hop * 1.6, 17, 16.4 + hop * 0.4); }
+      else { const name = artOf({ id: s.id }), sp = this.sp[name]; if (sp) { const z = Math.min(1, 17 / sp.w, 19 / sp.h); ctx.translate(X, Y); ctx.scale(z, z); ctx.drawImage(sp.c, -sp.w / 2, -sp.h + (sp.h - sp.ay) * 0.6, sp.w, sp.h); } }
+      ctx.restore(); } }); });
+    if (bag && !this.edit && this.cam.z > 0.8) draw.push({ base: 1e9, f: () => this.drawHintLabel(x, y - 25 + at[0][2], tr('보따리가 왔어요')) });
+  }
+  // 🧵 돗자리를 넓힌 순간: 천 조각들이 둘레에서 날아와 제자리에 내려앉음
+  fleaSew(uid) { this.sew = { uid, t0: this.t }; }
+  fleaSewFx(d, x, y, n, base, draw) {
+    const s = this.sew; if (s?.uid !== d.uid) return; const T = this.t - s.t0; if (T > 1.7) { this.sew = null; return; }
+    draw.push({ base: base + 0.5, f: () => { const ctx = this.ctx, N = 10 + n * 6; ctx.save(); ctx.lineWidth = 0.7; ctx.strokeStyle = '#5b3a1e';
+      for (let k = 0; k < N; k++) { const p = Math.min(1, Math.max(0, (T - (k / N) * 0.75) / 0.6)); if (p <= 0 || p >= 1) continue; const e = 1 - (1 - p) ** 3, a = k * 2.4, r = Math.sqrt((k + 0.5) / N) * n * 14, X = x + Math.cos(a) * (r + (1 - e) * 46), Y = y + Math.sin(a) * (r + (1 - e) * 46) * 0.5 - Math.sin(p * Math.PI) * 26, w = 7.5 * (1.25 - 0.25 * e), sp = (1 - e) * 5 + a;
+        ctx.save(); ctx.translate(X, Y); ctx.rotate(Math.sin(sp) * (1 - e) * 1.4); ctx.globalAlpha = Math.min(1, (1 - p) * 5); ctx.fillStyle = SCRAPS[k % SCRAPS.length]; ctx.beginPath(); ctx.moveTo(-w, 0); ctx.lineTo(0, -w / 2); ctx.lineTo(w, 0); ctx.lineTo(0, w / 2); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+      ctx.restore(); } });
+  }
+  gateSwirl(ctx, h) { drawSwirl(ctx, this.propImg('spirit-gate-loop'), h < 60 ? this.propImg(PORTAL_OPEN) : null, h); }
+  gateFx(d, x, y, draw) {
+    const on = this.gateLit(), ctx = this.ctx, t = this.t, base = iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4, inn = (f) => () => { ctx.save(); ctx.translate(x, y); ctx.scale(d.flip ? -GATE_Z : GATE_Z, GATE_Z); f(); ctx.restore(); };
+    const h = this.gateH(); for (const n of PORTAL_ART) this.propImg(n); if (h < 60 || this.state?.expedition?.spirit?.told === false) this.propImg(PORTAL_OPEN); if (!on) return;
+    draw.push({ base: -1e6 + y, f: inn(() => drawGateFloor(ctx, this.propImg('spirit-gate-floor'), t, on)) }, { base: base + 0.02, f: inn(() => { drawGateLit(ctx, this.propImg('spirit-gate-lit'), t, on); this.gateSwirl(ctx, h); drawPortalBurst(ctx, (c) => this.softGlow(c), h); }) });
+    if (on > 0.5 && !this.edit && this.state?.expedition?.spirit) draw.push({ base: 1e9, f: () => this.drawHintLabel(x - 4, y - 62, tr('숲의 심장')) });
+  }
+  focusHeart() { const d = this.state?.decor?.find((x) => x.id === 'heart-tree'); if (!d) return false; const c = centerOf(d); this.focusPoint(iso.x(c.i, c.j), iso.y(c.i, c.j) - 8, 1.15); return true; } // 문이 아래 메뉴에 가리지 않게
   fishingAt(e) {
     if (this.edit) return null;
     const p = this.toLocal(e), s = this.sp['ice-fishing'];
@@ -11138,18 +11715,36 @@ export class Scene {
     }
   }
   // 선물 상자를 연 순간: 상자가 움찔 → 통 튀어 오르며 펑! (섬광 · 사방으로 튀는 색종이 · 금빛 반짝이) + 큰 글씨
-  giftFx(x, y, label) {
-    (this.giftPops ||= []).push({ x, y, t0: this.t, seed: Math.random() * 100 });
-    setTimeout(() => this.float(label, x, y - 16, '#ffe9a8', true), 260);
+  // map { star, place }: 🗺️ 보물지도가 든 상자 — 금빛이 새며 덜컹거리다 열리고, 말린 지도가 떠올라 펼쳐짐. 돌려주는 값: 상자가 열리는 때(초)
+  giftFx(x, y, label, map = null) {
+    const pop = map ? 0.95 : 0.26;
+    (this.giftPops ||= []).push({ x, y, t0: this.t, seed: Math.random() * 100, map, pop, life: map ? pop + 4.4 : 1.8 });
+    setTimeout(() => this.float(label, x, map ? y + 12 : y - 16, '#ffe9a8', true), pop * 1000);
+    return pop;
   }
-  drawGiftPop(p) {
-    const ctx = this.ctx, t = this.t - p.t0, POP = 0.26;
+  // 🗺️ 스쳐 가던 별이 흘린 보물지도: 별을 잡은 하늘에서 팔랑팔랑 내려와 펼쳐짐. 돌려주는 값: 펼쳐지기 시작하는 때(초)
+  starMapFx(x, y, map) {
+    (this.giftPops ||= []).push({ x, y, t0: this.t, seed: Math.random() * 100, map, pop: 0.25, fall: true, life: 5.55 });
+    return 1.85;
+  }
+  drawGiftPop(p, day = false) { // day: 밝은 땅·눈밭에선 더하기 빛이 안 보여 지도 상자의 금빛을 그대로 칠함
+    const ctx = this.ctx, t = this.t - p.t0, POP = p.pop;
+    if (p.fall) { if (t >= POP) this.drawGiftMap(p, t - POP, day); return; } // 별에서 나온 지도: 상자·색종이 없이
+    if (p.map && t < POP) { // 덜컹덜컹 점점 세게, 뚜껑 틈으로 새는 금빛
+      const u = t / POP, hop = Math.abs(Math.sin(u * Math.PI * 4)) * (1 + u * 2.5), D = day ? '255,184,40' : '255,205,90', g = ctx.createRadialGradient(p.x, p.y - 9, 0, p.x, p.y - 9, 10 + 16 * u);
+      g.addColorStop(0, `rgba(${day ? '255,214,80' : '255,240,170'},${0.85 * u})`); g.addColorStop(0.5, `rgba(${D},${0.4 * u})`); g.addColorStop(1, `rgba(${D},0)`);
+      ctx.save(); if (!day) ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(p.x - 28, p.y - 37, 56, 56); ctx.restore();
+      ctx.save(); ctx.translate(p.x, p.y - hop); ctx.rotate(Math.sin(u * Math.PI * 9) * 0.16 * (0.3 + u)); this.drawSprite('tree-gift', 0, 0); ctx.restore();
+      return;
+    }
+    if (p.map) this.drawGiftMap(p, t - POP, day);
     if (t < POP) { // 움찔 (납작 → 길쭉) 하며 들썩
       const u = t / POP, sx = 1 + Math.sin(u * Math.PI * 2) * 0.18, sy = 1 - Math.sin(u * Math.PI * 2) * 0.2, hop = Math.sin(u * Math.PI) * 3;
       ctx.save(); ctx.translate(p.x, p.y - hop); ctx.scale(sx, sy); this.drawSprite('tree-gift', 0, 0); ctx.restore();
       return;
     }
-    const u = (t - POP) / (1.8 - POP), e = 1 - (1 - Math.min(1, u * 2.2)) ** 3;
+    const u = (t - POP) / 1.54, e = 1 - (1 - Math.min(1, u * 2.2)) ** 3;
+    if (u >= 1) return;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const fl = Math.max(0, 1 - u / 0.14), fg = ctx.createRadialGradient(p.x, p.y - 8, 0, p.x, p.y - 8, 26);
     fg.addColorStop(0, `rgba(255,255,235,${0.95 * fl})`); fg.addColorStop(0.35, `rgba(255,220,140,${0.5 * fl})`); fg.addColorStop(1, 'rgba(255,200,120,0)');
@@ -11166,6 +11761,69 @@ export class Scene {
       ctx.fillStyle = `rgba(${cols[n % cols.length]},${a})`; ctx.fillRect(-1.1, -0.6, 2.2, 1.2); ctx.restore();
     }
     for (let n = 0; n < 8; n++) { const ang = (n / 8) * Math.PI * 2 + p.seed, d = 6 + 14 * e; this.drawTwinkle(p.x + Math.cos(ang) * d, p.y - 8 + Math.sin(ang) * d * 0.7, 1.3 * (1 - u), 1 - u, '255,240,190'); }
+  }
+  // 🗺️ 상자에서 나온 지도 (s: 열린 뒤 초): 말린 채 빙글 떠오름 → 양옆으로 펼쳐짐 → 별이 하나씩 · 가는 곳 → 위로 사라짐
+  drawGiftMap(p, s, day = false) {
+    const ctx = this.ctx, cl = (v) => Math.max(0, Math.min(1, v)), k = Math.max(1, 1.9 / this.cam.z), HW = 17, HH = 12;
+    const seen = cl(s / 0.15), fl = p.fall ? cl(s / 1.65) : 1; if (p.fall) s = Math.max(0, s - 0.9); // 내려오는 지도: 1.65초 동안 흔들리며 내려온 다음 펼쳐짐
+    const up = p.fall ? 1 - (1 - fl) ** 2 : 1 - (1 - cl(s / 0.75)) ** 3, op = cl((s - 0.7) / 0.6), o = op * op * (3 - 2 * op), out = cl((s - 3.8) / 0.55), a = seen * (1 - out);
+    const room = p.y - this.toLocal({ clientX: 0, clientY: 96 }).y - (HH + 14) * k; // 화면 위 바에 가리지 않는 만큼만 떠오름
+    const bob = s > 0.75 ? Math.sin((s - 0.75) * 2.4) * 0.9 : 0, sway = Math.sin(fl * Math.PI * 4) * (1 - fl); // 좌우로 두 번 크게, 점점 작게
+    let X = p.x, Y = p.y - 8 - Math.max(20, Math.min(48 * k, room)) * up - out * 8 + bob;
+    if (p.fall) { // 별을 잡은 하늘에서 아래로 (위쪽 별가루 카드·아래 농기구 줄에 가리지 않는 높이까지만)
+      const top = this.toLocal({ clientX: 0, clientY: 226 }).y + (HH + 16) * k, low = this.toLocal({ clientX: 0, clientY: innerHeight - 230 }).y - (HH + 16) * k;
+      X += sway * 26 * k; Y = p.y + (Math.max(top, Math.min(low, p.y + 62 * k)) - p.y) * up - Math.abs(sway) * 5 * k - out * 8 + bob;
+    }
+    ctx.save();
+    ctx.globalAlpha = a;
+    // 상자에서 지도까지 빛기둥 · 지도 뒤에서 천천히 도는 빛살
+    if (!day) ctx.globalCompositeOperation = 'lighter';
+    const G = day ? '255,190,45' : '255,215,110', bm = ctx.createLinearGradient(0, p.y - 6, 0, Y), ba = 0.55 * (1 - cl((s - 1.2) / 1.4) * 0.75), bw = 9 * k;
+    bm.addColorStop(0, `rgba(${G},${ba * (day ? 1.3 : 1)})`); bm.addColorStop(1, `rgba(${G},${ba * 0.25})`);
+    ctx.fillStyle = bm; ctx.beginPath(); ctx.moveTo(p.x - 4, p.y - 6); ctx.lineTo(X - bw, Y); ctx.lineTo(X + bw, Y); ctx.lineTo(p.x + 4, p.y - 6); ctx.fill();
+    const R = (14 + 20 * o) * k, rg = ctx.createRadialGradient(X, Y, 0, X, Y, R);
+    rg.addColorStop(0, `rgba(${G},.75)`); rg.addColorStop(0.45, `rgba(${G},.5)`); rg.addColorStop(1, `rgba(${G},0)`);
+    ctx.fillStyle = rg; ctx.beginPath();
+    for (let n = 0; n < 12; n++) { const b = s * 0.45 + (n / 12) * Math.PI * 2; ctx.moveTo(X, Y); ctx.arc(X, Y, R, b, b + 0.24); ctx.lineTo(X, Y); }
+    ctx.fill(); ctx.beginPath(); ctx.arc(X, Y, R * 0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    // 지도: 가운데에서 두 두루마리 끝이 벌어지며 드러남
+    ctx.save();
+    ctx.translate(X, Y); ctx.scale(k, k); ctx.rotate(p.fall ? sway * 0.7 + (1 - o) * 0.25 * fl : (1 - up) * -5.5 + (1 - o) * 0.5 * up);
+    const w = HW * o, rod = 2.3;
+    if (o > 0.01) { ctx.save(); ctx.beginPath(); ctx.rect(-w, -HH - 2, w * 2, HH * 2 + 4); ctx.clip(); ctx.drawImage(this.giftMapArt(), -HW, -HH, HW * 2, HH * 2); ctx.restore(); }
+    ctx.lineWidth = 0.9; ctx.strokeStyle = '#2b1a0c';
+    for (const sd of [-1, 1]) {
+      ctx.fillStyle = sd < 0 ? '#fbf0cb' : '#e6cf95'; ctx.beginPath(); ctx.roundRect(sd * (w + rod * 0.75 * cl(o * 6)) - rod, -HH - 1.6, rod * 2, HH * 2 + 3.2, 1.6); ctx.fill(); ctx.stroke();
+    }
+    if (o < 0.12) { ctx.fillStyle = '#d8452e'; ctx.beginPath(); ctx.roundRect(-4.6, -1.8, 9.2, 3.6, 1); ctx.fill(); ctx.stroke(); } // 묶은 빨간 끈
+    ctx.restore();
+    // 별 하나씩 · 가는 곳
+    for (let n = 0; n < p.map.star; n++) {
+      const v = cl((s - 1.4 - n * 0.2) / 0.28); if (!v) continue;
+      const z = (1 + Math.sin(v * Math.PI) * 0.7) * v * 4.4 * k, sx = X + (n - (p.map.star - 1) / 2) * 10 * k, sy = Y - (HH + 7.5) * k;
+      ctx.beginPath(); for (let q = 0; q < 10; q++) { const b = -Math.PI / 2 + (q * Math.PI) / 5, rr = q % 2 ? z * 0.48 : z; ctx.lineTo(sx + Math.cos(b) * rr, sy + Math.sin(b) * rr); } ctx.closePath();
+      ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = '#6b3f0c'; ctx.lineWidth = 0.9 * k; ctx.lineJoin = 'round'; ctx.stroke(); ctx.fill();
+      if (v < 1) this.drawTwinkle(sx, sy, 5 * k * (1 - v), 1 - v);
+    }
+    if (s > 1.3) { ctx.globalAlpha = a * cl((s - 1.3) / 0.25); this.drawPill(X, Y + (HH + 8) * k, p.map.place, false, 13); ctx.globalAlpha = a; }
+    if (s > 0.6) for (let n = 0; n < 6; n++) { const ph = (s * 0.7 + n / 6) % 1, b = n * 2.4 + p.seed; this.drawTwinkle(X + Math.cos(b) * (HW + 5) * k, Y + Math.sin(b) * (HH + 3) * k - ph * 6 * k, 1.5 * k, Math.sin(ph * Math.PI) * a, day ? '255,176,30' : '255,240,180'); }
+    ctx.restore();
+  }
+  // 펼친 지도 그림 (한 번만 그려 둠): 양피지 · 숲과 산 · 점선 길 · 빨간 X
+  giftMapArt() {
+    if (this.giftMapCv) return this.giftMapCv;
+    const c = document.createElement('canvas'), z = 10; c.width = 34 * z; c.height = 24 * z;
+    const g = c.getContext('2d'); g.scale(z, z); g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(0, 0.8); for (let n = 1; n <= 17; n++) g.lineTo(n * 2, n % 2 ? 0.5 : 1.1); for (let n = 17; n >= 0; n--) g.lineTo(n * 2, n % 2 ? 23.5 : 22.9); g.closePath();
+    g.fillStyle = '#f3e2b2'; g.fill(); g.strokeStyle = '#2b1a0c'; g.lineWidth = 1; g.stroke();
+    g.fillStyle = 'rgba(190,140,70,.22)'; for (const [x, y, r] of [[6, 18, 3.6], [27, 5, 3.2], [18, 20, 2.4]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+    g.strokeStyle = '#7fa650'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(9, 8); g.quadraticCurveTo(11.6, 4.2, 14.2, 8); g.moveTo(13, 6.8); g.quadraticCurveTo(15.4, 3.6, 18, 7.6); g.stroke();
+    g.strokeStyle = '#a97c45'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(19, 18.5); g.lineTo(21.6, 14.4); g.lineTo(24.2, 18.5); g.moveTo(23, 16.6); g.lineTo(24.8, 14); g.lineTo(27.4, 18.5); g.stroke();
+    g.strokeStyle = '#7a4a22'; g.lineWidth = 1.2; g.setLineDash([1.7, 2]); g.beginPath(); g.moveTo(6.5, 17.5); g.bezierCurveTo(9, 10, 15, 11.5, 17, 13.4); g.bezierCurveTo(19, 15, 23, 13, 25.6, 9.6); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#d8452e'; g.beginPath(); g.arc(6.5, 17.5, 1.3, 0, 7); g.fill();
+    for (const [col, lw] of [['#2b1a0c', 2.7], ['#d8452e', 1.5]]) { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(25.2, 6); g.lineTo(28.4, 9.2); g.moveTo(28.4, 6); g.lineTo(25.2, 9.2); g.stroke(); }
+    return (this.giftMapCv = c);
   }
   // 선물 상자: 가끔 통 튀어 오르며 반짝 (열어 달라는 듯) — 바닥 그림자 + 은은한 금빛
   drawTreeGift(x, y, seed) {
@@ -11196,10 +11854,10 @@ export class Scene {
   // 🗺️ 개척지로 화면을 옮김: 안 열렸으면 🚧 팻말, 열렸으면 그 구역 한가운데 (호수 · 들판)
   // lift: 팻말을 화면 위쪽에 두기 (가운데에 뜨는 안내 창에 가리지 않게)
   focusFrontier(id, { lift = false } = {}) {
-    const z = (this.state?.frontier || []).find((x) => x.id === id) || FRONTIER_BY_ID[id];
+    const z = id === 'moss' ? MOSS : (this.state?.frontier || []).find((x) => x.id === id) || FRONTIER_BY_ID[id];
     if (!z) return;
-    const open = (this.state?.frontierOpen || []).includes(id);
-    const c = open ? { lake: LAKE, meadow: MEADOW }[id] : { i: z.sign.i + 0.5, j: z.sign.j + 0.5 };
+    const open = id === 'moss' || (this.state?.frontierOpen || []).includes(id);
+    const c = open ? { lake: LAKE, meadow: MEADOW, moss: MOSS.look }[id] : { i: z.sign.i + 0.5, j: z.sign.j + 0.5 };
     if (c) this.focusPoint(iso.x(c.i, c.j), iso.y(c.i, c.j) - (open ? 0 : 14) + (lift && !open ? (H / 1.8) * 0.27 : 0), open ? 1.2 : 1.8);
   }
   // 🏠 농가로 화면 이동 (증축 잔치를 '나중에'로 닫았을 때 어디 있는지 보여 줌)
@@ -11227,13 +11885,30 @@ export class Scene {
     this.petReact(uid, 'pat');
     return true;
   }
+  // 🟫 지금 코인으로 넓힐 수 있는 두 칸: 바닥에 금빛 칸과 ＋ / 위(top)에 값 (app.js 가 growSpot 을 채움)
+  drawGrowSpot(top) {
+    const ctx = this.ctx, g = this.growSpot, cs = [g.at, g.at + 1].filter((n) => n < FP * FIELDS.length).map((n) => plotIJ(n));
+    if (!cs.length) return;
+    if (top) { const a = cs[0], b = cs.at(-1); return this.drawCoinPill(iso.x((a.i + b.i + 1) / 2, (a.j + b.j + 1) / 2), iso.y((a.i + b.i + 1) / 2, (a.j + b.j + 1) / 2) - 13 + Math.sin(this.t * 2.4) * 0.6, g.text, 13); }
+    const pulse = 0.5 + Math.sin(this.t * 3) * 0.5;
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (const { i, j } of cs) {
+      const x = iso.x(i + 0.5, j + 0.5), y = iso.y(i + 0.5, j + 0.5);
+      ctx.beginPath(); ctx.moveTo(x, y - 5.6); ctx.lineTo(x + 11.2, y); ctx.lineTo(x, y + 5.6); ctx.lineTo(x - 11.2, y); ctx.closePath();
+      ctx.fillStyle = `rgba(255, 206, 84, ${0.42 + pulse * 0.22})`; ctx.fill();
+      ctx.strokeStyle = `rgba(178, 116, 30, ${0.6 + pulse * 0.35})`; ctx.lineWidth = 1; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 3.2, y); ctx.lineTo(x + 3.2, y); ctx.moveTo(x, y - 3.2); ctx.lineTo(x, y + 3.2);
+      ctx.strokeStyle = '#7a4a1c'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.restore();
+  }
   // 🌱 심기 모드 구획 표시: 바닥(under) — 마우스가 올라간 구획(또는 '모든 밭')을 밝게 채움 /
   // 위(top) — 모든 구획 테두리를 깜빡이는 점선으로, 올라간 구획은 굵은 실선 (울타리·작물에 가리지 않게 맨 나중에)
   drawPlantFields(top) {
     const ctx = this.ctx, nf = Math.min(FIELDS.length, Math.ceil((this.state?.plots.length || 0) / FP)), pulse = 0.5 + Math.sin(this.t * 4) * 0.5;
     ctx.save();
     for (let k = 0; k < nf; k++) {
-      const f = FIELDS[k], on = this.plantAll || k === this.plantField, m = this.toolMarks?.[k];
+      const f = FIELDS[k], on = this.plantAll || (!this.oneCell && k === this.plantField), m = this.toolMarks?.[k];
       if (!top && !on && !m?.on) continue;
       const c = [[f.i, f.j], [f.i + FN, f.j], [f.i + FN, f.j + FN], [f.i, f.j + FN]].map(([a, b]) => [iso.x(a, b), iso.y(a, b)]);
       ctx.beginPath(); ctx.moveTo(...c[0]); for (const q of c.slice(1)) ctx.lineTo(...q); ctx.closePath();
@@ -11244,10 +11919,29 @@ export class Scene {
       ctx.strokeStyle = m?.no && !m.on ? `rgba(150, 140, 125, ${on ? 0.95 : 0.6})` : on || m?.on ? 'rgba(255, 238, 150, .95)' : `rgba(255, 244, 200, ${0.45 + pulse * 0.35})`;
       ctx.lineWidth = on || m?.on ? 1.6 : 0.9;
       ctx.stroke();
-      const label = m && (on ? m.tip : m.tag);
-      if (label) this.drawPill(iso.x(f.i + FN / 2, f.j + FN / 2), iso.y(f.i + FN / 2, f.j + FN / 2) - 4, label, m.no && !m.on ? true : m.on && !m.rest ? 'good' : false, 14); // 든 농기구로 본 이 밭: 늘 보이는 말 · 올리면 누르면 될 일
+    }
+    const n = this.oneCell && !this.plantAll ? this.plantCell : -1;
+    if (n >= 0 && this.state?.plots[n]) { // '한 칸': 올라간 그 칸만
+      const { i, j } = plotIJ(n), no = this.toolMarks && this.cellTip?.(n)?.no;
+      ctx.beginPath(); [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].forEach(([a, b], q) => ctx[q ? 'lineTo' : 'moveTo'](iso.x(a, b), iso.y(a, b))); ctx.closePath();
+      if (top) { ctx.setLineDash([]); ctx.lineJoin = 'round'; ctx.lineWidth = 1.4; ctx.strokeStyle = no ? 'rgba(150, 140, 125, .95)' : 'rgba(255, 238, 150, .98)'; ctx.stroke(); }
+      else { ctx.fillStyle = no ? 'rgba(70, 60, 50, .4)' : `rgba(255, 230, 120, ${0.4 + pulse * 0.2})`; ctx.fill(); }
     }
     ctx.restore();
+  }
+  // 든 농기구로 본 이 밭: 늘 보이는 말 · 올리면 누르면 될 일. 눈·노을빛에 바래지 않게 맨 나중에 그림
+  drawFieldLabels(v) {
+    if (!this.toolMarks || this.edit) return;
+    const nf = Math.min(FIELDS.length, Math.ceil((this.state?.plots.length || 0) / FP)), z = (this.cssScale || 2.5) * this.cam.z;
+    for (let k = 0; k < nf; k++) {
+      const f = FIELDS[k], m = this.toolMarks[k], label = m && (this.plantAll || (!this.oneCell && k === this.plantField) ? m.tip : m.tag), x = iso.x(f.i + FN / 2, f.j + FN / 2);
+      if (!label) continue;
+      let y = iso.y(f.i + FN / 2, f.j + FN / 2) - 4;
+      if (label.includes('\n')) { const h = this.pillBox(x, y, label, 14).h; y = Math.max(iso.y(f.i, f.j) - h * 0.35, v.y + 100 / z + h / 2); } // 여러 줄은 손에 든 농기구에 안 가리게 밭 위쪽 모서리에 (위 메뉴 아래로)
+      this.drawPill(x, y, label, m.no && !m.on ? true : m.on && !m.rest ? 'good' : false, 14);
+    }
+    const c = this.oneCell && !this.plantAll && this.plantCell >= 0 && this.state?.plots[this.plantCell] ? this.cellTip?.(this.plantCell) : null, q = c && this.plotCenter(this.plantCell);
+    if (c) this.drawPill(q.x, q.y + 8 + 13 / z, c.tip, c.no ? true : c.on ? 'good' : false, 14);
   }
   // 밭 칸 하나로 화면 이동 (🟫 '밭부터 넓히기': 덜 넓힌 구획으로)
   focusPlot(n) {
@@ -11472,7 +12166,7 @@ export class Scene {
   }
   // 펫이 그려진 자리 (개집 안에서 자면 문 자리)
   petXY(g) {
-    return { x: g.scr ? g.scr.x : g.inside && g.inXY ? g.inXY.x : iso.x(g.i, g.j), y: g.scr ? g.scr.y : g.inside && g.inXY ? g.inXY.y + 1 : this.gy(g.i, g.j) - (g.lift || 0) };
+    return { x: g.scr ? g.scr.x : g.inside && g.inXY ? g.inXY.x : iso.x(g.i, g.j), y: g.scr ? g.scr.y : g.inside && g.inXY ? g.inXY.y + 1 : this.gy(g.i, g.j) - (g.lift || 0) - (g.airZ || 0) };
   }
   // 🐾 누른 곳이 반려동물 집 그림이면 그 집 (꾸미기 중엔 없음)
   petHomeAt(e) {
@@ -11480,7 +12174,7 @@ export class Scene {
     const p = this.toLocal(e);
     let best = null, base = -Infinity;
     for (const d of this.state?.decor || []) {
-      if (!this.petOf[d.id] || (d.id === 'fox-bead' && !this.state.pets?.[d.uid])) continue;
+      if (!this.petOf[d.id] || this.homeEmpty(d)) continue;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) - this.decorLift(d);
       if (y > base && this.spriteHit(artOf(d), x, y, d.flip, p.x, p.y)) { best = d; base = y; }
     }
@@ -11494,7 +12188,8 @@ export class Scene {
       if (!g.uid || g.riding || g.bathing) continue;
       const { x, y } = this.petXY(g);
       const dx = p.x - x, dy = p.y - y;
-      if (Math.abs(dx) < 5.5 && dy > -11 && dy < 2 && (!best || y > best.y)) best = { g, y };
+      const tall = PETS[g.kind].tall || 11;
+      if (Math.abs(dx) < tall / 2 && dy > -tall && dy < 2 && (!best || y > best.y)) best = { g, y };
     }
     return best?.g || null;
   }
@@ -11563,15 +12258,41 @@ export class Scene {
   // 여러 칸 장식 옆(앞쪽: i 나 j 가 장식 끝 이상)에서 화면상 그림 폭 안이면 그 장식보다 나중에(앞에) 그릴 깊이
   bigDecorBase(i, j, base) {
     const x = iso.x(i, j);
-    for (const d of this.state?.decor || []) {
+    for (const d of this.bigDecorNear(x)) {
       const n = footOf(d.id);
-      if (n < 2 || WALKABLE_DECOR.has(d.id) || !(i >= d.i + n || j >= d.j + n)) continue;
+      if (!(i >= d.i + n || j >= d.j + n)) continue;
       if (!this.liftAt(i, j) !== !this.decorLift(d)) continue; // 🏞️ 언덕 위와 아래는 서로 앞뒤를 따지지 않음 (높이가 달라 겹쳐 보이는 자리가 다름)
       const cx = iso.x(d.i + n / 2, d.j + n / 2), half = Math.max(iso.x(n, 0) - iso.x(0, 0), (this.sp[artOf(d)]?.w || 0) / 2);
       if (x < cx - half - 2 || x > cx + half + 2) continue;
       base = Math.max(base, iso.y(d.i + n, d.j + n) - 4 + 0.01);
     }
     return base;
+  }
+  // 화면 x 근처의 여러 칸 장식만 (세로 띠 BIG_BAND px 마다 모아 둠) — 그리는 장식·동물마다 농장의 모든 장식을 훑지 않게. 장식이나 그림이 바뀔 때만 다시 모음
+  bigDecorNear(x) {
+    const decor = this.state?.decor || [], nSp = this.spCount();
+    let M = this.bigBands;
+    if (!M || M.decor !== decor || M.nSp !== nSp) {
+      M = this.bigBands = { decor, nSp, at: new Map() };
+      for (const d of decor) {
+        const n = footOf(d.id);
+        if (n < 2 || WALKABLE_DECOR.has(d.id)) continue;
+        const cx = iso.x(d.i + n / 2, d.j + n / 2), half = Math.max(iso.x(n, 0) - iso.x(0, 0), (this.sp[artOf(d)]?.w || 0) / 2) + 2; // bigDecorBase 가 보는 폭과 같게
+        for (let b = Math.floor((cx - half) / BIG_BAND); b <= Math.floor((cx + half) / BIG_BAND); b++) {
+          if (!M.at.has(b)) M.at.set(b, []);
+          M.at.get(b).push(d);
+        }
+      }
+    }
+    return M.at.get(Math.floor(x / BIG_BAND)) || [];
+  }
+  // 불러온 그림 수 (한 장면에 한 번만 셈 — 선로 칸·장식마다 물어봄)
+  spCount() {
+    const C = this.spCounted;
+    if (C && C.t === this.t && C.sp === this.sp) return C.n;
+    const n = Object.keys(this.sp || {}).length;
+    this.spCounted = { t: this.t, sp: this.sp, n };
+    return n;
   }
   actorBase(i, j, y) {
     let base = y + this.liftAt(i, j); // 🏞️ 언덕 위에 올려 그린 y 를 받아도 정렬은 평지 자리 기준
@@ -11615,7 +12336,7 @@ export class Scene {
   // 밭 안은 걸을 수 있지만 울타리를 넘을 수는 없다 → crossOK 가 문으로만 드나들게 함
   blockedTile(i, j) {
     if (this.decorBlock?.has(`${i},${j}`)) return true;
-    const frozen = this.season === 'winter'; // ❄️ 겨울엔 물길·호수가 얼어 그 위로 걸어 다님
+    const frozen = this.season === 'winter' && !mossAt(i, j); // ❄️ 겨울엔 물길·호수가 얼어 그 위로 걸어 다님
     if (isLakeOpen() && inCliffStream(i, j) && !frozen && !BRIDGES[`${i},${j}`]) return true; // 🏞️ 능선 위 물길: 다리로만 건넘 (절벽 벽은 fenceBlocks 가 막음)
     if (!frozen && isLake(i, j) && !BRIDGES[`${i},${j}`]) return true; // 호수: 다리를 놓은 칸으로만 건넘
     if (!frozen && this.groundAt(i, j) === 'water' && !this.stoneAt?.has(`${i},${j}`) && !BRIDGES[`${i},${j}`]) return true; // 물길: 디딤돌·다리를 놓은 칸으로만 건넘
@@ -11993,7 +12714,7 @@ export class Scene {
       // 레모네이드 노점 앞에서도 쉼
       ...dec.filter((d) => d.id === 'lemonade-stand').map((d) => ({ i: d.i + 0.5, j: d.j + 1.5, eat: true })),
       // 벤치·그네·파라솔 테이블 의자에는 앉고, 해먹에는 누워 잠 (앞 칸까지 걸어가서)
-      ...dec.filter((d) => SEATS[d.id] && (d.id !== 'swan-dock' || (this.swanHome(d) && (this.season !== 'winter' || Math.random() < 0.3)))) /* ❄️ 겨울엔 가끔만 와서 얼어붙은 보트를 보고 감 */.flatMap((d) => SEATS[d.id].map((S, k) => ({ ...(S.front ? { i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip] } : seatFront(d)), seat: { uid: d.uid, k }, eat: d.id === 'parasol-table', callOnly: S.callOnly && SEAT_PIN !== d.id, dress: d.id === 'pumpkin-carriage' }))).filter((p) => !p.callOnly || (rest && Math.random() < ROCKET_REST_CHANCE)).filter((p) => !p.dress || this.wantsParty(who)), // 🥕 로켓은 주로 불렀을 때 · 쉬러 갈 때는 가끔만 후보에 (확인용 ?seat= 이면 늘 넣음)
+      ...dec.filter((d) => SEATS[d.id] && (d.id !== 'swan-dock' || (this.swanHome(d) && (!this.dockIced(d) || Math.random() < 0.3)))) /* ❄️ 겨울엔 가끔만 와서 얼어붙은 보트를 보고 감 */.flatMap((d) => SEATS[d.id].map((S, k) => ({ ...(S.front ? { i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip] } : seatFront(d)), seat: { uid: d.uid, k }, eat: d.id === 'parasol-table', callOnly: S.callOnly && SEAT_PIN !== d.id, dress: d.id === 'pumpkin-carriage' }))).filter((p) => !p.callOnly || (rest && Math.random() < ROCKET_REST_CHANCE)).filter((p) => !p.dress || this.wantsParty(who)), // 🥕 로켓은 주로 불렀을 때 · 쉬러 갈 때는 가끔만 후보에 (확인용 ?seat= 이면 늘 넣음)
       // 🌳 세계수 그늘은 마을 쉼터: 자리를 한 번 더 넣어 더 자주 감
       ...dec.filter((d) => d.id === 'world-tree').flatMap((d) => SEATS[d.id].map((S, k) => ({ i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip], seat: { uid: d.uid, k } }))),
       ...this.poolRest(), { i: 13.5, j: 12.5 }, { i: door().i + 0.6, j: door().j + 0.8 },
@@ -12123,18 +12844,21 @@ export class Scene {
 
     // 그림자 (빛은 왼쪽 위)
     // 보이는 나무를 한 번만 골라 두고(그림자·나무 그리기에 같이 씀), 그림자는 한 경로로 모아 한 번에 칠함
-    const trees = this.trees.filter((tr) => inView(tr.x, tr.y) && !clear(tr));
+    const gateHid = (tr) => tr.gate.some((a) => RAILS[`${a},${tr.tj}`]) || !!RAILS[`${tr.ti},${tr.tj}`] || decor.some((d) => { const n = footOf(d.id); return tr.tj >= d.j && tr.tj < d.j + n && tr.gate.some((a) => a >= d.i && a < d.i + n); });
+    const trees = this.trees.filter((tr) => inView(tr.x, tr.y) && !(tr.gate ? gateHid(tr) : clear(tr) || tr.cells?.some(([a, c]) => taken.has(`${a},${c}`))));
     ctx.fillStyle = 'rgba(10,40,10,.25)';
     ctx.beginPath();
     for (const tr of trees) {
-      const sp = this.sp[tr.name];
+      if (tr.glow) continue; // 버섯은 작아서 그림자 없이
+      if (tr.gate) { for (const [a, b] of [[-24, -12], [24, 12]]) { ctx.moveTo(tr.x + a + 25, tr.y + b + 1); ctx.ellipse(tr.x + a + 6, tr.y + b + 1, 19, 8, 0, 0, Math.PI * 2); } continue; }
+      const sp = tr.green ? this.greenSp(tr.name)[tr.name] : this.sp[tr.name];
       const r = ((sp.m.r || 30) / S) * sp.ds;
       ctx.moveTo(tr.x + 4 + r * 0.95, tr.y);
       ctx.ellipse(tr.x + 4, tr.y, r * 0.95, r * 0.42, 0, 0, Math.PI * 2);
     }
     // 꾸미기로 심은 나무(크기 고르는 나무·사과나무)도 같은 그림자. 큰 나무는 그림자도 커서 화면 밖 밑동도 봄
     for (const d of s?.decor || []) {
-      if (!DECOR_SIZES[d.id] || (this.edit && this.held(d.uid))) continue;
+      if ((!DECOR_SIZES[d.id] && d.id !== 'heart-tree') || (this.edit && this.held(d.uid))) continue;
       const sp = this.sp[artOf(d)];
       if (!sp) continue;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) - this.decorLift(d);
@@ -12185,6 +12909,7 @@ export class Scene {
       ctx.beginPath(); ctx.moveTo(x, y + 3); ctx.lineTo(x + 10, y + 8); ctx.lineTo(x, y + 13); ctx.lineTo(x - 10, y + 8); ctx.closePath(); ctx.stroke();
     }
     ctx.setLineDash([]);
+    if (this.growSpot && !this.edit && !this.plantMode && !this.toolMarks) this.drawGrowSpot(false);
     if ((this.plantMode || this.toolMarks) && s) this.drawPlantFields(false); // 🌱 심기 모드: 누르면 바뀔 구획 바닥을 밝게 (테두리는 울타리 위로 맨 나중에)
 
     // 깊이 정렬
@@ -12271,6 +12996,7 @@ export class Scene {
     }
     // 🗺️ 안 열린 개척지: 그 땅을 덮는 안개 (꾸미기 중에도) + 🚧 개척 팻말 (나무에 가려지지 않게 맨 앞)
     draw.push({ base: 9e8, f: () => this.drawFrontierMist() });
+    this.pushReveal(draw);
     if (!this.edit && this.state?.frontier) {
       for (const { z, x, y } of this.frontierSigns()) if (inView(x, y)) draw.push({ base: 9e8 + 1 + y, f: () => this.drawFrontierSign(z, x, y) });
     }
@@ -12314,7 +13040,7 @@ export class Scene {
         draw.push({ base: y - Math.abs(mid) / 2 - 0.2, f: () => this.drawGreenhouse(x, y, light.night, x0, x1, false, door) });
       }
     }
-    for (const tr of trees) draw.push({ base: tr.y + (tr.up || 0), f: () => this.drawSprite(tr.name, tr.x, tr.y) }); // 🏞️ 언덕 위 나무도 평지 자리 기준으로 앞뒤
+    for (const tr of trees) if (tr.gate) this.drawGateParts(draw, tr); else draw.push({ base: tr.y + (tr.up || 0), f: () => (tr.green ? this.drawGreen(tr.name, tr.x, tr.y) : this.drawSprite(tr.name, tr.x, tr.y)) }); // 🏞️ 언덕 위 나무도 평지 자리 기준으로 앞뒤
     for (const m of s?.snowmen || []) {
       // 🏞️ 폭포 언덕(능선 뒤) 위 눈사람은 땅 높이만큼 올려 그림 · 앞뒤 순서는 언덕 위 나무처럼 평지 자리 기준
       const x = iso.x(m.i + 0.5, m.j + 0.5), y0 = iso.y(m.i + 0.5, m.j + 0.5), y = this.gy(m.i + 0.5, m.j + 0.5);
@@ -12384,7 +13110,8 @@ export class Scene {
     const themeLights = [], starLamps = [], queenHouses = [], crystals = [], beacons = [], treeLights = [], digBulbs = [], digTents = [], ferrisLights = [], warmLamps = [], fwHills = [], emberHoles = [], ufoWins = [];
     const blink = s?.boosted && Math.floor(this.t * 3) % 2 === 0;
     const bigN = decor.some((d) => footOf(d.id) > 1 && !WALKABLE_DECOR.has(d.id));
-    decor.forEach((d) => {
+    const evergreen = ZONE_SHOWN.has('moss') && (this.season === 'winter' || this.season === 'autumn');
+    const drawDecor = (d) => {
       if (this.edit && this.held(d.uid)) return;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) + this.decorDip(d);
       if (d.id === 'balloon-port') this.balloonFx(d, x, y, draw, night); // 🎈 정류장이 화면 밖이어도 나는 열기구는 보이게 (컬링 전에)
@@ -12392,7 +13119,7 @@ export class Scene {
       // 아주 큰 나무는 밑동이 화면 밖이어도 가지가 화면에 걸칠 수 있음 → 그림 크기만큼 넓게 봄
       const big = this.sp[artOf(d)];
       if (big && big.w > 80 ? !(x > v.x - big.w && x < v.x + v.w + big.w && y > v.y - 10 && y < v.y + v.h + big.h) : !inView(x, y)) return;
-      const art = d.id === 'scarecrow' ? (blink ? 'scarecrow-on' : 'scarecrow-off') : d.id === 'snow-tree' && night ? 'snow-tree-lit' : d.id === 'lantern-pavilion' && night ? 'lantern-pavilion-lit' : d.id === 'swan-dock' && this.season === 'winter' ? 'swan-dock-winter' : artOf(d);
+      const art = d.id === 'scarecrow' ? (blink ? 'scarecrow-on' : 'scarecrow-off') : d.id === 'snow-tree' && night ? 'snow-tree-lit' : d.id === 'lantern-pavilion' && night ? 'lantern-pavilion-lit' : d.id === 'swan-dock' && this.dockIced(d) ? 'swan-dock-winter' : artOf(d);
       // 납작한 장식은 깊이 정렬에서 맨 앞(=가장 먼저 그림) → 일꾼이 위를 걸어도 가려지지 않음
       // 여러 칸 장식은 건물처럼 앞 모서리 기준 (뒤쪽 칸 옆을 지나는 일꾼이 그림에 가려지게)
       const n = footOf(d.id);
@@ -12423,6 +13150,10 @@ export class Scene {
       if (d.id === 'carrot-rocket' && !this.edit) this.rocketFx(d, x, y, base, draw); // 🥕 뽑아 발사하는 동안: 흙더미 + 움직이는 로켓 + 밧줄 + 흙덩이·김
       if (d.id === 'pumpkin-carriage' && !this.edit) this.carriageFx(d, x, y, base, draw); // 🎃 갈아입는 동안: 들썩들썩 · 반짝이 · 펑!
       if (d.id === 'popcorn-cart' && !this.edit) this.popcornFx(d, x, y, base, draw);
+      if (d.id === 'trophy-haechi-4') { // 🍃 사계절 해치 석상: 네 계절이 둘레를 돎 · 밤에는 석상과 조각이 은은히 빛남
+        const shine = this.seasonRing(d, x, y, base, draw);
+        if (night && shine) { const at = { x, y: y - 26, base, k: 0, seed: d.uid || 1 }; themeLights.push({ ...at, L: { r: 22, a: 0.3, col: '255,226,160' } }, { ...at, fn: shine, cover: true }); }
+      }
       if (d.id === 'grape-trampoline' && !this.edit) { // 🍇 일꾼이 젤리에 닿으면 장식 전체가 살짝 눌렸다 출렁 (바닥 기준)
         const e = this.t - (this.jellyHit?.[d.uid] ?? -9);
         if (e < 0.5) { const it = draw.at(-1), f0 = it.f, k = Math.exp(-e * 7) * Math.cos(e * 26) * 0.035; it.f = () => { const c = this.ctx; c.save(); c.translate(x, y); c.scale(1 + k, 1 - k); c.translate(-x, -y); f0(); c.restore(); }; }
@@ -12512,9 +13243,10 @@ export class Scene {
       if (d.id === 'snow-tree') { // 🎄 전구 자리(그림 기준)를 화면 좌표로 — 밤엔 어둠 위에서 반짝임. 선물 상자는 트리 앞 오른쪽에
         const m = d.flip ? -1 : 1, K = 40 / 320;
         snowTrees.push({ base, seed: (d.uid || 1) * 1.7, star: { x: x + m * (166 - 160) * K, y: y + (54 - 540) * K }, pts: SNOW_TREE_BULBS.map(([px, py, c]) => ({ x: x + m * (px - 160) * K, y: y + (py - 540) * K, c })) });
-        if (!this.edit && this.giftTree()?.uid === d.uid) { const g = this.treeGiftSpot(d); draw.push({ base: g.y, f: () => this.drawTreeGift(g.x, g.y, d.uid || 1) }); }
+        if (!this.edit && this.hasGift(d)) { const g = this.treeGiftSpot(d); draw.push({ base: g.y, f: () => this.drawTreeGift(g.x, g.y, d.uid || 1) }); }
       }
       if (d.id === 'fox-bead') this.drawFoxBead(d, x, y, base, draw); // 🪷 여우구슬 방석
+      if (d.id === 'ice-egg') this.drawSnowEgg(d, x, y, draw); // 🥚 눈구름 둥지
       if (d.id === 'star-lamp') starLamps.push({ x: x - (d.flip ? -1 : 1) * 6.1, y: y - 22.3, seed: (d.uid || 1) * 2.3 }); // 별빛 가로등 등불
       if (d.id === 'solar') greens.push({ x, y: y - 9, seed: (d.uid || 1) * 1.7 }); // 햇빛 온실: 밤엔 유리 안이 은은하게
       if (d.id === 'ferris-wheel') { const m = d.flip ? -1 : 1; ferrisLights.push({ x: x + m * FERRIS['ferris-wheel'].hub[0], y: y + FERRIS['ferris-wheel'].hub[1], m }); }
@@ -12570,6 +13302,11 @@ export class Scene {
         fires.push({ x, y });
         if (fire > 0.03) draw.push({ base: base + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) }); // 모닥불 그림 바로 위 (큰 장식 앞이라 앞으로 당겨 그린 모닥불이면 불꽃도 같이 — 아니면 돌에 가려 뒤로 숨음)
       }
+    };
+    decor.forEach((d) => { // 🍄 이끼 숲 안의 장식은 눈·단풍 없는 그림으로
+      if (!evergreen || !mossAt(d.i, d.j)) return drawDecor(d);
+      const n0 = draw.length, name = artOf(d); this.inGreen(name, () => drawDecor(d));
+      for (let k = n0; k < draw.length; k++) { const it = draw[k], f = it.f; it.f = () => this.inGreen(name, f); }
     });
     // 닭: 닭장마다 세 마리가 근처를 돌아다니며 모이를 쪼고, 밤에는 닭장 앞에 나란히 앉아 졺
     for (const c of this.updateChickens(dt, decor, light.night)) {
@@ -12634,7 +13371,7 @@ export class Scene {
       this.obsStep(dt, light.night, !this.edit && inView(ox, oy - 30) && !(typeof document !== 'undefined' && document.hidden));
     }
     this.starPops = (this.starPops || []).filter((p) => this.t - p.t0 < (p.big ? 1.2 : 1));
-    this.giftPops = (this.giftPops || []).filter((p) => this.t - p.t0 < 1.8);
+    this.giftPops = (this.giftPops || []).filter((p) => this.t - p.t0 < p.life);
     this.stepBubbles(dt, bubblers, draw);
     this.stepNuts(draw);
     this.stepCorn(draw);
@@ -12644,7 +13381,7 @@ export class Scene {
     this.stepFishFx();
     this.notePrism(dt);
     this.stepClouds(draw);
-    if (!light.night) for (const p of this.giftPops) draw.push({ base: 1e9 + 2, f: () => this.drawGiftPop(p) });
+    if (!light.night) for (const p of this.giftPops) draw.push({ base: 1e9 + 2, f: () => this.drawGiftPop(p, true) });
     if (!light.night) for (const p of this.starPops) draw.push({ base: 1e9 + 2, f: () => this.drawStarPop(p, Math.max(1, 2 / this.cam.z)) });
     if (!light.night) for (const ps of this.skyStars) draw.push({ base: 1e9 + 1, f: () => this.drawShootingStar(ps, Math.max(1, 2.2 / this.cam.z), true) });
     // 강아지·고양이: 개집·캣타워마다 한 마리가 근처를 걷고 뛰다가 앉아 꼬리를 흔들거나 낮잠 (밤엔 집 앞에서 잠)
@@ -12682,7 +13419,7 @@ export class Scene {
         if (g.roof?.ph === 'nap' && g.pose === 'nap') draw.push({ base: 1e9, f: () => this.drawZzz(x, y, g) });
         if (this.hooting(g)) draw.push({ base: 1e9, f: () => this.drawHoot(x, y, g) });
         const gift = this.state?.pets?.[g.uid]?.gift;
-        if (gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - 11.5, this.t + g.ph * 5, !!gift.why) });
+        if (gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - (PETS[g.kind].tall ? PETS[g.kind].tall + 1.5 + (g.lift || 0) : 11.5) - (g.airZ || 0), this.t + g.ph * 5, !!gift.why) });
         continue;
       }
       const x = iso.x(g.i, g.j), y = this.gy(g.i, g.j), yl = y - this.bridgeLift(g.i, g.j); // 다리 위면 바닥판 높이만큼 위에
@@ -12713,7 +13450,7 @@ export class Scene {
         (this.stagGlows ||= []).push({ x, y: yl });
       }
       const gift = this.state?.pets?.[g.uid]?.gift;
-      if (gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - 11.5 - (g.lift || 0), this.t + g.ph * 5, !!gift.why) });
+      if (gift) draw.push({ base: 1e9, f: () => this.drawGift(x, y - (PETS[g.kind].tall + 2.5 || 11.5) - (g.lift || 0) - (g.airZ || 0), this.t + g.ph * 5, !!gift.why) });
     }
     // 요정: 요정의 집 위를 맴돌다가 서버가 알려 준 밭으로 날아가 물·비료를 주고 돌아옴.
     // 날아다니니 어떤 그림 뒤에도 가려지지 않게 맨 위에 그림
@@ -12840,7 +13577,7 @@ export class Scene {
       this.float(`+💧${(s.rainWater * 10).toFixed(1)}`, iso.x(P.i, P.j), iso.y(P.i, P.j) - 14, '#bfe6ff');
     }
     // 계절에 날리는 것 (겨울엔 늘 눈, 비 오는 날은 함박눈)
-    if (!this.edit) seasonParticles(this.season, this.particles, v, dt, rain);
+    if (!this.edit) seasonParticles(this.season, this.particles, v, dt, rain, ZONE_SHOWN.has('moss') ? (x) => x > MOSS_X + 10 : null); // 🍄 이끼 숲엔 눈·낙엽이 안 내림
     // 빗줄기 (겨울엔 눈으로 대신)
     if (this.season !== 'winter') for (let n = Math.floor(rain * dt * 220 + Math.random()); n > 0; n--) {
       const gx = v.x + Math.random() * (v.w + 40) - 20, gy = v.y + Math.random() * (v.h + 20);
@@ -12889,6 +13626,7 @@ export class Scene {
       }
     }
 
+    this.drawMossMotes(v, light.night);
     // 나비 / 반딧불
     for (const b of this.critters.slice(0, critterCount(this.season))) {
       b.ph += dt;
@@ -12969,6 +13707,16 @@ export class Scene {
       for (const l of lamps) glow(l.x, l.y, 22 + Math.sin(this.t * 3 + l.x) * 1.5, 0.5);
       // 햇빛 온실: 낮에 모은 햇빛이 유리 안에서 은은하게 (줄지어 있어도 너무 밝지 않게 옅게, 천천히 숨 쉬듯)
       for (const g of greens) glow(g.x, g.y, 15, 0.2 + Math.sin(this.t * 0.9 + g.seed) * 0.04);
+      for (const d of decor) if (d.id === 'spirit-gate') { const on = this.gateLit(), c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), m = d.flip ? -1 : 1; if (on && inView(x, y)) { ctx.globalAlpha = (0.6 + Math.sin(this.t * 1.7) * 0.07) * on * light.night; const gx = x + MID[0] * GATE_Z * m, gy = y + MID[1] * GATE_Z; ctx.drawImage(this.softGlow('120,235,140'), gx - 32, gy - 32, 64, 64); ctx.globalAlpha *= 0.6; ctx.drawImage(this.softGlow('200,240,130'), x - 9 * m - 29, y - 9, 58, 30); ctx.save(); ctx.globalAlpha = 0.24 * light.night; ctx.translate(x, y); ctx.scale(m * GATE_Z, GATE_Z); this.gateSwirl(ctx, this.gateH()); ctx.restore(); } } // 밤에도 회오리는 스스로 빛남
+      for (const d of decor) if (d.id === 'heart-tree') { const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j); if (inView(x, y)) { const m = d.flip ? -1 : 1, lamp = (col, a, dx, dy, r) => { ctx.globalAlpha = a * light.night; ctx.drawImage(this.softGlow(col), x + dx * m - r, y + dy - r, r * 2, r * 2); }; lamp('255,190,100', 0.5 + Math.sin(this.t * 1.1) * 0.08, -10.5, 4, 21); lamp('255,190,100', 0.42 + Math.sin(this.t * 2.3) * 0.05, -35.9, 2.5, 9); lamp('120,225,235', 0.34 + Math.sin(this.t * 0.9) * 0.06, 31.3, 7, 11); } } // 🌳 문 · 돌등 · 뿌리 옆 버섯에서 새어 나오는 빛
+      // 🍄 이끼 숲에 저절로 난 버섯: 미리 그려 둔 빛 한 장을 숨 쉬듯
+      if (ZONE_SHOWN.has('moss')) for (const tr of trees) if (tr.lamps) {
+        const q = (0.86 + Math.sin(this.t * 0.9 + tr.ph) * 0.14) * light.night; let far = 0, col0 = '';
+        for (const [a, b, r, col, al] of tr.lamps) { ctx.globalAlpha = al * q; ctx.drawImage(this.softGlow(col), tr.x + a - r, tr.y + b - r, r * 2, r * 2); if (r > far) { far = r; col0 = col; } }
+        ctx.globalAlpha = 0.3 * q; ctx.drawImage(this.softGlow(col0), tr.x - far * 1.1, tr.y - far * 0.42, far * 2.2, far * 0.9); // 발치에 번지는 빛
+      }
+      if (ZONE_SHOWN.has('moss')) for (const tr of trees) if (tr.glow) { ctx.globalAlpha = (0.42 + Math.sin(this.t * 1.3 + tr.glow) * 0.18) * light.night; ctx.drawImage(this.softGlow('120,240,225'), tr.x - 15, tr.y - 21, 30, 30); }
+      ctx.globalAlpha = 1;
       // 버섯 군락: 어둠 위에 분홍빛으로 숨 쉬듯 빛나고, 포자가 반짝이며 떠오름
       for (const m of shrooms) {
         const pulse = 0.7 + Math.sin(this.t * 1.6 + m.seed) * 0.3, cy = m.y - 5;
@@ -13038,8 +13786,9 @@ export class Scene {
       }
       // ♨️ 석등 · 🎆 등롱: 은은하게 일렁이는 등불
       for (const l of themeLights) { // 🎪 테마 소품 등불 (반딧불 병은 병마다 따로 깜빡)
-        if (l.fn) { l.fn(); continue; }
+        if (l.fn && !l.cover) { l.fn(); continue; }
         if (this.coveredAt(fronts, l.x, l.y, l.base)) continue;
+        if (l.fn) { l.fn(); continue; }
         const L = l.L, col = L.col || '255,190,90', k = L.pulse ? 0.45 + 0.55 * Math.max(0, Math.sin(this.t * 1.7 + l.seed + l.k * 2.3)) : 1 + Math.sin(this.t * 3 + l.x) * 0.06, r = L.r * (L.pulse ? 1 : k);
         const g = ctx.createRadialGradient(l.x, l.y, 0.5, l.x, l.y, r);
         g.addColorStop(0, `rgba(${col},${L.a * (L.pulse ? k : 1) * light.night})`); g.addColorStop(1, `rgba(${col},0)`);
@@ -13134,6 +13883,8 @@ export class Scene {
     this.drawQueenHouses(queenHouses, light.night);
     this.drawCrystals(crystals, light.night, rain);
     this.drawFireworks(dt, fwHills, light.night);
+    this.drawFieldLabels(v);
+    if (this.growSpot && !this.edit && !this.plantMode && !this.toolMarks) this.drawGrowSpot(true);
   }
 
   drawParticles(dt) {
@@ -13329,6 +14080,10 @@ export class Scene {
     }
   }
 
+  // 🛒 아직 안 산 것을 들고 있을 때: 앞 모서리 아래에 값
+  drawPrice(g, a, c, dy = 8) {
+    if (g.price && !(this.state?.inventory?.[g.id] > 0)) this.drawCoinPill(iso.x(a, c), iso.y(a, c) + dy, g.price);
+  }
   drawEditPreview() {
     const ctx = this.ctx, g = this.ghost, { i, j, x, y } = this.editTile;
     // 🏞️ 능선 위 칸(첫 꼭짓점이 있는 칸으로 봄)은 올려 그린 땅 높이에 맞춰 그림 — 바닥 칸처럼 꼭짓점마다 그 j 의 절벽 높이만큼
@@ -13344,11 +14099,11 @@ export class Scene {
       ctx.fill(); ctx.stroke();
     };
     // 그림이 칸을 가려도 알 수 있게 그림 자체에 초록/빨강 테두리 (막혔으면 그림도 붉게)
+    const evergreen = ZONE_SHOWN.has('moss') && (this.season === 'winter' || this.season === 'autumn'), asPlaced = (name, a, c, f) => (evergreen && mossAt(a, c) ? this.inGreen(name, f) : f()); // 🍄 이끼 숲 위에서는 놓였을 때처럼 눈·단풍 없이
     const ghostDraw = (name, sx, sy, flip, id, dip = 0) => {
       // 그림은 칸에 맞추지 않고 마우스를 그대로 따라감 (어디에 놓일지는 바닥 칸 표시가 칸에 맞춰 보여 줌) · dip: 한 단 낮은 얼음 칸 기준
       sx += x - iso.x(i + 0.5, j + 0.5); sy += y - iso.y(i + 0.5, j + 0.5) - dip;
-      if (PILES[id]) this.drawPile(id, name, sx, sy, flip);
-      else this.drawSprite(name, sx, sy, flip);
+      asPlaced(name, i, j, () => (PILES[id] ? this.drawPile(id, name, sx, sy, flip) : this.drawSprite(name, sx, sy, flip)));
     };
     const ghostPx = (1 / this.k) * 3;
     const ghostLook = (ok) => ok ? [`drop-shadow(0 0 ${ghostPx}px #3f3) drop-shadow(0 0 ${ghostPx}px #3f3)`, 0.85] : [`grayscale(1) sepia(1) saturate(6) hue-rotate(-45deg) drop-shadow(0 0 ${ghostPx}px #f22)`, 0.55];
@@ -13422,6 +14177,7 @@ export class Scene {
       const at = ({ d, n }) => () => ghostDraw(artOf(d), iso.x(d.i + di + n / 2, d.j + dj + n / 2), iso.y(d.i + di + n / 2, d.j + dj + n / 2), d.flip, d.id);
       ghostBatch(true, items.filter((t) => t.ok).map(at));
       ghostBatch(false, items.filter((t) => !t.ok).map(at));
+      const home = items.find(({ d, ok }) => ok && this.mossGain(d.id, d.i + di, d.j + dj)); if (home) this.mossPill(home.d.id, home.d.i + di, home.d.j + dj);
       return;
     }
     if (!g) {
@@ -13431,14 +14187,14 @@ export class Scene {
         const px = (1 / this.k) * 3;
         ctx.globalAlpha = 0.45;
         ctx.filter = `brightness(1.6) sepia(1) saturate(3) drop-shadow(0 0 ${px}px #ffe14a) drop-shadow(0 0 ${px}px #ffe14a)`;
-        if (PILES[id]) this.drawPile(id, name, sx, sy, flip);
-        else this.drawSprite(name, sx, sy, flip);
+        asPlaced(name, i, j, () => (PILES[id] ? this.drawPile(id, name, sx, sy, flip) : this.drawSprite(name, sx, sy, flip)));
         ctx.filter = 'none';
         ctx.globalAlpha = 1;
       };
       if (pk?.kind === 'field') { const f = FIELDS[pk.k]; poly([[f.i, f.j], [f.i + FN, f.j], [f.i + FN, f.j + FN], [f.i, f.j + FN]]); }
       else if (pk?.kind === 'building') { const o = BLD[pk.name]; poly([[o.i, o.j], [o.i + o.w, o.j], [o.i + o.w, o.j + o.d], [o.i, o.j + o.d]]); }
       else if (pk?.kind === 'decor') { const n = footOf(pk.d.id); poly([[pk.d.i, pk.d.j], [pk.d.i + n, pk.d.j], [pk.d.i + n, pk.d.j + n], [pk.d.i, pk.d.j + n]]); }
+      else if (pk?.kind === 'station') { ctx.beginPath(); this.stationHull(pk.i, pk.j).forEach((q) => ctx.lineTo(...q)); ctx.closePath(); }
       else cell(i, j);
       const dip = pk?.kind === 'decor' ? Math.max(0, this.decorDip(pk.d)) : 0; // 🎣 물 위 얼음 낚시터: 한 단 낮은 얼음 칸에 맞춰 강조 (언덕 위 높이는 poly 가 맞춤)
       ctx.save(); ctx.translate(0, dip);
@@ -13474,11 +14230,21 @@ export class Scene {
       const B = BRUSHES.find((b) => b.id === g.brush), cur = FENCES[`${i},${j},${side}`];
       const label = why ? tr(msg(why)) : g.brush === 'fence-erase' ? tr(msg('🧹 울타리 지우기 · +{c}🪙', { c: this.removeFee(this.state?.paintCost?.fence?.[cur?.replace('-gate', '')]) })) : g.brush === 'gate' ? tr(msg(cur.endsWith('-gate') ? '🚪 누르면 다시 울타리로' : '🚪 누르면 문으로')) : tr(msg('🪵 {name} · 한 토막 {c}🪙', { name: tr(msg(B.name)), c: this.state?.paintCost?.fence?.[B.fence] ?? 20 }));
       this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - this.liftAt(i, j + 0.5) - 20, label, !!why);
+    } else if (g.station) {
+      // 🚉 든 정류장: 세울 수 있으면 그 자리에 선 모습(+ 새로 사는 거면 값), 아니면 이유
+      const why = this.stationProblem(i, j, g.from), X = iso.x(i + 0.5, j + 0.5), Y = iso.y(i + 0.5, j + 0.5) - (railHas(RAILS, i, j) ? RAIL.h + this.railUp(i + 0.5, j + 0.5) : 0);
+      if (why) { ctx.save(); ctx.translate(0, Y - iso.y(i + 0.5, j + 0.5)); cell(i, j); paint(false, '', 'rgba(255,40,30,.6)'); ctx.restore(); this.drawPill(X, Y - 20, tr(msg(why[0], why[1])), true); } else {
+        ctx.save(); ctx.globalAlpha = 0.85; this.drawStation(i, j); ctx.restore(); this.drawRailTileUp(i, j);
+        if (g.from == null) this.drawCoinPill(X, Y + 16, `${fmtBig(this.state?.monorail?.station ?? 0)}🪙`);
+      }
     } else if (RAIL_BRUSH.has(g.brush)) {
       // 🚝 선로 붓: 칸을 초록(됨)·빨강(안 됨)으로 + 깔렸을 때 모습을 반투명하게 + 값 또는 안 되는 이유
       const why = this.railProblem(i, j, g.brush), k = `${i},${j}`, erase = g.brush === 'rail-erase';
+      const seen = erase && RAILS[k] ? RAIL.h + this.railUp(i + 0.5, j + 0.5) : 0; // 지우기: 표시도 떠 있는 선로 위에
+      ctx.save(); ctx.translate(0, -seen);
       cell(i, j);
       paint(!why, erase ? 'rgba(255,170,90,.6)' : 'rgba(110,230,120,.35)', 'rgba(255,40,30,.6)');
+      ctx.restore();
       if (!why && !erase && !RAILS[k] && !this.painting) {
         const keep = RAILS;
         RAILS = { ...RAILS, [k]: 1 };
@@ -13488,8 +14254,8 @@ export class Scene {
         RAILS = keep;
       }
       const M = this.state?.monorail, cost = M?.tile ?? 0;
-      const label = why ? tr(msg(why[0], why[1])) : erase ? tr(msg('🧹 선로 지우기 · +{c}🪙', { c: this.removeFee(cost) })) : tr(msg('🚝 선로 · 한 칸 {c}🪙', { c: cost.toLocaleString() }));
-      this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - this.liftAt(i, j + 0.5) - 20 - (erase || why ? 0 : RAIL.h), label, !!why);
+      const label = why ? tr(msg(why[0], why[1])) : erase ? tr(msg('🧹 선로 지우기 · +{c}🪙', { c: fmtBig(this.removeFee(cost) + (RAILS[k] === RAIL_STOP ? this.removeFee(M?.station) : 0)) })) : tr(msg('🚝 선로 · 한 칸 {c}🪙', { c: cost.toLocaleString() }));
+      this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - this.liftAt(i, j + 0.5) - 20 - (why ? 0 : RAIL.h), label, !!why);
     } else if (BRIDGE_BRUSH.has(g.brush)) {
       // 🌉 다리 붓: 칸을 초록(됨)·빨강(안 됨)으로 + 무엇·값 또는 안 되는 이유
       const why = this.bridgeProblem(i, j, g.brush), B = BRUSHES.find((x) => x.id === g.brush);
@@ -13524,7 +14290,7 @@ export class Scene {
       const col = { path: 'rgba(200,150,80,.7)', stone: 'rgba(150,150,160,.7)', leaves: 'rgba(200,120,50,.7)', pebbles: 'rgba(170,170,150,.7)', erase: 'rgba(120,220,90,.6)', water: 'rgba(80,160,235,.7)' }[g.brush] || 'rgba(235,205,140,.6)';
       for (const [a, c] of this.brushTiles(i, j, g.brush)) { cell(a, c); paint(this.canPaint(a, c, g.brush), col, 'rgba(255,40,30,.6)'); } // 3×3 붓이면 아홉 칸 (못 칠하는 칸은 빨갛게 — 그 칸만 건너뜀)
     } else if (g.sprinkler) {
-      // 🚿 스프링클러를 들고 있으면: 누를 밭 구획을 파랗게 + 가운데에 서는 모습 + 설치/증축 뒤 배율과 값
+      // 🚿 스프링클러를 들고 있으면: 누를 밭 구획을 파랗게 + 가운데에 서는 모습 + 달라지는 능력과 값
       const k = fieldIndexAt(i, j), sp = this.state?.sprinklers?.[k];
       if (k >= 0 && sp) {
         const f = FIELDS[k], cx = iso.x(f.i + FN / 2, f.j + FN / 2), cy = iso.y(f.i + FN / 2, f.j + FN / 2);
@@ -13532,7 +14298,7 @@ export class Scene {
         ctx.fillStyle = 'rgba(90,180,255,.32)'; ctx.strokeStyle = '#d6efff'; ctx.lineWidth = 1; ctx.fill(); ctx.stroke();
         if (!sp.lv) ghostSprite('sprinkler', cx, cy, true, false);
         const cost = fmtBig(sp.cost);
-        this.drawPill(cx, cy - 30, tr(msg(sp.lv ? '🚿 증축 Lv.{a} → {b} · 성장 ×{x} → ×{y} · {c}🪙' : '🚿 가운데에 설치 · 성장 ×{x} → ×{y} · {c}🪙', { a: sp.lv, b: sp.lv + 1, x: sp.grow.toFixed(2), y: sp.next.toFixed(2), c: cost })), this.state.coins < sp.cost);
+        this.drawPill(cx, cy - 30, [...(sp.lv ? [] : [t('🚿 가운데에 설치')]), ...sprGain([sp], this.state.feedLv), `${cost}🪙`].join('\n'), this.state.coins < sp.cost);
       } else this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 16, tr(msg('🚿 밭 구획을 눌러 가운데에 설치해요')), true);
     } else if (g.greenhouse) {
       // 🏡 온실을 들고 있으면: 누를 밭 구획을 칠하고 그 위에 씌운 모습 + 값(처음)/옮기기
@@ -13558,6 +14324,7 @@ export class Scene {
       paint(ok, 'rgba(40,255,90,.25)', 'rgba(255,40,30,.35)');
       poly([[ci, cj], [ci + FN, cj], [ci + FN, cj + FN], [ci, cj + FN]]);
       paint(ok, 'rgba(120,75,40,.75)', 'rgba(160,50,30,.75)');
+      this.drawPrice(g, ci + FN / 2, cj + FN / 2, 0);
     } else if (g.building) {
       const o = sizeOf(g.building, g.flip), sh = growShift(g.building, g.flip);
       const ok = this.canPlaceBuilding(g.building, i + g.di, j + g.dj, g.flip);
@@ -13565,6 +14332,7 @@ export class Scene {
       poly([[ci, cj], [ci + o.w, cj], [ci + o.w, cj + o.d], [ci, cj + o.d]]);
       paint(ok, 'rgba(40,255,90,.45)', 'rgba(255,40,30,.55)');
       ghostSprite(this.bldArt(g.building), iso.x(ci, cj), iso.y(ci, cj), ok, g.flip);
+      this.drawPrice(g, ci + o.w, cj + o.d);
     } else {
       // 벌통을 들고 있으면 성장 보너스를 받을 밭 칸을 노랗게 (서버와 같은 거리 규칙) + 범위 테두리 (밭이 없어도 범위가 보이게)
       if (g.id === 'beehive') {
@@ -13642,8 +14410,10 @@ export class Scene {
         for (const [a, c] of wheelFront({ i, j, flip: g.flip })) { cell(a, c); ctx.fillStyle = this.state?.ground?.[`${a},${c}`] === 'water' ? 'rgba(70,160,255,.6)' : 'rgba(70,160,255,.22)'; ctx.strokeStyle = '#d8efff'; ctx.lineWidth = 0.8; ctx.fill(); ctx.stroke(); }
       }
       ghostSprite(artOf(g), iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2) + dip, ok, g.flip, g.id, dip);
+      this.drawPrice(g, i + n, j + n);
       if (WR) this.drawPill(iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2) - 60, tr(!WR.on ? msg('💧 파란 두 칸 모두 물길이어야 바퀴가 돌아요') : WR.fields.length ? msg('🌊 밭 {n}곳에 물이 닿아요', { n: WR.fields.length }) : msg('🌊 바퀴는 돌아요 — 물길을 밭 울타리까지 이어 주세요')), WR.on && WR.fields.length ? 'good' : false);
       // 벌통: 이 자리에서 효과 받을 밭 칸 수 (없으면 붉게 '효과 없음')
+      if (ok && this.mossGain(g.id, i, j)) this.mossPill(g.id, i, j);
       if (PI) this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 26, tr(this.petLabel(PI)), !PI.gain);
       if (CI) this.drawPill(iso.x(CI.cx, CI.cy), iso.y(CI.cx, CI.cy) - 34, tr(this.capyLabel(CI)), !CI.gain);
       if (g.id === 'beehive') { const H = this.hiveInfo(i, j, g.uid); this.drawPill(iso.x(i + 0.5, j + 0.5), iso.y(i + 0.5, j + 0.5) - 30, tr(this.hiveLabel(H)), !H.gain); }
@@ -13651,6 +14421,9 @@ export class Scene {
       if (ok && PEN_KINDS.includes(g.id)) { const P = this.penPreview(g.id, i, j, g.uid || 0); this.drawPill(iso.x(i + n / 2, j + n / 2), iso.y(i + n / 2, j + n / 2) - UP_BADGE_Y[g.id] - 8, this.penLabel(P), P.mood === 'stress' || P.worse > 0); }
     }
   }
+  // 🍄 펫 집을 이끼 숲 (i, j) 에 놓으면 원정에서 오르는 체력·힘 (펫 집이 아니거나 숲 밖이면 0)
+  mossGain(id, i, j) { return this.petOf?.[id] && inMossLand(i, j) ? this.state?.expedition?.land || 0 : 0; }
+  mossPill(id, i, j) { const m = footOf(id) / 2; this.drawPill(iso.x(i + m, j + m), iso.y(i + m, j + m) - 30 - m * 16, tr(msg('🍄 원정에서 체력·힘 +{n}%', { n: growPct(this.mossGain(id, i, j)) })), 'good'); }
   // 벌통 자리 (i, j) 의 범위 안 밭 칸 수 (서버 hiveBonus 와 같은 거리 규칙)
   hivePlots(i, j) { return this.hiveInfo(i, j).plots.length; }
   // 벌통을 (i, j) 에 놓으면: 범위 안 밭(plots), 그중 실제로 더 빨라질 칸 수(gain), 다른 벌통들로 이미 최대라 그대로인 칸(maxed).
@@ -13850,28 +14623,52 @@ export class Scene {
   fieldAt(i, j) { return fieldIndexAt(i, j); }
   // 종이 알약 글씨 (가운데 x, y). warn = 붉은 경고. 확대·축소와 상관없이 화면에서 늘 13px 쯤으로
   // 알약 글씨가 그려질 자리·크기 (월드 px) — drawPill 과 같은 계산 (누르는 범위용)
+  // 여러 줄(\n)이면 가장 긴 줄에 맞춤
   pillBox(x, y, label, px = 13) {
     const ctx = this.ctx, fs = Math.max(2.5, Math.min(px * 6 / 13, px / ((this.cssScale || 2.5) * this.cam.z)));
     ctx.save(); ctx.font = `600 ${fs}px ui-rounded, system-ui, sans-serif`;
-    const w = ctx.measureText(label).width + fs * 1.15;
+    const lines = label.split('\n'), w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + fs * (lines.length > 1 ? 1.5 : 1.15);
     ctx.restore();
-    return { x, y, w, h: fs * 1.46, fs };
+    return { x, y, w, h: fs * (1.46 + (lines.length - 1) * 1.3), fs, lines };
   }
   // warn: true = 빨강(경고) · 'good' = 초록(좋음) · 그 밖 = 크림색
   drawPill(x, y, label, warn, px = 13) {
-    const ctx = this.ctx, { w: pw, h: ph, fs } = this.pillBox(x, y, label, px);
+    const ctx = this.ctx, { w: pw, h: ph, fs, lines } = this.pillBox(x, y, label, px);
     const [bg, line, ink] = warn === 'water' ? ['#e0f1ff', '#2f78b8', '#164f80'] : warn === 'good' ? ['#e2f5d4', '#3c8a2a', '#245a16'] : warn ? ['#ffe3dc', '#b33a24', '#8f2412'] : ['#fff6d2', '#8a6a1a', '#5a4210'];
     ctx.save();
     ctx.font = `600 ${fs}px ui-rounded, system-ui, sans-serif`;
     ctx.fillStyle = bg; ctx.strokeStyle = line; ctx.lineWidth = fs * 0.13;
-    ctx.beginPath(); ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, ph / 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, fs * 0.73); ctx.fill(); ctx.stroke();
     ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(label, x, y + 0.3);
+    lines.forEach((l, k) => ctx.fillText(l, x, y + 0.3 + (k - (lines.length - 1) / 2) * fs * 1.3));
     ctx.restore();
+  }
+
+  // 값 알약: 글 끝의 🪙 자리에 게임의 금화 그림
+  drawCoinPill(x, y, label, px = 14) {
+    const coin = label.endsWith('🪙') && this.popImg('/assets/sprites/icon-coin.svg');
+    if (!coin) return this.drawPill(x, y, label, false, px);
+    const text = label.slice(0, -'🪙'.length), b = this.pillBox(x, y, `${text}\u2003`, px), ctx = this.ctx, s = b.fs * 1.12;
+    this.drawPill(x, y, `${text}\u2003`, false, px);
+    ctx.drawImage(coin, x + b.w / 2 - b.fs * 0.5 - s, y - s / 2, s, s);
   }
 
   // 일렁이는 카툰 불꽃: 혀 모양 불꽃 3겹(바깥 주황 → 노랑 → 흰 노랑), 높이·휘어짐이 계속 출렁인다
   // 무지개 버섯: 둘레에서 무지갯빛 작은 별이 하나씩 반짝였다 사라짐 (낮에도, 밤엔 더 밝게)
+  softGlow(col) { // 둥근 빛 한 장 (빛깔마다 한 번)
+    return (this.softGlows ||= {})[col] ||= (() => { const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, `rgba(${col},1)`); r.addColorStop(0.45, `rgba(${col},.34)`); r.addColorStop(1, `rgba(${col},0)`); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return c; })();
+  }
+  // 🍄 이끼 숲에 떠다니는 홀씨: 땅에 고정한 격자마다 하나씩 피어올랐다 사라짐 (보이는 곳만, 멀리서 보면 성기게)
+  drawMossMotes(v, night) {
+    if (!ZONE_SHOWN.has('moss') || this.edit || this.mossFog || v.x + v.w < MOSS_X) return;
+    const ctx = this.ctx, C = v.w > 1300 ? 170 : v.w > 700 ? 110 : 70, r = Math.max(0.55, v.w / 1500);
+    ctx.fillStyle = night > 0.4 ? 'rgb(190,255,225)' : 'rgb(248,255,214)';
+    for (let gx = Math.floor(Math.max(v.x, MOSS_X + 20) / C); gx * C < Math.min(v.x + v.w, VIEW.x1); gx++) for (let gy = Math.floor(v.y / C); gy * C < v.y + v.h; gy++) {
+      const h = hash(gx, gy, 91), u = (this.t * (0.06 + h * 0.05) + h * 7) % 1, a = Math.sin(u * Math.PI) * (0.4 + night * 0.4);
+      ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(gx * C + hash(gx, gy, 92) * C + Math.sin(this.t * 0.6 + h * 20) * 7, gy * C + hash(gx, gy, 93) * C + 20 - u * 44, r * (0.8 + h * 0.6), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
   drawShroomSparkles(shrooms, night) {
     if (this.edit) return;
     const ctx = this.ctx, t = this.t;

@@ -30,6 +30,7 @@ const nameHash = (s) => [...s].reduce((a, ch) => a + ch.charCodeAt(0), 0);
 // 나무 그림을 래스터화할 때 줄 필터 (이미 색이 정해진 나무 — 주황·노랑 나무 장식 — 는 가을엔 그대로)
 export function treeFilter(season, name, v) {
   if (season === 'autumn' && LEAFY(v) && !v.filter) return AUTUMN_TINTS[nameHash(name.replace(/@\d+$/, '')) % 3];
+  if (season === 'moss') return LEAFY(v) && !v.filter ? 'hue-rotate(7deg) saturate(1.1) brightness(.95)' : ''; // 🍄 이끼 숲의 짙은 잎 (늘 초록)
   if (season === 'spring' && LEAFY(v) && !v.filter) return 'hue-rotate(-10deg) saturate(1.05) brightness(1.08)'; // 연둣빛 새잎
   if (season === 'summer' && LEAFY(v) && !v.filter) return 'saturate(1.22) brightness(1.02)'; // 짙은 여름 잎
   if (season === 'winter' && LEAFY(v)) return 'saturate(.42) brightness(1.12) hue-rotate(12deg)'; // 서리 내린 잎
@@ -109,7 +110,7 @@ export function recolorLeaves(img, season, top = 0.48) {
   cx.putImageData(im, 0, 0);
   return c;
 }
-const GRASS = { spring: 'hue-rotate(-10deg) saturate(1.05) brightness(1.07)', summer: 'saturate(1.2)', autumn: 'hue-rotate(-28deg) saturate(1.05) brightness(1.02)' };
+const GRASS = { spring: 'hue-rotate(-10deg) saturate(1.05) brightness(1.07)', summer: 'saturate(1.2)', autumn: 'hue-rotate(-28deg) saturate(1.05) brightness(1.02)', moss: 'hue-rotate(3deg) saturate(1.02) brightness(.87)' }; // moss: 🍄 이끼 숲 (늘 초록)
 export const grassFilter = (season, name) => (/^grass/.test(name) && GRASS[season]) || '';
 // 꽃 핀 풀밭 칸 비율 (봄엔 많이)
 export const flowerRate = (season) => (season === 'spring' ? 0.22 : season === 'winter' ? 0 : 0.08);
@@ -490,10 +491,11 @@ export function snowTile(c, name, k, top) {
 
 // ---------- 날리는 것 (눈송이·낙엽·꽃잎) ----------
 // 화면 보이는 영역(v)에 계절 입자를 뿌림. rain: 0~1 (겨울엔 비 대신 함박눈)
-export function seasonParticles(season, particles, v, dt, rain) {
+export function seasonParticles(season, particles, v, dt, rain, skip = null) { // skip(x): 내리지 않는 곳
   const rate = season === 'winter' ? 10 + rain * 90 : season === 'autumn' ? 2.2 + rain * 2 : season === 'spring' ? 2.5 : 0;
   for (let n = Math.floor(rate * dt + Math.random()); n > 0; n--) {
     const x = v.x + Math.random() * (v.w + 60) - 30, y = v.y - 10 - Math.random() * 30;
+    if (skip?.(x)) continue;
     if (season === 'winter') particles.push({ k: 'sz-snow', x, y, r: 0.35 + Math.random() * (0.5 + rain * 0.4), vy: 9 + Math.random() * 8 + rain * 8, ph: Math.random() * 6, life: (v.h + 50) / 9 });
     else particles.push({ k: season === 'autumn' ? 'sz-leaf' : 'sz-petal', x, y, vy: 7 + Math.random() * 6, vx: 6 + Math.random() * 8, ph: Math.random() * 6, rot: Math.random() * 6, col: season === 'autumn' ? ['#e0782c', '#d9a62b', '#c4482a', '#b8862e'][Math.floor(Math.random() * 4)] : ['#ffc6d6', '#ffd9e4', '#f7a8c0'][Math.floor(Math.random() * 3)], life: (v.h + 50) / 7 });
   }

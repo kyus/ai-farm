@@ -4,19 +4,30 @@ import { t } from './i18n.js';
 
 // all: '모든 밭' 단추가 있는 것 (갈아엎기는 버리는 일이라 밭마다만) · note: 들었을 때 띠에 한마디 · pop: 쓴 밭 칸마다 톡 튀어나오는 그림
 // ask: 들었을 때 띠에 크게 (밭 하나를 누르는 게 기본임을 알게)
+// one: 한 칸만도 돌볼 수 있는 것 — 띠에서 '한 칸' 을 골랐을 때 크게 적는 말
 // sw: 밭에 꽂아 두는 푯말 — 누르면 꽂혀 계속 서 있고, 또 누르면 뽑힘 (한 번 쓰고 끝나는 농기구와 나눠 놓음)
 export const TOOLS = [
-  { id: 'fert', ask: '비료를 줄 밭을 눌러요', name: '비료', img: '/assets/sprites/tool-fert.svg', pop: '/assets/sprites/icon-fert.svg', all: true, note: () => t('자라는 작물을 앞당겨요') },
-  { id: 'spr', ask: '스프링클러를 올릴 밭을 눌러요', name: '스프링클러', img: '/assets/props/sprinkler.webp', pop: '/assets/sprites/icon-water.svg', all: true, note: () => t('누를 때마다 한 레벨') },
+  { id: 'fert', ask: '비료를 줄 밭을 눌러요', one: '비료를 줄 칸을 눌러요', name: '비료', img: '/assets/sprites/tool-fert.svg', pop: '/assets/sprites/icon-fert.svg', all: true, note: () => t('자라는 작물을 앞당겨요') },
+  { id: 'spr', ask: '스프링클러를 올릴 밭을 눌러요', name: '스프링클러', img: '/assets/props/sprinkler.webp', pop: '/assets/sprites/icon-water.svg', all: true, note: (s) => t(s.sprinklers.some((x) => x.yieldOn) ? '누를 때마다 더 빨리 자라고 더 많이 거둬요' : '누를 때마다 더 빨리 자라요') },
   { id: 'rush', ask: '몰아 키울 밭을 눌러요', name: '풀가동', img: '/assets/sprites/tool-rush.svg', pop: '/assets/sprites/tool-rush.svg', all: true, note: (s, h) => `${t('{m}분 ×{x}', { m: s.rush.min, x: s.rush.mult })} · 💧${h.fmt(s.rush.cost.water)} ☀️${h.fmt(s.rush.cost.sun)}` },
-  { id: 'replow', ask: '갈아엎을 밭을 눌러요', name: '갈아엎기', img: '/assets/sprites/tool-replow.svg', pop: '/assets/sprites/tool-replow.svg', all: false, note: () => t('자라던 걸 버리고 새로 심어요') },
+  { id: 'replow', ask: '갈아엎을 밭을 눌러요', one: '갈아엎을 칸을 눌러요', name: '갈아엎기', img: '/assets/sprites/tool-replow.svg', pop: '/assets/sprites/tool-replow.svg', all: false, note: () => t('자라던 걸 버리고 새로 심어요') },
   { id: 'premium', sw: true, name: '특등급 재배', img: '/assets/sprites/tool-premium.svg', pop: '/assets/sprites/tool-premium.svg', all: true, note: () => t('꽂아 두면 특등급으로 키워요 · 또 누르면 뽑기') },
   { id: 'feed', sw: true, name: '물비료', img: '/assets/props/sprinkler-tank.webp', pop: '/assets/sprites/icon-fert.svg', all: true, note: () => t('꽂아 두면 심을 때마다 비료 한 번 · 또 누르면 뽑기') },
-  { id: 'auto', sw: true, name: '알아서 심기', img: '/assets/sprites/tool-auto.svg', pop: '/assets/sprites/tool-auto.svg', all: true, note: () => t('꽂아 두면 벌이 좋은 작물을 골라 심어요 · 또 누르면 뽑기') },
-  { id: 'hold', sw: true, name: '파종 멈춤', img: '/assets/sprites/tool-hold.svg', pop: '/assets/sprites/tool-hold.svg', all: true, note: () => t('꽂아 두면 거둔 자리를 비워 둬요 · 또 누르면 뽑기') },
+  { id: 'auto', sw: true, one: '알아서 심을 칸을 눌러요', name: '알아서 심기', img: '/assets/sprites/tool-auto.svg', pop: '/assets/sprites/tool-auto.svg', all: true, note: () => t('꽂아 두면 주문에 모자란 작물부터, 없으면 벌이 좋은 걸 심어요 · 또 누르면 뽑기') },
+  { id: 'hold', sw: true, one: '비워 둘 칸을 눌러요', name: '파종 멈춤', img: '/assets/sprites/tool-hold.svg', pop: '/assets/sprites/tool-hold.svg', all: true, note: () => t('꽂아 두면 거둔 자리를 비워 둬요 · 또 누르면 뽑기') },
 ];
 export const TOOL = Object.fromEntries(TOOLS.map((o) => [o.id, o]));
 
+// 🚿 스프링클러를 한 레벨 올리면 달라지는 능력을 한 줄씩 (레벨 숫자 대신 이걸 보여 줌). 밭이 여럿이고 서로 다르면 낮은 곳~높은 곳
+// to: 올린 뒤의 레벨 (없으면 지금보다 한 레벨 위) — 올리고 난 뒤 농부가 말할 때는 서버가 준 레벨
+export function sprGain(xs, feedLv, to = (x) => x.lv + 1) {
+  const at = (x, lv, a, b) => x[a] + (lv - x.lv) * (x[b] - x[a]), num = (v, k) => String(Math.round(v * k) / k);
+  const span = (d, a, b, f) => { const v = xs.map((x) => at(x, to(x) + d, a, b)), lo = f(Math.min(...v)), hi = f(Math.max(...v)); return lo === hi ? lo : `${lo}~${hi}`; };
+  const line = (key, a, b, f) => t(key, { a: span(-1, a, b, f), b: span(0, a, b, f) }), out = [line('성장 ×{a} → ×{b}', 'grow', 'next', (v) => num(v, 100))];
+  if (xs.some((x) => x.yieldOn)) out.push(line('수확 덤 +{a}% → +{b}%', 'yield', 'yieldNext', (v) => num(v * 100, 1)));
+  if (xs.some((x) => to(x) === feedLv)) out.push(t('물비료를 쓸 수 있어요'));
+  return out;
+}
 const rich = (s) => Math.max(s.res?.sun || 0, s.res?.water || 0);
 // 아직 못 쓰는 농기구: { tag: 칸에 적는 조건, why: 눌렀을 때 한마디 } · 쓸 수 있으면 null
 export function toolLock(id, s, h) {
@@ -38,7 +49,7 @@ export function toolMark(id, k, s, h) {
   }
   if (id === 'spr') {
     const x = s.sprinklers[k];
-    return { on: false, no: s.coins < x.cost, tag: `Lv.${x.lv}`, tip: `Lv.${x.lv} → ${x.lv + 1} · ${h.fmt(x.cost)}🪙` };
+    return { on: false, no: s.coins < x.cost, tag: `Lv.${x.lv}`, tip: [...sprGain([x], s.feedLv), `${h.fmt(x.cost)}🪙`].join('\n') };
   }
   if (id === 'rush') {
     const until = s.rush.until[k] || 0, rest = until + s.rush.rest, C = s.rush.cost;
@@ -56,6 +67,25 @@ export function toolMark(id, k, s, h) {
   const to = [...new Set(todo.map(([, , w]) => w.emoji))].join('');
   return { on: false, no: false, tag: `→ ${to}`, tip: t('{n}칸 갈아엎고 {e}', { n: todo.length, e: to }) };
 }
+// '한 칸' 을 골랐을 때 이 농기구로 본 칸 하나: on 켜져 있음 · no 지금은 못 씀 · tip 누르면 될 일 · to 새로 심을 작물(⛏️)
+export function cellMark(id, n, s, h) {
+  const p = s.plots[n], c = p && h.cropOf(p.crop), sw = (on) => ({ on, no: false, tip: on ? t('누르면 끄기') : t('누르면 켜기') });
+  if (!p) return { on: false, no: true, tip: t('잠긴 밭') };
+  if (id === 'auto') return sw(!!p.auto);
+  if (id === 'hold') return sw(!!p.hold);
+  if (id === 'fert') {
+    if (!c || p.progress >= c.grow) return { on: false, no: true, tip: t('자라는 작물이 없어요') };
+    if (c.golden) return { on: false, no: true, tip: t('🧪 비료가 안 들어요') };
+    const need = h.fertNeed(p, c), no = (s.res.fert || 0) < need;
+    return { on: false, no, tip: `🧪${h.fmt(need)}` };
+  }
+  const want = h.cropOf(p.pin || (p.auto && s.level >= s.autoPickLevel ? null : p.last));
+  if (!c || !want || want.id === c.id || p.progress >= c.grow) return { on: false, no: true, tip: t('바꿀 작물이 없어요') };
+  return { on: false, no: false, tip: `→ ${want.emoji}`, to: want.id };
+}
+// 🧪 물비료가 남겨 둘 비료: 띠의 － ＋ 로 한 눈금씩
+const KEEP = [0, 10, 50, 100, 300, 500, 1000, 3000, 5000, 10_000, 30_000, 50_000, 100_000, 300_000, 500_000, 1_000_000];
+export const keepStep = (now, dir) => (dir > 0 ? KEEP.find((v) => v > now) : KEEP.findLast((v) => v < now)) ?? now;
 // 🧪 이 밭들에 비료를 주면: of 자라는 칸 · n 줄 수 있는 칸 · cost 드는 비료 · left 남는 비료 · premium/again 더 드는 칸이 섞였는지 (서버 fertilizeField 처럼 앞 칸부터, 모자란 칸은 건너뜀)
 export function fertPlan(ks, s, h) {
   const r = { of: 0, n: 0, cost: 0, left: s.res.fert || 0, premium: false, again: false };

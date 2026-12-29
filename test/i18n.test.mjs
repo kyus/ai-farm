@@ -75,7 +75,7 @@ function htmlTexts(html) {
 }
 
 test('화면에 나가는 한국어 문장이 모두 영어 사전에 있다', () => {
-  const files = ['src/game.js', 'src/records.js', 'src/collector.js', 'src/session.js', 'src/village.js', 'public/app.js', 'public/field-tools.js', 'public/scene.js', 'public/diary.js', 'public/visit.js', 'public/stars.js', 'public/starbook.js', 'public/relics.js', 'public/relicbook.js', 'public/villager-lines.js', 'public/grounds.js', 'public/expedition.js', 'public/exp-ui.js', 'public/battle.js', 'public/adventure.js', 'public/exp-guide.js', 'public/land-map.js', 'public/chief-map.js', 'public/keeper.js', 'public/lobby.js'];
+  const files = ['src/game.js', 'src/records.js', 'src/collector.js', 'src/session.js', 'src/village.js', 'public/app.js', 'public/field-tools.js', 'public/haechi.js', 'public/scene.js', 'public/diary.js', 'public/visit.js', 'public/stars.js', 'public/starbook.js', 'public/relics.js', 'public/relicbook.js', 'public/villager-lines.js', 'public/grounds.js', 'public/expedition.js', 'public/exp-ui.js', 'public/battle.js', 'public/adventure.js', 'public/exp-guide.js', 'public/land-map.js', 'public/chief-map.js', 'public/keeper.js', 'public/lobby.js', 'public/spirit-quest.js', 'public/flea-market.js'];
   const found = new Map();
   for (const f of files) for (const s of literals(fs.readFileSync(path.join(ROOT, f), 'utf8'))) if (HANGUL.test(s)) found.set(s, f);
   for (const h of ['index.html', 'visit.html']) for (const s of htmlTexts(fs.readFileSync(path.join(ROOT, 'public', h), 'utf8'))) if (HANGUL.test(s)) found.set(s, h);
@@ -100,4 +100,8 @@ test('t(): 한국어 조사, 영어 번역, 값도 번역', () => {
   assert.equal(t('없는 키 {n}', { n: 2 }, 'en'), '없는 키 2'); // 사전에 없으면 원문
   assert.equal(tr({ k: '{m}분', v: { m: 5 } }, 'en'), '5m');
   assert.equal(t('🌙 오프라인 {d} 동안 작물이 자랐어요', { d: { k: '{h}시간 {m}분', v: { h: 1, m: 2 } } }, 'en'), '🌙 Crops grew for 1h 2m while you were offline');
+});
+
+test('tr 에는 채울 값이 있는 글을 넘기지 않음 (둘째 자리는 언어라 {n} 이 그대로 보임 — t 를 쓰거나 { k, v } 로)', () => {
+  for (const f of fs.readdirSync('public').filter((x) => x.endsWith('.js'))) assert.ok(!/\btr\('[^'\n]*\{\w+[|}]/.test(fs.readFileSync(`public/${f}`, 'utf8')), f);
 });

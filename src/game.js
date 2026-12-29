@@ -6,11 +6,13 @@ import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
 import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
-import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream } from '../public/frontier.js';
+import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS, LANDS, inMossLand, mossGround } from '../public/frontier.js';
 import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
-import { richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_MAX_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
+import { PILL, lvCap, pillOdds, THEMES, floorShown, HEART_STAR, HEART_GATE, SPIRIT_NEED, SPIRIT_GATE, mossPower, heartStone, heartGift, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
+import { FLEA, fansOf } from '../public/flea.js';
+const fleaNo = (d) => d.cat === 'fx' || !!DECOR_UPGRADES[d.id] || d.id === 'sprinkler'; // 🧺 돗자리에 안 오르는 가게 물건: 효과·레벨이 붙는 것
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
@@ -434,6 +436,9 @@ export const REWARD_KINDS = [{ id: 'sun', per: 4 }, { id: 'water', per: 2 }, { i
 const REWARD_PER = Object.fromEntries(REWARD_KINDS.map((k) => [k.id, k.per]));
 export const rewardValue = (r = {}) => (r.coins || 0) + (r.fert || 0) * REWARD_PER.fert;
 export const ORDER_LACK_WEIGHT = 2;
+// 🧪 주문에 붙는 비료 덤: 창고 크기(units)로 정하되 본 보상(코인)의 ORDER_FERT_SHARE 값어치까지만 — 창고가 커져도 덤이 본 보상을 넘지 않게
+export const ORDER_FERT_SHARE = 0.2;
+export const orderFert = (coins, units, per, least) => Math.max(least, Math.min(Math.ceil(units / per), Math.round((coins * ORDER_FERT_SHARE) / REWARD_PER.fert)));
 // 창고에 쌓이는 작물 말고 다른 물건: 소 목장 우유 (창고가 있으면 쌓이고, 없거나 가득 차면 바로 팔림)
 // 공방(잼·치즈·빵)은 창고의 이 물건들을 재료로 씀. 창고·주문·판매는 ITEM 으로 값과 이름을 찾는다
 export const GOODS = [
@@ -564,7 +569,10 @@ export const REMOVE_RATE = 0.5;
 // 선로 칸 값은 길게 깔수록 그대로, 지우기는 그 절반. guest: 구경 온 손님도 열차를 타 볼 수 있음 (visit.js GUEST_PLAY.monorail)
 // themes: 계절 테마 (노선 전체가 한 테마). 열차를 들일 때 그때 계절 테마 하나가 따라오고, 나머지는 하나씩 themeCost 로 사서 언제든 바꿈.
 // 넷을 다 모으면 'auto'(농장 계절 따라) 도 고를 수 있음
-export const MONORAIL = { level: 22, train: 20_000_000, tile: 50_000, max: 600, guest: true, themes: SEASONS, themeCost: 8_000_000 }; // 🎈 열기구(Lv.21) 다음: 하늘에서 내려다본 뒤 내가 짠 길로 구경
+// 선로 한 칸이 곧은지 (한쪽 끝이거나 마주 보는 두 칸과만 이어짐) — 정류장은 곧은 칸에만
+const railStraight = (R, i, j) => { const h = (a, b) => R[`${i + a},${j + b}`] != null, x = +h(1, 0) + +h(-1, 0), y = +h(0, 1) + +h(0, -1); return (x > 0) !== (y > 0); };
+// station: 🚉 정류장 하나 값 (선로 칸 값이 2 인 칸). 정류장이 있는 노선마다 열차가 한 대씩 다니고, 처음 산 열차는 정류장 없는 노선 중 가장 긴 곳을 다님
+export const MONORAIL = { level: 22, train: 20_000_000, tile: 50_000, max: 600, station: 5_000_000, stations: 10, guest: true, themes: SEASONS, themeCost: 8_000_000 }; // 🎈 열기구(Lv.21) 다음: 하늘에서 내려다본 뒤 내가 짠 길로 구경
 const removeFee = (cost) => Math.round((cost || 0) * REMOVE_RATE);
 const RESERVOIR_COST = costCurve(150, 1.9, 20, 1.5); // 예전 저수지 증축 값 (물길 4칸 값)
 const SPRINKLER_COST = costCurve(120, 1.9, 20, 1.5); // 예전 스프링클러 증축 값 (밭 구획 수만큼 나눠 한 개 값)
@@ -635,8 +643,10 @@ export const STORM_CATCH_GAP_S = 12;  // 별폭풍 중 서버가 받는 잡기 �
 export const STORM_DUST_K = 0.3;      // 별폭풍 유성은 자주 오니 별가루 하나의 0.3배 (20개 다 잡아도 별가루 6개 몫)
 export const STAR_CATCH_GAP_S = 60; // 지나가는 별은 화면이 띄우니 서버는 너무 잦은 잡기(1분 안에 또)만 막음 — 화면도 잡은 뒤 그동안은 새 별을 띄우지 않음
 export const STAR_SHARE = 0.008;
-// 🎄 눈꽃 트리 선물 상자 (하루 한 번): 레벨 구간의 0.2% 코인 + 비료 — 황금알(2시간마다 0.5%)보다 훨씬 작은 덤
-export const TREE_GIFT_SHARE = 0.002, TREE_GIFT_FERT = 20;
+// 🎄 눈꽃 트리 선물 상자 (트리마다 하루 한 번): 레벨 구간의 0.2% 코인 + 비료 — 황금알(2시간마다 0.5%)보다 훨씬 작은 덤
+// 그날 k 번째로 여는 상자는 ln(k / (k−1)) 몫 (1 → 0.69 → 0.41 → 0.29 → 0.22 …) = n 그루를 다 열면 합쳐서 한 그루의 1 + ln n 배. 상자마다 TREE_GIFT_MAP_P 로 🗺️ 보물지도 (mapsOut 부터)
+export const TREE_GIFT_SHARE = 0.002, TREE_GIFT_FERT = 20, TREE_GIFT_MAP_P = 0.01;
+export const treeGiftPart = (k) => (k > 1 ? Math.log(k / (k - 1)) : 1);
 // 🔆 햇빛 프리즘: 낮에 1분마다, 창고가 작물 비율(💧PRISM_BAL : ☀️1)보다 물 쪽으로 쏠린 만큼의 PRISM_RATE 를 💧PRISM_RATIO → ☀️1 로 바꿈 (그 비율이 되면 멈춤)
 export const PRISM_RATIO = 3, PRISM_BAL = 1.6, PRISM_RATE = 0.1, PRISM_EVERY_S = 60;
 // 여러 개 놓으면 (PRISM_STACK 개까지) 바꾸는 속도가 개수배 + 비율이 좋아짐(덜 사라짐): 프리즘 💧3 → 2.75 → 2.5 → 2.25 → 2 : ☀️1,
@@ -662,6 +672,7 @@ export const CLOUD_RAIN_DELAY_MS = 9000; // 햇빛은 바꾸는 순간 빠지고
 export const STAR_DUST = 0.25;     // 별가루 하나 = 별 하나 몫의 0.25배 코인
 export const STAR_DUST_SUN = 0.1;  // + 별 하나 몫의 0.1배 값어치 ☀️ (REWARD_PER.sun 으로 환산 — 하룻밤 별가루 햇빛이 하루 햇빛 수입을 넘지 않게)
 export const STAR_SEASON_FERT = 300;
+export const STAR_MAP_P = 0.05;     // 🗺️ 하늘을 스쳐 가는 별을 잡으면 보물지도가 딸려 올 확률 (바닥에 떨어진 별은 안 줌 · 별폭풍 유성은 5분에 20개라 뺌)
 // ⛏️ 고대 유적 발굴지 (Lv.28 랜드마크): Claude 가 일하는 동안만(성장 ×2 와 같은 때) 파서, 일한 DIG_EVERY_S 마다 유물 조각 하나가 발굴지에 나옴.
 //   눌러서 줍기 전까지 DIG_MAX 개까지 쌓이고, 다 차면 쉼. 조각은 지금 계절 유물(public/relics.js) 중 덜 맞춘 것 하나에 무작위로 들어감 → 다 맞추면 진열대에 오르고 영구 효과
 //   + 받침대에 올린 그 유물(꾸미기 'relic-<id>')이 보관함으로. DIG_GOLD_P 확률로 금빛 조각(두 조각어치), DIG_MAP_P 확률로 🗺️ 고대 보물지도 (별과 특징은 그때 정해짐 — addMap)
@@ -705,6 +716,7 @@ export const FAIRY_FERT = 0.25;
 // 여왕 요정: 요정의 집을 받을 때 이 확률로 여왕 요정의 집. 물은 일반 요정의 2배,
 // 비료 차례엔 '여왕의 축복'으로 그 밭과 둘레(한 칸 안) 자라는 밭 모두에 FAIRY_FERT
 export const FAIRY_QUEEN_CHANCE = 0.05;
+const MOSS_TREE = 'heart-tree'; // 🌳 이끼 숲의 심장 나무 (누르면 숲의 심장 원정)
 export const FAIRY_HOUSES = ['fairy-house', 'fairy-house-queen'];
 // 벌통: 벌통 중심에서 HIVE_RANGE 칸 안의 밭 칸은 꽃가루받이로 성장 +HIVE_BONUS (벌통 여러 개면 겹쳐서 최대 HIVE_MAX)
 export const HIVE_RANGE = 3, HIVE_BONUS = 0.2, HIVE_MAX = 0.4;
@@ -793,7 +805,7 @@ export const DECOR = [
   { id: 'beehive', name: '벌통', cat: 'fx', cost: 200, perk: msg('주변 {n}칸 밭 성장 +{p}% (여러 개가 겹쳐도 최대 +{m}%)', { n: HIVE_RANGE, p: HIVE_BONUS * 100, m: HIVE_MAX * 100 }), short: `🌱 +${HIVE_BONUS * 100}%` },
   { id: 'chicken-coop', name: '닭장', cat: 'fx', cost: 600, perk: msg('🧪 비료 1 / {m}분', { m: COOP_FERT_EVERY_S / 60 }), short: msg('🧪 1/{m}분', { m: COOP_FERT_EVERY_S / 60 }) },
   { id: 'wheelbarrow', name: '손수레', cat: 'farm', cost: 60 },
-  { id: 'mailbox', name: '우체통', cat: 'farm', cost: 50 },
+  { id: 'mailbox', name: '우체통', cat: 'farm', look: true, cost: 50, perk: '💌 누르면 지난 소식과 방명록을 꺼내 봐요' },
   { id: 'hay-bales', name: '건초 더미', cat: 'farm', cost: 40 },
   { id: 'flower-bed', name: '꽃밭 상자', cat: 'nature', cost: 100 },
   { id: 'flower-pot', name: '화분', cat: 'nature', cost: 25 },
@@ -821,6 +833,9 @@ export const DECOR = [
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
   { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
+  { id: SPIRIT_GATE, name: '이끼 돌문', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, foot: 4, max: 1, perk: '🌀 나루의 영로가 이어진 문 — 누르면 숲의 심장으로 가요', short: '🌀 영로' }, // 조각을 다 맞추고 나루에게 재료를 건네면 하나
+  ...['벼룩시장 돗자리', '넓은 벼룩시장 돗자리', '아주 넓은 벼룩시장 돗자리'].map((name, k) => ({ id: FLEA.sizes[k].id, name, cat: 'village', look: true, cost: null, merchant: true, noTrade: true, foot: FLEA.sizes[k].foot, max: 1, perk: '🧺 안 쓰는 물건을 올려 두면 이웃이 제 물건과 바꿔 가요', short: '🧺 벼룩시장' })), // 안 쓰는 물건이 쌓이면 나루가 하나 가져다줌. 코인을 내면 다음 크기로
+  { id: MOSS_TREE, name: '심장 나무', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, foot: 4, max: 1, perk: '🌳 뿌리 사이 문으로 들어가면 숲의 심장이에요', short: '🌳 숲의 심장' }, // 🍄 이끼 숲이 열릴 때 숲 안쪽에 서 있음 (옮길 수 있음)
   { id: 'name-sign', name: '이름팻말', cat: 'village', look: true, cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'nature', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
   { id: 'tree-apple', name: '사과나무', cat: 'nature', cost: 180 },
@@ -895,7 +910,8 @@ export const DECOR = [
   { id: 'tree-owl', name: '세계수 부엉이', cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, foot: 4, pet: 'owl', petName: '세계수 부엉이', perk: '세계수에 사는 전설 동물 (세계수 카드 전설)', short: '🦉 전설' },
   // 💧 이슬 샘: 은빛 수사슴이 세계수로 올 때 함께 옴 (꾸미기 보관함). 놓으면 수사슴이 가끔 물을 마시러 감
   // 💧 이슬 샘 · 🌱 세계수 묘목: 세계수 카드 전설로만 얻는 꾸미기 (꾸미기 보관함). 샘을 세계수 10칸 안에 놓으면 은빛 수사슴이 가끔 물을 마시러 감
-  { id: EXP_BEAD.id, name: EXP_BEAD.name, cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, bead: true, max: 1, pet: 'gumiho', petName: '아기 구미호', perk: '🔮 새근새근 숨소리가 들려요', short: '🔮 누구의 구슬일까' }, // 이끼 숲 보스 상자에서만
+  { id: EXP_BEAD.id, name: EXP_BEAD.name, cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, bead: EXP_BEAD.key, max: 1, pet: 'gumiho', petName: '아기 구미호', perk: '🔮 새근새근 숨소리가 들려요', short: '🔮 누구의 구슬일까' }, // 이끼 숲 보스 상자에서만
+  { id: EXP_EGG.id, name: EXP_EGG.name, cat: 'pets', cost: null, merchant: true, legend: true, noTrade: true, bead: EXP_EGG.key, max: 1, pet: 'dragon', petName: '눈꽃 아기 용', perk: '🥚 톡톡, 안에서 소리가 나요', short: '🥚 무엇이 태어날까' }, // 얼음 신전 보스 상자에서만
   { id: 'dew-spring', name: '이슬 샘', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, legend: true, perk: '🦌 세계수 가까이(10칸 안) 놓으면 은빛 수사슴이 가끔 물을 마시러 와요', short: '🦌 물 마시기' },
   { id: 'world-sapling', name: '세계수 묘목', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, legend: true, perk: '🌳 세계수가 틔운 작은 묘목 — 바람에 살랑이고 계절 따라 잎 색이 바뀌어요', short: '🌳 세계수 묘목' },
   { id: 'golden-coop', name: '황금 닭장', cat: 'fx', cost: null, merchant: true, perk: '🥚 황금 닭이 가끔 농장 어딘가에 반짝이는 걸 숨겨 둬요', short: '🥚 황금알' },
@@ -919,10 +935,10 @@ export const DECOR = [
   // ☁️ 꼬마 구름 기계: 낮에 남는 햇빛을 물로 (여러 개면 더 빨리, PRISM_STACK 개까지). 바꿀 때마다 꼬마 구름이 근처 밭에 비를 뿌림 (보기만)
   { id: 'cloud-machine', name: '꼬마 구름 기계', cat: 'fx', cost: null, merchant: true, stack: PRISM_STACK, perk: msg('💧 낮에 작물에 쓰고도 남는 햇빛을 물로 바꿔요 (☀️{s} → 💧{w}) · 여러 개 놓으면 더 빠르고 알뜰하게 바꿔요 ({n}개면 ☀️{s} → 💧{w2})', { s: CLOUD_SUN, w: CLOUD_WATER, w2: cloudWater(PRISM_STACK), n: PRISM_STACK }), short: '☀️→💧' },
   { id: 'easel', name: '화가의 이젤', cat: 'village', look: true, cost: null, merchant: true, perk: msg('🖼️ 캔버스에 어제의 그림일기 그림이 걸려요') },
-  // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리 밑에 선물 상자 (openTreeGift)
+  // 🎄 눈꽃 트리: 상인이 겨울에만 가져옴 (season). 밤엔 전구가 반짝이고, 하루 한 번 트리마다 밑에 선물 상자 (openTreeGift)
   { id: 'chestnut-brazier', name: '군밤 기계', cat: 'village', look: true, cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🌰 기계를 누르면 군밤이 톡 튀어요') },
   { id: 'ice-fishing', name: '얼음 낚시터', cat: 'village', look: true, cost: null, merchant: true, season: 'winter', foot: 2, perk: msg('🎣 겨울 전용 — 꽁꽁 언 물길·호수 위(네 칸 모두 얼음)에 놓아요. 의자에 앉아 쉬는 일꾼만 낚시하고 (누르면 가까운 일꾼이 하던 일을 멈추고 와서 낚아요), 낚은 물고기는 일기장 물고기 도감에 모여요') },
-  { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리 밑에 선물 상자 — 열면 코인 · 🧪{f}', { f: 20 }), short: '🎁 선물' },
+  { id: 'snow-tree', name: '눈꽃 트리', cat: 'village', cost: null, merchant: true, season: 'winter', perk: msg('🎁 하루 한 번 트리마다 선물 상자 — 열면 코인 · 🧪{f} · 많을수록 하나의 몫은 조금씩 줄어요', { f: 20 }), short: '🎁 선물' },
   // 여왕 요정의 집: 상인과 요정의 집을 바꿀 때 FAIRY_QUEEN_CHANCE 확률로 대신 받음 (상인이 따로 내놓지는 않음)
   { id: 'fairy-house-queen', name: '여왕 요정의 집', cat: 'village', cost: null, merchant: true, noTrade: true, perk: msg('👑 여왕 요정이 {s}초마다 날아와 물은 두 배(+{w}%), 비료 차례엔 그 밭과 둘레 한 칸의 자라는 밭 모두에 축복(+{f}%)을 내려요', { s: FAIRY_EVERY_S, w: FAIRY_WATER * 200, f: FAIRY_FERT * 100 }), short: '👑 여왕의 축복' },
   // 살 수 없는 것: 허수아비(하나뿐), 햇빛 온실(상점 레벨을 올리면 하나씩 생김)
@@ -1104,7 +1120,7 @@ export const KITCHEN_BOXES = [
 export const BOX_BY_ID = Object.fromEntries(KITCHEN_BOXES.map((b) => [b.id, b]));
 for (const r of Object.values(RELIC)) DECOR.push({ id: relicStandId(r.id), name: r.name, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, relic: r.id }); // 🏺 복원한 유물을 받침대에 올린 소품 (발굴지에서만)
 for (const r of Object.values(RELIC)) DECOR.push({ id: relicGiltId(r.id), name: `금빛 ${r.name}`, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, relic: r.id, gilt: true }); // ✨ 금빛 복원한 유물
-for (const x of TROPHIES) DECOR.push({ id: x.id, name: x.name, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, trophy: x.star }); // 🗿 보스 전리품 (보스 상자에서만)
+for (const x of TROPHIES) DECOR.push({ id: x.id, name: x.name, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, trophy: x.star, ...(x.floor && { floor: x.floor }) }); // 🗿 보스 전리품 (보스 상자에서만)
 for (const b of KITCHEN_BOXES) for (const [id, name] of b.items) DECOR.push({ id, name, cat: 'gourmet', cost: null, merchant: true, noTrade: true, box: b.id, boxFrom: b.from });
 const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
 
@@ -1182,7 +1198,7 @@ export const PET_SKILLS = {
   owl: '🦉 밤새 농장을 지켜봐요 — 밤(19~6시)엔 수집 +20%',
   gumiho: '🌙 흙 속의 반짝임을 알아봐요 — 유물 조각을 캘 때 20% 로 강화 원석 하나',
 };
-export const GUMIHO_STONE_P = 0.2; // 🌙 하트 5개 구미호: 유물 조각을 하나 캘 때 강화 원석이 함께 나올 확률
+export { GUMIHO_STONE_P } from '../public/expedition.js';
 const nightHour = (now) => { const h = new Date(now).getHours(); return h >= 19 || h < 6; };
 const isCat = (pet) => pet.startsWith('cat-');
 // 주문하는 마을 사람들
@@ -1221,7 +1237,7 @@ function startGround() {
   }
   return g;
 }
-const MAP_MIN = -70, MAP_MAX = 110; // 월드 범위 (scene.js WORLD 보다 넉넉히 · 🗺️ 개척지로 넓어진 곳까지)
+const MAP_MIN = -112, MAP_MAX = 124; // 월드 범위 (scene.js WORLD 보다 넉넉히 · 🗺️ 개척지와 🍄 이끼 숲으로 넓어진 곳까지)
 const inMap = (n) => typeof n === 'number' && Number.isFinite(n) && n >= MAP_MIN && n <= MAP_MAX;
 
 const BASE_PLOTS = 4;
@@ -1248,7 +1264,11 @@ export const PET_ERRAND_SHARE = 0.2;
 // 🗺️ 보물지도 소문: 하루 한 번, RUMOR_S 뒤에 지도 한 장(별·스테이지는 무작위)을 꼭 가져옴 — 발굴이 안 터진 날에도 원정 한 번은 떠나게. 소문만 내 두고 돌아오므로 그동안 다른 심부름은 그대로 맡김
 export const MAP_LV = 24; // 세계수가 열리는 레벨 — 발굴지(28)를 짓기 전부터 지도를 모아 둘 수 있게 (소문 의뢰는 발굴지를 지은 뒤에)
 export const RUMOR_PRICE = 0.02, RUMOR_S = 5 * 3600;
-export const ERRAND_TRIP_S = { guest: 60, pet: 120 }; // 🏃 맡긴 뒤 다녀오는 시간
+// 🥚 황금알 줍기 심부름: 미리 내는 보수 없이, 돌아올 때 나와 있는 알을 모두 찾아서 몇 개를 심부름꾼이 챙기고(어느 알인지는 무작위) 나머지를 까서 받음. 황금 닭장이 있을 때만 보임
+//   챙기는 수 = 알의 EGG_ERRAND_CUT, 그날 맡길 때마다 EGG_ERRAND_UP 씩 더 (EGG_ERRAND_MAX 까지) — 10개면 3·4·5·6·7개. 적어도 하나는 남기고, 하나뿐이면 안 가져감 (맡겨서 손해 보지 않게). 맡길 때 나와 있던 수로 정하고 그대로 지킴 — 그사이 나온 알은 모두 보스 몫
+export const EGG_ERRAND_CUT = 0.3, EGG_ERRAND_UP = 0.1, EGG_ERRAND_MAX = 0.7;
+export const eggTake = (n, nth) => (n < 2 ? 0 : Math.max(1, Math.min(n - 1, Math.round(n * Math.min(EGG_ERRAND_MAX, EGG_ERRAND_CUT + EGG_ERRAND_UP * (nth - 1))))));
+export const ERRAND_TRIP_S = { guest: 60, pet: 120, eggs: 60 }; // 🏃 맡긴 뒤 다녀오는 시간
 // 🚿🧪 물비료: 스프링클러 FEED_SPR_LV 부터 그 밭 구획에 켤 수 있음. 켠 밭에 새로 심은 씨앗마다 한 번 비료를 줌 (손으로 줄 때와 같은 세기).
 // 비료가 feedKeep(남겨 둘 수, 메뉴에서 바꿈) 아래로 내려가게 되면 주지 않음
 export const FEED_SPR_LV = 10, FEED_KEEP = 100, FEED_KEEP_MAX = 1_000_000;
@@ -1411,6 +1431,7 @@ export const onSnack = (id, now = Date.now()) => {
   return (now + h) % SNACK_EVERY < SNACK_MS;
 };
 
+const fareIn = (f) => (f && [1, 2, 3].includes(f.star) && Object.hasOwn(THEMES, f.theme) ? { star: f.star, theme: f.theme } : null); // 화면이 고른 낼 지도
 export class Game {
   constructor(file) {
     this.file = file;
@@ -1472,6 +1493,7 @@ export class Game {
     // 서버가 꺼져 있던 동안의 성장 (부스트 없이, 최대 12시간)
     const offline = Math.min((Date.now() - s.lastTick) / 1000, offlineCapOf(s));
     this.state = s;
+    if (!s.giftMakeup) { if (saved) this.makeUpGift(); s.giftMakeup = 1; } // 새로 연 농장은 놓친 게 없으니 표시만
     this.grantRelicStands(); // 🏺 0.20.0 전에 복원한 유물도 받침대 소품으로
     this.syncFrontier(); // 🏞️ 열린 호수를 물로 (오프라인 성장 전에 — 얼음 낚시터·다리 판정)
     // 시계가 거꾸로 가서 음수가 된 성장값 복구
@@ -1549,11 +1571,35 @@ export class Game {
   // 놓인 장식이 주는 수집 보너스
   get decorBonus() {
     const lv = this.level, count = (id) => this.state.decor.filter((d) => d.id === id).length, n = (id) => Math.min(fxCap(id, lv), count(id));
-    const zone = (k) => FRONTIER.reduce((a, z) => a + (this.frontierOpen(z.id) ? FRONTIER_BONUS[z.id]?.[k] || 0 : 0), 0); // 🗺️ 열린 개척지
+    const more = (k) => this.gainAdds(k).reduce((a, x) => a + x.add, 0);
     return {
-      water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS + (this.otterSplashing() ? OTTER_WATER * this.petBoost('otter') : 0) + zone('water'),
-      sun: sunflowerSun(this.sunflowerCount) + n('crystal-garden') * CRYSTAL_SUN + (this.titSinging() ? TIT_SUN * this.petBoost('tit') : 0) + (this.hasSkilledPet('turtle') ? TURTLE_SUN * this.petBoost('turtle') : 0) + zone('sun'),
+      water: n('windmill') * MILL_WATER + this.streamTiles * WATER_TILE_BONUS + more('water'),
+      sun: sunflowerSun(this.sunflowerCount) + n('crystal-garden') * CRYSTAL_SUN + more('sun'),
     };
+  }
+  // 장식 말고 햇빛·물 수집에 더해지는 몫: 펫 능력 · 열린 개척지 (화면의 ×배율 내역도 이 목록을 그대로 씀)
+  gainAdds(kind) {
+    const out = [], pet = (id, v) => out.push({ id, add: v * this.petBoost(id) });
+    if (kind === 'water' && this.otterSplashing()) pet('otter', OTTER_WATER);
+    if (kind === 'sun' && this.titSinging()) pet('tit', TIT_SUN);
+    if (kind === 'sun' && this.hasSkilledPet('turtle')) pet('turtle', TURTLE_SUN);
+    for (const z of FRONTIER) { const add = this.frontierOpen(z.id) && FRONTIER_BONUS[z.id]?.[kind]; if (add) out.push({ zone: z.id, add }); }
+    return out;
+  }
+  // 모두 더한 뒤 수집 전체(☀️·💧·🧪)에 곱하는 것: 🌾 풍요의 바람 · 🏺 유물 · 🦉 밤 부엉이
+  gainMuls(now = Date.now()) {
+    const out = [];
+    if (this.buffOn('gain')) out.push({ id: 'bounty', mul: 1 + BUFF_FX.gain });
+    if (this.relicFx.gain) out.push({ id: 'relic', mul: 1 + this.relicFx.gain });
+    if (nightHour(now) && this.hasSkilledPet('owl')) out.push({ id: 'owl', mul: 1 + OWL_NIGHT_GAIN * this.petBoost('owl') });
+    return out;
+  }
+  // 칸마다 지금 자라는 빠르기 (1 = 저절로 자라는 빠르기). 자라는 계산과 화면의 '남은 시간'이 같은 값을 씀
+  plotRates(live = true, now = Date.now()) {
+    const s = this.state, all = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow) * (live && this.iceOn ? this.iceMult : 1); // 🌿 쑥쑥 자라라 · 🏺 유물 · 🍧 빙수
+    const rush = this.fieldRush(now), fg = this.fieldGrow().map((v, k) => v * rush[k]); // 스프링클러 × ⚡ 풀가동
+    const hive = this.hiveBonus(), rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => this.petSkillNear('rabbit', i) * RABBIT_GROW) : null, bear = this.bearGrow();
+    return s.plots.map((p, i) => all * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * (p.crop ? this.ghGrow(i, p.crop, now) : 1) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
   }
 
   // 🌻 효과로 치는 해바라기 수: 🌻 햇살 들판(열렸을 때) 안에 놓은 것은 두 개로 셈
@@ -1602,6 +1648,27 @@ export class Game {
     }
     if (n) { s.groundVer = (s.groundVer || 0) + 1; this.syncFrontier(); }
   }
+  // 아직 안 넓힌 개척지 이름 (이끼 숲은 여기까지 다 넓힌 맵에 이어 붙는 땅이라, 하나라도 남으면 안개가 숲 옆에서 뚝 끊김)
+  get landNeed() { return FRONTIER.filter((z) => !this.frontierOpen(z.id)).map((z) => z.name); }
+  // 🍄 이끼 숲: 개척지를 모두 넓히고 숲의 심장 1층을 이기면 열리는 땅 (공사·코인 없음). 빈 칸에 개울·연못·오솔길·다리를 깔고 숲 안쪽에 심장 나무를 세움
+  openMoss(now = Date.now()) {
+    const s = this.state, g = s.ground;
+    if (s.frontier?.moss || this.landNeed.length) return false;
+    (s.frontier ||= {}).moss = { open: true, at: now };
+    const G = mossGround(), empty = (k) => !g[k] && this.freeTile(...k.split(',').map(Number));
+    for (const k of G.water) if (empty(k)) g[k] = 'water'; else (s.mossDry ||= {})[k] = 1;
+    for (const k of G.trail) if (empty(k)) g[k] = 'mulch';
+    for (const [k, v] of Object.entries(G.bridges)) if (g[k] === 'water') (s.bridges ||= {})[k] ??= v;
+    if (!s.decor.some((d) => d.id === MOSS_TREE) && !s.inventory[MOSS_TREE]) {
+      if (this.freeTile(MOSS.tree.i, MOSS.tree.j, 0, footOf(MOSS_TREE), MOSS_TREE)) s.decor.push({ id: MOSS_TREE, i: MOSS.tree.i, j: MOSS.tree.j, flip: false, uid: s.nextUid++ });
+      else s.inventory[MOSS_TREE] = 1;
+    }
+    s.groundVer = (s.groundVer || 0) + 1;
+    this.addLog('🍄 숲의 심장에서 나오는 길에 이끼 숲이 열렸어요 — 맵이 넓어졌어요!');
+    return true;
+  }
+  // 🍄 그 집에 사는 펫이 이끼 숲에서 얻는 힘 (원정에서 체력·힘 +) — 숲의 심장을 깊이 이길수록 오름
+  mossPowerOf(d) { return this.frontierOpen('moss') && inMossLand(d.i, d.j) ? mossPower(this.state.expHeart) : 0; }
   frontierView(now = Date.now()) {
     const s = this.state, lv = this.level, busy = FRONTIER.some((x) => s.frontier?.[x.id] && !s.frontier[x.id].open);
     return FRONTIER.map((z) => {
@@ -1642,9 +1709,13 @@ export class Game {
   // 어디에 칠했든·이어졌든 상관없음 — 처음 물을 지워 다른 곳에 칠해도(옮기기) 보너스는 그대로
   get waterTiles() {
     const s = this.state;
-    if (this._waterVer !== s.groundVer || this._water == null) { this._water = waterCount(s.ground); this._waterVer = s.groundVer; }
+    if (this._waterVer !== s.groundVer || this._water == null) { this._water = waterCount(s.ground) - this.wildWater; this._waterVer = s.groundVer; }
     return this._water;
   }
+  // 🍄 이끼 숲에 처음부터 흐르던 물은 풍경(호수처럼) — 물길 값·💧 보너스에서 빼고 세고, 메워도 무료 칸이 안 생김
+  // 메운 자리(mossDry)는 그때부터 보통 땅 — 다시 낸 물은 농장 물길과 똑같이 값을 내고 보너스를 받음
+  wildWaterAt(k) { return !!this.state.frontier?.moss && mossGround().water.has(k) && !this.state.mossDry?.[k]; }
+  get wildWater() { let n = 0; if (this.state.frontier?.moss) for (const k of mossGround().water) if (this.state.ground[k] === 'water' && !this.state.mossDry?.[k]) n++; return n; }
   get streamTiles() {
     return Math.max(0, this.waterTiles - START_WATER_N) + (this.state.waterPending || 0);
   }
@@ -1884,7 +1955,7 @@ export class Game {
       pets: DECOR.filter((c) => c.pet).map((c) => {
         const e = s.petsSeen?.[c.pet];
         const nicks = this.petHomes().filter((h) => h.pet === c.pet).map((h) => s.pets?.[h.d.uid]?.name).filter(Boolean);
-        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, legend: !!c.legend, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[petSpecies(c.pet)] || '', at: e?.at || 0, hearts: e?.hearts || 0, nicks };
+        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, legend: !!c.legend, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[petSpecies(c.pet)] || '', grow: this.growOf(c.pet) || undefined, at: e?.at || 0, hearts: e?.hearts || 0, nicks };
       }),
     };
   }
@@ -1899,9 +1970,7 @@ export class Game {
   onUsage(u) {
     const s = this.state, t = this.day; // 세기 전에 오늘 기록부터 (날이 바뀌었으면 아침 누적을 먼저 찍음)
     const gain = usageToResources(u, s.upgrades, this.decorBonus);
-    if (this.buffOn('gain')) for (const k of Object.keys(gain)) gain[k] *= 1 + BUFF_FX.gain; // 🌾 풍요의 바람
-    if (this.relicFx.gain) for (const k of Object.keys(gain)) gain[k] *= 1 + this.relicFx.gain; // ⛏️ 유물
-    const owl = nightHour(Date.now()) && this.hasSkilledPet('owl') ? this.petBoost('owl') : 0; if (owl) for (const k of Object.keys(gain)) gain[k] *= 1 + OWL_NIGHT_GAIN * owl; // 🦉 밤엔 부엉이
+    for (const { mul } of this.gainMuls()) for (const k of Object.keys(gain)) gain[k] *= mul;
     for (const k of Object.keys(gain)) {
       s.res[k] += gain[k];
       s.lifetime[k] += gain[k];
@@ -1921,7 +1990,7 @@ export class Game {
 
   // Claude 작업(커밋·푸시·테스트) 보상. 반환: 화면용 { icon, text, coins?, sun?, water? }
   onWork(w) {
-    const s = this.state, R = WORK_REWARD[w.kind];
+    const s = this.state, R = WORK_REWARD[w.kind], before = this.level;
     if (!R) return { icon: '', text: '' };
     this.day;
     if (R.coins) { s.coins += R.coins; s.lifetime.coins += R.coins; }
@@ -1930,6 +1999,7 @@ export class Game {
     s.lifetime[R.count] = (s.lifetime[R.count] || 0) + 1;
     const gain = R.coins ? `+🪙${R.coins}` : R.sun ? `+☀️${R.sun}` : `+💧${R.water}`;
     this.addLog('{icon} {project} {text} {gain}', { icon: R.icon, project: w.project, text: R.text, gain });
+    this.noteLevel(before);
     return { icon: R.icon, text: R.text, gain, coins: R.coins, sun: R.sun, water: R.water };
   }
 
@@ -2138,14 +2208,10 @@ export class Game {
       wait.set(k + i, at);
       return now - at >= MACHINE_HELP_MS;
     };
-    const boost = (live && this.boosted ? 2 : 1) * (this.buffOn('grow') ? 1 + BUFF_FX.grow : 1) * (1 + this.relicFx.grow) * (live && this.iceOn ? this.iceMult : 1), fg0 = this.fieldGrow(), rush = this.fieldRush(now); // 🌿 쑥쑥 자라라
-    const fg = fg0.map((v, k) => v * rush[k]); // ⚡ 풀가동 구획은 ×RUSH_MULT
-    const hive = this.hiveBonus();
-    const rabbit = this.hasSkilledPet('rabbit') ? s.plots.map((_, i) => this.petSkillNear('rabbit', i) * RABBIT_GROW) : null;
-    const bear = this.bearGrow();
+    const rate = this.plotRates(live, now);
     s.plots.forEach((p, i) => {
       if (!p.crop) return;
-      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * boost * (fg[Math.floor(i / FIELD_PLOTS)] ?? 1) * this.ghGrow(i, p.crop, now) * (1 + hive[i] + (rabbit?.[i] || 0) + (bear?.[i] || 0)));
+      p.progress = Math.min(CROP[p.crop].grow, p.progress + dt * rate[i]);
       if (p.progress >= CROP[p.crop].grow && s.upgrades.autoHarvest && machineMay('h', i)) {
         this.harvest(i, true);
       }
@@ -2198,6 +2264,7 @@ export class Game {
     this.advanceDig(dt, live);
     this.advanceTraining(dt, live);
     this.advanceBead(dt, live);
+    this.advanceFlea(dt, live);
     this.advanceWorkshops(dt, live);
     this.advancePets(dt, live);
     this.advanceOrders(dt, live);
@@ -2497,7 +2564,7 @@ export class Game {
       const n = Math.max(3, Math.min(Math.round(cap * 0.4), made(c), this.growDemand(c, life * 60 * 0.5, kinds), Math.round(want)));
       items[c.id] = n; value += n * c.sell;
     }
-    const coins = Math.round((value * this.orderMult * SPECIAL_MULT) / 10) * 10, fert = Math.max(4, Math.ceil(units / 6));
+    const coins = Math.round((value * this.orderMult * SPECIAL_MULT) / 10) * 10, fert = orderFert(coins, units, 6, 4);
     return { id: s.nextOrder++, from: who[Math.floor(rand() * who.length)], items, coins, fert, expires: Date.now() + life * 3600_000, kind: 'coins', special: true };
   }
   // 새 주문: 지금 키울 수 있는 작물 1~3가지, 창고 한도의 8~20% 쯤 (밭에서 20분 동안 키울 수 있는 양까지). 싼 작물일수록 많이
@@ -2523,7 +2590,7 @@ export class Game {
       value += n * c.sell;
     });
     const coins = Math.round((value * this.orderMult) / 10) * 10;
-    const fert = rand() < 0.3 ? Math.max(2, Math.ceil(units / 8)) : 0;
+    const fert = rand() < 0.3 ? orderFert(coins, units, 8, 2) : 0;
     const who = ORDER_FROM[Math.floor(rand() * ORDER_FROM.length)];
     // 보상 종류: 무작위 (모자란 자원은 더 잘 나옴). 코인이 아니면 코인·비료 값만큼 그 자원으로
     const opts = this.rewardOptions(coins + fert * REWARD_PER.fert), W = opts.map((o) => (o.lack ? ORDER_LACK_WEIGHT : 1));
@@ -2668,7 +2735,7 @@ export class Game {
   // 🐟 얼음 낚시터에서 낚아 양동이에 넣은 물고기 (화면이 뽑아 알려 줌 — 고양이가 가로챈 건 안 옴).
   // 겨울 · 얼음 낚시터가 있을 때만, 낚시터 하나는 아무리 빨라도 14초에 한 번 낚으니 낚시터 수만큼만 받음 (1분 창)
   fishCatch(kind, now = Date.now()) {
-    const s = this.state, k = FISH_BY_ID[kind];
+    const s = this.state, k = FISH_BY_ID[kind], before = this.level;
     if (!k) return fail('없는 물고기예요');
     if (this.seasonAt(now) !== 'winter') return fail('얼음 낚시는 겨울에만 해요');
     const spots = s.decor.filter((d) => d.id === 'ice-fishing').length;
@@ -2684,6 +2751,7 @@ export class Game {
     if (first) this.addLog('🐟 새 물고기: {name} (도감 {n}/{all})', { name: k.name, n: seen, all: FISH_KINDS.length });
     if (k.coins) { s.coins += k.coins; s.lifetime.coins += k.coins; } // 🥫 깡통 속 동전
     this.earn('etc', k.coins || 0);
+    this.noteLevel(before);
     return { ok: true, kind: k.id, first, seen, n: s.fishCount[k.id], coins: k.coins || 0 };
   }
   buildSnowman(i, j, now = Date.now(), rand = Math.random) {
@@ -3036,7 +3104,12 @@ export class Game {
     return k === 'coins' ? Math.round(o.coins * b) + (o.fert || 0) * REWARD_PER.fert : Math.round(o.amount * b) * REWARD_PER[k];
   }
   // pick: ⛲ 여신 조각상이 있으면 보상을 같은 값의 원하는 자원(coins·sun·water·fert)으로
-  deliverOrder(id, pick = null) {
+  deliverOrder(id, pick = null) { // 납품 값(웃돈)으로도 레벨이 오름 → 그 레벨 선물까지
+    const before = this.level, r = this.payOrder(id, pick);
+    this.noteLevel(before);
+    return r;
+  }
+  payOrder(id, pick) {
     const s = this.state, o = s.orders.find((x) => x.id === id);
     if (!o) return fail('없는 주문이에요');
     if (!this.orderReady(o)) return fail('창고에 작물이 모자라요');
@@ -3185,6 +3258,17 @@ export class Game {
     s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'pet', cost, at: now, doneAt: now + ERRAND_TRIP_S.pet * 1000 };
     return { ok: true, cost, doneAt: s.errandJob.doneAt };
   }
+  eggErrandNth(now = Date.now()) { const e = this.state.eggErrand; return (e?.day === localDay(now) ? e.n : 0) + 1; } // 이번에 맡기면 오늘 몇 번째인지
+  eggErrand(now = Date.now()) {
+    const s = this.state;
+    if (!s.decor.some((d) => d.id === ERRAND)) return fail('🔨 꾸미기에서 {name|을} 먼저 지어 주세요', { name: '심부름센터' });
+    if (s.errandJob) return fail('🏃 심부름꾼이 아직 다녀오는 중이에요');
+    if (!s.decor.some((d) => d.id === 'golden-coop')) return fail('황금 닭장이 없어요');
+    const n = this.goldenEggsOut().length, nth = this.eggErrandNth(now); if (!n) return fail('아직 황금알이 없어요');
+    s.eggErrand = { day: localDay(now), n: nth };
+    s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'eggs', nth, take: eggTake(n, nth), at: now, doneAt: now + ERRAND_TRIP_S.eggs * 1000 };
+    return { ok: true, doneAt: s.errandJob.doneAt };
+  }
   // 🗺️ 보물지도 소문 (state.rumor = { id, day, at, doneAt } → 돌아오면 { id, day, back: { star, theme, at } })
   rumorCost() { return Math.round(sig2(levelNeed(Math.max(this.level, ERRAND_LV)) * RUMOR_PRICE)); }
   callRumor(now = Date.now()) {
@@ -3233,6 +3317,14 @@ export class Game {
         back.refund = true;
         this.addLog('📮 심부름꾼이 빈손으로 돌아와 보수를 돌려줬어요');
       }
+    } else if (j.kind === 'eggs') { // 다녀오는 사이 새로 나온 알까지 (그사이 손수 다 주웠으면 0개)
+      const uids = this.goldenEggsOut(), got = { coins: 0, sun: 0, water: 0 }, before = this.level;
+      const take = Math.min(j.take ?? eggTake(uids.length, j.nth || 1), Math.max(0, uids.length - 1)), kept = [...uids]; // 맡길 때 말한 만큼만 (그사이 손수 주워 모자라면 하나는 남김)
+      for (let k = 0; k < take; k++) { const [uid] = kept.splice(Math.floor(rand() * kept.length), 1), r = s.goldenEggs[uid]; r.egg = false; r.acc = 0; delete r.at; } // 심부름꾼 몫은 안 깐 채로
+      for (const uid of kept) { const r = this.crackGoldenEgg(uid, rand); got[r.kind] += r.n; }
+      Object.assign(back, { n: uids.length, take, nth: j.nth || 1, got });
+      if (uids.length) this.addLog('🥚 심부름꾼이 찾아온 황금알 {n}개 중 {m}개를 받았어요 → {got}', { n: uids.length, m: kept.length, got: Object.entries({ coins: '🪙', sun: '☀️', water: '💧' }).filter(([k]) => got[k]).map(([k, e]) => `${e}+${got[k].toLocaleString('en-US')}`).join(' ') });
+      this.noteLevel(before);
     } else {
       const homes = this.petHomes(), fed = [];
       for (const h of homes) {
@@ -3298,7 +3390,7 @@ export class Game {
   // ---- 반려동물 ----
   // 놓인 집(uid) → { d: 집 장식, pet: 동물 시트 이름, name }
   petHomes() {
-    const s = this.state, out = s.decor.flatMap((d) => { const c = DECOR_BY_ID[d.id]; return c?.pet && !(c.bead && !s.foxBead?.at) ? [{ d, pet: c.pet, name: c.petName }] : []; }); // 🔮 여우구슬은 주인이 찾아온 뒤부터 집
+    const s = this.state, out = s.decor.flatMap((d) => { const c = DECOR_BY_ID[d.id]; return c?.pet && !(c.bead && !s[c.bead]?.at) ? [{ d, pet: c.pet, name: c.petName }] : []; }); // 🔮 여우구슬·얼음 알은 주인이 깨어난 뒤부터 집
     return out.concat(this.treePetHomes());
   }
   // 세계수 전설 동물: 세계수 자리를 집으로 (uid 'tree-<동물>' — 세계수를 옮겨도 애정이 그대로)
@@ -3532,20 +3624,26 @@ export class Game {
     const first = Math.min(...this.state.decor.filter((d) => d.id === 'golden-coop').map((d) => d.uid));
     return uid === first ? this.goldenEggCoins : Math.max(100, Math.round(this.goldenEggCoins * GOLDEN_EGG_EXTRA));
   }
-  collectGoldenEgg(uid, rand = Math.random) {
-    const s = this.state, r = s.goldenEggs?.[uid];
-    if (!s.decor.some((d) => d.id === 'golden-coop' && d.uid === uid)) return fail('황금 닭장이 없어요');
-    if (!r?.egg) return fail('아직 황금알이 없어요');
-    const before = this.level, value = this.goldenEggValue(uid);
+  // 알 하나를 까서 나온 것을 받음 → { kind, n }
+  crackGoldenEgg(uid, rand) {
+    const s = this.state, r = s.goldenEggs[uid], value = this.goldenEggValue(uid);
     let roll = rand(), kind = GOLDEN_EGG_KINDS.at(-1).id;
-    for (const k of GOLDEN_EGG_KINDS) { if (roll < k.w) { kind = k.id; break; } roll -= k.w; }
+    for (const q of GOLDEN_EGG_KINDS) { if (roll < q.w) { kind = q.id; break; } roll -= q.w; }
     const n = Math.max(1, Math.floor(value / REWARD_PER[kind]));
     r.egg = false;
     r.acc = 0;
     delete r.at;
-    if (kind === 'coins') { s.coins += n; s.lifetime.coins += n; }
-    if (kind === 'coins') this.earn('etc', n);
+    if (kind === 'coins') { s.coins += n; s.lifetime.coins += n; this.earn('etc', n); }
     else s.res[kind] += n;
+    return { kind, n };
+  }
+  // 지금 나와 있는 황금알의 닭장 uid 들
+  goldenEggsOut() { return this.state.decor.filter((d) => d.id === 'golden-coop' && this.state.goldenEggs?.[d.uid]?.egg).map((d) => d.uid); }
+  collectGoldenEgg(uid, rand = Math.random) {
+    const s = this.state, r = s.goldenEggs?.[uid];
+    if (!s.decor.some((d) => d.id === 'golden-coop' && d.uid === uid)) return fail('황금 닭장이 없어요');
+    if (!r?.egg) return fail('아직 황금알이 없어요');
+    const before = this.level, { kind, n } = this.crackGoldenEgg(uid, rand);
     this.addLog({ coins: '🥚 황금알을 주웠어요 → +{n}🪙', sun: '🥚 황금알 속에서 아침햇볕이 나왔어요 → ☀️+{n}', water: '🥚 황금알 속에서 진짜이슬이 나왔어요 → 💧+{n}' }[kind], { n: n.toLocaleString() });
     this.noteLevel(before);
     return { ok: true, kind, n };
@@ -3608,6 +3706,13 @@ export class Game {
     this.noteLevel(before);
     return out;
   }
+  // 🗺️ 스쳐 가던 별이 흘린 보물지도 (mapsOut 부터 · 별 등급은 땅에서 나올 때와 같은 비율) → { map: { star, theme } } 또는 null
+  starMap(rand) {
+    if (!this.mapsOut || rand() >= STAR_MAP_P) return null;
+    const m = this.addMap(rand);
+    this.addLog('🗺️ 별똥별이 고대 보물지도를 떨어뜨리고 갔어요 (★{n})', { n: m.star });
+    return { map: { star: m.star, theme: m.theme } };
+  }
   collectStar(id, now = Date.now()) {
     const st = this.state.stars;
     const i = st?.fallen?.findIndex((f) => f.id === id) ?? -1;
@@ -3616,7 +3721,7 @@ export class Game {
     return { ok: true, n: 1, ...this.addStars(1, now) };
   }
   // 하늘을 스쳐 가는 별 잡기 (화면이 볼 때만 띄움): 밤·관측소가 있을 때, STAR_CATCH_GAP_S 에 한 번까지
-  catchStar(now = Date.now()) {
+  catchStar(now = Date.now(), rand = Math.random) {
     const st = (this.state.stars ||= freshStars());
     const storm = this.buffOn('storm', now); // 🌠 별폭풍 카드: 관측소·밤 없이도
     if (!storm && !this.state.decor.some((d) => d.id === 'observatory')) return fail('별 관측소가 없어요');
@@ -3629,7 +3734,7 @@ export class Game {
     this.state.coins += out.coins; this.state.lifetime.coins += out.coins; this.state.res.sun += out.sun;
     this.earn('etc', out.coins);
     this.noteLevel(before);
-    return { ok: true, n: 1, ...out };
+    return { ok: true, n: 1, ...out, ...(storm ? null : this.starMap(rand)) };
   }
   // ⛏️ 발굴: 발굴지가 있고 Claude 가 일하는 동안(boosted) 흐른 시간만 쌓아 조각을 내놓음 (DIG_MAX 개까지). 발굴지를 치우면 나와 있던 조각도 묻힘
   advanceDig(dt, live) {
@@ -3667,7 +3772,7 @@ export class Game {
     g.shards.splice(i, 1);
     const season = this.seasonAt(now), list = RELICS[season], before = this.level;
     const out = { ok: true, season, relic: null, k: 0, gold: false, gilt: false, gk: 0, giltDone: false, map: false, done: false, stand: null, seasonDone: false, fert: 0, antique: false, coins: 0 };
-    if (this.hasSkilledPet('gumiho') && rand() < GUMIHO_STONE_P * this.petBoost('gumiho')) { this.expBag.stone++; out.stone = 1; } // 🌙 구미호가 찾아 준 강화 원석
+    if (this.hasSkilledPet('gumiho') && rand() < gumihoStoneP(this.growOf('gumiho')) * this.petBoost('gumiho')) { this.expBag.stone++; out.stone = 1; } // 🌙 구미호가 찾아 준 강화 원석
     g.mapMiss = (g.mapMiss || 0) + 1;
     if (rand() < DIG_MAP_P || g.mapMiss >= DIG_MAP_SURE) { delete g.mapMiss; const m = this.addMap(); out.map = true; out.mapStar = m.star; out.mapTheme = m.theme; this.addLog('🗺️ 흙 속에서 고대 보물지도가 나왔어요 (★{n})', { n: out.mapStar }); }
     const left = list.filter((x) => (g.got[x.id] || 0) < RELIC_PIECES);
@@ -3722,9 +3827,9 @@ export class Game {
   // ───────── 🗺️ 보물지도 원정 (0.20.0 샘플 — public/expedition.js 의 규칙) ─────────
   // state.exp: null | { phase: 'party'|'run'|'done', star, theme, seed, step, nodes, party: [{ uid, pet, name, role, lv, hp, max, atk, agi, front, key }],
   //   pos: 지금 방 id (출발 전 null), path: 지나온 방들, loot: { coins, maps, stone }, xp: 원정대가 받을 경험치, event: 고르는 중인 사건, result }
-  // 0.20.0 (모두 없어도 되는 칸): state.expBag { stone 💎, potion 🧪, fish 🐟 먹이통, luck 🍀 네잎클로버, ward 🛡️ 이끼 부적, bell 🔔 깨우는 방울 } · state.expTrophy 얻은 🗿 보스 전리품 (치우거나 팔아도 다시 안 줌) · state.expBest 깬 가장 높은 별 · pets[uid].plus 강화 단계 · pets[uid].fails 이번 단계에서 실패한 횟수
+  // 0.20.0 (모두 없어도 되는 칸): state.expBag { stone 💎, potion 🧪, fish 🐟 먹이통, luck 🍀 네잎클로버, ward 🛡️ 이끼 부적, bell 🔔 깨우는 방울, pill 🌟 영단 } · pets[uid].pill 먹은 영단 수 · state.expPillDry 영단이 안 나온 만큼 · state.expTrophy 얻은 🗿 보스 전리품 (치우거나 팔아도 다시 안 줌) · state.expBest 깬 가장 높은 별 · pets[uid].plus 강화 단계 · pets[uid].fails 이번 단계에서 실패한 횟수
   //   state.expGuided 촌장의 낡은 지도(별 0)를 깼음 · state.expPieces 모은 🧩 새 땅 지도 조각 · state.expPieceMiss ★2 보스에게서 못 얻은 횟수 · state.expGuideGot 깨기 전에 물러나며 이미 받은 몫 { coins, stone, xp } · state.expGym 훈련 자리의 펫 uid 들 (EXP_GYM 까지) · pets[uid].meal { day, n } 오늘 먹은 특훈 먹이
-  expLv(r) { return Math.min(EXP_MAX_LV, r?.lv || EXP_START_LV); }
+  expLv(r) { return Math.min(lvCap(r?.pill), r?.lv || EXP_START_LV); }
   // 하트 5개를 한 번이라도 찍은 펫 (애정은 돌보지 않으면 조금씩 줄어서 지금 하트로만 보면 원정대가 들쭉날쭉) · 예전 저장은 펫 도감의 최고 하트로
   expOk(r, pet) {
     if (!r) return false;
@@ -3742,8 +3847,8 @@ export class Game {
     return this.petHomes().flatMap(({ d, pet, name }) => {
       const r = s.pets?.[d.uid];
       if (!this.expOk(r, pet)) return [];
-      const lv = this.expLv(r), plus = r.plus || 0, st = petStats(pet, lv, plus);
-      return [{ uid: d.uid, pet, name: r.name || name, role: roleOf(pet), lv, plus, chance: plusChance(plus, r.fails), xp: Math.floor(r.xp || 0), need: lv >= EXP_MAX_LV ? 0 : xpNeed(lv), ...st, power: powerOf(st), rest: Math.max(0, (r.restUntil || 0) - now), gym: this.gym.includes(String(d.uid)), meals: this.mealsLeft(r, now), food: this.foodOf(pet) }];
+      const lv = this.expLv(r), plus = r.plus || 0, grow = this.growOf(pet), land = this.mossPowerOf(d), st = petStats(pet, lv, plus, grow, land);
+      return [{ uid: d.uid, pet, name: r.name || name, role: roleOf(pet), lv, plus, grow, land, chance: plusChance(plus, r.fails), xp: Math.floor(r.xp || 0), need: lv >= lvCap(r.pill) ? 0 : xpNeed(lv), ...st, power: powerOf(st), rest: Math.max(0, (r.restUntil || 0) - now), gym: this.gym.includes(String(d.uid)), meals: this.mealsLeft(r, now), food: this.foodOf(pet) }];
     });
   }
   // 🏋️ 훈련 자리: 치운 집·없는 펫은 빼고 셈
@@ -3766,34 +3871,53 @@ export class Game {
   expMeal(uid, now = Date.now()) {
     const id = String(uid), home = this.gym.includes(id) && this.petHomes().find(({ d }) => String(d.uid) === id), r = home && this.state.pets?.[home.d.uid], st = this.state.stock;
     if (!r) return fail('훈련 자리의 펫만 먹일 수 있어요');
-    if (this.expLv(r) >= EXP_MAX_LV) return fail('더 배울 게 없어요');
+    if (this.expLv(r) >= lvCap(r.pill)) return fail('최대 레벨이에요. 영단으로 한계를 풀어 주세요');
     if (!this.mealsLeft(r, now)) return fail('오늘은 배불러요');
     const food = this.foodOf(home.pet);
     if (food.have < food.n) return fail('먹이가 모자라요');
     if (food.id === 'fish') this.expBag.fish -= food.n; else if (!(st[food.id] -= food.n)) delete st[food.id];
     const day = localDay(now), xp = mealXp(this.expLv(r)); r.meal = { day, n: (r.meal?.day === day ? r.meal.n : 0) + 1 };
-    return { ok: true, xp, food: food.id, up: this.expGainXp(r, xp), lv: r.lv };
+    return { ok: true, xp, food: food.id, up: this.expGainXp(r, xp, home.name), lv: r.lv };
   }
   // 훈련: Claude 가 일하는 동안 하트 5개 펫 모두 경험치 (훈련 자리에 서 있으면 EXP_GYM_K 배)
   advanceTraining(dt, live) {
     if (!live || !this.boosted) return;
     const s = this.state, gym = this.gym;
-    for (const { d, pet } of this.petHomes()) { const r = s.pets?.[d.uid]; if (this.expOk(r, pet)) this.expGainXp(r, (dt / 3600) * EXP_TRAIN_XP_H * (gym.includes(String(d.uid)) ? EXP_GYM_K : 1)); }
+    for (const { d, pet, name } of this.petHomes()) { const r = s.pets?.[d.uid]; if (this.expOk(r, pet)) this.expGainXp(r, (dt / 3600) * EXP_TRAIN_XP_H * (gym.includes(String(d.uid)) ? EXP_GYM_K : 1), name); }
   }
-  // 🔮 농장에 놓인 여우구슬: Claude 가 EXP_BEAD.wait 초 일하면 방석에서 자던 주인이 깨어남
+  // 🔮🥚 농장에 놓인 여우구슬·얼음 알: wait 초가 지나면 주인이 깨어남 (Claude 가 일하면 WAKE_FAST 배 빨리). work 는 예전 저장 그대로 '빠른 속도로 센 초'
   advanceBead(dt, live, now = Date.now()) {
-    const s = this.state, b = s.foxBead;
-    if (!live || !this.boosted || !b?.got || b.at || !s.decor.some((d) => d.id === EXP_BEAD.id)) return;
-    b.work = (b.work || 0) + dt;
-    if (b.work < EXP_BEAD.wait) return;
-    b.at = now; delete b.work; this.addLog('🌙 긴 잠에서 깨어났어요: {name}', { name: DECOR_BY_ID[EXP_BEAD.id].petName });
+    const s = this.state; if (!live) return;
+    for (const L of LEGENDS) {
+      const b = s[L.key]; if (!b?.got || b.at || !s.decor.some((d) => d.id === L.id)) continue;
+      b.work = (b.work || 0) + (this.boosted ? dt : dt / WAKE_FAST); if (b.work * WAKE_FAST < L.wait) continue;
+      b.at = now; delete b.work; this.addLog({ foxBead: '🌙 긴 잠에서 깨어났어요: {name}', iceEgg: '🐣 알을 깨고 나왔어요: {name}' }[L.key], { name: DECOR_BY_ID[L.id].petName });
+    }
   }
-  expGainXp(r, xp) {
+  // 화면용: 깨어난 때 · 아직이면 남은 초 (Claude 가 일하면 1초에 WAKE_FAST 초씩 줄어듦) · 안 놓았으면 null
+  legendView(L) { const s = this.state, b = s[L.key]; return b?.at ? { at: b.at } : b?.got && s.decor.some((d) => d.id === L.id) ? { left: Math.ceil(L.wait - (b.work || 0) * WAKE_FAST) } : null; }
+  expGainXp(r, xp, name) {
     r.lv = this.expLv(r); r.xp = (r.xp || 0) + xp;
-    let up = 0;
-    while (r.lv < EXP_MAX_LV && r.xp >= xpNeed(r.lv)) { r.xp -= xpNeed(r.lv); r.lv++; up++; }
-    if (r.lv >= EXP_MAX_LV) r.xp = 0;
+    let up = 0; const cap = lvCap(r.pill);
+    while (r.lv < cap && r.xp >= xpNeed(r.lv)) { r.xp -= xpNeed(r.lv); r.lv++; up++; }
+    if (r.lv >= cap) { r.xp = 0; if (up) this.addLog('🌟 {name|이} 최대 레벨 {n}에 도달했어요. 영단으로 한계를 풀 수 있어요', { name: r.name || name, n: cap }); }
     return up;
+  }
+  // 🌟 영단 먹이기: 최대 레벨에 도달한 펫만 (아직 클 수 있는 펫에게 헛되이 쓰지 않게)
+  expPill(uid) {
+    const b = this.expBag, home = this.petHomes().find(({ d }) => String(d.uid) === String(uid)), r = home && this.state.pets?.[home.d.uid];
+    if (!r || !this.expOk(r, home.pet)) return fail('하트 5개 펫만 먹일 수 있어요');
+    if (!b.pill) return fail('영단이 없어요');
+    if (this.expLv(r) < lvCap(r.pill)) return fail('아직 최대 레벨이 아니에요');
+    if (!--b.pill) delete b.pill; r.pill = (r.pill || 0) + 1; const cap = lvCap(r.pill);
+    this.addLog('🌟 {name|이} 영단을 먹고 한계를 넘었어요 → 최대 레벨 {n}', { name: r.name || home.name, n: cap });
+    return { ok: true, cap };
+  }
+  // 보스의 상자에서 영단이 나왔나 (촌장의 지도와 ★1 은 안 줌)
+  expPillDrop(e) {
+    const s = this.state, p = pillOdds(e.star, e.theme, e.trait), dry = (s.expPillDry || 0) + (PILL.miss[e.star] || 0); if (!p) return undefined;
+    if (dry < PILL.sure && expRng(e.seed + 86028121)() >= p) { s.expPillDry = dry; return undefined; }
+    delete s.expPillDry; this.expBag.pill = (this.expBag.pill || 0) + 1; this.addLog('🌟 보스의 상자에서 영단이 나왔어요'); return 1;
   }
   get expLootGap() { return Math.max(1000, rewardGap(this.level)); }
   // 🗺️ 가진 지도 [{ star, seed }]: 캐는 순간 별과 길이 정해짐 (접었다 펴도 그대로). 예전엔 장수만 셌으므로(0.20.0 만드는 동안) 그때 지도는 지금 별을 정해 줌
@@ -3808,9 +3932,9 @@ export class Game {
   get mapKinds() { const by = {}; if (this.state.dig) for (const { star, theme } of this.mapBag) (by[`${star}:${themeOf(theme)}`] ||= { star, theme: themeOf(theme), n: 0 }).n++; return Object.values(by); }
   addMap(rand = Math.random, star = rollStar(this.state.expBest, rand), trait = rollTrait(rand), theme = null) { const m = { star, seed: Math.floor(rand() * 2 ** 31), trait, theme: theme || rollTheme(this.seasonAt(Date.now()), rand) }; this.mapBag.push(m); return m; }
   // 펼쳐 두고 아직 안 떠난 지도를 가방에 도로 넣음
-  expUnroll() { const e = this.state.exp; if (e?.phase === 'party' && e.star) this.mapBag.unshift({ star: e.star, seed: e.seed, ...(e.trait && { trait: e.trait }), theme: e.theme }); }
+  expUnroll() { const e = this.state.exp; if (e?.phase === 'party' && e.star) this.mapBag.unshift(e.fare || { star: e.star, seed: e.seed, ...(e.trait && { trait: e.trait }), theme: e.theme }); }
   // 지도 펼치기: 고른 별(pick)·스테이지(theme, 없으면 아무거나)의 지도로 원정대를 고르는 단계로. 아직 안 떠났으면 다른 지도로 바꿔 펼 수 있음
-  expOpen(pick = null, theme = null) {
+  expOpen(pick = null, theme = null, want = null) { // want: 숲의 심장에 낼 지도
     const s = this.state;
     if (s.exp?.phase === 'run') return fail('이미 원정 중이에요');
     if (pick === 0) { // 👴 촌장의 낡은 지도: 처음 한 번 해 보는 얕은 굴 (깰 때까지는 몇 번이고 다시)
@@ -3819,6 +3943,7 @@ export class Game {
       s.exp = this.freshExp(0, 1); this.addLog('🗺️ 촌장 할아버지의 낡은 지도를 펼쳤어요');
       return { ok: true, star: 0 };
     }
+    if (pick === HEART_STAR) return this.heartOpen(want);
     const bag = this.mapBag, fits = (m, n) => m.star === n && (theme == null || themeOf(m.theme) === theme), own = (n) => bag.some((m) => fits(m, n));
     if (pick != null ? !own(pick) : !bag.length) return fail('보물지도가 없어요');
     let at = bag.findIndex((x) => fits(x, pick));
@@ -3832,6 +3957,113 @@ export class Game {
     s.exp = this.freshExp(star, seed, m.trait, themeOf(m.theme));
     this.addLog('🗺️ 보물지도를 펼쳤어요 → {e} {name} ★{n}', { e: T.emoji, name: T.name, n: star });
     return { ok: true, star };
+  }
+  // 🧺 벼룩시장 돗자리. state.flea: { slots: [null | { id, by? }], work: 흐른 시간(초, 빠른 속도로 셈), last: 지난 손님, known: { 이웃: [알게 된 취향] }, lv: 크기(FLEA.sizes) } · by 가 있으면 그 이웃이 물건을 가져가고 보따리를 둔 자리
+  get fleaSize() { return FLEA.sizes[this.state.flea?.lv || 0]; }
+  get fleaMat() { const { id } = this.fleaSize; return this.state.decor.find((d) => d.id === id); }
+  get fleaOn() { return !!this.fleaMat; }
+  fleaCan(id) { // 보관함의 이 물건을 몇 개까지 내놓을 수 있나. 꾸러미·특상품은 하나는 남기고 두 개째부터 · 하나뿐인 것(유물·석상·전설)과 자원을 만드는 건물은 안 됨
+    const s = this.state, d = DECOR_BY_ID[id], n = (s.inventory[id] || 0) - (s.storedLv?.[id]?.length || 0) /* 증축해 둔 것은 빼고 */; if (!d || n <= 0 || d.pet || d.max || d.relic || d.trophy || d.bead || d.legend) return 0;
+    if (!d.merchant) return d.cost == null || fleaNo(d) ? 0 : n; if (!d.noTrade) return n;
+    return d.box || d.special ? Math.min(n, n + s.decor.filter((x) => x.id === id).length - 1) : 0;
+  }
+  fleaList() { return Object.fromEntries(Object.keys(this.state.inventory).map((id) => [id, this.fleaCan(id)]).filter(([, n]) => n > 0)); }
+  fleaView() {
+    const f = this.state.flea, can = this.fleaList(); if (!f) return Object.values(can).reduce((a, n) => a + n, 0) >= FLEA.call ? { call: true } : null;
+    const on = this.fleaOn, open = f.slots.some((x) => x && !x.by); return { on, slots: f.slots.map((x) => x && { id: x.id, by: x.by }), left: on && open ? Math.ceil(FLEA.wait - (f.work || 0) * WAKE_FAST) : null, known: f.known || {}, can, lv: f.lv || 0 };
+  }
+  fleaAsk() { const s = this.state; if (!this.fleaView()?.call) return fail('잘못된 요청'); s.flea = { slots: Array(FLEA.sizes[0].slots).fill(null), known: {} }; s.inventory[FLEA.id] = 1; this.addLog('🧺 나루가 벼룩시장 돗자리를 두고 갔어요 → 🔨 꾸미기 보관함'); return { ok: true }; }
+  fleaPut(id) {
+    const s = this.state, f = s.flea; if (!f || !this.fleaOn) return fail('돗자리부터 펴야 해요'); const k = f.slots.indexOf(null); if (k < 0) return fail('돗자리가 꽉 찼어요');
+    if (!(this.fleaCan(id) > 0)) return fail('내놓을 수 없는 물건이에요'); s.inventory[id] -= 1; f.slots[k] = { id }; return { ok: true, k };
+  }
+  fleaBack(k) { const s = this.state, x = s.flea?.slots[k]; if (!x || x.by) return fail('이미 바꿔 갔어요'); s.inventory[x.id] = (s.inventory[x.id] || 0) + 1; s.flea.slots[k] = null; return { ok: true }; }
+  advanceFlea(dt, live, rand = Math.random) {
+    const f = this.state.flea; if (!live || !f || !this.fleaOn) return; const open = f.slots.filter((x) => x && !x.by); if (!open.length) { f.work = 0; return; }
+    f.work = (f.work || 0) + (this.boosted ? dt : dt / WAKE_FAST); if (f.work * WAKE_FAST < FLEA.wait) return; f.work = 0;
+    const pick = (l) => l[Math.floor(rand() * l.length)], came = new Set([f.last]);
+    for (let n = Math.min(this.fleaSize.come, open.length); n > 0; n--) { // 넓은 돗자리엔 여럿이 함께 옴
+      const x = open.splice(Math.floor(rand() * open.length), 1)[0], fans = fansOf(x.id), all = fans.length ? fans : KITCHEN_BOXES.map((b) => b.id), who = all.filter((b) => !came.has(b)); // 같은 이웃이 잇따라 오지 않게 (좋아하는 이가 하나뿐이면 그대로)
+      x.by = f.last = pick(who.length ? who : all); came.add(x.by); this.addLog('🧺 {from|이} 돗자리에서 {name|을} 가져가고 보따리를 두고 갔어요', { from: BOX_BY_ID[x.by].from, name: DECOR_BY_ID[x.id].name });
+    }
+  }
+  // 🧵 코인을 내고 한 단계 넓힘. at: 화면이 찾은 새 자리(지금 자리를 품는 곳 — 밭·건물과 겹치는지는 화면이 앎). 없으면 보관함으로 → 새 자리를 고름
+  fleaGrow(at) {
+    const s = this.state, f = s.flea, d = f && this.fleaMat, to = FLEA.sizes[(f?.lv || 0) + 1]; if (!d || !to) return fail('잘못된 요청'); if (s.coins < to.cost) return fail('🪙 코인이 부족해요');
+    const n = to.foot, ok = at && at.i <= d.i && at.j <= d.j && at.i + n >= d.i + footOf(d.id) && at.j + n >= d.j + footOf(d.id) && this.freeTile(at.i, at.j, d.uid, n, to.id) && !this.spotProblem(to.id, at.i, at.j, n);
+    if (ok) Object.assign(d, { id: to.id, i: at.i, j: at.j }); else { s.decor.splice(s.decor.indexOf(d), 1); s.inventory[to.id] = 1; }
+    s.coins -= to.cost; f.lv = (f.lv || 0) + 1; while (f.slots.length < to.slots) f.slots.push(null); this.addLog('🔨 {name} 증축 Lv.{lv}', { name: DECOR_BY_ID[FLEA.id].name, lv: f.lv + 1 }); return { ok: true, place: !ok, uid: ok ? d.uid : 0 };
+  }
+  fleaGift(id, by, rand = Math.random) { // 보따리에 든 것. 이미 가진 물건은 안 나옴 (쌓인 걸 치우려는 자리라)
+    const s = this.state, d = DECOR_BY_ID[id], lv = this.level, season = this.seasonAt(), box = BOX_BY_ID[by], crop = CROP[box.likes], pick = (l) => l[Math.floor(rand() * l.length)];
+    const have = new Set([...s.decor.map((x) => x.id), ...Object.keys(s.inventory).filter((x) => s.inventory[x] > 0), ...s.flea.slots.map((x) => x?.id), id]), fresh = (l) => l.filter((x) => !have.has(x.id) && !x.pet && !x.max && !(x.level > lv) && !(x.house > (s.houseTier || 1))).map((x) => x.id);
+    const pool = {
+      box: box.items.map(([x]) => x).filter((x) => !have.has(x)), rare: fresh(DECOR.filter((x) => x.merchant && !x.noTrade && !x.premiumRare && x.cat !== 'landmark' && (!x.season || x.season === season))),
+      shop: d.cost ? fresh(DECOR.filter((x) => x.cost != null && !x.merchant && !x.look && !fleaNo(x) && x.cat !== 'landmark' && x.cost >= d.cost * FLEA.near[0] && x.cost <= d.cost * FLEA.near[1])) : [],
+      stone: this.hasDigSite ? [1] : [], ticket: [1], map: this.mapsOut ? [1] : [], crop: [1],
+    };
+    const list = (d.merchant ? FLEA.rare : FLEA.shop).filter(([k]) => pool[k].length); let r = rand() * list.reduce((a, [, w]) => a + w, 0); const [k] = list.find(([, w]) => (r -= w) < 0) || list.at(-1);
+    if (k === 'crop') return { k, id: crop.id, crop: crop.name, n: Math.max(FLEA.crop[0], Math.min(FLEA.crop[1], Math.round((d.cost || 0) / this.premiumPay(crop.id)))) }; if (k === 'stone') return { k, n: FLEA.stone };
+    return k === 'ticket' || k === 'map' ? { k, n: 1 } : { k: 'decor', id: pick(pool[k]), n: 1 };
+  }
+  fleaOpen(k, rand = Math.random) {
+    const s = this.state, f = s.flea, x = f?.slots[k]; if (!x?.by) return fail('잘못된 요청'); const gift = this.fleaGift(x.id, x.by, rand), known = ((f.known ||= {})[x.by] ||= []), fresh = fansOf(x.id).includes(x.by) && !known.includes(x.id);
+    if (gift.k === 'decor') s.inventory[gift.id] = (s.inventory[gift.id] || 0) + 1; else if (gift.k === 'crop') s.stock[PREMIUM_PREFIX + gift.id] = (s.stock[PREMIUM_PREFIX + gift.id] || 0) + gift.n; else if (gift.k === 'stone') this.expBag.stone = (this.expBag.stone || 0) + gift.n; else if (gift.k === 'ticket') s.seasonTickets = (s.seasonTickets || 0) + 1; else { const m = this.addMap(rand); gift.star = m.star; }
+    if (fresh) known.push(x.id); f.slots[k] = null; return { ok: true, by: x.by, item: x.id, gift, fresh };
+  }
+  // 🌳 숲의 심장: 지도 조각을 다 모으면 보물지도 한 장(쉬운 것부터)으로 들어감. state.expHeart: 지금까지 이긴 층 · exp.floor: 이번 층 · exp.fare: 낸 지도 (안 떠나면 돌려줌)
+  get heartReady() { return HEART_GATE.open && (this.state.expPieces || 0) >= EXP_PIECES && !!(this.state.frontier?.moss || this.gateSet); }
+  // 🌀 영로: 조각을 다 맞춤 → call(촌장과 나루가 찾아옴) → gather(재료를 하나씩 건넴) → ready(다 모음) → place(받은 돌문을 놓을 차례) → open(돌문이 섬) → 이끼 숲이 열리면 끝
+  // state.spirit { at 부탁받은 때, got { 재료: 1 }, done 돌문을 받음, told 문이 열린 뒤 나루의 말을 들음, out [이기고 나온 펫 종류] — 이끼 숲이 드러나는 장면을 끝까지 볼 때까지 }
+  get gateSet() { return this.state.decor.some((d) => d.id === SPIRIT_GATE); }
+  spiritView() {
+    const s = this.state, q = s.spirit; if (!HEART_GATE.open || (s.expPieces || 0) < EXP_PIECES || s.frontier?.moss) return undefined;
+    if (this.gateSet) return { stage: 'open', told: !!q?.told }; if (q?.done) return { stage: 'place' }; if (!q) return { stage: 'call', need: SPIRIT_NEED };
+    const list = SPIRIT_NEED.map(([k, n]) => ({ k, n, have: this.spiritHave(k), ok: !!q.got?.[k] })), left = this.landNeed; list.push({ k: 'land', ok: !left.length, left });
+    return { stage: list.every((x) => x.ok) ? 'ready' : 'gather', list };
+  }
+  spiritHave(k) { return Math.floor(k === 'stone' ? this.state.expBag?.stone || 0 : this.state.stock[PREMIUM_PREFIX + k] || 0); }
+  spiritAsk() { if (this.spiritView()?.stage !== 'call') return fail('잘못된 요청'); this.state.spirit = { at: Date.now(), got: {} }; this.addLog('🌀 나루가 영로를 열 재료를 부탁했어요'); return { ok: true }; }
+  spiritGive(k) {
+    const s = this.state, v = this.spiritView(), x = v?.stage === 'gather' && v.list.find((q) => q.k === k && q.k !== 'land' && !q.ok); if (!x) return fail('잘못된 요청'); if (x.have < x.n) return fail('아직 모자라요');
+    if (k === 'stone') this.expBag.stone -= x.n; else { const id = PREMIUM_PREFIX + k; s.stock[id] -= x.n; if (!(s.stock[id] > 0)) delete s.stock[id]; }
+    s.spirit.got[k] = 1; this.addLog('🌀 나루에게 {name|을} 건넸어요 · {n}개', { name: k === 'stone' ? '강화 원석' : ITEM[PREMIUM_PREFIX + k].name, n: x.n }); return { ok: true, ready: this.spiritView().stage === 'ready' };
+  }
+  spiritDone() { const s = this.state; if (this.spiritView()?.stage !== 'ready') return fail('잘못된 요청'); s.spirit.done = 1; s.inventory[SPIRIT_GATE] = 1; this.addLog('🌀 나루가 이끼 돌문을 가져왔어요 → 🔨 꾸미기 보관함'); return { ok: true }; }
+  spiritTold() { const s = this.state; if (this.gateSet) (s.spirit ||= { at: Date.now(), done: 1 }).told = 1; return { ok: true }; }
+  mossSeen() { if (this.state.spirit) delete this.state.spirit.out; return { ok: true }; }
+  heartOpen(want = null) { // want: 낼 지도 { star, theme } — 안 고르면 가장 쉬운 것
+    const s = this.state, out = s.exp?.phase === 'party' && s.exp.star ? s.exp.fare || s.exp : null, kept = s.exp?.phase === 'party' && s.exp.star === HEART_STAR ? s.exp.seed : null, fits = (m) => !want || m.star === want.star && themeOf(m.theme) === want.theme; if (!this.heartReady) return fail((s.expPieces || 0) < EXP_PIECES ? '지도 조각을 다 모아야 갈 수 있어요' : '이끼 돌문을 세워야 갈 수 있어요');
+    if (!this.mapBag.length && !(s.exp?.phase === 'party' && s.exp.star)) return fail('보물지도가 없어요');
+    if (![...this.mapBag, out].some((m) => m && fits(m))) return fail('보물지도가 없어요');
+    this.expUnroll(); s.exp = null; const bag = this.mapBag, need = (m) => recOf(m.star, m.theme), at = bag.reduce((a, m, i) => (fits(m) && (a < 0 || need(m) < need(bag[a])) ? i : a), -1), [fare] = bag.splice(at, 1);
+    s.exp = { ...this.freshExp(HEART_STAR, kept ?? Math.floor(Math.random() * 2 ** 31), undefined, 'heart'), floor: (s.expHeart || 0) + 1, fare };
+    if (kept != null) return { ok: true, star: HEART_STAR }; // 낼 지도만 바꿔 듦
+    if (floorShown(s.exp.floor)) this.addLog('🌳 보물지도 한 장으로 숲의 심장에 들어서요 ({n}층)', { n: s.exp.floor }); else this.addLog('🌳 보물지도 한 장으로 숲의 심장에 들어서요');
+    return { ok: true, star: HEART_STAR };
+  }
+  // 이긴 자리에서 바로 다음 층으로: 같은 원정대 · 지난번만큼의 도시락(모자란 작물은 다른 특등급으로) · 보물지도 한 장. 못 가면 why
+  expDeeper(e = this.state.exp) {
+    if (e?.phase !== 'done' || e.star !== HEART_STAR || e.result?.how !== 'clear') return undefined;
+    if (!this.mapBag.length) return { why: 'map' };
+    const roster = this.expRoster(); if (e.party.some((p) => { const q = roster.find((x) => String(x.uid) === String(p.uid)); return !q || q.rest > 0; })) return { why: 'rest' };
+    const items = {}, all = lunchMeals({ items: e.packed || {}, open: 0 }), put = (id, n) => { const k = Math.min(n, (this.state.stock[PREMIUM_PREFIX + id] || 0) - (items[id] || 0)); if (k > 0) items[id] = (items[id] || 0) + k; }, left = () => all - lunchMeals({ items, open: 0 });
+    for (const id in e.packed) put(id, e.packed[id]);
+    for (const id of Object.keys(EXP_LUNCH)) if (left() > 0) put(id, Math.ceil(left() / EXP_LUNCH[id]));
+    return all > 0 && left() <= 0 ? { items, meals: lunchMeals({ items, open: 0 }), swap: Object.keys(items).some((id) => items[id] > (e.packed[id] || 0)) || undefined } : { why: 'food' }; // swap: 모자란 작물을 다른 것으로 채움
+  }
+  expNextFloor(want = null) {
+    const d = this.expDeeper(), uids = this.state.exp?.party?.map((p) => p.uid); if (!d) return fail('지금은 떠날 수 없어요');
+    if (d.why) return fail({ map: '보물지도가 없어요', rest: '쉬는 펫이 있어요', food: '특등급 작물이 모자라요' }[d.why]);
+    const r = this.heartOpen(want); return r.ok ? this.expStart(uids, d.items) : r;
+  }
+  // 이긴 층의 보상: 홀수 층 🍀 · 짝수 층 🛡️ 를 꼭, 정해진 층에선 해치 석상도
+  heartPrize(e) {
+    const s = this.state, gift = heartGift(e.floor), x = TROPHIES.find((q) => q.floor === e.floor); s.expHeart = Math.max(s.expHeart || 0, e.floor); this.expBag[gift] = (this.expBag[gift] || 0) + 1;
+    const land = this.openMoss() || undefined; if (land) (s.spirit ||= {}).out = (e.party || []).filter((p) => p.hp > 0 && p.pet).slice(0, 4).map((p) => p.pet); // 🍄 처음 이기면 이끼 숲이 열림 (드러나는 장면은 끝까지 볼 때까지 기억)
+    if (!x || s.expTrophy?.[x.id]) return { gift, land };
+    (s.expTrophy ||= {})[x.id] = 1; (s.inventory ||= {})[x.id] = (s.inventory[x.id] || 0) + 1; this.addLog('🗿 보스 전리품 {name|을} 얻었어요 → 🔨 꾸미기 보관함', { name: x.name });
+    return { gift, statue: x.id, land };
   }
   freshExp(star, seed, trait, theme = 'moss') { return { phase: 'party', star, trait, theme, seed, step: 0, nodes: makeDungeon(seed, star, trait).nodes, party: [], pos: null, path: [], loot: { coins: 0, maps: 0, stone: 0 }, xp: 0, event: null, result: null }; }
   get expGuide() { return !this.state.expGuided && this.state.decor.some((d) => d.id === 'dig-site'); } // 촌장의 지도를 아직 안 깼음
@@ -3847,9 +4079,9 @@ export class Game {
     for (const id of Object.keys(EXP_LUNCH)) { const n = Math.floor(Number(lunch?.[id]) || 0); if (n <= 0) continue; if (n > have(id)) return fail('특등급 작물이 모자라요'); items[id] = n; }
     if (!Object.keys(items).length) return fail('도시락 바구니가 비었어요');
     if (e.star) for (const id in items) s.stock[PREMIUM_PREFIX + id] -= items[id];
-    e.lunch = { items, open: 0 };
+    e.lunch = { items, open: 0 }; if (e.star === HEART_STAR) e.packed = { ...items }; // 이기면 같은 양으로 다시 싸서 바로 다음 층으로 (expDeeper)
     if (bell && e.star && this.expBag.bell > 0) e.bell = true; // 울릴 때 가방에서 빠짐 (안 울리면 그대로)
-    e.party = list.map((p, k) => ({ key: `p${k}`, uid: p.uid, pet: p.pet, name: p.name, role: p.role, lv: p.lv, plus: p.plus || undefined, hp: p.hp, max: p.hp, atk: p.atk, agi: p.agi, front: k < 2 }));
+    e.party = list.map((p, k) => ({ key: `p${k}`, uid: p.uid, pet: p.pet, name: p.name, role: p.role, lv: p.lv, plus: p.plus || undefined, grow: p.grow || undefined, hp: p.hp, max: p.hp, atk: p.atk, agi: p.agi, front: k < 2 }));
     e.phase = 'run';
     return { ok: true };
   }
@@ -3884,7 +4116,7 @@ export class Game {
     const alive = () => e.party.filter((p) => p.hp > 0);
     const addLoot = (k) => { this.expCoins(e, room, k); this.expStone(e, room, k); }, extra = (sp) => { const p = this.expGift(e, sp); if (p) { e.loot.stone = (e.loot.stone || 0) + e.star; this.expNote(room, p, { stone: e.star }); } };
     if (['battle', 'elite', 'boss'].includes(node.type)) {
-      const foes = e.star ? makeFoes(e.theme, e.star, node.L, node.type, r, e.trait) : guideFoes(e.theme, node.L, e.party);
+      const foes = e.star ? makeFoes(e.theme, e.star, node.L, node.type, r, e.trait, e.floor) : guideFoes(e.theme, node.L, e.party);
       room.foes = foes.map((f) => ({ ...f }));
       room.start = e.party.map((p) => ({ key: p.key, hp: p.hp }));
       const food = e.lunch ? lunchMeals(e.lunch) : undefined, out = fight(e.party, foes, r, { revive: !e.revived, bell: !!e.bell, food, eat: EXP_LUNCH_EAT[e.star] }); if (out.revived) e.revived = true; if (out.rung) { delete e.bell; this.expBag.bell = Math.max(0, (this.expBag.bell || 0) - 1); } if (e.lunch) { eatLunch(e.lunch, food - out.food); room.food = food; }
@@ -3893,7 +4125,7 @@ export class Game {
       e.xp += (node.type === 'boss' ? 150 : node.type === 'elite' ? 60 : 30) * (e.star || EXP_GUIDE.pay) * richOf(e.theme, e.trait, 'xp');
       addLoot(node.type);
       if (node.type === 'boss') {
-        if (e.star && r() < EXP_BOSS_MAP_P) { e.loot.maps += 1; room.map = true; }
+        if (e.star && e.star !== HEART_STAR && r() < EXP_BOSS_MAP_P) { e.loot.maps += 1; room.map = true; }
         return { ...this.expFinish('clear'), room };
       }
     } else if (node.type === 'trap') {
@@ -3908,7 +4140,7 @@ export class Game {
     this.expAfter(e, room);
     return { ok: true, room };
   }
-  expStone(e, room, k) { const n = e.star ? Math.round(EXP_STONE[k] * e.star * this.expRich(e, k, 'stone')) : EXP_GUIDE.stone[k] || 0; e.loot.stone = (e.loot.stone || 0) + n; room.stone = n; }
+  expStone(e, room, k) { const n = e.star === HEART_STAR && k === 'boss' ? heartStone(e.floor) : e.star ? Math.round(EXP_STONE[k] * e.star * this.expRich(e, k, 'stone')) : EXP_GUIDE.stone[k] || 0; e.loot.stone = (e.loot.stone || 0) + n; room.stone = n; }
   // ❓ 사건: 이끼에 덮인 상자 — 열면 반반 (보물 / 가시 덫), 지나치면 아무 일 없음
   expEvent(choice) {
     const e = this.state.exp;
@@ -3936,10 +4168,10 @@ export class Game {
     let maps = how === 'wipe' ? 0 : loot.maps; const coins = Math.round(loot.coins * keep), stone = Math.floor((loot.stone || 0) * keep);
     s.coins += coins; s.lifetime.coins += coins; if (coins) this.earn('etc', coins);
     if (stone) this.expBag.stone += stone;
-    if (how === 'clear') { if (e.star) s.expBest = Math.max(s.expBest || 0, e.star); else s.expGuided = 1; }
+    if (how === 'clear') { if (e.star) s.expBest = Math.max(s.expBest || 0, Math.min(3, e.star)); else s.expGuided = 1; }
     if (how === 'clear' && !e.star) maps = 1; // 촌장의 지도를 깨면(한 번뿐) 다음에 떠날 지도 한 장
     const got = Array.from({ length: maps }, () => (e.star ? this.addMap() : this.addMap(Math.random, EXP_GUIDE.map.star, EXP_GUIDE.map.trait, EXP_GUIDE.map.theme))), mapThemes = got.map((m) => m.theme), mapStars = got.map((m) => m.star); // 보스가 떨군 지도: 이번에 깬 별까지 쳐서 정함
-    const piece = how === 'clear' ? this.expPiece(e) : undefined, gift = how === 'clear' ? this.expPrize(e) : undefined;
+    const piece = how === 'clear' ? this.expPiece(e) : undefined, grow = how === 'clear' ? this.expGrow(e) : undefined, pill = how === 'clear' ? this.expPillDrop(e) : undefined, won = how !== 'clear' ? {} : e.star === HEART_STAR ? this.heartPrize(e) : { gift: this.expPrize(e) };
     // 남은 도시락: 이기면 잔치로 다 먹고 (경험치 덤), 물러나면 창고로, 쓰러지면 두고 옴
     const lunch = how === 'retreat' && e.star && e.lunch && Object.keys(e.lunch.items).length ? { ...e.lunch.items } : undefined, meals = how === 'clear' ? lunchMeals(e.lunch) : 0;
     const bonus = feastBonus(meals, e.party.length, e.star), feast = meals ? { items: { ...e.lunch.items }, xp: Math.round(bonus * 100) } : undefined, xp = Math.round(loot.xp * (1 + bonus));
@@ -3947,13 +4179,13 @@ export class Game {
     for (const p of e.party) {
       const r = s.pets?.[p.uid];
       if (!r) continue;
-      const up = this.expGainXp(r, xp);
+      const up = this.expGainXp(r, xp, p.name);
       if (up) ups.push({ uid: p.uid, name: p.name, lv: r.lv });
       if (p.hp <= 0 && e.star) r.restUntil = now + EXP_REST_MS;
     }
     for (const id in lunch) s.stock[PREMIUM_PREFIX + id] = (s.stock[PREMIUM_PREFIX + id] || 0) + lunch[id];
     e.phase = 'done';
-    e.result = { how, lunch, feast, near: how === 'wipe' ? e.near : undefined, coins, maps, mapStars, mapThemes, stone, piece, gift, xp, ups, down: e.star ? e.party.filter((p) => p.hp <= 0).map((p) => p.name) : [] };
+    e.result = { how, lunch, feast, near: how === 'wipe' ? e.near : undefined, coins, maps, mapStars, mapThemes, stone, piece, ...won, floor: e.floor, grow, pill, xp, ups, down: e.star ? e.party.filter((p) => p.hp <= 0).map((p) => p.name) : [] };
     this.addLog(how === 'clear' ? '🗺️ 원정 성공! 보스를 물리쳤어요 → +{c}🪙' : how === 'retreat' ? '🗺️ 원정에서 물러났어요 → +{c}🪙' : '🗺️ 원정대가 쓰러졌어요… 챙긴 보물 일부 → +{c}🪙', { c: coins.toLocaleString('en-US') });
     this.noteLevel(before);
     return { ok: true, result: e.result };
@@ -3965,17 +4197,25 @@ export class Game {
     s.expPieces = (s.expPieces || 0) + 1; delete s.expPieceMiss; this.addLog('🧩 보스의 상자에서 지도 조각이 나왔어요 ({n}/{m})', { n: s.expPieces, m: EXP_PIECES });
     return s.expPieces;
   }
-  // 🔮 여우구슬이 나왔나 (이끼 숲 보스 · 한 번뿐)
+  // 🔮🥚 그 스테이지의 전설(여우구슬·얼음 알)이 나왔나 (한 번뿐)
   expBead(e) {
-    const s = this.state; if (!e.star || e.theme !== EXP_BEAD.theme || s.foxBead?.got) return false;
-    if (!EXP_BEAD.p[e.star]) return false; // ★1 은 안 나오고, 보장 횟수에도 안 셈 (쉬운 지도만 돌아 채우지 못하게)
-    const b = (s.foxBead ||= {}); b.wins = (b.wins || 0) + 1;
-    if (b.wins < EXP_BEAD.sure && expRng(e.seed + 32452843)() >= beadOdds(e.star, e.theme, e.trait)) return false;
-    b.got = 1; (s.inventory ||= {})[EXP_BEAD.id] = 1; this.addLog('🔮 보스의 상자에서 여우구슬이 나왔어요 → 🔨 꾸미기 보관함'); return true;
+    const s = this.state, L = e.star ? legendOf(e.theme) : null; if (!L || s[L.key]?.got) return false;
+    if (!L.p[e.star]) return false; // 안 나오는 별은 보장 횟수에도 안 셈 (쉬운 지도만 돌아 채우지 못하게)
+    const b = (s[L.key] ||= {}); b.wins = (b.wins || 0) + 1;
+    if (b.wins < L.sure && expRng(e.seed + 32452843)() >= beadOdds(e.star, e.theme, e.trait)) return false;
+    b.got = 1; (s.inventory ||= {})[L.id] = 1; this.addLog({ foxBead: '🔮 보스의 상자에서 여우구슬이 나왔어요 → 🔨 꾸미기 보관함', iceEgg: '🥚 보스의 상자에서 얼음 알이 나왔어요 → 🔨 꾸미기 보관함' }[L.key]); return true;
   }
+  // 🔥❄️ 이미 얻은 전설을 키우는 여우불·눈꽃 비늘 (expPrize 보다 먼저 셈: 전설이 막 나온 상자엔 없음). 나오면 { id, n: 모은 수 }
+  expGrow(e) {
+    const s = this.state, L = e.star ? legendOf(e.theme) : null, b = L && s[L.key]; if (!b?.got || !EXP_GROW.p[e.star]) return undefined;
+    b.dry = (b.dry || 0) + 1; if (b.dry < EXP_GROW.sure && expRng(e.seed + 49979687)() >= growOdds(e.star, e.theme, e.trait)) return undefined;
+    delete b.dry; b.grow = (b.grow || 0) + 1; this.addLog({ foxBead: '🔥 보스의 상자에서 여우불이 나왔어요 (모두 {n}개)', iceEgg: '❄️ 보스의 상자에서 눈꽃 비늘이 나왔어요 (모두 {n}개)' }[L.key], { n: b.grow });
+    return { id: L.grow.id, n: b.grow };
+  }
+  growOf(pet) { const L = LEGENDS.find((x) => x.grow.pet === pet); return (L && this.state[L.key]?.grow) || 0; } // 그 펫이 모은 수
   // 🎁 보스 상자의 특별한 것 하나: 'luck' · 'ward' · 'bell' · 전리품 id · 여우구슬 id (없으면 undefined)
   expPrize(e) {
-    if (this.expBead(e)) return EXP_BEAD.id;
+    if (this.expBead(e)) return legendOf(e.theme).id;
     let r = expRng(e.seed + 15485863)(), kind; for (const [k, p] of Object.entries(giftOdds(e.star, e.theme, e.trait))) if (!kind && (r -= p) < 0) kind = k;
     if (kind === 'trophy') {
       const s = this.state, x = TROPHIES.find((q) => q.boss === EXP_THEMES[e.theme].boss.id && q.star === e.star); if (!x || s.expTrophy?.[x.id]) kind = 'luck'; // 이미 얻은 전리품의 몫은 네잎클로버로
@@ -4031,25 +4271,33 @@ export class Game {
   }
   // 화면용: 정찰이 없으면 두 칸 너머 방은 '?' · 숨은 방은 정찰·강아지가 있어야
   expView(now = Date.now()) {
-    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, early: !s.expGuided && !this.hasDigSite, roster: this.expRoster(now), shy: this.expShy(), trophy: Object.keys(s.expTrophy || {}), bead: !!s.foxBead?.got, gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, bell: s.expBag?.bell || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
+    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, early: !s.expGuided && !this.hasDigSite, roster: this.expRoster(now), shy: this.expShy(), heart: this.heartReady ? { floor: (s.expHeart || 0) + 1 } : undefined, land: this.frontierOpen('moss') ? mossPower(s.expHeart) : undefined, spirit: this.spiritView(), out: s.frontier?.moss && s.spirit?.out || undefined, trophy: Object.keys(s.expTrophy || {}), bead: LEGENDS.filter((L) => s[L.key]?.got).map((L) => L.id), grow: Object.fromEntries(LEGENDS.map((L) => [L.grow.id, s[L.key]?.grow || 0])), gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, bell: s.expBag?.bell || 0, pill: s.expBag?.pill || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
     if (!e) return base;
     if (e.phase === 'party' && !e.star) base.roster = [...this.expLent(base.roster), ...base.roster];
     const { scout, far, nose } = this.expSees(e), at = e.pos == null ? -1 : e.nodes[e.pos].L, next = e.phase === 'run' ? this.expNext(e) : [];
     const nodes = e.nodes.filter((n) => nose || !n.hidden || e.path.includes(n.id)).map((n) => ({ id: n.id, L: n.L, k: n.k, n: n.n, next: n.next, hidden: n.hidden,
-      type: n.L <= at + far || n.type === 'boss' || e.phase === 'done' ? n.type : '?' }));
-    return { ...base, run: { phase: e.phase, star: e.star, trait: (e.phase !== 'party' && e.trait) || null, pack: e.star ? undefined : EXP_GUIDE.pack, theme: e.theme, party: e.party, bell: !!e.bell, pos: e.pos, path: e.path, loot: e.loot, xp: e.xp, event: e.event, result: e.result, lunch: e.lunch && { items: e.lunch.items, meals: lunchMeals(e.lunch) }, nodes, next, scout, nose } };
+      type: n.L <= at + far || n.type === 'boss' || e.phase === 'done' || e.star === HEART_STAR ? n.type : '?' }));
+    return { ...base, run: { phase: e.phase, star: e.star, floor: e.floor || null, deeper: ((d) => d && (d.why ? { why: d.why } : { meals: d.meals, items: d.items, swap: d.swap }))(this.expDeeper(e)), fare: e.fare ? { star: e.fare.star, theme: themeOf(e.fare.theme) } : null, trait: (e.phase !== 'party' && e.trait) || null, pack: e.star ? undefined : EXP_GUIDE.pack, theme: e.theme, party: e.party, bell: !!e.bell, pos: e.pos, path: e.path, loot: e.loot, xp: e.xp, event: e.event, result: e.result, lunch: e.lunch && { items: e.lunch.items, meals: lunchMeals(e.lunch) }, nodes, next, scout, nose } };
   }
-  // 🎄 눈꽃 트리 선물: 트리가 있으면 하루(로컬 날짜) 한 번 — 레벨 구간(rewardGap)의 TREE_GIFT_SHARE 코인 + 🧪 TREE_GIFT_FERT
-  treeGiftReady(now = Date.now()) { return this.state.decor.some((d) => d.id === 'snow-tree') && this.state.treeGiftDay !== localDay(now); }
-  openTreeGift(now = Date.now()) {
-    if (!this.treeGiftReady(now)) return fail(this.state.decor.some((d) => d.id === 'snow-tree') ? '오늘 선물은 벌써 열었어요' : '눈꽃 트리가 없어요');
-    const s = this.state, before = this.level, coins = Math.max(100, Math.round(rewardGap(this.level) * TREE_GIFT_SHARE));
-    s.treeGiftDay = localDay(now);
-    s.coins += coins; s.lifetime.coins += coins; s.res.fert += TREE_GIFT_FERT; s.lifetime.fert += TREE_GIFT_FERT;
+  // 🎄 눈꽃 트리 선물: 트리마다 하루(로컬 날짜) 한 번 — 레벨 구간(rewardGap)의 TREE_GIFT_SHARE 코인 + 🧪 TREE_GIFT_FERT, 그날 연 순서대로 treeGiftPart 만큼.
+  // 오늘 연 트리는 state.treeGiftUids (없으면 농장에 한 상자이던 때 연 것 → 첫 트리로 침). 치웠다 다시 놓아도 하루에 여는 수는 트리 수까지
+  treeGiftGot(now = Date.now()) { const s = this.state; return s.treeGiftDay !== localDay(now) ? [] : s.treeGiftUids || this.snowTrees().slice(0, 1); }
+  snowTrees() { return this.state.decor.filter((d) => d.id === 'snow-tree').map((d) => d.uid).sort((a, b) => a - b); }
+  treeGiftBoxes(now = Date.now()) { const all = this.snowTrees(), got = this.treeGiftGot(now); return all.filter((u) => !got.includes(u)).slice(0, Math.max(0, all.length - got.length)); }
+  treeGiftReady(now = Date.now()) { return this.treeGiftBoxes(now).length > 0; }
+  openTreeGift(uid = null, now = Date.now(), rand = Math.random) {
+    const s = this.state, boxes = this.treeGiftBoxes(now), at = uid ?? boxes[0];
+    if (!boxes.includes(at)) return fail(s.decor.some((d) => d.id === 'snow-tree') ? '오늘 선물은 벌써 열었어요' : '눈꽃 트리가 없어요');
+    const got = [...this.treeGiftGot(now), at], part = treeGiftPart(got.length), before = this.level;
+    const coins = Math.round(Math.max(100, Math.round(rewardGap(this.level) * TREE_GIFT_SHARE)) * part), fert = Math.max(1, Math.round(TREE_GIFT_FERT * part));
+    s.treeGiftDay = localDay(now); s.treeGiftUids = got;
+    s.coins += coins; s.lifetime.coins += coins; s.res.fert += fert; s.lifetime.fert += fert;
     this.earn('etc', coins);
-    this.addLog('🎁 눈꽃 트리 밑 선물 상자 → +{c}🪙 · 🧪 +{f}', { c: coins.toLocaleString('en-US'), f: TREE_GIFT_FERT });
+    this.addLog('🎁 눈꽃 트리 밑 선물 상자 → +{c}🪙 · 🧪 +{f}', { c: coins.toLocaleString('en-US'), f: fert });
+    const map = this.mapsOut && rand() < TREE_GIFT_MAP_P ? this.addMap(rand, this.luckyStar(rand)) : null;
+    if (map) this.addLog('🗺️ 눈꽃 트리 밑 선물 상자에서 고대 보물지도가 나왔어요 (★{n})', { n: map.star });
     this.noteLevel(before);
-    return { ok: true, coins, fert: TREE_GIFT_FERT };
+    return { ok: true, coins, fert, ...(map && { star: map.star, theme: map.theme }) };
   }
   // 화면용: 떨어진 별 · 별자리 진행 (관측소가 없어도 도감 진행은 보냄)
   starsView(now = Date.now()) {
@@ -4075,7 +4323,7 @@ export class Game {
     const home = this.petHome(uid);
     const r = home && this.state.pets[uid];
     if (!r?.gift) return fail('받을 선물이 없어요');
-    const s = this.state, g = r.gift;
+    const s = this.state, g = r.gift, before = this.level;
     r.gift = null;
     if (g.coins) { s.coins += g.coins; s.lifetime.coins += g.coins; }
     this.earn('etc', g.coins || 0);
@@ -4091,6 +4339,7 @@ export class Game {
     else if (g.why === 'dew') this.addLog('🎁 {name|이} 털에 모은 이슬과 {gift}을 가져왔어요 (💧 진짜이슬 +{w})', { name, gift: `🪙${g.coins}`, w: g.water });
     else if (g.why === 'shiny') this.addLog('🎁 {name|이} 반짝이는 것들을 주워 {gift}을 가져왔어요 (✨ ×{m})', { name, gift: `🪙${g.coins}`, m: g.m || RACCOON_COIN_MULT });
     else this.addLog(isCat(home.pet) ? '🎁 {name|이} 사냥해서 {gift}을 가져왔어요' : '🎁 {name|이} {gift}을 가져왔어요', { name, gift: g.coins ? `🪙${g.coins}` : `🧪${g.fert}` });
+    this.noteLevel(before);
     return { ok: true, gift: g };
   }
   // 🎁 펫 목록의 '선물 모두 받기': 선물을 든 펫 모두에게서 한 번에 (받은 개수·합계를 돌려줌)
@@ -4196,7 +4445,8 @@ export class Game {
   // 다음 작물 예약 = 이 칸 작물 고정: 칸이 기억하는 작물(last)을 바꿔 둠. 지금 자라는 건 그대로, 거둔 뒤부터 일꾼·파종기가 계속 이걸 심음
   // 칸은 '🔖 고정 작물'과 '🤖 알아서' 둘 중 하나 — 예약하면 알아서 심기를 끄고, 알아서 심기를 켜면 예약이 풀림 (같은 버튼이 늘 같은 일)
   // cropId 가 null 이면 예약 취소 (기억은 지금 자라는 작물로, 알아서 심기면 다시 알아서)
-  reservePlots(plots, cropId) {
+  // sow: 씨앗을 들고 누른 것 → 빈칸은 일꾼·파종기를 기다리지 않고 지금 심음 (씨앗값이 되는 데까지 · ✋ 파종 멈춤 칸은 비워 둠). sown 심은 칸 · short 씨앗값이 모자라 못 심은 칸
+  reservePlots(plots, cropId, sow = false) {
     const s = this.state, c = cropId == null ? null : own(CROP, cropId);
     if ((cropId != null && !c) || !Array.isArray(plots)) return fail('잘못된 요청');
     if (c && this.cropLocked(c)) return this.cropLockFail(c);
@@ -4213,8 +4463,11 @@ export class Game {
       // 예약 = 이 칸 작물 고정 ('앞으로 계속'). 🤖 알아서 심기와는 둘 중 하나라 켜져 있으면 끔
       if (p.last !== c.id || p.pin !== c.id || p.auto) { p.last = c.id; p.pin = c.id; delete p.auto; n++; }
     }
-    if (n && c) this.addLog('🔖 밭 {n}칸: 다음엔 {emoji} {name}', { n, emoji: c.emoji, name: c.name });
-    return { ok: true, count: n };
+    let sown = 0, short = 0;
+    if (c && sow) for (const i of ids) { const p = s.plots[i]; if (!p.crop && !p.hold) this.plant(i, c.id, true).ok ? sown++ : short++; }
+    if (sown) { s.seed = c.id; this.addLog('{emoji} {name} {n}칸 심음', { n: sown, emoji: c.emoji, name: c.name }); }
+    if (n > sown && c) this.addLog('🔖 밭 {n}칸: 다음엔 {emoji} {name}', { n, emoji: c.emoji, name: c.name });
+    return { ok: true, count: n, sown, short };
   }
   // 칸마다 자동 파종 멈추기(on)·다시 하기. 멈춘 칸은 일꾼·파종기가 심지 않고(수확은 함), 직접 심기만
   setPlotHold(plots, on) {
@@ -4406,6 +4659,7 @@ export class Game {
       case 'paintGround': return this.paintGround(action.tiles);
       case 'paintBridge': return this.paintBridge(action.tiles);
       case 'paintRail': return this.paintRail(action.tiles);
+      case 'moveStation': return this.moveStation(action.from, action.to);
       case 'buyTrain': return this.buyTrain();
       case 'buyRailTheme': return this.buyRailTheme(action.id);
       case 'setRailTheme': return this.setRailTheme(action.id);
@@ -4429,7 +4683,7 @@ export class Game {
       case 'petAnimal': return this.petAnimal(action.uid);
       case 'petBubble': return this.petBubble(action.uid);
       case 'sellStock': return this.sellStock(action.crop ?? null, action.n ?? null, !!action.keep);
-      case 'reservePlots': return this.reservePlots(action.plots, action.crop);
+      case 'reservePlots': return this.reservePlots(action.plots, action.crop, action.sow === true);
       case 'setPlotHold': return this.setPlotHold(action.plots, !!action.on);
       case 'setPlotAuto': return this.setPlotAuto(action.plots, action.on);
       case 'pauseWorkshop': return this.pauseWorkshop(action.id, action.on);
@@ -4441,6 +4695,7 @@ export class Game {
       case 'deliverOrder': return this.deliverOrder(action.id, action.pick);
       case 'callErrand': return this.callErrand(action.pick || null);
       case 'petErrand': return this.petErrand();
+      case 'eggErrand': return this.eggErrand();
       case 'callRumor': return this.callRumor();
       case 'signText': return this.signText(action.uid, action.text);
       case 'merchantTrade': return this.merchantTrade(action.k);
@@ -4463,18 +4718,30 @@ export class Game {
       case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
       case 'collectStar': return this.collectStar(action.id);
       case 'collectShard': return this.collectShard(action.id);
-      case 'expOpen': return this.expOpen([0, 1, 2, 3].includes(action.star) ? action.star : null, typeof action.theme === 'string' ? action.theme : null);
+      case 'expOpen': return this.expOpen([0, 1, 2, 3, HEART_STAR].includes(action.star) ? action.star : null, typeof action.theme === 'string' ? action.theme : null, fareIn(action.fare));
+      case 'fleaAsk': return this.fleaAsk();
+      case 'fleaPut': return this.fleaPut(action.id);
+      case 'fleaBack': return this.fleaBack(action.k);
+      case 'fleaOpen': return this.fleaOpen(action.k);
+      case 'fleaGrow': return this.fleaGrow(action.at);
+      case 'spiritAsk': return this.spiritAsk();
+      case 'spiritGive': return this.spiritGive(action.k);
+      case 'spiritDone': return this.spiritDone();
+      case 'spiritTold': return this.spiritTold();
+      case 'mossSeen': return this.mossSeen();
       case 'expStart': return this.expStart(action.party, action.lunch, undefined, !!action.bell);
       case 'expMove': return this.expMove(action.id);
       case 'expEvent': return this.expEvent(action.choice);
       case 'expRetreat': return this.expRetreat();
       case 'expClose': return this.expClose();
+      case 'expNextFloor': return this.expNextFloor(fareIn(action.fare));
       case 'expBrew': return this.expBrew();
       case 'expTrain': return this.expTrain(action.uid);
       case 'expMeal': return this.expMeal(action.uid);
+      case 'expPill': return this.expPill(action.uid);
       case 'expEnhance': return this.expEnhance(action.uid, undefined, Number.isInteger(action.luck) && action.luck > 0 ? action.luck : 0, action.ward === true);
       case 'catchStar': return this.catchStar();
-      case 'openTreeGift': return this.openTreeGift();
+      case 'openTreeGift': return this.openTreeGift(action.uid);
       case 'convertNow': return this.convertNow(action.kind);
       case 'namePet': return this.namePet(action.uid, action.name);
       case 'reset':
@@ -5006,6 +5273,13 @@ export class Game {
     this.addLog('🏠 농가 증축 {t}단계 완료!', { t: h.tier });
     return { ok: true, tier: h.tier };
   }
+  // 🎁 0.21.0 전에는 납품·커밋·낚시·펫 선물로 레벨이 오르면 레벨 선물이 빠졌음. 누가 몇 개를 놓쳤는지는 저장에 안 남아서, 예전 농장마다 지금 레벨 선물을 딱 한 번 (state.giftMakeup)
+  makeUpGift() {
+    const n = this.level, g = levelGift(n), s = this.state;
+    if (n < 2) return;
+    s.coins += g.coins; s.res.fert += g.fert;
+    this.addLog('🎁 빠뜨린 레벨 선물을 챙겨 왔어요: +{c}🪙 · 🧪 +{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert });
+  }
   // 레벨이 올랐으면 기록에 남기고, 그 레벨에 열린 것도 함께 알림
   noteLevel(before) {
     for (let n = before + 1; n <= this.level; n++) {
@@ -5126,7 +5400,7 @@ export class Game {
       if ((g[k] ?? null) === lay.top && under === lay.under) continue;
       const r = { k, prev: g[k] ?? null, next: kind, coin: 0, used: 0, got: 0 };
       if (kind === 'water') {
-        if (isLake(i, j) || !this.freeTile(i, j)) continue;
+        if (isLake(i, j) || !this.freeTile(i, j, 0, 1, '__water')) continue; // 땅 위 디딤돌 밑으로는 물길을 냄 (화면 canPaint 와 같게)
         if (s.waterFree > 0) { s.waterFree--; r.used = 1; }
         else {
           const c = this.waterTileCost();
@@ -5134,7 +5408,8 @@ export class Game {
           s.coins -= c; spent += c; r.coin = c;
         }
       }
-      if (g[k] === 'water') { s.waterFree = (s.waterFree || 0) + 1; r.got = 1; }
+      if (g[k] === 'water' && this.wildWaterAt(k)) { (s.mossDry ||= {})[k] = 1; r.wild = 1; } // 🍄 숲에 원래 있던 물: 메우면 끝 (바로 되돌리기만 원래대로)
+      else if (g[k] === 'water') { s.waterFree = (s.waterFree || 0) + 1; r.got = 1; }
       // 🛤️ 길과 바닥은 겹침: 바닥 위에 길을 깔거나 길 칸에 바닥을 칠하면 바닥은 길 밑에 (public/grounds.js layGround)
       const next = lay.top, nextUnder = lay.under;
       if (next) g[k] = next;
@@ -5204,7 +5479,7 @@ export class Game {
     if (rec.length) { (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift(); }
     return poor ? { ok: true, poor: true, spent } : { ok: true, spent };
   }
-  // 🚝 모노레일 선로 칠하기: tiles = [[i, j, 1 | null], ...]. 고가라 아래 칸(장식·길·밭·물길)은 상관없음.
+  // 🚝 모노레일 선로 칠하기: tiles = [[i, j, 1 | 2 | null], ...] (2 = 🚉 이미 깔린 곧은 선로에 정류장 세우기). 고가라 아래 칸(장식·길·밭·물길)은 상관없음.
   // 새로 놓으면 한 칸 MONORAIL.tile, 지우면 그 절반을 돌려받음. 농장 레벨 MONORAIL.level 부터
   paintRail(tiles) {
     if (!Array.isArray(tiles) || tiles.length > 500) return fail('잘못된 요청');
@@ -5216,18 +5491,42 @@ export class Game {
       if (!Array.isArray(t)) continue;
       const [i, j, v] = t, key = `${i},${j}`;
       if (!Number.isInteger(i) || !Number.isInteger(j) || !inMap(i) || !inMap(j)) continue;
-      if (v !== null && v !== 1) continue;
+      if (v !== null && v !== 1 && v !== 2) continue;
       const prev = R[key] ?? null;
-      if (prev === v) continue;
-      if (v && Object.keys(R).length >= MONORAIL.max) { full = true; continue; }
-      const coin = v ? MONORAIL.tile : -removeFee(MONORAIL.tile); // 지우면 반값을 돌려받음 (음수)
+      if (prev === v || (v === 1 && prev)) continue; // 정류장이 선 칸을 선로 붓이 지나가도 그대로
+      if (v === 2) {
+        if (!s.train) return fail('열차를 먼저 들여요');
+        if (!prev || !railStraight(R, i, j)) return fail('곧은 선로 위에만 세울 수 있어요');
+        if (Object.values(R).filter((x) => x === 2).length >= MONORAIL.stations) return fail('정류장은 {n}개까지예요', { n: MONORAIL.stations });
+        if (s.coins < MONORAIL.station) return fail('코인이 부족해요');
+      }
+      if (v === 1 && Object.keys(R).length >= MONORAIL.max) { full = true; continue; }
+      const coin = v === 2 ? MONORAIL.station : v ? MONORAIL.tile : -(removeFee(MONORAIL.tile) + (prev === 2 ? removeFee(MONORAIL.station) : 0)); // 지우면 반값을 돌려받음 (음수)
       if (coin > 0 && s.coins < coin) { poor = true; continue; }
       s.coins -= coin; spent += coin;
-      if (v) R[key] = 1; else delete R[key];
+      if (v) R[key] = v; else delete R[key];
       rec.push({ r: key, prev, next: v, coin });
     }
     if (rec.length) { (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift(); }
     return { ok: true, spent, ...(poor && { poor: true }), ...(full && { full: true }) };
+  }
+  // 🚉 정류장 옮기기(공짜) · to 가 없으면 치우기(반값을 돌려받고 선로는 그대로). 둘 다 ↩ 되돌리기 됨
+  moveStation(from, to) {
+    const s = this.state, R = s.rails || {}, a = String(from), b = to == null ? null : String(to);
+    if (R[a] !== 2) return fail('잘못된 요청');
+    let rec;
+    if (b == null) {
+      const coin = -removeFee(MONORAIL.station);
+      s.coins -= coin;
+      rec = [{ r: a, prev: 2, next: 1, coin }];
+    } else {
+      if (R[b] !== 1 || !railStraight(R, ...b.split(',').map(Number))) return fail('곧은 선로 위에만 세울 수 있어요');
+      R[b] = 2;
+      rec = [{ r: a, prev: 2, next: 1, coin: 0 }, { r: b, prev: 1, next: 2, coin: 0 }];
+    }
+    R[a] = 1;
+    (this.paintUndo ||= []).push(rec); if (this.paintUndo.length > PAINT_UNDO_MAX) this.paintUndo.shift();
+    return { ok: true };
   }
   // 🚝 열차 들이기 (한 번만)
   buyTrain() {
@@ -5291,6 +5590,7 @@ export class Game {
       if ((g[r.k] ?? null) !== r.next) continue;
       if (r.prev) g[r.k] = r.prev;
       else delete g[r.k];
+      if (r.wild) delete s.mossDry?.[r.k];
       if ('under' in r) { const U = (s.groundUnder ||= {}); if (r.under) U[r.k] = r.under; else delete U[r.k]; } // 🛤️ 길 밑 바닥도 되돌림
       s.coins += r.coin; coins += r.coin;
       s.waterFree = Math.max(0, (s.waterFree || 0) + r.used - r.got);
@@ -5348,8 +5648,9 @@ export class Game {
       stars: this.starsView(),
       dig: this.digView(),
       expedition: this.expView(),
-      foxBead: s.foxBead?.at ? { at: s.foxBead.at } : s.foxBead?.got && s.decor.some((d) => d.id === EXP_BEAD.id) ? { left: Math.ceil(EXP_BEAD.wait - (s.foxBead.work || 0)) } : null, // 🌙 아기 구미호가 깨어난 때 · 아직 자면 남은 초 (Claude 가 일할 때만 줄어듦)
-      treeGift: this.treeGiftReady(),
+      flea: this.fleaView(),
+      foxBead: this.legendView(EXP_BEAD), iceEgg: this.legendView(EXP_EGG), // 🌙 아기 구미호 · 🥚 눈꽃 아기 용
+      treeGift: this.treeGiftReady() ? this.treeGiftBoxes() : null, // 아직 안 연 상자가 있는 트리 uid 들
       prismOn: this.prismPlan() > 0, cloudOn: this.cloudPlan() > 0, conv: { prism: this.converterView('prism'), cloud: this.converterView('cloud') }, // 지금 일하는 중인지 (화면: 프리즘이 떠오름 · 굴뚝 김)
       cloud: this.cloudLast || null, // ☁️ 마지막으로 바꾼 때 · 물 (화면이 구름을 띄워 근처 밭에 비)
       prism: this.prismLast || null, // 🔆 마지막으로 바꾼 때 · 햇빛 (화면이 번쩍 + ☀️ 띄움)
@@ -5412,17 +5713,18 @@ export class Game {
       rails: s.rails || {}, train: !!s.train, monorail: MONORAIL, railTheme: s.railTheme || 'spring', railThemes: s.railThemes || [], // 🚝
       paintCost: { fence: FENCE_COST, bridge: BRIDGE_COST, remove: REMOVE_RATE },
       houseTier: s.houseTier || 1, houseNext: this.houseNext(), houseTiers: HOUSE_TIERS, // 🏠 농가 증축 // 울타리 한 토막·다리 한 칸 값 (종류별)
-      cleared: s.cleared,
+      cleared: s.cleared, mossDry: s.mossDry || {},
       decorCatalog: DECOR,
       kitchenBoxes: KITCHEN_BOXES.map((b) => ({ id: b.id, emoji: b.emoji, from: b.from, likes: b.likes, items: b.items.map(([id]) => id), open: this.premiumAskers().includes(b) })), boxHearts: BOX_HEARTS, // 🎁 이웃 꾸러미 탭: 사람별로 나눠 봄
-      errand: { rumor: this.rumorView, pet: (() => { const hungry = this.petHungry(); return { cost: this.petErrandCost(), today: this.petErrandToday(), n: this.petHomes().length, hungry, done: !hungry }; })(), job: s.errandJob ? { kind: s.errandJob.kind, pick: s.errandJob.pick || null, at: s.errandJob.at, doneAt: s.errandJob.doneAt } : null, back: s.errandBack || null, cost: this.errandCost(), gift: ERRAND_GIFT, today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen, seen: !!s.gourmetSeen }, // 📮 심부름센터 (seen: 특등급 주문을 받아 본 적 있음 — 짓기 안내 때)
+      errand: { rumor: this.rumorView, eggs: s.decor.some((d) => d.id === 'golden-coop') ? (() => { const n = this.goldenEggsOut().length, nth = this.eggErrandNth(); return { n, nth, take: eggTake(n, nth) }; })() : null, pet: (() => { const hungry = this.petHungry(); return { cost: this.petErrandCost(), today: this.petErrandToday(), n: this.petHomes().length, hungry, done: !hungry }; })(), job: s.errandJob ? { kind: s.errandJob.kind, pick: s.errandJob.pick || null, at: s.errandJob.at, doneAt: s.errandJob.doneAt } : null, back: s.errandBack || null, cost: this.errandCost(), gift: ERRAND_GIFT, today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen, seen: !!s.gourmetSeen }, // 📮 심부름센터 (seen: 특등급 주문을 받아 본 적 있음 — 짓기 안내 때)
       greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
-      fieldGrow: this.fieldGrow().map((v, k) => v * this.fieldRush()[k]), // 밭 구획마다 성장 배율 (스프링클러 × ⚡ 풀가동) — 남은 시간 계산
+      plotRate: this.plotRates().map((v) => Math.round(v * 1000) / 1000), // 칸마다 지금 자라는 빠르기 — 남은 시간 계산
+      gainFx: { sun: this.gainAdds('sun'), water: this.gainAdds('water'), all: this.gainMuls() }, // 장식 말고 수집에 붙는 것 — ×배율 내역
       // 밭 구획마다 스프링클러: 레벨 · 지금/다음 배율 · 다음 레벨 값
       feedLv: FEED_SPR_LV, feedKeep: s.feedKeep ?? FEED_KEEP,
       fieldSign: FIELD_SIGN_SPOTS.includes(s.fieldSign) ? s.fieldSign : FIELD_SIGN_DEFAULT, // 🪧 구획 팻말 자리
       frontier: this.frontierView(), // 🗺️ 개척지 (주인 화면: 공사 상태·비용)
-      frontierOpen: FRONTIER.filter((z) => this.frontierOpen(z.id)).map((z) => z.id), // 열린 구역 (구경 화면도 맵을 넓혀 그림)
+      frontierOpen: LANDS.filter((z) => this.frontierOpen(z.id)).map((z) => z.id), // 열린 구역 (구경 화면도 맵을 넓혀 그림)
       premium: { min: PREMIUM_MIN, cost: this.premiumCost, mult: PREMIUM_MULT, fields: s.fields.map((f) => !!f.premium) }, // ✨ 특등급 재배
       sprinklers: s.fields.map((f) => ({ lv: f.spr || 0, feed: !!f.feed, grow: 1 + SPRINKLER_GROW * (f.spr || 0), next: 1 + SPRINKLER_GROW * ((f.spr || 0) + 1), yieldOn: this.fertPower >= FERT_MAX, yield: SPRINKLER_YIELD * (f.spr || 0), yieldNext: SPRINKLER_YIELD * ((f.spr || 0) + 1), cost: this.sprinklerCost(f.spr || 0) })),
       paintUndo: this.paintUndo?.length || 0, // ↩ 되돌릴 수 있는 칠하기 수
@@ -5482,6 +5784,8 @@ export class Game {
         return [d.uid, { love: Math.round(r.love), hearts: h, heartFrom: PET_HEART_LOVE[h], heartTo: PET_HEART_LOVE[Math.min(5, h + 1)], loveRoom: this.loveRoom(r),
           boost: h >= PET_SKILL_HEARTS && !NO_BOOST.includes(petSpecies(pet)) && this.petWarm(d) || undefined, // ♨️ 카피바라 친구라 능력이 CAPY_BOOST 배
           pals: pet === 'capybara' && h >= PET_SKILL_HEARTS ? this.petHomes().filter((q) => !NO_BOOST.includes(petSpecies(q.pet)) && petHearts(this.state.pets?.[q.d.uid]?.love) >= PET_SKILL_HEARTS && this.capyFriend(q.d, [d])).map((q) => q.d.uid) : undefined, // 이 온천 덕에 세진 친구들
+          grow: this.growOf(pet) || undefined, // 🔥❄️ 모은 여우불·눈꽃 비늘
+          land: this.expOk(r, pet) ? this.mossPowerOf(d) || undefined : undefined, // 🍄 이끼 숲에 사는 펫이 원정에서 얻는 힘
           trip: this.expOk(r, pet), // 🗺️ 원정에 함께 갈 수 있음 (하트 5개를 한 번이라도 채움)
           gift: r.gift, name: r.name || null, treatIn: Math.max(0, PET_TREAT_COOLDOWN_MS - (Date.now() - r.treatAt)) }];
       })),

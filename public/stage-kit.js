@@ -2,12 +2,15 @@
 export const W = 1280, H = 720, TAU = Math.PI * 2;
 export const INK = '#2a190d';
 const TALL = /^(cat|otter|panda)/; // 시트 칸 위가 비어(꼬리 자리) 조금 크게 그려야 다른 펫과 키가 맞음
-export const petH = (pet) => (pet.startsWith('stag') ? 216 : pet.startsWith('gumiho') ? 196 : TALL.test(pet) ? 144 : 126); // 은빛 수사슴은 강아지의 1.6배 (농장에선 1.9배)
+export const petH = (pet) => (pet.startsWith('stag') ? 216 : pet.startsWith('gumiho') ? 196 : pet.startsWith('dragon') ? 160 : TALL.test(pet) ? 144 : 126); // 은빛 수사슴은 강아지의 1.6배 (농장에선 1.9배)
 // 원정에서 크게 그리는 펫은 농장 시트와 칸 배치가 같은 큰 시트(pet-<동물>-l.webp, big 배)를 씀
-const BIG = { stag: 3, gumiho: 2.5 };
-const ROOM = { gumiho: 220 / 184 }; // 걷는 꼬리 때문에 칸 위를 더 비운 시트: 그만큼 크게 그려야 몸 크기가 그대로
+const BIG = { stag: 3, gumiho: 2.5, dragon: 2.5 };
+const ROOM = { gumiho: 220 / 184, dragon: 236 / 153 }; // 걷는 꼬리·펼친 날개 때문에 칸을 더 비운 시트: 그만큼 크게 그려야 몸 크기가 그대로
+// 🐉 걷지 않고 날아다니는 펫: air 떠 있는 높이 · foot 발끝 아래로 비운 칸의 몫 · hurt·win 맞은 칸과 만세 칸 · ring 모은 비늘이 도는 고리 [반지름, 크기, x, y] (키의 몫). 날갯짓은 0~3칸, 멈추면 내려앉음(8)
+const WING = { dragon: { air: 26, foot: 44 / 236, hurt: 20, win: 21, ring: [.8, .13, 0, -.62] } };
+export const flap = (now, ph = 0, ms = 105) => Math.floor((now + ph * 60) / ms) % 4;
 export const petSrc = (pet) => `/assets/props/pet-${pet}${BIG[pet] ? '-l' : ''}.webp`;
-export const petCell = (pet, P) => { const b = BIG[pet] || 1; return { src: petSrc(pet), cw: P.cw * b, ch: P.ch * b, ax: P.ax * b, ax0: P.ax * b, dxs: P.frameDx, big: b, room: ROOM[pet] || 1 }; };
+export const petCell = (pet, P) => { const b = BIG[pet] || 1; return { src: petSrc(pet), cw: P.cw * b, ch: P.ch * b, ax: P.ax * b, ax0: P.ax * b, dxs: P.frameDx, big: b, room: ROOM[pet] || 1, wing: WING[pet] || null }; };
 export const ROLE_COLOR = { guard: '#7fc4ff', striker: '#ffb14a', nimble: '#c9a2ff', scout: '#8fe9e0', healer: '#8df07c' };
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, p) => a + (b - a) * p, rnd = (a, b) => a + Math.random() * (b - a);
@@ -16,18 +19,27 @@ export const E = {
   back: (p) => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2, bounce: (p) => 1 - Math.abs(Math.cos(p * Math.PI * 2.5)) * (1 - p) ** 1.6,
 };
 const imgs = new Map();
-export const stageSrc = (theme, star) => `/assets/stages/${theme}.webp${star >= 3 ? '#deep' : ''}`;
+export const stageSrc = (theme, star) => `/assets/stages/${theme}.webp${star >= 3 && theme !== 'heart' ? '#deep' : ''}`; // 🌳 숲의 심장은 계절 빛깔을 입히므로 보랏빛을 안 씌움
 // 초당 그리는 장수를 농장(scene.js FPS)과 같게: 보는 동안 60, 다른 창을 쓰는 동안 30. 120Hz 화면에서 두 배로 그리지 않게
 export function pacer() {
   let due = 0;
   return (ts) => { const step = 1000 / (document.hasFocus() ? 60 : 30); if (ts - due < step - 1) return false; due = Math.max(due + step, ts - step); return true; };
 }
+const HUGE = /haechi|cutin/; // 풀어 두면 큰 그림들 (모두 합쳐 240MB쯤)
+// 원정에서 나갈 때: 큰 그림을 메모리에서 비움 (다음에 들어가면 다시 부름). art: 화면이 들고 있던 그림들
+export function unload(art) {
+  for (const [src, wait] of imgs) if (HUGE.test(src)) { imgs.delete(src); wait.then((i) => i?.close?.()); }
+  for (const src in art) if (HUGE.test(src)) delete art[src];
+}
+const plain = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+// 큰 그림은 미리 풀어 둠 (그릴 때마다 풀면 느림). 받은 파일째로 넘겨야 화면 밖에서 풀림 — <img> 를 넘기면 한 장에 0.13초씩 화면이 멈춤
+const huge = (src) => fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => createImageBitmap(b)).catch(() => plain(src));
 export function load(src) {
   if (src.endsWith('#deep')) { // ★3 부터: 같은 배경을 보랏빛 깊은 곳으로 물들임
     if (!imgs.has(src)) imgs.set(src, load(src.slice(0, -5)).then((i) => { if (!i) return i; const k = document.createElement('canvas'), g = k.getContext('2d'); k.width = i.width; k.height = i.height; g.drawImage(i, 0, 0); g.globalCompositeOperation = 'color'; g.globalAlpha = .55; g.fillStyle = '#7a4fd0'; g.fillRect(0, 0, k.width, k.height); g.globalCompositeOperation = 'multiply'; g.globalAlpha = 1; g.fillStyle = '#b9a6ea'; g.fillRect(0, 0, k.width, k.height); return k; }));
     return imgs.get(src);
   }
-  if (!imgs.has(src)) imgs.set(src, new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; }));
+  if (!imgs.has(src)) imgs.set(src, HUGE.test(src) ? huge(src) : plain(src));
   return imgs.get(src);
 }
 
@@ -64,8 +76,8 @@ export function createKit(c, calm = false) {
   }
   const hpCol = (v) => (v > .5 ? ['#d3f57f', '#55b03a'] : v > .25 ? ['#ffe27a', '#e8942c'] : ['#ff9a7a', '#d23a28']);
   function drawSprite(u, img, sx, sy, iw, ih) { // 휘었으면 가로로 8조각 내어 위로 갈수록 더 밀어 그림
-    const h = u.h * (u.room || 1), w = (u.cw / u.ch) * h, x = -w * (u.ax ? u.ax / u.cw : .5); if (Math.abs(u.bend) < .8) { c.drawImage(img, sx, sy, iw, ih, x, -h, w, h); return; }
-    for (let i = 0, n = 8; i < n; i++) { const q0 = i / n, q1 = (i + 1) / n, o0 = u.bend * q0 * q0, k = (u.bend * q1 * q1 - o0) * n, lap = i < n - 1 && !(img instanceof HTMLCanvasElement) ? .006 : 0; c.save(); c.transform(1, 0, -k / h, 1, o0 - k * q0, 0); c.drawImage(img, sx, sy + ih * (1 - q1 - lap), iw, ih * (1 / n + lap), x, -h * (q1 + lap), w, h * (1 / n + lap)); c.restore(); }
+    const h = u.h * (u.room || 1), w = (u.cw / u.ch) * h, x = -w * (u.ax ? u.ax / u.cw : .5), low = h * (u.wing?.foot || 0); if (Math.abs(u.bend) < .8) { c.drawImage(img, sx, sy, iw, ih, x, low - h, w, h); return; }
+    for (let i = 0, n = 8; i < n; i++) { const q0 = i / n, q1 = (i + 1) / n, o0 = u.bend * q0 * q0, k = (u.bend * q1 * q1 - o0) * n, lap = i < n - 1 && !(img instanceof HTMLCanvasElement) ? .006 : 0; c.save(); c.transform(1, 0, -k / h, 1, o0 - k * q0, 0); c.drawImage(img, sx, sy + ih * (1 - q1 - lap), iw, ih * (1 / n + lap), x, low - h * (q1 + lap), w, h * (1 / n + lap)); c.restore(); }
   }
   function starPath(x, y, r, col) { c.fillStyle = col; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i / 10) * TAU, d = i % 2 ? r * .45 : r; c.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } c.closePath(); c.stroke(); c.fill(); }
   function coin(x, y, r, k = 1) { const w = Math.max(2, r * k); c.lineWidth = 3; c.strokeStyle = INK; c.fillStyle = '#f0b93a'; c.beginPath(); c.ellipse(x, y, w, r, 0, 0, TAU); c.stroke(); c.fill(); c.fillStyle = '#ffe58a'; c.beginPath(); c.ellipse(x - w * .1, y - r * .1, w * .62, r * .62, 0, 0, TAU); c.fill(); }
@@ -88,6 +100,10 @@ export function createKit(c, calm = false) {
     c.strokeStyle = INK; c.lineWidth = lw; disc(14.5); c.stroke(); const g = c.createLinearGradient(-10, -8, 10, 18); g.addColorStop(0, '#ddd7c4'); g.addColorStop(1, '#857d6c'); c.fillStyle = g; disc(14.5); c.fill(); c.strokeStyle = 'rgba(70,60,46,.5)'; c.lineWidth = 1.4; disc(10.6); c.stroke();
     c.fillStyle = '#6f9f3c'; for (const [a, b, k] of [[-10, -4, 4.2], [-5, -8, 4], [1, -9.4, 3.4], [-13, 1, 2.8], [10, 14, 3.4], [6, 17, 2.8]]) { c.beginPath(); c.arc(a, b, k, 0, TAU); c.fill(); } c.fillStyle = '#a8d06a'; for (const [a, b] of [[-10.5, -5.5], [-5, -9.6], [10, 13]]) { c.beginPath(); c.arc(a, b, 1.7, 0, TAU); c.fill(); }
     const gem = () => { c.beginPath(); c.moveTo(0, -3); c.lineTo(5.6, 4); c.lineTo(0, 13); c.lineTo(-5.6, 4); c.closePath(); }; c.strokeStyle = INK; c.lineWidth = 2.8; gem(); c.stroke(); c.fillStyle = '#3fcf6a'; gem(); c.fill(); c.fillStyle = '#c4ffca'; c.beginPath(); c.moveTo(0, -3); c.lineTo(0, 5); c.lineTo(-5.6, 4); c.closePath(); c.fill(); c.restore();
+  }
+  let pillArt = null, pillOne = null; load('/assets/props/spirit-pill.webp').then((im) => { pillArt = im; }); load('/assets/props/spirit-pill-one.webp').then((im) => { pillOne = im; });
+  function pill(x, y, r, rot = 0, one = false) { // 🌟 영단: 칠기 그릇에 담긴 옥빛 환 (one: 먹일 때 날아가는 한 알만 · r: 반쯤 되는 크기)
+    const im = one ? pillOne : pillArt; if (!im) return; const h = r * (one ? 2 : 2.15), w = h * im.width / im.height; c.save(); c.translate(x, y); c.rotate(rot); c.drawImage(im, -w / 2, one ? -r : -r * .98, w, h); c.restore();
   }
   let bellArt = null; load('/assets/props/waking-bell.webp').then((im) => { bellArt = im; });
   function bell(x, y, r, rot = 0) { // 🔔 깨우는 방울 (r: 반쯤 되는 크기 · rot: 고리를 축으로 흔들림)
@@ -127,5 +143,5 @@ export function createKit(c, calm = false) {
         wood(x, y, r + 9); c.lineCap = 'butt'; const arc = (k, col, w) => { if (k <= 0) return; c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(x, y, r + 3, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke(); }; arc(1, INK, 13); arc(1, '#4c3019', 8); arc(u.hpg / u.max, '#fff0bd', 8); arc(v, hpCol(v)[0], 8); arc(v, 'rgba(60,120,30,.18)', 3);
         c.fillStyle = u.down ? '#4a4640' : '#6f9a4c'; c.beginPath(); c.arc(x, y, r - 3, 0, TAU); c.fill(); c.save(); if (u.down) c.globalAlpha = .45; faceDisc(img, x, y, r - 3); c.restore(); roleIcon(u.role, x - 32, y + 27, 12); text(String(Math.ceil(u.hpv)), x + 26, y + 32, 23, { fill: v > .25 ? '#fff4d6' : '#ff9a7a' });
   }
-  return { glow, leafPath, feather, text, grad, wood, roleIcon, gauge, hpCol, drawSprite, starPath, coin, stone, potion, clover, ward, bell, food, basket, faceDisc, flex, medal };
+  return { glow, leafPath, feather, text, grad, wood, roleIcon, gauge, hpCol, drawSprite, starPath, coin, stone, potion, clover, ward, bell, pill, food, basket, faceDisc, flex, medal };
 }

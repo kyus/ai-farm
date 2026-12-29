@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Game, CROPS, LEVELS, FIELD_UNLOCK, JAM_EVERY_S, JAM_MULT, WORKSHOPS, GOODS, DECOR, DECOR_LEVELS, FIELD_START, levelNeed, levelNeedBase, rewardGap, rewardDecay, levelAt, LEVEL_KNEE, LEVEL_LATE, MIGRATIONS, levelGift, levelUnlocks, stockCapAt, fertPowerAt, offlineHoursAt, orderSlotsAt } from '../src/game.js';
+import { FISH_KINDS } from '../public/fish.js';
 
 // 판매값이 날짜(계절)에 따라 바뀌지 않게 제철 보너스는 끔
 const newGame = () => { const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json')); g.inSeason = () => false; return g; };
@@ -214,4 +215,43 @@ test('📈 후반 레벨: Lv.22 다음부터 요구치 1.7배씩, 보상 잣대�
   g.state.lifetime.coins = levelNeed(27); assert.equal(g.level, 27, '새 곡선으로 따라잡으면 그대로 오름');
   const low = { lifetime: { coins: levelNeedBase(20) } }; MIGRATIONS[32](low);
   assert.equal(low.levelFloor, undefined, 'Lv.22 이하는 기록하지 않음');
+});
+
+// 레벨 직전까지 채워 놓고, 코인이 들어오는 일 하나로 레벨이 오르게 함 → 그 레벨 선물이 꼭 들어와야 함
+const almost = (lv) => { const g = newGame(); g.state.lifetime.coins = levelNeed(lv) - 1; assert.equal(g.level, lv - 1); return g; };
+const gifted = (g, lv, what, run) => {
+  const fert = g.state.res.fert, r = run(g);
+  assert.ok(!r || r.ok !== false, `${what}: ${JSON.stringify(r)}`); assert.equal(g.level, lv, `${what}: 레벨이 오름`);
+  assert.equal(g.state.log.filter((x) => x.k === '🎁 레벨 {n} 선물: +{c}🪙 · 🧪 +{f}' && x.v.n === lv).length, 1, `${what}: 선물 기록 한 줄`);
+  assert.ok(g.state.res.fert >= fert + levelGift(lv).fert, `${what}: 비료`); return g;
+};
+const order = (o) => (g) => { g.state.stock.carrot = 5; g.state.orders = [{ id: 1, from: '여관 주인', items: { carrot: 5 }, coins: 90_000, ...o }]; return g.deliverOrder(1, o.pick); };
+
+test('주문을 납품하다 레벨이 올라도 레벨 선물이 들어온다 (코인·자원 보상·미식가)', () => {
+  const g = gifted(almost(19), 19, '코인 주문', order({}));
+  assert.ok(g.state.coins >= 90_000 + levelGift(19).coins, '납품 값과 선물이 모두');
+  const again = g.state.coins; order({})(g); assert.ok(g.state.coins - again < levelGift(19).coins, '선물은 한 번만');
+  gifted(almost(19), 19, '물 주문', order({ kind: 'water', amount: 300 }));
+  gifted(almost(19), 19, '미식가', order({ gourmet: true }));
+});
+test('커밋 보상·깡통 속 동전·펫이 물어 온 선물로 레벨이 올라도 레벨 선물이 들어온다', () => {
+  gifted(almost(12), 12, '커밋', (g) => { g.onWork({ kind: 'commit', project: 'x' }); });
+  gifted(almost(12), 12, '깡통', (g) => { g.seasonAt = () => 'winter'; g.state.decor.push({ id: 'ice-fishing', i: 1, j: 1, uid: 9001 }); return g.fishCatch(FISH_KINDS.find((k) => k.coins).id); });
+  gifted(almost(12), 12, '펫 선물', (g) => { g.state.decor.push({ id: 'doghouse', i: 1, j: 1, uid: 9001 }); (g.state.pets ||= {})[9001] = { love: 0, gift: { coins: 500 } }; return g.collectGift(9001); });
+});
+test('누적 수익(레벨)을 올리는 곳은 모두 레벨 선물까지 챙긴다', () => { // 새로 만든 보상이 빠뜨리지 않게 코드로 확인
+  const src = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8'), body = src.slice(src.indexOf('\nexport class Game'));
+  const M = [...body.matchAll(/^ {2}(?:async )?(?:get |set |static )?(#?\w+)\([^\n]*\{\s*(?:\/\/[^\n]*)?\n([\s\S]*?)^ {2}\}/gm)].map((m) => [m[1], m[2]]);
+  const pays = M.filter(([, b]) => /lifetime\.coins \+=/.test(b)), notes = (b) => /this\.noteLevel\(/.test(b);
+  assert.ok(pays.length >= 10, `찾은 곳 ${pays.length}`);
+  const miss = pays.filter(([n, b]) => !notes(b) && !M.some(([, x]) => x.includes(`this.${n}(`) && notes(x))).map(([n]) => n);
+  assert.deepEqual(miss, [], '레벨이 오를 수 있는데 noteLevel 을 부르지 않는 곳');
+});
+test('0.21.0 전 농장에는 놓친 레벨 선물 대신 지금 레벨 선물을 한 번만 준다 (새 농장·Lv.1 은 없음)', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json'), g = new Game(file), KEY = '🎁 빠뜨린 레벨 선물을 챙겨 왔어요: +{c}🪙 · 🧪 +{f}';
+  assert.equal(g.state.giftMakeup, 1); assert.ok(!g.state.log.some((x) => x.k === KEY), '새 농장');
+  const old = (lv) => { const s = JSON.parse(JSON.stringify(g.state)); delete s.giftMakeup; s.lifetime.coins = levelNeed(lv); s.coins = 1000; s.res.fert = 10; fs.writeFileSync(file, JSON.stringify(s)); return new Game(file); };
+  const a = old(19); assert.deepEqual([a.state.coins, a.state.res.fert], [1000 + levelGift(19).coins, 10 + levelGift(19).fert]); assert.equal(a.level, 19, '레벨은 그대로');
+  assert.equal(a.state.log.filter((x) => x.k === KEY).length, 1); a.save(); const b = new Game(file); assert.equal(b.state.coins, a.state.coins, '다시 켜도 한 번만');
+  assert.equal(old(1).state.coins, 1000, 'Lv.1 은 받을 선물이 없음');
 });

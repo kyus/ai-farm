@@ -8,6 +8,31 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.21.0 — 2026-12-28
+
+- 🌳 Complete the map with all 16 pieces and Naru the errand runner comes to see you. Hand over what they ask for, set up the Mossy Stone Gate they bring, and the Spirit Path to the Heart of the Forest opens — cross a room for each season and face the forest haechi
+- 🌟 Boss chests sometimes hold a spirit pill — give it to a pet at its max level to break the limit and grow 5 more levels, as many times as you like
+- 🍄 Win there once and a new land, the Mossy Woods, opens — move a pet's home there and that pet grows stronger on expeditions
+- 🧺 When unused things pile up, Naru brings a flea market mat. Set things out and neighbors take them, leaving a bundle with something of their own. You can widen the mat with coins
+- 🥚 The errand runner can collect your golden eggs — every egg hidden around the farm, keeping a few for himself
+- 🌠 Catch a shooting star as it crosses the night sky and sometimes you get an ancient treasure map
+- 🎄 Every snowflake tree on your farm now gets its own gift box once a day — and very rarely a treasure map is inside
+- 🥚 The Ice Temple boss guards a legendary egg — keep it in its nest on your farm and a baby snowflake dragon hatches, even faster while you work with Claude
+- 🐉 Take the baby snowflake dragon on an expedition and its frost breath hits every foe at once and freezes them
+- 🦊 The baby gumiho now charms foes on expeditions — a charmed foe hits its own side
+- 👴 Ask the village chief about expeditions any time at the expedition camp
+- 🔨 In Decorate, try an item out first and pay only when you place it
+- 🌱 Tend a single plot instead of a whole field with seeds and tools
+- 🚉 Put a station on your monorail track and every line gets its own train — you can ride each one
+- 🟫 The next-step line and locked plots tell you when you can expand your field
+- 👴 Build the relic dig site and the village chief comes right over with your first map
+- 🎁 Leveling up by delivering an order no longer skips your level gift — to make up for any you missed, we added one more gift for your current level
+- 🦴 Giving a pet a treat or a training meal no longer misses some of your clicks
+- 🏕️ Drag pets to swap places at the expedition camp — taking one out leaves the others where they stand
+- ❌ The training, enhancing and lunch boards now have a close button
+- 📮 Fixed the stamp landing in mid-air when you hand over an errand, because the request sheet changed too soon
+- 👴 The village chief's words at the camp no longer appear on both lines at once and then start over
+
 ## 0.20.0 — 2026-12-28
 
 - 🗺️ Open a treasure map and take your pets on a dungeon expedition — bring up to four pets with 5 hearts; the village chief hands you the first map once you find your first relic

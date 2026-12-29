@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { shoreDist } from '../public/water.js';
-import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, CAPY_BOOST, ALPACA_WATER, PENGUIN_WINTER_MULT, BEAR_BERRY_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE, GOLDEN_CROP, GOLDEN_VALUE, GOLDEN_COST } from '../src/game.js';
+import { SPRINKLER_YIELD, MACHINE_HELP_MS, TEND_WALK_MS, TEND_BOOST, TEND_MIN, TEND_GAP_MS, BEAR_SNOWMAN_S, BEAR_SNOWMAN_MAX, BEAR_GROW, TIT_SUN, OTTER_WATER, OTTER_SHELL_MULT, CAPY_GIFT_RATE, CAPY_BOOST, ALPACA_WATER, PENGUIN_WINTER_MULT, BEAR_BERRY_MULT, HAMSTER_SEED_SAVE, UPGRADES, MIGRATIONS, HOUSE_TIERS, levelUnlocks, MONORAIL, levelNeed, GOLDEN_EGG_EVERY_S, GOLDEN_EGG_SHARE, GOLDEN_EGG_EXTRA, GOLDEN_EGG_KINDS, GOLDEN_EGG_RANGE, GOLDEN_CROP, GOLDEN_VALUE, GOLDEN_COST, ORDER_FERT_SHARE, orderFert } from '../src/game.js';
 import { isLake, WATER_TILE_BONUS, RESERVOIR_TILES, START_WATER, shoreTiles } from '../public/water.js';
 import { Game, SEED_YIELD_MAX, SEED_LAB_LV, SEED_LAB_YIELD_UP, SEED_LAB_COSTS, SEED_LAB_BUILD_H, SEED_SAVE_MAXES, SEED_SAVE_STEP, SEED_SAVE_MAX, SEED_COST_FLOOR, masteryStar, masteryBonus, MASTERY_STEPS, petHearts, PET_LOVE_MAX, PET_HEART_LOVE, PET_LOVE_PER_DAY, DECOR_UPGRADES, COOP_FERT_EVERY_S, CROPS, DECOR, DECOR_CATS, COW_EVERY_S, COW_COINS, PET_PAT_LOVE, PET_PAT_COOLDOWN_MS, PET_TREAT_COST, PET_TREAT_LOVE, PET_TREAT_COOLDOWN_MS, PET_GIFT_EVERY_S, PET_GIFT_COINS, PET_GIFT_FERT, STOCK_PER_LV, STOCK_CAPS, ORDER_EVERY_S, LEVELS, GOODS, KEEP_WORK_MIN, WORKSHOPS, MERCHANT_LEVEL, MERCHANT_STAY_S, MERCHANT_WAIT_S, MERCHANT_FIRST_S, MERCHANT_GAP_S, MERCHANT_TRADES, MERCHANT_RARES, MERCHANT_OLD_PET, PARROT_ORDER, WISH_MS, WISH_COST_MIN, SEASON_WISH_MS, SEASON_WISH_MULT, SNOWMAN_MAX, SNOWMAN_MELT_MS, LATE_ALL_S, nightOf, isLateHour, isRaining, FAIRY_EVERY_S, FAIRY_WATER, FAIRY_FERT, FAIRY_QUEEN_CHANCE, plotTile, CRYSTAL_SUN, CRYSTAL_MAX, sunflowerSun, GOODS_ORDER_H, GOODS_SPECIAL_H, ORDER_LIFE_H, DOG_FETCH_S, CAT_NIGHT_MULT, RABBIT_GROW, HEDGEHOG_FERT, FOX_MERCHANT_GAP, RACCOON_COIN_MULT, PET_NAME_MAX, PET_SKILLS, fxCap, fxCapNextAt, SEASON_CROPS, SEASON_MULT, REWARD_KINDS, ORDER_LACK_WEIGHT } from '../src/game.js';
 
@@ -474,6 +474,7 @@ test('💗 하트마다 필요한 애정이 늘고(20·45·75·110·150), 애정
 
 test('🎁 선물 모두 받기: 선물을 든 펫 모두에게서 한 번에 받고 합계를 돌려줌 (없으면 실패)', () => {
   const g = newGame();
+  g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
   g.state.decor.push({ id: 'doghouse', i: 40, j: 40, flip: false, uid: 9011 }, { id: 'cat-tower', i: 43, j: 40, flip: false, uid: 9012 }, { id: 'doghouse', i: 46, j: 40, flip: false, uid: 9013 });
   g.petRecord(9011).gift = { coins: 160 };
   g.petRecord(9012).gift = { fert: 20, why: 'night' };
@@ -502,6 +503,7 @@ test('💗 오늘 애정을 다 채운 펫에겐 간식을 사지 않는다 (코
 test('하트가 있으면 시간이 지나 선물: 강아지는 코인, 고양이는 비료. 받으면 비워짐', () => {
   for (const [id, key, each] of [['doghouse', 'coins', PET_GIFT_COINS], ['cat-tower', 'fert', PET_GIFT_FERT]]) {
     const g = petGame(id);
+    g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
     g.advance(PET_GIFT_EVERY_S, true);
     assert.equal(g.state.pets[9001].gift, null, '하트가 없으면 선물 없음');
     g.state.pets[9001].love = 45; // 하트 2개
@@ -772,6 +774,13 @@ test('납품: 재고가 다 있어야 하고, 웃돈을 받는다', () => {
   assert.equal(g.state.lifetime.orders, 1);
 });
 
+test('🧪 주문의 비료 덤: 창고가 아무리 커도 본 보상의 ORDER_FERT_SHARE 값어치까지 (특급도)', () => {
+  assert.equal(orderFert(500, 20, 8, 2), 2); assert.equal(orderFert(1e6, 40, 8, 2), 5, '예전보다 늘지는 않음'); assert.equal(orderFert(264180, 128472, 8, 2), 211); assert.equal(orderFert(0, 1e6, 6, 4), 4);
+  const g = barnGame(18), per = REWARD_KINDS.find((k) => k.id === 'fert').per; g.state.regulars = { '카페 주인': 97 }; let n = 0;
+  for (let k = 0; k < 300; k++) { const o = g.makeOrder(); if (o.fert) { n++; assert.ok(o.fert === 2 || o.fert * per <= o.coins * ORDER_FERT_SHARE + per, `${o.coins} ${o.fert}`); } }
+  assert.ok(n > 40, '덤은 여전히 가끔 붙음'); const sp = g.makeSpecial(); assert.ok(sp.fert === 4 || sp.fert * per <= sp.coins * ORDER_FERT_SHARE + per);
+});
+
 test('주문 보상 종류: 무작위로 코인·아침햇볕·진짜이슬·비타600, 모자란 자원이 더 잘 나옴', () => {
   const g = barnGame();
   const per = Object.fromEntries(REWARD_KINDS.map((k) => [k.id, k.per]));
@@ -946,6 +955,21 @@ test('알아서 심기: 평소엔 가장 이득인 작물, 주문에 모자란 �
   g.state.upgrades.autoPlant = 1;
   g.advance(1, true);
   assert.equal(g.state.plots[0].crop, 'blueberry');
+});
+
+test('씨앗을 들고 밭을 누르면(sow) 빈칸은 그 자리에서 심기고, 자라던 칸은 거둔 뒤에 바뀜', () => {
+  const g = barnGame(1, false), P = g.state.plots, blank = () => { for (let i = 0; i < 4; i++) P[i] = { crop: null, progress: 0, last: 'carrot' }; };
+  g.state.lifetime.coins = LEVELS[10]; g.state.res = { sun: 1e6, water: 1e6, fert: 0 };
+  blank(); P[1] = { crop: 'tomato', progress: 5, last: 'tomato' }; P[2].hold = true;
+  const r = g.act({ type: 'reservePlots', plots: [0, 1, 2, 3], crop: 'carrot', sow: true });
+  assert.deepEqual([r.ok, r.sown, r.short], [true, 2, 0]); assert.deepEqual([0, 1, 2, 3].map((i) => P[i].crop), ['carrot', 'tomato', null, 'carrot'], '파종 멈춤 칸은 비워 둠');
+  assert.equal(P[1].pin, 'carrot'); assert.equal(g.state.seed, 'carrot');
+  // 이미 그 작물로 정해 둔 빈칸도 다시 누르면 심김 ("이미 키우고 있어요"라며 빈 채로 두지 않음)
+  blank(); assert.equal(g.act({ type: 'reservePlots', plots: [0, 1], crop: 'corn' }).sown, 0, 'sow 가 없으면 정해 두기만'); assert.equal(P[0].crop, null);
+  const again = g.act({ type: 'reservePlots', plots: [0, 1], crop: 'corn', sow: true }); assert.deepEqual([again.count, again.sown], [0, 2]);
+  // 씨앗값이 모자라면 되는 데까지 심고 몇 칸이 모자랐는지 알려 줌 (자원은 0 아래로 안 감)
+  blank(); const c = g.plantCost('corn', 0); g.state.res = { sun: c.sun * 2, water: c.water * 2, fert: 0 };
+  const few = g.act({ type: 'reservePlots', plots: [0, 1, 2, 3], crop: 'corn', sow: true }); assert.deepEqual([few.sown, few.short], [2, 2]); assert.ok(g.state.res.sun >= 0 && g.state.res.water >= 0);
 });
 
 test('칸은 🔖 고정 작물과 🤖 알아서 둘 중 하나: 예약하면 알아서 심기가 꺼지고 계속 그 작물, 알아서 심기를 켜면 예약이 풀림', () => {
@@ -1634,6 +1658,7 @@ test('아기 카피바라: 온천 둘레 친구들의 하트 5개 능력이 1.3�
 
 test('하트 5개 능력: 모든 종에 설명이 있음', () => {
   const species = new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]));
+  species.delete('dragon'); // 눈꽃 아기 용의 농장 능력은 아직 안 정함
   for (const sp of species) assert.ok(PET_SKILLS[sp], sp);
 });
 
@@ -1677,6 +1702,7 @@ test('하트 5개 레서판다: 주문 보상 코인 +10%', () => {
   const got = [];
   for (const love of [PET_LOVE_MAX, 0]) {
     const { g } = skillGame('red-panda-stump', love);
+    g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
     g.state.stock = { carrot: 10 };
     g.state.orders = [{ id: 1, from: '빵집 할머니', items: { carrot: 10 }, coins: 1000, fert: 0, expires: Date.now() + 3600_000 }];
     const before = g.state.coins, r = g.deliverOrder(1);
@@ -1690,6 +1716,7 @@ test('하트 5개 레서판다: 주문 보상 코인 +10%', () => {
 test('하트 5개 앵무새: 주문 보상 +10%, 레서판다와 함께면 +20% · 가게에서 Lv.10부터 20만 코인', () => {
   const pay = (homes) => {
     const { g } = skillGame(homes[0], PET_LOVE_MAX);
+    g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
     for (const [k, id] of homes.slice(1).entries()) { const uid = 9500 + k; g.state.decor.push({ id, i: 40 + k * 3, j: 40, flip: false, uid }); g.state.pets[uid] = { love: PET_LOVE_MAX }; }
     g.state.stock = { carrot: 10 };
     g.state.orders = [{ id: 1, from: '빵집 할머니', items: { carrot: 10 }, coins: 1000, fert: 0, expires: Date.now() + 3600_000 }];
@@ -1704,6 +1731,19 @@ test('하트 5개 앵무새: 주문 보상 +10%, 레서판다와 함께면 +20% 
   const g = barnGame(5, true);
   g.state.coins = 1e6;
   assert.equal(g.act({ type: 'buyDecor', id: 'parrot-stand' }).ok, false, 'Lv.10 전엔 못 삼');
+});
+
+test('화면의 ×배율·남은 시간은 실제 수집·성장과 같음: 펫·개척지·풍요의 바람·벌통까지', () => {
+  const { g } = skillGame('turtle-house'), s = g.state, use = { output: 2500, input: 0, cacheRead: 0, cacheWrite: 0, toolUses: 200, at: Date.now() };
+  s.frontier = { ...s.frontier, meadow: { start: 0, done: 0, open: true }, lake: { start: 0, done: 0, open: true } }; s.buffs = { gain: Date.now() + 60_000 };
+  const fx = g.view().gainFx, mul = fx.all.reduce((a, x) => a * x.mul, 1); assert.ok(fx.sun.some((x) => x.id === 'turtle') && fx.sun.some((x) => x.zone === 'meadow') && fx.water.some((x) => x.zone === 'lake') && fx.all.some((x) => x.id === 'bounty'));
+  // 장식을 뺀 나머지(펫·개척지)를 걷어 내면 장식 몫만 남음 → 내역을 다 더하고 곱한 것이 실제 수집과 같음
+  const deco = (k) => g.decorBonus[k] - fx[k].reduce((a, x) => a + x.add, 0), got = g.onUsage(use);
+  assert.ok(Math.abs(got.sun - 100 * (1 + 0.2 * (s.upgrades.solar || 0) + deco('sun') + fx.sun.reduce((a, x) => a + x.add, 0)) * mul) < 1e-6); assert.ok(Math.abs(got.water - 100 * (1 + g.decorBonus.water) * mul) < 1e-6);
+  // 남은 시간: 화면이 받는 칸 빠르기 × 시간 = 실제로 자란 만큼
+  s.buffs.grow = Date.now() + 60_000; const at = plotTile(s.fields, 0); s.decor.push({ id: 'beehive', uid: 9901, i: at.i, j: at.j });
+  s.plots.forEach((_, i) => { s.plots[i] = { crop: 'pumpkin', progress: 0, last: 'pumpkin' }; }); const rate = g.view().plotRate; assert.ok(rate[0] > g.growthSpeed, '벌통 옆 칸은 평균보다 빠름');
+  g.advance(10, true); s.plots.forEach((p, i) => assert.ok(Math.abs(p.progress - 10 * rate[i]) < 0.02, `칸 ${i}`));
 });
 
 test('하트 5개 거북이: ☀️ 햇빛 수집 +10% · 가게에서 20만 코인 (하트 4개면 그대로)', () => {
@@ -1816,6 +1856,14 @@ test('물길: 처음 물(예전 저수지)도 물길 칸 · 처음 물보다 늘
   assert.ok(r.poor);
   assert.equal(g.state.ground['28,20'], undefined);
   assert.equal(UPGRADES.some((u) => u.id === 'reservoir'), false, '상점에 저수지 없음');
+});
+
+test('🪨 땅 위 디딤돌 밑으로 물길을 내면 물레방아 물이 그 너머 밭까지 이어짐', () => {
+  const g = newGame(), s = g.state; s.coins = 1e9; s.ground = {}; s.fields[0].i = 30; s.fields[0].j = 30;
+  s.decor = [{ id: 'waterwheel', uid: 1, i: 20, j: 31, flip: false }, { id: 'stepping-stones', uid: 2, i: 25, j: 31, flip: true }, { id: 'bench', uid: 3, i: 26, j: 33 }];
+  const row = []; for (let i = 22; i < 30; i++) row.push([i, 31, 'water']); g.paintGround([[22, 32, 'water'], ...row, [26, 33, 'water']]);
+  assert.equal(s.ground['25,31'], 'water', '디딤돌 밑에도 물길'); assert.equal(s.ground['26,33'], undefined, '다른 장식 밑은 그대로 안 됨');
+  assert.deepEqual(g.wheelReach().fields, [0]); assert.equal(s.decor.length, 3);
 });
 
 test('🏖️ 모래 둑: 2×2 로 뭉친 넓은 물 둘레에만 (한 칸 폭 물줄기 옆은 풀밭)', () => {
@@ -2118,6 +2166,7 @@ test('🏠 농가 증축: 농장 레벨이 되어야 · 값을 내면 다음 단
 
 test('⛲ 여신 조각상·🪧 이름팻말: 농가 2단계부터 · 보상 고르기 · 팻말 글씨', () => {
   const g = newGame();
+  g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
   g.state.coins = 1e7;
   assert.equal(g.act({ type: 'buyDecor', id: 'goddess-statue' }).ok, false, '농가 1단계면 못 지음');
   g.state.houseTier = 2;
@@ -2386,15 +2435,35 @@ test('🎄 눈꽃 트리: 상인이 겨울에만 가져오고, 하루 한 번 �
   assert.equal(offered('winter'), true, '겨울엔 가져옴');
   assert.equal(g.openTreeGift().ok, false, '트리가 없으면 선물도 없음');
   g.state.decor.push({ id: 'snow-tree', uid: 9100, i: 3, j: 3 });
-  assert.equal(g.view().treeGift, true);
+  assert.deepEqual(g.view().treeGift, [9100]);
   const c0 = g.state.coins, f0 = g.state.res.fert, day = new Date(2026, 11, 13, 10).getTime();
-  const r = g.openTreeGift(day);
+  const r = g.openTreeGift(9100, day);
   assert.equal(r.ok, true);
   assert.equal(g.state.coins - c0, Math.max(100, Math.round(rewardGap(g.level) * TREE_GIFT_SHARE)));
   assert.equal(g.state.res.fert - f0, TREE_GIFT_FERT);
-  assert.equal(g.openTreeGift(day + 3600_000).ok, false, '같은 날 또는 안 됨');
+  assert.equal(g.openTreeGift(9100, day + 3600_000).ok, false, '같은 날 또는 안 됨');
   assert.equal(g.treeGiftReady(day + 3600_000), false);
-  assert.equal(g.openTreeGift(new Date(2026, 11, 14, 9).getTime()).ok, true, '다음 날엔 다시');
+  assert.equal(g.openTreeGift(null, new Date(2026, 11, 14, 9).getTime()).ok, true, '다음 날엔 다시');
+});
+
+test('🎄 눈꽃 트리 여러 그루: 상자도 여러 개, 뒤에 여는 것일수록 몫이 로그로 줄고, 1% 로 보물지도', async () => {
+  const { TREE_GIFT_FERT, TREE_GIFT_MAP_P, MAP_LV, treeGiftPart, levelNeed } = await import('../src/game.js');
+  const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-snowtrees-')), 'save.json'));
+  g.state.lifetime.coins = LEVELS[18]; const day = new Date(2026, 11, 13, 10).getTime(), no = () => 0.5, uids = [9101, 9102, 9103, 9104, 9105];
+  for (const uid of uids) g.state.decor.push({ id: 'snow-tree', uid, i: uid - 9100, j: 3 });
+  assert.deepEqual(g.treeGiftBoxes(day), uids);
+  const open = (u, at = day, rand = no) => g.openTreeGift(u, at, rand), got = [9103, 9101, 9105, 9102, 9104].map((u) => open(u));
+  assert.ok(got.every((r) => r.ok)); for (let k = 1; k < 5; k++) assert.ok(got[k].coins < got[k - 1].coins && got[k].fert <= got[k - 1].fert, '갈수록 조금씩 적게');
+  assert.equal(got[0].fert, TREE_GIFT_FERT); const all = got.reduce((a, r) => a + r.coins, 0) / got[0].coins; assert.ok(Math.abs(all - (1 + Math.log(5))) < 0.02, `다 열면 1 + ln 5 배: ${all}`);
+  assert.ok(Math.abs([1, 2, 3].reduce((a, k) => a + treeGiftPart(k), 0) - (1 + Math.log(3))) < 1e-9);
+  assert.equal(open(9101).ok, false); g.state.decor.pop(); g.state.decor.push({ id: 'snow-tree', uid: 9200, i: 9, j: 9 });
+  assert.equal(g.treeGiftReady(day), false, '치웠다 새로 놓아도 하루에 트리 수까지만'); g.state.decor.push({ id: 'snow-tree', uid: 9201, i: 10, j: 9 }); assert.equal(g.treeGiftBoxes(day).length, 1, '더 놓은 만큼은 열림');
+  // 한 상자이던 때 오늘 이미 연 저장: 첫 트리를 연 것으로 치고 나머지가 열림
+  delete g.state.treeGiftUids; assert.equal(g.treeGiftBoxes(day).length, g.snowTrees().length - 1); assert.equal(open(g.treeGiftBoxes(day)[0]).fert, Math.round(TREE_GIFT_FERT * Math.LN2));
+  // 🗺️ 지도: 레벨 MAP_LV 부터, 상자마다 1%
+  const next = day + 86400_000, luck = () => 0.001; assert.equal(TREE_GIFT_MAP_P, 0.01);
+  assert.equal(open(9101, next, luck).star, undefined, '아직 지도가 안 나오는 레벨'); g.state.lifetime.coins = levelNeed(MAP_LV); const n0 = g.mapBag.length;
+  assert.equal(open(9102, next, () => 0.011).star, undefined); assert.ok(open(9103, next, luck).star >= 1); assert.equal(g.mapBag.length, n0 + 1);
 });
 
 test('🔆 햇빛 프리즘: 낮에만, 물이 작물 비율보다 남는 만큼 조금씩 💧3 → ☀️1 (비율이 되면 멈춤)', async () => {
@@ -2695,6 +2764,7 @@ test('🐟 물고기 도감: 겨울 · 얼음 낚시터가 있을 때만 적고,
   assert.ok(evening.has('aucha') && !day.has('aucha') && !evening.has('eel'));
   assert.ok(FISH_KINDS.filter((k) => k.steal).every((k) => ['common', 'uncommon'].includes(k.rarity)), '고양이는 흔함·보통만');
   const g = newGame(), s = g.state;
+  g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
   let season = 'spring';
   g.seasonAt = () => season;
   assert.equal(g.fishCatch('smelt').ok, false, '봄');
@@ -2808,6 +2878,7 @@ test('🤝 단골 손님: 이웃마다 납품 횟수로 하트 · 하트가 오�
   assert.deepEqual([0, 1, 2, 3, 5, 8, 12, 16, 20, 21, 42, 51, 96, 97, 999].map(regularHearts), [0, 1, 1, 2, 3, 4, 5, 6, 6, 7, 10, 11, 14, 15, 15]);
   assert.equal(REGULAR_STEPS.length, 15); assert.equal(REGULAR_BONUS.length, 16); assert.equal(REGULAR_BONUS[1], 0.1); assert.equal(REGULAR_BONUS.at(-1), 1.5, '하트 15개면 +150%');
   const g = barnGame();
+  g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
   const order = (id, from) => ({ id, from, items: { carrot: 2 }, coins: 1000, fert: 0, kind: 'coins', expires: Date.now() + 3600_000 });
   // 첫 납품: 보상은 하트가 오르기 전 배율 · 하트 1개 → 그 이웃 선물(잼 가게는 💧)
   g.state.orders = [order(50, '잼 가게')]; g.state.stock = { carrot: 2 };

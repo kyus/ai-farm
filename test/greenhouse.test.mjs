@@ -206,6 +206,7 @@ test('✨ 특등급 재배: 넘치는 자원(100만 위)만 10배 더 써서, �
 
 test('🍽️ 미식가: 특등급을 키우면 게시판에 따로 한 장 · 특등급만 받고 판매값 × 1.5 · 가끔 🎫', () => {
   const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'farm-')), 'save.json'));
+  g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
   const s = g.state;
   const now = Date.now();
   g.advanceGourmet(now, () => 0.5);

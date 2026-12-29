@@ -41,6 +41,9 @@ export function josa(word, p) {
 }
 
 // 번역할 문장 하나: 문자열(원문 키) 또는 { k, v }
+// 말할 때의 수: 한국어는 '3개' 대신 '세 개' (열까지, '개·번째' 앞에 붙임), 영어는 숫자 그대로
+const SPOKEN = ['', '한 ', '두 ', '세 ', '네 ', '다섯 ', '여섯 ', '일곱 ', '여덟 ', '아홉 ', '열 '];
+export const spoken = (n, L = lang) => (L === 'ko' && SPOKEN[n]) || n;
 export function tr(x, L = lang) {
   if (x == null) return '';
   if (typeof x === 'object' && typeof x.k === 'string') return t(x.k, x.v, L);

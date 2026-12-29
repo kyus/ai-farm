@@ -1,14 +1,17 @@
 // 🗺️ 원정 길: 떠나면 농장이 사라지고 화면 전체가 동굴이 됨. 원정대가 달려가고 갈림길마다 표지판을 골라 나아감 (전투는 battle.js 가 같은 자리에서 이어받음).
 // 규칙·결과는 서버가 정함: api.move/event/retreat 의 답을 연출만 함. 화면은 1280×720 캔버스 하나, HTML 단추 없음.
 import { t, tr } from './i18n.js';
-import { THEMES, recOf, EXP_GUIDE, layersOf, GIFTS, EXP_WARN, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, lunchTurns, EXP_PIECES, TROPHIES, EXP_BEAD, MAP_TRAITS, kidsIn, blows } from './expedition.js';
+import { floorShown, HEART_STAR, THEMES, stageOf, recOf, EXP_GUIDE, layersOf, GIFTS, EXP_WARN, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, lunchTurns, EXP_PIECES, TROPHIES, LEGENDS, growGain, growPct, MAP_TRAITS, kidsIn, blows } from './expedition.js';
+import { drawGrow, drawGrowOne, growOf } from './legend-glow.js';
 import { landBoard, landPiece, slotOf, LAND_RATIO } from './land-map.js';
-import { W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit, stageSrc } from './stage-kit.js';
+import { woodBoard, drawFares, fareList, fareKey, fareOf, fareName, farePrize } from './exp-fare.js';
+import { flap, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, unload, pacer, createKit, stageSrc } from './stage-kit.js';
 import { createMapMoss } from './map-moss.js';
 import { createBattle, FOE, MOOD, petSpot, foeSpot } from './battle.js';
 import { createLobby, CAMP_ART, campFaces } from './lobby.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
+import { SEASON, createAir, seasonSky, HAECHI_ART, drawMerry, haechiFace } from './haechi.js';
 
 const TRIP = W * 2; // 방 하나를 갈 때 달리는 거리 (배경 두 장: 한 장씩 뒤집어 이어서 두 장마다 제자리)
 const ROOM = { battle: ['싸움', '#e2683f'], elite: ['강한 적', '#a05ad6'], trap: ['덫', '#8d95a0'], spring: ['샘물', '#58b4e6'], chest: ['보물', '#f0b93a'], event: ['수상한 상자', '#86c95a'], boss: ['보스', '#e0403a'], secret: ['비밀 길', '#ffd65a'], '?': ['?', '#6d6453'] };
@@ -16,13 +19,14 @@ const PROP = { chest: '/assets/props/ice-fish-chest.webp', spring: '/assets/prop
 const SCENE = { moss: ['glow', 'glow', 'shroom', 'stump'], ice: ['crystal', 'crystal', 'duck'] }; // 스테이지마다 지나치는 풍경
 const AT = { x: 850, y: 590 }; // 방 안의 물건이 놓이는 자리
 
+const PILL_TOLD = 'ai-farm-pill-told'; // 촌장이 영단을 일러 줬음 ('full' 최대 레벨에 도달한 펫을 처음 봄 · 'pill' 영단을 처음 얻음)
 const GYM_TOLD = 'ai-farm-gym-told'; // 촌장이 훈련 자리를 일러 줬음
 export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onEnter, onLeave }) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let box = null, canvas, c, kit, art = {}, raf = 0, last = 0, now = 0, on = false, speed = 1, bt = null, lob = null, keep = null, guide = null, lesson = '', told = {};
   let tweens = [], parts = [], pops = [], objs = [], units = [], motes = [], run = null;
   let mode = 'lock', s = 0, trip = 0, tripWas = 0, hover = '', press = '', spots = [];
-  const ui = { iris: 0, hud: 0, title: 0, map: 0, ask: null, done: null, doneP: 0, dim: 0, flash: 0, shake: 0, mark: 0, rush: 0, piece: null, charm: null, coins: 0, stone: 0, seeds: [] };
+  const ui = { iris: 0, hud: 0, title: 0, map: 0, ask: null, done: null, doneP: 0, dim: 0, flash: 0, shake: 0, mark: 0, rush: 0, piece: null, charm: null, gate: 0, light: 0, coins: 0, stone: 0, seeds: [] };
 
   // ── 시간·알갱이
   const tween = (ms, fn, ease = E.out) => new Promise((ok) => tweens.push({ t: 0, ms, fn, ease, ok }));
@@ -32,14 +36,14 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   const burst = (n, f) => { for (let i = 0; i < n; i++) part(f(i / n)); };
   const dust = (x, y, n = 3) => burst(n, () => ({ kind: 'dust', x: x + rnd(-14, 14), y: y + rnd(-4, 4), vx: rnd(-190, -40), vy: rnd(-50, -5), drag: 3, size: rnd(9, 20), life: rnd(300, 600), color: mood().dust }));
   const sparkle = (x, y, n, color, w = 60) => burst(n, () => ({ x: x + rnd(-w, w), y: y + rnd(-w * .5, w * .5), vy: rnd(-150, -30), vx: rnd(-40, 40), size: rnd(9, 24), life: rnd(500, 1100), color }));
-  const pop = (x, y, text, col = ['#fff7c0', '#ffc13d'], size = 42) => pops.push({ t: 0, x, y, text, col, size });
+  const pop = (x, y, text, col = ['#fff7c0', '#ffc13d'], size = 42, ms = 1300) => pops.push({ t: 0, x, y, text, col, size, ms }); // ms: 떠 있는 시간
   const shake = (v) => { ui.shake = Math.max(ui.shake, calm ? v * .2 : v); };
 
   // ── 원정대
   const alive = () => units.filter((u) => !u.down);
   function unit(p, x, y) { const P = pets[p.pet]; return { ...p, max: p.max ?? p.hp, isPet: true, x, y, ...petCell(p.pet, P), h: petH(p.pet), k: y < 560 ? .92 : 1, ox: 0, z: 0, sx: 1, sy: 1, rot: 0, alpha: 1, frame: 8, run: 0, ph: rnd(0, TAU), hpv: p.hp, hpg: p.hp, hud: 0, lift: 0, bend: 0, bv: 0, str: 0, px: 0, pz: 0, soft: 1, face: 1, down: p.hp <= 0 }; }
   function gather() { // 서버 상태 → 화면의 원정대
-    run = api.run(); ui.coins = run.loot.coins; ui.stone = run.loot.stone || 0;
+    run = api.run(); ui.coins = run.loot.coins; ui.stone = run.loot.stone || 0; Object.assign(yr, { from: 0, to: seasonOf(run.nodes.find((n) => n.id === run.pos)?.L), mix: 1 });
     units = run.party.map((p, k) => unit(p, ...petSpot(k))); const [x, y] = keeperSpot(units.length); keep = createKeeper(c, kit, art, { x, y, now: () => now });
   }
   function sync() { run = api.run() || run; music.depth(run.pos == null ? 0 : run.nodes.find((n) => n.id === run.pos).L / layersOf(run.star)); for (const u of units) { const p = run.party.find((q) => q.key === u.key); if (p) { u.hp = p.hp; if (u.hpv !== p.hp) { u.hud = 1; u.hpv = p.hp; } u.down = p.hp <= 0; } } ui.coins = run.loot.coins; ui.stone = run.loot.stone || 0; }
@@ -48,10 +52,13 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   const hop = async (u, z = 40, ms = 280) => { await tween(ms, (p) => { u.z = Math.sin(p * Math.PI) * z; }, E.lin); squash(u); };
 
   // ── 길 가기
+  // 🌳 숲의 심장: 방마다 한 계절. 다음 방으로 달리는 동안 빛깔이 바뀌고, 해치 앞은 다시 봄
+  const yr = { from: 0, to: 0, mix: 1 }, air = createAir(), seasonOf = (L) => (L == null || L >= 4 ? 0 : Math.floor(L));
+  function turnSeason(L) { yr.from = yr.to; yr.to = seasonOf(L); yr.mix = 0; tween(1900, (p) => { yr.mix = p; }, E.io); if (L < 4) sleep(820).then(() => on && pop(W / 2, 240, t(SEASON[yr.to].name), ['#ffffff', SEASON[yr.to].color], 78)); }
   const label = (n) => (n.hidden ? 'secret' : n.type);
   const mood = () => MOOD[run?.theme] || MOOD.moss;
   const teach = () => !!run && run.phase !== 'camp' && !run.star; // 👴 촌장의 낡은 지도 (별 0): 길목마다 촌장이 일러 줌
-  const placeName = () => t(teach() ? EXP_GUIDE.name : THEMES[run.theme].name), traitName = (id) => (MAP_TRAITS[id] ? t(MAP_TRAITS[id].name) : ''), mapNames = (r) => (r.mapStars || [1]).map((n, i) => ['★'.repeat(n), t(THEMES[r.mapThemes?.[i]]?.name || '')].filter(Boolean).join(' ')).join(' · '), nameOf = (k) => (k === 'boss' ? t(teach() ? EXP_GUIDE.boss : THEMES[run.theme].boss[run.trait === 'rage' ? 'angry' : 'name']) : t(ROOM[k][0]));
+  const placeName = () => [t(teach() ? EXP_GUIDE.name : stageOf(run.theme).name), floorShown(run.floor) ? t('{n}층', { n: run.floor }) : ''].filter(Boolean).join(' '), heart = () => run?.star === HEART_STAR, traitName = (id) => (MAP_TRAITS[id] ? t(MAP_TRAITS[id].name) : ''), mapNames = (r) => (r.mapStars || [1]).map((n, i) => ['★'.repeat(n), t(THEMES[r.mapThemes?.[i]]?.name || '')].filter(Boolean).join(' ')).join(' · '), nameOf = (k) => (k === 'boss' ? t(teach() ? EXP_GUIDE.boss : stageOf(run.theme).boss[run.trait === 'rage' ? 'angry' : 'name']) : t(ROOM[k][0]));
   function scenery() { // 지나치는 풍경: 빛나는 버섯·그루터기 (서는 자리엔 안 둠)
     for (let x = W + 60; x < TRIP - 260; x += rnd(170, 340)) { const set = SCENE[run.theme] || SCENE.moss, k = set[Math.floor(rnd(0, set.length))], back = Math.random() < .7; objs.push({ kind: 'prop', img: k, x, y: back ? rnd(462, 486) : rnd(676, 700), h: rnd(70, 120) * (back ? .9 : 1.25), flip: Math.random() < .5, glow: k === 'glow' || k === 'crystal' }); }
   }
@@ -81,7 +88,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     if (room.type === 'event') objs.push({ kind: 'chest', x: TRIP + AT.x, y: AT.y, open: 0, moss: true });
     if (room.type === 'trap') objs.push({ kind: 'trap', x: TRIP + 575, y: 628, shut: 0 });
     if (room.type === 'spring') objs.push({ kind: 'prop', img: 'spring', x: TRIP + AT.x + 20, y: AT.y + 18, h: 190, water: true });
-    scenery();
+    scenery(); if (heart()) turnSeason(node.L);
     // 달림
     keep.run = 1; for (const u of alive()) { u.run = 1; u.bv -= 500; } let foot = 0; const trip0 = trip;
     await tween(2350, (p) => { s = TRIP * p; trip = trip0 + s; if (now - foot > 165 && p < .96) { foot = now; sfx.step(); const xs = alive(), u = xs[Math.floor(rnd(0, xs.length))]; if (u) dust(u.x - 30, u.y, 1); } }, (p) => (p < .5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2));
@@ -132,24 +139,25 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
 
   // ── 전투: 같은 자리에서 그대로 시작해 끝나면 다시 길로
   async function meet(room, before, node) {
-    const boss = node.type === 'boss'; if (teach() && !node.L) { await guide.say('fight'); if (!on) return; } sfx.encounter(); keep.gasp(t(boss ? '여긴가…?' : '나왔다!'), 700); music.scene(boss ? 'boss' : 'battle'); tween(200, (p) => { ui.mark = p; }, E.back); for (const u of alive()) hop(u, 30, 240); if (boss) { shake(10); tween(700, (p) => { ui.dim = p * .4; }); }
+    const boss = node.type === 'boss'; for (const u of alive()) u.aloft = !!u.wing; // 날아온 펫은 내려앉지 않고 뜬 채로 싸움에 들어감
+    if (teach() && !node.L) { await guide.say('fight'); if (!on) return; } sfx.encounter(); keep.gasp(t(boss ? '여긴가…?' : '나왔다!'), 700); music.scene(boss ? (run.theme === 'heart' ? 'haechi' : 'boss') : 'battle'); tween(200, (p) => { ui.mark = p; }, E.back); for (const u of alive()) hop(u, 30, 240); if (boss) { shake(10); tween(700, (p) => { ui.dim = p * .4; }); }
     await sleep(boss ? 900 : 620); ui.mark = 0;
     const cv = document.createElement('canvas'); cv.className = 'adv-battle'; box.appendChild(cv);
-    const hp = Object.fromEntries(room.start.map((x) => [x.key, x.hp])), foes = room.foes.map((f, k) => ({ ...f, elite: room.type === 'elite' && k === 0 })), kids = kidsIn(room.events), party = before.party.map((p) => ({ ...p, hp: hp[p.key] }));
+    const hp = Object.fromEntries(room.start.map((x) => [x.key, x.hp])), foes = room.foes.map((f, k) => ({ ...f, elite: room.type === 'elite' && k === 0 })), kids = kidsIn(room.events), party = before.party.map((p) => ({ ...p, hp: hp[p.key], aloft: units.some((u) => u.key === p.key && u.aloft) }));
     const after = Object.fromEntries([...party, ...foes, ...kids].map((u) => [u.key, u.hp])); for (const e of room.events) for (const f of blows(e)) after[f.t] = Math.max(0, after[f.t] + (f.heal || 0) - (f.dmg || 0));
     await new Promise((ok) => {
-      bt = createBattle(cv, { party, foes, after, events: room.events, open: room.open, win: room.win, stage: run.theme, star: run.star, stone: boss ? 0 : room.stone, pets, sfx, speed, onSpeed: (v) => { speed = v; }, seamless: true, food: room.food, lunch: before.lunch, tips: teach() && !node.L, loot: room.coins && !boss ? fmtCost(room.coins) : '',
-        onHeat: music.heat, onResult: (w) => { music.scene(w ? (boss ? 'home' : 'cave') : null); if (w) sfx.win(); else sfx.lose(); }, onEnd: ok });
+      bt = createBattle(cv, { party, foes, after, events: room.events, open: room.open, win: room.win, stage: run.theme, star: run.star, season: heart() && !boss ? node.L : undefined, stone: boss ? 0 : room.stone, pets, sfx, speed, onSpeed: (v) => { speed = v; }, seamless: true, food: room.food, lunch: before.lunch, tips: teach() && !node.L, loot: room.coins && !boss ? fmtCost(room.coins) : '',
+        onHeat: music.heat, onHush: () => music.scene(null, 1.4), onResult: (w) => { music.scene(w ? (boss ? 'home' : 'cave') : null); if (w) sfx.win(); else sfx.lose(); }, onEnd: ok });
       bt.play();
     });
-    const b = bt; bt = null; if (!on) { b.stop(); cv.remove(); return; }
-    ui.dim = 0; objs = objs.filter((o) => o.kind !== 'foe'); sync(); if (boss && room.win) { ui.coins -= room.coins || 0; ui.stone -= room.stone || 0; } if (room.win) keep.joy('', 900); await cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }).finished; b.stop(); cv.remove();
+    const b = bt; bt = null; for (const u of units) u.aloft = false; if (!on) { b.stop(); cv.remove(); return; }
+    ui.dim = 0; objs = objs.filter((o) => o.kind !== 'foe'); if (room.win && boss && heart()) objs.push({ kind: 'haechi', x: FOE.haechi.x, y: FOE.haechi.y, at: now }); sync(); if (boss && room.win) { ui.coins -= room.coins || 0; ui.stone -= room.stone || 0; } if (room.win) keep.joy('', 900); await cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }).finished; b.stop(); cv.remove();
     if (run.phase === 'done') return finish(true, room); await sleep(200); await parting(room); fork();
   }
 
   // ── 끝
-  async function feast(f) { // 🎉 승리 잔치: 잔칫상이 쿵 떨어지고 둘레에 모여 남은 도시락을 와구와구 → 펑 하고 빈 상
-    const xs = alive(), ids = Object.keys(f.items), o = { kind: 'feast', x: 640, y: 616, z: 560, jig: 0, gone: 0 }, SEAT = [[414, 536], [866, 536], [366, 604], [916, 604]]; if (!ids.length) ids.push('carrot'); objs.push(o);
+  async function feast(f) { // 🎉 승리 잔치: 잔칫상이 쿵 떨어지고 둘레에 모여 남은 도시락을 와구와구 → 펑 하고 빈 상 (side: 해치가 앉은 자리를 비켜서)
+    const xs = alive(), ids = Object.keys(f.items), side = heart(), o = { kind: 'feast', x: side ? 516 : 640, y: 616, z: 560, jig: 0, gone: 0 }, SEAT = side ? [[290, 536], [742, 540], [242, 604], [764, 626]] : [[414, 536], [866, 536], [366, 604], [916, 604]]; if (!ids.length) ids.push('carrot'); objs.push(o);
     tween(300, (p) => { o.z = 560 * (1 - p); }, E.in).then(() => { sfx.thud(); shake(9); for (const d of [-150, 0, 150]) dust(o.x + d, o.y, 6); o.jig = 1; tween(420, (p) => { o.jig = 1 - p; }, E.bounce); }); const home = xs.map((u) => u.y);
     await Promise.all(xs.map(async (u, k) => { const [x, y] = SEAT[k]; await sleep(k * 60); u.run = 1; u.face = x < u.x + u.ox ? -1 : 1; await move(u, { ox: x - u.x, y }, 620, E.io); u.run = 0; u.face = x < o.x ? 1 : -1; squash(u); })); if (!on) return;
     keep.joy(t('많이 먹어!'), 3200); pop(640, 214, t('승리 잔치!'), ['#fffbd0', '#ffa928'], 76); sfx.win?.(); for (const u of xs) hop(u, 40, 260); await sleep(420);
@@ -160,27 +168,65 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     tween(240, (p) => { o.alpha = 1 - p; }).then(() => { objs = objs.filter((q) => q !== o); });
     await Promise.all(xs.map(async (u, k) => { u.run = 1; u.face = u.ox > 0 ? -1 : 1; await move(u, { ox: 0, y: home[k] }, 520, E.io); u.run = 0; u.face = 1; }));
   }
-  async function bossChest(room, r) { // 🎁 보스가 지키던 큰 상자: 쿵 떨어져 열리면 코인·원석 → 보물지도 → 지도 조각
-    const o = { kind: 'chest', x: 900, y: 578, z: 640, open: 0, big: true }; objs.push(o); await tween(360, (p) => { o.z = 640 * (1 - p); }, E.in); if (!on) return; sfx.thud(); shake(13); for (const d of [-90, -30, 30, 90]) dust(o.x + d, o.y, 6); o.pop = .8; tween(320, (p) => { o.pop = .8 * (1 - p); }, E.bounce); for (const u of alive()) sleep(rnd(0, 120)).then(() => hop(u, 34));
+  async function bossChest(room, r) { // 🎁 보스가 지키던 큰 상자: 쿵 떨어져 열리면 코인·원석 → 보물지도 → 지도 조각 (숲의 심장에선 웃고 앉은 해치 앞에)
+    const o = { kind: 'chest', x: heart() ? 688 : 900, y: heart() ? 630 : 578, z: 640, open: 0, big: true }; objs.push(o); await tween(360, (p) => { o.z = 640 * (1 - p); }, E.in); if (!on) return; sfx.thud(); shake(13); for (const d of [-90, -30, 30, 90]) dust(o.x + d, o.y, 6); o.pop = .8; tween(320, (p) => { o.pop = .8 * (1 - p); }, E.bounce); for (const u of alive()) sleep(rnd(0, 120)).then(() => hop(u, 34));
     await sleep(520); if (!on) return; await lift(o); pour(o, room); keep.joy(t('우아, 보물이다!')); sync(); await sleep(1250); if (!on) return;
     if (r.maps) { sfx.paper(true); sparkle(o.x, o.y - 120, 22, '#ffe08a', 90); pop(o.x, o.y - 190, `${t('보물지도')} ${mapNames(r)}`, ['#fff7c0', '#ffb02e'], 42); await sleep(1150); if (!on) return; }
-    if (r.gift) { // 🎁 가끔 나오는 특별한 것 하나: 네잎클로버 · 이끼 부적 · 깨우는 방울 · 보스 전리품
-      const won = prizeOf(r.gift), big = won ? 1.5 : 1, v = ui.charm = { id: r.gift, x: o.x, y: o.y - 90, r: 12, a: 1 }, tone = r.gift === 'bell' ? ['#f3e2ff', '#b478ff'] : won ? ['#fff7c0', '#ffb02e'] : ['#f4ffd8', '#8fdc5a'], name = won ? won.name : { ward: '이끼 부적', bell: '깨우는 방울' }[r.gift] || '행운의 네잎클로버'; if (won) await trophyArt(r); sfx.signUp(3); sparkle(o.x, o.y - 120, 26, won ? '#ffe08a' : r.gift === 'bell' ? '#d79bff' : '#a6f06a', 100);
-      await tween(calm ? 160 : 620, (p) => { v.y = o.y - 90 - p * 150 * big; v.r = 12 + p * 38 * big; }, E.back); if (!on) return; if (won) { sfx.win(); shake(6); } else r.gift === 'bell' ? sfx.bell() : sfx.unlock(); pop(o.x - (won ? 60 : 0), o.y - (won ? 420 : 322), `${t(name)}!`, tone, 42); if (won) pop(o.x - 60, o.y - 378, t('꾸미기 보관함에 넣어 뒀어요'), undefined, 24); await sleep(won ? 1900 : 1300); if (!on) return; await tween(240, (p) => { v.a = 1 - p; }); ui.charm = null;
+    for (const id of [r.gift, r.statue].filter(Boolean)) { // 🎁 가끔 나오는 특별한 것 하나: 네잎클로버 · 이끼 부적 · 깨우는 방울 · 보스 전리품
+      const won = prizeOf(id), big = won ? 1.5 : 1, v = ui.charm = { id, x: o.x, y: o.y - 90, r: 12, a: 1 }, tone = id === 'bell' ? ['#f3e2ff', '#b478ff'] : won ? ['#fff7c0', '#ffb02e'] : ['#f4ffd8', '#8fdc5a'], name = won ? won.name : { ward: '이끼 부적', bell: '깨우는 방울' }[id] || '행운의 네잎클로버'; if (won) await trophyArt(r); sfx.signUp(3); sparkle(o.x, o.y - 120, 26, won ? '#ffe08a' : id === 'bell' ? '#d79bff' : '#a6f06a', 100);
+      await tween(calm ? 160 : 620, (p) => { v.y = o.y - 90 - p * 150 * big; v.r = 12 + p * 38 * big; }, E.back); if (!on) return; if (won) { sfx.win(); shake(6); } else id === 'bell' ? sfx.bell() : sfx.unlock(); pop(o.x - (won ? 60 : 0), o.y - (won ? 420 : 322), `${t(name)}!`, tone, 42); if (won) pop(o.x - 60, o.y - 378, t('꾸미기 보관함에 넣어 뒀어요'), undefined, 24); await sleep(won ? 1900 : 1300); if (!on) return; await tween(240, (p) => { v.a = 1 - p; }); ui.charm = null;
     }
-    if (r.piece) { await newPiece(o, r.piece); if (!on) return; } await fade(o);
+    if (r.grow) { // 🔥❄️ 이미 얻은 전설을 키우는 여우불·눈꽃 비늘
+      const G = LEGENDS.find((L) => L.grow.id === r.grow.id).grow, fire = G.id === 'fox-fire', v = ui.charm = { id: G.id, n: r.grow.n, x: o.x, y: o.y - 90, r: 12, a: 1 }; sfx.signUp(3); sparkle(o.x, o.y - 120, 26, fire ? '#d79bff' : '#a9dcff', 100);
+      await tween(calm ? 160 : 620, (p) => { v.y = o.y - 90 - p * 175; v.r = 12 + p * 44; }, E.back); if (!on) return; sfx.unlock(); pop(o.x, o.y - 362, `${t(G.name)}!`, fire ? ['#f6e6ff', '#b478ff'] : ['#f2fbff', '#6fb8ff'], 42); pop(o.x, o.y - 322, `${t('체력·힘·재주')} +${growPct(growGain(r.grow.n))}%`, undefined, 26); await sleep(1700); if (!on) return; await tween(240, (p) => { v.a = 1 - p; }); ui.charm = null;
+    }
+    if (r.pill) { // 🌟 영단: 그릇에 담긴 채 떠오름
+      const v = ui.charm = { id: 'pill', x: o.x, y: o.y - 90, r: 12, a: 1 }; sfx.signUp(3); sparkle(o.x, o.y - 120, 26, '#9ff0d0', 100);
+      await tween(calm ? 160 : 620, (p) => { v.y = o.y - 90 - p * 175; v.r = 12 + p * 44; }, E.back); if (!on) return; sfx.win(); pop(o.x, o.y - 366, `${t('영단')}!`, ['#f2fff4', '#5fcfa8'], 46); pop(o.x, o.y - 322, t('최대 레벨에 도달한 펫의 한계를 풀어 줘요'), undefined, 25); await sleep(1900); if (!on) return; await tween(240, (p) => { v.a = 1 - p; }); ui.charm = null;
+    }
+    if (r.piece) { await newPiece(o, r.piece); if (!on) return; }
+    if (r.land) { await fade(o); if (!on) return; sfx.signUp(2); shake(5); keep.gasp(t('저기 좀 봐!'), 1200); for (const u of alive()) sleep(rnd(0, 200)).then(() => hop(u, 34)); await tween(calm ? 300 : 1300, (p) => { ui.gate = p; }, E.io); if (!on) return; sfx.win(); await sleep(500); tween(900, (p) => { ui.gate = lerp(1, AJAR, p); }, E.io); await sleep(500); return; } // 🍄 처음 이기면 나무 틈이 환하게 열림 (무엇이 있는지는 나가 봐야 앎)
+    await fade(o);
   }
   async function newPiece(o, n) { // 🧩 상자에서 떠오른 조각이 커다랗게 빛나다 빈 지도판의 제자리에 끼워짐
     const v = ui.piece = { n, a: 0, q: 0, board: 0, fit: 0, glow: 1, x: o.x, y: o.y - 110 }; sfx.paper(true); sfx.signUp(3); tween(300, (p) => { v.a = p; }); await tween(calm ? 200 : 760, (p) => { v.q = p; }, E.out); if (!on) return; sfx.win(); await sleep(900);
     await tween(320, (p) => { v.board = p; }, E.out); await sleep(260); await tween(calm ? 160 : 460, (p) => { v.fit = p; }, E.in); if (!on) return; sfx.thud(); shake(8); const [sx, sy] = slotOf(n); sparkle(640 + sx * LAND.w, LAND.y + sy * LAND.w, 26, '#fff2a8', 90); tween(1500, (p) => { v.glow = 1 - p; }, E.lin);
     await sleep(900); if (teach()) await guide.say('piece'); else await sleep(1500); if (!on) return; await tween(260, (p) => { v.a = 1 - p; }); ui.piece = null;
   }
-  const trophySrc = (id) => `/assets/props/${id}.webp`, prizeOf = (id) => [...TROPHIES, EXP_BEAD].find((x) => x.id === id), trophyArt = async (r) => { if (prizeOf(r?.gift)) art[trophySrc(r.gift)] ||= await load(trophySrc(r.gift)); };
-  function drawGift(id, x, y, r, rot = 0) { // 특별한 것 하나 (r: 반쯤 되는 크기)
-    if (id === 'luck') return kit.clover(x, y, r, rot); if (id === 'ward') return kit.ward(x, y, r, rot); if (id === 'bell') return kit.bell(x, y, r, rot * 1.6); const img = art[trophySrc(id)]; if (!img) return; const h = r * 2.7, w = h * img.width / img.height; c.drawImage(img, x - w / 2, y - h * .54, w, h);
+  const GROWS = LEGENDS.map((L) => L.grow.id), trophySrc = (id) => `/assets/props/${id}.webp`, prizeOf = (id) => [...TROPHIES, ...LEGENDS].find((x) => x.id === id), trophyArt = async (r) => { for (const id of [r?.gift, r?.statue]) if (prizeOf(id)) art[trophySrc(id)] ||= await load(trophySrc(id)); };
+  function drawGift(id, x, y, r, rot = 0, n = 1) { // 특별한 것 하나 (r: 반쯤 되는 크기)
+    if (GROWS.includes(id)) return drawGrowOne(c, id, x, y, r, { n, rot });
+    if (id === 'luck') return kit.clover(x, y, r, rot); if (id === 'ward') return kit.ward(x, y, r, rot); if (id === 'bell') return kit.bell(x, y, r, rot * 1.6); if (id === 'pill') return kit.pill(x, y, r, rot); const src = trophySrc(id), img = art[src]; if (!img) return void load(src).then((im) => { art[src] = im; }); const h = r * 2.7, w = h * img.width / img.height; c.drawImage(img, x - w / 2, y - h * .54, w, h);
   }
   function drawCharm() {
-    const v = ui.charm; if (!v) return; const z = v.r * 7; c.save(); c.globalAlpha = v.a; c.save(); c.globalCompositeOperation = 'lighter'; c.drawImage(kit.glow(v.id === EXP_BEAD.id ? '#f3a8ff' : v.id.startsWith('trophy') ? '#ffc13d' : v.id === 'bell' ? '#d79bff' : '#9be35c'), v.x - z / 2, v.y - z / 2, z, z); c.restore(); drawGift(v.id, v.x, v.y + Math.sin(now / 300) * 4, v.r, Math.sin(now / 420) * .16); c.restore();
+    const v = ui.charm; if (!v) return; const z = v.r * 7; c.save(); c.globalAlpha = v.a; c.save(); c.globalCompositeOperation = 'lighter'; c.drawImage(kit.glow({ 'fox-bead': '#f3a8ff', 'ice-egg': '#8fd8ff', 'fox-fire': '#c98bff', 'snow-scale': '#8fd8ff', pill: '#8ff0cc' }[v.id] || (v.id.startsWith('trophy') ? '#ffc13d' : v.id === 'bell' ? '#d79bff' : '#9be35c')), v.x - z / 2, v.y - z / 2, z, z); c.restore(); drawGift(v.id, v.x, v.y + Math.sin(now / 300) * 4, v.r, Math.sin(now / 420) * .16, v.n); c.restore();
+  }
+  // 🍄 숲의 심장 1층을 처음 이김: 해치 뒤 나무 틈이 이끼 숲으로 이어지는 문이 됨 (gate: 0 닫힘 → 1 열림 → 2 걸어 들어감 · light: 화면을 덮는 빛)
+  const landed = () => heart() && ui.done?.how === 'clear' && ui.done.r.land === true && !!api.view().out, GATE = [640, 372], AJAR = .4; // AJAR: 열린 채 기다리는 동안의 은은한 빛
+  function gateLight() {
+    const g = ui.gate; if (g <= 0) return; const [x, y] = GATE, z = 300 * Math.min(1, g) + 900 * Math.max(0, g - 1), beat = 1 + Math.sin(now / 420) * .05; c.save(); c.translate(x, y); c.globalCompositeOperation = 'lighter';
+    c.save(); c.rotate(now / 5200); const ray = c.createRadialGradient(0, 0, 20, 0, 0, z * 1.7); ray.addColorStop(0, 'rgba(206,255,160,.42)'); ray.addColorStop(1, 'rgba(206,255,160,0)'); c.fillStyle = ray; c.globalAlpha = Math.min(1, g); for (let i = 0; i < 14; i++) { c.rotate(TAU / 14); c.beginPath(); c.moveTo(0, 0); c.lineTo(z * 1.7, -z * .16); c.lineTo(z * 1.7, z * .16); c.fill(); } c.restore();
+    for (const [col, k, al] of [['#8fe06a', 2.5, .55], ['#e6ffb0', 1.5, .85], ['#ffffff', .8, .9]]) { c.globalAlpha = al * Math.min(1, g); const w = z * k * beat; c.drawImage(kit.glow(col), -w / 2, -w * .62, w, w * 1.24); } c.restore();
+  }
+  function walkIn(ms) { // 원정대가 나무 틈으로 하나씩 걸어 들어감 (발소리를 돌려줌: 끝나면 끌 것)
+    const [x, y] = [GATE[0], 474], st = setInterval(() => { if (!document.hidden) sfx.step(); }, 130);
+    alive().forEach((u, i) => sleep(i * 130).then(async () => { u.run = 1; u.face = u.x < x ? 1 : -1; await move(u, { ox: x - u.x, y, k: .36 }, ms, E.io); units = units.filter((q) => q !== u); })); keep.run = 1; keep.face = 1; move(keep, { ox: x - keep.x, y, h: keep.h * .4 }, ms + 420, E.io).then(() => { keep.hide = true; }); return st;
+  }
+  async function toForest() { // 원정대가 빛 속으로 걸어 들어가고, 빛이 걷히면 안개 낀 이끼 숲의 심장 나무 앞
+    mode = 'leave'; hover = ''; canvas.style.cursor = 'default'; sfx.tap(); keep.flag = true; keep.cheer(t('나가 보자!'), 700); const dim = ui.dim; tween(320, (p) => { ui.doneP = 1 - p; ui.hud = 1 - p; ui.dim = dim * (1 - p); }).then(() => { ui.hud = 0; }); await sleep(calm ? 200 : 620); if (!on) return;
+    const crew = alive().map((u) => u.pet), ms = calm ? 300 : 1150, from = ui.gate, st = walkIn(ms); tween(ms + 700, (p) => { ui.gate = lerp(from, 2, p); }, E.in);
+    await sleep(ms * .8); if (!on) return clearInterval(st); sfx.whoosh(.6); await tween(calm ? 200 : 820, (p) => { ui.light = p; }, E.io); clearInterval(st); music.leave(); if (api.run()) await api.close(); stop();
+    const veil = document.createElement('div'); veil.className = 'adv-light'; document.body.appendChild(veil); onLeave?.('moss', crew); await veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm ? 300 : 1300, easing: 'ease-in', fill: 'forwards' }).finished; veil.remove();
+  }
+  function prepare() { // 다음 층으로: 무엇을 쓰는지 먼저 보여 주고, 낼 지도를 고름 (쉬운 지도를 집어 두되 언제든 바꿈)
+    if (mode !== 'done') return; const d = api.run()?.deeper, list = fareList(api.view()); if (!d || d.why || !list.length) return descend(); sfx.paper(true); hover = ''; const back = () => { sfx.paper(false); ui.ask = null; hover = ''; mode = 'done'; };
+    ui.ask = { p: 0, list, fare: fareKey(list[0]), lunch: d, floor: (run.floor || 0) + 1, opts: [['yes', t('내려간다')], ['no', t('그만둔다')]], back, pick: (k) => { if (k !== 'yes') return back(); const f = fareOf(ui.ask.fare); ui.ask = null; mode = 'done'; descend(f); } }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
+  }
+  async function descend(fare) { // 이긴 자리에서 같은 원정대로 바로 다음 층 (지도 한 장 · 지난번만큼의 도시락)
+    if (mode !== 'done') return; mode = 'lock'; hover = ''; canvas.style.cursor = 'default'; sfx.tap(); const r = await api.deeper(fare); if (!on) return; if (!r?.ok) { sfx.boing(); pop(W / 2, 560, t(r?.error || '지금은 떠날 수 없어요'), undefined, 28); mode = 'done'; return; }
+    const dim = ui.dim; await tween(260, (p) => { ui.doneP = 1 - p; ui.dim = dim * (1 - p); }); ui.done = null; ui.hud = 0; sfx.depart(); music.scene('cave'); keep.flag = true; keep.cheer(t('더 깊이 가 보자!'), 700); await Promise.all([...alive().map((u) => hop(u, 46, 260)), sleep(420)]); if (!on) return;
+    const ms = calm ? 300 : 1150, st = walkIn(ms); await sleep(ms * .75);
+    await tween(calm ? 150 : 620, (p) => { ui.iris = 1 - p; }, E.io); clearInterval(st); if (!on) return; tweens = []; parts = []; pops = []; objs = []; s = 0; trip = tripWas = 0; Object.assign(ui, { hud: 0, title: 0, map: 0, ask: null, done: null, doneP: 0, dim: 0, flash: 0, shake: 0, mark: 0, cover: null, piece: null, charm: null, gate: 0 }); gather(); trail();
   }
   const LAND = { w: 500, y: 286 };
   function drawPiece() {
@@ -188,10 +234,10 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     c.save(); c.translate(640, LAND.y); c.rotate(now / 5200); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(0, 0, 30, 0, 0, 430); g.addColorStop(0, 'rgba(180,255,190,.42)'); g.addColorStop(1, 'rgba(180,255,190,0)'); c.fillStyle = g; for (let i = 0; i < 12; i++) { c.rotate(TAU / 12); c.beginPath(); c.moveTo(0, 0); c.lineTo(430, -48); c.lineTo(430, 48); c.fill(); } c.restore();
     if (v.board > 0) { c.save(); c.globalAlpha = v.a * v.board; landBoard(c, 640, LAND.y, LAND.w * lerp(.9, 1, v.board), done ? v.n : v.n - 1, { glow: v.glow, t: now }); c.restore(); }
     if (!done) { const x = lerp(lerp(v.x, 640, v.q), 640 + sx * LAND.w, v.fit), y = lerp(lerp(v.y, LAND.y, v.q) - Math.sin(v.q * Math.PI) * 60, LAND.y + sy * LAND.w, v.fit), z = lerp(lerp(190, 980, v.q), LAND.w, v.fit); landPiece(c, v.n, x, y + Math.sin(now / 380) * 5 * (1 - v.fit), z, (1 - v.fit) * (.1 * Math.sin(now / 520) - (1 - v.q) * 1.4), .5 + Math.sin(now / 200) * .3); }
-    const z = E.back(clamp(v.q * 1.4 - .4, 0, 1)); c.save(); c.translate(640, 78); c.scale(z, z); kit.text(t('지도 조각을 찾았어요!'), 0, 0, 56, { fill: kit.grad(0, 56, '#f4ffd8', '#a6e06a') }); c.restore(); if (v.board > 0) { c.globalAlpha = v.a * v.board; kit.text(`${done ? v.n : v.n - 1} / ${EXP_PIECES}`, 640, LAND.y + LAND.w * LAND_RATIO / 2 + 50, 38, { fill: '#fff4c8' }); } c.restore();
+    const z = E.back(clamp(v.q * 1.4 - .4, 0, 1)); c.save(); c.translate(640, 78); c.scale(z, z); kit.text(t(done && v.n >= EXP_PIECES ? '지도가 완성됐어요!' : '지도 조각을 찾았어요!'), 0, 0, 56, { fill: kit.grad(0, 56, '#f4ffd8', '#a6e06a') }); c.restore(); if (v.board > 0) { c.globalAlpha = v.a * v.board; kit.text(`${done ? v.n : v.n - 1} / ${EXP_PIECES}`, 640, LAND.y + LAND.w * LAND_RATIO / 2 + 50, 38, { fill: '#fff4c8' }); } c.restore();
   }
   async function finish(quiet, won) { // won: 방금 이긴 보스 방 (다시 들어왔을 때는 잔치를 되풀이하지 않음)
-    mode = 'lock'; run = api.run(); const r = run.result; ui.done = { how: r.how, r }; trophyArt(r); ui.ask = null; ui.map = 0; objs = objs.filter((o) => o.kind !== 'sign'); if (won) { await bossChest(won, r); if (!on) return; } if (won && r.feast) { await feast(r.feast); if (!on) return; }
+    mode = 'lock'; run = api.run(); const r = run.result; ui.done = { how: r.how, r }; if (landed() && !won) ui.gate = AJAR; trophyArt(r); ui.ask = null; ui.map = 0; objs = objs.filter((o) => o.kind !== 'sign'); if (won?.coins) { await bossChest(won, r); if (!on) return; } if (won && r.feast) { await feast(r.feast); if (!on) return; }
     if (r.how === 'clear') keep.joy('', 6000); else { keep.flag = false; keep.say(t(r.how === 'retreat' ? '오늘은 여기까지!' : '푹 쉬고 다시 오자'), 3200); }
     if (!quiet) { if (r.how === 'retreat') { sfx.comeHome(); music.scene('home'); } } if (r.how === 'clear') burst(50, () => ({ kind: 'coin', x: rnd(200, 1080), y: rnd(-260, -20), vy: rnd(60, 260), g: 700, floor: rnd(520, 660), size: rnd(9, 14), vr: rnd(4, 11), life: rnd(2200, 3600) }));
     if (r.how !== 'wipe') for (const u of alive()) (async () => { for (let i = 0; i < 4 && on; i++) { await sleep(rnd(0, 120)); await hop(u, 50, 320); } })();
@@ -212,42 +258,52 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     if (on) return; on = true; onEnter?.(); const visit = !api.run(), camp = visit || api.run().phase === 'party'; music.enter(camp ? 'camp' : 'cave'); if (camp) sfx.paper(true); else sfx.depart();
     const ir = irisEl(), done = ir.animate([big, none], { duration: calm ? 200 : 760, easing: 'cubic-bezier(.55,0,.75,.4)', fill: 'forwards' }).finished;
     box = document.createElement('div'); box.className = 'adv'; box.style.visibility = 'hidden'; box.innerHTML = '<canvas></canvas>'; document.body.appendChild(box); canvas = box.firstChild; c = canvas.getContext('2d'); kit = createKit(c, calm);
-    Object.assign(ui, { iris: 0, hud: 0, title: 0, map: 0, ask: null, done: null, doneP: 0, dim: 0, flash: 0, shake: 0, mark: 0, cover: null, piece: null, charm: null }); tweens = []; parts = []; pops = []; objs = []; s = 0; trip = tripWas = 0; now = 0; mode = 'lock'; lob = null; lesson = ''; told = {}; keep = null; guide = createGuide({ c, kit, art, tween, sfx, now: () => now, calm }); if (camp) { run = api.run() || { phase: 'camp', theme: 'moss', star: 0 }; units = []; } else gather();
+    Object.assign(ui, { iris: 0, hud: 0, title: 0, map: 0, ask: null, done: null, doneP: 0, dim: 0, flash: 0, shake: 0, mark: 0, cover: null, piece: null, charm: null, gate: 0, light: 0 }); tweens = []; parts = []; pops = []; objs = []; s = 0; trip = tripWas = 0; now = 0; mode = 'lock'; lob = null; lesson = ''; told = {}; keep = null; guide = createGuide({ c, kit, art, tween, sfx, now: () => now, calm }); if (camp) { run = api.run() || { phase: 'camp', theme: 'moss', star: 0 }; units = []; } else gather();
     motes = Array.from({ length: 30 }, () => ({ x: rnd(0, W), y: rnd(120, 640), v: rnd(6, 20), p: rnd(0, TAU), s: rnd(6, 15) })); ui.seeds = Array.from({ length: 24 }, () => [rnd(.7, 1.3), rnd(-20, 20), rnd(0, TAU)]);
-    const srcs = [stageSrc(run.theme, run.star), ...Object.values(PROP), ...KEEPER_ART, ...GUIDE_ART, ...Object.keys(FOE).map((k) => `/assets/props/foe-${k}.webp`), ...units.flatMap((u) => [u.src, `/assets/props/pet-${u.pet}-face.webp`]), ...(camp ? [...CAMP_ART, ...campFaces([...api.view().roster, ...(api.view().shy || [])])] : [])];
+    const srcs = [stageSrc(run.theme, run.star), ...Object.values(PROP), ...KEEPER_ART, ...GUIDE_ART, ...Object.keys(FOE).filter((k) => k !== 'haechi' || run.theme === 'heart').map((k) => `/assets/props/foe-${k}.webp`), ...(run.theme === 'heart' ? Object.values(HAECHI_ART) : []), ...units.flatMap((u) => [u.src, `/assets/props/pet-${u.pet}-face.webp`]), ...(camp ? [...CAMP_ART, ...campFaces([...api.view().roster, ...(api.view().shy || [])])] : [])];
     await Promise.all([done, document.fonts?.load("40px 'Jua'"), ...srcs.map(async (x) => { art[x] = await load(x); })]);
-    canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerdown', onDown); addEventListener('pointerup', onUp); addEventListener('keydown', onKey, true);
+    canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerdown', onDown); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp); addEventListener('keydown', onKey, true);
     box.style.visibility = ''; document.body.classList.add('adv-on'); ir.remove(); last = performance.now(); raf = requestAnimationFrame(loop);
     if (!camp) return trail();
     openCamp();
   }
   function openCamp(first) {
     keep = createKeeper(c, kit, art, { x: 552, y: 404, h: 138, now: () => now }); keep.face = -1; keep.flag = false;
-    lob = createLobby({ help: (key) => guide.say(key), first, keep, c, kit, art, ui, units, run, api, view: api.view, now: () => now, spots: () => spots, hover: () => hover, unit, tween, sleep, move, hop, squash, dust, sparkle, part, pop, plank, button: (k, x, y, name, draw, below) => button(k, x, y, name, draw || GLYPH[k], below), icon, drawPet, sfx, music });
+    lob = createLobby({ gift: drawGift, query, help: (key) => guide.say(key), chief: () => !teach() && !lesson, first, keep, c, kit, art, ui, units, run, api, view: api.view, now: () => now, spots: () => spots, hover: () => hover, unit, tween, sleep, move, hop, squash, dust, sparkle, part, pop, plank, button: (k, x, y, name, draw, below) => button(k, x, y, name, draw || GLYPH[k], below), icon, drawPet, sfx, music });
     mode = 'lobby'; tween(800, (p) => { ui.iris = p; }, E.io); if (teach() && first !== 'again') sleep(700).then(() => on && guide.say('camp', api.view().roster.some((p) => p.lent) ? 'lent' : '')); else if (lesson) sleep(700).then(() => on && guide.say(lesson));
   }
+  const grown = () => !!run?.party?.length && run.party.every((p) => api.view().roster.find((q) => String(q.uid) === String(p.uid))?.need === 0); // 다 큰 원정대는 훈련 대신 강화
   async function regroup() { // 지고 나서 곧장 야영지 훈련 자리로 (남은 지도가 있으면 펼쳐 둠)
-    if (mode !== 'done') return; sfx.tap(); const taught = teach(), won = ui.done.how === 'clear'; if (!taught || won) await cover(); if (!on) return; mode = 'lock'; lesson = taught && won ? 'potion' : ''; await api.close(); await tween(calm ? 150 : 520, (p) => { ui.iris = 1 - p; }, E.io); if (!on) return;
-    if (taught ? !won : api.view().maps > 0) await api.open(taught ? 0 : undefined); run = api.run() || { phase: 'camp', theme: 'moss', star: 0 }; units = []; objs = []; tweens = []; parts = []; pops = []; s = 0; trip = tripWas = 0; Object.assign(ui, { iris: 0, hud: 0, title: 0, map: 0, ask: null, done: null, doneP: 0, dim: 0, flash: 0, shake: 0, mark: 0, cover: null, piece: null, charm: null });
-    await Promise.all([stageSrc(run.theme, run.star), ...CAMP_ART, ...campFaces([...api.view().roster, ...(api.view().shy || [])])].map(async (x) => { art[x] ||= await load(x); })); if (!on) return; music.scene('camp'); openCamp(taught ? (won ? 'bench' : 'again') : 'gym');
+    if (mode !== 'done') return; sfx.tap(); const taught = teach(), won = ui.done.how === 'clear'; if (!taught || won) await cover(); if (!on) return; mode = 'lock'; lesson = taught && won ? 'potion' : ''; const next = heart() && api.view().heart ? HEART_STAR : undefined, board = won ? '' : grown() ? 'bench' : 'gym'; await api.close(); await tween(calm ? 150 : 520, (p) => { ui.iris = 1 - p; }, E.io); if (!on) return;
+    if (taught ? !won : api.view().maps > 0) await api.open(taught ? 0 : next); run = api.run() || { phase: 'camp', theme: 'moss', star: 0 }; units = []; objs = []; tweens = []; parts = []; pops = []; s = 0; trip = tripWas = 0; Object.assign(ui, { iris: 0, hud: 0, title: 0, map: 0, ask: null, done: null, doneP: 0, dim: 0, flash: 0, shake: 0, mark: 0, cover: null, piece: null, charm: null, gate: 0, light: 0 });
+    await Promise.all([stageSrc(run.theme, run.star), ...CAMP_ART, ...campFaces([...api.view().roster, ...(api.view().shy || [])])].map(async (x) => { art[x] ||= await load(x); })); if (!on) return; music.scene('camp'); openCamp(taught ? (won ? 'bench' : 'again') : board);
   }
   // 못 떠났을 때: 다른 창에서 지도를 써 버렸으면 지금 상태에 맞춤 (이미 떠났으면 그 길로 · 지도가 남았으면 새로 펼침 · 없으면 야영지만). 아무 말 없이 멈추지 않게
   async function remap(r) {
     const say = (text) => pop(1096, 560, text, undefined, 28), have = () => { const e = api.run(); return e && e.phase !== 'done' ? e : null; };
     if (have()?.phase === 'run') return true;
     if (have()) { sfx.boing(); say(t(r?.error || '지금은 떠날 수 없어요')); return false; }
-    if (api.view().maps > 0 && (await api.open(api.view().mapStars[run.star - 1] ? run.star : undefined))?.ok && have()) { Object.assign(run, api.run()); const src = stageSrc(run.theme, run.star); art[src] ||= await load(src); sfx.paper(true); say(t('새 지도를 펼쳤어요')); return false; }
+    if (api.view().maps > 0 && (await api.open(heart() && api.view().heart ? HEART_STAR : api.view().mapStars[run.star - 1] ? run.star : undefined))?.ok && have()) { Object.assign(run, api.run()); const src = stageSrc(run.theme, run.star); art[src] ||= await load(src); sfx.paper(true); say(t('새 지도를 펼쳤어요')); return false; }
     Object.assign(run, { phase: 'camp', star: 0 }); sfx.boing(); return false;
   }
+  function query(title, sub, opts, pick) { // 야영지에서 한 번 물어봄 (아무 일도 안 하는 쪽이 'no')
+    const done = (k) => { sfx.tap(); ui.ask = null; hover = ''; mode = 'lobby'; pick(k); }; sfx.paper(true); hover = ''; ui.ask = { p: 0, title, sub, tone: '#d9f3a8', opts, pick: done, back: () => done('no') }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
+  }
   function thin(n) { // 도시락이 모자랄 듯하면 한 번 물어봄
-    sfx.encounter(); hover = ''; ui.ask = { p: 0, title: t('도시락이 모자랄지도 몰라요'), sub: t('{n}턴쯤 지나면 배고파서 못 싸워요', { n }), opts: [['yes', t('그래도 간다')], ['no', t('더 담는다')]], pick: (k) => { sfx.tap(); ui.ask = null; hover = ''; mode = 'lobby'; if (k === 'yes') setOut(2); else lob.openPack(); } }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
+    sfx.encounter(); hover = ''; ui.ask = { p: 0, title: t('도시락이 모자랄지도 몰라요'), sub: t('{n}턴쯤 지나면 배고파서 못 싸워요', { n }), opts: [['yes', t('그래도 간다')], ['no', t('더 담는다')]], pick: (k) => { sfx.tap(); ui.ask = null; hover = ''; mode = 'lobby'; if (k === 'yes') setOut(3); else lob.openPack(); } }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
   }
-  function warn(sum, need) { // 원정대보다 훨씬 센 지도: 떠나기 전에 한 번 물어봄
-    sfx.encounter(); hover = ''; ui.ask = { p: 0, title: t('원정대보다 훨씬 센 지도예요'), sub: `${t('원정대 힘')} ${sum}  ·  ${t('추천 {n}', { n: need })}`, opts: [['yes', t('그래도 간다')], ['no', t('다시 고른다')]], pick: dare }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
+  function warn(sum, need, bare) { // 원정대보다 훨씬 센 지도: 떠나기 전에 한 번 물어봄 (치료할 펫도 없으면 함께)
+    sfx.encounter(); hover = ''; ui.ask = { p: 0, title: t('원정대보다 훨씬 센 지도예요'), sub: `${t('원정대 힘')} ${sum}  ·  ${t('추천 {n}', { n: need })}${bare ? `  ·  ${t('치료할 펫도 없어요')}` : ''}`, opts: [['yes', t('그래도 간다')], ['no', t('다시 고른다')]], pick: dare(bare ? 2 : 1) }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
   }
-  function dare(k) { sfx.tap(); ui.ask = null; hover = ''; mode = 'lobby'; if (k === 'yes') setOut(1); }
-  async function setOut(sure = 0) { // sure: 1 센 지도여도 · 2 도시락이 적어도. 야영지에서 동굴로: 모두 달려 나가면 화면이 닫혔다가 동굴에서 열림
-    if (mode !== 'lobby' || !lob.picked.length || run.phase !== 'party') return; const need = recOf(run.star, run.theme), sum = lob.power; const n = lob.turns; if (!Object.keys(lob.lunch).length) { sfx.boing(); lob.openPack(); return pop(836, 380, t('빈속으로는 못 싸워요'), undefined, 27); } if (run.star && sure < 1 && sum < need * EXP_WARN) return warn(sum, need); if (sure < 2 && n < EXP_LUNCH_WARN[run.star]) return thin(n); mode = 'lock'; hover = ''; sfx.tap(); lob.off(true); const r = await api.start(lob.picked, lob.lunch, lob.bell); if (!r?.ok && !(await remap(r))) { lob.off(false); mode = 'lobby'; return; }
+  function unhealed() { // 치료할 펫이 없음: 추천 힘의 1.3배로 가도 스무 번에 한 번 깰까 말까
+    const own = api.view().roster.some((p) => p.role === 'healer' && !p.rest); sfx.encounter(); hover = ''; ui.ask = { p: 0, title: t('치료할 펫이 없어요'), sub: t(own ? '치료 없이는 보스까지 버티기 어려워요' : '토끼·햄스터·사슴의 하트를 다 채우면 치료해 줘요'), opts: [['yes', t('그래도 간다')], ['no', t('다시 고른다')]], pick: dare(2) }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
+  }
+  function spare() { // ★★ 부터는 전설 펫이 나올 수 있는 지도: 숲의 심장에 내기 전에 꼭 물어봄
+    const f = run.fare, prize = farePrize(f, api.view()); sfx.encounter(); hover = ''; ui.ask = { p: 0, title: t('{map} 지도를 낼까요?', { map: fareName(f) }), sub: t('이 지도로 탐험하면 {name|이} 나올 수도 있어요', { name: t(prize.name) }), opts: [['yes', t('이 지도를 낸다')], ['no', t('다시 고른다')]], pick: (k) => { sfx.tap(); ui.ask = null; hover = ''; mode = 'lobby'; if (k === 'yes') setOut(4); else lob.openBag(); } }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back);
+  }
+  const dare = (sure) => (k) => { sfx.tap(); ui.ask = null; hover = ''; mode = 'lobby'; if (k === 'yes') setOut(sure); };
+  async function setOut(sure = 0) { // sure: 1 센 지도여도 · 2 치료할 펫이 없어도 · 3 도시락이 적어도 · 4 귀한 지도를 내도. 야영지에서 동굴로: 모두 달려 나가면 화면이 닫혔다가 동굴에서 열림
+    if (mode !== 'lobby' || !lob.picked.length || run.phase !== 'party') return; const need = recOf(run.star, run.theme, run.floor), sum = lob.power; const n = lob.turns; if (!Object.keys(lob.lunch).length) { sfx.boing(); lob.openPack(); return pop(836, 380, t('빈속으로는 못 싸워요'), undefined, 27); } const bare = !!run.star && !api.view().roster.some((p) => p.role === 'healer' && lob.picked.includes(String(p.uid))); if (run.star && sure < 1 && sum < need * EXP_WARN) return warn(sum, need, bare); if (bare && sure < 2) return unhealed(); if (sure < 3 && n < EXP_LUNCH_WARN[run.star]) return thin(n); if (sure < 4 && heart() && farePrize(run.fare, api.view())) return spare(); mode = 'lock'; hover = ''; sfx.tap(); lob.off(true); const r = await api.start(lob.picked, lob.lunch, lob.bell); if (!r?.ok && !(await remap(r))) { lob.off(false); mode = 'lobby'; return; }
     sfx.depart(); music.scene('cave'); keep.face = 1; keep.flag = true; keep.cheer(t('자, 출발!'), 700); const go = units.filter((u) => !u.gone); await Promise.all([...go.map((u) => hop(u, 46, 260)), sleep(420)]); keep.run = 1; move(keep, { ox: W + 160 - keep.x }, 1300, (p) => p * p); for (const u of go) { u.run = 1; u.face = 1; u.bv -= 500; } const st = setInterval(() => { if (!document.hidden) sfx.step(); }, 130);
     go.forEach((u, k) => sleep(k * 70).then(() => move(u, { ox: W + 160 - u.x }, 1150, (p) => p * p))); await sleep(620); await tween(calm ? 150 : 560, (p) => { ui.iris = 1 - p; }, E.io); clearInterval(st); if (!on) return;
     lob = null; tweens = []; parts = []; pops = []; gather(); await Promise.all(units.map(async (u) => { art[u.src] ||= await load(u.src); })); trail();
@@ -261,18 +317,18 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     if (run.event) ask(); else fork();
   }
   async function leave(fold) { // 농장으로 (원정 중이면 그대로 남아 있다가 다시 이어 감)
-    if (mode === 'leave' || mode === 'cover') return; const over = ui.done || fold === true; if (ui.done && !(teach() && ui.done.how !== 'clear')) { await cover(); if (!on) return; } mode = 'leave'; hover = ''; sfx.comeHome(); music.leave();
+    if (mode === 'leave' || mode === 'cover') return; if (landed()) return toForest(); const over = ui.done || fold === true; if (ui.done && !(teach() && ui.done.how !== 'clear')) { await cover(); if (!on) return; } mode = 'leave'; hover = ''; sfx.comeHome(); music.leave();
     if (over && api.run()) await api.close();
     await tween(calm ? 150 : 520, (p) => { ui.iris = 1 - p; }, E.io); stop();
     const ir = irisEl(); onLeave?.(); await ir.animate([none, big], { duration: calm ? 200 : 640, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'forwards' }).finished; ir.remove();
   }
-  function stop() { on = false; lob = null; guide?.stop(); document.body.classList.remove('adv-on'); cancelAnimationFrame(raf); if (bt) { bt.stop(); bt = null; } removeEventListener('pointerup', onUp); removeEventListener('keydown', onKey, true); box?.remove(); box = null; tweens = []; }
+  function stop() { on = false; lob = null; guide?.stop(); document.body.classList.remove('adv-on'); cancelAnimationFrame(raf); if (bt) { bt.stop(); bt = null; } removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); removeEventListener('keydown', onKey, true); box?.remove(); box = null; tweens = []; unload(art); }
 
   // ── 그리기
   function ground() {
     const bg = art[stageSrc(run.theme, run.star)], i0 = Math.floor(s / W);
     for (let i = i0; i <= i0 + 1; i++) { c.save(); c.translate(i * W - s, 0); if (i % 2) { c.translate(W, 0); c.scale(-1, 1); } if (bg) c.drawImage(bg, -1, -4, W + 2, H + 8); if (run.theme === 'moss') for (let k = 0; k < 7; k++) { c.save(); c.translate(1222, 690); c.rotate(-2.6 + k * .36 + Math.sin(now / 1000 + k) * .04); c.translate(26, 0); kit.leafPath(c, 27); c.lineWidth = 4; c.strokeStyle = '#1d2a14'; c.stroke(); c.fillStyle = k % 2 ? '#4f7a35' : '#3f662d'; c.fill(); c.restore(); } c.restore(); }
-    c.save(); c.globalCompositeOperation = 'lighter'; for (const m of motes) { c.globalAlpha = .35 + .35 * Math.sin(now / 600 + m.p); const x = ((m.x - trip * .8) % W + W) % W; c.drawImage(kit.glow(run.star >= 3 ? mood().deep : mood().mote), x + Math.sin(now / 1400 + m.p) * 22, ((m.y + (now / 1000) * m.v * mood().fall) % 560 + 560) % 560 + 90, m.s, m.s); } c.restore();
+    c.save(); c.globalCompositeOperation = 'lighter'; for (const m of motes) { c.globalAlpha = .35 + .35 * Math.sin(now / 600 + m.p); const x = ((m.x - trip * .8) % W + W) % W; c.drawImage(kit.glow(run.star >= 3 ? mood().deep : mood().mote), x + Math.sin(now / 1400 + m.p) * 22, ((m.y + (now / 1000) * m.v * mood().fall) % 560 + 560) % 560 + 90, m.s, m.s); } c.restore(); if (heart()) seasonSky(c, kit.leafPath, air, yr, now);
   }
   function ferns() { // 달릴 때만 앞을 스쳐 가는 어두운 풀 (속도가 더 크게 느껴짐)
     if (ui.rush < .02) return;
@@ -280,12 +336,12 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   }
   const shadow = (x, y, w, a = .42) => { c.save(); c.globalAlpha *= a; c.fillStyle = '#0d1406'; c.beginPath(); c.ellipse(x, y - 2, w, w * .2, 0, 0, TAU); c.fill(); c.restore(); };
   function drawPet(u) {
-    if (!art[u.src] || u.down && !(ui.done && ui.done.how)) return; const f = u.down ? 11 : u.run ? 4 + (Math.floor((now + u.ph * 60) / 70) % 4) : u.frame, b = u.run ? 0 : Math.sin(now / 420 + u.ph), bob = u.run ? Math.abs(Math.sin(now / 75 + u.ph)) * 7 : 0;
-    if (u.plus >= 5 && !u.down) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = (u.plus >= 10 ? .6 : .36) + Math.sin(now / 420 + u.ph) * .1; c.drawImage(kit.glow(u.plus >= 10 ? '#ffc94a' : '#b57aff'), u.x + u.ox - u.h * .8, u.y - u.h * 1.16 - u.z, u.h * 1.6, u.h * 1.46); c.restore(); } // 강화한 펫은 은은하게 빛남
-    shadow(u.x + u.ox, u.y, Math.min(u.h * .42, 66) * clamp(1 - u.z / 420, .4, 1)); c.save(); c.translate(u.x + u.ox, u.y - u.z - bob); c.scale(u.face * u.k * u.sx * (1 - u.str * .7) * (1 - b * .012), u.k * u.sy * (1 + u.str) * (1 + b * .022)); kit.drawSprite(u, art[u.src], (f % 4) * u.cw, Math.floor(f / 4) * u.ch, u.cw, u.ch); c.restore();
+    if (!art[u.src] || u.down && !(ui.done && ui.done.how)) return; const up = u.wing && !u.down ? E.io(u.up || 0) : 0, f = u.down ? 11 : up > .1 ? flap(now, u.ph, u.run ? 75 : 105) : u.run && !u.wing ? 4 + (Math.floor((now + u.ph * 60) / 70) % 4) : u.frame, b = u.run ? 0 : Math.sin(now / 420 + u.ph), bob = up ? up * (u.wing.air + Math.sin(now / 160 + u.ph) * 5) : u.run ? Math.abs(Math.sin(now / 75 + u.ph)) * 7 : 0; // 🐉 용은 떠서 날아가고, 멈추면 내려앉음
+    if (u.plus >= 5 && !u.down) { const g = u.h * Math.min(1, u.k); c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = (u.plus >= 10 ? .6 : .36) + Math.sin(now / 420 + u.ph) * .1; c.drawImage(kit.glow(u.plus >= 10 ? '#ffc94a' : '#b57aff'), u.x + u.ox - g * .8, u.y - g * 1.16 - u.z, g * 1.6, g * 1.46); c.restore(); } // 강화한 펫은 은은하게 빛남
+    shadow(u.x + u.ox, u.y, Math.min(u.h * .42, 66) * clamp(1 - u.z / 420, .4, 1) * Math.min(1, u.k)); c.save(); c.translate(u.x + u.ox, u.y - u.z - bob); c.scale(u.face * u.k * u.sx * (1 - u.str * .7) * (1 - b * .012), u.k * u.sy * (1 + u.str) * (1 + b * .022)); const [R, r, gx, gy] = u.wing?.ring || [.62, .1, -.08, -.46], grow = (front) => { if (u.grow && !u.down) drawGrow(c, growOf(u.pet), u.grow, now / 1000, u.h * R, u.h * r, u.h * gx, u.h * gy, { front }); }; grow(false); kit.drawSprite(u, art[u.src], (f % 4) * u.cw, Math.floor(f / 4) * u.ch, u.cw, u.ch); grow(true); c.restore();
   }
   function drawFoe(o, x) { const F = FOE[o.f.id], w = (F.cw / F.ch) * o.h, fly = F.fly ? F.fly + Math.sin(now / 420 + o.ph) * 8 : 0, b = Math.sin(now / 420 + o.ph) * .022, img = art[`/assets/props/foe-${o.f.id}.webp`]; shadow(x, o.y, w * .4); c.save(); c.translate(x, o.y - fly); c.scale(o.k, o.k * (1 + b)); if (img) c.drawImage(img, 0, 0, F.cw, F.ch, -w / 2, -o.h, w, o.h); c.restore(); }
-  const FACES = { moss: { battle: ['slime', 1.55], elite: ['rockturtle', 1.95], boss: ['golem', 2] }, ice: { battle: ['puff', 1.6], elite: ['snowman', 1.65], boss: ['mammoth', 2] } }; // 스테이지마다 표지판에 그릴 몬스터
+  const FACES = { moss: { battle: ['slime', 1.55], elite: ['rockturtle', 1.95], boss: ['golem', 2] }, ice: { battle: ['puff', 1.6], elite: ['snowman', 1.65], boss: ['mammoth', 2] }, heart: { boss: ['haechi', 2] } }; // 스테이지마다 표지판에 그릴 몬스터
   const PIC = { spring: [PROP.spring, 1.65], chest: [PROP.chest, 1.65] };
   function icon(k, x, y, r, theme = run.theme) { // 방 종류: 들어가면 보게 될 것을 그대로 그림 (덫·이끼 상자는 방에 놓이는 그림을 줄여서)
     const [, col] = ROOM[k], a = c.globalAlpha; c.save(); c.translate(x, y); c.fillStyle = INK; c.beginPath(); c.arc(0, 0, r * 1.12, 0, TAU); c.fill(); const g = c.createRadialGradient(-r * .3, -r * .4, 1, 0, 0, r); g.addColorStop(0, '#fff6d8'); g.addColorStop(.75, col); g.addColorStop(1, col); c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
@@ -293,7 +349,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     else if (k === 'trap') { c.scale(r / 82, r / 82); drawTrap({ y: 12, shut: .35, alpha: a }, 0); }
     else if (k === 'event') { c.scale(r / 118, r / 118); drawChest({ y: 62, moss: true, alpha: a }, 0); }
     else if (k === 'secret') { c.scale(r / 30, r / 30); c.rotate(-.7); c.lineCap = c.lineJoin = 'round'; for (const [w, st] of [[13, INK], [6.5, '#fff3b8']]) { c.lineWidth = w; c.strokeStyle = st; c.beginPath(); c.arc(-10, 0, 7, 0, TAU); c.moveTo(-3, 0); c.lineTo(18, 0); c.moveTo(11, 0); c.lineTo(11, 7); c.moveTo(18, 0); c.lineTo(18, 8); c.stroke(); } }
-    else { const [src, z] = PIC[k] || (FACES[theme] || FACES.moss)[k], F = FOE[src], im = art[F ? `/assets/props/foe-${src}.webp` : src]; if (im) { const w = F?.cw || im.width, h = F?.ch || im.height, q = (r * z) / Math.max(w, h); c.drawImage(im, 0, 0, w, h, -w * q / 2, -h * q / 2, w * q, h * q); } }
+    else { const [src, z] = PIC[k] || FACES[theme]?.[k] || FACES.moss[k], F = FOE[src], im = art[F ? `/assets/props/foe-${src}.webp` : src]; if (im) { const w = F?.cw || im.width, h = F?.ch || im.height, q = (r * z) / Math.max(w, h); if (src === 'haechi') { c.beginPath(); c.arc(0, 0, r, 0, TAU); c.clip(); c.drawImage(haechiFace(art), -r, -r, r * 2, r * 2); } else c.drawImage(im, 0, 0, w, h, -w * q / 2, -h * q / 2, w * q, h * q); } }
     c.restore();
   }
   function drawSign(o, x) {
@@ -314,7 +370,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
       c.strokeStyle = 'rgba(60,32,12,.5)'; c.lineWidth = 2; for (const yy of [-46, -22, -100]) { c.beginPath(); c.moveTo(-72, yy); c.lineTo(72, yy); c.stroke(); }
       const gold = c.createLinearGradient(0, -128, 0, 0); gold.addColorStop(0, '#ffe58a'); gold.addColorStop(1, '#c98a22'); c.strokeStyle = INK; c.lineWidth = 3; c.fillStyle = gold; for (const xx of [-62, 48]) { c.beginPath(); c.roundRect(xx, -120 + 6, 14, 114, 3); c.stroke(); c.fill(); } c.beginPath(); c.roundRect(-84, -74, 168, 12, 4); c.stroke(); c.fill(); c.beginPath(); c.roundRect(-15, -84, 30, 34, 6); c.stroke(); c.fill(); c.fillStyle = INK; c.beginPath(); c.arc(0, -70, 5, 0, TAU); c.fill(); c.fillRect(-2, -70, 4, 12);
       if (o.moss && run.theme === 'ice') for (const [grow, col, dy] of [[4, '#3f6f8c', 0], [0, '#bfe3f5', 0], [-3, '#f7fdff', -4]]) { // 뚜껑에 소복이 쌓인 눈과 발치의 눈더미
-        c.fillStyle = col; for (const [a, b, r] of [[-60, -106, 15], [-40, -116, 19], [-14, -122, 22], [14, -121, 21], [40, -117, 19], [61, -107, 14], [-66, -4, 15], [-48, 0, 11], [64, -3, 16], [45, 1, 10]]) { c.beginPath(); c.ellipse(a, b + dy, r + grow, (r + grow) * .74, 0, 0, TAU); c.fill(); }
+        c.fillStyle = col; for (const [a, b, r] of [[-60, -106, 15], [-40, -116, 19], [-14, -122, 22], [14, -121, 21], [40, -117, 19], [61, -107, 14], [-66, -4, 15], [-48, 0, 11], [64, -3, 16], [45, 1, 10]]) { c.beginPath(); c.ellipse(a, b, r + grow, (r + grow) * .74, 0, 0, TAU); c.fill(); }
       }
       else if (o.moss) for (const [a, b, r] of [[-60, -112, 24], [-30, -124, 26], [6, -128, 24], [40, -122, 22], [66, -104, 18], [-74, -70, 14], [72, -12, 15], [-70, -8, 16]]) { c.save(); c.translate(a, b); for (let i = 0; i < 5; i++) { c.save(); c.rotate(i * 1.26 + a); c.translate(r * .4, 0); kit.leafPath(c, r * .62); c.lineWidth = 2.5; c.strokeStyle = '#26401a'; c.stroke(); c.fillStyle = i % 2 ? '#7fae45' : '#5d8f38'; c.fill(); c.restore(); } c.restore(); }
       if (o.thorn) for (let i = 0; i < 9; i++) { c.save(); c.translate(-64 + i * 16, -112); c.rotate((i - 4) * .16); c.fillStyle = '#5c8a3a'; c.strokeStyle = INK; c.lineWidth = 4; c.beginPath(); c.moveTo(-7, 6); c.lineTo(0, -54 - (i % 3) * 14); c.lineTo(7, 6); c.closePath(); c.stroke(); c.fill(); c.restore(); }
@@ -326,6 +382,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   }
   function drawObj(o) {
     const x = o.x - s; if (x < -260 || x > W + 260) return; if (o.kind === 'sign') return drawSign(o, x); if (o.kind === 'foe') return drawFoe(o, x); if (o.kind === 'chest') return drawChest(o, x); if (o.kind === 'trap') return drawTrap(o, x);
+    if (o.kind === 'haechi') { c.save(); c.translate(x, o.y); drawMerry(c, art, now - o.at + 1); c.restore(); return; }
     if (o.kind === 'bite') { kit.food(o.id, x, o.by, 24); return; }
     if (o.kind === 'feast') { // 잔칫상: 가득 찬 그림 위로 빈 그림이 스며듦 (두 그림은 자리가 똑같음) · 등불은 은은하게, 수프에선 김이
       const f = art[PROP.feast], e = art[PROP.feast2]; if (!f || !e) return; const w = 424, h = w * f.height / f.width, y = o.y - o.z, a = o.alpha ?? 1, at = (u, v) => [x - w / 2 + w * u, y - h + h * v];
@@ -355,10 +412,10 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     const hot = hover === k; c.save(); c.translate(x, y); const z = (hot ? 1.05 : 1) * (press === k ? .95 : 1); c.scale(z, z); c.fillStyle = 'rgba(8,6,2,.5)'; c.beginPath(); c.roundRect(-w / 2 + 2, -h / 2 + 8, w, h, 12); c.fill(); const g = c.createLinearGradient(0, -h / 2, 0, h / 2); g.addColorStop(0, hot ? '#e8b873' : '#cf9a5b'); g.addColorStop(1, '#8a5829'); c.lineWidth = 8; c.lineJoin = 'round'; c.strokeStyle = INK; c.fillStyle = g; c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, 12); c.stroke(); c.fill(); c.strokeStyle = 'rgba(82,47,19,.4)'; c.lineWidth = 2; for (const d of [-14, 4, 19]) { c.beginPath(); c.moveTo(-w / 2 + 12, d); c.bezierCurveTo(-w / 6, d - 5, w / 6, d + 5, w / 2 - 12, d - 1); c.stroke(); } c.fillStyle = '#4b2f16'; for (const d of [-1, 1]) { c.beginPath(); c.arc(d * (w / 2 - 14), 0, 4, 0, TAU); c.fill(); } kit.text(label, 0, 1, size); c.restore(); spots.push({ k, x, y, w: w / 2, h: h / 2 });
   }
   function drawTop() { // 왼쪽 위: 보스까지의 길 · 오른쪽 위: 챙긴 보물
-    const p = ui.hud, at = run.pos == null ? -1 : Math.floor(run.nodes.find((n) => n.id === run.pos)?.L ?? 0); c.save(); c.translate(0, -(1 - p) * 130); c.lineCap = 'round'; const vine = (x) => 74 + Math.sin(x / 60) * 5, X = (i) => 40 + i * (run.star ? 33 : 62), last = layersOf(run.star);
+    const p = ui.hud, at = run.pos == null ? -1 : Math.floor(run.nodes.find((n) => n.id === run.pos)?.L ?? 0); c.save(); c.translate(0, -(1 - p) * 130); c.lineCap = 'round'; const vine = (x) => 74 + Math.sin(x / 60) * 5, last = layersOf(run.star), X = (i) => 40 + i * (last > 4 ? 33 : 62);
     kit.text(placeName(), 32, 34, 32, { align: 'left', fill: kit.grad(34, 32, '#fffbe0', mood().title) }); c.font = "32px 'Jua'"; const tw = c.measureText(placeName()).width; for (let i = 0; i < run.star; i++) kit.starPath(32 + tw + 26 + i * 28, 32, 12, '#ffd65a'); if (run.trait) kit.text(traitName(run.trait), 32 + tw + 26 + run.star * 28, 35, 22, { align: 'left', fill: '#ffe08a' });
     for (const [w, col] of [[11, INK], [6, '#6b8f3a']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); for (let x = X(0) - 14; x <= X(last); x += 8) c.lineTo(x, vine(x)); c.stroke(); }
-    for (let i = 0; i <= last; i++) { const x = X(i), y = vine(x), boss = i === last, here = i === at; if (boss) { icon('boss', x + 8, y, 17); continue; } c.fillStyle = INK; c.beginPath(); c.arc(x, y, here ? 14 : 10, 0, TAU); c.fill(); c.fillStyle = here ? '#ffe08a' : i < at ? '#d99a3a' : '#5d6b42'; c.beginPath(); c.arc(x, y, here ? 10 + Math.sin(now / 250) : 6.5, 0, TAU); c.fill(); }
+    for (let i = 0; i <= last; i++) { const x = X(i), y = vine(x), boss = i === last, here = i === at; if (boss) { icon('boss', x + 8, y, 17); continue; } c.fillStyle = INK; c.beginPath(); c.arc(x, y, here ? 14 : 10, 0, TAU); c.fill(); c.fillStyle = heart() ? SEASON[i].color : here ? '#ffe08a' : i < at ? '#d99a3a' : '#5d6b42'; if (heart() && !here) c.globalAlpha = i < at ? .45 : .8; c.beginPath(); c.arc(x, y, here ? 10 + Math.sin(now / 250) : 6.5, 0, TAU); c.fill(); c.globalAlpha = 1; }
     const s2 = fmtCost(ui.coins); c.font = "38px 'Jua'"; const cw = c.measureText(s2).width; kit.coin(W - 52 - cw, 42, 17); kit.text(s2, W - 26, 43, 38, { align: 'right', fill: kit.grad(43, 38, '#fff7c0', '#ffc13d') }); if (ui.stone) { const n = String(ui.stone); c.font = "32px 'Jua'"; kit.stone(W - 50 - c.measureText(n).width, 88, 15); kit.text(n, W - 26, 89, 32, { align: 'right', fill: kit.grad(89, 32, '#f6e6ff', '#c08cff') }); }
     if (run.lunch && !ui.done) { const n = lunchLeft(), low = n < EXP_LUNCH_LOW, s3 = t('식량 {n}', { n: run.lunch.meals.toLocaleString() }); c.font = "26px 'Jua'"; kit.basket(W - 54 - c.measureText(s3).width, 134, 17 * (low ? 1 + Math.sin(now / 200) * .08 : 1), lunchArt()); kit.text(s3, W - 26, 135, 26, { align: 'right', fill: low ? '#ff9a7a' : '#fff1c9' }); kit.text(t('약 {n}턴', { n }), W - 26, 162, 19, { align: 'right', fill: low ? '#ff9a7a' : '#e6d9bb' }); if (run.bell) kit.bell(W - 46, 204, 17, Math.sin(now / 500) * .12); } c.restore();
   }
@@ -369,24 +426,41 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   function drawMap() { // 양피지 지도: 두루마리가 양옆으로 펼쳐짐
     const q = ui.map; spots = [{ k: 'shut', x: W / 2, y: H / 2, w: W, h: H }]; c.fillStyle = `rgba(6,9,4,${.6 * q})`; c.fillRect(0, 0, W, H); const hw = 575 * q, y0 = 122, y1 = 598, edge = (y) => Math.sin(y / 23) * 4; c.save(); c.beginPath(); c.rect(W / 2 - hw, 0, hw * 2, H); c.clip();
     const g = c.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, 660); g.addColorStop(0, '#f5e3b5'); g.addColorStop(.75, '#e2c589'); g.addColorStop(1, '#b98f50'); c.fillStyle = g; c.strokeStyle = INK; c.lineWidth = 8; c.lineJoin = 'round'; c.beginPath(); for (let x = 60; x <= 1220; x += 20) c.lineTo(x, y0 + edge(x)); for (let x = 1220; x >= 60; x -= 20) c.lineTo(x, y1 + edge(x + 40)); c.closePath(); c.stroke(); c.fill(); c.fillStyle = 'rgba(140,96,44,.13)'; for (let i = 0; i < 12; i++) { c.beginPath(); c.ellipse(120 + i * 96, 190 + ((i * 137) % 360), 30 + (i % 4) * 16, 18 + (i % 3) * 10, i, 0, TAU); c.fill(); }
-    kit.text(run.trait ? `${placeName()} · ${traitName(run.trait)}` : placeName(), W / 2, y0 + 40, 36, { fill: '#5a3516', stroke: 'rgba(255,240,200,.9)' }); const pos = (n) => [160 + n.L * (972 / layersOf(run.star)), n.hidden ? 328 : 205 + ((n.k + .5) / n.n) * 370], R = { boss: 38, secret: 17, '?': 14 }, names = [], by = Object.fromEntries(run.nodes.map((n) => [n.id, n])), seen = run.path;
+    kit.text(run.trait ? `${placeName()} · ${traitName(run.trait)}` : placeName(), W / 2, y0 + 40, 36, { fill: '#5a3516', stroke: 'rgba(255,240,200,.9)' }); if (run.trait) { const T = MAP_TRAITS[run.trait], a = t(T.good), b = t(T.bad); c.font = "21px 'Jua'"; const wa = c.measureText(a).width, x0 = W / 2 - (wa + 26 + c.measureText(b).width) / 2, ink = { align: 'left', stroke: 'rgba(255,240,200,.95)' }; kit.text(a, x0, y0 + 71, 21, { ...ink, fill: '#2f7a3a' }); kit.text(b, x0 + wa + 26, y0 + 71, 21, { ...ink, fill: '#b8402c' }); } const pos = (n) => [160 + n.L * (972 / layersOf(run.star)), n.hidden ? 328 : 205 + ((n.k + .5) / n.n) * 370], R = { boss: 38, secret: 17, '?': 14 }, names = [], by = Object.fromEntries(run.nodes.map((n) => [n.id, n])), seen = run.path;
     for (const n of run.nodes) for (const id of n.next) { const m = by[id]; if (!m) continue; const [a, b] = pos(n), [d, e] = pos(m), i = seen.indexOf(n.id), walked = i >= 0 && seen[i + 1] === id; c.strokeStyle = walked ? '#c0392b' : 'rgba(96,60,24,.55)'; c.lineWidth = walked ? 6 : 3.5; c.lineCap = 'round'; c.setLineDash(walked ? [] : [2, 9]); c.beginPath(); c.moveTo(a, b); c.quadraticCurveTo((a + d) / 2, (b + e) / 2 + Math.sin(n.id * 2.3) * 12, d, e); c.stroke(); } c.setLineDash([]);
     for (const n of run.nodes) { const [x, y] = pos(n), can = run.next.includes(n.id), hot = hover === `go:${n.id}`, k = label(n); c.save(); if (seen.includes(n.id) && n.id !== run.pos) c.globalAlpha = .5; if (can) { c.save(); c.globalAlpha = .55 + .35 * Math.sin(now / 220); c.strokeStyle = '#d8451f'; c.lineWidth = 5; c.beginPath(); c.arc(x, y, 34 + Math.sin(now / 220) * 3, 0, TAU); c.stroke(); c.restore(); spots.push({ k: `go:${n.id}`, x, y, r: 32 }); } const r = R[k] || 25; icon(k, x, y, r * (hot ? 1.15 : 1)); c.restore(); if (k !== '?') names.push([nameOf(k), x, y + r + 17, seen.includes(n.id) && n.id !== run.pos]); }
+    if (heart()) SEASON.forEach((q, i) => kit.text(t(q.name), 160 + i * 243, 566, 30, { fill: ['#c8527e', '#4f8a2a', '#c0591c', '#3f7fb0'][i], stroke: 'rgba(255,240,200,.95)' }));
     for (const [name, x, y, gone] of names) { c.save(); if (gone) c.globalAlpha = .55; kit.text(name, x, y, 18, { fill: '#5a3516', stroke: 'rgba(255,240,200,.95)' }); c.restore(); }
     const me = run.pos != null && by[run.pos], face = alive()[0]; const [mx, my] = me ? pos(me) : [104, 387]; if (face && !ui.cover) { const yy = my - (me ? 52 : 0) + Math.sin(now / 260) * 5; kit.wood(mx, yy, 24, '#ffe08a'); c.fillStyle = '#6f9a4c'; c.beginPath(); c.arc(mx, yy, 21, 0, TAU); c.fill(); kit.faceDisc(art[`/assets/props/pet-${face.pet}-face.webp`], mx, yy, 21); } c.restore(); if (ui.cover?.q) ui.cover.moss.draw(ui.cover.q); // 막대 뒤로 삐져나오게 (지도 밖으로 자르지 않음)
     for (const d of [-1, 1]) { const x = W / 2 + d * hw, r = c.createLinearGradient(x - 22, 0, x + 22, 0); r.addColorStop(0, '#a87a3d'); r.addColorStop(.4, '#f3dba2'); r.addColorStop(1, '#8a5f2b'); c.fillStyle = r; c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); c.roundRect(x - 20, y0 - 20, 40, y1 - y0 + 40, 14); c.stroke(); c.fill(); }
-    if (ui.cover?.say) { const z = ui.cover.say; c.save(); c.translate(W / 2, H / 2); c.scale(z, z); kit.text(t(THEMES[run.theme].cover), 0, 0, 60, { fill: kit.grad(0, 60, '#fffbe0', run.theme === 'ice' ? '#a9e4ff' : '#d5f08a') }); c.restore(); }
+    if (ui.cover?.say) { const z = ui.cover.say; c.save(); c.translate(W / 2, H / 2); c.scale(z, z); kit.text(t(stageOf(run.theme).cover), 0, 0, 60, { fill: kit.grad(0, 60, '#fffbe0', run.theme === 'ice' ? '#a9e4ff' : '#d5f08a') }); c.restore(); }
   }
-  function drawAsk() { const a = ui.ask, p = a.p; c.save(); c.fillStyle = `rgba(6,9,4,${.4 * clamp(p, 0, 1)})`; c.fillRect(0, 0, W, H); c.restore(); spots = []; kit.text(a.title, W / 2, 236 - (1 - p) * 60, 42, { fill: kit.grad(236, 42, '#fffbe0', '#ffd27a') }); if (a.sub) kit.text(a.sub, W / 2, 282 - (1 - p) * 40, 24, { fill: '#ffb39c' }); a.opts.forEach(([k, l], i) => plank(`opt:${k}`, W / 2 + (i - .5) * 330, (a.sub ? 350 : 330) + (1 - p) * 60, 280, l)); }
+  function drawPrep() { // 다음 층 채비: 나무판에 낼 지도 · 담을 도시락
+    const a = ui.ask, p = clamp(a.p, 0, 1), v = api.view(), prize = farePrize(fareOf(a.fare), v), two = a.list.length > 3, xs = Object.entries(a.lunch.items), step = Math.min(116, 760 / Math.max(1, xs.length)); c.fillStyle = `rgba(6,9,4,${.5 * p})`; c.fillRect(0, 0, W, H); spots = []; c.save(); c.globalAlpha = p; c.translate(0, (1 - a.p) * 60);
+    woodBoard(c, W / 2 - 430, 96, 860, 456); kit.text(t('{n}층에 낼 지도', { n: a.floor }), W / 2, 142, 44, { fill: kit.grad(142, 44, '#fffbe0', '#ffd27a') }); kit.text(t('한 층에 한 장 · 어느 지도든 똑같아요'), W / 2, 184, 23, { fill: '#ffe9bd' });
+    drawFares({ c, kit, gift: drawGift, now, hover, spots }, v, a.list, a.fare, [W / 2 - 390, 212, 780, two ? 112 : 58], 'fare:'); if (prize) kit.text(t('이 지도로 탐험하면 {name|이} 나올 수도 있어요', { name: t(prize.name) }), W / 2, two ? 350 : 298, 23, { fill: '#ffd65a' });
+    c.strokeStyle = 'rgba(56,30,10,.55)'; c.lineWidth = 3; c.beginPath(); c.moveTo(W / 2 - 400, 376); c.lineTo(W / 2 + 400, 376); c.stroke(); kit.text(t('도시락'), W / 2, 402, 25, { fill: '#ffe9bd' });
+    xs.forEach(([id, n], i) => { const x = W / 2 + (i - (xs.length - 1) / 2) * step; kit.food(id, x, 446, 21); kit.text(n.toLocaleString(), x, 482, Math.min(23, step * .24), { fill: '#fff1c9' }); }); if (a.lunch.swap) kit.text(t('모자란 작물은 다른 특등급으로 채웠어요'), W / 2, 520, 22, { fill: '#ffc9a8' });
+    a.opts.forEach(([k, l], i) => plank(`opt:${k}`, W / 2 + (i - .5) * 330, 618, 280, l)); c.restore();
+  }
+  function drawAsk() { if (ui.ask.list) return drawPrep(); const a = ui.ask, p = a.p; c.save(); c.fillStyle = `rgba(6,9,4,${.4 * clamp(p, 0, 1)})`; c.fillRect(0, 0, W, H); c.restore(); spots = []; kit.text(a.title, W / 2, 236 - (1 - p) * 60, 42, { fill: kit.grad(236, 42, '#fffbe0', '#ffd27a') }); if (a.sub) kit.text(a.sub, W / 2, 282 - (1 - p) * 40, 24, { fill: a.tone || '#ffb39c' }); a.opts.forEach(([k, l], i) => plank(`opt:${k}`, W / 2 + (i - .5) * 330, (a.sub ? 350 : 330) + (1 - p) * 60, 280, l)); }
   function drawDone() {
-    const { how, r } = ui.done, q = ui.doneP, y = 176, win = how === 'clear'; spots = []; if (how !== 'wipe') { c.save(); c.translate(W / 2, y + 20); c.rotate(now / 5000); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(0, 0, 30, 0, 0, 420); g.addColorStop(0, `rgba(255,226,130,${win ? .5 : .25})`); g.addColorStop(1, 'rgba(255,226,130,0)'); c.fillStyle = g; c.globalAlpha = Math.min(1, q * 2); for (let i = 0; i < 12; i++) { c.rotate(TAU / 12); c.beginPath(); c.moveTo(0, 0); c.lineTo(420, -50); c.lineTo(420, 50); c.fill(); } c.restore(); }
+    const { how, r } = ui.done, q = ui.doneP, isle = landed(), y = 176, win = how === 'clear'; spots = []; if (how !== 'wipe') { c.save(); c.translate(W / 2, y + 20); c.rotate(now / 5000); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(0, 0, 30, 0, 0, 420); g.addColorStop(0, `rgba(255,226,130,${win ? .5 : .25})`); g.addColorStop(1, 'rgba(255,226,130,0)'); c.fillStyle = g; c.globalAlpha = Math.min(1, q * 2); for (let i = 0; i < 12; i++) { c.rotate(TAU / 12); c.beginPath(); c.moveTo(0, 0); c.lineTo(420, -50); c.lineTo(420, 50); c.fill(); } c.restore(); }
     const z = lerp(1.5, 1, E.out(clamp(q * 2, 0, 1))); c.save(); c.globalAlpha = clamp(q * 4, 0, 1); c.translate(W / 2, y); c.scale(z, z); kit.text(t({ clear: '원정 성공!', retreat: '무사히 돌아왔어요', wipe: alive().length ? '지쳐서 돌아왔어요' : '원정대가 쓰러졌어요' }[how]), 0, 0, win ? 96 : 66, { fill: how === 'wipe' ? kit.grad(0, 66, '#dfe5ee', '#8b95a8') : kit.grad(0, 90, '#fffbd0', '#ffa928') }); c.restore(); if (q < .45) return; c.save(); c.globalAlpha = clamp((q - .45) * 3, 0, 1);
-    c.font = "52px 'Jua'"; const got = [[(x) => kit.coin(x, 276, 23), `+${fmtCost(r.coins)}`, '#fff7c0', '#ffc13d'], r.stone && [(x) => kit.stone(x, 276, 22), `+${r.stone}`, '#f6e6ff', '#c08cff'], r.piece && [(x) => landPiece(c, r.piece, x - 8, 276, 236, -.08), `${r.piece}/${EXP_PIECES}`, '#f4ffd8', '#a6e06a'], r.gift && [(x) => drawGift(r.gift, x, 276, 25), '+1', '#f4ffd8', '#8fdc5a']].filter(Boolean).map((g) => [...g, c.measureText(g[1]).width + 34]); let gx = W / 2 - (got.reduce((a, g) => a + g[4], 0) + (got.length - 1) * 66) / 2; // 얻은 것 한 줄: 코인 · 원석 · 지도 조각
+    c.font = "52px 'Jua'"; const got = [(r.coins || run.theme !== 'heart') && [(x) => kit.coin(x, 276, 23), `+${fmtCost(r.coins)}`, '#fff7c0', '#ffc13d'], r.stone && [(x) => kit.stone(x, 276, 22), `+${r.stone}`, '#f6e6ff', '#c08cff'], r.piece && [(x) => landPiece(c, r.piece, x - 8, 276, 236, -.08), `${r.piece}/${EXP_PIECES}`, '#f4ffd8', '#a6e06a'], ...[r.gift, r.statue, r.pill && 'pill'].map((id) => id && [(x) => drawGift(id, x, 276, 25), '+1', '#f4ffd8', '#8fdc5a']), r.grow && [(x) => drawGift(r.grow.id, x, 276, 25, 0, r.grow.n), '+1', '#f6e6ff', '#b478ff']].filter(Boolean).map((g) => [...g, c.measureText(g[1]).width + 34]); let gx = W / 2 - (got.reduce((a, g) => a + g[4], 0) + (got.length - 1) * 66) / 2; // 얻은 것 한 줄: 코인 · 원석 · 지도 조각
     for (const [pic, s, a, b, wd] of got) { pic(gx); kit.text(s, gx + 34, 277, 52, { align: 'left', fill: kit.grad(277, 52, a, b) }); gx += wd + 66; }
-    const line = [`${t('경험치')} +${r.xp}`, r.maps ? `${t('보물지도')} ${mapNames(r)}` : '', how === 'wipe' ? t('챙긴 보물의 1/3만 들고 왔어요') : ''].filter(Boolean).join('   '); kit.text(line, W / 2, 332, 28, { fill: '#d9f3a8' }); if (r.near) kit.text((r.near.hungry ? `${t('도시락이 다 떨어졌어요')}  ·  ` : '') + (r.near.boss ? t('보스 체력이 {n}% 남았어요', { n: r.near.left }) : t('보스까지 {n}칸 남았어요', { n: Math.ceil(r.near.steps) })), W / 2, 228, 27, { fill: r.near.boss && r.near.left <= 30 ? '#ffb39c' : '#e6d9bb' }); const food = r.lunch || r.feast?.items; let yy = 374; if (food && Object.keys(food).length) { const xs = Object.entries(food).slice(-6), say = r.feast ? `${t('승리 잔치!')}  ${t('경험치')} +${r.feast.xp}%` : t('남은 도시락'); c.font = "25px 'Jua'"; const tw = c.measureText(say).width + 18, ws = xs.map(([, n]) => c.measureText(`${n}`).width + 62); let x = W / 2 - (tw + ws.reduce((a, b) => a + b, 0)) / 2; kit.text(say, x, yy, 25, { align: 'left', fill: '#e6d9bb' }); x += tw; xs.forEach(([id, n], i) => { kit.food(id, x + 20, yy, 18); kit.text(`${n}`, x + 44, yy, 25, { align: 'left', fill: '#fff1c9' }); x += ws[i]; }); yy += 38; } if (r.ups.length) { kit.text(r.ups.map((u) => `${tr(u.name)} Lv.${u.lv}!`).join('   '), W / 2, yy, 28, { fill: '#ffe08a' }); yy += 38; } if (r.down.length) kit.text(`${r.down.map((n) => tr(n)).join(', ')} — ${t('한 시간 쉬어요')}`, W / 2, yy, 24, { fill: '#cfd6c4' }); c.restore(); if (mode === 'done') { if (win && !teach()) plank('out', W / 2 + 50, 640, 300, t('농장으로')); else { plank('regroup', W / 2 - 120, 640, 310, t(!teach() ? '훈련하러 가기' : win ? '야영지로' : '다시 가 보기')); plank('out', W / 2 + 220, 640, 270, t('농장으로')); } }
+    const line = [r.xp || run.theme !== 'heart' ? `${t('경험치')} +${r.xp}` : '', r.maps ? `${t('보물지도')} ${mapNames(r)}` : '', how === 'clear' && r.floor && !isle ? t('다음은 {n}층이에요', { n: r.floor + 1 }) : how !== 'clear' && floorShown(run.floor) ? t('다음에도 {n}층부터예요', { n: run.floor }) : '', how === 'wipe' && run.star && (r.coins || r.stone || !heart()) ? t(r.near?.hungry ? '챙긴 보물의 1/3만 들고 왔어요' : '챙긴 보물의 1/3만 들고, 도시락은 두고 왔어요') : ''].filter(Boolean).join('   '); kit.text(line, W / 2, 332, 28, { fill: '#d9f3a8' }); if (r.near) kit.text((r.near.hungry ? `${t('도시락이 다 떨어졌어요')}  ·  ` : '') + (r.near.boss ? t('보스 체력이 {n}% 남았어요', { n: r.near.left }) : t('보스까지 {n}칸 남았어요', { n: Math.ceil(r.near.steps) })), W / 2, 228, 27, { fill: r.near.boss && r.near.left <= 30 ? '#ffb39c' : '#e6d9bb' }); const food = r.lunch || r.feast?.items; let yy = 374; if (food && Object.keys(food).length) { const xs = Object.entries(food).slice(-6), say = r.feast ? `${t('승리 잔치!')}  ${t('경험치')} +${r.feast.xp}%` : t('남은 도시락'); c.font = "25px 'Jua'"; const tw = c.measureText(say).width + 18, ws = xs.map(([, n]) => c.measureText(`${n}`).width + 62); let x = W / 2 - (tw + ws.reduce((a, b) => a + b, 0)) / 2; kit.text(say, x, yy, 25, { align: 'left', fill: '#e6d9bb' }); x += tw; xs.forEach(([id, n], i) => { kit.food(id, x + 20, yy, 18); kit.text(`${n}`, x + 44, yy, 25, { align: 'left', fill: '#fff1c9' }); x += ws[i]; }); yy += 38; } if (r.ups.length) { kit.text(r.ups.map((u) => `${tr(u.name)} Lv.${u.lv}!`).join('   '), W / 2, yy, 28, { fill: '#ffe08a' }); yy += 38; } if (r.down.length) kit.text(`${r.down.map((n) => tr(n)).join(', ')} — ${t('한 시간 쉬어요')}`, W / 2, yy, 24, { fill: '#cfd6c4' }), yy += 36; c.restore(); if (mode === 'done') planks(win, isle);
+  }
+  const STAY = { rest: '쓰러진 친구가 쉬어야 다음 층에 갈 수 있어요', food: '지난번만큼 쌀 특등급 작물이 모자라요 · 야영지에서 다시 싸면 갈 수 있어요', map: '보물지도가 한 장 더 있으면 다음 층에 갈 수 있어요' };
+  function planks(win, isle) { // 결과판 아래 단추: 가는 곳을 그대로 적음
+    const d = win && heart() ? api.run()?.deeper : undefined; if (isle) return plank('out', W / 2, 664, 370, t('빛을 따라 나가기'));
+    if (d && !d.why) { plank('deeper', W / 2 - 212, 632, 300, t('다음 층으로')); plank('regroup', W / 2 + 84, 632, 240, t('야영지로')); plank('out', W / 2 + 340, 632, 220, t('농장으로')); kit.text(t('보물지도 1장과 식량 {n} 사용', { n: d.meals.toLocaleString() }), W / 2 - 212, 684, 22, { fill: '#e6d9bb' }); return; }
+    if (d) kit.text(t(STAY[d.why]), W / 2 + 50, 684, 22, { fill: '#e6d9bb' }); const y = d ? 632 : 640;
+    if (win && !teach() && (!d || d.why === 'map')) return plank('out', W / 2 + 50, y, 300, t('농장으로'));
+    plank('regroup', W / 2 - 120, y, 310, t(d ? '야영지로' : !teach() ? (grown() ? '강화하러 가기' : '훈련하러 가기') : win ? '야영지로' : '다시 가 보기')); plank('out', W / 2 + 220, y, 270, t('농장으로'));
   }
   function drawPops() {
-    for (const p of pops) { const q = p.t / 1300, z = q < .1 ? lerp(.4, 1.3, q / .1) : q < .2 ? lerp(1.3, 1, (q - .1) / .1) : 1; c.save(); c.globalAlpha = q > .7 ? 1 - (q - .7) / .3 : 1; c.translate(p.x, p.y - E.out(q) * 50); c.scale(z, z); kit.text(p.text, 0, 0, p.size, { fill: kit.grad(0, p.size, ...p.col) }); c.restore(); }
+    for (const p of pops) { const q = p.t / 1300, z = q < .1 ? lerp(.4, 1.3, q / .1) : q < .2 ? lerp(1.3, 1, (q - .1) / .1) : 1; c.save(); c.globalAlpha = clamp((p.ms - p.t) / 390, 0, 1); c.translate(p.x, p.y - E.out(Math.min(1, q)) * 50); c.scale(z, z); kit.text(p.text, 0, 0, p.size, { fill: kit.grad(0, p.size, ...p.col) }); c.restore(); }
   }
   function drawIris() {
     if (ui.iris < 1) { c.fillStyle = '#0c1208'; c.beginPath(); c.rect(0, 0, W, H); const R = E.io(ui.iris) * 820; for (let i = 60; i >= 0; i--) { const a = (i / 60) * TAU, d = R * (1 + .06 * Math.sin(i * 1.7)); c[i === 60 ? 'moveTo' : 'lineTo'](W / 2 + Math.cos(a) * d, H / 2 + Math.sin(a) * d); } c.closePath(); c.fill('evenodd'); }
@@ -394,18 +468,21 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   function draw() {
     const dpr = canvas.width / W, sh = ui.shake; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); spots = []; c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
     if (lob) { lob.draw(); for (const p of parts) drawPart(p); lob.note(); drawPops(); if (ui.ask) drawAsk(); else if (mode === 'lobby' && ui.iris === 1) campHint(); spots = guide.busy || !ui.ask ? guided() : spots; drawIris(); c.restore(); return; }
-    c.save(); c.translate(W / 2 + rnd(-sh, sh), H / 2 + rnd(-sh, sh)); c.scale(1.02, 1.02); c.translate(-W / 2, -H / 2); ground();
-    const all = [...objs.map((o) => [o.y, () => drawObj(o)]), ...units.map((u) => [u.y, () => drawPet(u)]), [keep.y, keep.draw]].sort((a, b) => a[0] - b[0]); for (const [, f] of all) f(); for (const p of parts) drawPart(p); ferns();
+    c.save(); c.translate(W / 2 + rnd(-sh, sh), H / 2 + rnd(-sh, sh)); c.scale(1.02, 1.02); c.translate(-W / 2, -H / 2); ground(); gateLight();
+    const all = [...objs.map((o) => [o.y - (o.kind === 'haechi' ? 60 : 0), () => drawObj(o)]), ...units.map((u) => [u.y, () => drawPet(u)]), [keep.y, keep.draw]].sort((a, b) => a[0] - b[0]); for (const [, f] of all) f(); for (const p of parts) drawPart(p); ferns();
     if (ui.mark > 0) { const u = alive()[0]; if (u) { c.save(); c.translate(u.x + 10, u.y - 176); c.scale(ui.mark, ui.mark); kit.text('!', 0, 0, 84, { fill: kit.grad(0, 84, '#fff3b0', '#ff5a34') }); c.restore(); } } c.restore();
     const v = c.createRadialGradient(W / 2, H * .52, 360, W / 2, H * .52, 800); v.addColorStop(0, 'rgba(6,10,4,0)'); v.addColorStop(1, 'rgba(6,10,4,.72)'); c.fillStyle = v; c.fillRect(0, 0, W, H); if (ui.dim > 0) { c.fillStyle = `rgba(8,10,16,${ui.dim})`; c.fillRect(0, 0, W, H); } if (ui.flash > .01) { c.globalAlpha = ui.flash; c.fillStyle = '#fff3cf'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
     drawPops();
     drawHud(); if (ui.title > 0) { c.save(); c.globalAlpha = ui.title; kit.text(placeName(), W / 2, 220, 84, { fill: kit.grad(220, 84, '#fffbe0', mood().title) }); for (let i = 0; i < run.star; i++) kit.starPath(W / 2 + (i - (run.star - 1) / 2) * 58, 304, 24, '#ffd65a'); if (run.trait && ui.road > 0) { const T = MAP_TRAITS[run.trait]; c.translate(W / 2, 372); c.scale(ui.road, ui.road); kit.text(traitName(run.trait), 0, 0, 46, { fill: '#ffe08a' }); kit.text(t(T.good), 0, 42, 26, { fill: '#cdf59a' }); kit.text(t(T.bad), 0, 74, 26, { fill: '#ffb39a' }); } c.restore(); }
-    if (ui.done && !(ui.cover && ui.map === 1)) drawDone(); if (ui.map > 0) drawMap(); drawCharm(); drawPiece(); if (ui.ask) drawAsk(); if (teach()) { if (mode === 'idle') trailHint(); else if (mode === 'done' && ui.done?.how === 'clear') guide.hint('야영지에서 원석을 써 보게', [520, 604], 520, 440); } spots = guided();
-    drawIris(); c.restore();
+    if (ui.done && !(ui.cover && ui.map === 1) && !ui.ask?.list) drawDone(); if (ui.map > 0) drawMap(); drawCharm(); drawPiece(); if (ui.ask) drawAsk(); if (teach()) { if (mode === 'idle') trailHint(); else if (mode === 'done' && ui.done?.how === 'clear') guide.hint('야영지에서 원석을 써 보게', [520, 604], 520, 440); } spots = guided();
+    drawIris(); if (ui.light > 0) { c.globalAlpha = ui.light; c.fillStyle = '#f4ffdc'; c.fillRect(0, 0, W, H); } c.restore();
   }
   const guided = () => { const xs = guide.draw(hover); return guide.busy ? xs : spots; }; // 촌장이 말하는 동안엔 말풍선만 눌림
   function campHint() { // 야영지: 고르기 → 도시락 → 떠나기, 그리고 처음 다녀온 뒤엔 강화제
     if (guide.busy) return; if (lob.training && !told.gym && api.view().roster.some((p) => !p.lent)) { told.gym = true; let seen = ''; try { seen = localStorage.getItem(GYM_TOLD); localStorage.setItem(GYM_TOLD, '1'); } catch {} if (!seen || lesson) { guide.say('gym'); return; } } // 훈련 자리를 처음 펼쳤을 때 한 번
+    if (!teach() && !lesson && !told.pill) { // 🌟 최대 레벨에 처음 도달했거나 영단을 처음 얻었을 때 한 번씩 (영단 이야기를 들었으면 앞의 것은 건너뜀)
+      told.pill = true; const v = api.view(), key = v.bag.pill ? 'pill' : v.roster.some((p) => !p.lent && p.need === 0) ? 'full' : ''; let seen = ''; try { seen = localStorage.getItem(PILL_TOLD) || ''; if (key && seen !== 'pill' && seen !== key) localStorage.setItem(PILL_TOLD, key); } catch {} if (key && seen !== 'pill' && seen !== key) { guide.say(key); return; }
+    }
     if (lesson === 'gym') { if (!lob.training) return guide.hint('훈련하기를 눌러 보게', [1022, 500], 668, 60); if (!api.view().gym.length) return guide.hint('키울 펫을 고르게. 넷까지 세울 수 있다네', lob.seat(0), 668, 60); lesson = ''; sleep(900).then(() => on && mode === 'lobby' && guide.say('bye')); return; }
     if (lesson) { const v = api.view(), b = v.bag, up = v.roster.reduce((a, p) => a + (p.plus || 0), 0), end = (key, ms) => { lesson = ''; sleep(ms).then(() => on && mode === 'lobby' && guide.say(key).then(() => { if (key !== 'alone') lesson = 'gym'; })); }; told.up ??= up; if (up > told.up) return end('strong', 1700); if (!lob.board) return; if (b.potion && !lob.canFeed) return end(v.roster.length ? 'later' : 'alone', 900); if (b.potion) guide.hint('특등급 작물을 더하면 펫이 더 세진다네', [779, 290, 1], 668, 60); else if (b.stone >= 5) guide.hint('원석 다섯 개로 강화제를 하나 만들어 보게', [521, 290, 1], 668, 60); return; }
     if (!teach()) return; const n = lob.picked.length, full = n >= Math.min(4, api.view().roster.filter((p) => !p.rest).length), fed = Object.keys(lob.lunch).length;
@@ -417,30 +494,31 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   }
   function step(ms) {
     const dt = Math.min(ms, 50); now += dt; const over = []; for (const w of tweens) { w.t += dt; const p = clamp(w.t / w.ms, 0, 1); w.fn(w.ease(p)); if (p >= 1) over.push(w); } tweens = tweens.filter((w) => !over.includes(w)); for (const w of over) w.ok();
-    const k = dt / 1000; parts = parts.filter((p) => (p.t += dt) < p.life); pops = pops.filter((p) => (p.t += dt) < 1300); for (const p of parts) { p.vy += p.g * k; const d = Math.exp(-p.drag * k); p.vx *= d; p.vy *= d; p.x += p.vx * k; p.y += p.vy * k; p.rot += p.vr * k; if (p.floor && p.y > p.floor && p.vy > 0) { p.y = p.floor; p.vy *= -.35; p.vx *= .5; p.vr *= .5; } }
+    const k = dt / 1000; parts = parts.filter((p) => (p.t += dt) < p.life); pops = pops.filter((p) => (p.t += dt) < p.ms); for (const p of parts) { p.vy += p.g * k; const d = Math.exp(-p.drag * k); p.vx *= d; p.vy *= d; p.x += p.vx * k; p.y += p.vy * k; p.rot += p.vr * k; if (p.floor && p.y > p.floor && p.vy > 0) { p.y = p.floor; p.vy *= -.35; p.vx *= .5; p.vr *= .5; } }
     ui.rush = lerp(ui.rush, clamp((trip - tripWas) / Math.max(dt, 1) / 1.1, 0, 1), 1 - Math.exp(-dt / 160)); tripWas = trip;
-    ui.shake *= Math.exp(-dt / 70); if (ui.shake < .3) ui.shake = 0; ui.flash *= Math.exp(-dt / 110); for (const u of units) { kit.flex(u, dt); u.hud *= Math.exp(-dt / 160); u.hpg = u.hpg > u.hpv ? Math.max(u.hpv, u.hpg - u.max * k * .55) : u.hpv; if ((mode === 'idle' || mode === 'lobby' && !u.run) && !u.down && !u.z && Math.random() < dt / 5200) hop(u, 24, 260); }
+    ui.shake *= Math.exp(-dt / 70); if (ui.shake < .3) ui.shake = 0; ui.flash *= Math.exp(-dt / 110); for (const u of units) { kit.flex(u, dt); if (u.wing) u.up = clamp((u.up || 0) + dt * (u.run || u.aloft ? .004 : -.003), 0, 1); u.hud *= Math.exp(-dt / 160); u.hpg = u.hpg > u.hpv ? Math.max(u.hpv, u.hpg - u.max * k * .55) : u.hpv; if ((mode === 'idle' || mode === 'lobby' && !u.run) && !u.down && !u.z && Math.random() < dt / 5200) hop(u, 24, 260); }
   }
   const due = pacer();
-  function loop(ts) { if (!on) return; raf = requestAnimationFrame(loop); if (!due(ts)) return; const r = canvas.getBoundingClientRect(), w = Math.round(Math.min(r.width * devicePixelRatio, 2560)); if (w && canvas.width !== w) { canvas.width = w; canvas.height = Math.round((w * H) / W); } step(ts - last); last = ts; if (!bt?.shown) draw(); }
+  function loop(ts) { if (!on) return; raf = requestAnimationFrame(loop); if (!due(ts)) return; const r = canvas.getBoundingClientRect(), w = Math.round(Math.min(r.width * devicePixelRatio, 2560)); if (w && canvas.width !== w) { canvas.width = w; canvas.height = Math.round((w * H) / W); } step(Math.max(0, ts - last)); last = ts; if (!bt?.shown) draw(); }
 
   // ── 손
-  const spot = (ev) => { const r = canvas.getBoundingClientRect(), x = ((ev.clientX - r.left) / r.width) * W, y = ((ev.clientY - r.top) / r.height) * H; for (let i = spots.length - 1; i >= 0; i--) { const o = spots[i]; if (o.r ? Math.hypot(x - o.x, y - o.y) < o.r : Math.abs(x - o.x) < o.w && Math.abs(y - o.y) < o.h) return o.k; } return ''; };
-  const usable = (k) => (guide?.busy ? k.startsWith('chief') : mode === 'lobby' ? k !== 'depart' || lob.picked.length > 0 && run.phase === 'party' : k === 'music' || k === 'sfx' ? !ui.map && !ui.ask : k.startsWith('go:') || ['map', 'home', 'flag', 'shut'].includes(k) ? mode === 'idle' : k.startsWith('opt:') ? mode === 'ask' : (k === 'out' || k === 'regroup') && mode === 'done');
+  const xy = (ev) => { const r = canvas.getBoundingClientRect(); return [((ev.clientX - r.left) / r.width) * W, ((ev.clientY - r.top) / r.height) * H]; };
+  const spot = (ev) => { const [x, y] = xy(ev); for (let i = spots.length - 1; i >= 0; i--) { const o = spots[i]; if (o.r ? Math.hypot(x - o.x, y - o.y) < o.r : Math.abs(x - o.x) < o.w && Math.abs(y - o.y) < o.h) return o.k; } return ''; };
+  const usable = (k) => (guide?.busy ? k.startsWith('chief') : mode === 'lobby' ? k !== 'depart' || lob.picked.length > 0 && run.phase === 'party' : k === 'music' || k === 'sfx' ? !ui.map && !ui.ask : k.startsWith('go:') || ['map', 'home', 'flag', 'shut'].includes(k) ? mode === 'idle' : k.startsWith('opt:') || k.startsWith('fare:') ? mode === 'ask' : (k === 'out' || k === 'regroup' || k === 'deeper') && mode === 'done');
   const CALM = ['shut', 'chief', 'lb:shut:', 'lb:hold:']; // 넓게 깔린 자리: 지나가도 소리가 안 남
-  const onMove = (ev) => { const k = spot(ev), h = usable(k) ? k : ''; if (h && h !== hover && !CALM.includes(h)) sfx.step(); hover = h; canvas.style.cursor = h && (h === 'chief' || !CALM.includes(h)) ? 'pointer' : 'default'; };
+  const onMove = (ev) => { if (lob) { lob.haul(...xy(ev)); if (lob.holding) { hover = ''; canvas.style.cursor = 'grabbing'; return; } } const k = spot(ev), h = usable(k) ? k : ''; if (h && h !== hover && !CALM.includes(h)) sfx.step(); hover = h; canvas.style.cursor = h && (h === 'chief' || !CALM.includes(h)) ? (lob?.loose(h) ? 'grab' : 'pointer') : 'default'; };
   const showMap = (v) => { if (v) told.map = true; sfx.paper(v); tween(v ? 420 : 220, (p) => { ui.map = v ? p : 1 - p; }, E.io); };
   function onDown(ev) {
     if (mode === 'cover') return hurry();
     if (guide.busy) { onMove(ev); return hover === 'chief:skip' ? guide.skip() : guide.next(); }
-    onMove(ev); const k = hover; press = k; if (!k) return;
-    if (k.startsWith('go:')) return go(Number(k.slice(3))); if (k.startsWith('opt:')) return ui.ask?.pick(k.slice(4)); if (k.startsWith('lb:')) return lob.press(k.slice(3)); if (k === 'depart') return setOut(); if (k === 'regroup') return regroup(); if (k === 'fold') return leave(true); if (k === 'shut') return showMap(false); if (k === 'out' || k === 'home') return leave(); sfx.tap(); if (k === 'map') return showMap(true); if (k === 'music') return music.toggle(); if (k === 'sfx') return toggleSfx();
-    if (k === 'flag') { ui.ask = { p: 0, title: t('이만 물러날까요?'), opts: [['yes', t('물러난다')], ['no', t('더 간다')]], pick: retreat }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back); }
+    onMove(ev); const k = hover; press = k; if (!k) { if (mode === 'lobby' && spot(ev) === 'depart') lob.nobody(); return; }
+    if (k.startsWith('go:')) return go(Number(k.slice(3))); if (k.startsWith('opt:')) return ui.ask?.pick(k.slice(4)); if (k.startsWith('lb:pet:') && lob.grab(k.slice(7), ...xy(ev))) { try { canvas.setPointerCapture(ev.pointerId); } catch {} return; } if (k.startsWith('lb:')) return lob.press(k.slice(3)); if (k === 'depart') return setOut(); if (k === 'regroup') return regroup(); if (k === 'deeper') return prepare(); if (k.startsWith('fare:')) { sfx.tap(); ui.ask.fare = k.slice(5); return; } if (k === 'fold') return leave(true); if (k === 'shut') return showMap(false); if (k === 'out' || k === 'home') return leave(); sfx.tap(); if (k === 'map') return showMap(true); if (k === 'music') return music.toggle(); if (k === 'sfx') return toggleSfx();
+    if (k === 'flag') { ui.ask = { p: 0, title: t('이만 물러날까요?'), sub: run.star ? t('지금은 보물도 도시락도 다 들고 가요 · 쓰러지면 보물 1/3만 남아요') : '', opts: [['yes', t('물러난다')], ['no', t('더 간다')]], pick: retreat }; mode = 'ask'; tween(300, (p) => { if (ui.ask) ui.ask.p = p; }, E.back); }
   }
-  const onUp = () => { press = ''; };
+  const onUp = (ev) => { press = ''; if (mode === 'lobby') lob?.letGo(ev?.type === 'pointercancel'); };
   function onKey(e) { // 농장 단축키는 막고 Esc(뒤로)·M(음악)만
     if (e.ctrlKey || e.metaKey || e.altKey) return; e.stopPropagation(); if (e.repeat) return; if (e.key === 'm' || e.key === 'M' || e.key === 'ㅡ') return music.toggle(); if (guide.busy) { if (e.key === 'Escape') guide.skip(); else if (e.key === 'Enter' || e.key === ' ') guide.next(); return; } if (mode === 'lobby' && e.key === 'Enter') return setOut(); if (e.key !== 'Escape') return; if (mode === 'cover') return hurry();
-    if (bt) return bt.skip(); if (mode === 'lobby' && lob.back()) return; if (ui.map === 1) return showMap(false); if (mode === 'ask' && ui.ask?.pick === retreat) return retreat('no'); if (mode === 'ask' && ui.ask?.pick === dare) return dare('no'); if (mode === 'idle' && !ui.map || mode === 'done' || mode === 'lobby') leave();
+    if (bt) return bt.skip(); if (mode === 'lobby' && lob.back()) return; if (ui.map === 1) return showMap(false); if (mode === 'ask' && ui.ask?.back) return ui.ask.back(); if (mode === 'ask' && ui.ask?.pick === retreat) return retreat('no'); if (mode === 'ask' && ui.ask?.pick === dare) return dare('no'); if (mode === 'idle' && !ui.map || mode === 'done' || mode === 'lobby') leave();
   }
   return { enter, get open() { return on; } };
 }

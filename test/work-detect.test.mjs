@@ -50,6 +50,7 @@ test('결과로 성공·실패를 판단한다', () => {
 
 test('작업 보상이 들어가고 기록된다', () => {
   const g = new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-')), 'save.json'));
+  g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
   const c0 = g.state.coins, s0 = g.state.res.sun;
   g.onWork({ kind: 'push', project: 'p' });
   g.onWork({ kind: 'test-pass', project: 'p' });
