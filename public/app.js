@@ -171,14 +171,17 @@ function renderPetCard(x, y) {
     : `<div class="bond max"><div class="bond-h"><span>💗 ${t('최고로 친해요!')}</span></div><div class="bond-bar"><i style="width:100%"></i></div></div>`;
   const wait = p.treatIn > 0 ? t(' ({m}분 뒤)', { m: Math.ceil(p.treatIn / 60_000) }) : '';
   const canName = p.hearts >= state.petHeartsAt.name;
-  card.innerHTML = iconize(`<img class="face" src="/assets/props/pet-${p.pet}-face.webp" alt="">
+  if (x != null) card._h = null; // 새로 열 때는 늘 새로 그림
+  // 상태가 올 때마다(약 1초) 불리므로 바뀐 때만 씀 — 누르는 사이 단추가 새것으로 바뀌면 클릭이 씹힘. data-uid: 이름·하트가 똑같은 두 마리도 다른 카드로
+  const drawn = paint(card, iconize(`<img class="face" data-uid="${esc(String(p.uid))}" src="/assets/props/pet-${p.pet}-face.webp" alt="">
     <div class="info"><b>${esc(p.name)}</b>${p.name !== p.kind ? `<span class="pet-kind">${tr(p.kind)}</span>` : ''}${heartsHtml(p.hearts)}</div>
     <div class="acts"><button class="pbtn treat" ${p.treatIn > 0 || state.coins < state.petTreatCost ? 'disabled' : ''}>${treatIc} ${t('간식')} ${state.petTreatCost}🪙${wait}</button>
     ${petCardHome ? `<button class="pbtn alt see" title="${t('지금 이 펫이 있는 곳으로 가서 따라가요 (화면을 끌면 그만)')}">🐾 ${t('펫 보기')}</button>` : ''}</div>
     ${bond}
     <div class="pet-more">${petPerksHtml(p)}
       ${canName ? `<form class="pet-name"><input maxlength="10" placeholder="${t('이름 짓기')}" value="${p.name !== p.kind ? esc(p.name) : ''}" /><button class="pbtn alt">${t('저장')}</button></form>` : ''}</div>
-    <button class="close" title="${t('닫기 (Esc)')}">×</button>`);
+    <button class="close" title="${t('닫기 (Esc)')}">×</button>`));
+  if (!drawn) return;
   card.querySelector('.close').onclick = (e) => { e.stopPropagation(); closePetCard(); };
   const see = card.querySelector('.see');
   if (see) see.onclick = (e) => {

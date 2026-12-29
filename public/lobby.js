@@ -134,9 +134,9 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   }
   async function meal(uid) {
     const p = pet(uid), x = POST[who().indexOf(uid)]; if (busy || !p) return; const no = (text) => nope([x, 170], text); if (p.lv >= EXP_MAX_LV) return no(t('다 컸어요')); if (!p.meals) return no(t('오늘은 배불러요')); const f = p.food; if (f.have < f.n) return no(t('{name|이} 모자라요', { name: t(FOOD_NAME[f.id]) }));
-    busy = true; sfx.tap(); const r = await api.meal(uid); if (!r?.ok) { busy = false; return; }
+    busy = true; sfx.tap(); const r = await api.meal(uid).finally(() => { busy = false; }); if (!r?.ok) return; // 먹이가 날아가는 동안에도 이어서 줄 수 있게, 답을 기다리는 동안만 막음
     await Promise.all([0, 1, 2].map((i) => toss(`eat:${f.id}`, [x - 24, 254], [x, 156], 340, i * 90))); chew[uid] = now(); sfx.jeer('munch'); pop(x, 104, `${t('경험치')} +${r.xp}`, ['#f1ffd6', '#8fdc5a'], 27); const u = units.find((q) => q.uid === uid && !q.gone); if (u) hop(u, 40);
-    if (r.up) { await sleep(300); sfx.heal(); sparkle(x, 150, 20, '#ffd65a', 50); pop(x, 150, `Lv.${r.lv}!`, ['#fff7c0', '#ffb02e'], 40); if (u) { u.lv = r.lv; sparkle(u.x, u.y - 60, 14, '#ffd65a', 50); } } busy = false;
+    if (r.up) { await sleep(300); sfx.heal(); sparkle(x, 150, 20, '#ffd65a', 50); pop(x, 150, `Lv.${r.lv}!`, ['#fff7c0', '#ffb02e'], 40); if (u) { u.lv = Math.max(u.lv, r.lv); sparkle(u.x, u.y - 60, 14, '#ffd65a', 50); } }
   }
   // ── 🍀 네잎클로버: 누를 때마다 하나씩 곁들임 (보고 있는 펫의 이번 한 번만)
   const CLOVER = [645, 260]; let luck = 0, luckFor = '';
