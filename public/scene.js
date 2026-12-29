@@ -7,6 +7,8 @@ import { drawEgg, drawHatch, drawHatchFx, drawRim, eggStage, EGG_AT, HATCH } fro
 import { drawGrow, LAP_S } from './legend-glow.js';
 import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
 import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shoreTiles, setLakeOpen, isLakeOpen, lakeDist, wheelReach, wheelFront } from './water.js';
+import { gateOn, inHole, GATE_Z, MID, drawSwirl, drawGateLit, drawGateFloor, drawPortalBurst, PORTAL_ART, PORTAL_OPEN } from './portal.js';
+import { REVEAL, walkerAt, holeR, camAt, revealEnd, punch, glideStops, glideStep, glideZoom } from './moss-reveal.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream, MOSS, LANDS, MOSS_GLADES, MOSS_GIANTS, MOSS_GATE, mossOpenAt, mossTrailDist, inMossLand } from './frontier.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, penMoods, penRing, penSpreadPlan } from './pens.js';
 import { GROUND_STYLES, GROUND_BY_ID, BASE_STYLES, BASE_STYLE_OF } from './grounds.js';
@@ -39,7 +41,7 @@ const VIEW = frontierWorld(ZONE_SHOWN); // 개척지까지 다 연 땅 — 잠�
 const DRAW_PAD = 170; // 땅·숲·안개를 VIEW 너머로 더 그리는 px (상단 바·패널 너머로 화면을 밀어도 빈 곳이 안 보이게)
 const DRAW = { x0: VIEW.x0 - DRAW_PAD, y0: VIEW.y0 - DRAW_PAD, x1: VIEW.x1 + DRAW_PAD, y1: VIEW.y1 + DRAW_PAD };
 const drawBox = () => ({ x0: VIEW.x0 - DRAW_PAD, y0: VIEW.y0 - DRAW_PAD, x1: VIEW.x1 + DRAW_PAD, y1: VIEW.y1 + DRAW_PAD });
-const MOSS_X = WORLD_BASE.x1, MOSS_LIFT = 3.4; // 🍄 이끼 숲이 시작되는 화면 x · 열릴 때 구름이 걷히는 초
+const MOSS_X = WORLD_BASE.x1; // 🍄 이끼 숲이 시작되는 화면 x
 // 늘 초록인 칸인지: 이끼 숲 땅 (눈밭과 만나는 가장자리는 들쭉날쭉)
 const mossAt = (i, j) => ZONE_SHOWN.has('moss') && i - j > 38 && i - j >= 43 + (fbm(i * 0.22, j * 0.22, 71) - 0.5) * 9;
 // 🍄 큰 버섯이 밤에 빛나는 자리 (밑점에서 논리 px · 작은 것은 그만큼 줄여서)
@@ -848,6 +850,7 @@ const IMG_TREES = {
   'balloon-port-front': { src: '/assets/props/balloon-port-front.webp', ax: 210, ay: 178, crown: 0 }, // 정류장에서 앞 기둥·밧줄·깃발만 외곽선 따라 오린 것 (열기구 위에 다시)
   'heart-tree': { src: '/assets/props/heart-tree.webp', ax: 696.2, ay: 1300.1, crown: 0.42 }, // 🍄 4×4 심장 나무 (문은 왼쪽 앞을 봄)
   'moss-giant-teal': { src: '/assets/props/moss-giant-teal.webp', ax: 248, ay: 621, crown: 0.34 }, 'moss-giant-purple': { src: '/assets/props/moss-giant-purple.webp', ax: 197, ay: 685.8, crown: 0.38 }, 'moss-giant-family': { src: '/assets/props/moss-giant-family.webp', ax: 188.8, ay: 618.4, crown: 0.4 }, // 🍄 나무만큼 큰 버섯
+  'spirit-gate': { src: '/assets/props/moss-gate.webp', ax: 396, ay: 662.2, crown: 0, icon: '/assets/props/spirit-gate-icon.webp' }, // 🌀 농장에 놓는 돌문 (꾸미기 칸 그림은 빛이 켜진 것)
   'moss-gate': { src: '/assets/props/moss-gate.webp', ax: 396, ay: 662.2, crown: 0 }, // 이끼 낀 돌문 (밑점: 두 기둥 가운데)
   'world-tree': { src: '/assets/props/world-tree.webp', ax: 791, ay: 1520.7, crown: 0 }, // 4×4: 잎은 예전 크기 그대로, 줄기 아래~받침만 4/3배로 넓힘 (잎이 받침보다 1.8배 — 위가 덜 무거워 보이게)
   'beehive': { src: '/assets/props/beehive.webp', ax: 100, ay: 221, crown: 0 },
@@ -1153,6 +1156,7 @@ const TREE_VARIANTS = {
   'observatory': { img: 'observatory', w: 55.6 }, // 몸통 폭 56 과 같은 배율 (정지 그림은 508px)
   'observatory-base': { img: 'observatory-base', w: 56 },
   'heart-tree': { img: 'heart-tree', w: 164.1 },
+  'spirit-gate': { img: 'spirit-gate', w: 76.24 }, // 🌀 농장에 놓는 돌문: 이끼 숲 오솔길의 것보다 조금 작게 (GATE_Z)
   'moss-giant-teal': { img: 'moss-giant-teal', w: 59.5 }, 'moss-giant-teal-s': { img: 'moss-giant-teal', w: 48.8 }, 'moss-giant-purple': { img: 'moss-giant-purple', w: 44.5 }, 'moss-giant-purple-s': { img: 'moss-giant-purple', w: 36.5 }, 'moss-giant-family': { img: 'moss-giant-family', w: 67.8 }, 'moss-gate': { img: 'moss-gate', w: 95.3 },
   'moss-shroom-0': { img: 'glow-mushrooms', w: 15 }, 'moss-shroom-1': { img: 'glow-mushrooms', w: 12, flip: true }, 'moss-shroom-2': { img: 'glow-mushrooms', w: 18, flip: true }, // 🍄 저절로 난 빛나는 버섯
   'world-tree': { img: 'world-tree', w: 230.6 }, // 잎 폭은 0.17.0 처음 그대로 · 받침판은 4×4
@@ -1312,7 +1316,7 @@ const SNOW_TREE_BULBS = [[96, 192, 'Y'], [226, 192, 'G'], [212, 222, 'B'], [169,
   .map(([x, y, c]) => [x, y, { Y: '255,214,110', R: '255,110,90', B: '120,190,255', G: '130,235,120' }[c]]);
 const DECOR_ART = {
   bush: 'bush', barrel: 'barrel', crate: 'crate', 'order-board': 'order-board', 'goddess-statue': 'goddess-statue', 'name-sign': 'name-sign',
-  'heart-tree': 'heart-tree', lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'errand-center': 'errand-center', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', 'dig-site': 'dig-site', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
+  'heart-tree': 'heart-tree', 'spirit-gate': 'spirit-gate', lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'errand-center': 'errand-center', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', 'dig-site': 'dig-site', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar', greenhouse: 'greenhouse', waterwheel: 'waterwheel',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
@@ -2057,7 +2061,7 @@ const ROCKET = { W: 352, w: 35, ax: 172, ay: 395, knot: [245, 222], soil: [145, 
   T: { grab: 0.7, pop: 3.7, up: 4.3, gone: 5.6, back: 8.2, land: 8.9, end: 9.6 }, hand: [[9.19, -5.54], [8.82, -6.46]] }; // hand: 뽑기 그림 0·1 의 앞으로 뻗은 주먹 (블렌더 모델 팔 뼈 끝)
 CATAPULT.full = CATAPULT.hop0 + CATAPULT.hopGap * (CATAPULT.fill.length - 1) + CATAPULT.hopDur + 0.1; // 마지막 알이 담기면 가득 찬 그림으로
 const mfxPt = (F, x, y, m, [px, py]) => ({ x: x + m * (px - F.ax) * (F.w / F.W), y: y + (py - F.ay) * (F.w / F.W) });
-const WORKSHOP_IDS = new Set(['dig-site', 'heart-tree', 'jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen', 'chicken-coop', 'goddess-statue', 'name-sign', 'mailbox', 'golden-coop', 'observatory', 'seed-lab', 'errand-center']); // 누르면 카드·창 (우체통: 방명록, 황금 닭장: 황금알 줍기, 관측소: 별자리 도감)
+const WORKSHOP_IDS = new Set(['dig-site', 'heart-tree', 'spirit-gate', 'jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen', 'chicken-coop', 'goddess-statue', 'name-sign', 'mailbox', 'golden-coop', 'observatory', 'seed-lab', 'errand-center']); // 누르면 카드·창 (우체통: 방명록, 황금 닭장: 황금알 줍기, 관측소: 별자리 도감)
 // 🥚 황금알: 서버가 정한 노린 자리(닭장 가운데 + at)에서 가장 가까운 빈 땅 칸 (닭장에서 GOLDEN_EGG_RANGE 칸 안. 서버 game.js 와 같은 값)
 const GOLDEN_EGG_RANGE = 12;
 // 통로 장식은 한쪽 방향으로만 지나감: 그림 그대로면 i 축(오른쪽 아래 ↔ 왼쪽 위), 뒤집으면 j 축. 옆은 벽·기둥이라 못 지나감
@@ -2656,6 +2660,12 @@ export class Scene {
   followCam(dt) {
     const F = this.follow;
     this.rideVignette(F?.balloon != null);
+    if (F?.moss) { if (!this.reveal || !this.mossFog) this.follow = null; else this.mossCam(camAt(this.reveal.n, this.t - this.reveal.t0)); return; } // 🍄 안개가 걷히는 만큼 물러남 (화면을 끌면 그만)
+    if (F?.glide) {
+      const G = F.glide, c = this.cam, last = G.n === G.stops.length - 1; F.t += dt; Object.assign(G, glideStep(G, G.stops[G.n], dt));
+      const z = glideZoom(G), x = G.x0 + (G.x1 - G.x0) * G.k, y = G.y0 + (G.y1 - G.y0) * G.k; Object.assign(c, { z, x: x - W / 2 / z, y: y - H / 2 / z }); this.camChanged();
+      if (last && G.k > 0.999) this.follow = null; return;
+    }
     if (F?.train) { // 🚝 열차 가운데를 따라감. 조금 당겨서 보고, 지나가는 명소 이름도
       const m = (this.trains?.[F.n] || this.trains?.[0])?.mid;
       if (!m) { this.follow = null; return; }
@@ -5413,7 +5423,7 @@ export class Scene {
       if (ZONE_OPEN.has('moss')) ZONE_SHOWN.add('moss'); else ZONE_SHOWN.delete('moss');
       Object.assign(VIEW, frontierWorld(ZONE_SHOWN)); Object.assign(DRAW, drawBox());
       this.fogKey = undefined; // 잠긴 개척지 구름도 새 크기로
-      this.mossFog = !first && ZONE_OPEN.has('moss') ? { ...this.fogImage((x, y) => x - MOSS_X, { ...DRAW, x0: MOSS_X - 40 }), id: 'moss', dur: MOSS_LIFT } : null; // 막 열렸으면 보여 줄 때까지(liftMoss) 구름 아래
+      this.mossFog = (!first || this.state?.expedition?.out) && ZONE_OPEN.has('moss') ? { ...this.fogImage((x, y) => x - MOSS_X, { ...DRAW, x0: MOSS_X - 40 }) } : null; // 막 열렸으면 보여 줄 때까지(revealMoss) 구름 아래
       for (let n = this.clouds.length; n < (ZONE_OPEN.has('moss') ? 11 : 6); n++) this.clouds.push({ x: MOSS_X + (n - 6) * 380, y: WORLD.y0 + 80 + ((n * 170) % 460), r: 50 + (n % 3) * 10, v: 4 + (n % 3) });
     }
     setLakeOpen(true); // 화면에선 잠긴 호숫가(호수·능선·폭포)도 늘 그림 — 놓기·걷기·베기는 WORLD 경계(inWorld)가 막음 (서버는 저장의 실제 상태로 따로 판단)
@@ -5718,6 +5728,7 @@ export class Scene {
 
   // ---------- 상태/이벤트 ----------
   setState(s) {
+    if (['ready', 'place'].includes(s?.expedition?.spirit?.stage)) for (const n of [...PORTAL_ART, PORTAL_OPEN]) this.propImg(n); // 🌀 돌문을 놓자마자 끊김 없이 열리게 미리 받아 둠
     if (s.decorCatalog) {
       FOOT = Object.fromEntries(s.decorCatalog.filter((d) => d.foot).map((d) => [d.id, d.foot]));
       // 반려동물 집 → 그 집에 사는 동물 (꾸미기 목록의 pet)
@@ -6871,6 +6882,8 @@ export class Scene {
     }
     if (d.id === 'balloon-port') return; // 열기구는 컬링 전에 따로 (balloonFx)
     if (d.id === 'world-tree') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawWorldTreeFx(d, x, y, seed, night) }); return; }
+    if (d.id === 'spirit-gate') return this.gateFx(d, x, y, draw);
+    if (d.id === 'heart-tree') { const f = this.state?.expedition?.heart?.floor; if (f > 1 && !this.edit && !this.reveal && this.cam.z > 0.8) draw.push({ base: 1e9, f: () => this.drawHintLabel(x + REVEAL.door[0] * (d.flip ? -1 : 1), y - 26, tr({ k: '{n}층', v: { n: f } })) }); return; }
     if (d.id === 'dig-site') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawDigFx(d, x, y) }); return; }
     if (d.id === 'dew-spring') { draw.push({ base: iso.y(d.i + 1, d.j + 1) - 4 + 0.02, f: () => this.drawDewFx(d, x, y, seed) }); return; }
     if (d.id === 'name-sign') {
@@ -9821,7 +9834,7 @@ export class Scene {
     for (const d of this.state?.decor || []) {
       if (!WORKSHOP_IDS.has(d.id)) continue;
       const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) - this.decorLift(d);
-      if (y > base && this.spriteHit(artOf(d), x, y, d.flip, p.x, p.y)) { best = d; base = y; }
+      if (y > base && (this.spriteHit(artOf(d), x, y, d.flip, p.x, p.y) || (d.id === 'spirit-gate' && inHole((p.x - x) * (d.flip ? -1 : 1), p.y - y)))) { best = d; base = y; }
       // 🥚 황금알 자체도 누를 수 있게 (닭장 그림 밖 바닥에 있음)
     }
     return this.eggAt(e) || best;
@@ -11385,15 +11398,15 @@ export class Scene {
     if (!fog.length && !this.fogGone?.length && !this.mossFog) return;
     const by = Object.fromEntries((this.state?.frontier || []).map((z) => [z.id, z]));
     ctx.save();
-    if (this.mossFog) ctx.drawImage(this.mossFog.img, ...this.mossFog.box);
+    if (this.mossFog) this.drawMossFog();
     for (const { id, img, box } of fog) {
       ctx.globalAlpha = by[id]?.st === 'building' ? 0.86 + Math.sin(this.t * 1.5) * 0.07 : 1; // 🔨 공사 중엔 살짝 옅어지며 일렁임
       ctx.drawImage(img, ...box);
     }
     // 방금 열린 구역: 구름이 그쪽(바깥)으로 슉 밀려나며 옅어짐
-    this.fogGone = (this.fogGone || []).filter((g) => this.t - g.t0 < (g.dur || FOG_LIFT));
+    this.fogGone = (this.fogGone || []).filter((g) => this.t - g.t0 < FOG_LIFT);
     for (const g of this.fogGone) {
-      const u = Math.max(0, this.t - g.t0) / (g.dur || FOG_LIFT), e = g.id === 'moss' ? u * u * (3 - 2 * u) : 1 - (1 - u) ** 3, z = g.id === 'moss' ? MOSS : FRONTIER_BY_ID[g.id], far = (z?.grow || 200) * 1.1 * e;
+      const u = Math.max(0, this.t - g.t0) / FOG_LIFT, e = 1 - (1 - u) ** 3, z = FRONTIER_BY_ID[g.id], far = (z?.grow || 200) * 1.1 * e;
       const dx = z?.dir === 'west' ? -far : z?.dir === 'east' ? far : 0, dy = z?.dir === 'north' ? -far : z?.dir === 'south' ? far : 0;
       ctx.globalAlpha = 1 - u * u;
       ctx.drawImage(g.img, g.box[0] + dx, g.box[1] + dy, g.box[2], g.box[3]);
@@ -11431,8 +11444,55 @@ export class Scene {
     g.putImageData(im, 0, 0);
     return { img: c, box: [B.x0, B.y0, w * S, h * S] };
   }
-  // 🍄 막 열린 이끼 숲을 덮어 둔 구름을 걷음 (app 이 화면을 그리로 옮길 때)
-  liftMoss() { if (!this.mossFog) return; (this.fogGone ||= []).push({ ...this.mossFog, t0: this.t + 0.9 }); this.mossFog = null; } // 화면이 다 옮겨 간 뒤부터
+  // 🍄 막 열린 이끼 숲: 안개에 덮인 심장 나무 앞에서 시작해 나무 둘레부터 둥글게 걷힘. crew: 함께 싸우고 나온 펫 종류들 (없으면 걸어 나오는 이 없이)
+  revealMoss(crew = null) {
+    if (!this.mossFog) return 0;
+    const d = this.state?.decor?.find((x) => x.id === 'heart-tree'), c = d ? centerOf(d) : { i: MOSS.tree.i + 2, j: MOSS.tree.j + 2 }, x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), m = d?.flip ? -1 : 1;
+    const kinds = crew ? crew.filter((k) => PETS[k]).slice(0, 4) : [], at = iso.inv(x + REVEAL.door[0] * m, y + REVEAL.door[1]);
+    this.reveal = { t0: this.t, n: crew ? kinds.length + 1 : 0, x, y, m, at, base: d ? iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 : y, pets: kinds.map((kind, k) => ({ kind, uid: 0, i: 0, j: 0, fi: 0, fj: 1, dir: -1, ph: k * 0.23, tgt: null, run: false, pose: 'sit', hunt: null, react: null, wait: 0, hearts: 5 })) };
+    this.follow = { moss: true, t: 0 }; Object.assign(this.cam, { z: REVEAL.near }); this.mossCam(0);
+    return revealEnd(this.reveal.n);
+  }
+  // 🍄 촌장이 말하는 동안: 심장 나무 → 숲과 농장의 경계 → 마을회관. 말을 넘길 때마다 한 자리씩 옮겨 가, 이 숲이 농장 어느 쪽인지 눈으로 알게 함
+  glideHome() {
+    const b = BLD.hall.built ? BLD.hall : HOUSE, c = this.cam; if (c.x + W / 2 / c.z < MOSS_X) { const z = Math.max(REVEAL.far, zMin()), i = MOSS.tree.i + 2, j = MOSS.tree.j + 2; Object.assign(c, { z, x: iso.x(i, j) - W / 2 / z, y: iso.y(i, j) - 36 - H / 2 / z }); this.clampCam(); }
+    const x0 = c.x + W / 2 / c.z, y0 = c.y + H / 2 / c.z, x1 = iso.x(b.i + b.w / 2, b.j + b.d / 2), y1 = iso.y(b.i + b.w / 2, b.j + b.d / 2) - 26;
+    this.follow = { t: 0, glide: { k: 0, v: 0, n: 0, stops: glideStops(x0, x1, MOSS_X), z0: c.z, z1: 1.15, x0, y0, x1, y1 } };
+  }
+  glideOn(end = false) { const G = this.follow?.glide; if (G) G.n = end ? G.stops.length - 1 : Math.min(G.stops.length - 1, G.n + 1); }
+  mossCam(u) { // 나무 앞 → 숲 전체가 보일 만큼 물러남
+    const R = this.reveal, c = this.cam, z = REVEAL.near * (Math.max(REVEAL.far, zMin()) / REVEAL.near) ** u, tx = iso.x(MOSS.look.i, MOSS.look.j), ty = iso.y(MOSS.look.i, MOSS.look.j), k = u * 0.2, x = R.x - 8 + (tx - R.x) * k, y = R.y - 12 - 24 * Math.min(1, u * 4) + (ty - R.y + 34) * k;
+    Object.assign(c, { z, x: x - W / 2 / z, y: y - H / 2 / z }); this.camChanged();
+  }
+  drawMossFog() {
+    const R = this.reveal, F = this.mossFog, ctx = this.ctx, [bx, by, bw, bh] = F.box; if (!R) { ctx.drawImage(F.img, ...F.box); return; }
+    const h = this.t - R.t0; if (h > revealEnd(R.n)) { this.mossFog = null; return; }
+    const S = F.img.width / bw; ctx.drawImage(punch(this.fogWork ||= document.createElement('canvas'), F.img, (R.x - bx) * S, (R.y - 36 - by) * S, holeR(R.n, h) * S, h), bx, by, bw, bh);
+  }
+  // 문에서 걸어 나오는 클로드 일꾼과 펫들 · 문 안의 빛
+  pushReveal(draw) {
+    const R = this.reveal; if (!R) return; const h = this.t - R.t0; if (h > Math.max(revealEnd(R.n), R.n ? REVEAL.stay + REVEAL.off : 0)) { this.reveal = null; return; }
+    const lit = Math.min(1, h * 2 + 0.4) * Math.max(0, Math.min(1, (REVEAL.stay - h) / 2)); if (lit > 0) draw.push({ base: R.base + 0.001, f: () => { const ctx = this.ctx, x = R.x + REVEAL.door[0] * R.m, y = R.y + REVEAL.door[1]; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (0.62 + Math.sin(this.t * 2.1) * 0.08) * lit; ctx.drawImage(this.softGlow('255,226,130'), x - 26, y - 38, 52, 52); ctx.globalAlpha *= 0.6; ctx.drawImage(this.softGlow('206,244,130'), x - 48, y - 14, 80, 36); ctx.restore(); } });
+    for (let k = 0; k < R.n; k++) {
+      const w = walkerAt(k, h); if (!w) continue;
+      const i = R.at.i + (R.m > 0 ? w.a : w.b), j = R.at.j + (R.m > 0 ? w.b : w.a), x = iso.x(i, j), y = iso.y(i, j), base = Math.max(y, R.base + 0.01 + (y - R.y) * 1e-4), cheer = w.hop > 0.15 && w.hop < 1.05 ? Math.abs(Math.sin((w.hop - 0.15) / 0.9 * Math.PI * 2)) * 3 : 0;
+      if (!k) { const dir = w.walk ? 'down' : 'left', fr = w.walk ? Math.floor(h * 7) % 2 : 0; draw.push({ base, f: () => this.withAlpha(w.alpha, () => { const c = this.ctx; c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(x, y, 4.6, 1.7, 0, 0, 7); c.fill(); this.drawSprite(`farmer-${h < REVEAL.clear || w.walk ? 'down' : dir}-${fr}`, x, y - cheer); }) }); if (h > REVEAL.clear + 0.5 && h < REVEAL.clear + 3.2) draw.push({ base: 1e9, f: () => this.drawHintLabel(x, y - 25, tr('우와…!')) }); continue; }
+      const g = R.pets[k - 1]; g.i = i; g.j = j; g.tgt = w.walk || null; g.run = h > REVEAL.stay; g.dir = (w.side || -1) * R.m; if (!w.walk) { g.pose = 'wag'; if (w.hop && !g.react) g.react = { t: this.t, kind: 'pat' }; } else if (h > REVEAL.stay) g.react = null;
+      draw.push({ base, f: () => this.withAlpha(w.alpha, () => this.drawPet(x, y, g)) });
+    }
+  }
+  // 🌀 이끼 돌문 (나루의 영로): 장식으로 놓으면 문 안에 빛이 켜짐. openGate: 방금 놓은 문이 열리는 장면
+  openGate() { const d = this.state?.decor?.find((x) => x.id === 'spirit-gate'); if (!d) return false; this.gateT0 = this.t; const c = centerOf(d); this.focusPoint(iso.x(c.i, c.j), iso.y(c.i, c.j) - 24, 1.9); return true; }
+  gateH() { return this.t - (this.gateT0 ?? -99); } // 놓은 뒤 지난 초 (놓는 걸 본 게 아니면 이미 다 열린 것)
+  gateLit() { return gateOn(this.gateH()); }
+  gateSwirl(ctx, h) { drawSwirl(ctx, this.propImg('spirit-gate-loop'), h < 60 ? this.propImg(PORTAL_OPEN) : null, h); }
+  gateFx(d, x, y, draw) {
+    const on = this.gateLit(), ctx = this.ctx, t = this.t, base = iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4, inn = (f) => () => { ctx.save(); ctx.translate(x, y); ctx.scale(d.flip ? -GATE_Z : GATE_Z, GATE_Z); f(); ctx.restore(); };
+    const h = this.gateH(); for (const n of PORTAL_ART) this.propImg(n); if (h < 60 || this.state?.expedition?.spirit?.told === false) this.propImg(PORTAL_OPEN); if (!on) return;
+    draw.push({ base: -1e6 + y, f: inn(() => drawGateFloor(ctx, this.propImg('spirit-gate-floor'), t, on)) }, { base: base + 0.02, f: inn(() => { drawGateLit(ctx, this.propImg('spirit-gate-lit'), t, on); this.gateSwirl(ctx, h); drawPortalBurst(ctx, (c) => this.softGlow(c), h); }) });
+    if (on > 0.5 && !this.edit && this.state?.expedition?.spirit) draw.push({ base: 1e9, f: () => this.drawHintLabel(x - 4, y - 62, tr('숲의 심장')) });
+  }
+  focusHeart() { const d = this.state?.decor?.find((x) => x.id === 'heart-tree'); if (!d) return false; const c = centerOf(d); this.focusPoint(iso.x(c.i, c.j), iso.y(c.i, c.j) - 8, 1.15); return true; } // 문이 아래 메뉴에 가리지 않게
   fishingAt(e) {
     if (this.edit) return null;
     const p = this.toLocal(e), s = this.sp['ice-fishing'];
@@ -11766,13 +11826,11 @@ export class Scene {
   }
   // 🗺️ 개척지로 화면을 옮김: 안 열렸으면 🚧 팻말, 열렸으면 그 구역 한가운데 (호수 · 들판)
   // lift: 팻말을 화면 위쪽에 두기 (가운데에 뜨는 안내 창에 가리지 않게)
-  focusFrontier(id, { lift = false, jump = false } = {}) {
+  focusFrontier(id, { lift = false } = {}) {
     const z = id === 'moss' ? MOSS : (this.state?.frontier || []).find((x) => x.id === id) || FRONTIER_BY_ID[id];
     if (!z) return;
     const open = id === 'moss' || (this.state?.frontierOpen || []).includes(id);
-    if (id === 'moss') this.liftMoss();
     const c = open ? { lake: LAKE, meadow: MEADOW, moss: MOSS.look }[id] : { i: z.sign.i + 0.5, j: z.sign.j + 0.5 };
-    if (id === 'moss' && jump) { const { i, j } = MOSS.tree, q = 1.3; this.follow = null; Object.assign(this.cam, { z: q, x: iso.x(i, j) - W / 2 / q, y: iso.y(i, j) - 18 - H / 2 / q }); this.clampCam(); return; } // 🌳 방금 걸어 나온 심장 나무 앞에서 시작 (촌장의 말이 시작되면 펫 마을 빈터로 옮겨 감)
     if (c) this.focusPoint(iso.x(c.i, c.j), iso.y(c.i, c.j) - (open ? 0 : 14) + (lift && !open ? (H / 1.8) * 0.27 : 0), open ? 1.2 : 1.8);
   }
   // 🏠 농가로 화면 이동 (증축 잔치를 '나중에'로 닫았을 때 어디 있는지 보여 줌)
@@ -12911,6 +12969,7 @@ export class Scene {
     }
     // 🗺️ 안 열린 개척지: 그 땅을 덮는 안개 (꾸미기 중에도) + 🚧 개척 팻말 (나무에 가려지지 않게 맨 앞)
     draw.push({ base: 9e8, f: () => this.drawFrontierMist() });
+    this.pushReveal(draw);
     if (!this.edit && this.state?.frontier) {
       for (const { z, x, y } of this.frontierSigns()) if (inView(x, y)) draw.push({ base: 9e8 + 1 + y, f: () => this.drawFrontierSign(z, x, y) });
     }
@@ -13621,6 +13680,7 @@ export class Scene {
       for (const l of lamps) glow(l.x, l.y, 22 + Math.sin(this.t * 3 + l.x) * 1.5, 0.5);
       // 햇빛 온실: 낮에 모은 햇빛이 유리 안에서 은은하게 (줄지어 있어도 너무 밝지 않게 옅게, 천천히 숨 쉬듯)
       for (const g of greens) glow(g.x, g.y, 15, 0.2 + Math.sin(this.t * 0.9 + g.seed) * 0.04);
+      for (const d of decor) if (d.id === 'spirit-gate') { const on = this.gateLit(), c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j), m = d.flip ? -1 : 1; if (on && inView(x, y)) { ctx.globalAlpha = (0.6 + Math.sin(this.t * 1.7) * 0.07) * on * light.night; const gx = x + MID[0] * GATE_Z * m, gy = y + MID[1] * GATE_Z; ctx.drawImage(this.softGlow('120,235,140'), gx - 32, gy - 32, 64, 64); ctx.globalAlpha *= 0.6; ctx.drawImage(this.softGlow('200,240,130'), x - 9 * m - 29, y - 9, 58, 30); ctx.save(); ctx.globalAlpha = 0.24 * light.night; ctx.translate(x, y); ctx.scale(m * GATE_Z, GATE_Z); this.gateSwirl(ctx, this.gateH()); ctx.restore(); } } // 밤에도 회오리는 스스로 빛남
       for (const d of decor) if (d.id === 'heart-tree') { const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j); if (inView(x, y)) { const m = d.flip ? -1 : 1, lamp = (col, a, dx, dy, r) => { ctx.globalAlpha = a * light.night; ctx.drawImage(this.softGlow(col), x + dx * m - r, y + dy - r, r * 2, r * 2); }; lamp('255,190,100', 0.5 + Math.sin(this.t * 1.1) * 0.08, -10.5, 4, 21); lamp('255,190,100', 0.42 + Math.sin(this.t * 2.3) * 0.05, -35.9, 2.5, 9); lamp('120,225,235', 0.34 + Math.sin(this.t * 0.9) * 0.06, 31.3, 7, 11); } } // 🌳 문 · 돌등 · 뿌리 옆 버섯에서 새어 나오는 빛
       // 🍄 이끼 숲에 저절로 난 버섯: 미리 그려 둔 빛 한 장을 숨 쉬듯
       if (ZONE_SHOWN.has('moss')) for (const tr of trees) if (tr.lamps) {

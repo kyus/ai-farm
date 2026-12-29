@@ -31,12 +31,15 @@ export function unload(art) {
   for (const [src, wait] of imgs) if (HUGE.test(src)) { imgs.delete(src); wait.then((i) => i?.close?.()); }
   for (const src in art) if (HUGE.test(src)) delete art[src];
 }
+const plain = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+// 큰 그림은 미리 풀어 둠 (그릴 때마다 풀면 느림). 받은 파일째로 넘겨야 화면 밖에서 풀림 — <img> 를 넘기면 한 장에 0.13초씩 화면이 멈춤
+const huge = (src) => fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => createImageBitmap(b)).catch(() => plain(src));
 export function load(src) {
   if (src.endsWith('#deep')) { // ★3 부터: 같은 배경을 보랏빛 깊은 곳으로 물들임
     if (!imgs.has(src)) imgs.set(src, load(src.slice(0, -5)).then((i) => { if (!i) return i; const k = document.createElement('canvas'), g = k.getContext('2d'); k.width = i.width; k.height = i.height; g.drawImage(i, 0, 0); g.globalCompositeOperation = 'color'; g.globalAlpha = .55; g.fillStyle = '#7a4fd0'; g.fillRect(0, 0, k.width, k.height); g.globalCompositeOperation = 'multiply'; g.globalAlpha = 1; g.fillStyle = '#b9a6ea'; g.fillRect(0, 0, k.width, k.height); return k; }));
     return imgs.get(src);
   }
-  if (!imgs.has(src)) imgs.set(src, new Promise((ok) => { const i = new Image(); i.onload = () => (HUGE.test(src) ? createImageBitmap(i).then(ok, () => ok(i)) : ok(i)); /* 큰 그림은 미리 풀어 둠 (그릴 때마다 풀면 느림) */ i.onerror = () => ok(null); i.src = src; }));
+  if (!imgs.has(src)) imgs.set(src, HUGE.test(src) ? huge(src) : plain(src));
   return imgs.get(src);
 }
 

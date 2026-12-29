@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Game, DECOR, footOf } from '../src/game.js';
 import { visitView } from '../src/village.js';
 import { MOSS, MOSS_GLADES, MOSS_GIANTS, MOSS_GATE, FRONTIER, mossGround, inMossLand, mossOpenAt } from '../public/frontier.js';
-import { HEART_GATE, mossPower, petStats } from '../public/expedition.js';
+import { HEART_GATE, HEART_STAR, SPIRIT_NEED, mossPower, petStats } from '../public/expedition.js';
 
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-moss-')), 'save.json'));
 const wide = (g) => { g.state.frontier = Object.fromEntries(FRONTIER.map((z) => [z.id, { open: true }])); return g; }; // 개척지를 모두 넓힌 농장
@@ -42,8 +42,8 @@ test('🍄 1층을 처음 이기면 열림: 빈 칸에만 깔고, 이미 놓은 
   const v = g.view(); assert.ok(v.frontierOpen.includes('moss')); assert.ok(visitView(v).frontierOpen.includes('moss'), '구경 화면도'); assert.equal(v.frontier.length, FRONTIER.length);
 });
 
-test('🍄 땅이 생기기 전에 1층을 이긴 농장도 다음 때에 열림 · 심장 나무는 상점에 안 나옴', () => {
-  const g = wide(newGame()); g.finishFrontier(); assert.ok(!g.state.frontier.moss); g.state.expHeart = 1; g.finishFrontier(); assert.ok(g.state.frontier.moss.open);
+test('🍄 심장 나무는 상점에 안 나옴', () => {
+  const g = wide(newGame());
   const D = DECOR.find((d) => d.id === 'heart-tree'); assert.ok(D.cost === null && D.merchant && D.noTrade && D.max === 1); assert.equal(g.act({ type: 'buyDecor', id: 'heart-tree' }).ok, false);
 });
 
@@ -75,7 +75,7 @@ test('🍄 여기 집을 둔 펫: 체력·힘 +3%, 이긴 층이 두 배가 될 
   const g = wide(newGame()), s = g.state, [i, j] = MOSS_GLADES[1].map(Math.round); s.decor.push({ id: 'bear-den', uid: 8800, i, j }, { id: 'doghouse-corgi', uid: 8801, i: 30, j: 30 }); s.pets[8800] = { love: 150 }; s.pets[8801] = { love: 150 };
   assert.equal(g.view().expedition.land, undefined, '땅이 없으면 집을 놓을 때 알릴 것도 없음');
   const get = () => Object.fromEntries(g.expRoster().map((p) => [p.uid, p])), before = get(); assert.equal(before[8800].land, 0);
-  s.expHeart = 8; g.finishFrontier(); const now = get(), b = now[8800], base = petStats(b.pet, b.lv, b.plus, b.grow); assert.ok(Math.abs(b.land - 0.06) < 1e-9); assert.ok(Math.abs(g.view().expedition.land - 0.06) < 1e-9, '집을 놓기 전에도 얼마나 오르는지 보임');
+  s.expHeart = 8; assert.ok(g.openMoss()); const now = get(), b = now[8800], base = petStats(b.pet, b.lv, b.plus, b.grow); assert.ok(Math.abs(b.land - 0.06) < 1e-9); assert.ok(Math.abs(g.view().expedition.land - 0.06) < 1e-9, '집을 놓기 전에도 얼마나 오르는지 보임');
   assert.ok(Math.abs(b.hp - base.hp * 1.06) <= 1 && Math.abs(b.atk - base.atk * 1.06) <= 1 && b.hp > base.hp); assert.equal(b.agi, base.agi); assert.ok(b.power > before[8800].power); assert.deepEqual(now[8801], before[8801]);
 });
 
@@ -91,10 +91,26 @@ test('🍄 지도에 그린 큰 버섯과 돌문: 버섯은 길·물·나무를 
   for (const f of ['moss-giant-teal', 'moss-giant-purple', 'moss-giant-family', 'moss-gate']) assert.ok(fs.existsSync(`public/assets/props/${f}.webp`), f);
 });
 
-test('🍄 개척지를 모두 넓힌 농장에서만 열림: 먼저 이겼으면 기다렸다가, 마지막 안개가 걷힌 뒤에 열림', () => {
-  const g = newGame(), s = g.state, need = () => g.view().expedition.landNeed; s.expPieces = 16; assert.deepEqual(need(), FRONTIER.map((z) => z.name));
-  s.frontier = { lake: { open: true, done: 1 } }; assert.deepEqual(need(), ['햇살 들판']);
-  assert.equal(g.heartPrize({ floor: 1 }).land, 'wait'); assert.ok(!s.frontier.moss); assert.ok(!s.decor.some((d) => d.id === 'heart-tree')); assert.equal(g.heartPrize({ floor: 2 }).land, 'wait'); g.finishFrontier(); assert.ok(!s.frontier.moss);
-  const now = Date.now(); s.frontier.meadow = { start: now - 9, done: now }; g.finishFrontier(now); assert.ok(s.frontier.meadow.open && !s.frontier.moss, '들판의 안개가 걷히는 것부터'); g.finishFrontier(now + 5000); assert.ok(!s.frontier.moss);
-  g.finishFrontier(now + 9000); assert.ok(s.frontier.moss.open); assert.equal(need(), undefined); assert.ok(s.decor.some((d) => d.id === 'heart-tree'));
+test('🌀 영로: 조각을 다 맞추면 나루의 부탁 → 재료를 하나씩 건네고 개척지를 넓히면 돌문을 받음 → 놓으면 숲의 심장으로', () => {
+  const g = newGame(), s = g.state, V = () => g.view().expedition.spirit, X = () => g.view().expedition, got = () => V().list.filter((x) => x.ok).map((x) => x.k); s.dig = { ...s.dig, maps: [{ star: 1, seed: 1, theme: 'moss' }] };
+  s.expPieces = 15; assert.equal(V(), undefined); assert.equal(g.act({ type: 'spiritAsk' }).ok, false); s.expPieces = 16; assert.equal(V().stage, 'call'); assert.equal(g.act({ type: 'spiritGive', k: 'stone' }).ok, false, '부탁을 듣기 전');
+  assert.ok(g.act({ type: 'spiritAsk' }).ok); assert.equal(g.act({ type: 'spiritAsk' }).ok, false); assert.equal(V().stage, 'gather'); assert.equal(V().list.length, 6); assert.deepEqual(got(), []); assert.deepEqual(V().list.at(-1).left, FRONTIER.map((z) => z.name));
+  for (const [k, n] of SPIRIT_NEED) {
+    const put = (v) => { if (k === 'stone') g.expBag.stone = v; else s.stock[`prem-${k}`] = v; }; put(n - 1); assert.equal(g.act({ type: 'spiritGive', k }).ok, false, `${k} 모자람`); assert.equal(g.spiritHave(k), n - 1, '모자라면 안 가져감');
+    put(n + 7); assert.ok(g.act({ type: 'spiritGive', k }).ok); assert.equal(g.spiritHave(k), 7); assert.equal(g.act({ type: 'spiritGive', k }).ok, false, '두 번 안 받음'); assert.equal(g.spiritHave(k), 7);
+  }
+  for (const k of ['land', 'x', undefined, '__proto__']) assert.equal(g.act({ type: 'spiritGive', k }).ok, false); assert.equal(g.act({ type: 'spiritDone' }).ok, false, '땅이 남음'); assert.equal(V().stage, 'gather');
+  s.frontier = { lake: { open: true, done: 1 } }; assert.deepEqual(V().list.at(-1).left, ['햇살 들판']); s.frontier.meadow = { open: true, done: 1 }; assert.equal(V().stage, 'ready'); assert.ok(!s.inventory['spirit-gate']);
+  assert.ok(g.act({ type: 'spiritDone' }).ok); assert.equal(s.inventory['spirit-gate'], 1); assert.equal(g.act({ type: 'spiritDone' }).ok, false, '하나만'); assert.equal(V().stage, 'place'); assert.equal(X().heart, undefined); const r = g.expOpen(HEART_STAR); assert.equal(r.ok, false); assert.match(r.error, /돌문/); assert.equal(s.dig.maps.length, 1, '지도는 그대로');
+  let at; for (let i = -10; i < 30 && !at; i++) for (let j = -10; j < 30 && !at; j++) if (g.act({ type: 'placeDecor', id: 'spirit-gate', i, j }).ok) at = [i, j]; assert.ok(at); assert.deepEqual([V(), X().heart], [{ stage: 'open', told: false }, { floor: 1 }]);
+  const gate = s.decor.find((d) => d.id === 'spirit-gate'); assert.ok(g.act({ type: 'storeDecor', uid: gate.uid }).ok); assert.equal(V().stage, 'place', '치우면 다시 놓을 차례'); assert.ok(g.act({ type: 'placeDecor', id: 'spirit-gate', i: at[0], j: at[1] }).ok); assert.ok(g.act({ type: 'spiritTold' }).ok); assert.equal(V().told, true);
+  assert.ok(g.expOpen(HEART_STAR).ok); assert.ok(g.expClose().ok); assert.equal(s.dig.maps.length, 1);
+  assert.equal(g.heartPrize({ floor: 1, party: [{ pet: 'cat', hp: 10 }, { pet: 'dog', hp: 0 }, { pet: 'panda', hp: 3 }] }).land, true); assert.equal(V(), undefined, '부탁은 끝'); assert.deepEqual(X().out, ['cat', 'panda'], '살아서 나온 펫만 걸어 나옴'); assert.ok(s.decor.some((d) => d.id === 'spirit-gate'), '돌문은 남음');
+  const again = new Game(g.file); assert.equal(typeof again.state, 'object'); assert.ok(g.act({ type: 'mossSeen' }).ok); assert.equal(X().out, undefined, '끝까지 보면 다시 안 나옴'); assert.equal(g.heartPrize({ floor: 2 }).land, undefined); assert.equal(X().out, undefined); assert.deepEqual(X().heart, { floor: 3 });
+});
+
+test('🌳 첫 도전엔 층을 말하지 않음: 화면·기록 어디에도 1층이 없고, 이긴 뒤 2층부터 보임', () => {
+  const g = wide(newGame()), s = g.state; s.expPieces = 16; s.decor.push({ id: 'spirit-gate', uid: 8100, i: 40, j: 40 }); s.dig = { ...s.dig, maps: [{ star: 1, seed: 1, theme: 'moss' }, { star: 1, seed: 2, theme: 'moss' }] };
+  assert.ok(g.expOpen(HEART_STAR).ok); assert.ok(!s.log.some((x) => /층/.test(JSON.stringify(x)))); assert.ok(g.expClose().ok); s.expHeart = 1; assert.ok(g.expOpen(HEART_STAR).ok); assert.ok(s.log.some((x) => /\{n\}층|2층/.test(JSON.stringify(x))));
+  for (const f of ['adventure', 'lobby', 'app', 'scene']) for (const l of fs.readFileSync(`public/${f}.js`, 'utf8').split('\n')) { assert.ok(!/'[^'\n]*1층[^'\n]*'/.test(l), f); if (/'\{n\}층'/.test(l)) assert.match(l, /floorShown|deep|f > 1/, `${f}: 첫 도전에도 층이 보임`); }
 });

@@ -1,6 +1,6 @@
 // 👴 촌장 할아버지가 농장에 찾아와 보물지도 이야기를 들려주는 장면
 //  chiefInvite: 자기 낡은 지도를 건넴 (발굴지를 짓자마자 한 번 · 수락하면 별 0 원정으로)
-//  chiefMoss: 이끼 숲이 처음 열렸을 때 펫 집을 옮겨 보라고 두 마디
+//  chiefMoss: 이끼 숲이 처음 열렸을 때 세 마디: 다음 층은 심장 나무 아래 · 숲 · 펫 집을 옮겨 보라고
 //  chiefForest: 이끼 숲의 나무·버섯을 베거나 개울을 메우려는 순간, 손을 대기 전에 한마디
 //  chiefKeep: 발굴지를 짓기 전에 지도를 얻을 때마다 잘 모아 두라고 한마디 (처음엔 세 마디)
 import { t } from './i18n.js';
@@ -23,7 +23,7 @@ export function chiefKeep(el, { n, first, lv, ready, ...on }) {
   const lines = first ? [t(KEEP[0]), ready ? t(KEEP_NOW) : t(KEEP[1], { lv }), t(KEEP[2])] : [t(MORE[n % MORE.length], { n })];
   talk(el, { ...on, lines, btns: [['go', t('잘 모아 둘게요!'), null]] });
 }
-const MOSS = ['허허, 이끼 숲이 열렸구먼! 여긴 숲의 힘이 서린 땅이라네.', '펫 집을 이끼 숲으로 옮겨 보게. 원정에서 체력과 힘이 세질 걸세!'];
+const MOSS = ['허허, 저 나무가 문이었구먼! 아래로도 한참 더 이어진다던데.', '여긴 이끼 숲이라네. 숲의 힘이 서린 땅이지.', '펫 집을 이끼 숲으로 옮겨 보게. 원정에서 체력과 힘이 세질 걸세!']; // 말하는 동안 화면이 심장 나무에서 농장의 마을회관까지 옮겨 감 (scene.glideHome)
 export function chiefMoss(el, { done, ...on }) {
   talk(el, { ...on, lines: MOSS.map((x) => t(x)), btns: [['go', t('옮겨 볼게요!'), done]], pic: '<img class="cm-map" src="/assets/props/moss-land.webp" alt="">' });
 }
@@ -37,12 +37,14 @@ export function chiefForest(el, { kind, img, keep, go, ...on }) {
   return talk(el, { ...on, lines: [say], pic: img ? `<img class="cm-map cm-shroom" src="${img}" alt="">` : '', btns: [['go', stay, keep], ['alt', cut, go, bye]], esc: 0 });
 }
 // 한마디씩 넘기고 마지막에 그림과 버튼. Esc 는 esc 번째 버튼과 같음 (없으면 마지막). 버튼에 넷째 값이 있으면 누른 뒤 그 말을 남기고 감. 돌려주는 함수 = 아무것도 안 고르고 닫기
-function talk(el, { lines, btns, close, tap, pic = MAP, esc = btns.length - 1 }) {
-  let i = 0;
+// 한마디는 글이거나 { by: 'naru', say, more } — by: 말하는 이 (안 적으면 촌장) · more: 말풍선 아래에 붙일 것
+const FACES = { chief: ['chief', '촌장 할아버지'], naru: ['errand', '심부름꾼 나루'] };
+export function talk(el, { lines, btns, close, tap, pic = MAP, esc = btns.length - 1 }) {
+  let i = 0; const at = (n) => { const L = lines[n], [img, who] = FACES[L?.by || 'chief']; return { img, who, say: L?.say ?? L, more: L?.more || '' }; };
   const draw = () => { // keep-scroll-ok: 짧은 말풍선이라 스크롤이 없음
-    const last = i === lines.length - 1;
-    el.innerHTML = `<div class="card special chief-map${i ? ' on' : ''}"><div class="person"><img src="/assets/portraits/chief.webp" alt="">${last ? pic : ''}</div>
-      <div class="body"><div class="who">${t('촌장 할아버지')}</div><div class="say">${lines[i]}</div>
+    const last = i === lines.length - 1, L = at(i);
+    el.innerHTML = `<div class="card special chief-map${i && at(i - 1).img === L.img ? ' on' : ''}"><div class="person"><img src="/assets/portraits/${L.img}.webp" alt="">${last ? pic : ''}</div>
+      <div class="body"><div class="who">${t(L.who)}</div><div class="say">${L.say}</div>${L.more}
       ${last ? `<div class="btns">${btns.map(([k, label], n) => `<button class="pbtn ${k}" data-cm="${n}">${label}</button>`).join('')}</div>` : `<button class="cm-next" data-cm="next" aria-label="${t('다음')}">▼</button>`}</div></div>`;
     el.firstElementChild.onclick = (e) => {
       e.stopPropagation(); const k = e.target.closest('[data-cm]')?.dataset.cm;

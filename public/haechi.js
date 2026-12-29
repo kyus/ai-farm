@@ -59,8 +59,9 @@ export function createHaechi(u, h) {
     const [im, P] = body(u.row), key = u.row + S.pose + col, [x, y, w, hh, ox, oy] = P[S.pose]; if (!shapes.has(key)) { const k = document.createElement('canvas'), g = k.getContext('2d'); k.width = w >> 1; k.height = hh >> 1; g.drawImage(im, x, y, w, hh, 0, 0, k.width, k.height); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, k.width, k.height); shapes.set(key, k); }
     c.drawImage(shapes.get(key), (ox - AX) * K, (oy - AY) * K, w * K / SC, hh * K / SC);
   }
-  function warm() { // 싸움 전에: 그림을 그래픽 칩에 올리고 휘는 셈을 미리 해 둠 (포효 첫 순간에 멈칫하지 않게)
-    c.save(); c.globalAlpha = .004; c.scale(.02, .02); for (const q of [0, 1, 2, 3]) { const [im, P] = body(q); drawPose(c, im, 'idle', P); haechiFace(art, q); } for (const t of [0, 200, 420, 700, 1300]) drawBent(c, art[HAECHI_ART.roar], roarAt(t)); drawMerry(c, art, 0); acts.warm(); c.restore();
+  function warm() { // 싸움 전에: 그림을 그래픽 칩에 올리고 휘는 셈을 미리 해 둠 (포효 첫 순간에 멈칫하지 않게). 한꺼번에 하면 0.1초 멈춰서 할 일을 잘게 나눠 돌려줌 → 부르는 쪽이 한 장면에 하나씩
+    const all = [0, 1, 2, 3], jobs = [...all.map((q) => () => { const [im, P] = body(q); drawPose(c, im, 'idle', P); }), ...all.map((q) => () => haechiFace(art, q)), ...[0, 200, 420, 700, 1300].map((ms) => () => drawBent(c, art[HAECHI_ART.roar], roarAt(ms))), () => drawMerry(c, art, 0), ...acts.warm()];
+    return jobs.map((job) => () => { c.save(); c.globalAlpha = .004; c.scale(.02, .02); job(); c.restore(); });
   }
   const sky = () => seasonSky(c, leafPath, air, S, now());
   // 체력 막대의 계절 눈금 (4분의 1마다)

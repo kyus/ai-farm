@@ -6,7 +6,7 @@ import { HEART_STAR } from './expedition.js';
 
 export function createExpedition({ actResult, getState, fmtCost, sfx, toggleSfx, music, pets, onTrip }) {
   const view = () => getState()?.expedition || { roster: [] };
-  const trip = createAdventure({ pets, sfx, toggleSfx, music, fmtCost, onEnter: () => onTrip(true), onLeave: (to) => onTrip(false, to), api: {
+  const trip = createAdventure({ pets, sfx, toggleSfx, music, fmtCost, onEnter: () => onTrip(true), onLeave: (to, crew) => onTrip(false, to, crew), api: {
     view, working: () => !!getState()?.boosted, winter: () => currentSeason(getState()?.season) === 'winter',
     rumor: () => { const s = getState(), R = s?.errand?.rumor; return R?.doneAt ? 'away' : !s?.decor?.some((d) => d.id === 'errand-center') ? 'build' : R && !R.today ? 'ask' : ''; }, // 지도가 없을 때 구할 길: 심부름센터의 소문
     run: () => view().run, open: (star, theme) => actResult({ type: 'expOpen', star, theme }), start: (party, lunch, bell) => actResult({ type: 'expStart', party, lunch, bell }), move: (id) => actResult({ type: 'expMove', id }), event: (choice) => actResult({ type: 'expEvent', choice }),
@@ -14,8 +14,9 @@ export function createExpedition({ actResult, getState, fmtCost, sfx, toggleSfx,
     train: (uid) => actResult({ type: 'expTrain', uid }), meal: (uid) => actResult({ type: 'expMeal', uid }),
     brew: () => actResult({ type: 'expBrew' }), enhance: (uid, luck, ward) => actResult({ type: 'expEnhance', uid, luck, ward }),
   } });
-  async function start(guide = false, heart = false) { // heart: 🌳 이끼 숲의 심장 나무로 들어옴 — 숲의 심장 지도를 바로 펼침 · 지도 펼치기 (펼쳐 둔 지도나 가던 길이 있으면 그대로 이어서) · 지도가 없으면 야영지만 (펫 강화) · guide: 촌장의 낡은 지도로
-    const e = view().run; if (heart && view().heart && e?.phase !== 'run') { if (e?.star !== HEART_STAR && (view().maps > 0 || (e?.phase === 'party' && e.star)) && !(await actResult({ type: 'expOpen', star: HEART_STAR })).ok) return; }
+  async function start(guide = false, heart = false) { // heart: 🌳 돌문이나 심장 나무로 들어옴 — 숲의 심장으로 떠날 채비 · 지도 펼치기 (펼쳐 둔 지도나 가던 길이 있으면 그대로 이어서) · 지도가 없으면 야영지만 (펫 강화) · guide: 촌장의 낡은 지도로
+    let e = view().run; if (!heart && e?.phase === 'party' && e.star === HEART_STAR) { if (!(await actResult({ type: 'expClose' })).ok) return; e = view().run; } // 유적지로 들어오면 여느 지도로 (펼쳐 둔 숲의 심장은 낸 지도를 돌려받고 접음)
+    if (heart && view().heart && e?.phase !== 'run') { if (e?.star !== HEART_STAR && (view().maps > 0 || (e?.phase === 'party' && e.star)) && !(await actResult({ type: 'expOpen', star: HEART_STAR })).ok) return; }
     else if (guide ? e?.phase !== 'run' && !(e && !e.star) : !e && view().maps > 0) if (!(await actResult(guide ? { type: 'expOpen', star: 0 } : { type: 'expOpen' })).ok) return;
     trip.enter();
   }

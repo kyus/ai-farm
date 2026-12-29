@@ -5,13 +5,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { GUMIHO_STONE_P, PET_SKILLS, Game, CROPS, DECOR, levelNeed, MAP_LV, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
-import { HEART, HEART_STAR, HEART_GATE, heartK, heartStone, HEART_STAGE, stageOf, BREATH, CHARM, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
+import { typeLines } from '../public/exp-guide.js';
+import { HEART, HEART_STAR, HEART_GATE, heartK, heartStone, HEART_STAGE, stageOf, BREATH, CHARM, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, seatIn, closeSeats, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
 
 const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
 const maps = (...stars) => stars.map((star, k) => ({ star, seed: 101 + k * 37 })); // 별이 정해진 지도들
 // 하트 5개 펫 넷 (곰·코기·검은 고양이·롭이어)
 const LUNCH = { carrot: 3000 }; // 끝까지 가고도 남는 도시락
+const wide = (g) => { g.state.frontier = { ...g.state.frontier, lake: { open: true, done: 1 }, meadow: { open: true, done: 1 } }; g.state.decor.push({ id: 'spirit-gate', uid: 8100, i: 40, j: 40 }); return g; }; // 개척지를 모두 넓히고 이끼 돌문을 세운 농장 (숲의 심장에 갈 수 있음)
 const withParty = () => {
   const g = newGame(); g.state.lifetime.coins = (levelNeed(28) + levelNeed(29)) / 2;
   const homes = [['bear-den', 2], ['doghouse-corgi', 1], ['cat-tower-black', 1], ['rabbit-hutch-lop', 1]];
@@ -486,7 +488,7 @@ test('🌳 숲의 심장: 조각이 하나라도 모자라면 안 보이고 못 
 });
 
 test('🌳 숲의 심장: 조각을 다 모아야 열림 · 쉬운 지도 한 장을 내고, 안 떠나면 돌려받음', () => {
-  const g = withParty(), e = () => g.view().expedition; g.state.dig.maps = [{ star: 3, seed: 1, theme: 'moss' }, { star: 1, seed: 2, theme: 'ice' }, { star: 1, seed: 3, theme: 'moss', trait: 'gem' }];
+  const g = wide(withParty()), e = () => g.view().expedition; g.state.dig.maps = [{ star: 3, seed: 1, theme: 'moss' }, { star: 1, seed: 2, theme: 'ice' }, { star: 1, seed: 3, theme: 'moss', trait: 'gem' }];
   g.state.expPieces = EXP_PIECES - 1; assert.equal(e().heart, undefined); assert.equal(g.expOpen(HEART_STAR).ok, false); g.state.expPieces = EXP_PIECES; assert.deepEqual(e().heart, { floor: 1 });
   assert.ok(g.expOpen(HEART_STAR).ok); assert.deepEqual([e().run.star, e().run.floor, e().run.fare], [HEART_STAR, 1, { star: 1, theme: 'moss' }]); assert.deepEqual(g.state.dig.maps.map((m) => m.seed).sort(), [1, 2]);
   assert.ok(g.expOpen(HEART_STAR).ok); assert.equal(g.state.dig.maps.length, 2, '다시 눌러도 한 장만'); assert.ok(g.expOpen(3, 'moss').ok, '다른 지도로 바꿔 펼 수 있음'); assert.equal(e().run.floor, null); assert.deepEqual(g.state.dig.maps.map((m) => m.seed).sort(), [2, 3]);
@@ -495,7 +497,7 @@ test('🌳 숲의 심장: 조각을 다 모아야 열림 · 쉬운 지도 한 �
 });
 
 test('🌳 숲의 심장: 계절마다 방 하나(갈래 둘) 뒤에 해치 · 이기면 한 층 더 깊이 · 홀수 층 클로버, 짝수 층 부적, 4·8·16·32층 석상 · 지면 층은 그대로', () => {
-  const g = withParty(), bag = () => g.view().expedition.bag; g.state.expPieces = EXP_PIECES; g.state.stock['prem-pineapple'] = 9e6;
+  const g = wide(withParty()), bag = () => g.view().expedition.bag; g.state.expPieces = EXP_PIECES; g.state.stock['prem-pineapple'] = 9e6;
   const go = (road, hp = 1e6) => { g.state.dig.maps = maps(1); assert.ok(g.expOpen(HEART_STAR).ok); const list = g.view().expedition.roster.map((p) => p.uid); for (const u of list) delete g.state.pets[u].restUntil; assert.ok(g.expStart(list, { pineapple: 3000 }).ok); const e = g.state.exp; for (const p of e.party) Object.assign(p, { hp, max: hp, atk: hp > 1e5 ? 1e5 : 1 }); const seen = []; while (e.phase === 'run') { const next = g.expNext(e), id = next[Math.min(road, next.length - 1)]; seen.push(e.nodes[id].type); g.expMove(id); if (e.event) g.expEvent('leave'); } return { ...e.result, seen }; };
   const got = []; for (let f = 1; f <= 32; f++) { const st = bag().stone, r = go(f % 2); assert.equal(r.how, 'clear'); assert.equal(r.floor, f); assert.equal(r.gift, f % 2 ? 'luck' : 'ward'); assert.equal(r.maps, 0); assert.equal(r.piece, undefined); assert.equal(bag().stone - st, r.stone); assert.deepEqual(r.seen, f % 2 ? ['event', 'elite', 'elite', 'chest', 'boss'] : ['battle', 'battle', 'trap', 'spring', 'boss']); assert.equal(r.stone, heartStone(f) + (f % 2 ? 32 : 8)); if (r.statue) got.push([f, r.statue]); }
   assert.deepEqual(got.map(([f]) => f), [4, 8, 16, 32]); for (const [, id] of got) { assert.equal(g.state.inventory[id], 1); assert.ok(fs.existsSync(`public/assets/props/${id}.webp`)); assert.ok(DECOR.some((d) => d.id === id && d.cost == null)); }
@@ -504,7 +506,7 @@ test('🌳 숲의 심장: 계절마다 방 하나(갈래 둘) 뒤에 해치 · �
 });
 
 test('🌳 숲의 심장: 이긴 자리에서 바로 다음 층으로 — 같은 원정대·같은 양의 도시락·지도 한 장 · 못 가면 왜인지', () => {
-  const g = withParty(), run = () => g.view().expedition.run, prem = (id) => g.state.stock[`prem-${id}`] || 0; g.state.expPieces = EXP_PIECES; g.state.dig.maps = maps(1); g.state.stock['prem-pineapple'] = 5000; g.state.stock['prem-grape'] = g.state.stock['prem-carrot'] = 0;
+  const g = wide(withParty()), run = () => g.view().expedition.run, prem = (id) => g.state.stock[`prem-${id}`] || 0; g.state.expPieces = EXP_PIECES; g.state.dig.maps = maps(1); g.state.stock['prem-pineapple'] = 5000; g.state.stock['prem-grape'] = g.state.stock['prem-carrot'] = 0;
   assert.ok(g.expOpen(HEART_STAR).ok); const team = g.view().expedition.roster.map((p) => p.uid); assert.ok(g.expStart(team, { pineapple: 3000 }).ok); assert.equal(run().deeper, undefined, '가는 중엔 없음'); assert.equal(g.expNextFloor().ok, false);
   const win = () => { const e = g.state.exp; for (const p of e.party) Object.assign(p, { hp: 1e6, max: 1e6, atk: 1e5 }); while (e.phase === 'run') { g.expMove(g.expNext(e)[0]); if (e.event) g.expEvent('leave'); } assert.equal(e.result.how, 'clear'); };
   win(); g.state.dig.maps = []; assert.deepEqual(run().deeper, { why: 'map' }); assert.equal(g.expNextFloor().ok, false); assert.equal(g.state.exp.phase, 'done', '못 가면 결과판 그대로');
@@ -705,4 +707,18 @@ test('가방의 별 칸에 적힌 추천 힘은 그 칸을 눌러도 바뀌지 �
   assert.equal(recOf(HEART_STAR, stageFor(HEART_STAR, 'ice', []), 1), recOf(HEART_STAR, 'heart', 1), '얼음 신전 지도가 골라져 있어도');
   assert.notEqual(recOf(HEART_STAR, 'ice', 1), recOf(HEART_STAR, 'heart', 1));
   assert.equal(stageFor(3, 'moss', ['ice']), 'ice', '그 별의 지도가 얼음 신전뿐이면 얼음 신전'); assert.equal(stageFor(3, 'ice', ['moss', 'ice']), 'ice', '있으면 고른 곳 그대로'); assert.equal(stageFor(2, 'heart', []), 'moss');
+});
+test('🪑 야영지 자리: 빼도 나머지는 제자리 · 서 있던 펫끼리는 맞바꿈 · 새 펫은 그 자리 펫과 교대 · 떠날 때만 빈자리를 메움', () => {
+  const four = ['a', 'b', 'c', 'd'], gap = [null, 'b', 'c', 'd'];
+  assert.deepEqual(seatIn(four, 'a', 3), { seats: ['d', 'b', 'c', 'a'], out: null });
+  assert.deepEqual(seatIn(gap, 'd', 0), { seats: ['d', 'b', 'c', null], out: null }, '빈자리로 옮기면 있던 자리가 빔');
+  assert.deepEqual(seatIn(gap, 'e', 0), { seats: ['e', 'b', 'c', 'd'], out: null });
+  assert.deepEqual(seatIn(four, 'e', 1), { seats: ['a', 'e', 'c', 'd'], out: 'b' });
+  assert.deepEqual(seatIn(four, 'c', 2), { seats: four, out: null }, '제자리에 놓으면 그대로');
+  assert.deepEqual(four, ['a', 'b', 'c', 'd'], '받은 목록은 안 건드림');
+  assert.deepEqual(closeSeats([null, 'b', null, 'd']), ['b', 'd', null, null]);
+});
+test('👴 촌장의 말은 윗줄을 다 쓴 다음에 아랫줄을 씀 (둘째 줄이 같이 나왔다 사라졌다 다시 써지지 않음)', () => {
+  const lines = ['여기가 훈련 자리일세. 아래에서 ', '키울 펫을 누르면 이 자리에 선다네. ', '넷까지!'], all = lines.join(''); let was = '';
+  for (let n = -5; n <= all.length + 5; n++) { const got = typeLines(lines, n).join(''); assert.equal(got, all.slice(0, Math.max(0, n)), `${n}글자`); assert.ok(got.startsWith(was)); was = got; }
 });

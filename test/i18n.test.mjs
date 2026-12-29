@@ -101,3 +101,7 @@ test('t(): 한국어 조사, 영어 번역, 값도 번역', () => {
   assert.equal(tr({ k: '{m}분', v: { m: 5 } }, 'en'), '5m');
   assert.equal(t('🌙 오프라인 {d} 동안 작물이 자랐어요', { d: { k: '{h}시간 {m}분', v: { h: 1, m: 2 } } }, 'en'), '🌙 Crops grew for 1h 2m while you were offline');
 });
+
+test('tr 에는 채울 값이 있는 글을 넘기지 않음 (둘째 자리는 언어라 {n} 이 그대로 보임 — t 를 쓰거나 { k, v } 로)', () => {
+  for (const f of fs.readdirSync('public').filter((x) => x.endsWith('.js'))) assert.ok(!/\btr\('[^'\n]*\{\w+[|}]/.test(fs.readFileSync(`public/${f}`, 'utf8')), f);
+});

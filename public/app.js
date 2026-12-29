@@ -31,6 +31,7 @@ import { inMossLand, mossGround } from './frontier.js';
 const sfx = new Sfx();
 import { Scene, WIDE_BRUSH, BRUSH_SIZES, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf, PETS } from './scene.js';
 import { landName } from './land-map.js';
+import { createSpirit } from './spirit-quest.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html 에 적힌 글자(한국어 원문)를 고른 언어로: 글자 조각·title 등은 그대로 사전에서 찾고,
@@ -763,17 +764,18 @@ const WAKES = [
 function hatchShow(uid) { // 톡톡 → 우지직 → 펑
   const s = scene.hatchEgg(uid); if (s) for (const [ms, f] of [[80, 'knock'], [620, 'knock'], [1700, 'crackle'], [2780, 'giftOpen']]) setTimeout(() => sfx[f]?.(), ms); return s;
 }
-function greetLegend() {
+const wakeOf = (W) => { const at = state?.[W.key]?.at, d = at && state.decor.find((x) => x.id === W.id), p = d && petInfo(d.uid), memo = `ai-farm-${W.id}`; return { at, d, p, memo, seen: localStorage.getItem(memo) === String(at) }; };
+function holdLegend() { for (const W of WAKES) { const { p, seen } = wakeOf(W); if (maybeWake.on !== W.id) scene[W.hold] = !!p && !seen; } } // 깨어나는 걸 볼 때까지는 농장에 안 보임
+function maybeWake() {
   for (const W of WAKES) {
-    const at = state?.[W.key]?.at, d = at && state.decor.find((x) => x.id === W.id), p = d && petInfo(d.uid), memo = `ai-farm-${W.id}`, seen = localStorage.getItem(memo) === String(at);
-    if (greetLegend.on !== W.id) scene[W.hold] = !!p && !seen;
-    if (!p || seen || greetLegend.on || document.hidden || outing() || editing || $('loading') || diary.open || diary.recapOpen || recapBusy || recapDue() || !$('thanks').hidden || showcase) continue; // 다른 창이 떠 있으면 닫힌 뒤에
-    greetLegend.on = W.id; W.look(d.uid);
+    const { at, d, p, memo, seen } = wakeOf(W);
+    if (!p || seen || maybeWake.on || document.hidden || editing || $('loading') || diary.open || diary.recapOpen || recapBusy || recapDue() || !$('thanks').hidden || showcase) continue; // 다른 창이 떠 있으면 닫힌 뒤에
+    maybeWake.on = W.id; W.look(d.uid);
     setTimeout(() => {
-      const s = W.play(d.uid); if (!s) { greetLegend.on = null; return; } // 집을 막 치웠으면 다음에
-      localStorage.setItem(memo, at);
+      const s = !outing() && W.play(d.uid); if (!s) { maybeWake.on = null; return; } // 집을 막 치웠으면 다음에
       setTimeout(() => {
-        greetLegend.on = null; sfx.tada?.();
+        maybeWake.on = null; if (outing()) return; // 그새 원정을 떠났으면 돌아와서 다시
+        localStorage.setItem(memo, at); sfx.tada?.();
         const el = $('dig-pop'); el.dataset.pet = d.uid; el.hidden = false;
         el.innerHTML = `<div class="sp-card done"><img class="sp-pet" src="/assets/props/pet-${W.face}-face.webp" alt=""><div class="sp-txt"><b>${t(p.kind)}</b><span class="sp-gain">${t(W.gain)}</span><small>${t(W.say)}</small></div></div>`;
         el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(showDigPop.t);
@@ -798,20 +800,67 @@ const tripMusic = {
   toggle() { setMusic(!music.on); },
   leave() { if (localStorage.getItem('bgm') !== '1') music.stop(); music.setTheme('farm', 0.6); music.dropTapes(); },
 };
-const expUi = createExpedition({ actResult, getState: () => state, fmtCost, sfx: tripSfx, toggleSfx: () => setSfx(!sfx.on), music: tripMusic, pets: PETS, onTrip: (away, to) => { tripSfx.on = sfx.on; sfx.quiet = away; scene.paused = away; if (to === 'moss') showMoss(true); else if (!away) setTimeout(showMoss, 700); } });
+const expUi = createExpedition({ actResult, getState: () => state, fmtCost, sfx: tripSfx, toggleSfx: () => setSfx(!sfx.on), music: tripMusic, pets: PETS, onTrip: (away, to, crew) => { tripSfx.on = sfx.on; sfx.quiet = away; scene.paused = away; if (to === 'moss') showMoss(crew || []); else if (!away) setTimeout(showMoss, 700); } });
 // 🍄 숲의 심장 1층을 이기고 농장으로 돌아오면: 이끼 숲을 덮은 구름이 걷히고 그리로 화면을 옮겨 보여 줌
-let mossNews = false, mossSeenAt = -1e9;
-// 저절로 뜨는 창(마을 소식·결산·레벨 업·상인·건물 안내)은 원정 중에, 그리고 돌아와 새 땅을 보는 동안 기다림 (원정 화면 뒤에서 몰래 열려 돌아온 순간을 가리지 않게)
-const outing = () => expUi.open || performance.now() - mossSeenAt < 8000;
-const MOSS_INTRO_SEEN = 'ai-farm-moss-intro';
-function showMoss(now = false) { // now: 심장의 빛을 지나 바로 나옴 — 화면이 처음부터 이끼 숲에 있음
-  if (!(mossNews || now === true) || expUi.open) return;
-  mossNews = false; mossSeenAt = performance.now(); scene.focusFrontier?.('moss', { jump: now === true }); sfx.tada?.();
+let mossNews = false, holdUntil = 0, popHeld = 0;
+const inScene = () => document.body.classList.contains('scenic');
+// 원정 중 · 장면(돌문이 열림, 이끼 숲이 드러남, 촌장이 말함)이 이어지는 동안 · 장면이 끝나고 잠깐
+const outing = () => expUi.open || inScene() || performance.now() < holdUntil;
+// 🚪 저절로 뜨는 창은 모두 이 줄에 세워 한 문으로만 내보냄 (먼저 선 것이 먼저). outing 동안은 통째로 기다렸다가 끝나면 차례로.
+// 새로 만드는 창도 여기에만 — 다른 데서 따로 부르지 않음 (test/auto-pops.test.mjs 가 확인). 누른 결과로 뜨는 창(확인·납품 인사)은 바로 떠야 하니 해당 없음
+const AUTO_POPS = [maybeLevelUp, maybeHouseParty, maybeGoddessIntro, maybePremiumIntro, maybeGuestRoomIntro, maybeDigIntro, maybeMossOut, maybeMossIntro, maybeSpirit, maybeMapIntro, maybeMapKeep, maybeWheelIntro,
+  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake];
+function autoPops() {
+  if (outing()) { popHeld ||= Date.now(); return; }
+  for (const f of AUTO_POPS) { if (popOpen() || outing()) break; f(); } // 앞의 것이 창을 열거나 장면을 시작했으면 거기서 멈춤
+  popHeld = 0;
 }
+const popOpen = () => bigOpen() || levelUpOpen || convertOpen || !$('confirm-pop').hidden || !$('showcase').hidden; // 한 번에 하나씩: 닫으면 다음 것
+function showMoss(crew = null) { // crew: 심장의 빛을 따라 막 걸어 나온 펫들 — 안개 낀 심장 나무 앞에서 시작 (없으면 다른 창에서 열린 것)
+  crew ||= state.expedition?.out || null; if (!(mossNews || crew) || expUi.open) return;
+  mossNews = false; const s = scene.revealMoss?.(crew) || 0; if (!s) return;
+  scenic(true); setTimeout(() => { maybeMossIntro(); if ($('thanks').hidden) scenic(false); }, (s + 0.7) * 1000); // 이어서 촌장이 말하면 그 말이 끝날 때 메뉴가 돌아옴
+  setTimeout(() => { sfx.tada?.(); landTitle(t('이끼 숲')); }, (s - 2.6) * 1000);
+}
+// 장면이 이어지는 동안 메뉴를 거두고 글쇠도 안 받음 (촌장이 말할 때는 받음). 끝난 뒤 4초는 새 땅을 볼 틈: 밀린 창은 그 뒤에
+function scenic(on) { const B = document.body.classList; if (on === B.contains('scenic')) return; B.toggle('scenic', on); if (!on) { holdUntil = performance.now() + 4000; B.add('scenic-back'); setTimeout(() => B.remove('scenic-back'), 700); } }
+addEventListener('keydown', (e) => { if (inScene() && $('thanks').hidden) e.stopImmediatePropagation(); }, true);
+// 새 땅에 들어섰을 때 화면 가운데 위로 떠오르는 땅 이름
+function landTitle(name) { const el = document.createElement('div'); el.className = 'land-title'; el.textContent = name; document.body.appendChild(el); setTimeout(() => el.remove(), 3600); }
 // 구름이 다 걷힌 뒤 촌장 할아버지가 땅의 힘을 일러 줌 (끝까지 들어야 봤음으로 적음: 그 전에 새로고침해도 다시 나옴)
+// 이긴 뒤 문을 나서기 전이나 걸어 나오는 중에 새로고침했으면(농장이 아직 안개를 두르고 있음) 문에서 나오는 것부터 다시
+function maybeMossOut() { if (state.expedition?.out && scene.mossFog && !scene.reveal && !expUi.open && document.visibilityState === 'visible' && introQuiet()) showMoss(state.expedition.out); }
 function maybeMossIntro() {
-  if (!state.frontierOpen?.includes('moss') || mossNews || expUi.open || localStorage.getItem(MOSS_INTRO_SEEN) || document.visibilityState !== 'visible' || performance.now() < 5000 || performance.now() - mossSeenAt < 4500 || !introQuiet(true)) return;
-  scene.focusFrontier?.('moss'); clearTimeout(thanksTimer); chiefMoss($('thanks'), { close: closeThanks, tap: () => sfx.plant?.(), done: () => localStorage.setItem(MOSS_INTRO_SEEN, '1') });
+  if (!state.expedition?.out || (scene.mossFog && !inScene()) || mossNews || expUi.open || document.visibilityState !== 'visible' || performance.now() < 5000 || !introQuiet(inScene())) return;
+  const el = $('thanks'); clearTimeout(thanksTimer); scenic(true); scene.glideHome?.(); el.classList.add('low');
+  chiefMoss(el, { close: () => { scene.glideOn?.(true); closeThanks(); scenic(false); setTimeout(() => el.classList.remove('low'), 290); }, tap: () => { sfx.plant?.(); scene.glideOn?.(); }, done: () => actResult({ type: 'mossSeen' }) });
+}
+// 🌀 영로: 조각을 다 맞추면 촌장과 나루가 찾아와 재료를 부탁 → 하나씩 건넴 → 돌문을 받아 놓을 자리를 고름 → 스르륵 열림. 어디까지 했는지는 농장에 저장돼 새로고침해도 이어짐
+const spirit = () => state?.expedition?.spirit || null;
+const spiritUi = createSpirit({ el: () => $('thanks'), act: (a) => actResult(a), view: spirit, fmt, sfx, close: () => { closeThanks(); scenic(false); setTimeout(() => $('thanks').classList.remove('low'), 290); }, hold: () => clearTimeout(thanksTimer), place: placeGate, enter: () => enterHeart(), land: (name) => { const z = state.frontier?.find((x) => x.name === name); if (z) goTo({ to: 'frontier', id: z.id }); } });
+function maybeSpirit() {
+  const v = spirit(); if (!v || expUi.open || relicBook || document.visibilityState !== 'visible' || performance.now() < 5000 || !introQuiet(inScene())) return;
+  if (v.stage === 'call') spiritUi.call(); else if (v.stage === 'ready' && !spiritUi.later) spiritUi.ready(); else if (v.stage === 'open' && !v.told) { $('thanks').classList.toggle('low', inScene()); spiritUi.open(); } // 막 열린 문을 가리지 않게 아래에서
+}
+function renderSpirit() {
+  const v = spirit(), chip = $('spirit-chip'); chip.hidden = !v || v.stage === 'call' || v.stage === 'open'; if (chip.hidden) return spiritUi.sync();
+  const L = v.list || [], can = v.stage !== 'gather' || L.some((x) => !x.ok && x.have >= x.n);
+  chip.classList.toggle('can', can); paint(chip, `🌀<span class="bt"> ${t('영로')}</span> <b>${v.stage === 'gather' ? `${L.filter((x) => x.ok).length}/${L.length}` : t('돌문 세우기')}</b>`); chip.title = t('나루에게 건넬 재료 보기'); spiritUi.sync();
+}
+$('spirit-chip').addEventListener('click', openSpirit);
+function openSpirit() { const v = spirit(); if (v?.stage === 'place') return placeGate(); if (v?.stage === 'ready') return spiritUi.ready(); if (v?.stage === 'gather') return spiritUi.sheet(); }
+// 돌문을 손에 듦: 자리를 누르면 놓이고(dropGhost), 처음이면 꾸미기를 닫고 열리는 장면으로
+function placeGate() { if (!editing) setEditing(true); setGhost({ id: 'spirit-gate', flip: false }); }
+function gatePlaced() {
+  if (!spirit() || spirit().told || !scene.openGate?.()) return false; scenic(true); setGhost(null); setEditing(false); /* 장면부터: 꾸미기를 닫을 때 밀린 창이 끼어들지 않게 */ setTimeout(() => { maybeSpirit(); if ($('thanks').hidden) scenic(false); }, 4300); // 이어서 나루가 말하면 그 말이 끝날 때 메뉴가 돌아옴
+  for (const [ms, f] of [[1200, 'quake'], [2300, 'unlock'], [3000, 'tada']]) setTimeout(() => sfx[f]?.(), ms); return true;
+}
+// 🌳 돌문이나 심장 나무로: 못 들어가는 까닭은 그 자리에서 이웃 농부가 말함
+async function enterHeart() {
+  const X = state?.expedition, run = X?.run; if (!X?.heart) return;
+  if (run?.phase === 'run' && !run.floor) { const pick = await confirmBox({ title: t('🗺️ 원정대가 아직 동굴에 있어요'), body: `<p>${t('다녀온 뒤에 들어갈 수 있어요')}</p>`, buttons: [['go', t('원정 이어 가기'), 'go'], ['cancel', t('나중에'), 'alt']] }); if (pick === 'go') expUi.start(); return; }
+  if (!run?.star && !X.maps) return fieldSay([], { img: '/assets/props/moss-gate.webp', name: '숲의 심장' }, t('들어가려면 보물지도가 한 장 있어야 해요'), { no: true });
+  return expUi.start(false, true);
 }
 function openRelicBook(season = null) {
   relicBook = { season: season || currentSeason(state?.season) };
@@ -2039,7 +2088,7 @@ const scene = new Scene($('farm'), {
   onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
   onBubblePop: () => sfx.bubblePop?.(),
   onShardClick,
-  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void openRelicBook(); if (id === 'heart-tree') return void expUi.start(false, true); if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
+  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void openRelicBook(); if (id === 'heart-tree') return void enterHeart(); if (id === 'spirit-gate') return void ((state.frontierOpen?.includes('moss') && scene.focusHeart?.()) || enterHeart()); /* 이끼 숲이 열린 뒤엔 심장 나무로 데려다주는 지름길 */ if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
     workCardId = `bld:${id}`; workCardUid = null; renderWorkCard(x, y);
@@ -2178,13 +2227,12 @@ function closeReward(later = true) {
 // 다른 창이 떠 있지 않을 때 아직 안 고른 보상이 있으면 저절로 띄움
 function maybeReward() {
   if (!rewardBoot && state) { rewardBoot = true; for (const a of state.achPending || []) rewardLater.add(a.id); }
-  if (guideDone && !outing() && performance.now() > guideQuiet && !rewardFor && !convertOpen && state?.achPending?.length && !diary.open && !diary.recapOpen && !editing && $('thanks').hidden && versionChecked && !pendingUpdate && !recapDue() && !merchantNotice && !updateNotice) {
+  if (guideDone && performance.now() > guideQuiet && !rewardFor && !convertOpen && state?.achPending?.length && !diary.open && !diary.recapOpen && !editing && $('thanks').hidden && versionChecked && !pendingUpdate && !recapDue() && !merchantNotice && !updateNotice) {
     const a = state.achPending.find((x) => !rewardLater.has(x.id));
     if (a) openReward(a.id);
   }
-  renderReward();
-  renderRewardChip();
 }
+function syncReward() { renderReward(); renderRewardChip(); }
 // 위쪽 꼬리표: 아직 안 받은 보상이 있고 창이 닫혀 있으면 '🏆 받을 보상 N' — 누르면 보상 고르기 창
 function renderRewardChip() {
   const el = $('reward-chip'), n = state?.achPending?.length || 0, show = n > 0 && !rewardFor;
@@ -2236,7 +2284,7 @@ $('reward').addEventListener('click', async (e) => {
     toast(t('🎁 보상 {n}개를 받았어요 {gifts}', { n: r.got.length, gifts: Object.entries(sum).map(([k, n]) => `${PICKS[k].unit}+${fmt(n)}`).join(' ') }));
     closeReward(false);
     const next = state.achPending?.find((x) => !r.got.some((g) => g.id === x.id));
-    if (next) openReward(next.id); else maybeReward();
+    if (next) openReward(next.id); else { maybeReward(); syncReward(); }
     return;
   }
   const b = e.target.closest('[data-rw]');
@@ -2249,7 +2297,7 @@ $('reward').addEventListener('click', async (e) => {
   closeReward(false);
   // 더 받을 보상이 있으면 이어서 (꼬리표로 미뤄 둔 것도 — 받는 흐름이니 이어서 고르게)
   const next = state.achPending?.find((x) => x.id !== got);
-  if (next) openReward(next.id); else maybeReward();
+  if (next) openReward(next.id); else { maybeReward(); syncReward(); }
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && rewardFor) closeReward(); });
 // 주문 보상 문장 (레서판다 +10% 반영). html: 병 그림 포함
@@ -2357,7 +2405,7 @@ function update(s) {
   state = s;
   scene.setState(s);
   for (const id of opened) {
-    if (id === 'moss') { mossNews = true; localStorage.removeItem(MOSS_INTRO_SEEN); showMoss(); continue; }
+    if (id === 'moss') { mossNews = true; showMoss(); continue; }
     const z = s.frontier?.find((x) => x.id === id);
     if (!z) continue;
     toast(t('🗺️ {emoji} {name} 개척 완료 — 맵이 넓어졌어요!', { emoji: z.emoji, name: tr(z.name) }));
@@ -2382,15 +2430,14 @@ function update(s) {
   if (convCard) renderConvCard();
   if (workCardId) renderWorkCard();
   renderBarnPop();
-  maybeRecap();
   renderSeason();
-  maybeReward();
-  maybeBarnSay();
   maybeLayWater();
-  maybeConvertNote();
   renderVillageBadge();
   renderPetsBtn();
-  greetLegend();
+  holdLegend(); syncConvertNote();
+  renderSpirit();
+  autoPops();
+  syncReward();
   if (state.achPending?.length) $('diary-btn').classList.add('new'); // 받을 보상이 있으면 🏆 버튼에 표시
 }
 // 하루 결산: 자정이 지나 지난 하루가 생기면(켜 둔 채 넘겨도, 다음 날 처음 열어도) 한 번 띄움. 본 날은 브라우저에 기억
@@ -2450,7 +2497,7 @@ function nextGoal(s) {
   const w = s.waiting?.n ? s.waiting : null;
   waitSince = w ? waitSince || Date.now() : 0;
   // 🍄 이겨서 받을 이끼 숲이 개척지를 기다리는 중: 코인이 되면 맨 먼저, 모자라면 개척지 차례에
-  const mz = mossNeed() && s.frontier?.find((z) => z.st === 'ready'), mossGoal = () => t('🍄 {name|을} 넓히면 이끼 숲도 열려요 · 맵 끝 🚧 팻말을 눌러요', { name: landName(mossNeed()) });
+  const mz = mossNeed() && s.frontier?.find((z) => z.st === 'ready'), mossGoal = () => t('🌀 {name|을} 넓히면 나루가 영로를 이을 수 있어요 · 맵 끝 🚧 팻말을 눌러요', { name: landName(mossNeed()) });
   if (mz && s.coins >= mz.cost && (goalGo = { to: 'frontier', id: mz.id })) return mossGoal();
   const orders = (s.orders || []).filter((o) => o.ready).length;
   if (s.hasBoard && orders && (goalGo = { to: 'orders' })) return t('📋 납품할 수 있는 주문이 {n}개 있어요 · 주문 게시판을 눌러요', { n: orders });
@@ -2461,6 +2508,10 @@ function nextGoal(s) {
   if (s.dig?.shards?.length >= 3 && s.decor.some((d) => d.id === 'dig-site') && (goalGo = { to: 'dig' })) return t('⛏️ 유물 조각 3개가 묻혀 있어요 · 주우면 발굴을 이어 가요');
   const X = s.expedition;
   if (X?.run?.phase === 'run' && (goalGo = { to: 'camp' })) return t('🗺️ 원정대가 기다리고 있어요 · 눌러서 이어 가요');
+  const V = X?.spirit, gate = V?.stage === 'open' && s.decor.find((d) => d.id === 'spirit-gate');
+  if ((V?.stage === 'ready' || V?.stage === 'place') && (goalGo = { to: 'spirit' })) return t('🌀 이끼 돌문을 세울 자리를 골라요');
+  if (V?.stage === 'gather' && V.list.some((x) => !x.ok && x.have >= x.n) && (goalGo = { to: 'spirit' })) return t('🌀 나루에게 건넬 재료가 모였어요 · 눌러서 건네요');
+  if (gate && X.maps && X.roster.some((p) => !p.rest) && (goalGo = { to: 'gate', uid: gate.uid })) return t('🌀 이끼 돌문이 숲의 심장으로 이어졌어요 · 눌러서 보러 가요');
   if (X?.maps && !X.guide && !X.early && X.roster.some((p) => !p.rest && !p.lent) && (goalGo = { to: 'camp' })) return t('🗺️ 보물지도 {n}장 · 눌러서 원정대 야영지로 가요', { n: X.maps });
   // 🏠 농가 증축이 열렸으면 (코인이 되면) 바로 권함 — 농가를 누를 일이 없으면 못 찾고 지나침
   const hn = s.houseNext, houseOpen = hn && s.level >= hn.level;
@@ -2586,8 +2637,8 @@ async function frontierIntro(id) {
   });
   if (pick === 'go') openFrontier(id);
 }
-// 🍄 숲의 심장 1층을 이겼는데 개척지가 남아 이끼 숲이 기다리는 중이면 남은 개척지 이름들
-function mossNeed() { return (state?.expedition?.heart?.floor > 1 && state.expedition.landNeed) || null; }
+// 🌀 나루의 부탁을 받았는데 개척지가 남았으면 그 이름들
+function mossNeed() { const left = spirit()?.list?.find((x) => x.k === 'land')?.left; return left?.length ? left : null; }
 async function openFrontier(id) {
   const z = state?.frontier?.find((x) => x.id === id);
   if (!z) return;
@@ -2599,7 +2650,7 @@ async function openFrontier(id) {
     building: t('🔨 공사 중 — {left} 뒤에 열려요 (서버가 꺼져 있어도 시간이 지나면 끝나요)', { left: fmtTime(left / 1000) }),
   }[z.st] || '';
   const body = `<p>${tr(z.perk)}</p>
-    ${mossNeed() ? `<p><b>${t('🍄 {name|을} 넓히면 이끼 숲도 열려요', { name: landName(mossNeed()) })}</b></p>` : ''}
+    ${mossNeed() ? `<p><b>${t('🌀 {name|을} 넓히면 나루가 영로를 이을 수 있어요', { name: landName(mossNeed()) })}</b></p>` : ''}
     <p class="muted">${t('🗺️ 공사가 끝나면 맵이 그쪽으로 넓어져요 · 한 번에 한 곳만 공사해요')}</p>
     <p><b>${fmtCost(z.cost)}🪙</b> · ⏳ ${t('{h}시간 공사', { h: z.hours })} · Lv.${z.level}</p>${status ? `<p class="cf-warn">${status}</p>` : ''}`;
   const can = z.st === 'ready' && state.coins >= z.cost;
@@ -2629,6 +2680,8 @@ function goTo(go, at) {
   if (go.to === 'stock') { if (panelOff()) openBarnPop(at.left + at.width / 2, at.top, 'barn'); return pulse($('stock').querySelector('.sell-all')); }
   if (go.to === 'dig') return void scene.focusDecor?.(state.decor.find((d) => d.id === 'dig-site')?.uid);
   if (go.to === 'camp') return void expUi.start();
+  if (go.to === 'spirit') return void openSpirit();
+  if (go.to === 'gate') return void scene.focusDecor?.(go.uid);
   if (go.to === 'grow') return growField();
   if (go.to === 'field') { lvGo('field'); return void holdField(); } // 🌾 새 밭 구획: 꾸미기를 열고 손에 듦 (값은 놓을 때)
   if (go.to === 'frontier') { scene.focusFrontier?.(go.id, true); return; }
@@ -2968,22 +3021,9 @@ function renderHud() {
   }
   seenLevel = s.level;
   maybeMasteryUp();
-  maybeLevelUp();
-  maybeHouseParty();
-  maybeGoddessIntro();
-  maybePremiumIntro();
-  maybeGuestRoomIntro();
-  maybeDigIntro();
-  maybeMossIntro();
-  maybeMapIntro(); maybeMapKeep();
-  maybeWheelIntro();
-  maybeErrandIntro();
-  maybeErrandBack(); maybeRumorBack();
   const gp = fieldGap(), gu = gp && state.upgrades.find((u) => u.id === 'plots');
   scene.growSpot = gu?.cost != null && state.coins >= gu.cost ? { at: gp.at, text: `${t('밭 +2칸')} · ${fmt(gu.cost)}🪙` } : null; // 🟫 넓힐 수 있는 칸에 표시
   scene.digHint = state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : state.dig?.shards?.length >= 3 ? t('조각이 가득 찼어요 — 주우면 다시 파요') : '';
-  maybeGuestHello();
-  maybePenStress();
   syncSpreadUndo();
   $('coins').textContent = fmt(hudShow?.coins ?? s.coins);
   { const r = coinRates()?.total; setText($('coin-rate'), r > 0 ? `+${fmt(r)}/h` : ''); } // 🪙 시간당 번 코인 (아주 작게, 눌러서 자세히)
@@ -3590,7 +3630,7 @@ function maybeErrandBack() {
   const seen = +localStorage.getItem(ERRAND_BACK_SEEN) || 0;
   if (b.id <= seen) return;
   localStorage.setItem(ERRAND_BACK_SEEN, String(b.id));
-  if (Date.now() - b.at > 10 * 60_000) return; // 오래전에 돌아온 것 (화면을 닫아 둔 사이)
+  if ((popHeld || Date.now()) - b.at > 10 * 60_000) return; // 오래전에 돌아온 것 (화면을 닫아 둔 사이). 원정·장면 때문에 기다린 시간은 안 셈
   if (b.kind === 'pet') return showPetErrand(b);
   if (b.kind === 'eggs') return showEggErrand(b);
   sfx.tada?.();
@@ -3648,7 +3688,7 @@ function showErrand(r) {
   el.innerHTML = `<div class="card" title="${t('클릭해서 닫기')}">
     <div class="person">${villagerFace(VILLAGERS['심부름꾼'], tr('심부름꾼'))}</div>
     <div class="body">
-      <div class="who">${tr('심부름꾼')} · ${r.tag || `📮 ${tr(r.from)}`}</div>
+      <div class="who">${t('심부름꾼 나루')} · ${r.tag || `📮 ${tr(r.from)}`}</div>
       <div class="say">${t(line)}</div>
     </div></div>`;
   clearTimeout(thanksTimer);
@@ -3779,9 +3819,9 @@ async function showGoddessIntro(others = []) {
 }
 // 안내 창(⛲ 여신 조각상 · 😣 답답한 목장)을 띄워도 되는 때: 버전 확인이 끝났고, 마을 소식·결산·상인 인사·레벨업·잔치·다른 창이 없을 때
 function syncSpreadUndo() { if (!state?.penUndo && !$('spread-undo').hidden) $('spread-undo').hidden = true; }
-function introQuiet(moss = false) { // moss: 이끼 숲 안내만 새 땅을 다 본 바로 뒤에 먼저
+function introQuiet(scene = false) { // scene: 장면 안에서 하는 말은 기다리는 창보다 먼저 (이미 떠 있는 창만 봄)
   // showcasePending·pendingLatest: 마을 소식을 닫고 다음 차례(700ms 뒤)를 기다리는 구경 창·새 버전 공고 — 그 틈에 끼어들지 않게
-  return (moss || !outing()) && versionChecked && !pendingUpdate && !showcasePending && !pendingLatest && !updateNotice && !merchantNotice && !recapDue() && !levelUpShow && !levelUpOpen && !partyNotice && !editing
+  return (scene || (versionChecked && !pendingUpdate && !showcasePending && !pendingLatest && !recapDue() && !levelUpShow)) && !updateNotice && !merchantNotice && !levelUpOpen && !partyNotice && !editing
     && $('confirm-pop').hidden && $('thanks').hidden && $('showcase').hidden && !bigOpen();
 }
 // 😣 답답한 목장·닭장 안내: 화면을 열 때(새로고침마다) 종류마다 한 번씩 — 소 목장 창, 닭장 창을 따로 (닫으면 다음 것)
@@ -4128,7 +4168,7 @@ function levelUpFx(n) {
 // 한 번에 여러 레벨이 올랐거나 닫아 둔 사이 올랐으면(levelUpFrom < n) 그 사이 열린 것을 서버에서 모아 옴
 let levelUpShow = 0, levelUpFrom = 0, levelUpOpen = false;
 async function maybeLevelUp() {
-  if (!levelUpShow || levelUpOpen || outing() || !$('confirm-pop').hidden || !$('thanks').hidden || !$('showcase').hidden) return;
+  if (!levelUpShow || levelUpOpen || !$('confirm-pop').hidden || !$('thanks').hidden || !$('showcase').hidden) return;
   const n = levelUpShow, from = levelUpFrom || n;
   levelUpShow = 0; levelUpFrom = 0;
   localStorage.setItem(LV_SEEN, n);
@@ -4173,7 +4213,7 @@ async function maybeLevelUp() {
 // 농장 레벨이 증축 문턱을 넘으면 (단계마다 한 번만) 잔치. 다른 알림이 떠 있으면 다음에
 function maybeHouseParty() {
   const h = state?.houseNext;
-  if (levelUpShow || levelUpOpen || outing()) return; // 🎉 레벨 카드 창을 먼저
+  if (levelUpShow || levelUpOpen) return; // 🎉 레벨 카드 창을 먼저
   if (!h || state.level < h.level || !$('thanks').hidden || localStorage.getItem(`houseParty:${h.tier}`)) return;
   localStorage.setItem(`houseParty:${h.tier}`, '1');
   showVillageParty('open', h.tier);
@@ -4233,6 +4273,11 @@ function updateTitle() {
   if (document.title !== title) document.title = title;
 }
 const merchantAcked = (m) => localStorage.getItem('ai-farm-merchant-seen') === String(m.id);
+// 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 화면이 보일 때만, 꾸미기·다른 인사 중엔 미룸
+function maybeMerchantHello() {
+  const m = state.merchant;
+  if (m && m.seen && document.visibilityState === 'visible' && !merchantNotice && !updateNotice && !merchantAcked(m) && !editing && !bigOpen() && versionChecked && !pendingUpdate && !recapDue()) showMerchantNotice(m);
+}
 function renderMerchant() {
   const m = state.merchant, visible = document.visibilityState === 'visible';
   if (m && visible && !m.seen && merchantSeenSent !== m.id) {
@@ -4240,8 +4285,6 @@ function renderMerchant() {
     // 응답 state 로 다시 그려짐 (남은 시간이 40분으로). 서버가 재시작 중이라 못 보냈으면 다음 그리기 때 다시 보냄
     actResult({ type: 'merchantSeen' }).then((r) => { if (!r.ok) merchantSeenSent = null; }, () => { merchantSeenSent = null; });
   }
-  // 도착 알림: 이 상인을 아직 못 봤으면 (새로고침해도 한 번만), 화면이 보일 때만, 꾸미기·다른 인사 중엔 미룸
-  if (m && m.seen && visible && !outing() && !merchantNotice && !updateNotice && !merchantAcked(m) && !editing && !bigOpen() && versionChecked && !pendingUpdate && !recapDue()) showMerchantNotice(m);
   if (!m && merchantNotice) { merchantNotice = null; closeThanks(); }
   // 구석 띠: 상인이 있는 동안 계속 (남은 시간, 10분 남으면 반짝)
   const chip = $('merchant-chip');
@@ -4838,7 +4881,7 @@ function renderDecor(force) {
     ...(cat === 'fx' ? [[nf, field, true], ...state.buildingCatalog.map((b, k) => [has(b.id), buildings[k], !!state.buildings[b.id] || has(b.id) > 0])] : []),
     // 상인 전용 희귀품은 가지고 있을 때만 (보관함에 있거나 놓여 있으면)
     // 🏠 농가 증축 전엔 그 단계 건물을 안 보여 줌 (증축 창에서 미리 알려 줌)
-    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || d.box || (d.trophy && state.expedition?.pieces && (!d.floor || state.expedition.heart)) || has(d.id) || state.decor.some((x) => x.id === d.id)) && (!houseLocked(d) || got(d.id))).map((d) => [has(d.id), decorCell(d), got(d.id)]), // 🎁 이웃 꾸러미는 못 받았어도 실루엣으로 다 보임 · 🗿 보스 전리품은 첫 원정을 마친 뒤부터
+    ...state.decorCatalog.filter((d) => d.cat === cat && (!d.merchant || d.box || (d.trophy && state.expedition?.pieces && (!d.floor || state.expedition.heart?.floor > 1)) || has(d.id) || state.decor.some((x) => x.id === d.id)) && (!houseLocked(d) || got(d.id))).map((d) => [has(d.id), decorCell(d), got(d.id)]), // 🎁 이웃 꾸러미는 못 받았어도 실루엣으로 다 보임 · 🗿 보스 전리품은 첫 원정을 마친 뒤부터
   ];
   const counts = Object.fromEntries(decorTabs().map((tb) => [tb.id, BRUSH_TABS.has(tb.id) ? 0 : cells(tb.id).reduce((a, [n]) => a + n, 0)]));
   queueMicrotask(fitDecorTabs);
@@ -5116,7 +5159,9 @@ async function onDecorTile(tile, e) {
   if (stamp && !(await askBuy(tr(decorName(g.id)), cost))) return false;
   const hv = g.id === 'beehive' && scene.hiveInfo(tile.i, tile.j);
   const cap = state.fxCaps?.[g.id], over = cap && state.decor.filter((x) => x.id === g.id).length >= cap;
+  if (g.id === 'spirit-gate' && spirit()) holdUntil = performance.now() + 2500; // 🌀 놓였다는 답이 오는 틈에 밀린 창이 돌문이 열리는 장면보다 먼저 뜨지 않게
   const ok = await act({ type: stamp ? 'buyPlaceDecor' : 'placeDecor', id: g.id, i: tile.i, j: tile.j, flip: g.flip, size: g.size });
+  if (ok && g.id === 'spirit-gate' && gatePlaced()) return ok;
   if (ok) hiveToast(hv);
   if (ok && over) toast(t('{name}의 효과는 {n}개까지라, 이건 장식으로만 놓였어요 (효과는 이미 최대)', { name: decorName(g.id), n: cap }), 4500);
   // 남은 게 있으면 계속 들고 있어서 연달아 놓을 수 있게 (끌어다 놓기로 놓았으면 내려놓음).
@@ -5379,9 +5424,10 @@ function paintTile(ti, tj, brush) {
 }
 // ---------- 저수지·스프링클러가 바뀐 안내 (state.convertNote): 화면에 깔린 뒤 한 번, 다른 창이 없을 때 ----------
 let convertOpen = false;
+function syncConvertNote() { if (convertOpen && !state.convertNote) { $('convert-note').hidden = true; convertOpen = false; } } // 다른 창에서 이미 닫음
 function maybeConvertNote() {
   const N = state?.convertNote, el = $('convert-note');
-  if (!N || (N.tiles && state.stream?.pending)) { if (!N && convertOpen) { el.hidden = true; convertOpen = false; } return; }
+  if (!N || (N.tiles && state.stream?.pending)) return;
   if (convertOpen || rewardFor || diary.open || diary.recapOpen || !$('thanks').hidden || !versionChecked || pendingUpdate || recapDue() || merchantNotice || updateNotice) return;
   convertOpen = true;
   const K2 = (k) => `<kbd>${k}</kbd>`;
@@ -5967,7 +6013,7 @@ function pumpNotices() {
   if (!big && pendingUpdate) { const a = pendingUpdate; pendingUpdate = null; showUpdateNotice(...a); }
   else if (!big && showcasePending && state) { const e = showcasePending; showcasePending = false; openShowcase(e === true ? undefined : e); }
   else if (!big && pendingLatest && latest && !latest.updating) { pendingLatest = false; showLatestNotice(); }
-  else if (!big && state && versionChecked) { maybeRecap(); if (!bigOpen()) renderMerchant(); }
+  else if (!big && state && versionChecked) autoPops();
   const now = bigOpen();
   if (now !== wasBig) { wasBig = now; renderSfx(); if (state) renderEditButton(); }
 }

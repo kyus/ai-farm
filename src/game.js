@@ -10,7 +10,7 @@ import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS
 import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
-import { HEART_STAR, HEART_GATE, mossPower, heartStone, heartGift, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_MAX_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
+import { floorShown, HEART_STAR, HEART_GATE, SPIRIT_NEED, SPIRIT_GATE, mossPower, heartStone, heartGift, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_MAX_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
@@ -831,6 +831,7 @@ export const DECOR = [
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
   { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
+  { id: SPIRIT_GATE, name: '이끼 돌문', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, foot: 4, max: 1, perk: '🌀 나루의 영로가 이어진 문 — 누르면 숲의 심장으로 가요', short: '🌀 영로' }, // 조각을 다 맞추고 나루에게 재료를 건네면 하나
   { id: MOSS_TREE, name: '심장 나무', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, foot: 4, max: 1, perk: '🌳 뿌리 사이 문으로 들어가면 숲의 심장이에요', short: '🌳 숲의 심장' }, // 🍄 이끼 숲이 열릴 때 숲 안쪽에 서 있음 (옮길 수 있음)
   { id: 'name-sign', name: '이름팻말', cat: 'village', look: true, cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'nature', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
@@ -1642,7 +1643,6 @@ export class Game {
       this.addLog('🗺️ {emoji} {name} 개척 공사가 끝났어요 — 맵이 넓어졌어요!', { emoji: z.emoji, name: z.name });
     }
     if (n) { s.groundVer = (s.groundVer || 0) + 1; this.syncFrontier(); }
-    if (HEART_GATE.open && s.expHeart >= 1 && !n && FRONTIER.every((z) => now - (s.frontier?.[z.id]?.done || 0) > 8000)) this.openMoss(now); // 1층을 먼저 이긴 농장: 마지막 개척지의 안개가 걷히는 걸 보고 나서 열림
   }
   // 아직 안 넓힌 개척지 이름 (이끼 숲은 여기까지 다 넓힌 맵에 이어 붙는 땅이라, 하나라도 남으면 안개가 숲 옆에서 뚝 끊김)
   get landNeed() { return FRONTIER.filter((z) => !this.frontierOpen(z.id)).map((z) => z.name); }
@@ -3938,13 +3938,32 @@ export class Game {
     return { ok: true, star };
   }
   // 🌳 숲의 심장: 지도 조각을 다 모으면 보물지도 한 장(쉬운 것부터)으로 들어감. state.expHeart: 지금까지 이긴 층 · exp.floor: 이번 층 · exp.fare: 낸 지도 (안 떠나면 돌려줌)
-  get heartReady() { return HEART_GATE.open && (this.state.expPieces || 0) >= EXP_PIECES; }
+  get heartReady() { return HEART_GATE.open && (this.state.expPieces || 0) >= EXP_PIECES && !!(this.state.frontier?.moss || this.gateSet); }
+  // 🌀 영로: 조각을 다 맞춤 → call(촌장과 나루가 찾아옴) → gather(재료를 하나씩 건넴) → ready(다 모음) → place(받은 돌문을 놓을 차례) → open(돌문이 섬) → 이끼 숲이 열리면 끝
+  // state.spirit { at 부탁받은 때, got { 재료: 1 }, done 돌문을 받음, told 문이 열린 뒤 나루의 말을 들음, out [이기고 나온 펫 종류] — 이끼 숲이 드러나는 장면을 끝까지 볼 때까지 }
+  get gateSet() { return this.state.decor.some((d) => d.id === SPIRIT_GATE); }
+  spiritView() {
+    const s = this.state, q = s.spirit; if (!HEART_GATE.open || (s.expPieces || 0) < EXP_PIECES || s.frontier?.moss) return undefined;
+    if (this.gateSet) return { stage: 'open', told: !!q?.told }; if (q?.done) return { stage: 'place' }; if (!q) return { stage: 'call', need: SPIRIT_NEED };
+    const list = SPIRIT_NEED.map(([k, n]) => ({ k, n, have: this.spiritHave(k), ok: !!q.got?.[k] })), left = this.landNeed; list.push({ k: 'land', ok: !left.length, left });
+    return { stage: list.every((x) => x.ok) ? 'ready' : 'gather', list };
+  }
+  spiritHave(k) { return Math.floor(k === 'stone' ? this.state.expBag?.stone || 0 : this.state.stock[PREMIUM_PREFIX + k] || 0); }
+  spiritAsk() { if (this.spiritView()?.stage !== 'call') return fail('잘못된 요청'); this.state.spirit = { at: Date.now(), got: {} }; this.addLog('🌀 나루가 영로를 열 재료를 부탁했어요'); return { ok: true }; }
+  spiritGive(k) {
+    const s = this.state, v = this.spiritView(), x = v?.stage === 'gather' && v.list.find((q) => q.k === k && q.k !== 'land' && !q.ok); if (!x) return fail('잘못된 요청'); if (x.have < x.n) return fail('아직 모자라요');
+    if (k === 'stone') this.expBag.stone -= x.n; else { const id = PREMIUM_PREFIX + k; s.stock[id] -= x.n; if (!(s.stock[id] > 0)) delete s.stock[id]; }
+    s.spirit.got[k] = 1; this.addLog('🌀 나루에게 {name|을} 건넸어요 · {n}개', { name: k === 'stone' ? '강화 원석' : ITEM[PREMIUM_PREFIX + k].name, n: x.n }); return { ok: true, ready: this.spiritView().stage === 'ready' };
+  }
+  spiritDone() { const s = this.state; if (this.spiritView()?.stage !== 'ready') return fail('잘못된 요청'); s.spirit.done = 1; s.inventory[SPIRIT_GATE] = 1; this.addLog('🌀 나루가 이끼 돌문을 가져왔어요 → 🔨 꾸미기 보관함'); return { ok: true }; }
+  spiritTold() { const s = this.state; if (this.gateSet) (s.spirit ||= { at: Date.now(), done: 1 }).told = 1; return { ok: true }; }
+  mossSeen() { if (this.state.spirit) delete this.state.spirit.out; return { ok: true }; }
   heartOpen() {
-    const s = this.state; if (!this.heartReady) return fail('지도 조각을 다 모아야 갈 수 있어요');
+    const s = this.state; if (!this.heartReady) return fail((s.expPieces || 0) < EXP_PIECES ? '지도 조각을 다 모아야 갈 수 있어요' : '이끼 돌문을 세워야 갈 수 있어요');
     if (!this.mapBag.length && !(s.exp?.phase === 'party' && s.exp.star)) return fail('보물지도가 없어요');
     this.expUnroll(); s.exp = null; const bag = this.mapBag, need = (m) => recOf(m.star, m.theme), at = bag.reduce((a, m, i) => (need(m) < need(bag[a]) ? i : a), 0), [fare] = bag.splice(at, 1);
     s.exp = { ...this.freshExp(HEART_STAR, Math.floor(Math.random() * 2 ** 31), undefined, 'heart'), floor: (s.expHeart || 0) + 1, fare };
-    this.addLog('🌳 보물지도 한 장으로 숲의 심장에 들어서요 ({n}층)', { n: s.exp.floor });
+    if (floorShown(s.exp.floor)) this.addLog('🌳 보물지도 한 장으로 숲의 심장에 들어서요 ({n}층)', { n: s.exp.floor }); else this.addLog('🌳 보물지도 한 장으로 숲의 심장에 들어서요');
     return { ok: true, star: HEART_STAR };
   }
   // 이긴 자리에서 바로 다음 층으로: 같은 원정대 · 지난번만큼의 도시락(모자란 작물은 다른 특등급으로) · 보물지도 한 장. 못 가면 why
@@ -3965,7 +3984,7 @@ export class Game {
   // 이긴 층의 보상: 홀수 층 🍀 · 짝수 층 🛡️ 를 꼭, 정해진 층에선 해치 석상도
   heartPrize(e) {
     const s = this.state, gift = heartGift(e.floor), x = TROPHIES.find((q) => q.floor === e.floor); s.expHeart = Math.max(s.expHeart || 0, e.floor); this.expBag[gift] = (this.expBag[gift] || 0) + 1;
-    const land = this.openMoss() || (s.frontier?.moss ? undefined : 'wait'); // 🍄 처음 이기면 이끼 숲이 열림 (wait: 개척지를 마저 넓혀야 열림)
+    const land = this.openMoss() || undefined; if (land) (s.spirit ||= {}).out = (e.party || []).filter((p) => p.hp > 0 && p.pet).slice(0, 4).map((p) => p.pet); // 🍄 처음 이기면 이끼 숲이 열림 (드러나는 장면은 끝까지 볼 때까지 기억)
     if (!x || s.expTrophy?.[x.id]) return { gift, land };
     (s.expTrophy ||= {})[x.id] = 1; (s.inventory ||= {})[x.id] = (s.inventory[x.id] || 0) + 1; this.addLog('🗿 보스 전리품 {name|을} 얻었어요 → 🔨 꾸미기 보관함', { name: x.name });
     return { gift, statue: x.id, land };
@@ -4176,7 +4195,7 @@ export class Game {
   }
   // 화면용: 정찰이 없으면 두 칸 너머 방은 '?' · 숨은 방은 정찰·강아지가 있어야
   expView(now = Date.now()) {
-    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, early: !s.expGuided && !this.hasDigSite, roster: this.expRoster(now), shy: this.expShy(), heart: this.heartReady ? { floor: (s.expHeart || 0) + 1 } : undefined, land: this.frontierOpen('moss') ? mossPower(s.expHeart) : undefined, landNeed: this.heartReady && !s.frontier?.moss && this.landNeed.length ? this.landNeed : undefined, trophy: Object.keys(s.expTrophy || {}), bead: LEGENDS.filter((L) => s[L.key]?.got).map((L) => L.id), grow: Object.fromEntries(LEGENDS.map((L) => [L.grow.id, s[L.key]?.grow || 0])), gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, bell: s.expBag?.bell || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
+    const s = this.state, e = s.exp, base = { maps: this.mapStars.reduce((a, n) => a + n, 0), mapStars: this.mapStars, mapKinds: this.mapKinds, pieces: s.expPieces || 0, guide: this.expGuide, early: !s.expGuided && !this.hasDigSite, roster: this.expRoster(now), shy: this.expShy(), heart: this.heartReady ? { floor: (s.expHeart || 0) + 1 } : undefined, land: this.frontierOpen('moss') ? mossPower(s.expHeart) : undefined, spirit: this.spiritView(), out: s.frontier?.moss && s.spirit?.out || undefined, trophy: Object.keys(s.expTrophy || {}), bead: LEGENDS.filter((L) => s[L.key]?.got).map((L) => L.id), grow: Object.fromEntries(LEGENDS.map((L) => [L.grow.id, s[L.key]?.grow || 0])), gym: this.gym, bag: { fish: s.expBag?.fish || 0, stone: s.expBag?.stone || 0, potion: s.expBag?.potion || 0, luck: s.expBag?.luck || 0, ward: s.expBag?.ward || 0, bell: s.expBag?.bell || 0, crop: this.premiumCount, prem: Object.fromEntries(PREMIUM_GOODS.map((g) => [g.premium, s.stock[g.id] || 0])), cropId: PREMIUM_GOODS.reduce((a, g) => ((s.stock[g.id] || 0) > (s.stock[a.id] || 0) ? g : a)).premium } };
     if (!e) return base;
     if (e.phase === 'party' && !e.star) base.roster = [...this.expLent(base.roster), ...base.roster];
     const { scout, far, nose } = this.expSees(e), at = e.pos == null ? -1 : e.nodes[e.pos].L, next = e.phase === 'run' ? this.expNext(e) : [];
@@ -4624,6 +4643,11 @@ export class Game {
       case 'collectStar': return this.collectStar(action.id);
       case 'collectShard': return this.collectShard(action.id);
       case 'expOpen': return this.expOpen([0, 1, 2, 3, HEART_STAR].includes(action.star) ? action.star : null, typeof action.theme === 'string' ? action.theme : null);
+      case 'spiritAsk': return this.spiritAsk();
+      case 'spiritGive': return this.spiritGive(action.k);
+      case 'spiritDone': return this.spiritDone();
+      case 'spiritTold': return this.spiritTold();
+      case 'mossSeen': return this.mossSeen();
       case 'expStart': return this.expStart(action.party, action.lunch, undefined, !!action.bell);
       case 'expMove': return this.expMove(action.id);
       case 'expEvent': return this.expEvent(action.choice);

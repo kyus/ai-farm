@@ -71,6 +71,6 @@ export function createActs(h, { mark, shade, soil, petal, bolt }) {
   }
   // ❄️ 서리 방울: 모두의 발밑에서 작은 얼음 왕관이 차례로 돋음
   const frost = (v) => { bloom(v, atX(v), v.y + 6, 42, 150); cue('ice', .8); ring(v.x, v.y, 130, '#dff5ff', 380, .32, 12); };
-  const warm = () => { for (const k of ['rock', 'saw', 'crownb']) pic(k, 0, 0, 0, 40); };
+  const warm = () => ['rock', 'saw', 'crownb'].map((k) => () => pic(k, 0, 0, 0, 40));
   return { boulder, saw, crown, toss, twister, frost, warm };
 }

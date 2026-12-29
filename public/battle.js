@@ -3,7 +3,7 @@
 import { t, tr } from './i18n.js';
 import { GIFTS, WARM_SAY, warmPct, EXP_LUNCH, EXP_LUNCH_LOW, eatLunch, lunchTurns, TRICKS, kidsIn, blows } from './expedition.js';
 import { drawGrow, drawGrowOne, growOf } from './legend-glow.js';
-import { drawBreath, warmBreath, breathPose, breathMouth, BREATH_TAIL } from './frost-breath.js';
+import { drawBreath, warmBreath, BREATH_ART, breathPose, breathMouth, BREATH_TAIL } from './frost-breath.js';
 import { flap, stageSrc, ROLE_COLOR, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit } from './stage-kit.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
@@ -562,7 +562,13 @@ export function createBattle(canvas, o) {
   async function play() {
     const srcs = [...new Set([...KEEPER_ART, ...(chief ? GUIDE_ART : []), ...units.map((u) => u.src), ...party.map((p) => `/assets/props/pet-${p.pet}-face.webp`), ...(lord ? Object.values(HAECHI_ART) : []), ...(party.some((p) => p.pet === 'gumiho') ? [ORB, ...foxCuts().map((k) => CUT_ART[k].src)] : []), ...(party.some((p) => p.pet === 'dragon') ? [CUT_ART.dragon.src] : []), stageSrc(stage, o.star)])];
     await Promise.all([...srcs.map(async (s) => { art[s] = await load(s); }), document.fonts?.load("40px 'Jua'")]);
-    if (dead) return; lord?.warm(); const wing = units.some((u) => u.wing), fox = units.some((u) => u.pet === 'gumiho'); if (wing) warmBreath(); if (wing || fox) { shot.width = Math.max(W, canvas.width / 2); shot.height = Math.round((shot.width * H) / W); freezeShot(shot, canvas); c.save(); c.globalAlpha = .004; c.drawImage(shot, 0, 0, W, H); c.restore(); if (wing) warmCutin(c, 'dragon', art[CUT_ART.dragon.src], t(GIFTS.dragon.name).split(' ')); if (fox) for (const k of foxCuts()) warmCutin(c, k, art[CUT_ART[k].src], t(k === 'lure' ? '혼몽' : '여우불').split(' '), art[ORB]); } last = performance.now(); raf = requestAnimationFrame(loop);
+    if (dead) return; const wing = units.some((u) => u.wing), fox = units.some((u) => u.pet === 'gumiho'), jobs = [...(lord?.warm() || [])]; // 큰 그림 미리 올리기: 한 장면에 하나씩 (한꺼번에 하면 싸움 첫머리가 멈칫)
+    if (wing) for (let k = 0; k < BREATH_ART; k++) jobs.push(() => warmBreath(k));
+    if (wing || fox) jobs.push(() => { shot.width = Math.max(W, canvas.width / 2); shot.height = Math.round((shot.width * H) / W); freezeShot(shot, canvas); c.save(); c.globalAlpha = .004; c.drawImage(shot, 0, 0, W, H); c.restore(); });
+    if (wing) jobs.push(() => warmCutin(c, 'dragon', art[CUT_ART.dragon.src], t(GIFTS.dragon.name).split(' ')));
+    if (fox) for (const k of foxCuts()) jobs.push(() => warmCutin(c, k, art[CUT_ART[k].src], t(k === 'lure' ? '혼몽' : '여우불').split(' '), art[ORB]));
+    for (const job of jobs) { job(); await new Promise((ok) => { const id = setTimeout(ok, 120); requestAnimationFrame(() => { clearTimeout(id); ok(); }); }); if (dead) return; }
+    last = performance.now(); raf = requestAnimationFrame(loop);
     await intro(); await provoke(); await opening(); for (let i = 0; i < events.length && !dead && !skip; i++) { o.onHeat?.(i / events.length); tempo = i === events.length - 1 ? 1 : Math.min(1.8, 1 + Math.max(0, i - 3) * .08) + Math.min(3, Math.max(0, i - 60) * .02); /* 긴 싸움은 갈수록 빨리 */ await turn(events[i], i); } tempo = 1; // 첫 바퀴는 제 속도로, 그 뒤로 조금씩 빨라지다 마지막 한 방은 다시 제 속도로
     if (!dead) await outro();
   }

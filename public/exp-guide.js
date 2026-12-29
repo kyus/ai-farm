@@ -9,7 +9,7 @@ export const GUIDE_ART = [FACE];
 const roles = { roles: true }; // 말풍선 아래에 역할 문양과 이름·하는 일을 함께 보임
 const JOB = { guard: '앞에서 막기', striker: '세게 때리기', nimble: '덫 풀기', scout: '앞길 살피기', healer: '치료하기' };
 const SAY = {
-  camp: ['잘 왔네! 여기가 원정대 야영지일세.', '이 지도는 아주 얕은 굴이라네. 내가 곁에서 일러 줄 테니 마음 편히 가 보세.', ['펫마다 맡은 일이 다르다네. 얼굴 옆 문양을 보면 알 수 있지.', roles], '먼저 고른 둘은 앞줄에 서서 대신 맞아 준다네. 튼튼한 수호 펫을 앞에 세우면 든든하지.', '치료하는 펫을 꼭 하나 데려가게. 치료 없이는 보스까지 버티기 어렵다네.'],
+  camp: ['잘 왔네! 여기가 원정대 야영지일세.', '이 지도는 아주 얕은 굴이라네. 내가 곁에서 일러 줄 테니 마음 편히 가 보세.', ['펫마다 맡은 일이 다르다네. 얼굴 옆 문양을 보면 알 수 있지.', roles], '앞줄에 선 둘이 대신 맞아 준다네. 튼튼한 수호 펫을 앞줄로 끌어다 세우면 든든하지.', '치료하는 펫을 꼭 하나 데려가게. 치료 없이는 보스까지 버티기 어렵다네.'],
   lent: ['하트 다섯 개가 찬 펫만 원정에 나선다네. 오늘은 우리 집 아이들을 빌려주지!'],
   door: ['표지판이 보이지? 표지판을 누르면 그 방으로 간다네.', '첫 방엔 슬라임이 사는구먼. 어디 한번 만나 보세!'],
   fight: ['싸움은 펫들이 알아서 한다네. 자네는 뒤에서 힘껏 응원해 주게!'],
@@ -27,9 +27,12 @@ const SAY = {
   bench: ['원석 다섯 개로 강화제를 하나 만든다네. 원석은 보물지도 원정에서 얻지.', '강화제와 특등급 작물을 함께 먹이면 펫이 한 단계 세진다네. 단계마다 들어가는 작물이 다르지.', '한 단계에 모든 능력이 4%씩 오른다네. 그러니 레벨이 높은 펫일수록 더 많이 세지지!', '높이 오를수록 실패할 때도 있다네. 열 단계를 넘으면 한 단계 내려갈 수도 있으니 조심하게!', '그럴 땐 네잎클로버와 이끼 부적이 힘이 된다네. 보스가 지키던 상자에서 가끔 나오지.'],
   bye: ['잘했네! 일하다가 돌아와 보면 훌쩍 커 있을 걸세.', '보물지도는 유물을 캐다 나오고, 떠돌이 상인이나 세계수가 내주기도 한다네. 유물 도감에서 펼치면 되지.', '급하면 심부름센터에 소문을 맡기게. 하루에 한 장은 꼭 구해 온다네!', '나머지 지도 조각도 하나씩 모아 보게. 열여섯 개를 다 맞추면 아무도 모르는 땅으로 가는 길이 열릴 걸세!'],
   alone: ['강화제는 잘 넣어 두게. 펫과 정이 들어 하트 다섯 개가 차면 먹일 수 있다네.', '보물지도는 유물을 캐다 나오고, 떠돌이 상인이나 세계수가 내주기도 한다네. 유물 도감에서 펼치면 되지.', '급하면 심부름센터에 소문을 맡기게. 하루에 한 장은 꼭 구해 온다네!'],
-  ask: [['펫마다 맡은 일이 다르다네. 얼굴 옆 문양을 보면 알 수 있지.', roles], '치료하는 펫을 꼭 하나 데려가게. 치료 없이는 보스까지 버티기 어렵다네.', '먼저 고른 둘은 앞줄에 서서 대신 맞아 준다네. 튼튼한 수호 펫을 앞에 세우면 든든하지.', '도시락은 특등급 작물로 싼다네. 펫들이 싸울 때마다 먹으면서 힘을 내지.', '쓰러지면 챙긴 보물을 셋 중 둘이나 잃고 도시락도 두고 온다네. 힘들다 싶으면 깃발을 눌러 물러나게. 그러면 다 들고 갈 수 있지.', '보물지도는 유물을 캐다 나오고, 떠돌이 상인이나 세계수가 내주기도 한다네. 유물 도감에서 펼치면 되지.', '급하면 심부름센터에 소문을 맡기게. 하루에 한 장은 꼭 구해 온다네!'], // 야영지의 촌장 단추: 낡은 지도를 다녀온 뒤에도 다시 물어볼 수 있게
+  ask: [['펫마다 맡은 일이 다르다네. 얼굴 옆 문양을 보면 알 수 있지.', roles], '치료하는 펫을 꼭 하나 데려가게. 치료 없이는 보스까지 버티기 어렵다네.', '앞줄에 선 둘이 대신 맞아 준다네. 튼튼한 수호 펫을 앞줄로 끌어다 세우면 든든하지.', '도시락은 특등급 작물로 싼다네. 펫들이 싸울 때마다 먹으면서 힘을 내지.', '쓰러지면 챙긴 보물을 셋 중 둘이나 잃고 도시락도 두고 온다네. 힘들다 싶으면 깃발을 눌러 물러나게. 그러면 다 들고 갈 수 있지.', '보물지도는 유물을 캐다 나오고, 떠돌이 상인이나 세계수가 내주기도 한다네. 유물 도감에서 펼치면 되지.', '급하면 심부름센터에 소문을 맡기게. 하루에 한 장은 꼭 구해 온다네!'], // 야영지의 촌장 단추: 낡은 지도를 다녀온 뒤에도 다시 물어볼 수 있게
   later: ['강화제는 잘 넣어 두게. 특등급 작물이 모이면 여기서 펫을 더 세게 키울 수 있다네.', '펫을 키우는 길이 하나 더 있다네. 이번엔 훈련하기를 눌러 보게.'],
 };
+
+// 여러 줄을 한 글자씩: 앞줄을 다 써야 다음 줄을 시작 (남은 글자 수가 음수면 slice 가 끝에서부터 잘라, 아랫줄이 같이 나왔다 사라졌다 다시 써짐)
+export const typeLines = (lines, n) => lines.map((s) => { const cut = s.slice(0, Math.max(0, n)); n -= s.length; return cut; });
 
 export function createGuide({ c, kit, art, tween, sfx, now, calm }) {
   let list = [], at = 0, done = null, p = 0, t0 = 0, closed = -1e9, note = '', noteP = 0;
@@ -50,7 +53,7 @@ export function createGuide({ c, kit, art, tween, sfx, now, calm }) {
       c.translate(0, (1 - p) * 90); c.globalAlpha = a; c.lineJoin = 'round'; const path = (d) => { c.beginPath(); for (let i = 0; i <= bw; i += 17) c.lineTo(x0 + i, y0 + d + Math.sin(i / 19) * 2.6); for (let i = 0; i <= bh; i += 13) c.lineTo(x0 + bw + Math.sin(i / 15) * 2.6, y0 + d + i); for (let i = bw; i >= 0; i -= 17) c.lineTo(x0 + i, y0 + d + bh + Math.sin(i / 16) * 3); for (let i = bh; i >= 0; i -= 13) { const y = y0 + d + i; if (Math.abs(i - 78) < 13) { c.lineTo(x0, y0 + d + 92); c.lineTo(x0 - 27, y0 + d + 80); c.lineTo(x0, y0 + d + 64); i = 58; continue; } c.lineTo(x0 + Math.sin(i / 14) * 2.6, y); } c.closePath(); };
       c.fillStyle = 'rgba(8,6,2,.5)'; path(9); c.fill(); const gr = c.createRadialGradient(x0 + bw / 2, y0 + bh / 2, 40, x0 + bw / 2, y0 + bh / 2, 560); gr.addColorStop(0, '#fbeec9'); gr.addColorStop(1, '#dcbb80'); c.fillStyle = gr; c.strokeStyle = INK; c.lineWidth = 8; path(0); c.stroke(); c.fill();
       c.fillStyle = '#8a5829'; c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); c.roundRect(x0 + 22, y0 - 25, 172, 42, 11); c.stroke(); c.fill(); kit.text(t('촌장 할아버지'), x0 + 108, y0 - 3, 23, { fill: '#fff1c9' });
-      const all = words(), size = 29, lines = wrap(all, size, bw - 84); let left = Math.max(0, shown()); lines.forEach((s, i) => { const cut = s.slice(0, left); left -= s.length; if (cut) kit.text(cut, x0 + 40, y0 + bh / 2 + (extra() ? -22 : 4) + (i - (lines.length - 1) / 2) * 39, size, { align: 'left', fill: '#4a2b12', stroke: 'rgba(255,246,218,.9)', lw: 4 }); });
+      const all = words(), size = 29, lines = wrap(all, size, bw - 84); const cuts = typeLines(lines, shown()); lines.forEach((s, i) => { const cut = cuts[i]; if (cut) kit.text(cut, x0 + 40, y0 + bh / 2 + (extra() ? -22 : 4) + (i - (lines.length - 1) / 2) * 39, size, { align: 'left', fill: '#4a2b12', stroke: 'rgba(255,246,218,.9)', lw: 4 }); });
       if (extra()?.roles) { const q = clamp((shown() - all.length + 14) / 14, 0, 1); Object.entries(ROLES).forEach(([k, r], i) => { const x = x0 + 62 + i * 158, y = y0 + 116; c.save(); c.globalAlpha = a * clamp(q * 5 - i, 0, 1); kit.roleIcon(k, x, y, 17); kit.text(t(r.name), x + 26, y - 8, 24, { align: 'left', fill: '#4a2b12', stroke: 'rgba(255,246,218,.9)', lw: 4 }); kit.text(t(JOB[k]), x + 26, y + 16, 18, { align: 'left', fill: '#80552a', stroke: 'rgba(255,246,218,.9)', lw: 3 }); c.restore(); }); }
       const spots = [{ k: 'chief', x: W / 2, y: H / 2, w: W, h: H }]; if (done && typed()) { const y = y0 + bh - 25 + Math.abs(Math.sin(now() / 260)) * 6; c.fillStyle = '#d8622c'; c.strokeStyle = INK; c.lineWidth = 6; c.beginPath(); c.moveTo(x0 + bw - 46, y - 9); c.lineTo(x0 + bw - 22, y - 9); c.lineTo(x0 + bw - 34, y + 8); c.closePath(); c.stroke(); c.fill(); }
       if (done && list.length > 1) { const x = x0 + bw - 82, y = y0 - 4, on = hot === 'chief:skip'; c.fillStyle = on ? '#b9773a' : '#6a4120'; c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); c.roundRect(x - 60, y - 19, 120, 38, 11); c.stroke(); c.fill(); kit.text(t('건너뛰기'), x, y + 1, 20, { fill: on ? '#ffe08a' : '#ecd9ae' }); spots.push({ k: 'chief:skip', x, y, w: 62, h: 22 }); }

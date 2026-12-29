@@ -49,6 +49,15 @@ export const SPECIES_GRADE = {
 };
 export const gradeOf = (pet) => SPECIES_GRADE[speciesOf(pet)] || 'common';
 export const EXP_PARTY = 4;            // 원정대 (앞줄 2 · 뒷줄 2)
+// 🪑 야영지의 네 자리(앞줄 0·1, 뒷줄 2·3). 비면 null 로 남아, 한 마리를 빼도 나머지는 제자리
+// seatIn: uid 를 to 에 세움 — 이미 서 있던 펫이면 그 자리 펫과 맞바꾸고, 새로 온 펫이면 그 자리 펫이 나감(out)
+export function seatIn(seats, uid, to) {
+  const next = seats.slice(), at = next.indexOf(uid), there = next[to] ?? null;
+  if (there === uid) return { seats: next, out: null };
+  next[to] = uid; if (at >= 0) next[at] = there;
+  return { seats: next, out: at < 0 ? there : null };
+}
+export const closeSeats = (seats) => { const on = seats.filter(Boolean); return seats.map((_, k) => on[k] ?? null); }; // 떠날 때: 빈자리를 앞에서부터 메움 (싸움은 앞의 둘이 앞줄)
 export const EXP_HEARTS = 5;           // 하트 5개 펫만
 export const EXP_START_LV = 5;         // 처음 원정 갈 때 레벨 (하트 5개까지 키운 몫)
 export const EXP_MAX_LV = 30;
@@ -80,11 +89,14 @@ export const EXP_GUIDE = { layers: 4, pay: 0.3, map: { star: 1, trait: 'dew', th
 // 🌳 숲의 심장 (★4): 지도 조각을 다 모으면 열리는 짧은 던전. 봄·여름·가을·겨울 방을 하나씩 지나 숲의 해치와 싸우고, 이길 때마다 한 층 더 깊이 (끝없음)
 //   들어가는 값은 별과 상관없이 보물지도 한 장 (쉬운 것부터). 지면 층은 그대로
 export const HEART_STAR = 4, HEART_ROOMS = [['battle', 'event'], ['battle', 'elite'], ['trap', 'elite'], ['spring', 'chest']]; // 계절마다 두 갈래: 편한 길 · 욕심내는 길
+// 🌀 영로: 지도 조각을 다 맞추면 심부름꾼 나루가 이 재료(네 계절의 특등급 작물 + 강화 원석)와 넓힌 개척지를 받고 숲의 심장으로 가는 돌문을 엶
+export const SPIRIT_NEED = [['tomato', 3000], ['watermelon', 500], ['pumpkin', 800], ['carrot', 5000], ['stone', 50]], SPIRIT_GATE = 'spirit-gate';
 export const HEART_GATE = { open: true }; // 던전과 이끼 숲을 한꺼번에 여닫는 문
 const deep = (floor) => Math.log2(Math.max(1, floor || 1)); // 깊어질수록 천천히 — 두 배 깊어질 때마다 한 걸음
 export const heartK = (floor) => 1 + 0.03 * deep(floor); // 몬스터와 해치의 체력·힘 배수. Lv.30 +15 네 마리의 승률: 전설 없이 1층 35 · 4층 18 · 8층 13 · 32층 6%, 전설 넷이면 93 · 83 · 76 · 58%
 export const mossPower = (floor) => (floor >= 1 ? 0.03 + 0.01 * deep(floor) : 0); // 🍄 이끼 숲에 집을 둔 펫의 체력·힘: 이긴 층 1 → +3% · 2 → 4 · 4 → 5 · 8 → 6 · 16 → 7 (끝없이, 천천히)
 export const heartStone = (floor) => Math.round(60 + 15 * deep(floor)); // 해치가 주는 원석 (방에서는 편한 길 8 ~ 욕심내는 길 40)
+export const floorShown = (floor) => floor > 1; // 첫 도전엔 층을 말하지 않음: 한 번 이기면 이끼 숲이 열리는 게 전부이고, 더 깊은 층은 이기고 나서야 아는 덤
 export const heartGift = (floor) => (floor % 2 ? 'luck' : 'ward'); // 홀수 층 🍀 · 짝수 층 🛡️ 를 꼭
 export const layersOf = (star) => (star === HEART_STAR ? HEART_ROOMS.length : star ? EXP_LAYERS : EXP_GUIDE.layers); // 보스가 있는 칸
 export const EXP_TRAP = { 0: 0.1, 1: 0.12, 2: 0.24, 3: 0.3, 4: 0.3 }; // 덫: 최대 체력의 몫
