@@ -10,6 +10,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.21.0 — 2026-12-28
 
+- 🌳 Collect 16 map pieces to enter the Heart of the Forest — cross a room for each season, face the forest haechi, and go one depth further every time you win
+- 🍄 Win there once and a new land, the Mossy Woods, opens — move a pet's home there and that pet grows stronger on expeditions
 - 🎄 Every snowflake tree on your farm now gets its own gift box once a day — and very rarely a treasure map is inside
 - 🥚 The Ice Temple boss guards a legendary egg — keep it in its nest on your farm and a baby snowflake dragon hatches, even faster while you work with Claude
 - 🐉 Take the baby snowflake dragon on an expedition and its frost breath hits every foe at once and freezes them

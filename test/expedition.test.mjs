@@ -480,29 +480,28 @@ test('🌳 숲의 해치: 계절마다 싸우는 법 · 가을엔 날쌘 펫과 
   const mine = (q) => evs.filter((e) => e.season === q); assert.ok(mine(1).some((e) => e.blow) && !mine(0).some((e) => e.blow)); assert.ok(mine(2).some((e) => e.gust) && mine(3).some((e) => e.gust) && !mine(1).some((e) => e.gust)); assert.ok(mine(3).filter((e) => blows(e).some((x) => x.id === 'freeze')).length > mine(3).length * .7);
   const veil = evs.filter((e) => e.veil); assert.ok(veil.length > 20 && veil.every((e) => !['nimble', 'scout'].includes(roleOf({ p0: 'panda', p1: 'redpanda', p2: 'cat', p3: 'rabbit' }[e.a]))));
 });
-test('🌳 숲의 심장: 아직 진짜 농장에선 닫혀 있음 · 지도로는 안 나옴', () => {
-  assert.equal(HEART_GATE.open, false); const g = withParty(); g.state.expPieces = EXP_PIECES; assert.equal(g.view().expedition.heart, undefined); assert.equal(g.expOpen(HEART_STAR).ok, false); assert.equal(g.state.dig.maps.length, 2, '지도는 그대로');
+test('🌳 숲의 심장: 조각이 하나라도 모자라면 안 보이고 못 들어감 · 지도로는 안 나옴', () => {
+  assert.equal(HEART_GATE.open, true); const g = withParty(); g.state.expPieces = EXP_PIECES - 1; assert.equal(g.view().expedition.heart, undefined); assert.equal(g.expOpen(HEART_STAR).ok, false); assert.equal(g.state.dig.maps.length, 2, '지도는 그대로');
   assert.ok(!('heart' in THEMES)); assert.equal(stageOf('heart'), HEART_STAGE); assert.equal(stageOf('moss'), THEMES.moss); assert.equal(stageOf('없는 곳'), THEMES.moss);
 });
 
-const inHeart = (f) => { HEART_GATE.open = true; try { f(); } finally { HEART_GATE.open = false; } };
-test('🌳 숲의 심장: 조각을 다 모아야 열림 · 쉬운 지도 한 장을 내고, 안 떠나면 돌려받음', () => inHeart(() => {
+test('🌳 숲의 심장: 조각을 다 모아야 열림 · 쉬운 지도 한 장을 내고, 안 떠나면 돌려받음', () => {
   const g = withParty(), e = () => g.view().expedition; g.state.dig.maps = [{ star: 3, seed: 1, theme: 'moss' }, { star: 1, seed: 2, theme: 'ice' }, { star: 1, seed: 3, theme: 'moss', trait: 'gem' }];
   g.state.expPieces = EXP_PIECES - 1; assert.equal(e().heart, undefined); assert.equal(g.expOpen(HEART_STAR).ok, false); g.state.expPieces = EXP_PIECES; assert.deepEqual(e().heart, { floor: 1 });
   assert.ok(g.expOpen(HEART_STAR).ok); assert.deepEqual([e().run.star, e().run.floor, e().run.fare], [HEART_STAR, 1, { star: 1, theme: 'moss' }]); assert.deepEqual(g.state.dig.maps.map((m) => m.seed).sort(), [1, 2]);
   assert.ok(g.expOpen(HEART_STAR).ok); assert.equal(g.state.dig.maps.length, 2, '다시 눌러도 한 장만'); assert.ok(g.expOpen(3, 'moss').ok, '다른 지도로 바꿔 펼 수 있음'); assert.equal(e().run.floor, null); assert.deepEqual(g.state.dig.maps.map((m) => m.seed).sort(), [2, 3]);
   assert.ok(g.expOpen(HEART_STAR).ok); assert.ok(g.expClose().ok); assert.deepEqual(g.state.dig.maps.map((m) => [m.seed, m.trait]).sort(), [[1, undefined], [2, undefined], [3, 'gem']], '특징까지 그대로 돌려받음');
   g.state.dig.maps = []; assert.equal(g.expOpen(HEART_STAR).ok, false); g.state.dig.maps = maps(1); g.expOpen(1); assert.ok(g.expOpen(HEART_STAR).ok, '펼쳐 둔 한 장도 낼 수 있음'); assert.equal(g.state.dig.maps.length, 0);
-}));
+});
 
-test('🌳 숲의 심장: 계절마다 방 하나(갈래 둘) 뒤에 해치 · 이기면 한 층 더 깊이 · 홀수 층 클로버, 짝수 층 부적, 4·8·16·32층 석상 · 지면 층은 그대로', () => inHeart(() => {
+test('🌳 숲의 심장: 계절마다 방 하나(갈래 둘) 뒤에 해치 · 이기면 한 층 더 깊이 · 홀수 층 클로버, 짝수 층 부적, 4·8·16·32층 석상 · 지면 층은 그대로', () => {
   const g = withParty(), bag = () => g.view().expedition.bag; g.state.expPieces = EXP_PIECES; g.state.stock['prem-pineapple'] = 9e6;
   const go = (road, hp = 1e6) => { g.state.dig.maps = maps(1); assert.ok(g.expOpen(HEART_STAR).ok); const list = g.view().expedition.roster.map((p) => p.uid); for (const u of list) delete g.state.pets[u].restUntil; assert.ok(g.expStart(list, { pineapple: 3000 }).ok); const e = g.state.exp; for (const p of e.party) Object.assign(p, { hp, max: hp, atk: hp > 1e5 ? 1e5 : 1 }); const seen = []; while (e.phase === 'run') { const next = g.expNext(e), id = next[Math.min(road, next.length - 1)]; seen.push(e.nodes[id].type); g.expMove(id); if (e.event) g.expEvent('leave'); } return { ...e.result, seen }; };
   const got = []; for (let f = 1; f <= 32; f++) { const st = bag().stone, r = go(f % 2); assert.equal(r.how, 'clear'); assert.equal(r.floor, f); assert.equal(r.gift, f % 2 ? 'luck' : 'ward'); assert.equal(r.maps, 0); assert.equal(r.piece, undefined); assert.equal(bag().stone - st, r.stone); assert.deepEqual(r.seen, f % 2 ? ['event', 'elite', 'elite', 'chest', 'boss'] : ['battle', 'battle', 'trap', 'spring', 'boss']); assert.equal(r.stone, heartStone(f) + (f % 2 ? 32 : 8)); if (r.statue) got.push([f, r.statue]); }
   assert.deepEqual(got.map(([f]) => f), [4, 8, 16, 32]); for (const [, id] of got) { assert.equal(g.state.inventory[id], 1); assert.ok(fs.existsSync(`public/assets/props/${id}.webp`)); assert.ok(DECOR.some((d) => d.id === id && d.cost == null)); }
   assert.deepEqual([g.state.expHeart, bag().luck, bag().ward, g.state.expBest], [32, 16, 16, 3]); assert.ok(g.addMap().star <= 3, '새 지도의 별은 그대로 셋까지');
   const r = go(0, 5); assert.equal(r.how, 'wipe'); assert.equal(r.gift, undefined); assert.equal(g.state.expHeart, 32); assert.deepEqual(g.view().expedition.heart, { floor: 33 });
-}));
+});
 
 test('🌳 숲의 심장: 깊어질수록 세지지만 두 배 깊어질 때마다 한 걸음 · 방은 어느 깊이든 같은 세기', () => {
   const boss = (f) => makeFoes('heart', HEART_STAR, 4, 'boss', rng(1), undefined, f)[0], B = HEART_STAGE.boss; assert.deepEqual([boss(1).hp, boss(1).atk, boss(1).seasons], [B.hp, B.atk, true]);

@@ -292,8 +292,8 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     else { line(max ? t('다 컸어요') : t('먹으면 바로 경험치 +{n}', { n: mealXp(p.lv) }), x, 418, 21, '#2f7a3a'); line(p.meals ? t('오늘 {n}끼 더 먹을 수 있어요', { n: p.meals }) : t('오늘은 배불러요. 내일 또 먹어요'), x, 445); line(t('한 끼 {n}개 · 가진 것 {m}개', { n: f.n, m: fmt(f.have) }), x, 472, 19, f.have >= f.n ? '#8a5a26' : '#b8402c'); } c.restore();
   }
   function landNote() { // 지도 조각 쪽지: 지금까지 맞춘 지도 · 이 별의 보스 상자에서 나올 확률
-    if (noteK !== 'land') { noteK = 'land'; noteP = 0; } noteP = Math.min(1, noteP + .09); const at = loot().findIndex((q) => q.k === 'piece'), o = loot()[at]; if (!o) return; c.save(); const x = sheetlet(lootX(at), 330, 186, LOOT_Y + 60, 384, 948); landBoard(c, x, LOOT_Y + 136, 208, view().pieces, { t: now() });
-    const s = o.had ? t('이미 얻었어요') : `${t('지도 조각')} · ${t('보스 상자에서 {n}%', { n: Math.round(o.p * 100) })}`; kit.text(s, x, LOOT_Y + 228, fit(s, 20, 300), { ...INKY, fill: '#2f7a3a' }); c.restore();
+    if (noteK !== 'land') { noteK = 'land'; noteP = 0; } noteP = Math.min(1, noteP + .09); const at = loot().findIndex((q) => q.k === 'piece'), o = loot()[at]; if (!o) return; c.save(); const x = sheetlet(lootX(at), 330, o.had ? 186 : 214, LOOT_Y + 60, 384, 948); landBoard(c, x, LOOT_Y + 136, 208, view().pieces, { t: now() });
+    const s = o.had ? t('이미 얻었어요') : `${t('지도 조각')} · ${t('보스 상자에서 {n}%', { n: Math.round(o.p * 100) })}`; kit.text(s, x, LOOT_Y + 228, fit(s, 20, 300), { ...INKY, fill: '#2f7a3a' }); if (!o.had) { const goal = t('{n}개를 모으면 숲의 심장이 열려요', { n: EXP_PIECES }); kit.text(goal, x, LOOT_Y + 255, fit(goal, 20, 300), { ...INKY, fill: '#4a2b12' }); } c.restore();
   }
   const ABOUT = { gym: ['훈련하기', '세워 두면 Claude 가 일하는 동안 저절로 커요', '먹이를 주면 바로 커요'], bench: ['강화하기', '한 단계마다 모든 능력이 4%씩 올라요', '원석은 보물지도 원정에서 얻어요'] };
   function plankNote(id) { // 훈련하기·강화하기 단추 쪽지: 눌러 보기 전에 무슨 일인지

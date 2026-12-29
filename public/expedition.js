@@ -80,7 +80,7 @@ export const EXP_GUIDE = { layers: 4, pay: 0.3, map: { star: 1, trait: 'dew', th
 // 🌳 숲의 심장 (★4): 지도 조각을 다 모으면 열리는 짧은 던전. 봄·여름·가을·겨울 방을 하나씩 지나 숲의 해치와 싸우고, 이길 때마다 한 층 더 깊이 (끝없음)
 //   들어가는 값은 별과 상관없이 보물지도 한 장 (쉬운 것부터). 지면 층은 그대로
 export const HEART_STAR = 4, HEART_ROOMS = [['battle', 'event'], ['battle', 'elite'], ['trap', 'elite'], ['spring', 'chest']]; // 계절마다 두 갈래: 편한 길 · 욕심내는 길
-export const HEART_GATE = { open: false }; // 이끼 숲 땅이 만들어질 때까지 진짜 농장에선 닫아 둠 (테스트 서버가 열어 봄)
+export const HEART_GATE = { open: true }; // 던전과 이끼 숲을 한꺼번에 여닫는 문
 const deep = (floor) => Math.log2(Math.max(1, floor || 1)); // 깊어질수록 천천히 — 두 배 깊어질 때마다 한 걸음
 export const heartK = (floor) => 1 + 0.03 * deep(floor); // 몬스터와 해치의 체력·힘 배수. Lv.30 +15 네 마리의 승률: 전설 없이 1층 35 · 4층 18 · 8층 13 · 32층 6%, 전설 넷이면 93 · 83 · 76 · 58%
 export const mossPower = (floor) => (floor >= 1 ? 0.03 + 0.01 * deep(floor) : 0); // 🍄 이끼 숲에 집을 둔 펫의 체력·힘: 이긴 층 1 → +3% · 2 → 4 · 4 → 5 · 8 → 6 · 16 → 7 (끝없이, 천천히)
