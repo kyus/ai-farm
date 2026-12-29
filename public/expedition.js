@@ -60,7 +60,12 @@ export function seatIn(seats, uid, to) {
 export const closeSeats = (seats) => { const on = seats.filter(Boolean); return seats.map((_, k) => on[k] ?? null); }; // 떠날 때: 빈자리를 앞에서부터 메움 (싸움은 앞의 둘이 앞줄)
 export const EXP_HEARTS = 5;           // 하트 5개 펫만
 export const EXP_START_LV = 5;         // 처음 원정 갈 때 레벨 (하트 5개까지 키운 몫)
-export const EXP_MAX_LV = 30;
+export const EXP_MAX_LV = 30;           // 영단을 안 먹은 펫의 최대 레벨
+// 🌟 영단: 최대 레벨에 도달한 펫이 먹으면 한계가 up 만큼 늘어남 (몇 번이고 · pets[uid].pill = 먹은 수). 다른 보상과 따로 나옴
+//   p: 보스를 이겼을 때 나올 확률 (별마다 · 4 = 숲의 심장) · 안 나올 때마다 miss 만큼 쌓여 이번 몫까지 sure 가 되면 꼭 (★★ 열두 번째 · ★★★ 여섯 번째 · 숲의 심장 네 번째)
+//   하루 두 장쯤 떠나면 4~5일에 하나: 넷을 다 먹이는 데 드는 날이 Lv.30 → 35 로 크는 날(훈련 190시간)과 비슷하게
+export const PILL = { id: 'pill', name: '영단', up: 5, p: { 2: 0.06, 3: 0.15, 4: 0.25 }, miss: { 2: 1, 3: 2, 4: 3 }, sure: 12 };
+export const lvCap = (n) => EXP_MAX_LV + PILL.up * (n || 0);
 export const EXP_TRAIN_XP_H = 150;     // Claude 가 일하는 한 시간마다 하트 5개 펫 모두에게
 export const EXP_GYM = 4, EXP_GYM_K = 3; // 🏋️ 야영지 훈련 자리 수 · 거기 선 펫이 받는 훈련 경험치 배수
 export const EXP_MEAL = { day: 3 }; // 🍚 특훈 먹이: 훈련 자리의 펫마다 하루 끼니 수
@@ -231,6 +236,7 @@ export const giftOdds = (star, theme, trait) => { // 보스 상자의 특별한 
 export const pieceOdds = (star, theme, trait) => Math.min(1, (EXP_PIECE_P[star] || 0) * richOf(theme, trait, 'prize'));
 export const beadOdds = (star, theme, trait) => Math.min(1, (legendOf(theme)?.p[star] || 0) * richOf(theme, trait, 'prize')); // 그 스테이지의 전설이 나올 확률
 export const growOdds = (star, theme, trait) => Math.min(1, (EXP_GROW.p[star] || 0) * richOf(theme, trait, 'prize'));
+export const pillOdds = (star, theme, trait) => Math.min(1, (PILL.p[star] || 0) * richOf(theme, trait, 'prize'));
 // 가방에서 그 별을 누르면 갈 스테이지 (has: 그 별의 지도가 있는 스테이지들 · where: 지금 고른 곳) — 칸에 적는 추천 힘도 이걸로 (고른 뒤에 숫자가 바뀌지 않게)
 export const stageFor = (star, where, has) => (star === HEART_STAR ? 'heart' : has.includes(where) ? where : has[0] || 'moss');
 export const recOf = (star, theme, floor) => Math.round(EXP_REC[star] * (stageOf(theme).rec ?? 1) * heartK(floor) / 10) * 10; // floor: 숲의 심장만

@@ -10,8 +10,8 @@ export function createExpedition({ actResult, getState, fmtCost, sfx, toggleSfx,
     view, working: () => !!getState()?.boosted, winter: () => currentSeason(getState()?.season) === 'winter',
     rumor: () => { const s = getState(), R = s?.errand?.rumor; return R?.doneAt ? 'away' : !s?.decor?.some((d) => d.id === 'errand-center') ? 'build' : R && !R.today ? 'ask' : ''; }, // 지도가 없을 때 구할 길: 심부름센터의 소문
     run: () => view().run, open: (star, theme) => actResult({ type: 'expOpen', star, theme }), start: (party, lunch, bell) => actResult({ type: 'expStart', party, lunch, bell }), move: (id) => actResult({ type: 'expMove', id }), event: (choice) => actResult({ type: 'expEvent', choice }),
-    retreat: () => actResult({ type: 'expRetreat' }), close: () => actResult({ type: 'expClose' }), deeper: () => actResult({ type: 'expNextFloor' }),
-    train: (uid) => actResult({ type: 'expTrain', uid }), meal: (uid) => actResult({ type: 'expMeal', uid }),
+    retreat: () => actResult({ type: 'expRetreat' }), close: () => actResult({ type: 'expClose' }), deeper: (fare) => actResult({ type: 'expNextFloor', fare }), fare: (fare) => actResult({ type: 'expOpen', star: HEART_STAR, fare }),
+    train: (uid) => actResult({ type: 'expTrain', uid }), meal: (uid) => actResult({ type: 'expMeal', uid }), pill: (uid) => actResult({ type: 'expPill', uid }),
     brew: () => actResult({ type: 'expBrew' }), enhance: (uid, luck, ward) => actResult({ type: 'expEnhance', uid, luck, ward }),
   } });
   async function start(guide = false, heart = false) { // heart: 🌳 돌문이나 심장 나무로 들어옴 — 숲의 심장으로 떠날 채비 · 지도 펼치기 (펼쳐 둔 지도나 가던 길이 있으면 그대로 이어서) · 지도가 없으면 야영지만 (펫 강화) · guide: 촌장의 낡은 지도로

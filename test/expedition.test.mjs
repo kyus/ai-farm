@@ -1,4 +1,6 @@
 // 🗺️ 보물지도 원정 (0.20.0 샘플): `npm test`
+import { PILL, pillOdds, lvCap } from '../public/expedition.js';
+import { fareList, farePrize } from '../public/exp-fare.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -496,6 +498,19 @@ test('🌳 숲의 심장: 조각을 다 모아야 열림 · 쉬운 지도 한 �
   g.state.dig.maps = []; assert.equal(g.expOpen(HEART_STAR).ok, false); g.state.dig.maps = maps(1); g.expOpen(1); assert.ok(g.expOpen(HEART_STAR).ok, '펼쳐 둔 한 장도 낼 수 있음'); assert.equal(g.state.dig.maps.length, 0);
 });
 
+test('🌳 숲의 심장: 낼 지도를 고름 · 바꾸면 앞의 것은 돌려받고 · 없는 지도로는 못 바꿈', () => {
+  const g = wide(withParty()), run = () => g.view().expedition.run, seeds = () => g.state.dig.maps.map((m) => m.seed).sort(), act = (a) => g.act(a); g.state.expPieces = EXP_PIECES;
+  g.state.dig.maps = [{ star: 1, seed: 1, theme: 'moss', trait: 'gem' }, { star: 2, seed: 2, theme: 'ice' }, { star: 3, seed: 3, theme: 'moss' }];
+  assert.ok(act({ type: 'expOpen', star: HEART_STAR }).ok); assert.deepEqual(run().fare, { star: 1, theme: 'moss' }); const way = g.state.exp.seed;
+  assert.ok(act({ type: 'expOpen', star: HEART_STAR, fare: { star: 2, theme: 'ice' } }).ok); assert.deepEqual(run().fare, { star: 2, theme: 'ice' }); assert.deepEqual(seeds(), [1, 3]); assert.equal(g.state.exp.seed, way, '지도를 바꿔도 길은 그대로');
+  assert.equal(act({ type: 'expOpen', star: HEART_STAR, fare: { star: 3, theme: 'ice' } }).ok, false); assert.deepEqual(run().fare, { star: 2, theme: 'ice' }, '못 바꾸면 그대로'); assert.deepEqual(seeds(), [1, 3]);
+  assert.ok(act({ type: 'expClose' }).ok); assert.deepEqual(g.state.dig.maps.map((m) => [m.seed, m.trait]).sort(), [[1, 'gem'], [2, undefined], [3, undefined]]);
+});
+test('🌳 숲의 심장: 전설이 나올 수 있는 지도(★★ 부터)를 알아봄 · 얻은 뒤엔 키우는 것으로', () => {
+  assert.equal(farePrize({ star: 1, theme: 'moss' }, {}), null); assert.equal(farePrize({ star: 2, theme: 'ice' }, {}).id, 'ice-egg'); assert.equal(farePrize({ star: 3, theme: 'moss' }, { bead: [], grow: {} }).id, 'fox-bead'); assert.equal(farePrize({ star: 2, theme: 'moss' }, { bead: ['fox-bead'], grow: {} }).id, 'fox-fire');
+  assert.deepEqual(fareList({ mapKinds: [{ star: 2, theme: 'moss', n: 1 }, { star: 1, theme: 'ice', n: 1 }] }, { star: 1, theme: 'moss' }).map((f) => [f.star, f.theme, f.n]), [[1, 'moss', 1], [1, 'ice', 1], [2, 'moss', 1]]); assert.deepEqual(fareList({ mapKinds: [{ star: 1, theme: 'moss', n: 2 }] }, { star: 1, theme: 'moss' })[0].n, 3);
+});
+
 test('🌳 숲의 심장: 계절마다 방 하나(갈래 둘) 뒤에 해치 · 이기면 한 층 더 깊이 · 홀수 층 클로버, 짝수 층 부적, 4·8·16·32층 석상 · 지면 층은 그대로', () => {
   const g = wide(withParty()), bag = () => g.view().expedition.bag; g.state.expPieces = EXP_PIECES; g.state.stock['prem-pineapple'] = 9e6;
   const go = (road, hp = 1e6) => { g.state.dig.maps = maps(1); assert.ok(g.expOpen(HEART_STAR).ok); const list = g.view().expedition.roster.map((p) => p.uid); for (const u of list) delete g.state.pets[u].restUntil; assert.ok(g.expStart(list, { pineapple: 3000 }).ok); const e = g.state.exp; for (const p of e.party) Object.assign(p, { hp, max: hp, atk: hp > 1e5 ? 1e5 : 1 }); const seen = []; while (e.phase === 'run') { const next = g.expNext(e), id = next[Math.min(road, next.length - 1)]; seen.push(e.nodes[id].type); g.expMove(id); if (e.event) g.expEvent('leave'); } return { ...e.result, seen }; };
@@ -513,6 +528,7 @@ test('🌳 숲의 심장: 이긴 자리에서 바로 다음 층으로 — 같은
   g.state.dig.maps = maps(3); assert.deepEqual(run().deeper, { why: 'food' }, '2000개만 남음'); assert.equal(prem('pineapple'), 2000); assert.equal(g.expNextFloor().ok, false); assert.equal(g.state.dig.maps.length, 1, '못 가면 지도도 그대로');
   g.state.stock['prem-grape'] = 90000; const { meals } = run().deeper, need = lunchMeals({ items: { pineapple: 3000 }, open: 0 }); assert.ok(meals >= need && meals < need * 1.01, '모자란 만큼 다른 특등급으로');
   g.state.pets[team[0]].restUntil = Date.now() + 1e6; assert.deepEqual(run().deeper, { why: 'rest' }); delete g.state.pets[team[0]].restUntil;
+  assert.deepEqual([run().deeper.items.pineapple, run().deeper.swap], [2000, true], '무엇으로 채웠는지 보여 줌'); assert.equal(g.expNextFloor({ star: 1, theme: 'moss' }).ok, false, '고른 지도가 없으면 안 떠남'); assert.equal(g.state.exp.phase, 'done');
   assert.ok(g.expNextFloor().ok); assert.deepEqual([run().phase, run().star, run().floor, run().lunch.meals], ['run', HEART_STAR, 2, meals]); assert.deepEqual(run().party.map((p) => p.uid), team); assert.equal(g.state.dig.maps.length, 0); assert.equal(prem('pineapple'), 0); assert.ok(prem('grape') < 90000);
   win(); assert.equal(g.state.expHeart, 2); assert.equal(g.expClose().ok, true); assert.equal(g.expNextFloor().ok, false, '닫은 뒤엔 야영지에서');
   g.state.dig.maps = maps(1); g.state.stock['prem-pineapple'] = 9000; g.expOpen(1); g.expStart(team, { pineapple: 3000 }); win(); assert.equal(run().deeper, undefined, '지도 원정에는 다음 층이 없음');
@@ -721,4 +737,17 @@ test('🪑 야영지 자리: 빼도 나머지는 제자리 · 서 있던 펫끼�
 test('👴 촌장의 말은 윗줄을 다 쓴 다음에 아랫줄을 씀 (둘째 줄이 같이 나왔다 사라졌다 다시 써지지 않음)', () => {
   const lines = ['여기가 훈련 자리일세. 아래에서 ', '키울 펫을 누르면 이 자리에 선다네. ', '넷까지!'], all = lines.join(''); let was = '';
   for (let n = -5; n <= all.length + 5; n++) { const got = typeLines(lines, n).join(''); assert.equal(got, all.slice(0, Math.max(0, n)), `${n}글자`); assert.ok(got.startsWith(was)); was = got; }
+});
+
+test('🌟 영단: 최대 레벨에 도달한 펫만 먹고 한계가 5 늘어남 · 몇 번이고 · 먹기 전엔 훈련도 먹이도 멈춤', () => {
+  const g = wide(withParty()), p = () => g.view().expedition.roster[0], uid = p().uid, r = g.state.pets[uid]; r.lv = 29; r.xp = 0; assert.ok(p().need > 0); g.expBag.pill = 2;
+  assert.equal(g.act({ type: 'expPill', uid }).ok, false, '아직 클 수 있으면 안 씀'); assert.equal(g.expBag.pill, 2); g.expGainXp(r, 1e6); assert.deepEqual([r.lv, r.xp, p().need], [30, 0, 0]);
+  g.expGainXp(r, 1e6); assert.equal(r.lv, 30, '영단 없이는 그대로'); g.state.expGym = [String(uid)]; assert.match(g.expMeal(uid).error, /영단/); const hp = p().hp;
+  assert.deepEqual(g.act({ type: 'expPill', uid }).cap, 35); assert.deepEqual([g.expBag.pill, r.pill, p().lv, p().need], [1, 1, 30, xpNeed(30)]); assert.equal(g.act({ type: 'expPill', uid }).ok, false, '다시 닿기 전엔 또 못 먹음');
+  g.expGainXp(r, 1e6); assert.equal(r.lv, 35); assert.ok(p().hp > hp); assert.ok(g.act({ type: 'expPill', uid }).ok); g.expGainXp(r, 1e7); assert.equal(r.lv, 40); assert.equal(g.act({ type: 'expPill', uid }).ok, false, '영단이 떨어짐'); assert.equal(g.view().expedition.bag.pill, 0);
+});
+test('🌟 영단: ★★ 부터 보스 상자에서 · 촌장의 지도와 ★ 은 안 줌 · 안 나올수록 쌓여 꼭 나옴', () => {
+  const g = wide(withParty()), drop = (star, seed, theme = 'moss') => g.expPillDrop({ star, seed, theme }); for (const star of [0, 1]) for (let i = 0; i < 60; i++) assert.equal(drop(star, i), undefined); assert.equal(g.state.expPillDry, undefined);
+  for (const [star, most] of [[2, 12], [3, 6], [HEART_STAR, 4]]) { let got = 0, dry = 0, far = 0; delete g.state.expPillDry; for (let i = 0; i < 4000; i++) { if (drop(star, i * 7919 + star, star === HEART_STAR ? 'heart' : 'moss')) { got++; dry = 0; } else far = Math.max(far, ++dry); } assert.ok(far < most, `★${star} 는 ${most}번째엔 꼭`); const every = 4000 / got; assert.ok(every > most * .5 && every < most * .8, `★${star}: ${every.toFixed(1)}번에 하나`); }
+  assert.ok(pillOdds(2, 'ice') > pillOdds(2, 'moss')); assert.equal(pillOdds(1, 'moss'), 0);
 });
