@@ -686,3 +686,10 @@ test('♨️ 카피바라의 느긋한 온기: 함께 간 친구의 역할마다
     assert.deepEqual(hp, Object.fromEntries([...party, ...foes].map((x) => [x.key, x.hp])), String(s));
   } assert.ok(healed > 60, String(healed));
 });
+
+test('가방의 별 칸에 적힌 추천 힘은 그 칸을 눌러도 바뀌지 않음 (고른 곳이 얼음 신전이어도 숲의 심장은 제값)', async () => {
+  const { stageFor, recOf, HEART_STAR } = await import('../public/expedition.js');
+  assert.equal(recOf(HEART_STAR, stageFor(HEART_STAR, 'ice', []), 1), recOf(HEART_STAR, 'heart', 1), '얼음 신전 지도가 골라져 있어도');
+  assert.notEqual(recOf(HEART_STAR, 'ice', 1), recOf(HEART_STAR, 'heart', 1));
+  assert.equal(stageFor(3, 'moss', ['ice']), 'ice', '그 별의 지도가 얼음 신전뿐이면 얼음 신전'); assert.equal(stageFor(3, 'ice', ['moss', 'ice']), 'ice', '있으면 고른 곳 그대로'); assert.equal(stageFor(2, 'heart', []), 'moss');
+});

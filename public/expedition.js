@@ -219,6 +219,8 @@ export const giftOdds = (star, theme, trait) => { // 보스 상자의 특별한 
 export const pieceOdds = (star, theme, trait) => Math.min(1, (EXP_PIECE_P[star] || 0) * richOf(theme, trait, 'prize'));
 export const beadOdds = (star, theme, trait) => Math.min(1, (legendOf(theme)?.p[star] || 0) * richOf(theme, trait, 'prize')); // 그 스테이지의 전설이 나올 확률
 export const growOdds = (star, theme, trait) => Math.min(1, (EXP_GROW.p[star] || 0) * richOf(theme, trait, 'prize'));
+// 가방에서 그 별을 누르면 갈 스테이지 (has: 그 별의 지도가 있는 스테이지들 · where: 지금 고른 곳) — 칸에 적는 추천 힘도 이걸로 (고른 뒤에 숫자가 바뀌지 않게)
+export const stageFor = (star, where, has) => (star === HEART_STAR ? 'heart' : has.includes(where) ? where : has[0] || 'moss');
 export const recOf = (star, theme, floor) => Math.round(EXP_REC[star] * (stageOf(theme).rec ?? 1) * heartK(floor) / 10) * 10; // floor: 숲의 심장만
 export const themeOf = (id) => (Object.hasOwn(THEMES, id ?? '') ? id : 'moss'); // 예전 지도엔 스테이지가 안 적혀 있음 → 이끼 숲
 export const rollTheme = (season, rand = Math.random) => { const k = Object.keys(THEMES).filter((x) => !THEMES[x].season || THEMES[x].season === season); return k[Math.min(k.length - 1, Math.floor(rand() * k.length))]; };

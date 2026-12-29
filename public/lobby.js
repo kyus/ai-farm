@@ -1,7 +1,7 @@
 // 🏕️ 원정대 야영지: 떠나기 전에 함께 갈 펫을 고르는 화면. 선반의 얼굴패를 누르면 그 펫이 모닥불 곁 제자리로 뛰어나옴.
 // 화면·시간·손은 adventure.js 것을 빌려 씀 (env). 여기선 고르기와 그리기만.
 import { t, tr } from './i18n.js';
-import { mossPower, HEART_STAR, heartStone, heartGift, stageOf, roleOf, EXP_HEARTS, ROLES, GIFTS, WARM_SAY, warmPct, warmRoles, EXP_GUIDE, GRADES, gradeOf, speciesOf, THEMES, EXP_PARTY, EXP_BREW, EXP_PLUS, EXP_PLUS_SAFE, plusStep, plusDrop, EXP_LUCK, luckChance, luckMax, EXP_WARN, EXP_GYM, EXP_GYM_K, EXP_TRAIN_XP_H, EXP_MEAL, mealXp, EXP_MAX_LV, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, EXP_LUNCH_FILL, EXP_LUNCH_EAT, EXP_FEAST, lunchMeals, lunchTurns, petStats, plusChance, EXP_PIECES, TROPHIES, legendOf, EXP_BOSS_MAP_P, richOf, giftOdds, pieceOdds, beadOdds, growOdds, growGain, growSum, growPct, recOf } from './expedition.js';
+import { stageFor, mossPower, HEART_STAR, heartStone, heartGift, stageOf, roleOf, EXP_HEARTS, ROLES, GIFTS, WARM_SAY, warmPct, warmRoles, EXP_GUIDE, GRADES, gradeOf, speciesOf, THEMES, EXP_PARTY, EXP_BREW, EXP_PLUS, EXP_PLUS_SAFE, plusStep, plusDrop, EXP_LUCK, luckChance, luckMax, EXP_WARN, EXP_GYM, EXP_GYM_K, EXP_TRAIN_XP_H, EXP_MEAL, mealXp, EXP_MAX_LV, EXP_LUNCH, EXP_LUNCH_LOW, EXP_LUNCH_WARN, EXP_LUNCH_FILL, EXP_LUNCH_EAT, EXP_FEAST, lunchMeals, lunchTurns, petStats, plusChance, EXP_PIECES, TROPHIES, legendOf, EXP_BOSS_MAP_P, richOf, giftOdds, pieceOdds, beadOdds, growOdds, growGain, growSum, growPct, recOf } from './expedition.js';
 import { drawGrowOne, growOf } from './legend-glow.js';
 import { landBoard, landPiece, landName } from './land-map.js';
 import { MOOD } from './battle.js';
@@ -106,8 +106,8 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
   if (!deepest() && !count(tier)) where = stagesOf(tier)[0] || where;
   const none = (x, y, th) => { sfx.boing(); pop(x, y, t(THEMES[th]?.season === 'winter' && !api.winter() ? '겨울에만 나오는 지도예요' : '아직 이 지도가 없어요'), undefined, 25); };
   function flip(star) { // 별을 누르면 그 별의 지도를 펼침 (보던 스테이지 것이 없으면 있는 스테이지로)
-    if (busy) return; if (star === HEART_STAR) { if (!owned().some(Boolean)) return none(MAPX[3], 116); tier = star; where = 'heart'; return unfold(MAPX[3], 172); }
-    const has = stagesOf(star); if (!has.length) return none(MAPX[star - 1], 116); tier = star; if (!has.includes(where)) where = has[0]; unfold(MAPX[star - 1], 172);
+    if (busy) return; if (star === HEART_STAR) { if (!owned().some(Boolean)) return none(MAPX[3], 116); tier = star; where = stageFor(star, where, []); return unfold(MAPX[3], 172); }
+    const has = stagesOf(star); if (!has.length) return none(MAPX[star - 1], 116); tier = star; where = stageFor(star, where, has); unfold(MAPX[star - 1], 172);
   }
   const stageTabs = () => STAGES.map((th, i) => ({ th, n: count(tier, th), x: 424 + 122 + i * 248, w: 236 }));
   function turn(th) { // 스테이지 이름표를 누르면 같은 별의 그 스테이지 지도를 펼침
@@ -378,7 +378,7 @@ export function createLobby({ c, kit, art, ui, units, run, api, view, now, spots
     board(404, 96, 528, 338);
     const own = owned(), v = view(), best = pick.length ? team().reduce((a, p) => a + p.power, 0) : v.roster.filter((p) => !p.rest).map((p) => p.power).sort((a, b) => b - a).slice(0, EXP_PARTY).reduce((a, x) => a + x, 0);
     [...own, ...(heart() ? [own.some(Boolean) ? 1 : 0] : [])].forEach((n, i) => {
-      const star = i + 1, x = MAPX[i], y = 172, on = tier === star && n, hot = hover() === `lb:map:${star}`, need = recOf(star, where, star === HEART_STAR ? heart().floor : 0); c.save(); c.translate(x, y); c.scale(CELL, CELL); c.translate(-x, -y); if (on) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 + Math.sin(now() / 300) * .12; c.drawImage(kit.glow('#ffc13d'), x - 84, y - 84, 168, 168); c.restore(); }
+      const star = i + 1, x = MAPX[i], y = 172, on = tier === star && n, hot = hover() === `lb:map:${star}`, need = recOf(star, stageFor(star, where, stagesOf(star)), star === HEART_STAR ? heart().floor : 0); c.save(); c.translate(x, y); c.scale(CELL, CELL); c.translate(-x, -y); if (on) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .5 + Math.sin(now() / 300) * .12; c.drawImage(kit.glow('#ffc13d'), x - 84, y - 84, 168, 168); c.restore(); }
       const g = c.createRadialGradient(x, y - 10, 4, x, y, 62); g.addColorStop(0, '#6b4526'); g.addColorStop(1, '#351f0e'); c.fillStyle = g; c.strokeStyle = on ? '#ffd65a' : hot && n ? '#e8b873' : INK; c.lineWidth = on ? 5 : 6; c.beginPath(); c.roundRect(x - 43, y - 50, 86, 100, 12); c.fill(); c.stroke(); c.globalAlpha = n ? 1 : .22;
       if (star === HEART_STAR) { landBoard(c, x, y - 14 - (hot && n ? 3 : 0), 72, EXP_PIECES, { t: now() }); kit.text(t('{n}층', { n: heart().floor }), x + 26, y - 42, 24, { fill: '#cdf59a' }); } else parchment(x, y - 12 - (hot && n ? 3 : 0), 1.75, star); for (let k = 0; k < star; k++) kit.starPath(x + (k - i / 2) * (star === HEART_STAR ? 19 : 22), y + 33, star === HEART_STAR ? 8.5 : 9.5, '#ffd65a'); if (n > 1) kit.text(`×${n}`, x + 32, y - 40, 22); c.restore();
       if (n) kit.text(t('추천 {n}', { n: need }), x, y + 71 * CELL + 4 * (1 - CELL), fit(t('추천 {n}', { n: need }), 19, CELL < 1 ? 66 : 94), { fill: best >= need ? '#cdf59a' : best >= need * EXP_WARN ? '#ffe0a0' : '#ff9a7a' }); spots().push({ k: `lb:map:${star}`, x, y, w: 46 * CELL, h: 54 * CELL });
