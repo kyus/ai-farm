@@ -82,7 +82,7 @@ export const EXP_GUIDE = { layers: 4, pay: 0.3, map: { star: 1, trait: 'dew', th
 export const HEART_STAR = 4, HEART_ROOMS = [['battle', 'event'], ['battle', 'elite'], ['trap', 'elite'], ['spring', 'chest']]; // 계절마다 두 갈래: 편한 길 · 욕심내는 길
 export const HEART_GATE = { open: false }; // 이끼 숲 땅이 만들어질 때까지 진짜 농장에선 닫아 둠 (테스트 서버가 열어 봄)
 const deep = (floor) => Math.log2(Math.max(1, floor || 1)); // 깊어질수록 천천히 — 두 배 깊어질 때마다 한 걸음
-export const heartK = (floor) => 1 + 0.03 * deep(floor); // 몬스터와 해치의 체력·힘 배수. Lv.30 +15 네 마리의 승률: 1층 70 · 4층 50 · 8층 41 · 32층 23%
+export const heartK = (floor) => 1 + 0.03 * deep(floor); // 몬스터와 해치의 체력·힘 배수. Lv.30 +15 네 마리의 승률: 전설 없이 1층 35 · 4층 18 · 8층 13 · 32층 6%, 전설 넷이면 93 · 83 · 76 · 58%
 export const mossPower = (floor) => (floor >= 1 ? 0.03 + 0.01 * deep(floor) : 0); // 🍄 이끼 숲에 집을 둔 펫의 체력·힘: 이긴 층 1 → +3% · 2 → 4 · 4 → 5 · 8 → 6 · 16 → 7 (끝없이, 천천히)
 export const heartStone = (floor) => Math.round(60 + 15 * deep(floor)); // 해치가 주는 원석 (방에서는 편한 길 8 ~ 욕심내는 길 40)
 export const heartGift = (floor) => (floor % 2 ? 'luck' : 'ward'); // 홀수 층 🍀 · 짝수 층 🛡️ 를 꼭
@@ -159,7 +159,7 @@ export function petStats(pet, lv, plus = 0, grow = 0, land = 0) { // grow: 모�
   return { hp: Math.round((40 + lv * 9) * R.hp * k * (1 + land)), atk: Math.round((8 + lv * 2.2) * R.atk * k * (1 + land)), agi: Math.round((10 + lv * 1.6) * R.agi * k) };
 }
 export const powerOf = (st) => Math.round(st.hp / 4 + st.atk * 2 + st.agi);
-export const EXP_REC = { 0: 100, 1: 900, 2: 1130, 3: 1620, 4: 1720 }; // 별마다 추천 전력 (원정대 넷의 합) — 이만하면 절반쯤 깸
+export const EXP_REC = { 0: 100, 1: 900, 2: 1130, 3: 1620, 4: 1900 }; // 별마다 추천 전력 (원정대 넷의 합) — 이만하면 절반쯤 깸
 
 // 🌸 이끼 숲 동굴 (샘플 테마 하나)
 // 👾 몬스터의 재주 (skill): 하나씩. 화면이 name 을 그 몬스터 머리 위에 띄움 (fx.id 가 재주 이름)
@@ -208,7 +208,7 @@ export const THEMES = {
   },
 };
 // 🌳 숲의 심장: 지도로 나오는 스테이지가 아니라 THEMES 에 안 넣음 (stageOf 로 찾기). 몬스터는 봄·여름 방에 이끼 숲, 가을 방에 둘 다, 겨울 방에 얼음 신전 것 (heartFoes)
-export const HEART_STAGE = { name: '숲의 심장', emoji: '🌳', cover: '이끼가 길을 덮었어요', foes: [], boss: { id: 'haechi', name: '숲의 해치', emoji: '🦁', hp: 4200, atk: 350, agi: 9, boss: true, seasons: true } };
+export const HEART_STAGE = { name: '숲의 심장', emoji: '🌳', cover: '이끼가 길을 덮었어요', foes: [], boss: { id: 'haechi', name: '숲의 해치', emoji: '🦁', hp: 4620, atk: 385, agi: 9, boss: true, seasons: true } };
 const heartFoes = (L) => [...(L < 3 ? THEMES.moss.foes : []), ...(L > 1 ? THEMES.ice.foes : [])];
 export const stageOf = (id) => (id === 'heart' ? HEART_STAGE : THEMES[themeOf(id)]);
 // 지도 하나가 주는 것: 특징 × 스테이지 (what: coins · stone · xp · prize)
@@ -275,7 +275,7 @@ export function makeDungeon(seed, star = 1, trait) {
 
 // 적 무리: 칸이 깊을수록·별이 높을수록 셈 · 정예는 하나가 크고 셈
 // 🔥 세기 (2026-12-27 다시 잡음): 처음 세 판은 거의 지고, 키우며 다니는 60판 전체로도 클리어율이 절반 아래. 바꾸면 '키우는 흐름'으로 다시 재기 — 한 레벨의 승률만 보면 실제보다 어렵게 보임
-export const EXP_FOE_K = { 1: 17, 2: 21.5, 3: 32, 4: 20 }, EXP_FOE_DEPTH = 0.1; // ★4 의 방은 해치 앞에서 조금 지치게 하는 만큼만 (깊은 방이라고 더 세지지 않음)
+export const EXP_FOE_K = { 1: 17, 2: 21.5, 3: 32, 4: 22 }, EXP_FOE_DEPTH = 0.1; // ★4 의 방은 해치 앞에서 조금 지치게 하는 만큼만 (깊은 방이라고 더 세지지 않음)
 export const EXP_BOSS_K = { 1: { hp: 8.6, atk: 7.4 }, 2: { hp: 9.4, atk: 10.2 }, 3: { hp: 13, atk: 17.6 }, 4: { hp: 1, atk: 1 } }; // 보스는 체력이 적고 힘이 셈: 길게 끌지 않고 40번 안팎에 끝남
 export function makeFoes(theme, star, L, kind, r, trait, floor) { // floor: 숲의 심장의 층
   const heart = star === HEART_STAR, T = stageOf(theme), pool = heart ? heartFoes(L) : T.foes, hard = heart ? 1 : T.foe || 1, k = EXP_FOE_K[star] * (heart ? heartK(floor) : 1 + EXP_FOE_DEPTH * L);

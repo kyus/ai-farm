@@ -473,7 +473,7 @@ test('🌳 숲의 해치: 봄·여름·가을·겨울이 차례로 하나씩 · 
     for (const e of o.events) { if (e.again) hp.e0 += e.again; for (const f of blows(e)) hp[f.t] = Math.max(0, hp[f.t] + (f.heal || 0) - (f.dmg || 0)); } assert.deepEqual(hp, Object.fromEntries([...P, ...F].map((x) => [x.key, x.hp])), `${k}`);
     wins += o.win; again += mine.some((e) => e.again); full += o.win && new Set(mine.map((e) => e.season)).size === 4;
   }
-  assert.ok(wins > 75 && wins < 130, `Lv.30 +15 이 이긴 판 ${wins}/150`); assert.ok(full > wins * .75, '이긴 판은 거의 네 계절을 다 봄'); assert.ok(again > 0, '다시 봄이 오는 판도 있음');
+  assert.ok(wins > 25 && wins < 70, `전설 없는 Lv.30 +15 가 이긴 판 ${wins}/150`); assert.ok(full > wins * .75, '이긴 판은 거의 네 계절을 다 봄'); assert.ok(again > 0, '다시 봄이 오는 판도 있음');
 });
 test('🌳 숲의 해치: 계절마다 싸우는 법 · 가을엔 날쌘 펫과 정찰만 제대로 맞힘 · 겨울엔 차례마다 얼림', () => {
   const evs = []; for (let k = 1; k <= 60; k++) { const P = four(15); for (const e of fight(P, [haechi()], rng(k)).events) evs.push(e); }
