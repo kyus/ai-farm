@@ -474,6 +474,7 @@ test('💗 하트마다 필요한 애정이 늘고(20·45·75·110·150), 애정
 
 test('🎁 선물 모두 받기: 선물을 든 펫 모두에게서 한 번에 받고 합계를 돌려줌 (없으면 실패)', () => {
   const g = newGame();
+  g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
   g.state.decor.push({ id: 'doghouse', i: 40, j: 40, flip: false, uid: 9011 }, { id: 'cat-tower', i: 43, j: 40, flip: false, uid: 9012 }, { id: 'doghouse', i: 46, j: 40, flip: false, uid: 9013 });
   g.petRecord(9011).gift = { coins: 160 };
   g.petRecord(9012).gift = { fert: 20, why: 'night' };
@@ -502,6 +503,7 @@ test('💗 오늘 애정을 다 채운 펫에겐 간식을 사지 않는다 (코
 test('하트가 있으면 시간이 지나 선물: 강아지는 코인, 고양이는 비료. 받으면 비워짐', () => {
   for (const [id, key, each] of [['doghouse', 'coins', PET_GIFT_COINS], ['cat-tower', 'fert', PET_GIFT_FERT]]) {
     const g = petGame(id);
+    g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
     g.advance(PET_GIFT_EVERY_S, true);
     assert.equal(g.state.pets[9001].gift, null, '하트가 없으면 선물 없음');
     g.state.pets[9001].love = 45; // 하트 2개
@@ -1700,6 +1702,7 @@ test('하트 5개 레서판다: 주문 보상 코인 +10%', () => {
   const got = [];
   for (const love of [PET_LOVE_MAX, 0]) {
     const { g } = skillGame('red-panda-stump', love);
+    g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
     g.state.stock = { carrot: 10 };
     g.state.orders = [{ id: 1, from: '빵집 할머니', items: { carrot: 10 }, coins: 1000, fert: 0, expires: Date.now() + 3600_000 }];
     const before = g.state.coins, r = g.deliverOrder(1);
@@ -1713,6 +1716,7 @@ test('하트 5개 레서판다: 주문 보상 코인 +10%', () => {
 test('하트 5개 앵무새: 주문 보상 +10%, 레서판다와 함께면 +20% · 가게에서 Lv.10부터 20만 코인', () => {
   const pay = (homes) => {
     const { g } = skillGame(homes[0], PET_LOVE_MAX);
+    g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
     for (const [k, id] of homes.slice(1).entries()) { const uid = 9500 + k; g.state.decor.push({ id, i: 40 + k * 3, j: 40, flip: false, uid }); g.state.pets[uid] = { love: PET_LOVE_MAX }; }
     g.state.stock = { carrot: 10 };
     g.state.orders = [{ id: 1, from: '빵집 할머니', items: { carrot: 10 }, coins: 1000, fert: 0, expires: Date.now() + 3600_000 }];
@@ -2162,6 +2166,7 @@ test('🏠 농가 증축: 농장 레벨이 되어야 · 값을 내면 다음 단
 
 test('⛲ 여신 조각상·🪧 이름팻말: 농가 2단계부터 · 보상 고르기 · 팻말 글씨', () => {
   const g = newGame();
+  g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
   g.state.coins = 1e7;
   assert.equal(g.act({ type: 'buyDecor', id: 'goddess-statue' }).ok, false, '농가 1단계면 못 지음');
   g.state.houseTier = 2;
@@ -2759,6 +2764,7 @@ test('🐟 물고기 도감: 겨울 · 얼음 낚시터가 있을 때만 적고,
   assert.ok(evening.has('aucha') && !day.has('aucha') && !evening.has('eel'));
   assert.ok(FISH_KINDS.filter((k) => k.steal).every((k) => ['common', 'uncommon'].includes(k.rarity)), '고양이는 흔함·보통만');
   const g = newGame(), s = g.state;
+  g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
   let season = 'spring';
   g.seasonAt = () => season;
   assert.equal(g.fishCatch('smelt').ok, false, '봄');
@@ -2872,6 +2878,7 @@ test('🤝 단골 손님: 이웃마다 납품 횟수로 하트 · 하트가 오�
   assert.deepEqual([0, 1, 2, 3, 5, 8, 12, 16, 20, 21, 42, 51, 96, 97, 999].map(regularHearts), [0, 1, 1, 2, 3, 4, 5, 6, 6, 7, 10, 11, 14, 15, 15]);
   assert.equal(REGULAR_STEPS.length, 15); assert.equal(REGULAR_BONUS.length, 16); assert.equal(REGULAR_BONUS[1], 0.1); assert.equal(REGULAR_BONUS.at(-1), 1.5, '하트 15개면 +150%');
   const g = barnGame();
+  g.noteLevel = () => {}; // 보상 값만 잼 (레벨 선물은 levels.test)
   const order = (id, from) => ({ id, from, items: { carrot: 2 }, coins: 1000, fert: 0, kind: 'coins', expires: Date.now() + 3600_000 });
   // 첫 납품: 보상은 하트가 오르기 전 배율 · 하트 1개 → 그 이웃 선물(잼 가게는 💧)
   g.state.orders = [order(50, '잼 가게')]; g.state.stock = { carrot: 2 };

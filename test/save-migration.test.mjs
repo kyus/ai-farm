@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Game, SAVE_VERSION, SaveTooNewError, LEVELS, petHearts } from '../src/game.js';
+import { Game, SAVE_VERSION, SaveTooNewError, LEVELS, levelGift, petHearts } from '../src/game.js';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-test-'));
@@ -46,10 +46,10 @@ test('예전 저장은 원본을 .v1.bak.json 으로 백업한다', () => {
 });
 
 test('예전 배치(layoutVer 없음)는 허수아비와 이미 산 태양광을 놓아 준다', () => {
-  const { saved } = loadFixture('save-v1-old-layout.json');
+  const { saved, game } = loadFixture('save-v1-old-layout.json');
   assert.ok(saved.decor.some((d) => d.id === 'scarecrow'));
   assert.equal(saved.decor.filter((d) => d.id === 'solar').length + (saved.inventory.solar || 0), 2);
-  assert.equal(saved.coins, 120, '자원은 그대로');
+  assert.equal(saved.coins, 120 + levelGift(game.level).coins, '자원은 그대로 (놓친 레벨 선물만 한 번)');
 });
 
 test('지금 버전 저장은 백업을 만들지 않는다', () => {

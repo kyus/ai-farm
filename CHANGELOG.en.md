@@ -24,6 +24,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🚉 Put a station on your monorail track and every line gets its own train — you can ride each one
 - 🟫 The next-step line and locked plots tell you when you can expand your field
 - 👴 Build the relic dig site and the village chief comes right over with your first map
+- 🎁 Leveling up by delivering an order no longer skips your level gift — to make up for any you missed, we added one more gift for your current level
 
 ## 0.20.0 — 2026-12-28
 

@@ -1136,6 +1136,7 @@ export const EN = {
   '🎁 선물 {c}🪙 · 🧪{f}': '🎁 Gift {c}🪙 · 🧪{f}',
   '🔨 꾸미기에 새로 열렸어요: {names}': '🔨 New in decorate: {names}',
   '🎁 레벨 {n} 선물: +{c}🪙 · 🧪 +{f}': '🎁 Level {n} gift: +{c}🪙 · 🧪 +{f}',
+  '🎁 빠뜨린 레벨 선물을 챙겨 왔어요: +{c}🪙 · 🧪 +{f}': '🎁 Here is the level gift we missed: +{c}🪙 · 🧪 +{f}',
   '놓았어요': 'Placed',
   '켜면 자라는 칸에 바로 한 번, 그 뒤엔 새로 심는 씨앗마다 한 번 줘요': 'Doses growing plots once right away, then every newly planted seed once',
   '이 밭 물비료 켜기': 'Turn on fertigation for this field',

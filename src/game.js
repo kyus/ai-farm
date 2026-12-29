@@ -1488,6 +1488,7 @@ export class Game {
     // 서버가 꺼져 있던 동안의 성장 (부스트 없이, 최대 12시간)
     const offline = Math.min((Date.now() - s.lastTick) / 1000, offlineCapOf(s));
     this.state = s;
+    if (!s.giftMakeup) { if (saved) this.makeUpGift(); s.giftMakeup = 1; } // 새로 연 농장은 놓친 게 없으니 표시만
     this.grantRelicStands(); // 🏺 0.20.0 전에 복원한 유물도 받침대 소품으로
     this.syncFrontier(); // 🏞️ 열린 호수를 물로 (오프라인 성장 전에 — 얼음 낚시터·다리 판정)
     // 시계가 거꾸로 가서 음수가 된 성장값 복구
@@ -1985,7 +1986,7 @@ export class Game {
 
   // Claude 작업(커밋·푸시·테스트) 보상. 반환: 화면용 { icon, text, coins?, sun?, water? }
   onWork(w) {
-    const s = this.state, R = WORK_REWARD[w.kind];
+    const s = this.state, R = WORK_REWARD[w.kind], before = this.level;
     if (!R) return { icon: '', text: '' };
     this.day;
     if (R.coins) { s.coins += R.coins; s.lifetime.coins += R.coins; }
@@ -1994,6 +1995,7 @@ export class Game {
     s.lifetime[R.count] = (s.lifetime[R.count] || 0) + 1;
     const gain = R.coins ? `+🪙${R.coins}` : R.sun ? `+☀️${R.sun}` : `+💧${R.water}`;
     this.addLog('{icon} {project} {text} {gain}', { icon: R.icon, project: w.project, text: R.text, gain });
+    this.noteLevel(before);
     return { icon: R.icon, text: R.text, gain, coins: R.coins, sun: R.sun, water: R.water };
   }
 
@@ -2728,7 +2730,7 @@ export class Game {
   // 🐟 얼음 낚시터에서 낚아 양동이에 넣은 물고기 (화면이 뽑아 알려 줌 — 고양이가 가로챈 건 안 옴).
   // 겨울 · 얼음 낚시터가 있을 때만, 낚시터 하나는 아무리 빨라도 14초에 한 번 낚으니 낚시터 수만큼만 받음 (1분 창)
   fishCatch(kind, now = Date.now()) {
-    const s = this.state, k = FISH_BY_ID[kind];
+    const s = this.state, k = FISH_BY_ID[kind], before = this.level;
     if (!k) return fail('없는 물고기예요');
     if (this.seasonAt(now) !== 'winter') return fail('얼음 낚시는 겨울에만 해요');
     const spots = s.decor.filter((d) => d.id === 'ice-fishing').length;
@@ -2744,6 +2746,7 @@ export class Game {
     if (first) this.addLog('🐟 새 물고기: {name} (도감 {n}/{all})', { name: k.name, n: seen, all: FISH_KINDS.length });
     if (k.coins) { s.coins += k.coins; s.lifetime.coins += k.coins; } // 🥫 깡통 속 동전
     this.earn('etc', k.coins || 0);
+    this.noteLevel(before);
     return { ok: true, kind: k.id, first, seen, n: s.fishCount[k.id], coins: k.coins || 0 };
   }
   buildSnowman(i, j, now = Date.now(), rand = Math.random) {
@@ -3096,7 +3099,12 @@ export class Game {
     return k === 'coins' ? Math.round(o.coins * b) + (o.fert || 0) * REWARD_PER.fert : Math.round(o.amount * b) * REWARD_PER[k];
   }
   // pick: ⛲ 여신 조각상이 있으면 보상을 같은 값의 원하는 자원(coins·sun·water·fert)으로
-  deliverOrder(id, pick = null) {
+  deliverOrder(id, pick = null) { // 납품 값(웃돈)으로도 레벨이 오름 → 그 레벨 선물까지
+    const before = this.level, r = this.payOrder(id, pick);
+    this.noteLevel(before);
+    return r;
+  }
+  payOrder(id, pick) {
     const s = this.state, o = s.orders.find((x) => x.id === id);
     if (!o) return fail('없는 주문이에요');
     if (!this.orderReady(o)) return fail('창고에 작물이 모자라요');
@@ -4220,7 +4228,7 @@ export class Game {
     const home = this.petHome(uid);
     const r = home && this.state.pets[uid];
     if (!r?.gift) return fail('받을 선물이 없어요');
-    const s = this.state, g = r.gift;
+    const s = this.state, g = r.gift, before = this.level;
     r.gift = null;
     if (g.coins) { s.coins += g.coins; s.lifetime.coins += g.coins; }
     this.earn('etc', g.coins || 0);
@@ -4236,6 +4244,7 @@ export class Game {
     else if (g.why === 'dew') this.addLog('🎁 {name|이} 털에 모은 이슬과 {gift}을 가져왔어요 (💧 진짜이슬 +{w})', { name, gift: `🪙${g.coins}`, w: g.water });
     else if (g.why === 'shiny') this.addLog('🎁 {name|이} 반짝이는 것들을 주워 {gift}을 가져왔어요 (✨ ×{m})', { name, gift: `🪙${g.coins}`, m: g.m || RACCOON_COIN_MULT });
     else this.addLog(isCat(home.pet) ? '🎁 {name|이} 사냥해서 {gift}을 가져왔어요' : '🎁 {name|이} {gift}을 가져왔어요', { name, gift: g.coins ? `🪙${g.coins}` : `🧪${g.fert}` });
+    this.noteLevel(before);
     return { ok: true, gift: g };
   }
   // 🎁 펫 목록의 '선물 모두 받기': 선물을 든 펫 모두에게서 한 번에 (받은 개수·합계를 돌려줌)
@@ -5157,6 +5166,13 @@ export class Game {
     s.houseTier = h.tier;
     this.addLog('🏠 농가 증축 {t}단계 완료!', { t: h.tier });
     return { ok: true, tier: h.tier };
+  }
+  // 🎁 0.21.0 전에는 납품·커밋·낚시·펫 선물로 레벨이 오르면 레벨 선물이 빠졌음. 누가 몇 개를 놓쳤는지는 저장에 안 남아서, 예전 농장마다 지금 레벨 선물을 딱 한 번 (state.giftMakeup)
+  makeUpGift() {
+    const n = this.level, g = levelGift(n), s = this.state;
+    if (n < 2) return;
+    s.coins += g.coins; s.res.fert += g.fert;
+    this.addLog('🎁 빠뜨린 레벨 선물을 챙겨 왔어요: +{c}🪙 · 🧪 +{f}', { c: g.coins.toLocaleString('en-US'), f: g.fert });
   }
   // 레벨이 올랐으면 기록에 남기고, 그 레벨에 열린 것도 함께 알림
   noteLevel(before) {
