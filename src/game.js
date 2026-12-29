@@ -1261,7 +1261,7 @@ export const PET_ERRAND_SHARE = 0.2;
 export const MAP_LV = 24; // 세계수가 열리는 레벨 — 발굴지(28)를 짓기 전부터 지도를 모아 둘 수 있게 (소문 의뢰는 발굴지를 지은 뒤에)
 export const RUMOR_PRICE = 0.02, RUMOR_S = 5 * 3600;
 // 🥚 황금알 줍기 심부름: 미리 내는 보수 없이, 돌아올 때 나와 있는 알을 모두 찾아서 몇 개를 심부름꾼이 챙기고(어느 알인지는 무작위) 나머지를 까서 받음. 황금 닭장이 있을 때만 보임
-//   챙기는 수 = 알의 EGG_ERRAND_CUT, 그날 맡길 때마다 EGG_ERRAND_UP 씩 더 (EGG_ERRAND_MAX 까지) — 10개면 3·4·5·6·7개. 적어도 하나는 남기고, 하나뿐이면 안 가져감 (맡겨서 손해 보지 않게)
+//   챙기는 수 = 알의 EGG_ERRAND_CUT, 그날 맡길 때마다 EGG_ERRAND_UP 씩 더 (EGG_ERRAND_MAX 까지) — 10개면 3·4·5·6·7개. 적어도 하나는 남기고, 하나뿐이면 안 가져감 (맡겨서 손해 보지 않게). 맡길 때 나와 있던 수로 정하고 그대로 지킴 — 그사이 나온 알은 모두 보스 몫
 export const EGG_ERRAND_CUT = 0.3, EGG_ERRAND_UP = 0.1, EGG_ERRAND_MAX = 0.7;
 export const eggTake = (n, nth) => (n < 2 ? 0 : Math.max(1, Math.min(n - 1, Math.round(n * Math.min(EGG_ERRAND_MAX, EGG_ERRAND_CUT + EGG_ERRAND_UP * (nth - 1))))));
 export const ERRAND_TRIP_S = { guest: 60, pet: 120, eggs: 60 }; // 🏃 맡긴 뒤 다녀오는 시간
@@ -3250,9 +3250,9 @@ export class Game {
     if (!s.decor.some((d) => d.id === ERRAND)) return fail('🔨 꾸미기에서 {name|을} 먼저 지어 주세요', { name: '심부름센터' });
     if (s.errandJob) return fail('🏃 심부름꾼이 아직 다녀오는 중이에요');
     if (!s.decor.some((d) => d.id === 'golden-coop')) return fail('황금 닭장이 없어요');
-    if (!this.goldenEggsOut().length) return fail('아직 황금알이 없어요');
-    const nth = this.eggErrandNth(now); s.eggErrand = { day: localDay(now), n: nth };
-    s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'eggs', nth, at: now, doneAt: now + ERRAND_TRIP_S.eggs * 1000 };
+    const n = this.goldenEggsOut().length, nth = this.eggErrandNth(now); if (!n) return fail('아직 황금알이 없어요');
+    s.eggErrand = { day: localDay(now), n: nth };
+    s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'eggs', nth, take: eggTake(n, nth), at: now, doneAt: now + ERRAND_TRIP_S.eggs * 1000 };
     return { ok: true, doneAt: s.errandJob.doneAt };
   }
   // 🗺️ 보물지도 소문 (state.rumor = { id, day, at, doneAt } → 돌아오면 { id, day, back: { star, theme, at } })
@@ -3305,7 +3305,7 @@ export class Game {
       }
     } else if (j.kind === 'eggs') { // 다녀오는 사이 새로 나온 알까지 (그사이 손수 다 주웠으면 0개)
       const uids = this.goldenEggsOut(), got = { coins: 0, sun: 0, water: 0 }, before = this.level;
-      const take = eggTake(uids.length, j.nth || 1), kept = [...uids];
+      const take = Math.min(j.take ?? eggTake(uids.length, j.nth || 1), Math.max(0, uids.length - 1)), kept = [...uids]; // 맡길 때 말한 만큼만 (그사이 손수 주워 모자라면 하나는 남김)
       for (let k = 0; k < take; k++) { const [uid] = kept.splice(Math.floor(rand() * kept.length), 1), r = s.goldenEggs[uid]; r.egg = false; r.acc = 0; delete r.at; } // 심부름꾼 몫은 안 깐 채로
       for (const uid of kept) { const r = this.crackGoldenEgg(uid, rand); got[r.kind] += r.n; }
       Object.assign(back, { n: uids.length, take, nth: j.nth || 1, got });

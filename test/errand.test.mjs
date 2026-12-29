@@ -136,9 +136,9 @@ test('🥚 황금알 줍기: 찾은 알 중 몇 개는 심부름꾼 몫 · 그�
   assert.deepEqual(g.view().errand.eggs, { n: 8, nth: 1, take: 2 });
   const c0 = s.coins; assert.ok(g.eggErrand(now).ok); assert.equal(s.coins, c0, '맡길 때는 돈이 안 나감'); assert.ok(!g.eggErrand(now).ok, '다녀오는 동안은 다른 일을 못 맡김');
   g.advanceErrand(now + trip - 1, coin); assert.ok(s.errandJob, '아직');
-  lay([9109]); g.advanceErrand(now + trip, coin); // 다녀오는 사이 나온 알까지 아홉 개 → 셋은 심부름꾼 몫 (rand 0 이면 앞의 셋)
-  const want = uids.slice(3, 9).reduce((a, u) => a + g.goldenEggValue(u), 0);
-  assert.deepEqual([s.errandBack.n, s.errandBack.take, s.errandBack.nth], [9, 3, 1]); assert.deepEqual(s.errandBack.got, { coins: want, sun: 0, water: 0 }); assert.equal(s.coins - c0, want);
+  lay([9109]); g.advanceErrand(now + trip, coin); // 다녀오는 사이 나온 알까지 아홉 개여도 맡길 때 말한 둘만 심부름꾼 몫 (rand 0 이면 앞의 둘)
+  const want = uids.slice(2, 9).reduce((a, u) => a + g.goldenEggValue(u), 0);
+  assert.deepEqual([s.errandBack.n, s.errandBack.take, s.errandBack.nth], [9, 2, 1]); assert.deepEqual(s.errandBack.got, { coins: want, sun: 0, water: 0 }); assert.equal(s.coins - c0, want);
   assert.ok(uids.slice(0, 9).every((u) => !s.goldenEggs[u].egg), '챙긴 알도 농장에서 사라짐'); assert.equal(s.goldenEggs[9110].acc, 0.5, '아직 안 나온 알은 그대로 자람');
   assert.ok(!g.eggErrand(now + trip).ok, '주울 알이 없으면 못 맡김');
   // 같은 날 또 맡기면 하나 더 · 다음 날은 처음부터
@@ -146,5 +146,7 @@ test('🥚 황금알 줍기: 찾은 알 중 몇 개는 심부름꾼 몫 · 그�
   assert.equal(g.eggErrandNth(now + 2 * trip), 3); assert.equal(g.eggErrandNth(now + 86400_000), 1);
   // 하나뿐이면 안 챙김 · 그사이 손수 다 주웠으면 빈손으로
   lay([9101]); g.eggErrand(now + 2 * trip); g.advanceErrand(now + 3 * trip, () => 0.99); assert.equal(s.errandBack.take, 0); assert.ok(s.errandBack.got.water > 0);
+  lay([9101]); g.eggErrand(now + 2 * trip); lay([9102, 9103]); g.advanceErrand(now + 3 * trip, coin); assert.deepEqual([s.errandBack.n, s.errandBack.take], [3, 0], '하나뿐일 때 맡겼으면 그사이 더 나와도 안 챙김');
+  lay(uids); g.eggErrand(now + 2 * trip); assert.equal(s.errandJob.take, 7); for (const u of uids.slice(2)) g.collectGoldenEgg(u, coin); g.advanceErrand(now + 3 * trip, coin); assert.deepEqual([s.errandBack.n, s.errandBack.take], [2, 1], '손수 주워 모자라면 하나는 남김');
   lay([9101]); g.eggErrand(now + 3 * trip); g.collectGoldenEgg(9101, coin); const c1 = s.coins; g.advanceErrand(now + 4 * trip, coin); assert.equal(s.errandBack.n, 0); assert.equal(s.coins, c1);
 });

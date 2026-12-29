@@ -1016,7 +1016,7 @@ function renderWishCard(x, y) {
   card.style.top = `${Math.max(8, y - 110)}px`;
 }
 // ---------- 공방·소 목장: 누르면 무엇으로 무엇을 만드는지, 지금 일하는지, 재료가 창고에 얼마나 있는지 ----------
-let errandPick = '', errandKind = null, errandUnfold = false, errandSayK = 0; // 📮 심부름센터: 연 봉투(할 일 · null = 봉투 고르기) · 고른 이웃('' = 🎲 아무나) · 막 열었는지
+let errandPick = '', errandKind = null, errandUnfold = false, errandSayK = Math.floor(Math.random() * 60); // 📮 심부름센터: 연 봉투(할 일 · null = 봉투 고르기) · 고른 이웃('' = 🎲 아무나) · 막 열었는지
 let workCardId = null, workCardUid = null; // 목장·닭장은 누른 그 건물(uid)
 const perHour = (every, n) => Math.round((3600 / every) * n);
 const fmtMin = (sec) => Math.round((sec / 60) * 10) / 10;
@@ -1201,7 +1201,7 @@ function workCardHtml(id) {
     const pick = who.find((b) => b.id === errandPick && want(b).ok);
     if (!pick) errandPick = '';
     const line = kind === 'rumor' ? t(R.doneAt ? '여기저기 소문을 내 뒀어요. 누군가 들고 나타날 거예요!' : R.today ? '오늘은 한 장 구해 왔잖아요. 내일 또 알아볼게요!' : ERRAND_SAY.rumor[errandSayK % ERRAND_SAY.rumor.length])
-      : kind === 'eggs' ? t(G.n ? ERRAND_SAY.eggs[errandSayK % ERRAND_SAY.eggs.length] : '닭들이 아직 품고 있어요. 조금 있다 불러 주세요!')
+      : kind === 'eggs' ? (G.n ? ((a) => t(a[errandSayK % a.length], { k: spoken(G.nth), n: spoken(G.take) }))(!G.take ? ERRAND_SAY.eggsOne : G.nth > 1 ? ERRAND_SAY.eggsAgain : ERRAND_SAY.eggs) : t('닭들이 아직 품고 있어요. 조금 있다 불러 주세요!'))
       : kind === 'pet' ? (P.done ? t('동물들은 오늘 벌써 배불러요. 내일 또 갈게요!') : P.today ? t('간식 바구니 다시 채워서 한 바퀴 더 돌고 올게요!') : t('간식 바구니 챙겨서 한 바퀴 돌고 올게요!'))
       : !E.open ? t('특등급 밭이 열리면 모셔 올 분이 생겨요.') : E.busy ? t('게시판에 특등급 주문이 벌써 붙어 있어요.')
       : pick ? t(ERRAND_SAY.pick[errandSayK % ERRAND_SAY.pick.length], { from: tr(pick.from), crop: tr(crop(pick)?.name || '') }) : t(ERRAND_SAY.any[errandSayK % ERRAND_SAY.any.length]);
@@ -1387,7 +1387,7 @@ $('work-card').addEventListener('click', async (e) => {
     e.stopPropagation();
     if (ep.disabled) return;
     if (ep.dataset.errandKind != null) { errandKind = ep.dataset.errandKind || null; errandUnfold = !!errandKind; } else errandPick = ep.dataset.errandPick;
-    errandSayK = Math.floor(Math.random() * 1e6);
+    if (errandKind) errandSayK++; // 열 때마다 다음 말로 (같은 말이 잇달아 나오지 않게)
     renderWorkCard(); return;
   }
   const eg = e.target.closest('[data-errand-go]');
@@ -3557,7 +3557,9 @@ const ERRAND_LINES = {
   elder: ['촌장 할아버지께 특등급 호박을 드렸더니 지팡이도 잊고 오셨어요.', '할아버지께서 호박을 보시고 "옛날 생각 나는구먼" 하셨어요.', '마실 가시던 길에 바로 방향을 트셨어요.'],
 };
 // 맡길 때 심부름꾼 한마디 (고를 때 하나 뽑아 둠 — 1초마다 다시 그려도 그대로)
-const ERRAND_SAY = { eggs: ['풀숲이랑 울타리 밑까지 싹 뒤져 올게요!', '반짝이는 건 제가 또 잘 찾거든요!', '닭들 눈치 보면서 살금살금 다녀올게요!'], rumor: ['보물지도 본 사람 없냐고 이 마을 저 마을 물어볼게요!', '장터마다 소문을 내 볼게요. 귀 밝은 사람이 꼭 있거든요!', '오래된 다락방 있는 집부터 두드려 볼게요!'], any: ['특등급 찾는 분을 아무나 모셔 올게요!', '동네 한 바퀴 돌면서 특등급 찾는 분을 수소문해 볼게요.', '누가 걸릴지는 가 봐야 알아요. 다녀올게요!'], pick: ['{from}께 특등급 {crop} 들고 다녀올게요!', '{from} 댁이요? 특등급 {crop} 챙겨서 금방 다녀올게요.', '특등급 {crop}만 보여 드리면 {from}께서 바로 따라오실 거예요!'] };
+const ERRAND_SAY = { eggs: ['싹 뒤져 올게요! 대신 {n}개는 제 거예요, 보스!', '반짝이는 건 제가 또 잘 찾거든요! {n}개만 챙겨 주세요.', '닭들 몰래 살금살금 다녀올게요. {n}개는 위험수당이에요!'],
+  eggsAgain: ['오늘 {k}번째니까 {n}개는 주셔야 해요!', '또요? 좋아요! 대신 이번엔 {n}개예요, 보스.', '{k}번째라 닭들이 제 얼굴을 외웠어요. {n}개는 받아야 가요!'], eggsOne: ['하나뿐이네요? 이건 그냥 찾아다 드릴게요!', '딱 하나요? 그 정도는 공짜로 다녀올게요!'],
+  rumor: ['보물지도 본 사람 없냐고 이 마을 저 마을 물어볼게요!', '장터마다 소문을 내 볼게요. 귀 밝은 사람이 꼭 있거든요!', '오래된 다락방 있는 집부터 두드려 볼게요!'], any: ['특등급 찾는 분을 아무나 모셔 올게요!', '동네 한 바퀴 돌면서 특등급 찾는 분을 수소문해 볼게요.', '누가 걸릴지는 가 봐야 알아요. 다녀올게요!'], pick: ['{from}께 특등급 {crop} 들고 다녀올게요!', '{from} 댁이요? 특등급 {crop} 챙겨서 금방 다녀올게요.', '특등급 {crop}만 보여 드리면 {from}께서 바로 따라오실 거예요!'] };
 const pickOf = (a) => (Array.isArray(a) ? a[Math.floor(Math.random() * a.length)] : a);
 const lastPick = {}; // 바로 앞에 한 말은 빼고 고름 (같은 말이 잇달아 나오지 않게)
 const pickNew = (key, a) => (lastPick[key] = pickOf(a.filter((x) => x !== lastPick[key])));
@@ -3602,15 +3604,16 @@ function maybeRumorBack() {
 // 🥚 황금알 줍기에서 돌아옴: 그림 한 장 + 제 몫 챙기는 한마디 + 받은 것 (그림이 없으면 심부름꾼 카드로)
 const EGG_ERRAND_ART = '/assets/cutscenes/errand-eggs.webp';
 const EGG_LINES = {
-  first: ['보스, {n}개는 제가 챙겨갈게요!', '닭한테 쪼이면서 찾았어요. {n}개는 제 몫이에요!', '{n}개는 벌써 제 가방에 넣었어요. 괜찮죠, 보스?', '나머지는 다 보스 거예요. {n}개만 제가 가져갈게요!', '닭이 {n}개는 저 가지래요. 진짜예요, 보스!'],
+  first: ['보스, {n}개는 제가 챙겨갈게요!', '약속대로 {n}개는 제가 가져가요, 보스!', '닭한테 쪼이면서 찾았어요. {n}개는 제 몫이에요!', '{n}개는 벌써 제 가방에 넣었어요. 괜찮죠, 보스?', '나머지는 다 보스 거예요. {n}개만 제가 가져갈게요!', '닭이 {n}개는 저 가지래요. 진짜예요, 보스!'],
   again: ['보스, 오늘 {k}번째니까 {n}개는 제가 챙겨갈게요!', '벌써 {k}번째예요, 보스. 이번엔 {n}개 챙길게요!', '{k}번째라 다리가 후들거려요… {n}개는 받아야겠어요!', '닭들이 이제 저만 보면 도망가요. {k}번째니까 {n}개는 제 거예요!'],
   one: ['하나뿐이네요… 이번엔 그냥 드릴게요, 보스!', '딱 하나라서 제 몫은 뺐어요. 보스 가지세요!'],
+  free: ['다녀오는 사이에 더 나왔더라고요. 약속대로 다 보스 거예요!', '하나인 줄 알았는데 더 있었어요. 그래도 다 보스 거예요!'], // 하나뿐이라 공짜로 갔는데 그사이 더 나옴
   none: ['알이 하나도 없던데요? 벌써 다 주우셨군요!', '한 바퀴 다 돌았는데 빈손이에요. 보스가 저보다 빠르시네요!'],
 };
 function showEggErrand(r) {
   if (!r.n) { sfx.tada?.(); return showErrand({ tag: `🥚 ${t('황금알 줍기')}`, line: pickNew('egg', EGG_LINES.none) }); }
   const got = [['coins', '🪙'], ['sun', '☀️'], ['water', '💧']].filter(([k]) => r.got[k]).map(([k, e]) => `${e}+${fmtCost(r.got[k])}`).join(' · '),
-    line = t(pickNew('egg', !r.take ? EGG_LINES.one : r.nth > 1 ? EGG_LINES.again : EGG_LINES.first), { k: spoken(r.nth), n: spoken(r.take) });
+    line = t(pickNew('egg', !r.take ? (r.n > 1 ? EGG_LINES.free : EGG_LINES.one) : r.nth > 1 ? EGG_LINES.again : EGG_LINES.first), { k: spoken(r.nth), n: spoken(r.take) });
   sfx.tada?.(); showCutscene(EGG_ERRAND_ART, `${line}<small class="cs-got">${iconize(`${t('황금알 {n}개', { n: r.n - r.take })} → ${got}`)}</small>`, null, () => showErrand({ tag: `🥚 ${t('황금알 {n}개', { n: r.n - r.take })} → ${got}`, line }));
 }
 // 컷신 한 장: 누르거나 ms 뒤에 닫히고 after. 그림을 못 불러오면 miss
