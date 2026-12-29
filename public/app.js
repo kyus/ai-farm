@@ -1,4 +1,4 @@
-import { t, tr, getLang, initLang, setLang } from './i18n.js';
+import { t, tr, getLang, initLang, setLang, spoken } from './i18n.js';
 initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장한 선택 → 브라우저 언어)
 import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
@@ -3559,6 +3559,8 @@ const ERRAND_LINES = {
 // 맡길 때 심부름꾼 한마디 (고를 때 하나 뽑아 둠 — 1초마다 다시 그려도 그대로)
 const ERRAND_SAY = { eggs: ['풀숲이랑 울타리 밑까지 싹 뒤져 올게요!', '반짝이는 건 제가 또 잘 찾거든요!', '닭들 눈치 보면서 살금살금 다녀올게요!'], rumor: ['보물지도 본 사람 없냐고 이 마을 저 마을 물어볼게요!', '장터마다 소문을 내 볼게요. 귀 밝은 사람이 꼭 있거든요!', '오래된 다락방 있는 집부터 두드려 볼게요!'], any: ['특등급 찾는 분을 아무나 모셔 올게요!', '동네 한 바퀴 돌면서 특등급 찾는 분을 수소문해 볼게요.', '누가 걸릴지는 가 봐야 알아요. 다녀올게요!'], pick: ['{from}께 특등급 {crop} 들고 다녀올게요!', '{from} 댁이요? 특등급 {crop} 챙겨서 금방 다녀올게요.', '특등급 {crop}만 보여 드리면 {from}께서 바로 따라오실 거예요!'] };
 const pickOf = (a) => (Array.isArray(a) ? a[Math.floor(Math.random() * a.length)] : a);
+const lastPick = {}; // 바로 앞에 한 말은 빼고 고름 (같은 말이 잇달아 나오지 않게)
+const pickNew = (key, a) => (lastPick[key] = pickOf(a.filter((x) => x !== lastPick[key])));
 // 🍖 동물 돌봄 심부름: 컷신 한 장 + 심부름꾼 한마디 → 닫히면 돌봄 받은 동물마다 하트 반응 (그림이 없으면 심부름꾼 카드로)
 const PET_ERRAND_LINES = ['한 집도 빠짐없이 돌았어요. 다들 꼬리를 흔들어요!', '간식 바구니가 텅 비었어요. 다들 잘 먹더라고요!', '고양이가 제 모자를 물어 가려고 했어요… 그래도 다 먹였어요!', '오늘은 배부르게 먹고 푹 잘 거예요.'];
 const PET_ERRAND_ART = '/assets/cutscenes/errand-pets.webp';
@@ -3599,9 +3601,16 @@ function maybeRumorBack() {
 }
 // 🥚 황금알 줍기에서 돌아옴: 그림 한 장 + 제 몫 챙기는 한마디 + 받은 것 (그림이 없으면 심부름꾼 카드로)
 const EGG_ERRAND_ART = '/assets/cutscenes/errand-eggs.webp';
+const EGG_LINES = {
+  first: ['보스, {n}개는 제가 챙겨갈게요!', '닭한테 쪼이면서 찾았어요. {n}개는 제 몫이에요!', '{n}개는 벌써 제 가방에 넣었어요. 괜찮죠, 보스?', '나머지는 다 보스 거예요. {n}개만 제가 가져갈게요!', '닭이 {n}개는 저 가지래요. 진짜예요, 보스!'],
+  again: ['보스, 오늘 {k}번째니까 {n}개는 제가 챙겨갈게요!', '벌써 {k}번째예요, 보스. 이번엔 {n}개 챙길게요!', '{k}번째라 다리가 후들거려요… {n}개는 받아야겠어요!', '닭들이 이제 저만 보면 도망가요. {k}번째니까 {n}개는 제 거예요!'],
+  one: ['하나뿐이네요… 이번엔 그냥 드릴게요, 보스!', '딱 하나라서 제 몫은 뺐어요. 보스 가지세요!'],
+  none: ['알이 하나도 없던데요? 벌써 다 주우셨군요!', '한 바퀴 다 돌았는데 빈손이에요. 보스가 저보다 빠르시네요!'],
+};
 function showEggErrand(r) {
-  if (!r.n) { sfx.tada?.(); return showErrand({ tag: `🥚 ${t('황금알 줍기')}`, line: '알이 하나도 없던데요? 벌써 다 주우셨군요!' }); }
-  const got = [['coins', '🪙'], ['sun', '☀️'], ['water', '💧']].filter(([k]) => r.got[k]).map(([k, e]) => `${e}+${fmtCost(r.got[k])}`).join(' · '), line = !r.take ? t('하나뿐이네요… 이번엔 그냥 드릴게요, 보스!') : r.nth > 1 ? t('보스, 오늘 {k}번째니까 {n}개는 챙겨갈게요!', { k: r.nth, n: r.take }) : t('보스, {n}개는 챙겨갈게요!', { n: r.take });
+  if (!r.n) { sfx.tada?.(); return showErrand({ tag: `🥚 ${t('황금알 줍기')}`, line: pickNew('egg', EGG_LINES.none) }); }
+  const got = [['coins', '🪙'], ['sun', '☀️'], ['water', '💧']].filter(([k]) => r.got[k]).map(([k, e]) => `${e}+${fmtCost(r.got[k])}`).join(' · '),
+    line = t(pickNew('egg', !r.take ? EGG_LINES.one : r.nth > 1 ? EGG_LINES.again : EGG_LINES.first), { k: spoken(r.nth), n: spoken(r.take) });
   sfx.tada?.(); showCutscene(EGG_ERRAND_ART, `${line}<small class="cs-got">${iconize(`${t('황금알 {n}개', { n: r.n - r.take })} → ${got}`)}</small>`, null, () => showErrand({ tag: `🥚 ${t('황금알 {n}개', { n: r.n - r.take })} → ${got}`, line }));
 }
 // 컷신 한 장: 누르거나 ms 뒤에 닫히고 after. 그림을 못 불러오면 miss
@@ -3621,7 +3630,7 @@ function showCutscene(src, caption, after, miss = after, ms = 4200) {
   img.src = src;
 }
 function showPetErrand(r) {
-  const line = PET_ERRAND_LINES[Math.floor(Math.random() * PET_ERRAND_LINES.length)];
+  const line = pickNew('pet', PET_ERRAND_LINES);
   const tag = `🍖 ${t('동물 {n}마리', { n: r.n })}`, hearts = () => (r.fed || []).forEach((uid, k) => setTimeout(() => scene.petReact(uid, 'treat'), 120 * k));
   sfx.tada?.(); showCutscene(PET_ERRAND_ART, `${t(line)}<small class="cs-got">${iconize(tag)}</small>`, hearts, () => { hearts(); showErrand({ tag, line }); }); // 말은 그림에서 한 번만: 닫으면 카드 없이 바로 동물들이 하트
 }
