@@ -27,14 +27,14 @@ const MOSS = ['허허, 저 나무가 문이었구먼! 아래로도 한참 더 �
 export function chiefMoss(el, { done, ...on }) {
   talk(el, { ...on, lines: MOSS.map((x) => t(x)), btns: [['go', t('옮겨 볼게요!'), done]], pic: '<img class="cm-map" src="/assets/props/moss-land.webp" alt="">' });
 }
-// [말, 그대로 두기, 그래도 하기, 돌아서며 하는 말]
+// [말, 그대로 두기, 그래도 하기, 돌아서며 하는 말, 말 아래 한 줄 더]
 const FOREST = {
-  tree: ['그 그늘이 내 낮잠 자리였는데… 아닐세, 베게. 베어.', '그늘은 남겨 둘게요', '영영 벨래요', '백 년 뒤에나 다시 눕겠구먼.'],
+  tree: ['그 그늘이 내 낮잠 자리였는데… 아닐세, 베게. 베어.', '그늘은 남겨 둘게요', '영영 벨래요', '백 년 뒤에나 다시 눕겠구먼.', '한번 베면 다시는 이렇게 못 만드는 거, 알지?'],
   brook: ['메우는 건 공짜지. 되살리는 건… 나는 소를 세 마리 팔았다네.', '소는 지킬래요', '그래도 메울래요', '자네 소한테는 내가 잘 말해 두겠네.'],
 };
 export function chiefForest(el, { kind, img, keep, go, ...on }) {
-  const [say, stay, cut, bye] = FOREST[kind].map((x) => t(x));
-  return talk(el, { ...on, lines: [say], pic: img ? `<img class="cm-map cm-shroom" src="${img}" alt="">` : '', btns: [['go', stay, keep], ['alt', cut, go, bye]], esc: 0 });
+  const [say, stay, cut, bye, also] = FOREST[kind].map((x) => t(x));
+  return talk(el, { ...on, lines: [also ? `${say}<br>${also}` : say], pic: img ? `<img class="cm-map cm-shroom" src="${img}" alt="">` : '', btns: [['go', stay, keep], ['alt', cut, go, bye]], esc: 0 });
 }
 // 한마디씩 넘기고 마지막에 그림과 버튼. Esc 는 esc 번째 버튼과 같음 (없으면 마지막). 버튼에 넷째 값이 있으면 누른 뒤 그 말을 남기고 감. 돌려주는 함수 = 아무것도 안 고르고 닫기
 // 한마디는 글이거나 { by: 'naru', say, more } — by: 말하는 이 (안 적으면 촌장) · more: 말풍선 아래에 붙일 것

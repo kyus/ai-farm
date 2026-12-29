@@ -4247,6 +4247,7 @@ export const EN = {
   "펫 집을 이끼 숲으로 옮겨 보게. 원정에서 체력과 힘이 세질 걸세!": "Try moving a pet's home into the Mossy Woods. That pet will have more health and power on expeditions!",
   "옮겨 볼게요!": "I'll try moving one!",
   "그 그늘이 내 낮잠 자리였는데… 아닐세, 베게. 베어.": "That shade was my napping spot… No, no. Go ahead. Chop away.",
+  "한번 베면 다시는 이렇게 못 만드는 거, 알지?": "Once it's cut, you can never make one like it again. You know that, right?",
   "그늘은 남겨 둘게요": "I'll leave the shade",
   "영영 벨래요": "Chop it for good",
   "백 년 뒤에나 다시 눕겠구먼.": "I suppose I'll nap there again in a hundred years.",
