@@ -30,6 +30,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🦴 Giving a pet a treat or a training meal no longer misses some of your clicks
 - 🏕️ Drag pets to swap places at the expedition camp — taking one out leaves the others where they stand
 - ❌ The training, enhancing and lunch boards now have a close button
+- 📮 Fixed the stamp landing in mid-air when you hand over an errand, because the request sheet changed too soon
 - 👴 The village chief's words at the camp no longer appear on both lines at once and then start over
 
 ## 0.20.0 — 2026-12-28

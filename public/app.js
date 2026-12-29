@@ -1347,7 +1347,10 @@ function workCardHtml(id) {
     <button class="pbtn ${w.paused ? '' : 'alt'} pause" data-pause="${w.paused ? 0 : 1}" title="${t(w.paused ? '다시 재료를 써서 만들어요' : '멈춘 동안은 재료가 창고에 쌓여요 (주문 납품용 등)')}">${w.paused ? `▶ ${t('다시 만들기')}` : `⏸ ${t('잠깐 멈추기')}`}</button></div>`);
 }
 let fsignHover = null; // 🪧 마을회관 카드에서 마우스를 올린 팻말 자리 (미리보기)
+let errandSeal = null; // 🔴 의뢰서에 도장을 찍는 중: 맡기자마자 카드가 '다녀오는 중'으로 바뀌면 도장이 허공에 찍히므로, 다 찍을 때까지 그대로 둠
 function renderWorkCard(x, y) {
+  if (errandSeal && workCardId === 'errand-center' && x == null) return;
+  dropSeal();
   const card = $('work-card'), html = workCardId && workCardHtml(workCardId);
   // 마을회관 카드가 열린 동안은 모든 구획에 팻말 미리보기 (올린 자리 → 고른 자리)
   scene.signPreview = html && workCardId === 'bld:hall' ? fsignHover || state.fieldSign || 'top' : null;
@@ -1429,7 +1432,8 @@ function nudgeOrders() {
 }
 let lastDown = { x: 0, y: 0 }; // 마지막으로 누른 화면 자리 (맵 클릭으로 여는 카드 위치)
 addEventListener('pointerdown', (e) => { lastDown = { x: e.clientX, y: e.clientY }; }, true);
-function closeWorkCard() { errandKind = null; workCardId = null; workCardUid = null; $('work-card').hidden = true; scene.signPreview = null; }
+function dropSeal() { errandSeal = null; document.querySelector('.er-stampmark')?.remove(); } // 의뢰서가 닫히거나 바뀌면 도장도 함께 사라짐
+function closeWorkCard() { dropSeal(); errandKind = null; workCardId = null; workCardUid = null; $('work-card').hidden = true; scene.signPreview = null; }
 // ⏸ 잠깐 멈추기 / ▶ 다시 만들기 (카드는 1초마다 다시 그려지므로 카드에 한 번만 걸어 둠)
 $('work-card').addEventListener('pointerover', (e) => {
   const spot = e.target.closest('[data-fsign]')?.dataset.fsign || null;
@@ -1439,6 +1443,7 @@ $('work-card').addEventListener('pointerover', (e) => {
 });
 $('work-card').addEventListener('pointerleave', () => { fsignHover = null; if (workCardId === 'bld:hall') scene.signPreview = state.fieldSign || 'top'; });
 $('work-card').addEventListener('click', async (e) => {
+  if (errandSeal) return; // 도장을 찍는 동안엔 한 번 더 눌려도 그대로
   if (e.target.closest('[data-pen-relief]')) { e.stopPropagation(); closeWorkCard(); return void penReliefFlow(); }
   const hup = e.target.closest('[data-hup]');
   if (hup) {
@@ -1466,14 +1471,16 @@ $('work-card').addEventListener('click', async (e) => {
   if (eg) {
     e.stopPropagation();
     if (eg.disabled) return;
-    const pet = errandKind === 'pet' && state.errand?.pet, rc = eg.getBoundingClientRect();
+    const pet = errandKind === 'pet' && state.errand?.pet;
     if (pet && pet.hungry < pet.n && (await confirmBox({ // 🍖 오늘 배부른 동물이 섞여 있으면 한 번 물음
       title: t('🐾{n}마리는 오늘 배불러요', { n: pet.n - pet.hungry }),
       body: `<p>${t('🍖 {n}마리만 간식을 받아요', { n: pet.hungry })}</p>`,
       buttons: [['go', t('맡기기'), 'go'], ['cancel', t('취소'), 'alt']],
     })) !== 'go') return;
-    const r = await actResult(errandKind === 'rumor' ? { type: 'callRumor' } : errandKind === 'eggs' ? { type: 'eggErrand' } : pet ? { type: 'petErrand' } : { type: 'callErrand', pick: errandPick || null });
-    if (r?.ok) { errandStamp(rc); errandKind = null; renderWorkCard(); }
+    const seal = errandSeal = {}, r = await actResult(errandKind === 'rumor' ? { type: 'callRumor' } : errandKind === 'eggs' ? { type: 'eggErrand' } : pet ? { type: 'petErrand' } : { type: 'callErrand', pick: errandPick || null }).catch(() => null);
+    if (r?.ok && errandSeal === seal) await errandStamp($('work-card').querySelector('[data-errand-go]'));
+    if (errandSeal !== seal) return; // 그사이 닫았거나 다른 카드를 엶
+    dropSeal(); if (r?.ok) errandKind = null; renderWorkCard();
     return;
   }
   const bup = e.target.closest('[data-bup]');
@@ -1540,7 +1547,7 @@ $('work-card').addEventListener('click', async (e) => {
     renderWorkCard();
   }
 });
-addEventListener('pointerdown', (e) => { if (workCardId && !$('work-card').contains(e.target)) closeWorkCard(); }, true);
+addEventListener('pointerdown', (e) => { if (workCardId && !$('work-card').contains(e.target) && !e.target.closest?.('#confirm-pop')) closeWorkCard(); }, true); // 카드에서 띄운 확인 창을 누르는 건 바깥을 누른 게 아님
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && workCardId) closeWorkCard(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && barnPop && !sellMenu) closeBarnPop(); }); // 팔기 메뉴가 떠 있으면 그것부터
 
@@ -3629,15 +3636,16 @@ const pickNew = (key, a) => (lastPick[key] = pickOf(a.filter((x) => x !== lastPi
 // 🍖 동물 돌봄 심부름: 컷신 한 장 + 심부름꾼 한마디 → 닫히면 돌봄 받은 동물마다 하트 반응 (그림이 없으면 심부름꾼 카드로)
 const PET_ERRAND_LINES = ['한 집도 빠짐없이 돌았어요. 다들 꼬리를 흔들어요!', '간식 바구니가 텅 비었어요. 다들 잘 먹더라고요!', '고양이가 제 모자를 물어 가려고 했어요… 그래도 다 먹였어요!', '오늘은 배부르게 먹고 푹 잘 거예요.'];
 const PET_ERRAND_ART = '/assets/cutscenes/errand-pets.webp';
-// 🔴 도장 쾅: 맡기기 버튼 자리에 '맡김' 도장이 찍혔다 사라짐 (카드는 곧 다시 그려지니 따로 띄움)
-function errandStamp(rc) {
+// 🔴 도장 쾅: 의뢰서의 맡기기 버튼 자리에 '맡김' 도장. 다 찍히면 끝나는 약속 (그때까지 의뢰서는 errandSeal 로 붙잡아 둠)
+function errandStamp(btn) {
+  if (!btn) return; const rc = btn.getBoundingClientRect();
   const el = document.createElement('div');
   el.className = 'er-stampmark';
   el.textContent = t('맡김');
   el.style.left = `${rc.left + rc.width / 2}px`; el.style.top = `${rc.top + rc.height / 2}px`;
   document.body.appendChild(el);
   sfx.tada?.();
-  setTimeout(() => el.remove(), 1400);
+  return new Promise((done) => setTimeout(done, 1150));
 }
 // 🏃 심부름꾼이 돌아오면 한 번: 손님(게시판) · 동물 돌봄(컷신 → 하트) · 헛걸음(보수 돌려줌)
 const ERRAND_BACK_SEEN = 'ai-farm-errand-back';
