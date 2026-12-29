@@ -32,6 +32,8 @@ const sfx = new Sfx();
 import { Scene, WIDE_BRUSH, BRUSH_SIZES, EDGE_BRUSH, BRIDGE_BRUSH, RAIL_BRUSH, RAIL_THEMES, decorThumb, decorTier, buildingSrc, BLD_TIERS, BRUSHES, DECOR_SIZES, SIZE_SCALES, SIZE_DEFAULT, footOf, PASS_UNDER, decorRest, nextCropOf, treatOf, PETS } from './scene.js';
 import { landName } from './land-map.js';
 import { createSpirit } from './spirit-quest.js';
+import { createFlea } from './flea-market.js';
+import { FLEA, isMat } from './flea.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html 에 적힌 글자(한국어 원문)를 고른 언어로: 글자 조각·title 등은 그대로 사전에서 찾고,
@@ -809,13 +811,13 @@ const outing = () => expUi.open || inScene() || performance.now() < holdUntil;
 // 🚪 저절로 뜨는 창은 모두 이 줄에 세워 한 문으로만 내보냄 (먼저 선 것이 먼저). outing 동안은 통째로 기다렸다가 끝나면 차례로.
 // 새로 만드는 창도 여기에만 — 다른 데서 따로 부르지 않음 (test/auto-pops.test.mjs 가 확인). 누른 결과로 뜨는 창(확인·납품 인사)은 바로 떠야 하니 해당 없음
 const AUTO_POPS = [maybeLevelUp, maybeHouseParty, maybeGoddessIntro, maybePremiumIntro, maybeGuestRoomIntro, maybeDigIntro, maybeMossOut, maybeMossIntro, maybeSpirit, maybeMapIntro, maybeMapKeep, maybeWheelIntro,
-  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake];
+  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake, maybeFlea];
 function autoPops() {
   if (outing()) { popHeld ||= Date.now(); return; }
   for (const f of AUTO_POPS) { if (popOpen() || outing()) break; f(); } // 앞의 것이 창을 열거나 장면을 시작했으면 거기서 멈춤
   popHeld = 0;
 }
-const popOpen = () => bigOpen() || levelUpOpen || convertOpen || !$('confirm-pop').hidden || !$('showcase').hidden; // 한 번에 하나씩: 닫으면 다음 것
+const popOpen = () => bigOpen() || diary.open || levelUpOpen || convertOpen || !$('confirm-pop').hidden || !$('showcase').hidden; // 한 번에 하나씩: 닫으면 다음 것
 function showMoss(crew = null) { // crew: 심장의 빛을 따라 막 걸어 나온 펫들 — 안개 낀 심장 나무 앞에서 시작 (없으면 다른 창에서 열린 것)
   crew ||= state.expedition?.out || null; if (!(mossNews || crew) || expUi.open) return;
   mossNews = false; const s = scene.revealMoss?.(crew) || 0; if (!s) return;
@@ -854,6 +856,21 @@ function placeGate() { if (!editing) setEditing(true); setGhost({ id: 'spirit-ga
 function gatePlaced() {
   if (!spirit() || spirit().told || !scene.openGate?.()) return false; scenic(true); setGhost(null); setEditing(false); /* 장면부터: 꾸미기를 닫을 때 밀린 창이 끼어들지 않게 */ setTimeout(() => { maybeSpirit(); if ($('thanks').hidden) scenic(false); }, 4300); // 이어서 나루가 말하면 그 말이 끝날 때 메뉴가 돌아옴
   for (const [ms, f] of [[1200, 'quake'], [2300, 'unlock'], [3000, 'tada']]) setTimeout(() => sfx[f]?.(), ms); return true;
+}
+// 🧺 벼룩시장 돗자리: 안 쓰는 물건이 쌓이면 나루가 들고 옴 → 펴고 물건을 올림 → 이웃이 바꿔 간 보따리를 풂
+const fleaUi = createFlea({ el: () => $('thanks'), act: (a) => actResult(a), view: () => state?.flea || null, sfx, close: () => closeThanks(), hold: () => clearTimeout(thanksTimer), place: (id) => { if (!editing) setEditing(true); setGhost({ id, flip: false, flea: true }); }, boosted: () => !!state?.boosted, ai: () => scene.aiName(),
+  spot: (to) => { // 넓힌 돗자리가 지금 자리를 품고 놓일 곳 (없으면 null → 새 자리를 고름)
+    const d = state.decor.find((x) => isMat(x.id)), n = d ? to.foot - FLEA.sizes[state.flea.lv].foot : -1; for (let s = 0; s <= 2 * n; s++) for (let a = 0; a <= n; a++) { const c = s - a; if (c >= 0 && c <= n && scene.canPlace(d.i - a, d.j - c, d.uid, to.foot, to.id)) return { i: d.i - a, j: d.j - c }; } return null;
+  },
+  coins: () => state.coins, price: (c) => iconize(`${fmtCost(c)}🪙`), pay: async (title, gain, cost) => { // 큰돈이라 늘 물어봄
+    if (state.coins < cost) { toast(t('🪙 코인이 부족해요')); return false; }
+    return (await confirmBox({ title: `🧵 ${title}`, body: `<p>${gain}</p><p>${t('{c}🪙 · 넓히고 나면 {n}🪙 남아요', { c: fmtCost(cost), n: fmt(Math.floor(state.coins - cost)) })}</p>`, buttons: [['go', t('넓히기'), 'go'], ['cancel', t('그냥 두기'), 'alt']] })) === 'go';
+  },
+  sewn: (uid) => { scene.focusDecor(uid); scene.fleaSew(uid); },
+  thumb: (id) => { const th = decorThumb(id); return `<img src="${th.src}"${th.filter ? ` style="filter:${th.filter}"` : ''} alt="">`; }, name: (id) => tr(decorName(id)), face: (k) => { const from = state.kitchenBoxes.find((b) => b.id === k).from; return [VILLAGERS[from].img, tr(from)]; } });
+function maybeFlea() {
+  if (!state?.flea?.call || Date.now() < +(localStorage.getItem('fleaLater') || 0) || document.visibilityState !== 'visible' || performance.now() < 5000 || !introQuiet()) return;
+  const wait = (h) => localStorage.setItem('fleaLater', Date.now() + h * 3600e3); wait(1); fleaUi.call(() => wait(24)); // 그냥 닫으면 한 시간 뒤, '조금 있다가'를 고르면 하루 뒤에 다시
 }
 // 🌳 돌문이나 심장 나무로: 못 들어가는 까닭은 그 자리에서 이웃 농부가 말함
 async function enterHeart() {
@@ -2088,7 +2105,7 @@ const scene = new Scene($('farm'), {
   onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
   onBubblePop: () => sfx.bubblePop?.(),
   onShardClick,
-  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void openRelicBook(); if (id === 'heart-tree') return void enterHeart(); if (id === 'spirit-gate') return void ((state.frontierOpen?.includes('moss') && scene.focusHeart?.()) || enterHeart()); /* 이끼 숲이 열린 뒤엔 심장 나무로 데려다주는 지름길 */ if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
+  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void openRelicBook(); if (id === 'heart-tree') return void enterHeart(); if (isMat(id)) return void fleaUi.press(); if (id === 'spirit-gate') return void ((state.frontierOpen?.includes('moss') && scene.focusHeart?.()) || enterHeart()); /* 이끼 숲이 열린 뒤엔 심장 나무로 데려다주는 지름길 */ if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
     workCardId = `bld:${id}`; workCardUid = null; renderWorkCard(x, y);
@@ -2435,7 +2452,7 @@ function update(s) {
   renderVillageBadge();
   renderPetsBtn();
   holdLegend(); syncConvertNote();
-  renderSpirit();
+  renderSpirit(); fleaUi.sync();
   autoPops();
   syncReward();
   if (state.achPending?.length) $('diary-btn').classList.add('new'); // 받을 보상이 있으면 🏆 버튼에 표시
@@ -5162,6 +5179,7 @@ async function onDecorTile(tile, e) {
   if (g.id === 'spirit-gate' && spirit()) holdUntil = performance.now() + 2500; // 🌀 놓였다는 답이 오는 틈에 밀린 창이 돌문이 열리는 장면보다 먼저 뜨지 않게
   const ok = await act({ type: stamp ? 'buyPlaceDecor' : 'placeDecor', id: g.id, i: tile.i, j: tile.j, flip: g.flip, size: g.size });
   if (ok && g.id === 'spirit-gate' && gatePlaced()) return ok;
+  if (ok && isMat(g.id) && state.flea && (g.flea || !state.flea.slots.some(Boolean))) { setGhost(null); setEditing(false); setTimeout(() => fleaUi.sheet(), 450); return ok; } // 🧺 막 편 돗자리: 바로 물건을 올려 보게
   if (ok) hiveToast(hv);
   if (ok && over) toast(t('{name}의 효과는 {n}개까지라, 이건 장식으로만 놓였어요 (효과는 이미 최대)', { name: decorName(g.id), n: cap }), 4500);
   // 남은 게 있으면 계속 들고 있어서 연달아 놓을 수 있게 (끌어다 놓기로 놓았으면 내려놓음).

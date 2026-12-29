@@ -12,6 +12,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 - 🌳 Complete the map with all 16 pieces and Naru the errand runner comes to see you. Hand over what they ask for, set up the Mossy Stone Gate they bring, and the Spirit Path to the Heart of the Forest opens — cross a room for each season and face the forest haechi
 - 🍄 Win there once and a new land, the Mossy Woods, opens — move a pet's home there and that pet grows stronger on expeditions
+- 🧺 When unused things pile up, Naru brings a flea market mat. Set things out and neighbors take them, leaving a bundle with something of their own. You can widen the mat with coins
 - 🥚 The errand runner can collect your golden eggs — every egg hidden around the farm, keeping a few for himself
 - 🌠 Catch a shooting star as it crosses the night sky and sometimes you get an ancient treasure map
 - 🎄 Every snowflake tree on your farm now gets its own gift box once a day — and very rarely a treasure map is inside

@@ -909,6 +909,7 @@ const IMG_TREES = {
   'fountain': { src: '/assets/props/fountain.webp', ax: 210, ay: 330, crown: 0 },
   'pond': { src: '/assets/props/pond.webp', ax: 240, ay: 205, crown: 0 },
   'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
+  'flea-mat': { src: '/assets/props/flea-mat.webp', ax: 350, ay: 194, crown: 0 }, 'flea-mat-2': { src: '/assets/props/flea-mat-2.webp', ax: 505, ay: 272, crown: 0 }, 'flea-mat-3': { src: '/assets/props/flea-mat-3.webp', ax: 660, ay: 350, crown: 0 }, // 🧺 조각보 돗자리 — 넓어질수록 같은 크기의 천 조각이 더 많음 (올려 둔 물건은 fleaFx 가 그 위에)
   'tree-apple': { src: '/assets/props/tree-apple.webp', ax: 190, ay: 410, crown: 0.36 },
   // 자연 4차: 벚나무(큰 나무도 선명하게 2배 해상도)·버섯 군락·갈대. 앵커 = 밑동 가운데
   'tree-cherry': { src: '/assets/props/tree-cherry.webp', ax: 400, ay: 840, crown: 0.36 },
@@ -1203,6 +1204,7 @@ const TREE_VARIANTS = {
   'fountain': { img: 'fountain', w: 56 },
   'pond': { img: 'pond', w: 66 },
   'picnic': { img: 'picnic', w: 56 },
+  'flea-mat': { img: 'flea-mat', w: 69 }, 'flea-mat-2': { img: 'flea-mat-2', w: 100.2 }, 'flea-mat-3': { img: 'flea-mat-3', w: 131.2 },
   'tree-apple': { img: 'tree-apple', w: 40 },
   'tree-cherry': { img: 'tree-cherry', w: 42 },
   'mushrooms': { img: 'mushrooms', w: 19 },
@@ -1316,7 +1318,7 @@ const SNOW_TREE_BULBS = [[96, 192, 'Y'], [226, 192, 'G'], [212, 222, 'B'], [169,
   .map(([x, y, c]) => [x, y, { Y: '255,214,110', R: '255,110,90', B: '120,190,255', G: '130,235,120' }[c]]);
 const DECOR_ART = {
   bush: 'bush', barrel: 'barrel', crate: 'crate', 'order-board': 'order-board', 'goddess-statue': 'goddess-statue', 'name-sign': 'name-sign',
-  'heart-tree': 'heart-tree', 'spirit-gate': 'spirit-gate', lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'errand-center': 'errand-center', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', 'dig-site': 'dig-site', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
+  'heart-tree': 'heart-tree', 'spirit-gate': 'spirit-gate', 'flea-mat': 'flea-mat', 'flea-mat-2': 'flea-mat-2', 'flea-mat-3': 'flea-mat-3', lighthouse: 'lighthouse', 'seed-lab': 'seed-lab', 'errand-center': 'errand-center', 'carrot-rocket': 'carrot-rocket', 'tomato-catapult': 'tomato-catapult', 'popcorn-cart': 'popcorn-cart', 'strawberry-milk-stand': 'strawberry-milk-stand', 'pumpkin-carriage': 'pumpkin-carriage', 'blueberry-ufo': 'blueberry-ufo', 'watermelon-slide': 'watermelon-slide', 'grape-trampoline': 'grape-trampoline', 'pineapple-stage': 'pineapple-stage', observatory: 'observatory', 'dig-site': 'dig-site', onsen: 'onsen', 'fireworks-hill': 'fireworks-hill', 'balloon-port': 'balloon-port', 'world-tree': 'world-tree', 'ferris-wheel': 'ferris-wheel',
   'tree-round': 'tree-round-3', 'tree-pine': 'tree-pine-2', 'tree-orange': 'tree-orange', 'tree-yellow': 'tree-yellow',
   campfire: 'campfire', well: 'well', scarecrow: 'scarecrow-off', solar: 'solar', greenhouse: 'greenhouse', waterwheel: 'waterwheel',
   'bench': 'bench', 'stepping-stones': 'stepping-stones', 'signpost': 'signpost', 'beehive': 'beehive', 'chicken-coop': 'chicken-coop', 'wheelbarrow': 'wheelbarrow', 'mailbox': 'mailbox', 'hay-bales': 'hay-bales', 'flower-bed': 'flower-bed', 'flower-pot': 'flower-pot', 'lamp-post': 'lamp-post',
@@ -2061,7 +2063,11 @@ const ROCKET = { W: 352, w: 35, ax: 172, ay: 395, knot: [245, 222], soil: [145, 
   T: { grab: 0.7, pop: 3.7, up: 4.3, gone: 5.6, back: 8.2, land: 8.9, end: 9.6 }, hand: [[9.19, -5.54], [8.82, -6.46]] }; // hand: 뽑기 그림 0·1 의 앞으로 뻗은 주먹 (블렌더 모델 팔 뼈 끝)
 CATAPULT.full = CATAPULT.hop0 + CATAPULT.hopGap * (CATAPULT.fill.length - 1) + CATAPULT.hopDur + 0.1; // 마지막 알이 담기면 가득 찬 그림으로
 const mfxPt = (F, x, y, m, [px, py]) => ({ x: x + m * (px - F.ax) * (F.w / F.W), y: y + (py - F.ay) * (F.w / F.W) });
-const WORKSHOP_IDS = new Set(['dig-site', 'heart-tree', 'spirit-gate', 'jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen', 'chicken-coop', 'goddess-statue', 'name-sign', 'mailbox', 'golden-coop', 'observatory', 'seed-lab', 'errand-center']); // 누르면 카드·창 (우체통: 방명록, 황금 닭장: 황금알 줍기, 관측소: 별자리 도감)
+const FLEA_AT = { // 🧺 돗자리 크기마다 물건이 놓이는 자리 [칸 번호, x, y] — 뒤에서 앞으로
+  'flea-mat': [[1, 0, -4.5], [0, -14, 2.5], [2, 14, 2.5]], 'flea-mat-2': [[1, 0, -13], [0, -16, -5], [2, 16, -5], [3, -31, 3], [5, 31, 3], [4, 0, 6]],
+  'flea-mat-3': [[1, 0, -18], [0, -19.5, -8.5], [2, 19.5, -8.5], [3, -39, 1], [4, 0, 1], [5, 39, 1], [6, -19.5, 10.5], [8, 19.5, 10.5], [7, 0, 20]] };
+const SCRAPS = ['#cb5648', '#e2aa4c', '#89a562', '#5c8bb4', '#8e5c92', '#589e94', '#e89b78', '#f3e4c4'];
+const WORKSHOP_IDS = new Set(['dig-site', 'heart-tree', 'spirit-gate', 'flea-mat', 'flea-mat-2', 'flea-mat-3', 'jam-workshop', 'cheese-workshop', 'bakery', 'cow-pen', 'chicken-coop', 'goddess-statue', 'name-sign', 'mailbox', 'golden-coop', 'observatory', 'seed-lab', 'errand-center']); // 누르면 카드·창 (우체통: 방명록, 황금 닭장: 황금알 줍기, 관측소: 별자리 도감)
 // 🥚 황금알: 서버가 정한 노린 자리(닭장 가운데 + at)에서 가장 가까운 빈 땅 칸 (닭장에서 GOLDEN_EGG_RANGE 칸 안. 서버 game.js 와 같은 값)
 const GOLDEN_EGG_RANGE = 12;
 // 통로 장식은 한쪽 방향으로만 지나감: 그림 그대로면 i 축(오른쪽 아래 ↔ 왼쪽 위), 뒤집으면 j 축. 옆은 벽·기둥이라 못 지나감
@@ -2541,7 +2547,7 @@ export class Scene {
     for (const [name, v] of Object.entries(TREE_VARIANTS)) if (v.img && !v.raw && !name.includes('@')) (ws[v.img] ||= []).push(v.w);
     for (const [img, list] of Object.entries(ws)) { list.sort((a, b) => a - b); minW[img] = list[Math.floor(list.length / 2)]; }
     for (const n of Object.keys(IMG_TREES)) {
-      if (/^(balloon|balloon-port-front|windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck|chestnut-brazier|chestnut|chestnut-wheel|chestnut-crank|waterwheel-spin|ice-fishing|ice-fish|ice-fish-.*|quilt-rack.*|moss-giant-.*|moss-gate)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜 · 🌰 불 피운 화로엔 눈이 안 쌓임 · 🐟 막 낚은 물고기도
+      if (/^(flea-mat(-\d)?|balloon|balloon-port-front|windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck|chestnut-brazier|chestnut|chestnut-wheel|chestnut-crank|waterwheel-spin|ice-fishing|ice-fish|ice-fish-.*|quilt-rack.*|moss-giant-.*|moss-gate)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜 · 🌰 불 피운 화로엔 눈이 안 쌓임 · 🐟 막 낚은 물고기도
       const img = this.origImgs[`img-tree-${n}`];
       if (!img) continue;
       const k = n === 'fence' ? 14 : minW[n] ? img.width / minW[n] : 0;
@@ -6883,6 +6889,7 @@ export class Scene {
     if (d.id === 'balloon-port') return; // 열기구는 컬링 전에 따로 (balloonFx)
     if (d.id === 'world-tree') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawWorldTreeFx(d, x, y, seed, night) }); return; }
     if (d.id === 'spirit-gate') return this.gateFx(d, x, y, draw);
+    if (FLEA_AT[d.id]) return this.fleaFx(d, x, y, draw);
     if (d.id === 'heart-tree') { const f = this.state?.expedition?.heart?.floor; if (f > 1 && !this.edit && !this.reveal && this.cam.z > 0.8) draw.push({ base: 1e9, f: () => this.drawHintLabel(x + REVEAL.door[0] * (d.flip ? -1 : 1), y - 26, tr({ k: '{n}층', v: { n: f } })) }); return; }
     if (d.id === 'dig-site') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawDigFx(d, x, y) }); return; }
     if (d.id === 'dew-spring') { draw.push({ base: iso.y(d.i + 1, d.j + 1) - 4 + 0.02, f: () => this.drawDewFx(d, x, y, seed) }); return; }
@@ -11485,6 +11492,26 @@ export class Scene {
   openGate() { const d = this.state?.decor?.find((x) => x.id === 'spirit-gate'); if (!d) return false; this.gateT0 = this.t; const c = centerOf(d); this.focusPoint(iso.x(c.i, c.j), iso.y(c.i, c.j) - 24, 1.9); return true; }
   gateH() { return this.t - (this.gateT0 ?? -99); } // 놓은 뒤 지난 초 (놓는 걸 본 게 아니면 이미 다 열린 것)
   gateLit() { return gateOn(this.gateH()); }
+  // 🧺 돗자리 위 세 자리: 올려 둔 물건은 작게, 이웃이 바꿔 간 자리엔 보따리 (갓 놓인 듯 가끔 들썩)
+  fleaFx(d, x, y, draw) {
+    const slots = this.state?.flea?.slots; if (!slots) return; const ctx = this.ctx, base = iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4, bag = slots.some((s) => s?.by);
+    const at = FLEA_AT[d.id], n0 = footOf(d.id); this.fleaSewFx(d, x, y, n0, base, draw);
+    at.forEach(([k, dx, dy], n) => { const s = slots[k]; if (!s) return; draw.push({ base: base + 0.01 * (n + 1), f: () => {
+      const X = x + dx, Y = y + dy; ctx.save(); ctx.fillStyle = 'rgba(60,34,14,.22)'; ctx.beginPath(); ctx.ellipse(X, Y, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+      if (s.by) { const im = this.propImg('flea-bag'), hop = Math.max(0, Math.sin(this.t * 2.2 + k * 2.1) - 0.75) * 4; if (im) ctx.drawImage(im, X - 8.5, Y - 14.2 - hop * 1.6, 17, 16.4 + hop * 0.4); }
+      else { const name = artOf({ id: s.id }), sp = this.sp[name]; if (sp) { const z = Math.min(1, 17 / sp.w, 19 / sp.h); ctx.translate(X, Y); ctx.scale(z, z); ctx.drawImage(sp.c, -sp.w / 2, -sp.h + (sp.h - sp.ay) * 0.6, sp.w, sp.h); } }
+      ctx.restore(); } }); });
+    if (bag && !this.edit && this.cam.z > 0.8) draw.push({ base: 1e9, f: () => this.drawHintLabel(x, y - 25 + at[0][2], tr('보따리가 왔어요')) });
+  }
+  // 🧵 돗자리를 넓힌 순간: 천 조각들이 둘레에서 날아와 제자리에 내려앉음
+  fleaSew(uid) { this.sew = { uid, t0: this.t }; }
+  fleaSewFx(d, x, y, n, base, draw) {
+    const s = this.sew; if (s?.uid !== d.uid) return; const T = this.t - s.t0; if (T > 1.7) { this.sew = null; return; }
+    draw.push({ base: base + 0.5, f: () => { const ctx = this.ctx, N = 10 + n * 6; ctx.save(); ctx.lineWidth = 0.7; ctx.strokeStyle = '#5b3a1e';
+      for (let k = 0; k < N; k++) { const p = Math.min(1, Math.max(0, (T - (k / N) * 0.75) / 0.6)); if (p <= 0 || p >= 1) continue; const e = 1 - (1 - p) ** 3, a = k * 2.4, r = Math.sqrt((k + 0.5) / N) * n * 14, X = x + Math.cos(a) * (r + (1 - e) * 46), Y = y + Math.sin(a) * (r + (1 - e) * 46) * 0.5 - Math.sin(p * Math.PI) * 26, w = 7.5 * (1.25 - 0.25 * e), sp = (1 - e) * 5 + a;
+        ctx.save(); ctx.translate(X, Y); ctx.rotate(Math.sin(sp) * (1 - e) * 1.4); ctx.globalAlpha = Math.min(1, (1 - p) * 5); ctx.fillStyle = SCRAPS[k % SCRAPS.length]; ctx.beginPath(); ctx.moveTo(-w, 0); ctx.lineTo(0, -w / 2); ctx.lineTo(w, 0); ctx.lineTo(0, w / 2); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+      ctx.restore(); } });
+  }
   gateSwirl(ctx, h) { drawSwirl(ctx, this.propImg('spirit-gate-loop'), h < 60 ? this.propImg(PORTAL_OPEN) : null, h); }
   gateFx(d, x, y, draw) {
     const on = this.gateLit(), ctx = this.ctx, t = this.t, base = iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4, inn = (f) => () => { ctx.save(); ctx.translate(x, y); ctx.scale(d.flip ? -GATE_Z : GATE_Z, GATE_Z); f(); ctx.restore(); };

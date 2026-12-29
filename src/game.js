@@ -11,6 +11,8 @@ import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
 import { floorShown, HEART_STAR, HEART_GATE, SPIRIT_NEED, SPIRIT_GATE, mossPower, heartStone, heartGift, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_MAX_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, EXP_LUNCH_EAT, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
+import { FLEA, fansOf } from '../public/flea.js';
+const fleaNo = (d) => d.cat === 'fx' || !!DECOR_UPGRADES[d.id] || d.id === 'sprinkler'; // 🧺 돗자리에 안 오르는 가게 물건: 효과·레벨이 붙는 것
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
 // 화면에 보일 문장: 원문(한국어)이 키. 일지·오류는 { k, v } 도 함께 보내 화면이 고른 언어로 보여 준다 (public/i18n.js)
@@ -832,6 +834,7 @@ export const DECOR = [
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
   { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
   { id: SPIRIT_GATE, name: '이끼 돌문', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, foot: 4, max: 1, perk: '🌀 나루의 영로가 이어진 문 — 누르면 숲의 심장으로 가요', short: '🌀 영로' }, // 조각을 다 맞추고 나루에게 재료를 건네면 하나
+  ...['벼룩시장 돗자리', '넓은 벼룩시장 돗자리', '아주 넓은 벼룩시장 돗자리'].map((name, k) => ({ id: FLEA.sizes[k].id, name, cat: 'village', look: true, cost: null, merchant: true, noTrade: true, foot: FLEA.sizes[k].foot, max: 1, perk: '🧺 안 쓰는 물건을 올려 두면 이웃이 제 물건과 바꿔 가요', short: '🧺 벼룩시장' })), // 안 쓰는 물건이 쌓이면 나루가 하나 가져다줌. 코인을 내면 다음 크기로
   { id: MOSS_TREE, name: '심장 나무', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, foot: 4, max: 1, perk: '🌳 뿌리 사이 문으로 들어가면 숲의 심장이에요', short: '🌳 숲의 심장' }, // 🍄 이끼 숲이 열릴 때 숲 안쪽에 서 있음 (옮길 수 있음)
   { id: 'name-sign', name: '이름팻말', cat: 'village', look: true, cost: 300_000, house: 2, perk: '🪧 적은 글씨가 전광판처럼 흘러가요 — 놓은 뒤 팻말을 눌러 글씨를 바꿔요', short: '🪧 전광판' },
   { id: 'sunflower-bed', name: '해바라기', cat: 'nature', cost: 400, perk: msg('☀️ 햇빛 수집 증가 (몇 개든 모두 효과, 많을수록 하나가 보태는 몫은 줄어요 — 4개 +40%, 12개 +79%, 30개 +122%)'), short: '☀️ ↑' },
@@ -2260,6 +2263,7 @@ export class Game {
     this.advanceDig(dt, live);
     this.advanceTraining(dt, live);
     this.advanceBead(dt, live);
+    this.advanceFlea(dt, live);
     this.advanceWorkshops(dt, live);
     this.advancePets(dt, live);
     this.advanceOrders(dt, live);
@@ -3937,6 +3941,59 @@ export class Game {
     this.addLog('🗺️ 보물지도를 펼쳤어요 → {e} {name} ★{n}', { e: T.emoji, name: T.name, n: star });
     return { ok: true, star };
   }
+  // 🧺 벼룩시장 돗자리. state.flea: { slots: [null | { id, by? }], work: 흐른 시간(초, 빠른 속도로 셈), last: 지난 손님, known: { 이웃: [알게 된 취향] }, lv: 크기(FLEA.sizes) } · by 가 있으면 그 이웃이 물건을 가져가고 보따리를 둔 자리
+  get fleaSize() { return FLEA.sizes[this.state.flea?.lv || 0]; }
+  get fleaMat() { const { id } = this.fleaSize; return this.state.decor.find((d) => d.id === id); }
+  get fleaOn() { return !!this.fleaMat; }
+  fleaCan(id) { // 보관함의 이 물건을 몇 개까지 내놓을 수 있나. 꾸러미·특상품은 하나는 남기고 두 개째부터 · 하나뿐인 것(유물·석상·전설)과 자원을 만드는 건물은 안 됨
+    const s = this.state, d = DECOR_BY_ID[id], n = (s.inventory[id] || 0) - (s.storedLv?.[id]?.length || 0) /* 증축해 둔 것은 빼고 */; if (!d || n <= 0 || d.pet || d.max || d.relic || d.trophy || d.bead || d.legend) return 0;
+    if (!d.merchant) return d.cost == null || fleaNo(d) ? 0 : n; if (!d.noTrade) return n;
+    return d.box || d.special ? Math.min(n, n + s.decor.filter((x) => x.id === id).length - 1) : 0;
+  }
+  fleaList() { return Object.fromEntries(Object.keys(this.state.inventory).map((id) => [id, this.fleaCan(id)]).filter(([, n]) => n > 0)); }
+  fleaView() {
+    const f = this.state.flea, can = this.fleaList(); if (!f) return Object.values(can).reduce((a, n) => a + n, 0) >= FLEA.call ? { call: true } : null;
+    const on = this.fleaOn, open = f.slots.some((x) => x && !x.by); return { on, slots: f.slots.map((x) => x && { id: x.id, by: x.by }), left: on && open ? Math.ceil(FLEA.wait - (f.work || 0) * WAKE_FAST) : null, known: f.known || {}, can, lv: f.lv || 0 };
+  }
+  fleaAsk() { const s = this.state; if (!this.fleaView()?.call) return fail('잘못된 요청'); s.flea = { slots: Array(FLEA.sizes[0].slots).fill(null), known: {} }; s.inventory[FLEA.id] = 1; this.addLog('🧺 나루가 벼룩시장 돗자리를 두고 갔어요 → 🔨 꾸미기 보관함'); return { ok: true }; }
+  fleaPut(id) {
+    const s = this.state, f = s.flea; if (!f || !this.fleaOn) return fail('돗자리부터 펴야 해요'); const k = f.slots.indexOf(null); if (k < 0) return fail('돗자리가 꽉 찼어요');
+    if (!(this.fleaCan(id) > 0)) return fail('내놓을 수 없는 물건이에요'); s.inventory[id] -= 1; f.slots[k] = { id }; return { ok: true, k };
+  }
+  fleaBack(k) { const s = this.state, x = s.flea?.slots[k]; if (!x || x.by) return fail('이미 바꿔 갔어요'); s.inventory[x.id] = (s.inventory[x.id] || 0) + 1; s.flea.slots[k] = null; return { ok: true }; }
+  advanceFlea(dt, live, rand = Math.random) {
+    const f = this.state.flea; if (!live || !f || !this.fleaOn) return; const open = f.slots.filter((x) => x && !x.by); if (!open.length) { f.work = 0; return; }
+    f.work = (f.work || 0) + (this.boosted ? dt : dt / WAKE_FAST); if (f.work * WAKE_FAST < FLEA.wait) return; f.work = 0;
+    const pick = (l) => l[Math.floor(rand() * l.length)], came = new Set([f.last]);
+    for (let n = Math.min(this.fleaSize.come, open.length); n > 0; n--) { // 넓은 돗자리엔 여럿이 함께 옴
+      const x = open.splice(Math.floor(rand() * open.length), 1)[0], fans = fansOf(x.id), all = fans.length ? fans : KITCHEN_BOXES.map((b) => b.id), who = all.filter((b) => !came.has(b)); // 같은 이웃이 잇따라 오지 않게 (좋아하는 이가 하나뿐이면 그대로)
+      x.by = f.last = pick(who.length ? who : all); came.add(x.by); this.addLog('🧺 {from|이} 돗자리에서 {name|을} 가져가고 보따리를 두고 갔어요', { from: BOX_BY_ID[x.by].from, name: DECOR_BY_ID[x.id].name });
+    }
+  }
+  // 🧵 코인을 내고 한 단계 넓힘. at: 화면이 찾은 새 자리(지금 자리를 품는 곳 — 밭·건물과 겹치는지는 화면이 앎). 없으면 보관함으로 → 새 자리를 고름
+  fleaGrow(at) {
+    const s = this.state, f = s.flea, d = f && this.fleaMat, to = FLEA.sizes[(f?.lv || 0) + 1]; if (!d || !to) return fail('잘못된 요청'); if (s.coins < to.cost) return fail('🪙 코인이 부족해요');
+    const n = to.foot, ok = at && at.i <= d.i && at.j <= d.j && at.i + n >= d.i + footOf(d.id) && at.j + n >= d.j + footOf(d.id) && this.freeTile(at.i, at.j, d.uid, n, to.id) && !this.spotProblem(to.id, at.i, at.j, n);
+    if (ok) Object.assign(d, { id: to.id, i: at.i, j: at.j }); else { s.decor.splice(s.decor.indexOf(d), 1); s.inventory[to.id] = 1; }
+    s.coins -= to.cost; f.lv = (f.lv || 0) + 1; while (f.slots.length < to.slots) f.slots.push(null); this.addLog('🔨 {name} 증축 Lv.{lv}', { name: DECOR_BY_ID[FLEA.id].name, lv: f.lv + 1 }); return { ok: true, place: !ok, uid: ok ? d.uid : 0 };
+  }
+  fleaGift(id, by, rand = Math.random) { // 보따리에 든 것. 이미 가진 물건은 안 나옴 (쌓인 걸 치우려는 자리라)
+    const s = this.state, d = DECOR_BY_ID[id], lv = this.level, season = this.seasonAt(), box = BOX_BY_ID[by], crop = CROP[box.likes], pick = (l) => l[Math.floor(rand() * l.length)];
+    const have = new Set([...s.decor.map((x) => x.id), ...Object.keys(s.inventory).filter((x) => s.inventory[x] > 0), ...s.flea.slots.map((x) => x?.id), id]), fresh = (l) => l.filter((x) => !have.has(x.id) && !x.pet && !x.max && !(x.level > lv) && !(x.house > (s.houseTier || 1))).map((x) => x.id);
+    const pool = {
+      box: box.items.map(([x]) => x).filter((x) => !have.has(x)), rare: fresh(DECOR.filter((x) => x.merchant && !x.noTrade && !x.premiumRare && x.cat !== 'landmark' && (!x.season || x.season === season))),
+      shop: d.cost ? fresh(DECOR.filter((x) => x.cost != null && !x.merchant && !x.look && !fleaNo(x) && x.cat !== 'landmark' && x.cost >= d.cost * FLEA.near[0] && x.cost <= d.cost * FLEA.near[1])) : [],
+      stone: this.hasDigSite ? [1] : [], ticket: [1], map: this.mapsOut ? [1] : [], crop: [1],
+    };
+    const list = (d.merchant ? FLEA.rare : FLEA.shop).filter(([k]) => pool[k].length); let r = rand() * list.reduce((a, [, w]) => a + w, 0); const [k] = list.find(([, w]) => (r -= w) < 0) || list.at(-1);
+    if (k === 'crop') return { k, id: crop.id, crop: crop.name, n: Math.max(FLEA.crop[0], Math.min(FLEA.crop[1], Math.round((d.cost || 0) / this.premiumPay(crop.id)))) }; if (k === 'stone') return { k, n: FLEA.stone };
+    return k === 'ticket' || k === 'map' ? { k, n: 1 } : { k: 'decor', id: pick(pool[k]), n: 1 };
+  }
+  fleaOpen(k, rand = Math.random) {
+    const s = this.state, f = s.flea, x = f?.slots[k]; if (!x?.by) return fail('잘못된 요청'); const gift = this.fleaGift(x.id, x.by, rand), known = ((f.known ||= {})[x.by] ||= []), fresh = fansOf(x.id).includes(x.by) && !known.includes(x.id);
+    if (gift.k === 'decor') s.inventory[gift.id] = (s.inventory[gift.id] || 0) + 1; else if (gift.k === 'crop') s.stock[PREMIUM_PREFIX + gift.id] = (s.stock[PREMIUM_PREFIX + gift.id] || 0) + gift.n; else if (gift.k === 'stone') this.expBag.stone = (this.expBag.stone || 0) + gift.n; else if (gift.k === 'ticket') s.seasonTickets = (s.seasonTickets || 0) + 1; else { const m = this.addMap(rand); gift.star = m.star; }
+    if (fresh) known.push(x.id); f.slots[k] = null; return { ok: true, by: x.by, item: x.id, gift, fresh };
+  }
   // 🌳 숲의 심장: 지도 조각을 다 모으면 보물지도 한 장(쉬운 것부터)으로 들어감. state.expHeart: 지금까지 이긴 층 · exp.floor: 이번 층 · exp.fare: 낸 지도 (안 떠나면 돌려줌)
   get heartReady() { return HEART_GATE.open && (this.state.expPieces || 0) >= EXP_PIECES && !!(this.state.frontier?.moss || this.gateSet); }
   // 🌀 영로: 조각을 다 맞춤 → call(촌장과 나루가 찾아옴) → gather(재료를 하나씩 건넴) → ready(다 모음) → place(받은 돌문을 놓을 차례) → open(돌문이 섬) → 이끼 숲이 열리면 끝
@@ -4643,6 +4700,11 @@ export class Game {
       case 'collectStar': return this.collectStar(action.id);
       case 'collectShard': return this.collectShard(action.id);
       case 'expOpen': return this.expOpen([0, 1, 2, 3, HEART_STAR].includes(action.star) ? action.star : null, typeof action.theme === 'string' ? action.theme : null);
+      case 'fleaAsk': return this.fleaAsk();
+      case 'fleaPut': return this.fleaPut(action.id);
+      case 'fleaBack': return this.fleaBack(action.k);
+      case 'fleaOpen': return this.fleaOpen(action.k);
+      case 'fleaGrow': return this.fleaGrow(action.at);
       case 'spiritAsk': return this.spiritAsk();
       case 'spiritGive': return this.spiritGive(action.k);
       case 'spiritDone': return this.spiritDone();
@@ -5566,6 +5628,7 @@ export class Game {
       stars: this.starsView(),
       dig: this.digView(),
       expedition: this.expView(),
+      flea: this.fleaView(),
       foxBead: this.legendView(EXP_BEAD), iceEgg: this.legendView(EXP_EGG), // 🌙 아기 구미호 · 🥚 눈꽃 아기 용
       treeGift: this.treeGiftReady() ? this.treeGiftBoxes() : null, // 아직 안 연 상자가 있는 트리 uid 들
       prismOn: this.prismPlan() > 0, cloudOn: this.cloudPlan() > 0, conv: { prism: this.converterView('prism'), cloud: this.converterView('cloud') }, // 지금 일하는 중인지 (화면: 프리즘이 떠오름 · 굴뚝 김)

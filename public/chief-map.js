@@ -37,10 +37,10 @@ export function chiefForest(el, { kind, img, keep, go, ...on }) {
   return talk(el, { ...on, lines: [also ? `${say}<br>${also}` : say], pic: img ? `<img class="cm-map cm-shroom" src="${img}" alt="">` : '', btns: [['go', stay, keep], ['alt', cut, go, bye]], esc: 0 });
 }
 // 한마디씩 넘기고 마지막에 그림과 버튼. Esc 는 esc 번째 버튼과 같음 (없으면 마지막). 버튼에 넷째 값이 있으면 누른 뒤 그 말을 남기고 감. 돌려주는 함수 = 아무것도 안 고르고 닫기
-// 한마디는 글이거나 { by: 'naru', say, more } — by: 말하는 이 (안 적으면 촌장) · more: 말풍선 아래에 붙일 것
+// 한마디는 글이거나 { by: 'naru', say, more } — by: 말하는 이 (안 적으면 촌장) · face: [초상화, 이름] 이면 그 이웃 · more: 말풍선 아래에 붙일 것
 const FACES = { chief: ['chief', '촌장 할아버지'], naru: ['errand', '심부름꾼 나루'] };
 export function talk(el, { lines, btns, close, tap, pic = MAP, esc = btns.length - 1 }) {
-  let i = 0; const at = (n) => { const L = lines[n], [img, who] = FACES[L?.by || 'chief']; return { img, who, say: L?.say ?? L, more: L?.more || '' }; };
+  let i = 0; const at = (n) => { const L = lines[n], [img, who] = L?.face || FACES[L?.by || 'chief']; return { img, who, say: L?.say ?? L, more: L?.more || '' }; };
   const draw = () => { // keep-scroll-ok: 짧은 말풍선이라 스크롤이 없음
     const last = i === lines.length - 1, L = at(i);
     el.innerHTML = `<div class="card special chief-map${i && at(i - 1).img === L.img ? ' on' : ''}"><div class="person"><img src="/assets/portraits/${L.img}.webp" alt="">${last ? pic : ''}</div>
