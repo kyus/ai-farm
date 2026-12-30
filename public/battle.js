@@ -7,7 +7,7 @@ import { drawBreath, warmBreath, BREATH_ART, breathPose, breathMouth, BREATH_TAI
 import { flap, stageSrc, ROLE_COLOR, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit } from './stage-kit.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
-import { CUTIN, CUT_ART, MINI, MINI_ART, drawCutin, drawMini, freezeShot, warmCutin, warmMini } from './cutin.js';
+import { CUTIN, cutinEnd, cutinOut, CUT_ART, MINI, MINI_ART, drawCutin, drawMini, freezeShot, warmCutin, warmMini } from './cutin.js';
 import { createBossActs, BOSS_ART } from './boss-acts.js';
 import { createHaechi, createAir, seasonSky, HAECHI_FOE, HAECHI_ART } from './haechi.js';
 
@@ -350,7 +350,7 @@ export function createBattle(canvas, o) {
   const cutOpt = () => ({ calm, words: hud.cut.words, orb: /^(lure|foxfire)$/.test(hud.cut.who) ? art[ORB] : null }), paintCut = () => drawCutin(c, hud.cut.who, art[CUT_ART[hud.cut.who].src], hud.cut.t, cutOpt());
   const cutNew = (who) => !cutSeen.has(who) && !!art[CUT_ART[who].src]; // 이번이 처음인지 (처음엔 컷인이 이름을 대신 외침)
   function cutin(who, say) { // 싸움 시계를 멈추고 컷인만 흐름 (끝나기 직전 GO 부터 싸움이 다시 흐름)
-    if (skip || cutSeen.has(who) || !art[CUT_ART[who].src]) return null; cutSeen.add(who); const words = say.split(' '), k = { who, words, t: 0, shot: false, beats: [[CUTIN.GLINT, () => cue('glint')], [CUTIN.OPEN, () => cue('cutOpen')], ...words.map((_, i) => [CUTIN.WORD + i * CUTIN.STEP + 80, () => cue('stamp', 1 + i * .25)]), [CUTIN.OUT, () => cue('slice')]] };
+    if (skip || cutSeen.has(who) || !art[CUT_ART[who].src]) return null; cutSeen.add(who); const words = say.split(' '), k = { who, words, t: 0, shot: false, beats: [[CUTIN.GLINT, () => cue('glint')], [CUTIN.OPEN, () => cue('cutOpen')], ...words.map((_, i) => [CUTIN.WORD + i * CUTIN.STEP + 80, () => cue('stamp', 1 + i * .25)]), ...(calm ? [] : cutinOut(who).map(([at, s]) => [at, () => cue(...s)]))] };
     hud.cut = k; hud.mini = null; cam.shake = 0; cue('freeze'); return new Promise((ok) => { k.ok = ok; });
   }
   function mini(who, say) { // 작은 컷인: 싸움은 그대로 흐르고 옆에서 쓱 지나감. 띄웠으면 true
@@ -358,7 +358,7 @@ export function createBattle(canvas, o) {
   }
   function stepMini(k, ms) { const t0 = k.t; k.t += Math.min(ms, 50) * (1 + (speed - 1) * .5); if (t0 < MINI.WORD + 80 && k.t >= MINI.WORD + 80 && !MINI_ART[k.who].hush) cue('stamp', 1.4); if (k.t >= MINI.all) hud.mini = null; }
   function stepCut(k, ms) { // 싸움을 멈춰 둘 동안 true
-    const t0 = k.t; k.t = skip ? CUTIN.all : t0 + Math.min(ms, 50) * (1 + (speed - 1) * .5); for (const [at, f] of k.beats) if (t0 < at && k.t >= at) f(); if (k.t >= CUTIN.GO && k.ok) { k.ok(); k.ok = null; } if (k.t >= CUTIN.all) hud.cut = null; return k.t < CUTIN.GO;
+    const t0 = k.t; k.t = skip ? 1e9 : t0 + Math.min(ms, 50) * (1 + (speed - 1) * .5); for (const [at, f] of k.beats) if (t0 < at && k.t >= at) f(); if (k.t >= CUTIN.GO && k.ok) { k.ok(); k.ok = null; } if (k.t >= cutinEnd(k.who, calm)) hud.cut = null; return k.t < CUTIN.GO;
   }
   function call(text, color) { if (skip) return; const k = { text, color, p: 0, a: 1 }; hud.call = k; tween(220, (p) => { k.p = p; }).then(() => sleep(620)).then(() => tween(200, (p) => { k.a = 1 - p; })).then(() => { if (hud.call === k) hud.call = null; }); }
 

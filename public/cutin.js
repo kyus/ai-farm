@@ -1,7 +1,9 @@
-// 🎬 컷인: 큰 기술을 처음 쓸 때 싸움이 잠깐 멈추고, 왼쪽 위에서 작은 띠가 쓱 밀고 들어옴 ① 눈을 바짝 잡아 번쩍 ② 확 물러나며 외치고 기술 이름이 쾅쾅 ③ 띠가 베이며 바로 발사
+// 🎬 컷인: 큰 기술을 처음 쓸 때 싸움이 잠깐 멈추고, 왼쪽 위에서 작은 띠가 쓱 밀고 들어옴 ① 눈을 바짝 잡아 번쩍 ② 확 물러나며 외치고 기술 이름이 쾅쾅 ③ 펫마다 다르게 사라지며 바로 발사 (cutin-end.js)
 // 싸움판과 펫은 가리지 않음. 지난 시간(ms)만 보고 그림 — 멈춘 싸움판은 한 번만 찍어 두고(freezeShot) 깔아서, 컷인 동안은 싸움을 다시 그리지 않음
+import { END, drawEnd, warmEnd, forget } from './cutin-end.js';
 const TAU = Math.PI * 2;
-export const CUTIN = { GLINT: 170, OPEN: 420, WORD: 520, STEP: 120, OUT: 1000, GO: 1030, all: 1180 }; // 눈빛 · 외침 · 이름 첫 마디 · 마디 사이 · 베임 · 싸움이 다시 흐름 · 끝
+export const CUTIN = { GLINT: 170, OPEN: 420, WORD: 520, STEP: 120, OUT: 1000, GO: 1030, all: 1180 }; // 눈빛 · 외침 · 이름 첫 마디 · 마디 사이 · 마무리 · 싸움이 다시 흐름 · 끝 (움직임 줄이기)
+export const cutinEnd = (who, calm) => (calm ? CUTIN.all : CUTIN.OUT + END[who].len), cutinOut = (who) => END[who].sound.map(([at, ...cue]) => [CUTIN.OUT + at, cue]); // 끝나는 때 · 마무리에 나는 소리
 // crop: 그림에서 [x, y, 너비, 높이] · at: 그 칸의 왼쪽 위가 원래 그림의 어디인지 · z: 원래 그림의 몇 배인지 · eyes·head: 띠 가운데 놓을 자리(원래 그림 px) · glint: 번쩍일 눈 · close: 눈을 바짝 잡을 때 쓰는 더 또렷한 칸 · skin: 띠의 빛깔
 export const CUT_ART = {
   dragon: { skin: 'frost', src: '/assets/props/cutin-dragon.webp', crop: [0, 0, 1662, 1732], at: [300, 110], z: 3.5, eyes: [652, 376], near: 2.15, head: [600, 392], far: 1.03, glint: [724, 361] },
@@ -44,21 +46,17 @@ function band(c, A, im, t, calm, a, orb) { // 작은 띠: 왼쪽에서 밀려 �
   if (s < 0 && t > CUTIN.GLINT) { const g = (t - CUTIN.GLINT) / (CUTIN.OPEN - CUTIN.GLINT); c.globalAlpha = a; twinkle(c, X + (A.glint[0] - ax) * k, Y + (A.glint[1] - ay) * k - 8, 104 * Math.sin(g * Math.PI) ** 0.7, g * 0.7, A.skin); }
   if (!calm && s >= 0 && s < 70) { c.globalAlpha = a * 0.8 * (1 - s / 70); c.fillStyle = '#ffffff'; trace(c, q); c.fill(); }
 }
-function names(c, words, t, calm, a, away, skin) { // 기술 이름: 띠 오른쪽 아래에 한 마디씩 쾅 찍힘
-  let x = 452; words.forEach((w, i) => { const im = word(w, skin), wide = im.wide * 0.42, s = t - CUTIN.WORD - i * CUTIN.STEP, x0 = x; x += wide + 14; if (s < 0) return; const p = calm ? 1 : unit(s / 80), z = 0.42 * mix(2, 1, p * p) * (calm || p < 1 ? 1 : 1 + 0.08 * Math.exp(-(s - 80) / 70) * Math.cos((s - 80) / 22)); c.save(); c.globalAlpha = a * Math.min(1, p * 1.6); c.translate(x0 + wide / 2 + s * 0.01 + away + (1 - p * p) * 150, 264 - (x0 - 452) * 0.05); c.rotate(-0.05); c.scale(z, z); c.drawImage(im, -PAD - im.wide / 2, -150); c.restore(); });
+function names(c, words, t, calm, a, skin) { // 기술 이름: 띠 오른쪽 아래에 한 마디씩 쾅 찍힘
+  let x = 452; words.forEach((w, i) => { const im = word(w, skin), wide = im.wide * 0.42, s = t - CUTIN.WORD - i * CUTIN.STEP, x0 = x; x += wide + 14; if (s < 0) return; const p = calm ? 1 : unit(s / 80), z = 0.42 * mix(2, 1, p * p) * (calm || p < 1 ? 1 : 1 + 0.08 * Math.exp(-(s - 80) / 70) * Math.cos((s - 80) / 22)); c.save(); c.globalAlpha = a * Math.min(1, p * 1.6); c.translate(x0 + wide / 2 + s * 0.01 + (1 - p * p) * 150, 264 - (x0 - 452) * 0.05); c.rotate(-0.05); c.scale(z, z); c.drawImage(im, -PAD - im.wide / 2, -150); c.restore(); });
 }
 // 멈춘 싸움판 한 장: 살짝만 어둡게 (펫과 적은 제 색 그대로 보임)
 export function freezeShot(shot, src) { const k = shot.getContext('2d'); k.globalAlpha = 1; k.drawImage(src, 0, 0, shot.width, shot.height); k.fillStyle = 'rgba(10,18,48,.16)'; k.fillRect(0, 0, shot.width, shot.height); }
-export function warmCutin(c, who, im, words, orb) { if (!im) return; for (const t of [300, 900]) drawCutin(c, who, im, t, { words, orb, ghost: 0.004 }); }
+export function warmCutin(c, who, im, words, orb) { if (!im) return; warmEnd(who); for (const t of [300, 800, CUTIN.OUT + 20, CUTIN.OUT + 160]) drawCutin(c, who, im, t, { words, orb, ghost: 0.004 }); }
 // t: 시작한 뒤 지난 ms · words: 기술 이름을 마디로 나눈 것 · orb: 곁에 띄울 여우구슬 그림 · calm: 움직임 줄이기
 export function drawCutin(c, who, im, t, { words = [], calm = false, ghost = 1, orb = null } = {}) {
-  if (!im || t < 0 || t >= CUTIN.all) return; const A = CUT_ART[who], { OUT, all } = CUTIN, cut = unit((t - OUT) / (all - OUT)), a = ghost * (calm ? Math.min(1, t / 120) * (1 - cut) : 1 - cut ** 2); c.save();
-  const jolt = words.reduce((n, _, i) => { const s = t - CUTIN.WORD - i * CUTIN.STEP - 80; return s < 0 || calm ? n : n + 7 * Math.exp(-s / 50) * Math.cos(s / 9); }, 0); c.translate(jolt * 0.5, jolt);
-  if (!cut || calm) { band(c, A, im, t, calm, a, orb); names(c, words, t, calm, a, 0, A.skin); }
-  else { // ③ 비스듬히 베여 위아래 두 조각으로 왼쪽으로 날아감
-    const q = cut ** 1.3; for (const [far, dx, dy] of [[-900, -430, -120], [1700, -560, 40]]) { c.save(); c.translate(dx * q, dy * q); c.beginPath(); c.moveTo(-700, 473); c.lineTo(1400, -127); c.lineTo(1400, far); c.lineTo(-700, far); c.closePath(); c.clip(); band(c, A, im, t, calm, a, orb); c.restore(); }
-    names(c, words, t, calm, a, 700 * q, A.skin); c.globalAlpha = ghost * (1 - cut); c.fillStyle = '#ffffff'; const w = 16 * (1 - cut) ** 2; c.beginPath(); c.moveTo(-60, 290); c.lineTo(300, 187 - w); c.lineTo(720, 67); c.lineTo(300, 187 + w); c.closePath(); c.fill(); }
-  c.restore();
+  if (!im || t < 0 || t >= cutinEnd(who, calm)) return; const A = CUT_ART[who], a = ghost * (calm ? Math.min(1, t / 120) * (1 - unit((t - CUTIN.OUT) / (CUTIN.all - CUTIN.OUT))) : 1), from = CUTIN.OUT - END[who].pre;
+  if (!calm && t >= from) return drawEnd(c, who, t - CUTIN.OUT, (g) => { band(g, A, im, from, false, 1, orb); names(g, words, from, false, 1, A.skin); }, words.reduce((x, w) => x + word(w, A.skin).wide * 0.42 + 14, 452), ghost); // ③ 펫마다 다른 마무리
+  forget(who); c.save(); const jolt = words.reduce((n, _, i) => { const s = t - CUTIN.WORD - i * CUTIN.STEP - 80; return s < 0 || calm ? n : n + 7 * Math.exp(-s / 50) * Math.cos(s / 9); }, 0); c.translate(jolt * 0.5, jolt); band(c, A, im, t, calm, a, orb); names(c, words, t, calm, a, A.skin); c.restore();
 }
 export function warmMini(c, who, im, say) { if (im) drawMini(c, who, im, 300, { say, ghost: 0.004 }); }
 export function drawMini(c, who, im, t, { say = '', calm = false, ghost = 1 } = {}) {
