@@ -33,6 +33,12 @@ test('보스의 다음 공격 예고가 맞음: 누구를, 얼마나', () => {
 test('용의 브레스와 구미호의 여우불은 찬 뒤에 내가 쏠 때 나가고, 다시 두 차례 뒤에 참', () => {
   const o = finish({ pets: ['dragon', 'gumiho', 'cat-black', 'rabbit-lop'] }, (w) => (w.acts.includes('skill') ? { do: 'skill' } : { do: 'hit' })); for (const [k, f] of [['p0', 'breath'], ['p1', 'fire']]) { const mine = o.events.filter((e) => e.a === k && !e.skip), at = mine.flatMap((e, i) => (e[f] ? [i] : [])); assert.ok(at.length > 1); assert.equal(at[0], k === 'p0' ? 1 : 0); at.slice(1).forEach((x, i) => assert.equal(x - at[i], 3)); }
 });
+test('재주 부르기를 배우기 전엔 찬 차례의 때리기가 곧 재주라, 막아서기·힘 모으기를 배워도 여우불과 브레스가 사라지지 않음', () => {
+  const pets = ['gumiho', 'dragon', 'cat-black', 'rabbit-lop'], play = (know, pick) => { const orders = []; for (;;) { const r = rng(7), party = crew(pets, 30, 5), foes = makeFoes('moss', 3, 14, 'boss', r), o = fight(party, foes, r, { orders, know }); if (!o.wait) return o; if (o.wait.cast) assert.ok(o.wait.skill && !o.wait.acts.includes('skill')); orders.push(pick(o.wait)); } }, at = (o, k, f) => o.events.filter((e) => e.a === k && !e.skip).flatMap((e, i) => (e[f] ? [i] : []));
+  for (const know of [{ aim: 1 }, { block: 1, aim: 1, charge: 1 }, { block: 1, horn: 1 }]) { const o = play(know, () => ({ do: 'hit' })); for (const [k, f, first] of [['p0', 'fire', 0], ['p1', 'breath', 1]]) { const xs = at(o, k, f); assert.ok(xs.length > 0, JSON.stringify([know, k])); xs.forEach((x, i) => assert.equal(x, first + i * 3)); } }
+  let held = 0; const o = play({ block: 1 }, (w) => (w.who === 'p0' && held++ < 2 ? { do: 'block' } : { do: 'hit' })); assert.equal(at(o, 'p0', 'fire')[0], 2); // 막는 동안에도 찬 채로 기다림
+  let asked = 0; play({ block: 1, gift: 1 }, (w) => { assert.equal(w.cast, undefined); asked += w.acts.includes('skill'); return { do: 'hit' }; }); assert.ok(asked > 0);
+});
 test('알아서: 그 뒤로는 묻지 않음', () => { const o = run([{ auto: true }]); assert.equal(o.wait, undefined); assert.ok(o.events.length > 0); });
 
 // 서버
