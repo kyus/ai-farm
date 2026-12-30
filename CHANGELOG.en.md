@@ -11,6 +11,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 ## 0.21.1 — 2026-12-30
 
 - 🎹 There is now a piece of music for when your expedition is defeated
+- ❄️ Fixed the missing health bars on the small snowballs that split off
 
 ## 0.21.0 — 2026-12-28
 

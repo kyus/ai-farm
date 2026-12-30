@@ -751,3 +751,8 @@ test('🌟 영단: ★★ 부터 보스 상자에서 · 촌장의 지도와 ★ 
   for (const [star, most] of [[2, 12], [3, 6], [HEART_STAR, 4]]) { let got = 0, dry = 0, far = 0; delete g.state.expPillDry; for (let i = 0; i < 4000; i++) { if (drop(star, i * 7919 + star, star === HEART_STAR ? 'heart' : 'moss')) { got++; dry = 0; } else far = Math.max(far, ++dry); } assert.ok(far < most, `★${star} 는 ${most}번째엔 꼭`); const every = 4000 / got; assert.ok(every > most * .5 && every < most * .8, `★${star}: ${every.toFixed(1)}번에 하나`); }
   assert.ok(pillOdds(2, 'ice') > pillOdds(2, 'moss')); assert.equal(pillOdds(1, 'moss'), 0);
 });
+
+test('갈라져 나온 눈뭉치는 화면에서 쓰러진 채로 남지 않음 (체력 막대가 보임)', () => {
+  const src = fs.readFileSync(new URL('../public/battle.js', import.meta.url), 'utf8'), line = src.split('\n').find((l) => l.includes('list.map(async (q, i) =>') && l.includes('out: false'));
+  assert.match(line, /down: false/);
+});

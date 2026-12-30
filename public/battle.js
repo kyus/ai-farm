@@ -273,7 +273,7 @@ export function createBattle(canvas, o) {
   }
   async function split(u, list) { // 쓰러진 눈뭉치에서 작은 눈뭉치 둘이 데굴데굴
     if (skip || dead) return; pop({ ...u, ox: 0, z: 0 }, t(TRICKS.split.name), 'mock', -64); snow(u.x, u.y - 50, 20); cue('boing');
-    await Promise.all(list.map(async (q, i) => { const k = by[q.key], x0 = u.x - k.x; Object.assign(k, { out: false, alpha: 1, ox: x0, frame: 1 }); const d = i ? 1 : -1; tween(420, (p) => { k.rot = d * TAU * p; }).then(() => { k.rot = 0; }); await hopTo(k, { ox: 0 }, 420, 90); k.frame = k.idle; dust(k.x, k.y, 3); squash(k, .26); }));
+    await Promise.all(list.map(async (q, i) => { const k = by[q.key], x0 = u.x - k.x; Object.assign(k, { out: false, down: false, alpha: 1, ox: x0, frame: 1 }); const d = i ? 1 : -1; tween(420, (p) => { k.rot = d * TAU * p; }).then(() => { k.rot = 0; }); await hopTo(k, { ox: 0 }, 420, 90); k.frame = k.idle; dust(k.x, k.y, 3); squash(k, .26); }));
   }
   async function shield(u, to) { // 눈사람 병정(적)·구미호(우리)가 친구 앞으로 뛰어나와 대신 맞음 (자리째 옮겼다가 돌아감)
     const o0 = [u.x, u.y], d = u.isPet ? 1 : -1; if (skip) return () => {}; const go = async (nx, ny, ms, z) => { u.ox += u.x - nx; u.x = nx; await hopTo(u, { ox: 0, y: ny }, ms, z); };
