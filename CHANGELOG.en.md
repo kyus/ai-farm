@@ -15,6 +15,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🌳 The Heart of the Forest is now one map for one depth — win, then get ready for the next depth at camp
 - 🎹 There is now a piece of music for when your expedition is defeated
 - ❄️ Fixed the missing health bars on the small snowballs that split off
+- 🔥 Fixed campfire sparks at camp flying over the bag and the tactics board
 
 ## 0.21.0 — 2026-12-28
 

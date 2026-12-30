@@ -36,8 +36,8 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   const move = (u, to, ms, ease) => { const from = Object.fromEntries(Object.keys(to).map((k) => [k, u[k]])); return tween(ms, (p) => { for (const k in to) u[k] = lerp(from[k], to[k], p); }, ease); };
   const part = (p) => parts.push({ t: 0, life: 600, vx: 0, vy: 0, g: 0, drag: 0, size: 8, rot: rnd(0, TAU), vr: 0, color: '#fff', kind: 'dot', ...p });
   const burst = (n, f) => { for (let i = 0; i < n; i++) part(f(i / n)); };
-  const dust = (x, y, n = 3) => burst(n, () => ({ kind: 'dust', x: x + rnd(-14, 14), y: y + rnd(-4, 4), vx: rnd(-190, -40), vy: rnd(-50, -5), drag: 3, size: rnd(9, 20), life: rnd(300, 600), color: mood().dust }));
-  const sparkle = (x, y, n, color, w = 60) => burst(n, () => ({ x: x + rnd(-w, w), y: y + rnd(-w * .5, w * .5), vy: rnd(-150, -30), vx: rnd(-40, 40), size: rnd(9, 24), life: rnd(500, 1100), color }));
+  const dust = (x, y, n = 3) => burst(n, () => ({ low: true, kind: 'dust', x: x + rnd(-14, 14), y: y + rnd(-4, 4), vx: rnd(-190, -40), vy: rnd(-50, -5), drag: 3, size: rnd(9, 20), life: rnd(300, 600), color: mood().dust }));
+  const sparkle = (x, y, n, color, w = 60, low = false) => burst(n, () => ({ low, x: x + rnd(-w, w), y: y + rnd(-w * .5, w * .5), vy: rnd(-150, -30), vx: rnd(-40, 40), size: rnd(9, 24), life: rnd(500, 1100), color }));
   const pop = (x, y, text, col = ['#fff7c0', '#ffc13d'], size = 42, ms = 1300) => pops.push({ t: 0, x, y, text, col, size, ms }); // ms: 떠 있는 시간
   const shake = (v) => { ui.shake = Math.max(ui.shake, calm ? v * .2 : v); };
 
@@ -278,7 +278,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   }
   function openCamp(first) {
     keep = createKeeper(c, kit, art, { x: 552, y: 404, h: 138, now: () => now }); keep.face = -1; keep.flag = false;
-    lob = createLobby({ gift: drawGift, query, help: (key) => guide.say(key), chief: () => !teach() && !lesson, first, keep, c, kit, art, ui, units, run, api, view: api.view, now: () => now, spots: () => spots, hover: () => hover, unit, tween, sleep, move, hop, squash, dust, sparkle, part, pop, plank, button: (k, x, y, name, draw, below) => button(k, x, y, name, draw || GLYPH[k], below), icon, drawPet, sfx, music });
+    lob = createLobby({ gift: drawGift, query, help: (key) => guide.say(key), chief: () => !teach() && !lesson, first, keep, c, kit, art, ui, units, run, api, view: api.view, now: () => now, spots: () => spots, hover: () => hover, unit, tween, sleep, move, hop, squash, dust, sparkle, part, low() { for (const p of parts) if (p.low) drawPart(p); }, pop, plank, button: (k, x, y, name, draw, below) => button(k, x, y, name, draw || GLYPH[k], below), icon, drawPet, sfx, music });
     mode = 'lobby'; tween(800, (p) => { ui.iris = p; }, E.io); if (teach() && first !== 'again') sleep(700).then(() => on && guide.say('camp', api.view().roster.some((p) => p.lent) ? 'lent' : '')); else if (lesson) sleep(700).then(() => on && guide.say(lesson));
   }
   const grown = () => !!run?.party?.length && run.party.every((p) => api.view().roster.find((q) => String(q.uid) === String(p.uid))?.need === 0); // 다 큰 원정대는 훈련 대신 강화
@@ -467,7 +467,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   }
   function draw() {
     const dpr = canvas.width / W, sh = ui.shake; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); spots = []; c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
-    if (lob) { lob.draw(); for (const p of parts) drawPart(p); lob.note(); drawPops(); if (ui.ask) drawAsk(); else if (mode === 'lobby' && ui.iris === 1) campHint(); spots = guide.busy || !ui.ask ? guided() : spots; drawIris(); c.restore(); return; }
+    if (lob) { lob.draw(); for (const p of parts) if (!p.low) drawPart(p); lob.note(); drawPops(); if (ui.ask) drawAsk(); else if (mode === 'lobby' && ui.iris === 1) campHint(); spots = guide.busy || !ui.ask ? guided() : spots; drawIris(); c.restore(); return; }
     c.save(); c.translate(W / 2 + rnd(-sh, sh), H / 2 + rnd(-sh, sh)); c.scale(1.02, 1.02); c.translate(-W / 2, -H / 2); ground(); gateLight();
     const all = [...objs.map((o) => [o.y - (o.kind === 'haechi' ? 60 : 0), () => drawObj(o)]), ...units.map((u) => [u.y, () => drawPet(u)]), [keep.y, keep.draw]].sort((a, b) => a[0] - b[0]); for (const [, f] of all) f(); for (const p of parts) drawPart(p); ferns();
     if (ui.mark > 0) { const u = alive()[0]; if (u) { c.save(); c.translate(u.x + 10, u.y - 176); c.scale(ui.mark, ui.mark); kit.text('!', 0, 0, 84, { fill: kit.grad(0, 84, '#fff3b0', '#ff5a34') }); c.restore(); } } c.restore();
