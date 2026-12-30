@@ -123,6 +123,7 @@ export function winterImage(img, k, { roof = false, mult = 1, name = '', top = f
   c.width = img.width; c.height = img.height;
   const cx = c.getContext('2d', { willReadFrequently: true });
   cx.drawImage(img, 0, 0);
+  if (THATCH[name]) { snowThatch(c, THATCH[name]); return c; }
   if (ROOF_POLYS[name]) snowRoofPoly(c, ROOF_POLYS[name]);
   else if (roof) snowRoof(c, k, roof === 'all');
   if (ROOF_TINT[name]) snowRoofTint(c, ROOF_TINT[name]);
@@ -237,6 +238,56 @@ function snowRoofTint(c, polys) {
     else if (near[p] && inner[p] && l < 0.36) { d[i] = 150; d[i + 1] = 168; d[i + 2] = 194; }
   }
   cx.putImageData(im, 0, 0);
+}
+// 🐴 초가지붕: 삐죽한 지푸라기 끝을 따라 눈을 얹으면 조각조각 끊겨 보여서, 지붕 위를 통째로 소복하게 덮음.
+// line: 눈이 끝나는 선(맨 아래 밧줄), caps: 앞에 놓인 물건 위에 얹힌 눈 [가운데 x, 가운데 y, 가로 반지름, 세로 반지름]. 원본 px 좌표
+const THATCH = {
+  'img-tree-pony-stable': {
+    line: [[49, 84], [65, 99], [99, 116], [133, 132], [177, 152], [215, 169], [256, 184], [282, 188], [308, 184], [345, 171], [384, 154], [418, 136], [447, 121], [463, 106]],
+    caps: [[239, 284.5, 13.6, 8.6]], // 돌하르방 모자
+  },
+};
+function snowThatch(c, { line, caps }) {
+  const W = c.width, H = c.height, N = W * H, cx = c.getContext('2d', { willReadFrequently: true });
+  const im = cx.getImageData(0, 0, W, H), d = im.data, clamp = (v) => Math.max(0, Math.min(1, v)), ease = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+  // 둘레 평균보다 어두운 곳 = 밧줄 (그늘진 쪽 지푸라기는 빼고). 살짝 번지게 해서 눈에 묻힌 밧줄의 볼록한 높이로 씀
+  const L = new Float32Array(N), D = new Float32Array(N), R = 11;
+  for (let p = 0; p < N; p++) L[p] = d[p * 4 + 3] < 128 ? -1 : (d[p * 4] * 0.3 + d[p * 4 + 1] * 0.59 + d[p * 4 + 2] * 0.11) / 255;
+  const low = Math.min(H, Math.max(...line.map((q) => q[1])) + 12);
+  for (let y = 0; y < low; y++) for (let x = 0; x < W; x++) {
+    const q = L[y * W + x]; if (q < 0) continue;
+    let sum = 0, k = 0;
+    for (let v = Math.max(0, y - R); v <= Math.min(H - 1, y + R); v += 2) for (let u = Math.max(0, x - R); u <= Math.min(W - 1, x + R); u += 2) { const o = L[v * W + u]; if (o > 0.3) { sum += o; k++; } }
+    D[y * W + x] = clamp(((k ? sum / k : 0.65) - q - 0.02) / 0.2);
+  }
+  const soft = (src, r) => { // 가로·세로로 고르게 번지게
+    let a = src;
+    for (const step of [1, W]) { const o = new Float32Array(N); for (let p = 0; p < low * W; p++) { let sum = 0; for (let k = -r; k <= r; k++) sum += a[p + k * step] || 0; o[p] = sum / (2 * r + 1); } a = o; }
+    return a;
+  };
+  const B = soft(soft(D, 2), 2), up = (x, y) => ease(0.3, 0.62, B[y * W + x] || 0);
+  for (let x = line[0][0]; x <= line.at(-1)[0]; x++) {
+    const n = line.findIndex((q) => q[0] >= x), b = line[n], a = line[Math.max(0, n - 1)], u = b[0] === a[0] ? 0 : (x - a[0]) / (b[0] - a[0]);
+    const end = a[1] + (b[1] - a[1]) * u + 2.4 * Math.sin(x * 0.17) + 1.5 * Math.sin(x * 0.43 + 1);
+    let top = -1;
+    for (let y = 0; y < end + 3 && y < H; y++) {
+      const p = y * W + x, i = p * 4;
+      if (d[i + 3] < 8) continue;
+      if (top < 0) top = y;
+      if (y >= end) { const m = 0.3 * (1 - (y - end) / 3); d[i] *= 1 - m; d[i + 1] *= 1 - m; d[i + 2] *= 1 - m * 0.7; continue; } // 눈 아래 얇은 그늘
+      // 빛은 왼쪽 위: 밧줄 자리의 왼쪽 위는 하얗고 오른쪽 아래는 푸르스름하게
+      const slope = up(x - 2, y - 3) - up(x + 2, y + 3), shade = clamp(0.1 + 1.05 * Math.max(0, slope) - 0.25 * Math.max(0, -slope) + 0.12 * ease(0.62, 0.45, L[p]) + 0.55 * ease(end - 6, end, y));
+      const bare = ease(end - 20, end - 3, y) * ease(0.35, 0.8, D[p]) * 0.8, edge = ease(3, 0.5, y - top) * 0.7, m = 0.98 * (1 - Math.max(bare, edge)); // 처마 가까이는 밧줄이 드러나고, 맨 윗선은 외곽선을 남김
+      d[i] += (253 - 66 * shade - d[i]) * m; d[i + 1] += (254 - 48 * shade - d[i + 1]) * m; d[i + 2] += (255 - 24 * shade - d[i + 2]) * m;
+    }
+  }
+  cx.putImageData(im, 0, 0);
+  for (const [x, y, rx, ry] of caps) {
+    cx.save(); cx.globalCompositeOperation = 'source-atop';
+    cx.fillStyle = '#c4d6ec'; cx.beginPath(); cx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); cx.fill();
+    cx.fillStyle = '#fafcff'; cx.beginPath(); cx.ellipse(x - rx * 0.04, y - ry * 0.22, rx * 0.93, ry * 0.8, 0, 0, Math.PI * 2); cx.fill();
+    cx.restore();
+  }
 }
 // 정사각 창(반지름 r) 최대(grow)·최소 거르기, 가로·세로 따로 (0/1 배열)
 function morph(src, W, H, r, grow) {

@@ -888,6 +888,7 @@ export const DECOR = [
   { id: 'panda-house', name: '판다 대나무 집', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'panda', petName: '판다', perk: '판다 한 마리 입양 (떠돌이 상인 전용)', short: '🐼 입양' },
   // soon: true 면 그림(동물 시트·집)이 아직 없다는 뜻 — 상인이 내놓지 않고, 도감엔 '곧 와요'로
   { id: 'alpaca-barn', name: '알파카 오두막', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'alpaca', petName: '알파카', perk: '알파카 한 마리 입양 (떠돌이 상인 전용)', short: '🦙 입양' },
+  { id: 'pony-stable', name: '조랑말 마구간', cat: 'pets', cost: null, merchant: true, soon: true, foot: 2, pet: 'pony', petName: '제주 조랑말', perk: '제주 조랑말 한 마리 입양 (떠돌이 상인 전용)', short: '🐴 입양' }, // soon: 마구간 그림을 기다리는 중 (지금은 알파카 오두막 그림을 빌려 씀)
   // season: 그 계절에만 상인이 데려옴 (아기 펭귄은 겨울 한정)
   { id: 'penguin-igloo', name: '아기 펭귄 이글루', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'penguin', petName: '아기 펭귄', perk: '아기 펭귄 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐧 입양' },
   { id: 'polar-bear-den', name: '아기 북극곰 눈굴', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'polarbear', petName: '아기 북극곰', perk: '아기 북극곰 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐻‍❄️ 입양' },
@@ -3832,14 +3833,14 @@ export class Game {
   expLv(r) { return Math.min(lvCap(r?.pill), r?.lv || EXP_START_LV); }
   // 하트 5개를 한 번이라도 찍은 펫 (애정은 돌보지 않으면 조금씩 줄어서 지금 하트로만 보면 원정대가 들쭉날쭉) · 예전 저장은 펫 도감의 최고 하트로
   expOk(r, pet) {
-    if (!r) return false;
+    if (!r || !SPECIES_ROLE[speciesOf(pet)]) return false; // 원정 역할을 아직 안 정한 동물은 못 감
     if (petHearts(r.love) >= EXP_HEARTS) r.five = 1;
     return !!r.five || (this.state.petsSeen?.[pet]?.hearts || 0) >= EXP_HEARTS;
   }
   // 아직 못 가는 펫: 하트가 다섯 개 안 찬 아이들 (야영지 목록 끝에 흐리게 · 하트 많은 순)
   expShy() {
     const s = this.state;
-    return this.petHomes().flatMap(({ d, pet, name }) => { const r = s.pets?.[d.uid]; return this.expOk(r, pet) ? [] : [{ uid: d.uid, pet, name: r?.name || name, hearts: petHearts(r?.love || 0) }]; }).sort((a, b) => b.hearts - a.hearts);
+    return this.petHomes().flatMap(({ d, pet, name }) => { const r = s.pets?.[d.uid]; return this.expOk(r, pet) || !SPECIES_ROLE[speciesOf(pet)] ? [] : [{ uid: d.uid, pet, name: r?.name || name, hearts: petHearts(r?.love || 0) }]; }).sort((a, b) => b.hearts - a.hearts);
   }
   // 원정 갈 수 있는 펫: 하트 5개 · 쉬는 중이면 rest(남은 ms)
   expRoster(now = Date.now()) {

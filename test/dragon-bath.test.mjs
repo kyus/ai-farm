@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { DIP, DIP_T, TOE, dipAt, dipIn, dipLoops, dipSoak, dipSpan, lollAt, reelAt, toeAt } from '../public/dragon-bath.js';
+import { BITS } from '../public/sfx.js';
+import { DIP, DIP_CUES, DIP_T, TOE, dipAt, dipIn, dipLoops, dipSoak, dipSpan, lollAt, reelAt, toeAt } from '../public/dragon-bath.js';
 
 test('장면이 이야기 순서대로 이어지고 끝까지 빈틈이 없음', () => {
   assert.ok(existsSync(new URL('../public/assets/props/dragon-bath.webp', import.meta.url)));
@@ -11,6 +12,11 @@ test('장면이 이야기 순서대로 이어지고 끝까지 빈틈이 없음',
     for (let u = 0; u < end; u += 0.02) { const s = dipAt(u, n); assert.ok(s.v >= 0 && s.q >= 0 && s.q <= 1 && s.heat >= 0 && s.heat <= 1, `${u}`); assert.ok(s.f === -1 || (s.f % 100 >= 0 && s.f < 128)); if (way.at(-1) !== s.at) way.push(s.at); }
     assert.deepEqual(way, ['look', 'charge', 'under', 'burst', 'hot', 'blow', 'toe', 'slide', 'soak', 'climb', 'edge', 'down', 'stagger', 'flop', 'wake', 'up']);
   }
+});
+
+test('🔔 물에 빠지는 순간 풍덩 · 튀어나오는 순간 아뜨뜨', () => {
+  assert.deepEqual(DIP_CUES.map(([k]) => k), ['plunge', 'hothot']); for (const [k, at] of DIP_CUES) assert.ok(BITS[k]?.length, k);
+  assert.deepEqual(DIP_CUES.map(([, at]) => dipAt(at + 0.001, 4).at), ['under', 'burst']); assert.deepEqual(DIP_CUES.map(([, at]) => dipAt(at - 0.001, 4).at), ['charge', 'under']);
 });
 
 test('물속: 꾹 참다가 → 어? → 녹아서 헤벌레 → 달아올라 눈이 돎', () => {

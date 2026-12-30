@@ -2105,6 +2105,7 @@ const scene = new Scene($('farm'), {
   onStarClick,
   onObsSound: (open) => sfx.observatory?.(open),
   onBuildSound: (n) => sfx.knock?.(n),
+  onDipSound: (name, k) => sfx.dip?.(name, k),
   onGiftClick: openTreeGift,
   onConvClick: (kind, x, y) => { convCard = kind; renderConvCard(x, y); },
   onFrontierClick: (id) => openFrontier(id),

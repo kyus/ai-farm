@@ -33,7 +33,9 @@ export const BITS = {
   puff: [[17.2283, 0.3478, 0.444]],
   heal: [[17.6061, 0.4927, 0.242]],
   boo: [[18.1288, 0.3599, 0.136]],
-  disarm: [[18.5187, 0.21, 0.998]],
+  plunge: [[18.5487, 1.0498, 0.5]],
+  hothot: [[19.6287, 0.5998, 0.37]],
+  disarm: [[20.2287, 0.21, 0.998]],
 };
 let bits = null, bitsAsked = false; // 농장과 원정이 같이 씀
 function loadBits(ctx) {
@@ -290,6 +292,8 @@ export class Sfx {
     else { this.scopeSlide(t, 0.5, false); this.domeTurn(t + 0.52, 1.6, false); }
   }
   // 🔨 개척 공사 망치: 0 = 뚝 (낮게) · 1 = 딱 (높게) — 나무 말뚝을 치는 짧은 소리
+  // 🐉♨️ 아기 용이 온천에 풍덩(plunge) · 튀어나오며 휘익 뽁(hothot). k: 멀리서 볼수록 작게
+  dip(name, k = 1) { const t = this.slot(); if (t != null) this.bit(t, name, { gain: k }); }
   knock(n) {
     const t = this.slot(0);
     if (t == null || this.bit(t, 'knock', { rate: n ? 1 : 0.84 })) return;
