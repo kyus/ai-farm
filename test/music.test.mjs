@@ -8,6 +8,7 @@ test('🎵 음원: 파일이 있고, 되풀이 자리가 앞뒤가 맞음', () =
     const f = new URL(`../public${k.src}`, import.meta.url);
     assert.ok(fs.existsSync(f), name); assert.ok(fs.statSync(f).size < 3e6, `${name}: 너무 큼`);
     for (const s of k.starts || []) assert.ok(s < k.loop[1], name); if (k.next) assert.ok(TRACKS[k.next], name);
+    if (k.once) assert.ok(!k.loop && !k.keep, `${name}: 한 번만 흐르는 곡은 되풀이·이어 가기 없음`);
     if (k.loop) assert.ok(k.loop[0] >= 0 && k.loop[1] - k.loop[0] > 30, name);
   }
   assert.ok(fs.existsSync(new URL('../public/assets/music/hits.wav', import.meta.url)));

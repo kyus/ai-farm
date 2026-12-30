@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.21.1 — 2026-12-30
+
+- 🎹 There is now a piece of music for when your expedition is defeated
+
 ## 0.21.0 — 2026-12-28
 
 - 🌳 Complete the map with all 16 pieces and Naru the errand runner comes to see you. Hand over what they ask for, set up the Mossy Stone Gate they bring, and the Spirit Path to the Heart of the Forest opens — cross a room for each season and face the forest haechi

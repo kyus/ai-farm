@@ -147,7 +147,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     const after = Object.fromEntries([...party, ...foes, ...kids].map((u) => [u.key, u.hp])); for (const e of room.events) for (const f of blows(e)) after[f.t] = Math.max(0, after[f.t] + (f.heal || 0) - (f.dmg || 0));
     await new Promise((ok) => {
       bt = createBattle(cv, { party, foes, after, events: room.events, open: room.open, win: room.win, stage: run.theme, star: run.star, season: heart() && !boss ? node.L : undefined, stone: boss ? 0 : room.stone, pets, sfx, speed, onSpeed: (v) => { speed = v; }, seamless: true, food: room.food, lunch: before.lunch, tips: teach() && !node.L, loot: room.coins && !boss ? fmtCost(room.coins) : '',
-        onHeat: music.heat, onHush: () => music.scene(null, 1.4), onResult: (w) => { music.scene(w ? (boss ? 'home' : 'cave') : null); if (w) sfx.win(); else sfx.lose(); }, onEnd: ok });
+        onHeat: music.heat, onHush: () => music.scene(null, 1.4), onResult: (w) => { if (w) { music.scene(boss ? 'home' : 'cave'); sfx.win(); } else { music.scene('lose', .9); if (!music.on) sfx.lose(); } /* 음악을 꺼 두었으면 뿔피리로 */ }, onEnd: ok });
       bt.play();
     });
     const b = bt; bt = null; for (const u of units) u.aloft = false; if (!on) { b.stop(); cv.remove(); return; }
