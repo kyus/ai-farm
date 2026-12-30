@@ -25,7 +25,7 @@ export function pacer() {
   let due = 0;
   return (ts) => { const step = 1000 / (document.hasFocus() ? 60 : 30); if (ts - due < step - 1) return false; due = Math.max(due + step, ts - step); return true; };
 }
-const HUGE = /haechi|cutin/; // 풀어 두면 큰 그림들 (모두 합쳐 240MB쯤)
+const HUGE = /haechi|cutin|-fx\.webp/; // 풀어 두면 큰 그림들 (모두 합쳐 240MB쯤)
 // 원정에서 나갈 때: 큰 그림을 메모리에서 비움 (다음에 들어가면 다시 부름). art: 화면이 들고 있던 그림들
 export function unload(art) {
   for (const [src, wait] of imgs) if (HUGE.test(src)) { imgs.delete(src); wait.then((i) => i?.close?.()); }

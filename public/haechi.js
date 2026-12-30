@@ -7,6 +7,7 @@ import { ROOT, ROOT_U } from './haechi-root.js';
 import { HAECHI_ART, LOOK, POSE, K, SC, AX, AY, haechiFace, drawPose, drawBent, drawBell, hinge, roarAt, ROAR_AT } from './haechi-body.js';
 import { drawEnd, small, END, BABY } from './haechi-end.js';
 import { createActs } from './haechi-acts.js';
+import { createBlow } from './blow-kit.js';
 
 export { HAECHI_ART, haechiFace };
 export const HAECHI_FOE = { cw: POSE.idle[2], ch: POSE.idle[3], h: 502, x: 940, y: 660, wide: 1.32 }; // y: 발밑 (몸이 커서 다른 보스보다 조금 앞에 섬) · wide: 그림자 너비
@@ -85,14 +86,10 @@ export function createHaechi(u, h) {
     fx(360, (p) => { c.globalCompositeOperation = 'lighter'; c.lineJoin = 'round'; const P = A[p < .4 ? 0 : 1]; for (const [w, col] of [[26, '#ffb52e'], [12, '#fff08a'], [5, '#ffffff']]) { c.globalAlpha = (1 - p) * (w > 20 ? .5 : 1); c.strokeStyle = col; c.lineWidth = w * (1 - p * .6); c.beginPath(); P.forEach(([a, b]) => c.lineTo(a, b)); c.stroke(); } const s = 420 * (1 - p); c.globalAlpha = 1 - p; c.drawImage(glow('#ffe27a'), x - s / 2, y - s / 2, s, s); });
   }
   // 🌿 봄: 가시 돋친 고목 뿌리가 땅을 뚫고 솟았다가 도로 파고듦 (솟기 0~4 → 꽃 피며 버티기 5~7 → 거꾸로 들어가기)
+  const { mark, soil, shade: dim } = createBlow(h), shade = (ms, X, Y) => dim(u, ms, X, Y);
   const RISE = 36, SINK = 56; function rootAt(ms, all) { const back = all - ms; if (back < SINK * 5) return Math.max(0, Math.floor(back / SINK)); return ms < RISE * 5 ? Math.floor(ms / RISE) : Math.min(7, 5 + Math.floor((ms - RISE * 5) / 60)); }
   function rootPic(kind, x, y, s, all, layer, at = (ms) => rootAt(ms, all)) { fx(all, (p) => { const im = art[HAECHI_ART.root], n = at(p * all); if (!im || n < 0) return; const [a, b, w, hh, ox, oy] = ROOT[kind][n], k = s / ROOT_U[kind]; c.translate(x, y); c.scale(k, k); c.drawImage(im, a, b, w, hh, -ox, -oy, w, hh); }, layer); }
-  const soil = (x, y, n, v) => burst(n, () => ({ kind: 'rock', x: x + rnd(-24, 24), y, vx: rnd(-230, 230) * v, vy: rnd(-460, -170) * v, g: 1300, floor: y + rnd(0, 14), size: rnd(3, 7.5), vr: rnd(-9, 9), life: rnd(450, 800), color: ['#5a3b24', '#7a5434', '#3f2918'][Math.floor(rnd(0, 3))] })); // 흙 부스러기
   function roots(x, y, s, i, layer) { dust(x, y, 4, 1.2); soil(x, y, 6, .8); rootPic(i % 2 ? 'a' : 'b', x, y, s, 470, layer); sleep(200).then(() => burst(3, () => petal(0, x + rnd(-30, 10), y - s * rnd(.8, 1.6), { vx: rnd(-90, 20), vy: rnd(-120, -30) }))); }
-  async function mark(v, y, s, [halo, edge, core]) { // 노리는 펫의 발밑이 먼저 빛나며 갈라짐: 누가 맞는지 보임 (빛깔 셋: 번짐 · 테 · 속)
-    const x = atX(v); focus(x + 130, y - 150, 1.12, 260); fx(620, (p) => { const q = Math.min(1, p * 4), al = Math.min(1, (1 - p) * 2.2); c.translate(x, y); c.scale(1, .34); c.globalCompositeOperation = 'lighter'; c.globalAlpha = al * .85; const R = s * 2.1 * q; c.drawImage(glow(halo), -R, -R, R * 2, R * 2); c.lineCap = 'round'; for (let i = 0; i < 9; i++) { const a = i * .7 + .3, r = s * 1.45 * q * (.75 + .25 * Math.sin(i * 5)); for (const [w, col] of [[9, edge], [4, core]]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * r * .5 + Math.sin(i * 9) * 9, Math.sin(a) * r * .5); c.lineTo(Math.cos(a + .12) * r, Math.sin(a + .12) * r); c.stroke(); } } }, v); await sleep(170);
-  }
-  function shade(ms, X, Y) { fx(ms, (p) => { const g = c.createRadialGradient(X, Y, 60, X, Y, 360); g.addColorStop(0, 'rgba(6,10,8,.62)'); g.addColorStop(.6, 'rgba(6,10,8,.42)'); g.addColorStop(1, 'rgba(6,10,8,0)'); c.globalAlpha = Math.min(1, p * 8, (1 - p) * 5); c.fillStyle = g; c.fillRect(X - 360, Y - 360, 720, 720); }, u.key); } // 해치에 그늘을 드리워 공격이 도드라지게
   // 굵은 가시덩굴이 펫 앞에서 솟아 뒤로 젖혔다가 채찍처럼 내리침 [장면, 머무는 ms]. 막히면 방패에 튕기고, 빗나가면 펫이 뛰어 피한 빈 땅을 침
   const REACH = { held: 1.48, hit: 2.03, miss: 2.1 }, NEAR = 46, WIND = [[0, 34], [1, 34], [2, 42], [3, 50], [4, 150], [5, 26], [6, 26]], SWING = 310, SLAM = 362, AFTER = { held: [[7, 70], [10, 90], [6, 80], [10, 70], [11, 60], [12, 55], [13, 55]], hit: [[8, 230], [10, 90], [11, 60], [12, 55], [13, 55]], miss: [[9, 330], [10, 90], [11, 60], [12, 55], [13, 55]] };
   async function whip(v, x, y, s, how, layer, hop) { // x: 덩굴 끝이 닿을 자리 (밑동은 NEAR 만큼 앞쪽 빈 땅)
