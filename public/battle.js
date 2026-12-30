@@ -336,7 +336,7 @@ export function createBattle(canvas, o) {
   }
   async function warmUp(u, pals) { // ♨️ 함께 간 친구가 하나씩 폴짝 — 그때마다 온기가 모두에게 퍼짐
     const team = units.filter((p) => p.isPet && !p.out && !p.down); told.add(u.key); u.frame = 20; squash(u); cue('splash'); pop(u, t(GIFTS.capybara.name), 'gift', -72); ring(u.x, u.y, 130, '#ffe9c4', 620); await sleep(420);
-    for (const { role, k } of pals) { const q = by[k]; if (skip || !q) return; cue('heal'); badge(q, role, t(WARM_SAY[role], warmPct(role))); for (const p of team) { ring(p.x, p.y, 84, ROLE_COLOR[role], 560); p.flash = .35; p.flashC = ROLE_COLOR[role]; } await hopTo(q, { ox: 0 }, 260, 48); squash(q); await sleep(300); }
+    for (const { role, k } of pals) { const q = by[k]; if (skip || !q) return; cue('bless'); badge(q, role, t(WARM_SAY[role], warmPct(role))); for (const p of team) { ring(p.x, p.y, 84, ROLE_COLOR[role], 560); p.flash = .35; p.flashC = ROLE_COLOR[role]; } await hopTo(q, { ox: 0 }, 260, 48); squash(q); await sleep(300); }
     await sleep(260); u.frame = u.idle;
   }
   async function opening() { // 싸움을 열 때의 재주 (응원 노래·두 팔 번쩍)
@@ -397,7 +397,7 @@ export function createBattle(canvas, o) {
       const all = [e, ...e.gust].sort((p, q) => by[p.t].x - by[q.t].x), s = a.h * a.room / 236 * a.k, mouth = (f) => [atX(a) + (f === 23 ? 64 : 36) * s, a.y - a.z - a.fly - (f === 23 ? 56 : 102) * s]; told.add(a.key); const first = cutNew('dragon'); if (!first) call(t(GIFTS.dragon.name), '#bfe6ff');
       const X = all.length > 1 ? all.reduce((n, g) => n + by[g.t].x, 0) / all.length : x.x, Y = Math.min(...all.map((g) => midY(by[g.t]))) + 24; focus(620, 430, 1.04, 380); move(cam, { dim: .36 }, 320); a.frame = 22; cue('whoosh', .7);
       await move(a, { ox: clamp(X - 560, 330, 520) - a.x, z: 96, sx: 1.05, sy: 1.05 }, 420, E.io); const [ix, iy] = mouth(24); burst(24, () => { const an = rnd(-1.1, 1.1), d = rnd(120, 300); return { x: ix + Math.cos(an) * d, y: iy + Math.sin(an) * d, vx: -Math.cos(an) * d * 2.2, vy: -Math.sin(an) * d * 2.2, size: rnd(10, 22), life: 430, color: '#d5f0ff' }; }); await move(a, { sx: 1.14, sy: 1.1 }, first ? 300 : 430, E.io); await cutin('dragon', t(GIFTS.dragon.name)); // 가슴이 가장 부푼 순간에 멈춤
-      a.sx = a.sy = 1; a.frame = 23; cue('gale', 1.7); shake(12); flash(.25, '#e6f7ff'); const DUR = 1.75, TURN = .9, x0 = atX(a), ox0 = a.ox, y0 = a.y - a.z - a.fly, M = pets.dragon.breath.from, at = (b) => { const [mx, my] = breathMouth(b, TURN, M), px = x0 + mx * s, py = y0 + my * s; return [px, py, Math.atan2(Y - py, X - px)]; }, A = at(0);
+      a.sx = a.sy = 1; a.frame = 23; cue('breath', 1.7); shake(12); flash(.25, '#e6f7ff'); const DUR = 1.75, TURN = .9, x0 = atX(a), ox0 = a.ox, y0 = a.y - a.z - a.fly, M = pets.dragon.breath.from, at = (b) => { const [mx, my] = breathMouth(b, TURN, M), px = x0 + mx * s, py = y0 + my * s; return [px, py, Math.atan2(Y - py, X - px)]; }, A = at(0);
       const reach = Math.hypot(X - A[0], Y - A[1]) + (all.length > 1 ? 230 : 130); fx((DUR + BREATH_TAIL) * 1000, (p) => { const q = p * (DUR + BREATH_TAIL); drawBreath(c, q, { dur: DUR, len: reach, wide: all.length > 1 ? .24 : .17, from: at, dense: calm ? 30 : 64 }); });
       const push = tween(DUR * 1000, (p) => { const b = p * DUR, P = breathPose(b, TURN); a.frame = b < TURN ? 23 : 24; a.jit = b < TURN ? 1 : 3; a.rot = P.rot; a.ox = ox0 + P.dx * s; }, (p) => p); await sleep(300);
       for (const g of all) { const u = by[g.t]; land(a, u, g, { color: '#bfe6ff' }); if (!g.miss) { u.flashC = '#9fe4ff'; snow(atX(u), midY(u), 9); } await sleep(all.length > 1 ? 230 : 90); } await push;
@@ -413,7 +413,7 @@ export function createBattle(canvas, o) {
       await tween(300, (p) => { st.r = big * .8 * p; st.y = Y0 - 34 * E.out(p); }, E.back); const y1 = st.y, sw = .72, x2 = X - Math.sin(sw) * L, y2 = Y + Math.cos(sw) * L;
       await tween(460, (p) => { st.x = lerp(X0, x2, p); st.y = lerp(y1, y2, p) - Math.sin(p * Math.PI) * 120; st.r = lerp(big * .8, big, p); trail(); }, E.io); a.frame = 12; const SW = 3, r0 = x.rot;
       await tween(SW * 380, (p) => { const q = Math.cos(p * SW * Math.PI), soft = 1 - p * .25; st.cord = Math.min(1, p * 8, (1 - p) * 6); st.an = -sw * q * soft; st.x = X + Math.sin(st.an) * L; st.y = Y + Math.cos(st.an) * L; x.rot = r0 - q * .11 * Math.min(1, p * 2.4); a.frame = [12, 30, 13, 31][Math.floor(p * 8) % 4]; trail(); if (n % 14 === 0) ring(st.x, st.y, 78, '#f3b8ff', 420, 1, 5, 'over'); }, E.lin);
-      const x3 = st.x, y3 = st.y; x.charm = true; x.flash = .7; x.flashC = '#ffc2ec'; pop(x, t('홀렸다!'), 'gift', -78); hearts(x, 7); ring(atX(x), x.y, 120, '#f3a8ff', 560); squash(x, .14); cue('heal'); tween(260, (p) => { x.rot = lerp(x.rot, 0, p); });
+      const x3 = st.x, y3 = st.y; x.charm = true; x.flash = .7; x.flashC = '#ffc2ec'; pop(x, t('홀렸다!'), 'gift', -78); hearts(x, 7); ring(atX(x), x.y, 120, '#f3a8ff', 560); squash(x, .14); cue('bless'); tween(260, (p) => { x.rot = lerp(x.rot, 0, p); });
       a.frame = 15; await tween(380, (p) => { st.x = lerp(x3, X0, p); st.y = lerp(y3, Y0, p) - Math.sin(p * Math.PI) * 90; st.r = lerp(big, 6, p); st.an = 0; trail(); }, E.io); st.off = true; sparks(X0, Y0, 6, '#f3b8ff', .4); move(cam, { dim: 0 }, 240); await sleep(160); unfocus(); a.frame = a.idle;
     },
     async foxfire(a, x, e) { // 🔥 보스는 안 홀리니 꼬리 끝에서 여우불 세 송이를 피워 던짐

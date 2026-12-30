@@ -3644,7 +3644,7 @@ function errandStamp(btn) {
   el.textContent = t('맡김');
   el.style.left = `${rc.left + rc.width / 2}px`; el.style.top = `${rc.top + rc.height / 2}px`;
   document.body.appendChild(el);
-  sfx.tada?.();
+  sfx.seal(.24); setTimeout(() => { if (el.isConnected) sfx.tada(); }, 420); // 도장이 닿는 순간 쿵 → 짜잔
   return new Promise((done) => setTimeout(done, 1150));
 }
 // 🏃 심부름꾼이 돌아오면 한 번: 손님(게시판) · 동물 돌봄(컷신 → 하트) · 헛걸음(보수 돌려줌)

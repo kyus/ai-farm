@@ -76,7 +76,7 @@ export function createHaechi(u, h) {
   }
   async function change(e) {
     const q = e.season, D = SEASON[q]; still(); focus(u.x - 90, 340, 1.05, 260); call(e.again ? t('다시 봄') : `${t(D.name)} · ${t(D.move)}`, D.color); jingle(D.color); tween(300, (p) => { if (q !== 2) S.hide = Math.min(S.hide, 1 - p); }); await sleep(200);
-    await spread(q, e.again ? 900 : 620); cue(['heal', 'roar', 'whoosh', 'gale'][q]); squash(u, .1); ring(u.x, u.y, 380, D.color, 640, .32, 22); shake(q === 1 ? 14 : 6); burst(24, () => { const an = rnd(0, TAU), s = rnd(120, 420); return petal(q, atX(u) + Math.cos(an) * 60, midY(u) + Math.sin(an) * 60, { vx: Math.cos(an) * s, vy: Math.sin(an) * s * .7, drag: 2.4 }); });
+    await spread(q, e.again ? 900 : 620); cue(['bless', 'roar', 'whoosh', 'gale'][q]); squash(u, .1); ring(u.x, u.y, 380, D.color, 640, .32, 22); shake(q === 1 ? 14 : 6); burst(24, () => { const an = rnd(0, TAU), s = rnd(120, 420); return petal(q, atX(u) + Math.cos(an) * 60, midY(u) + Math.sin(an) * 60, { vx: Math.cos(an) * s, vy: Math.sin(an) * s * .7, drag: 2.4 }); });
     if (e.again) { flash(.3, '#ffe3ef'); setHp(u, u.hp + e.again); S.base = u.hp; pop(u, `+${e.again}`, 'heal'); } if (q === 2) tween(420, (p) => { S.hide = p; }); await sleep(320); unfocus();
   }
 

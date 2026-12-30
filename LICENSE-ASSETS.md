@@ -5,7 +5,7 @@
 > [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): share and adapt it for non-commercial purposes with credit
 > (e.g. `Art: AI Farm (https://github.com/kyus/ai-farm), CC BY-NC 4.0`, noting any changes). For commercial use, open an issue to ask —
 > the copyright holder may also use or license the art commercially. Some art was made by editing and combining images generated with
-> Gemini; the music and hit sounds were made with Suno. Fonts in `public/assets/fonts/` keep their SIL Open Font License 1.1 (Jua; Pretendard, renamed **Farm Sans** as the OFL requires).
+> Gemini; the music and hit sounds were made with Suno. The recorded sound effects in `public/assets/sounds` are cut from CC0 (public domain) packs by Kenney (kenney.nl), rubberduck, artisticdude and qubodup (opengameart.org) and stay CC0. Fonts in `public/assets/fonts/` keep their SIL Open Font License 1.1 (Jua; Pretendard, renamed **Farm Sans** as the OFL requires).
 > AI Farm is an unofficial project, not affiliated with Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
 
 AI Farm 의 **소스 코드**는 [BSL 1.1](LICENSE) 입니다 (버전마다 공개 4년 뒤 MIT). 그림·음악·폰트는 코드와 따로 아래 라이선스를 따릅니다.
@@ -35,6 +35,15 @@ Copyright (c) 2026 kyus — [Creative Commons Attribution-NonCommercial 4.0 Inte
 Copyright (c) 2026 kyus — 출처 표시 예) `음악: AI Farm (https://github.com/kyus/ai-farm), CC BY-NC 4.0`
 
 생성형 AI(Suno)로 만든 곡을 자르고 이어 붙여 다듬었습니다.
+
+## 효과음 — CC0
+
+`public/assets/sounds/` 의 효과음은 누구나 자유롭게 쓸 수 있는 CC0 음원을 자르고 크기를 맞춘 것이라, 이 폴더는 CC0 그대로입니다.
+
+- [Kenney](https://kenney.nl) — RPG sounds, Interface Sounds, Casino Audio
+- [rubberduck](https://opengameart.org/content/100-cc0-sfx) — 100 CC0 SFX, 80 CC0 RPG SFX, 80 CC0 creature SFX, 75 CC0 breaking / falling / hit SFX, 40 CC0 water / splash / slime SFX, 25 CC0 bang / firework SFX
+- [artisticdude](https://opengameart.org/content/rpg-sound-pack) — RPG Sound Pack, Swishes Sound Pack
+- [qubodup](https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes) — Swish - bamboo stick weapon swhoshes
 
 ## 폰트 — SIL Open Font License 1.1
 
