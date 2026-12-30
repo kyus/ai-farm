@@ -33,6 +33,7 @@ export const BITS = {
   puff: [[17.2283, 0.3478, 0.444]],
   heal: [[17.6061, 0.4927, 0.242]],
   boo: [[18.1288, 0.3599, 0.136]],
+  disarm: [[18.5187, 0.21, 0.998]],
 };
 let bits = null, bitsAsked = false; // 농장과 원정이 같이 씀
 function loadBits(ctx) {
@@ -354,6 +355,7 @@ export class TripSfx extends Sfx {
   coins(n = 6) { for (let k = 0; k < n; k++) this.play(k * 0.07, (t) => { const f = 1700 + Math.random() * 900; this.tone(t, { from: f, dur: 0.14, gain: 0.07 }); this.tone(t, { from: f * 1.5, dur: 0.09, gain: 0.03 }); }); }
   snap() { this.play(0, (t) => { if (this.bit(t, 'snap')) return; this.tone(t, { type: 'square', from: 1100, to: 300, dur: 0.08, gain: 0.13, filter: { type: 'lowpass', freq: 3500 } }); this.hiss(t, { dur: 0.08, gain: 0.26, type: 'highpass', freq: 2500 }); this.tone(t + 0.02, { type: 'triangle', from: 1870, dur: 0.4, gain: 0.05 }); this.tone(t, { from: 170, to: 60, dur: 0.18, gain: 0.35 }); }); } // 덫 철컥
   unlock() { this.play(0, (t) => { if (this.bit(t, 'unlock')) return; for (const [d, f] of [[0, 1500], [0.09, 1900], [0.2, 2500]]) { this.tone(t + d, { type: 'triangle', from: f, to: f * 0.8, dur: 0.06, gain: 0.12 }); this.hiss(t + d, { dur: 0.02, gain: 0.08, type: 'highpass', freq: 4000 }); } }); }
+  disarm() { this.play(0, (t) => { this.bit(t, 'unlock', { gain: 1.9 }); if (this.bit(t + 0.31, 'disarm')) return; for (const [d, f, g] of [[0, 1700, 0.1], [0.29, 1500, 0.1], [0.34, 900, 0.2]]) { this.tone(t + d, { type: 'square', from: f, to: f * 0.4, dur: 0.06, gain: g, filter: { type: 'lowpass', freq: 3500 } }); this.hiss(t + d, { dur: 0.05, gain: g * 1.4, type: 'highpass', freq: 2500 }); } }); } // 덫 풀기: 딸깍… 철컥 (0.34초에 걸림)
   spring() { this.play(0, (t) => { for (let k = 0; k < 6; k++) { const f = 420 + Math.random() * 500; this.tone(t + k * 0.09, { from: f, to: f * 1.9, dur: 0.09, gain: 0.1 }); } [659, 880, 1109, 1319].forEach((f, k) => this.tone(t + 0.2 + k * 0.12, { from: f, dur: 0.8, gain: 0.08, attack: 0.03 })); }); }
   win() { this.play(0, (t) => { [[0, 587], [0.13, 587], [0.26, 587], [0.39, 784]].forEach(([d, f]) => this.horn(t + d, f, d === 0.39 ? 0.9 : 0.12, 0.09)); for (const f of [988, 1175]) this.horn(t + 0.39, f, 0.9, 0.05); [1568, 1976, 2349, 3136].forEach((f, k) => this.tone(t + 0.5 + k * 0.07, { type: 'triangle', from: f, dur: 0.5, gain: 0.06 })); this.tone(t + 0.39, { from: 120, to: 60, dur: 0.4, gain: 0.3 }); }); }
   lose() { this.play(0, (t) => { [440, 415, 349, 294].forEach((f, k) => this.horn(t + k * 0.32, f, k === 3 ? 1.4 : 0.34, 0.08)); this.tone(t + 0.96, { from: 90, to: 45, dur: 1.2, gain: 0.3 }); }); }
