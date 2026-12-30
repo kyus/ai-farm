@@ -40,7 +40,7 @@ const ROLL = [[2, 12], [3, 12], [4, 0], [2, 12], [3, 12], [4, 0], [2, 12], [4, 0
 const TUNES = { farm: { beats: 4, bars: SONG.length }, ...TRIP, home: TRIP.camp, haechi: TRIP.boss };
 // 음원으로 트는 곡. loop: [되돌아갈 자리, 돌아가는 자리](초) — 파일의 돌아가는 자리 앞뒤를 되돌아갈 자리와 겹쳐 이어 둬서 끊김이 없음. 없으면 통째로 되풀이
 // keep: 싸우고 돌아오면 끊긴 데서 이어 감 · starts: 새로 시작할 때마다 돌아가며 쓰는 첫 자리 (짧은 싸움마다 같은 첫머리만 나오지 않게)
-// hold: 원정 내내 들고 있음. 나머지는 곡이 바뀌면 비움 (푼 음원은 한 곡에 수십 MB) · next: 미리 불러 둘 곡
+// hold: 원정 내내 들고 있음. 나머지는 곡이 바뀌면 비움 (푼 음원은 한 곡에 수십 MB) · next: 미리 불러 둘 곡 · once: 한 번만 흐르고 끝남
 export const TRACKS = {
   day: { src: '/assets/music/farm-day.m4a', loop: [25.4962, 121.7172], gain: 1, keep: true },
   dusk: { src: '/assets/music/farm-dusk.m4a', loop: [21.4447, 147.5777], gain: 1, keep: true },
@@ -50,6 +50,7 @@ export const TRACKS = {
   boss: { src: '/assets/music/boss.m4a', loop: [41.3453, 132.8003], gain: 1.45 },
   haechi: { src: '/assets/music/haechi.m4a', loop: [26.6415, 76.4305], gain: 1.37 },
   home: { src: '/assets/music/home.m4a', gain: 0.95 },
+  lose: { src: '/assets/music/lose.m4a', gain: 0.8, once: true }, // 원정대가 졌을 때
 };
 
 export class Music {
@@ -128,7 +129,7 @@ export class Music {
     if (buf && this.on && !this.reel && this.theme === 'farm' && this.tapeName !== name && (name === 'day' || name === 'dusk')) return this.playTape(); // 불러오는 사이 해가 짐
     if (!buf || !this.on || this.tapeName !== name || this.reel) return; // 불러오는 사이 곡이 바뀜
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain(), t = Math.max(at, this.ctx.currentTime + 0.02), [a, b] = k.loop || [0, buf.duration], n = this.turns[name] = (this.turns[name] ?? -1) + 1, from = this.marks[`tape:${name}`] ?? k.starts?.[n % k.starts.length] ?? 0;
-    src.buffer = buf; src.loop = true; src.loopStart = a; src.loopEnd = b;
+    src.buffer = buf; src.loop = !k.once; src.loopStart = a; src.loopEnd = b;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(k.gain, t + (k.keep && from ? 0.6 : 0.03));
     src.connect(g).connect(this.dry); src.start(t, from); this.reel = { name, src, g, t, from, a, b }; if (k.next && !this.broken.has(k.next)) this.loadTape(k.next);
   }

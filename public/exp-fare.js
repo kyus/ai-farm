@@ -1,4 +1,4 @@
-// 🗺️ 숲의 심장에 낼 지도: 야영지 가방과 '다음 층으로' 판이 같이 씀.
+// 🗺️ 숲의 심장에 낼 지도: 야영지 가방에서 고름.
 // 어느 지도를 내도 들어가는 곳은 같음 → 쉬운 지도를 내는 게 이득. ★★ 부터는 전설 펫이 나올 수 있는 귀한 지도라 표시를 달고, 내기 전에 꼭 물어봄.
 import { t } from './i18n.js';
 import { THEMES, legendOf, beadOdds, growOdds, recOf } from './expedition.js';
@@ -24,6 +24,7 @@ export function farePrize(f, v) {
   const L = f && legendOf(f.theme); if (!L) return null; const won = v.grow && [].concat(v.bead || []).includes(L.id);
   return won ? (growOdds(f.star, f.theme) > 0 ? { id: L.grow.id, name: L.grow.name, won: true } : null) : beadOdds(f.star, f.theme) > 0 ? { id: L.id, name: L.name } : null;
 }
+export const fareWarn = (f, prize) => t('여기에 쓰긴 아까워요. 이 지도로 {place}에 가면 {name|이} 나올 수도 있어요', { place: t(THEMES[f.theme].name), name: t(prize.name) }); // 귀한 지도를 내기 전에: 숲의 심장이 아니라 제 던전에서 나온다는 뜻이 되게 곳 이름을 적음
 // 지도 이름표를 늘어놓음: 셋까지 한 줄, 넘으면 두 줄. [x0, y0, w, h] 안에
 export function drawFares({ c, kit, gift, now, hover, spots }, v, list, picked, [x0, y0, w, h], pre) {
   const rows = list.length > 3 ? 2 : 1, cols = rows > 1 ? Math.ceil(list.length / 2) : list.length, gap = 7, ch = (h - (rows - 1) * gap) / rows, cw = Math.min(w * .49, (w - (cols - 1) * gap) / cols), size = Math.min(23, ch * .64);

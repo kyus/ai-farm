@@ -16,6 +16,7 @@ const sum = (xs) => xs.reduce((a, x) => a + x[2], 0), when = (list, at) => sum(l
 export const dipIn = sum(IN), dipSoak = (n) => sum(WARM) + sum(BLISS) * n + sum(BOIL), dipSpan = (n) => dipIn + dipSoak(n) + sum(OUT);
 export const dipLoops = (r = Math.random()) => DIP.loops[0] + Math.floor(r * (DIP.loops[1] - DIP.loops[0] + 1));
 export const DIP_T = Object.fromEntries(['charge', 'under', 'burst', 'hot', 'blow', 'toe', 'slide'].map((k) => [k, when(IN, k)])); // 들어가기 전 장면마다 시작하는 때
+export const DIP_CUES = [['plunge', DIP_T.under], ['hothot', DIP_T.burst]]; // 🔔 소리 나는 때 (sfx.js dip)
 // 온천에 온 지 u 초 (n = 헤벌레 바퀴 수): { at 어디, f 칸, v 그 동작이 된 지 몇 초, q 얼마나 갔나 (0~1), tag, w 물에 들어간 지 몇 초, heat 얼굴이 달아오른 정도, dizzy 눈이 돌기 시작한 지 몇 초, out 나오기 시작한 지 몇 초 }
 export function dipAt(u, n) {
   const step = (list, v, prev) => { for (const [at, f, s, tag] of list) { if (v < s) return { at, f, v, q: v / s, tag, prev }; v -= s; prev = [f, tag]; } const [at, f, s, tag] = list.at(-1); return { at, f, v: s, q: 1, tag }; };

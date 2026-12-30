@@ -3,9 +3,9 @@
 import { TAU, clamp, lerp, rnd, E } from './stage-kit.js';
 import { HAECHI_ART } from './haechi-body.js';
 import { FX } from './haechi-fx.js';
+import { upTo, total } from './blow-kit.js';
 
 const SUN = ['#ffd84a', '#ffb02e', '#fff6bf'], LEAF = ['#ff9a4a', '#e8571f', '#ffe0a0'], ICE = ['#8fdcff', '#4fa8e8', '#f2fcff'];
-const upTo = (list, ms) => { for (const [k, d] of list) { if (ms < d) return k; ms -= d; } return list.at(-1)[0]; }, total = (list) => list.reduce((n, [, d]) => n + d, 0);
 
 export function createActs(h, { mark, shade, soil, petal, bolt }) {
   const { c, art, now, tween, sleep, burst, fx, ring, crack, rocks, dust, shake, flash, cue, atX, midY, slash, snow, sparks, glow, skipping } = h;

@@ -2105,6 +2105,7 @@ const scene = new Scene($('farm'), {
   onStarClick,
   onObsSound: (open) => sfx.observatory?.(open),
   onBuildSound: (n) => sfx.knock?.(n),
+  onDipSound: (name, k) => sfx.dip?.(name, k),
   onGiftClick: openTreeGift,
   onConvClick: (kind, x, y) => { convCard = kind; renderConvCard(x, y); },
   onFrontierClick: (id) => openFrontier(id),
@@ -3636,15 +3637,15 @@ const pickNew = (key, a) => (lastPick[key] = pickOf(a.filter((x) => x !== lastPi
 // 🍖 동물 돌봄 심부름: 컷신 한 장 + 심부름꾼 한마디 → 닫히면 돌봄 받은 동물마다 하트 반응 (그림이 없으면 심부름꾼 카드로)
 const PET_ERRAND_LINES = ['한 집도 빠짐없이 돌았어요. 다들 꼬리를 흔들어요!', '간식 바구니가 텅 비었어요. 다들 잘 먹더라고요!', '고양이가 제 모자를 물어 가려고 했어요… 그래도 다 먹였어요!', '오늘은 배부르게 먹고 푹 잘 거예요.'];
 const PET_ERRAND_ART = '/assets/cutscenes/errand-pets.webp';
-// 🔴 도장 쾅: 의뢰서의 맡기기 버튼 자리에 '맡김' 도장. 다 찍히면 끝나는 약속 (그때까지 의뢰서는 errandSeal 로 붙잡아 둠)
+// 🔴 도장 쾅: 의뢰서 종이에 붙여 찍음 (화면에 따로 띄우면 종이가 바뀌거나 다른 창이 덮을 때 도장만 허공에 남음). 다 찍히면 끝나는 약속 (그때까지 의뢰서는 errandSeal 로 붙잡아 둠)
 function errandStamp(btn) {
-  if (!btn) return; const rc = btn.getBoundingClientRect();
+  const paper = btn?.closest('.er-paper'); if (!paper) return;
   const el = document.createElement('div');
   el.className = 'er-stampmark';
   el.textContent = t('맡김');
-  el.style.left = `${rc.left + rc.width / 2}px`; el.style.top = `${rc.top + rc.height / 2}px`;
-  document.body.appendChild(el);
-  sfx.tada?.();
+  el.style.left = `${btn.offsetLeft + btn.offsetWidth / 2}px`; el.style.top = `${btn.offsetTop + btn.offsetHeight / 2}px`;
+  paper.appendChild(el);
+  sfx.seal(.24); setTimeout(() => { if (el.isConnected) sfx.tada(); }, 420); // 도장이 닿는 순간 쿵 → 짜잔
   return new Promise((done) => setTimeout(done, 1150));
 }
 // 🏃 심부름꾼이 돌아오면 한 번: 손님(게시판) · 동물 돌봄(컷신 → 하트) · 헛걸음(보수 돌려줌)

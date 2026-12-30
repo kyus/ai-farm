@@ -8,6 +8,15 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.21.1 — 2026-12-31
+
+- 🚩 Your farmer now earns a command level from every expedition fight — each level lets you pick a skill on the tactics board at camp, and you can change your picks any time
+- ✋ Skills let you command the fight yourself — choose who to attack first, and in boss fights decide each turn whether to attack, heal or protect
+- 🌳 The Heart of the Forest is now one map for one depth — win, then get ready for the next depth at camp
+- 🎹 There is now a piece of music for when your expedition is defeated
+- ❄️ Fixed the missing health bars on the small snowballs that split off
+- 🔥 Fixed campfire sparks at camp flying over the bag and the tactics board
+
 ## 0.21.0 — 2026-12-28
 
 - 🌳 Complete the map with all 16 pieces and Naru the errand runner comes to see you. Hand over what they ask for, set up the Mossy Stone Gate they bring, and the Spirit Path to the Heart of the Forest opens — cross a room for each season and face the forest haechi

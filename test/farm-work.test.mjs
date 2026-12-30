@@ -1542,7 +1542,7 @@ test('펫 도감: 데려오면 오르고 집을 치워도 남음, 모은 하트�
   const panda = p.find((x) => x.pet === 'panda');
   assert.ok(panda.at && panda.merchant); assert.equal(panda.hearts, 5);
   assert.equal(p.find((x) => x.pet === 'fox').at, 0);
-  assert.equal(ACHIEVEMENTS.find((a) => a.id === 'pets-all').goal, DECOR.filter((d) => d.pet).length);
+  assert.equal(ACHIEVEMENTS.find((a) => a.id === 'pets-all').goal, DECOR.filter((d) => d.pet && !d.soon).length); // soon: 아직 데려올 수 없는 동물은 목표에 안 셈
 });
 
 test('하트 5개 알파카: 선물에 진짜이슬(물)도 함께 (하트 4개면 코인만)', () => {
@@ -1659,6 +1659,7 @@ test('아기 카피바라: 온천 둘레 친구들의 하트 5개 능력이 1.3�
 test('하트 5개 능력: 모든 종에 설명이 있음', () => {
   const species = new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]));
   species.delete('dragon'); // 눈꽃 아기 용의 농장 능력은 아직 안 정함
+  species.delete('pony'); // 제주 조랑말도 아직
   for (const sp of species) assert.ok(PET_SKILLS[sp], sp);
 });
 

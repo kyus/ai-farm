@@ -41,11 +41,11 @@ export function createKeeper(c, kit, art, { x = 0, y = 0, h = 150, now = () => 0
     const [w, cx, foot] = CELL[f.replace(/-\d$/, '')] || [240, 120, f.startsWith('down') ? 358 : 366], img = art[src(f)], q = k.h / 247, X = k.x + k.ox + (k.jit || 0);
     c.save(); c.globalAlpha *= .42 * clamp(1 - up / 260, .4, 1); c.fillStyle = '#0d1406'; c.beginPath(); c.ellipse(X, k.y - 2, k.h * .34, k.h * .075, 0, 0, TAU); c.fill(); c.restore();
     if (img) { c.save(); c.translate(X, k.y - up); c.scale(q, q); fork(n, live === 'cheer' || live === 'joy', live === 'gasp' ? E.out(clamp(t / 260, 0, 1)) : 0); c.translate(0, -120); c.rotate(tilt); c.translate(0, 120); c.scale(sx, sy); c.drawImage(img, -cx, -foot, w, 372); c.restore(); }
-    talk(n, X, k.y - up);
+    if (k.late) k.word2 = () => talk(n, X, k.y - up); else talk(n, X, k.y - up); // late: 말풍선만 나중에 그림 (펼친 판에 안 가리게)
   };
   function talk(n, X, Y) { // 머리 위 말풍선 (등에 멘 쇠스랑을 안 가리게 앞쪽으로)
     const t = n - said; if (!k.word || t > saidMs) return; const z = E.back(clamp(t / 200, 0, 1)) * (t > saidMs - 160 ? clamp((saidMs - t) / 160, 0, 1) : 1); if (z <= 0) return;
-    c.save(); c.font = "24px 'Jua', 'Apple SD Gothic Neo', sans-serif"; const w = c.measureText(k.word).width + 34, y = Y - k.h * 1.06 - 34, x = clamp(X + (k.face < 0 ? -1 : 1) * Math.max(0, w / 2 - 34), w / 2 + 14, 1266 - w / 2); c.translate(X, y + 34); c.scale(z, z); c.translate(-X, -y - 34);
+    c.save(); c.font = "24px 'Jua', 'Apple SD Gothic Neo', sans-serif"; const w = c.measureText(k.word).width + 34, y = Y - k.h * 1.06 - 34, x = clamp(X + (k.face < 0 || k.late ? -1 : 1) * Math.max(0, w / 2 - 34), w / 2 + 14, 1266 - w / 2); c.translate(X, y + 34); c.scale(z, z); c.translate(-X, -y - 34);
     c.lineJoin = 'round'; c.fillStyle = '#fffaf0'; c.strokeStyle = INK; c.lineWidth = 8; const body = () => { c.beginPath(); c.roundRect(x - w / 2, y - 22, w, 44, 18); }, tail = () => { c.beginPath(); c.moveTo(X - 9, y + 18); c.lineTo(X + 2, y + 34); c.lineTo(X + 12, y + 18); }; body(); c.stroke(); tail(); c.stroke(); body(); c.fill(); tail(); c.fill(); kit.text(k.word, x, y + 1, 24, { fill: '#4a2b12', stroke: 'rgba(0,0,0,0)', lw: .01 }); c.restore();
   }
   return k;
