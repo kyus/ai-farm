@@ -9,6 +9,7 @@ import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
 import { CUTIN, cutinEnd, cutinOut, CUT_ART, MINI, MINI_ART, drawCutin, drawMini, freezeShot, warmCutin, warmMini } from './cutin.js';
 import { createBossActs, BOSS_ART } from './boss-acts.js';
+import { createBossEnter, offstage } from './boss-enter.js';
 import { createHaechi, createAir, seasonSky, HAECHI_FOE, HAECHI_ART } from './haechi.js';
 
 export const FOE = { slime: { cw: 210, ch: 200, h: 108 }, bat: { cw: 308, ch: 200, h: 118, fly: 58 }, shroom: { cw: 228, ch: 200, h: 142 }, rockturtle: { cw: 283, ch: 200, h: 128 }, golem: { cw: 451, ch: 400, h: 340 },
@@ -503,7 +504,7 @@ export function createBattle(canvas, o) {
       const all = [e, ...(e.gust || [])], X0 = () => atX(a) - 130, Y0 = () => a.y - a.h * .58;
       if (e.gust) { // 눈보라: 코를 치켜들고 숨을 들이마셨다가 모두에게 뿜음
         call(t(TRICKS.gust.name), '#bfeaff'); focus(600, 440, 1.02, 400); move(cam, { dim: .34 }, 300); a.frame = 0; await move(a, { sx: 1.06, sy: .96, ox: 26, rot: .04 }, 300); burst(26, () => { const an = rnd(-.9, .9), d = rnd(180, 420); return { x: X0() - Math.cos(an) * d, y: Y0() + Math.sin(an) * d, vx: Math.cos(an) * d * 2.1, vy: -Math.sin(an) * d * 2.1, size: rnd(10, 22), life: 460, color: '#d5f0ff' }; }); await sleep(430);
-        a.frame = 1; cue('roar'); cue('gale'); shake(18); flash(.3, '#e6f7ff'); await move(a, { sx: .96, sy: 1.06, ox: -22, rot: -.05 }, 110, E.in); gale(1250); beast.blizzard([X0(), Y0()], 1350); const wind = async () => { for (let i = 0; i < 30 && !skip; i++) { for (let k = 0; k < 4; k++) part({ kind: k ? 'dust' : 'line', x: X0() + rnd(-20, 30), y: Y0() + rnd(-40, 90), vx: rnd(-1500, -820), vy: rnd(-90, 210), size: k ? rnd(9, 26) : rnd(4, 8), life: rnd(520, 900), color: MOOD.ice.bits[k % 3] }); if (i % 4 === 0) shake(8); await sleep(34); } }; const w = wind(); await sleep(240);
+        a.frame = 1; cue('trumpet', .75); cue('gale'); shake(18); flash(.3, '#e6f7ff'); await move(a, { sx: .96, sy: 1.06, ox: -22, rot: -.05 }, 110, E.in); gale(1250); beast.blizzard([X0(), Y0()], 1350); const wind = async () => { for (let i = 0; i < 30 && !skip; i++) { for (let k = 0; k < 4; k++) part({ kind: k ? 'dust' : 'line', x: X0() + rnd(-20, 30), y: Y0() + rnd(-40, 90), vx: rnd(-1500, -820), vy: rnd(-90, 210), size: k ? rnd(9, 26) : rnd(4, 8), life: rnd(520, 900), color: MOOD.ice.bits[k % 3] }); if (i % 4 === 0) shake(8); await sleep(34); } }; const w = wind(); await sleep(240);
         for (const g of all.slice().sort((p, q) => by[q.t].x - by[p.t].x)) { if (g.save) tails(by[g.t], by[g.save], g); else land(a, by[g.t], g, { color: '#bfe6ff' }); if (!g.miss) snow(atX(by[g.t]), midY(by[g.t]), 8); await sleep(110); } await w; await sleep(260); move(cam, { dim: 0 }, 260); unfocus();
       } else { // 상아를 앞세워 쿵쿵 돌진
         const how = st ? 'held' : e.miss ? 'miss' : 'hit', tx = x.x + (st ? 200 : 16); a.frame = 0; for (let i = 0; i < 2; i++) { if (i) beast.aimMammoth(x); await hopTo(a, { ox: a.ox + 24 }, 190, 10); dust(atX(a) - 60, a.y, 6, 1.5); shake(7); } focus(x.x + 120, 500, 1.08, 320); a.frame = 1; cue('whoosh', .7); const x0 = a.ox, x1 = gap(a, x, st ? 440 : 330), y0 = a.y; let n = 0; await tween(360, (p) => { a.ox = lerp(x0, x1, p); a.y = lerp(y0, x.y + 6, p); a.rot = .05 * (1 - p) - .06 * p; if (n++ % 3 === 0) { dust(atX(a) + 90, a.y, 2, 1.6); shake(4); } }, E.in);
@@ -541,14 +542,14 @@ export function createBattle(canvas, o) {
   }
 
   // ── 처음과 끝
-  async function bossIn(boss) { boss.frame = 2; await move(boss, { z: 0 }, 330, E.in); cue('quake'); shake(30); flash(.5); squash(boss, .22); ring(boss.x, boss.y, 440, '#e5ffb0', 760, .32, 30); crack(boss.x, boss.y, 260); rocks(boss.x, boss.y, 26, 1.3); dust(boss.x, boss.y, 26, 3.4); keep.gasp(t('우아, 크다!'), 1500); await sleep(320); boss.frame = 1; cue('roar'); focus(boss.x, 430, 1.22, 300); cam.lx = boss.x; cam.ly = midY(boss); cam.lines = calm ? 0 : .8; for (let i = 0; i < 4; i++) { ring(boss.x - 20, midY(boss) - 70, 260, '#d0ff9a', 420, 1, 12, 'over'); shake(12); await sleep(130); } move(cam, { lines: 0 }, 200); await sleep(200); boss.frame = 0; }
+  const bossIn = createBossEnter({ c, herd: () => units.filter((u) => u.isPet && !u.out && !u.down), sleep, tween, move, hopTo, squash, burst, fx, ring, crack, rocks, dust, snow, leaves, shake, flash, cue, focus, cam, calm, glow, atX, midY, gasp: (ms) => keep.gasp(t('우아, 크다!'), ms), skipping: () => skip || dead });
   async function intro() {
     lift(900);
-    if (o.seamless) { // 동굴 길에서 서 있던 자리 그대로: 보스만 떨어지며 나타남
-      const boss = units.find((u) => u.boss); hud.iris = 1; if (boss) { boss.z = 760; await (lord ? lord.enter() : bossIn(boss)); } else { cam.punch = calm ? 0 : .09; shake(6); for (const u of units) if (!u.out) squash(u, .2); await sleep(160); }
+    if (o.seamless) { // 동굴 길에서 서 있던 자리 그대로: 보스만 나타남
+      const boss = units.find((u) => u.boss); hud.iris = 1; if (boss) { offstage(boss); await (lord ? lord.enter() : bossIn(boss)); } else { cam.punch = calm ? 0 : .09; shake(6); for (const u of units) if (!u.out) squash(u, .2); await sleep(160); }
       unfocus(); keep.cheer(t('다 같이 힘내자!'), 1500); await tween(320, (p) => { hud.in = p; }, E.back); return;
     }
-    for (const u of units) { if (u.out) continue; if (u.isPet) { u.ox = -640; u.run = 1; } else if (u.boss) { u.z = 760; } else { u.alpha = 0; } }
+    for (const u of units) { if (u.out) continue; if (u.isPet) { u.ox = -640; u.run = 1; } else if (u.boss) { offstage(u); } else { u.alpha = 0; } }
     tween(620, (p) => { hud.iris = p; }, E.io); tween(520, (p) => { hud.title = p; }); await sleep(120);
     await Promise.all(units.filter((u) => u.isPet && !u.out).map(async (u, k) => { await sleep(k * 70); await move(u, { ox: 0 }, 720, E.out); u.run = 0; squash(u); }));
     const boss = units.find((u) => u.boss);
