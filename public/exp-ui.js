@@ -9,8 +9,9 @@ export function createExpedition({ actResult, getState, fmtCost, sfx, toggleSfx,
   const trip = createAdventure({ pets, sfx, toggleSfx, music, fmtCost, onEnter: () => onTrip(true), onLeave: (to, crew) => onTrip(false, to, crew), api: {
     view, working: () => !!getState()?.boosted, winter: () => currentSeason(getState()?.season) === 'winter',
     rumor: () => { const s = getState(), R = s?.errand?.rumor; return R?.doneAt ? 'away' : !s?.decor?.some((d) => d.id === 'errand-center') ? 'build' : R && !R.today ? 'ask' : ''; }, // 지도가 없을 때 구할 길: 심부름센터의 소문
-    run: () => view().run, open: (star, theme) => actResult({ type: 'expOpen', star, theme }), start: (party, lunch, bell) => actResult({ type: 'expStart', party, lunch, bell }), move: (id) => actResult({ type: 'expMove', id }), event: (choice) => actResult({ type: 'expEvent', choice }),
-    retreat: () => actResult({ type: 'expRetreat' }), close: () => actResult({ type: 'expClose' }), deeper: (fare) => actResult({ type: 'expNextFloor', fare }), fare: (fare) => actResult({ type: 'expOpen', star: HEART_STAR, fare }),
+    run: () => view().run, open: (star, theme) => actResult({ type: 'expOpen', star, theme }), start: (party, lunch, bell) => actResult({ type: 'expStart', party, lunch, bell }), move: (id, command) => actResult({ type: 'expMove', id, command }), order: (n, order) => actResult({ type: 'expOrder', n, order }), event: (choice) => actResult({ type: 'expEvent', choice }),
+    learn: (id) => actResult({ type: 'expLearn', id }), drop: (id) => actResult({ type: 'expDrop', id }), forget: () => actResult({ type: 'expForget' }),
+    retreat: () => actResult({ type: 'expRetreat' }), close: () => actResult({ type: 'expClose' }), fare: (fare) => actResult({ type: 'expOpen', star: HEART_STAR, fare }),
     train: (uid) => actResult({ type: 'expTrain', uid }), meal: (uid) => actResult({ type: 'expMeal', uid }), pill: (uid) => actResult({ type: 'expPill', uid }),
     brew: () => actResult({ type: 'expBrew' }), enhance: (uid, luck, ward) => actResult({ type: 'expEnhance', uid, luck, ward }),
   } });

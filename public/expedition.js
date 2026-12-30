@@ -98,7 +98,9 @@ export const HEART_STAR = 4, HEART_ROOMS = [['battle', 'event'], ['battle', 'eli
 export const SPIRIT_NEED = [['tomato', 3000], ['watermelon', 500], ['pumpkin', 800], ['carrot', 5000], ['stone', 50]], SPIRIT_GATE = 'spirit-gate';
 export const HEART_GATE = { open: true }; // 던전과 이끼 숲을 한꺼번에 여닫는 문
 const deep = (floor) => Math.log2(Math.max(1, floor || 1)); // 깊어질수록 천천히 — 두 배 깊어질 때마다 한 걸음
-export const heartK = (floor) => 1 + 0.03 * deep(floor); // 몬스터와 해치의 체력·힘 배수. Lv.30 +15 네 마리의 승률: 전설 없이 1층 35 · 4층 18 · 8층 13 · 32층 6%, 전설 넷이면 93 · 83 · 76 · 58%
+// 몬스터와 해치의 체력·힘 배수: 평균은 층마다 5%. 보통 층은 2%씩만 오르다가 해치 석상이 걸린 층(4·8·16·32)에서 밀린 만큼 한꺼번에 뜀. 마지막 석상 뒤로는 5%씩 끝없이
+export const HEART_UP = { all: 0.05, calm: 0.02 };
+export const heartK = (floor) => { const f = Math.max(1, floor || 1), big = TROPHIES.flatMap((x) => x.floor || []), at = Math.max(1, ...big.filter((x) => x <= f)); return 1 + HEART_UP.all * (at - 1) + (big.some((x) => x > f) ? HEART_UP.calm : HEART_UP.all) * (f - at); };
 export const mossPower = (floor) => (floor >= 1 ? 0.03 + 0.01 * deep(floor) : 0); // 🍄 이끼 숲에 집을 둔 펫의 체력·힘: 이긴 층 1 → +3% · 2 → 4 · 4 → 5 · 8 → 6 · 16 → 7 (끝없이, 천천히)
 export const heartStone = (floor) => Math.round(60 + 15 * deep(floor)); // 해치가 주는 원석 (방에서는 편한 길 8 ~ 욕심내는 길 40)
 export const floorShown = (floor) => floor > 1; // 첫 도전엔 층을 말하지 않음: 한 번 이기면 이끼 숲이 열리는 게 전부이고, 더 깊은 층은 이기고 나서야 아는 덤
@@ -188,6 +190,7 @@ export const TRICKS = {
   back: { name: '슈웅' }, // 앞줄을 넘어 뒷줄을 노림
   cover: { name: '내가 막을게!', p: 0.45, k: 0.8 }, // 옆 친구 대신 맞음 (날쌘 펫은 돌아서 감)
   crack: { name: '쨍그랑!' }, // 서리 브레스에 언 적이 깨지며 더 아픔 (우리 쪽 재주지만 언 적 위에 뜨는 글이라 여기에)
+  riposte: { name: '되받아치기!' }, // 막아선 수호 펫의 반격 (✋ 지휘)
   freeze: { name: '꽁꽁!', p: 0.25 }, // 얼면 한 차례 쉼 · 치유 펫이 돌보면 녹음 · 추위에 사는 펫(COLDPROOF)은 안 얾
   gust: { name: '눈보라!', every: 3, k: 0.48 }, // every 번째 차례마다 모두를 때리고 하나를 얼림
   bud: { name: '새순' }, again: { name: '다시 봄' }, // 🌸 숲의 해치: 봄마다 돋는 새순 · 겨울을 넘기면 다시 봄 (HEART)
@@ -328,11 +331,42 @@ export function eatLunch(l, meals) { // 먹다 만 것부터, 그다음 싼 작�
   for (const [id, k] of Object.entries(EXP_LUNCH)) { if (need <= 0) break; const n = Math.min(l.items[id] || 0, Math.ceil(need / k)); if (!n) continue; l.items[id] -= n; if (!l.items[id]) delete l.items[id]; const over = n * k - need; need = Math.max(0, -over); if (over > 0) l.open += over; }
 }
 
+// ✋ 지휘 (훈련한 펫을 직접 조작): 여럿과 싸울 땐 누구부터 칠지, 보스와 싸울 땐 펫 차례마다 무엇을 할지 고름. 시간 제한은 없음
+// wrap 감싸기: 돌보기만큼의 보호막을 미리 (치유 펫의 다음 차례까지) · block 막아서기: 다음 차례까지 보스의 공격을 대신 맞고 덜 아픔 · 재주는 자동일 때와 같은 간격으로 참
+// chain 몰아치기: 같은 적을 쉬지 않고 때리면 한 대마다 step 씩 (max 대까지) · charge 힘 모으기: 한 차례 쉬고 다음 공격이 몇 배 · snipe 급소 노리기: [맞을 확률, 몇 배] · mark 약점 살피기: 다음 공격이 꼭 맞고 몇 배
+// share 나눠 감싸기: 모두를 감싸기의 몇 배씩, 깨질 때까지 남음 · riposte 되받아치기: 막아서다 맞으면 제 힘의 몇 배로 · brace 웅크리기: 수호 펫의 다음 차례까지 모두가 맞는 피해 배율
+// 🧑‍🌾 농부의 한 수 (보스전마다 셋 중 하나만 한 번, 펫 차례를 쓰지 않음): horn 호루라기 고른 펫이 바로 한 번 더 · snack 새참 던지기 모두 최대 체력의 몇 배 회복 · flag 깃발 흔들기 보스의 다음 공격이 빗나감
+export const ORDER = { wrap: 1, block: 0.8, chain: { step: 0.06, max: 5 }, charge: 2.6, snipe: { p: 0.6, k: 2.5 }, mark: 2, share: 0.7, riposte: 0.5, brace: 0.7, snack: 0.15 }, FARM = ['horn', 'snack', 'flag'], COMMAND = { on: true }; // COMMAND: ✋ 직접 지휘를 여닫는 문 // on: 다 만들 때까지는 닫아 둠
+// 🚩 농부의 지휘: 싸울 때마다 경험치가 쌓이고 (직접 지휘하면 lead 배 · 지면 깎은 만큼), 레벨이 오를 때마다 야영지 작전판에서 스킬을 하나 찍음. 레벨에는 끝이 없음
+export const CMD = { first: 60, step: 100, up: 1.15, xp: { battle: 10, elite: 20, boss: 50 }, star: [0, 1, 1.5, 2, 2.5], lead: 2 };
+export const cmdNeed = (lv) => (lv < 2 ? CMD.first : Math.round((CMD.step * lv ** CMD.up) / 10) * 10); // 다음 레벨까지 · 첫 레벨은 알아서 싸운 첫 원정에서도 오르게 낮음
+export const cmdXp = (type, star, led, done = 1) => Math.round((CMD.xp[type] || 0) * (CMD.star[star] || 0) * (led ? CMD.lead : 1) * done);
+export const cmdAt = (xp = 0) => { let lv = 1, need = cmdNeed(1); while (xp >= need) { xp -= need; need = cmdNeed(++lv); } return { lv, xp, need }; };
+// 갈래마다 위에서부터 차례로 (after 를 배워야 열림). gain 이 있으면 끝없이 찍는 능력치 (오르는 폭은 로그처럼 줄어듦) · own 이 있으면 그 펫이 있어야 보임 · need: 다른 스킬을 이만큼 배워야 열림
+export const SKILLS = {
+  aim: { line: 'hit' }, chain: { line: 'hit', after: 'aim' }, charge: { line: 'hit', after: 'aim' }, snipe: { line: 'hit', after: 'aim' }, mark: { line: 'hit', after: 'snipe' }, atk: { line: 'hit', after: 'chain', gain: 0.08 }, gift: { line: 'hit', after: 'charge', own: ['dragon', 'gumiho'] },
+  heal: { line: 'care' }, wrap: { line: 'care', after: 'heal' }, share: { line: 'care', after: 'wrap' }, tend: { line: 'care', after: 'wrap', gain: 0.08 },
+  block: { line: 'guard' }, riposte: { line: 'guard', after: 'block' }, brace: { line: 'guard', after: 'block' }, hide: { line: 'guard', after: 'block', gain: 0.05 },
+  horn: { line: 'farm', need: 3 }, snack: { line: 'farm', after: 'horn' }, flag: { line: 'farm', after: 'snack' },
+};
+export const cmdGain = (id, n = 0) => SKILLS[id].gain * Math.log(1 + n / 2);
+export const cmdSpent = (know = {}) => Object.values(know).reduce((a, n) => a + n, 0);
+export const canLearn = (id, know = {}) => { const k = SKILLS[id]; return !!k && (!!k.gain || !know[id]) && (!k.after || !!know[k.after]) && (!k.need || cmdSpent(know) >= k.need); };
+const bars = (id, know) => { // 이 스킬을 하나 취소하면 배울 수 없는 상태가 되는 스킬들 (그 위에 이어 배운 것 · 스킬 몇 개를 배워야 열리는 농부의 한 수)
+  const left = { ...know, [id]: know[id] - 1 }, has = (k) => left[k] > 0, base = Object.keys(left).reduce((a, k) => a + (SKILLS[k] && SKILLS[k].line !== 'farm' ? left[k] : 0), 0);
+  return Object.keys(left).filter((k) => has(k) && SKILLS[k] && (SKILLS[k].after && !has(SKILLS[k].after) || SKILLS[k].need && base < SKILLS[k].need));
+};
+export const canDrop = (id, know = {}) => Object.hasOwn(SKILLS, id) && Object.hasOwn(know, id) && know[id] > 0 && !bars(id, know).length; // 하나만 취소: 배운 순서를 거슬러 끝에서부터
+export const dropFirst = (id, know = {}) => { let at = id; for (let i = 0; i < 9; i++) { const b = bars(at, know); if (!b.length) break; [at] = b; } return at === id ? '' : at; }; // 이 스킬을 취소하려면 먼저 취소할 것 (지금 바로 취소할 수 있는 끝 스킬)
+export const canCommand = (know) => cmdSpent(know) > 0; // 무엇이든 하나 배워야 직접 지휘할 수 있음 (갈래마다 첫 스킬이 지휘 기능)
+export const KNOW_ALL = { aim: 1, chain: 1, charge: 1, snipe: 1, mark: 1, heal: 1, wrap: 1, share: 1, block: 1, riposte: 1, brace: 1, gift: 1, horn: 1, snack: 1, flag: 1 };
+export const orderOk = (w, o) => !!w && !!o && (o.auto === true || (w.kind === 'aim' ? w.foes.includes(o.t) : FARM.includes(o.do) ? !!w.farm?.[o.do] && (o.do !== 'horn' || w.farm.horn.to.includes(o.t)) : w.acts.includes(o.do) && (o.do === 'heal' || o.do === 'wrap' ? w[o.do].to.includes(o.t) : true)));
 // 자동 전투: 재주 순서로 한 번씩, 어느 한쪽이 다 쓰러질 때까지. party: [{ key, pet, role, hp, max, atk, agi, front }] (쓰러짐 hp 0)
 // 돌려줌 { win, events: [{ a, t, dmg?, heal?, miss?, crit?, ko?, skip?, fx? }], open } — party·foes 의 hp 를 그 자리에서 깎음
 // 몬스터의 재주도 fx 에 실림 (id 는 TRICKS): kids 갈라져 나온 적들 · from 대신 맞아 준 친구 · gust 눈보라·서리 브레스에 함께 맞은 나머지 [{ a, t, dmg… }]
 // 고유 재주: fx·open = [{ k: 펫 key, id: 동물, t: 받는 쪽 key, heal?, dmg?, ko? }] (화면이 재주 이름을 띄움) · skip: 'cold'|'scare'|'hungry' 차례를 놓침 · food: 그 펫이 먹고 남은 식량
-export function fight(party, foes, r, { revive = true, bell = false, food, eat = 1 } = {}) { // food: 바구니의 식량 · eat: 한 차례에 먹는 양 (모자라면 있는 만큼만 먹고 움직임 · food 가 없으면 먹지 않아도 됨 — 바구니가 생기기 전에 떠난 원정)
+export function fight(party, foes, r, { revive = true, bell = false, food, eat = 1, orders, know = KNOW_ALL } = {}) { // know: 농부가 배운 지휘 스킬 (직접 지휘하는 동안만) · orders: ✋ 그동안 고른 것들 (없으면 자동). 앞에서부터 쓰고 모자라면 거기서 멈춰 wait 에 무엇을 고를지 담아 돌려줌 — 같은 r 이면 앞부분은 늘 똑같이 흘러가서, 고를 때마다 처음부터 다시 돌려 이어 감
+  // food: 바구니의 식량 · eat: 한 차례에 먹는 양 (모자라면 있는 만큼만 먹고 움직임 · food 가 없으면 먹지 않아도 됨 — 바구니가 생기기 전에 떠난 원정)
   // revive: 은빛 수사슴이 아직 아무도 안 일으켰음 (원정에 한 번) · bell: 챙겨 온 방울이 아직 안 울렸음
   const belled = bell;
   const events = [], open = [], alive = (xs) => xs.filter((x) => x.hp > 0);
@@ -343,40 +377,88 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     if (is(p, 'parrot') && !open.some((o) => o.id === 'parrot')) open.push({ k: p.key, id: 'parrot', t: p.key });
     if (is(p, 'redpanda')) { const f = alive(foes).filter((x) => !stun.has(x.key)).sort((a, b) => b.atk - a.atk)[0]; if (f) { stun.set(f.key, 'scare'); open.push({ k: p.key, id: 'redpanda', t: f.key }); } }
   }
+  const boon = (id) => (orders && !auto && know[id] ? cmdGain(id, know[id]) : 0); // 직접 지휘하는 동안의 능력치 덤
+  const HOLD = {}, wraps = new Map(), blocks = new Set(), braces = new Set(), charged = new Set(), rests = new Map(), lead = () => alive(foes).find((f) => f.boss), roll = () => [...alive(party), ...alive(foes)].map((x) => [x, x.agi * (0.8 + r() * 0.4)]).sort((a, b) => b[1] - a[1]).map(([x]) => x);
+  let used = 0, auto = !orders, wait, aimed = null, combo = null, marked = null, fooled = false, lent = false, later = orders && roll(), plan = orders && [r(), r(), r()], line = []; // later: 다음 바퀴의 차례 · plan: 보스가 다음에 누구를 노릴지 (둘 다 미리 정해 두어야 보여 줄 수 있음)
+  const ask = (w) => { const o = orders[used]; if (!o) { wait = { ...w, next: foresee(), queue: [...line, ...later].filter((x) => x.hp > 0).slice(0, 6).map((x) => x.key), on: { wrap: Object.fromEntries([...wraps].map(([k, v]) => [k, v.n])), rest: Object.fromEntries([...wraps].filter(([, v]) => v.rest).map(([k, v]) => [k, v.rest])), brace: [...braces], fooled, block: [...blocks], charge: [...charged], mark: marked, chain: combo && { ...combo }, cold: [...stun].filter(([, v]) => v === 'cold').map(([k]) => k) } }; throw HOLD; } used++; if (o.auto) { auto = true; aimed = null; } return auto ? null : o; };
   // 턴 제한 없음: 어느 한쪽이 다 쓰러질 때까지 (한 대에 적어도 1 은 깎여 늘 끝남 — 5000 은 서버가 멈추지 않게 하는 안전선. 치유 펫 혼자여도 700 턴쯤)
-  for (let round = 0; round < 5000 && alive(party).length && alive(foes).length; round++) {
-    const order = [...alive(party), ...alive(foes)].map((x) => [x, x.agi * (0.8 + r() * 0.4)]).sort((a, b) => b[1] - a[1]).map(([x]) => x);
-    for (const x of order) {
+  try { for (let round = 0; round < 5000 && alive(party).length && alive(foes).length; round++) {
+    let order; if (!orders) order = roll(); else { order = [...later, ...[...party, ...foes].filter((x) => !later.includes(x))].filter((x) => x.hp > 0); later = roll(); }
+    for (const [i, x] of order.entries()) {
       if (x.hp <= 0 || !alive(party).length || !alive(foes).length) continue;
-      const isPet = party.includes(x);
+      const isPet = party.includes(x); line = order.slice(i + 1);
+      if (isPet && orders) { blocks.delete(x.key); braces.delete(x.key); for (const [k, w] of wraps) if (w.by === x.key) { if (w.rest) w.n = w.rest; else wraps.delete(k); } }
       if (stun.get(x.key) === 'charm') { stun.delete(x.key); dazed(x); continue; }
       if (stun.has(x.key)) { events.push({ a: x.key, t: x.key, skip: stun.get(x.key) }); stun.delete(x.key); if (!x.boss) iced.delete(x.key); continue; }
-      if (isPet && food !== undefined) { if (food <= 0) { events.push({ a: x.key, t: x.key, skip: 'hungry' }); continue; } food = Math.max(0, food - eat); }
-      const at = events.length; act(x, isPet); if (isPet && food !== undefined) events[at].food = food;
+      if (isPet && food !== undefined && food <= 0) { events.push({ a: x.key, t: x.key, skip: 'hungry' }); continue; }
+      const o = isPet && !auto ? choose(x) : null; if (!alive(foes).length) continue; if (isPet && food !== undefined) food = Math.max(0, food - eat);
+      const at = events.length; act(x, isPet, o); if (isPet && food !== undefined) events[at].food = food;
+      if (x.boss && orders) { plan = [r(), r(), r()]; fooled = false; }
+    }
+  } } catch (e) { if (e !== HOLD) throw e; }
+  return { win: alive(party).length > 0 && !alive(foes).length, wait, events, open, revived: !revive, rung: belled && !bell, food };
+
+  function choose(x) { // ✋ 이 펫이 할 일. 고를 게 없으면 묻지 않음
+    const b = lead(); if (!b) { if (know.aim && alive(foes).length > 1 && !alive(foes).some((f) => f.key === aimed)) aimed = ask({ kind: 'aim', who: x.key, foes: alive(foes).map((f) => f.key) })?.t ?? null; return null; }
+    const left = rests.get(x.key) ?? (is(x, 'dragon') ? BREATH.first - 1 : is(x, 'gumiho') ? CHARM.first - 1 : -1), skill = left === 0 ? (is(x, 'dragon') ? 'breath' : 'foxfire') : undefined; if (left > 0) rests.set(x.key, left - 1);
+    for (;;) { // 농부의 한 수는 펫 차례를 쓰지 않으니, 쓰고 나면 같은 펫에게 다시 물음
+      const acts = ['hit'], up = alive(party), n = care(x), heal = x.role === 'healer' ? { n, to: up.filter((p) => p.hp < p.max || stun.get(p.key) === 'cold').map((p) => p.key) } : undefined, farm = moves(up, b); if (heal?.to.length && know.heal) acts.push('heal'); if (heal && know.wrap) acts.push('wrap'); if (heal && know.share) acts.push('share');
+      if (x.role === 'guard' && know.block) acts.push('block'); if (x.role === 'guard' && know.brace) acts.push('brace'); if (x.role === 'striker' && know.charge && !charged.has(x.key)) acts.push('charge'); if (x.role === 'nimble' && know.snipe) acts.push('snipe'); if (x.role === 'scout' && know.mark && !marked) acts.push('mark'); if (skill && know.gift) acts.push('skill');
+      const own = x.role === 'healer' && !know.heal || !know.gift && (is(x, 'dragon') || is(x, 'gumiho')); if (acts.length < 2 && (own || !farm)) return own ? null : { do: 'hit' }; // 아직 못 배운 일은 펫이 알아서
+      const o = ask({ kind: 'turn', who: x.key, acts, skill, heal, wrap: heal && { n: Math.round(n * ORDER.wrap), to: up.map((p) => p.key) }, share: heal && know.share ? Math.round(n * ORDER.share) : undefined, farm }); if (o?.do === 'skill') rests.set(x.key, (skill === 'breath' ? BREATH : CHARM).every - 1); if (!FARM.includes(o?.do)) return o;
+      lend(o, x); if (auto || !alive(foes).length) return null;
     }
   }
-  return { win: alive(party).length > 0 && !alive(foes).length, events, open, revived: !revive, rung: belled && !bell, food };
+  function moves(up, b) { // 지금 쓸 수 있는 농부의 한 수
+    if (lent) return; const f = {}, can = (k) => know[k]; if (can('horn')) { const to = up.filter((p) => !stun.has(p.key)).map((p) => p.key); if (to.length) f.horn = { to }; } if (can('snack') && up.some((p) => p.hp < p.max)) f.snack = Object.fromEntries(up.map((p) => [p.key, Math.min(p.max - p.hp, Math.round(p.max * ORDER.snack))])); if (can('flag') && !fooled && !stun.has(b.key)) f.flag = true; return Object.keys(f).length ? f : undefined;
+  }
+  function lend(o, x) { // 🧑‍🌾 농부의 한 수 (이벤트의 a 는 'farmer' · farm: 무엇을)
+    lent = true;
+    if (o.do === 'snack') { const [first, ...rest] = alive(party).map((p) => { const h = Math.min(p.max - p.hp, Math.round(p.max * ORDER.snack)); p.hp += h; return { a: 'farmer', t: p.key, heal: h }; }); events.push({ ...first, farm: 'snack', gust: rest }); return; }
+    if (o.do === 'flag') { fooled = true; events.push({ a: 'farmer', t: lead().key, farm: 'flag' }); return; }
+    const p = party.find((q) => q.key === o.t), was = line; events.push({ a: 'farmer', t: p.key, farm: 'horn' }); if (food !== undefined && food <= 0) { events.push({ a: p.key, t: p.key, skip: 'hungry', extra: true }); return; } // 바로 한 번 더 (extra: 막아선 것·감싼 것은 그대로)
+    line = [x, ...was]; const act1 = choose(p); line = was; if (!alive(foes).length) return; if (food !== undefined) food = Math.max(0, food - eat); const at = events.length; act(p, true, act1); if (food !== undefined) events[at].food = food; for (const e of events.slice(at)) e.extra = true;
+  }
+  function care(x) { return Math.round((x.atk * 2.2 + 6) * (1 + boon('tend'))); } // 치유 펫이 한 번에 돌보는 양
+  function foresee() { // 보스의 다음 공격: 누구를(t, all 이면 모두) 얼마나(to: 펫마다 [적으면, 많으면] — 감싼 만큼 빼고) · skip: 얼었거나 놀라서 쉼
+    const b = lead(); if (!b) return undefined; if (stun.has(b.key)) return { skip: stun.get(b.key) }; if (fooled) return { fooled, to: {} };
+    const n = (turns.get(b.key) || 0) + 1, H = HEART; let all = false, k = 1;
+    if (b.seasons) { const was = b.season || 0; let q = Math.min(was + 1, Math.max(was, Math.min(3, Math.floor((1 - b.hp / (b.base || b.max)) * 4 + 1e-9)))); const again = q === 3 && (b.cold || 0) + 1 > H.winter; if (again) q = 0; all = (q === 2 && n % H.gustAEvery === 0) || (q === 3 && n % H.gustWEvery === 0); k = all ? (q === 2 ? H.gustA : H.gustW) : q === 1 ? (n % H.blowEvery === 0 ? H.blow : H.soft) : again ? H.rage : 1; }
+    else if (b.skill === 'gust' && n % TRICKS.gust.every === 0) { all = true; k = TRICKS.gust.k; }
+    const hurt = (p) => { const d = b.atk * k * (p.role === 'guard' ? 0.7 : 1) * (blocks.has(p.key) ? ORDER.block : 1) * huddle() * (1 - boon('hide')) * (warm('guard') ? 1 - WARM.guard : 1) * (weak.has(b.key) ? GIFT.alpaca : 1) * (shell.has(p.key) ? GIFT.turtle : 1), w = wraps.get(p.key)?.n || 0; return [0.85, 1.15].map((m) => Math.max(0, Math.round(d * m) - w)); };
+    const t = all ? undefined : prey(b); return { all: all || undefined, t: t?.key, to: Object.fromEntries((all ? alive(party) : [t]).map((p) => [p.key, hurt(p)])) };
+  }
+  function huddle() { return alive(party).some((p) => braces.has(p.key)) ? ORDER.brace : 1; } // 다 같이 웅크린 동안 덜 아픈 만큼
+  function prey(x) { // 적이 노릴 펫: 막아선 펫 → 앞줄의 수호(65%) → 그 줄의 아무나
+    const block = alive(party).find((p) => blocks.has(p.key) && !stun.has(p.key)); if (block) return block;
+    let i = 0; const dice = x.boss && plan ? () => plan[i++] : r, row = alive(party).filter((p) => !!p.front === (x.skill !== 'back')), pool = row.length ? row : alive(party), guards = pool.filter((p) => p.role === 'guard');
+    return guards.length && dice() < 0.65 ? guards[Math.floor(dice() * guards.length)] : pool[Math.floor(dice() * pool.length)];
+  }
+  function tend(x, to) { combo = null; const h = Math.min(to.max - to.hp, care(x)), thaw = stun.get(to.key) === 'cold' && stun.delete(to.key); to.hp += h; events.push({ a: x.key, t: to.key, heal: h, thaw: thaw || undefined }); } // 언 친구는 돌보면 녹음
 
-  function act(x, isPet) { // 한 차례
+  function act(x, isPet, o) { // 한 차례 (o: 직접 고른 일)
+    if (o) {
+      const b = lead(), to = party.find((p) => p.key === o.t); turns.set(x.key, (turns.get(x.key) || 0) + 1); if (['wrap', 'share', 'block', 'brace', 'charge', 'mark'].includes(o.do)) combo = null; // 때리지 않으면 몰아치기가 끊김
+      if (o.do === 'heal') tend(x, to); else if (o.do === 'wrap') { const n = Math.round(care(x) * ORDER.wrap); const w = wraps.get(to.key); wraps.set(to.key, { by: x.key, n: Math.max(n, w?.n || 0), rest: w?.rest }); events.push({ a: x.key, t: to.key, wrap: n }); }
+      else if (o.do === 'share') { const n = Math.round(care(x) * ORDER.share); for (const p of alive(party)) { const w = wraps.get(p.key); wraps.set(p.key, { by: x.key, n: Math.max(n, w?.n || 0), rest: Math.max(n, w?.rest || 0) }); } events.push({ a: x.key, t: x.key, share: n }); }
+      else if (o.do === 'block') { blocks.add(x.key); events.push({ a: x.key, t: x.key, block: true }); } else if (o.do === 'brace') { braces.add(x.key); events.push({ a: x.key, t: x.key, brace: true }); } else if (o.do === 'charge') { charged.add(x.key); events.push({ a: x.key, t: x.key, charge: true }); } else if (o.do === 'mark') { marked = b.key; events.push({ a: x.key, t: b.key, mark: true }); } else if (o.do === 'snipe') hit(x, b, true, ORDER.snipe.k, [], true); else if (o.do === 'skill') (is(x, 'dragon') ? breath(x) : foxfire(x, b)); else hit(x, b, true);
+      return;
+    }
     if (isPet && x.role === 'healer') {
       const low = alive(party).sort((a, b) => a.hp / a.max - b.hp / b.max)[0];
       const cold = low.hp / low.max < 0.6 ? null : alive(party).find((p) => stun.get(p.key) === 'cold'), to = cold || low;
-      if (cold || low.hp / low.max < 0.6) { const h = Math.min(to.max - to.hp, Math.round(x.atk * 2.2 + 6)), thaw = stun.get(to.key) === 'cold' && stun.delete(to.key); to.hp += h; events.push({ a: x.key, t: to.key, heal: h, thaw: thaw || undefined }); return; } // 언 친구는 돌보면 녹음
+      if (cold || low.hp / low.max < 0.6) return tend(x, to);
     }
     let t;
     if (isPet && is(x, 'dragon') && turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key) % BREATH.every === BREATH.first) return breath(x);
     if (isPet && is(x, 'gumiho') && turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key) % CHARM.every === CHARM.first) { const f = alive(foes).filter((q) => !q.boss && !stun.has(q.key)).sort((a, b) => b.atk - a.atk)[0], b = alive(foes).find((q) => q.boss); if (f) return lure(x, f); if (b) return foxfire(x, b); }
     if (isPet) {
       const fs = alive(foes);
-      t = is(x, 'penguin') ? fs.sort((a, b) => a.hp - b.hp)[0] : x.role === 'striker' ? fs.sort((a, b) => b.hp - a.hp)[0] : fs[Math.floor(r() * fs.length)];
+      t = fs.find((f) => f.key === aimed) || (is(x, 'penguin') ? fs.sort((a, b) => a.hp - b.hp)[0] : x.role === 'striker' ? fs.sort((a, b) => b.hp - a.hp)[0] : fs[Math.floor(r() * fs.length)]);
       const man = x.role !== 'nimble' && fs.find((f) => f.skill === 'cover' && f !== t); if (man && r() < TRICKS.cover.p) { hit(x, man, true, TRICKS.cover.k, [{ k: man.key, id: 'cover', t: man.key, from: t.key }]); return; }
     } else if (x.seasons) return guardian(x);
     else if (x.skill === 'gust' && turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key) % TRICKS.gust.every === 0) return gust(x);
-    else {
-      const row = alive(party).filter((p) => !!p.front === (x.skill !== 'back')), pool = row.length ? row : alive(party);
-      const guards = pool.filter((p) => p.role === 'guard');
-      t = guards.length && r() < 0.65 ? guards[Math.floor(r() * guards.length)] : pool[Math.floor(r() * pool.length)];
-    }
+    else t = prey(x);
     const ko = hit(x, t, isPet);
     if (ko && isPet && is(x, 'penguin') && alive(foes).length) { events.at(-1).fx = [{ k: x.key, id: 'penguin', t: x.key }]; hit(x, alive(foes).sort((a, b) => a.hp - b.hp)[0], true, GIFT.penguin); } // 한 차례에 한 번만 더
   }
@@ -401,25 +483,26 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     const H = HEART, at = events.length, n = turns.set(x.key, (turns.get(x.key) || 0) + 1).get(x.key), was = x.season || 0, up = Math.min(3, Math.floor((1 - x.hp / (x.base || x.max)) * 4 + 1e-9)); let again = 0;
     let q = Math.min(was + 1, Math.max(was, up)); // 한 번에 크게 깎여도 계절은 하나씩
     if (q === 3 && (x.cold = (x.cold || 0) + 1) > H.winter) { q = x.cold = x.buds = 0; const hp = Math.min(x.max, x.hp + Math.round(x.max * H.again)); again = hp - x.hp; x.hp = x.base = hp; x.atk = Math.round(x.atk * H.rage); }
-    x.season = q; const aim = () => { const row = alive(party).filter((p) => p.front), pool = row.length ? row : alive(party), g = pool.filter((p) => p.role === 'guard'); return g.length && r() < 0.65 ? g[Math.floor(r() * g.length)] : pool[Math.floor(r() * pool.length)]; }, blow = q === 1 && n % H.blowEvery === 0;
-    if (q === 2 && n % H.gustAEvery === 0) sweep(x, H.gustA); else if (q === 3 && n % H.gustWEvery === 0) sweep(x, H.gustW); else hit(x, aim(), false, q === 1 ? (blow ? H.blow : H.soft) : 1);
+    x.season = q; const blow = q === 1 && n % H.blowEvery === 0;
+    if (q === 2 && n % H.gustAEvery === 0) sweep(x, H.gustA); else if (q === 3 && n % H.gustWEvery === 0) sweep(x, H.gustW); else hit(x, prey(x), false, q === 1 ? (blow ? H.blow : H.soft) : 1);
     const ev = events[at], add = (id, t, more) => (ev.fx ||= []).push({ k: x.key, id, t, ...more }); ev.season = q; if (q !== was) ev.turned = true; if (blow) ev.blow = true; if (again) ev.again = again;
     if (q === 0 && !again && (x.buds = (x.buds || 0) + 1) <= H.buds && x.hp > 0) { const h = Math.min((x.base || x.max) - x.hp, Math.round(x.max * H.heal)); if (h > 0) { x.hp += h; add('bud', x.key, { heal: h }); } }
-    if (q === 3) { const p = alive(party).filter((c) => canFreeze(c)); if (p.length) freeze(x, p[Math.floor(r() * p.length)], (ev.fx ||= [])); }
+    if (q === 3 && !fooled) { const p = alive(party).filter((c) => canFreeze(c)); if (p.length) freeze(x, p[Math.floor(r() * p.length)], (ev.fx ||= [])); }
   }
   function gust(x) { // 눈보라: 모두를 한 번에 때리고 하나를 얼림
     sweep(x, TRICKS.gust.k);
-    const p = alive(party).filter((q) => canFreeze(q)); if (p.length) freeze(x, p[Math.floor(r() * p.length)], (events.at(-1).fx ||= []));
+    const p = alive(party).filter((q) => canFreeze(q)); if (p.length && !fooled) freeze(x, p[Math.floor(r() * p.length)], (events.at(-1).fx ||= []));
   }
   function canFreeze(p) { return !stun.has(p.key) && !COLDPROOF.includes(speciesOf(p.pet)); }
   function freeze(x, p, fx) { stun.set(p.key, 'cold'); fx.push({ k: x.key, id: 'freeze', t: p.key }); }
-  function hit(x, t, isPet, k = 1, was = []) { // 한 대. 쓰러뜨렸으면 true · was: 맞기 전에 일어난 재주
-    const miss = r() < Math.max(0.03, Math.min(0.3, (t.agi - x.agi) / 120 + 0.06)) + (is(t, 'tit') ? GIFT.tit : 0) + (!isPet && warm('scout') ? WARM.scout : 0);
-    if (miss) { events.push({ a: x.key, t: t.key, miss: true, fx: was.length ? was : undefined }); return false; }
+  function hit(x, t, isPet, k = 1, was = [], snipe = false) { // 한 대. 쓰러뜨렸으면 true · was: 맞기 전에 일어난 재주
+    const sure = isPet && marked === t.key, lost = !isPet && fooled && !!x.boss, miss = lost || r() < (sure ? 0 : snipe ? 1 - ORDER.snipe.p : Math.max(0.03, Math.min(0.3, (t.agi - x.agi) / 120 + 0.06)) + (is(t, 'tit') ? GIFT.tit : 0) + (!isPet && warm('scout') ? WARM.scout : 0));
+    if (miss) { events.push({ a: x.key, t: t.key, miss: true, fooled: lost || undefined, snipe: snipe || undefined, fx: was.length ? was : undefined }); return false; }
     const fx = [...was], trick = (id, f, to, more) => fx.push({ k: f.key, id, t: to.key, ...more }), gift = (p, to, more) => fx.push({ k: p.key, id: speciesOf(p.pet), t: to.key, ...more });
     const keen = isPet && warm('nimble') ? WARM.nimble : 0; let crit = isPet && (x.role === 'nimble' || keen > 0) && r() < (x.role !== 'nimble' ? 0 : is(x, 'cat') ? GIFT.cat : 0.28) + keen; if (crit && t.skill === 'soft') { crit = false; trick('soft', t, t); }
-    let dmg = x.atk * (0.85 + r() * 0.3) * (crit ? 1.8 : 1) * k;
-    if (!isPet && t.role === 'guard') dmg *= 0.7;
+    let dmg = x.atk * (0.85 + r() * 0.3) * (crit && !snipe ? 1.8 : 1) * k; const burstUp = isPet && charged.delete(x.key), run = isPet && orders && !auto && know.chain ? (combo?.t === t.key ? combo.n : 0) : 0;
+    if (sure) { dmg *= ORDER.mark; marked = null; } if (burstUp) dmg *= ORDER.charge; if (run) dmg *= 1 + ORDER.chain.step * Math.min(run, ORDER.chain.max); if (isPet && orders) combo = { t: t.key, n: run + 1 };
+    if (!isPet && t.role === 'guard') dmg *= 0.7; if (blocks.has(t.key)) dmg *= ORDER.block; if (!isPet) dmg *= huddle(); if (orders) dmg *= isPet ? 1 + boon('atk') : 1 - boon('hide');
     if (isPet && t.armor && x.role !== 'striker') dmg *= 0.75;
     if (isPet && alive(party).some((p) => is(p, 'parrot'))) dmg *= GIFT.parrot;
     if (isPet && warm('striker')) dmg *= 1 + WARM.striker; if (!isPet && warm('guard')) dmg *= 1 - WARM.guard;
@@ -429,11 +512,11 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     if (isPet && sneezy.delete(x.key)) dmg *= TRICKS.sneeze.k;
     if (isPet && iced.delete(t.key)) { dmg *= BREATH.crack; trick('crack', t, t); }
     if (shell.delete(t.key)) { dmg *= GIFT.turtle; gift(t, t); }
-    dmg = Math.max(1, Math.round(dmg));
+    dmg = Math.max(1, Math.round(dmg)); const wrap = wraps.get(t.key), soak = wrap ? Math.min(wrap.n, dmg) : 0; if (soak) { dmg -= soak; wrap.n -= soak; if (wrap.rest) wrap.rest = Math.min(wrap.rest, wrap.n); if (!wrap.n) wraps.delete(t.key); } // 🫧 감싼 만큼 덜 아픔
     const tail = !isPet && saves > 0 && dmg >= t.hp && !is(t, 'gumiho') && alive(party).find((p) => is(p, 'gumiho') && !stun.has(p.key));
     if (tail) { saves--; gift(tail, tail); events.push({ a: x.key, t: tail.key, dmg: 0, save: t.key, fx }); return false; } // 구미호가 뛰어들어 꼬리로 다 막음
     t.hp = Math.max(0, t.hp - dmg);
-    const ev = { a: x.key, t: t.key, dmg, crit: crit || undefined, ko: t.hp === 0 || undefined }; if (veil) ev.veil = true; events.push(ev);
+    const ev = { a: x.key, t: t.key, dmg, crit: crit || snipe || undefined, ko: t.hp === 0 || undefined }; if (snipe) ev.snipe = true; if (sure) ev.sure = true; if (burstUp) ev.burst = true; if (run) ev.chain = run; if (soak) ev.soak = soak; if (veil) ev.veil = true; events.push(ev);
     if (x.skill === 'drain' && x.hp > 0 && x.hp < x.max) { const h = Math.min(x.max - x.hp, Math.max(1, Math.round(dmg * TRICKS.drain.k))); x.hp += h; trick('drain', x, x, { heal: h }); }
     if (x.skill === 'sneeze' && t.hp > 0 && !sneezy.has(t.key) && r() < TRICKS.sneeze.p) { sneezy.add(t.key); trick('sneeze', x, t); }
     if (x.skill === 'freeze' && t.hp > 0 && canFreeze(t) && r() < TRICKS.freeze.p) freeze(x, t, fx);
@@ -442,6 +525,7 @@ export function fight(party, foes, r, { revive = true, bell = false, food, eat =
     if (is(x, 'alpaca') && t.hp > 0 && !weak.has(t.key)) { weak.add(t.key); gift(x, t); }
     if (is(x, 'panda') && x.hp < x.max) { const h = Math.min(x.max - x.hp, Math.round(x.max * GIFT.panda)); x.hp += h; gift(x, x, { heal: h }); }
     if (is(x, 'capybara') && warm('healer')) for (const p of alive(party)) if (p.hp < p.max) { const h = Math.min(p.max - p.hp, Math.max(1, Math.round(p.max * WARM.healer))); p.hp += h; gift(x, p, { heal: h }); } // 때릴 때마다 모두 조금씩
+    if (!isPet && blocks.has(t.key) && know.riposte && t.hp > 0 && x.hp > 0) { const d = Math.max(1, Math.round(t.atk * ORDER.riposte * (0.85 + r() * 0.3) * (1 + boon('atk')))); x.hp = Math.max(0, x.hp - d); trick('riposte', t, x, { dmg: d, ko: x.hp === 0 || undefined }); } // 막아서다 맞으면 바로 되돌려줌
     if (is(t, 'hedgehog')) { const d = Math.max(1, Math.round(dmg * GIFT.hedgehog)); x.hp = Math.max(0, x.hp - d); gift(t, x, { dmg: d, ko: x.hp === 0 || undefined }); }
     const stag = !isPet && t.hp === 0 && revive && alive(party).find((p) => is(p, 'stag')); if (stag) { revive = false; t.hp = Math.round(t.max * GIFT.stag); gift(stag, t, { heal: t.hp, up: true }); }
     if (!isPet && t.hp === 0 && bell) { bell = false; t.hp = Math.max(1, Math.round(t.max * EXP_BELL.hp)); trick('bell', t, t, { heal: t.hp, up: true }); } // 수사슴이 먼저, 그다음이 방울
