@@ -105,7 +105,7 @@ test('고물은 첫 조각이 나온 뒤에만 알리고 · 다 파면 유물 �
   const coins = g.state.coins; let x; for (const c of C.slice(1)) x = g.pickCell(c, () => 0.99); assert.equal(x.junk, r.id); assert.equal(x.junkNew, true); assert.equal(x.relic, null); assert.equal(D.gold[r.id], undefined); assert.equal(D.junk[r.id], 1); assert.equal(g.state.coins, coins); assert.equal(g.digView().junk[r.id], 1);
   r.hit = 4; S.dug = {}; x = g.pickCell(C[0], () => 0.99); assert.equal(x.junkNew, false); assert.equal(D.junk[r.id], 2); assert.ok(x.n >= 1 && x.n < g.antiqueCoins); assert.equal(g.state.coins, coins + x.n);
 });
-test('고물마다 그림이 있고 짝이 되는 유물이 있음', () => { for (const id of Object.keys(JUNK)) { assert.ok(Object.values(RELICS).flat().some((r) => r.id === id)); assert.ok(fs.existsSync(new URL(`../public/assets/relics/junk-${id}.webp`, import.meta.url))); } });
+test('고물: 네 계절 유물마다 하나씩 짝이 있고 그림도 있음', () => { assert.deepEqual(Object.keys(JUNK).sort(), Object.values(RELICS).flat().map((r) => r.id).sort()); assert.equal(new Set(Object.values(JUNK).map((j) => j.name)).size, 24); for (const id of Object.keys(JUNK)) { assert.ok(Object.values(RELICS).flat().some((r) => r.id === id)); assert.ok(fs.existsSync(new URL(`../public/assets/relics/junk-${id}.webp`, import.meta.url))); } });
 test('남은 것이 모두 고물로 밝혀지면 삽 세 자루로 내려감 · 모르는 쪽지나 진짜가 남았으면 못 내려감 · 모자라면 못 내려감', () => {
   const g = withSite(9), D = g.state.dig, S = D.site, [a, b, c] = S.relics; b.junk = c.junk = true; D.shovel = 20;
   g.pickCell(cellsOf(b)[0], () => 0.99); for (const x of cellsOf(a)) g.pickCell(x, () => 0.99); assert.equal(siteView(S).skip, 0); assert.equal(g.pickDown().ok, false); assert.equal(D.shovel, 14); // c 는 아직 모름
