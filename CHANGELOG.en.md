@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.23.0 — 2026-12-31
+
+- 🧺 Fixed the × button on the expedition lunch board being covered by a food slot
+
 ## 0.22.0 — 2026-12-31
 
 - 🐴 The traveling merchant now brings the Jeju pony
