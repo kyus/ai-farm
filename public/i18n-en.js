@@ -20,6 +20,8 @@ export const EN = {
   '씨앗 줄 작게 보기 (그림·번호만)': 'Make the seed bar smaller (pictures and numbers only)',
   '씨앗 줄 접기 (수확 버튼만 남김)': 'Fold the seed bar (keep only the harvest button)',
   '씨앗 줄 다시 펼치기': 'Unfold the seed bar',
+  '위쪽 메뉴 접기': 'Fold the top bar',
+  '위쪽 메뉴 펼치기': 'Unfold the top bar',
   '씨앗': 'Seeds',
   // ── 🪙 소원 빌기 확인
   '{c}🪙을 내고 소원을 빌까요?': 'Pay {c}🪙 to make a wish?',

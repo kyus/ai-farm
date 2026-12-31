@@ -8,6 +8,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.24.0 — 2027-01-01
+
+- 🪵 You can fold the top bar away — click ▴ under the wooden board to shrink it to a small sign with just your coins, sun and water, and click the sign to bring it back
+
 ## 0.23.0 — 2027-01-01
 
 - 🔭 Now you find the constellations yourself at the observatory — spot where the shape on the star chart is in the night sky, then click stars ① and ②. The night sky is open from 7 pm to 6 am

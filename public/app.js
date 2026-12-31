@@ -406,7 +406,7 @@ const aiSvg = (ai, h) => `<svg class="ai-face" viewBox="0 0 30 30">${ai === 'cod
 // 상단 바 아래 끝을 CSS 변수 --hud-bottom 으로: 일꾼 뱃지·오른쪽 패널·꾸미기 안내가 모두 바 바로 아래에서 시작.
 // 바 높이는 화면 폭·글자·언어에 따라 달라지므로 고정값 대신 잰 값을 씀
 function syncHud() {
-  const v = `${Math.round(document.querySelector('header.hud').getBoundingClientRect().bottom)}px`;
+  const h = document.querySelector('header.hud'), v = `${h.offsetTop + h.offsetHeight}px`; // 접고 펴며 움직이는 중에도 멈출 자리로
   const root = document.documentElement.style;
   if (root.getPropertyValue('--hud-bottom') !== v) root.setProperty('--hud-bottom', v);
 }
@@ -426,7 +426,7 @@ function setStatus(say) {
 function fitHud() {
   const h = document.querySelector('header.hud');
   h.classList.remove(...HUD_FOLD);
-  for (const c of HUD_FOLD) {
+  if (!h.classList.contains('tiny')) for (const c of HUD_FOLD) {
     if (h.scrollWidth <= h.clientWidth + 1) break;
     h.classList.add(c);
   }
@@ -435,7 +435,37 @@ function fitHud() {
 addEventListener('resize', fitHud);
 new MutationObserver(fitHud).observe(document.querySelector('header.hud'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
 document.fonts?.ready.then(fitHud);
-fitHud();
+// 🪵 위쪽 메뉴 접기: 나무판을 올리고 왼쪽 위에 코인·햇빛·물만 적힌 작은 팻말을 남김. 이 브라우저에 기억
+const HUD_TINY = 'ai-farm-hud-tiny';
+function setHud(tiny) {
+  const h = document.querySelector('header.hud'), b = $('hud-fold');
+  h.classList.toggle('tiny', tiny);
+  document.body.classList.toggle('hud-tiny', tiny);
+  b.textContent = tiny ? '▾' : '▴';
+  h.title = tiny ? t('위쪽 메뉴 펼치기') : '';
+  b.title = t(tiny ? '위쪽 메뉴 펼치기' : '위쪽 메뉴 접기');
+  fitHud();
+}
+setHud(localStorage.getItem(HUD_TINY) === '1');
+async function foldHud(tiny) {
+  const h = document.querySelector('header.hud'), up = { transform: 'translateY(calc(-100% - 24px))' }, on = { transform: 'none' };
+  if (foldHud.on) return;
+  foldHud.on = true;
+  if (tiny) localStorage.setItem(HUD_TINY, '1'); else localStorage.removeItem(HUD_TINY);
+  bonusPop = null; renderBonusPop();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, away = calm ? null : h.animate([on, up], { duration: 170, easing: 'ease-in', fill: 'forwards' });
+  await away?.finished;
+  setHud(tiny); away?.cancel();
+  if (!calm) await h.animate([up, on], { duration: 260, easing: 'cubic-bezier(.2, 1.25, .4, 1)' }).finished;
+  foldHud.on = false;
+  fitCamPad(); if (state) renderSfx(); placeDrawer();
+}
+// 접혀 있을 땐 팻말 어디를 눌러도 펼침 (안의 자원 칸이 받기 전에)
+document.querySelector('header.hud').addEventListener('click', (e) => {
+  const tiny = document.body.classList.contains('hud-tiny');
+  if (!tiny && !e.target.closest('#hud-fold')) return;
+  e.stopPropagation(); foldHud(!tiny);
+}, true);
 // 뱃지는 일꾼마다 한 번 만들고 그 뒤로는 글자·표시만 바꿈 (다시 만들면 등장 애니메이션이 매번 재생됨)
 // 이름 숨기기(화면 공유 모드): 화면 공유·스크린샷 때 세션 제목·요청·프로젝트 이름을 가림.
 // 일꾼은 'Claude 1' 처럼 번호로, 서랍·실시간 수집·농장 일지·하루 결산·그림일기에서도 이름을 뺌
@@ -2939,8 +2969,8 @@ function renderBonusPop() {
   const { kind, pinned } = bonusPop;
   el.classList.toggle('lv-pop', kind === 'level');
   if (kind === 'level') return placeBonusPop(el, kind, levelPopHtml());
-  if (kind === 'fert') return placeBonusPop(el, kind, `${fertPopHtml()}${pinned ? '' : `<div class="muted">${t('누르면 고정돼요')}</div>`}`);
-  if (kind === 'coin') return placeBonusPop(el, kind, `${coinPopHtml()}${pinned ? '' : `<div class="muted">${t('누르면 고정돼요')}</div>`}`);
+  if (kind === 'fert') return placeBonusPop(el, kind, `${fertPopHtml()}${pinned || document.body.classList.contains('hud-tiny') ? '' : `<div class="muted">${t('누르면 고정돼요')}</div>`}`);
+  if (kind === 'coin') return placeBonusPop(el, kind, `${coinPopHtml()}${pinned || document.body.classList.contains('hud-tiny') ? '' : `<div class="muted">${t('누르면 고정돼요')}</div>`}`);
   const B = bonusBreakdown(kind);
   const rows = B.rows.map((r) => {
     let note = '';
@@ -2955,7 +2985,7 @@ function renderBonusPop() {
   placeBonusPop(el, kind, `<div class="bh">${kind === 'sun' ? t('☀️ 햇빛 수집') : t('💧 물 수집')} <b>${multText(B.mult)}</b></div>
     <ul><li><span class="bl">${t('기본')}</span><span class="bp">×1</span><small>${kind === 'sun' ? t('출력 토큰 25개당 1') : t('입력·캐시 읽기 토큰·도구 사용')}</small></li>${rows}</ul>
     ${flowHtml(kind)}
-    ${pinned ? '' : `<div class="muted">${t('누르면 고정돼요')}</div>`}`);
+    ${pinned || document.body.classList.contains('hud-tiny') ? '' : `<div class="muted">${t('누르면 고정돼요')}</div>`}`);
 }
 // 최근 1시간(서버를 켠 지 얼마 안 됐으면 그만큼) 들어온 양·심느라 쓴 양 → 모자라는 중인지 한눈에
 function flowHtml(kind) {
@@ -4300,7 +4330,7 @@ function maybeGuestRoomIntro() {
 // 마을 잔치(주민·폭죽)와 다른, 짧은 혼자만의 축하 (약 1.5초 뒤 레벨업 창). 움직임 줄이기 설정이면 레벨 글자만 반짝
 function levelUpFx(n) {
   return new Promise((done) => {
-    const lv = $('level'), r = lv.getBoundingClientRect();
+    const lv = $('level').offsetWidth ? $('level') : document.querySelector('header.hud'), r = lv.getBoundingClientRect(); // 위쪽 메뉴를 접었으면 작은 팻말로
     const glow = () => { lv.classList.remove('lv-glow'); void lv.offsetWidth; lv.classList.add('lv-glow'); };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { glow(); return done(); }
     sfx.levelUp();
@@ -4451,6 +4481,7 @@ function renderMerchant() {
   }
   // 다른 탭을 보고 있어도 탭 줄에서 보이게
   titleMerchant = !!(m && !merchantAcked(m));
+  chip.classList.toggle('hey', titleMerchant);
   updateTitle();
   if (merchantOpen) renderMerchantShop();
 }
