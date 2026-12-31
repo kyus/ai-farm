@@ -1400,7 +1400,7 @@ function freshState() {
     seasonWish: null, // 소원 우물로 정한 계절: { season, until } (끝나면 날짜대로)
     seasonTickets: 0, // 🎫 계절 티켓 (떠돌이 상인과 교환) — 한 장에 SEASON_WISH_MS 동안 고른 계절
     lateNight: { night: '', sec: 0 }, // 밤샘: 그날 밤(nightOf) 일한 초
-    paused: {}, // 멈춘 공방 (공방 id → true): 재료를 쓰지 않아 창고에 쌓임 · 🔆☁️ 'sun-prism'·'cloud-machine' 이면 그 종류 장치가 모두 자동으로 바꾸지 않음
+    paused: {}, // 멈춘 공방 (공방 id → true): 재료를 쓰지 않아 창고에 쌓임 · '공방 id:재료 id' 는 그 재료만 아껴 둠 · 🔆☁️ 'sun-prism'·'cloud-machine' 이면 그 종류 장치가 모두 자동으로 바꾸지 않음
     snowmenSeen: {}, // 눈사람 도감: { 종류 id: 처음 만든 시각 }
     fishSeen: {}, // 🐟 물고기 도감: { 종류 id: 처음 낚은 시각 }
     fishCount: {}, // 종류 id → 낚은 마리 수
@@ -2283,6 +2283,7 @@ export class Game {
 
   // 공방 (잼·치즈·빵): 창고에 재료가 있을 때만 일함 (재료가 없을 땐 시간을 쌓아 두지 않음).
   // 주문 게시판에 걸린 주문에 필요한 몫은 남기고 그보다 많은 것만 씀 (우유가 주문에 모이기 전에 치즈가 되지 않게)
+  spared(wid, id) { return !!this.state.paused?.[`${wid}:${id}`]; } // 아껴 두기로 한 재료 (재료가 여럿인 공방에서 하나씩)
   advanceWorkshops(dt, live) {
     const s = this.state;
     this.craftAcc ||= {};
@@ -2293,7 +2294,7 @@ export class Game {
       const shops = s.decor.filter((d) => d.id === wid).length;
       if (!shops) continue;
       if (s.paused?.[wid]) { this.craftAcc[wid] = 0; continue; } // 멈춘 공방은 재료를 쓰지 않음
-      const has = () => w.inputs.find((id) => (s.stock[id] || 0) > (need[id] || 0));
+      const has = () => w.inputs.find((id) => !this.spared(wid, id) && (s.stock[id] || 0) > (need[id] || 0));
       if (!has()) { this.craftAcc[wid] = 0; continue; }
       this.craftAcc[wid] = (this.craftAcc[wid] || 0) + (dt * shops) / w.every;
       let n = 0, coins = 0, id;
@@ -2324,13 +2325,13 @@ export class Game {
       if (!shops) continue;
       const inputs = w.inputs.map((id) => ({
         id, emoji: ITEM[id].emoji, name: ITEM[id].name, have: s.stock[id] || 0, keep: need[id] || 0,
-        coins: Math.round(ITEM[id].sell * w.mult), locked: !!(CROP[id] && CROP[id].level > lv), level: CROP[id]?.level || 1,
+        coins: Math.round(ITEM[id].sell * w.mult), locked: !!(CROP[id] && CROP[id].level > lv), level: CROP[id]?.level || 1, spared: this.spared(wid, id),
       }));
-      const paused = !!s.paused?.[wid];
-      const next = paused ? null : inputs.find((x) => x.have > x.keep); // advanceWorkshops 와 같은 규칙
+      const paused = !!s.paused?.[wid] || inputs.every((x) => x.spared); // 재료를 모두 아껴 두면 공방이 멈춘 것
+      const next = paused ? null : inputs.find((x) => !x.spared && x.have > x.keep); // advanceWorkshops 와 같은 규칙
       const c = this.crafted?.[wid];
       out[wid] = {
-        shops, every: w.every, mult: w.mult, emoji: w.emoji, made: w.made, inputs, paused,
+        shops, every: w.every, mult: w.mult, emoji: w.emoji, made: w.made, inputs, paused, stopped: !!s.paused?.[wid],
         working: next ? next.id : null, progress: next ? (this.craftAcc?.[wid] || 0) % 1 : 0,
         count: c?.made || 0, last: c?.last || 0,
       };
@@ -2339,12 +2340,19 @@ export class Game {
   }
 
   // 공방 잠깐 멈추기·다시 켜기: 멈춘 동안은 재료(우유 등)가 창고에 쌓임
-  pauseWorkshop(id, on) {
+  pauseWorkshop(id, on, input = null) {
     const s = this.state;
     if (!own(WORKSHOPS, id)) return fail('잘못된 요청');
     if (!s.decor.some((d) => d.id === id)) return fail('잘못된 요청');
     s.paused ||= {};
-    if (on) s.paused[id] = true; else delete s.paused[id];
+    const ins = WORKSHOPS[id].inputs, key = (x) => `${id}:${x}`;
+    if (input != null) { // 재료 하나만 아껴 두기·다시 쓰기
+      if (ins.length < 2 || !ins.includes(input)) return fail('잘못된 요청');
+      if (on) s.paused[key(input)] = true; else delete s.paused[key(input)];
+      return { ok: true };
+    }
+    if (on) s.paused[id] = true;
+    else { delete s.paused[id]; if (ins.every((x) => s.paused[key(x)])) for (const x of ins) delete s.paused[key(x)]; } // 모두 아껴 둬서 멈췄던 공방은 모두 다시 씀
     return { ok: true };
   }
 
@@ -4568,7 +4576,7 @@ export class Game {
     const bump = (id, m) => { mult[id] = Math.max(mult[id] || 1, m); };
     for (const [wid, w] of Object.entries(WORKSHOPS)) {
       const shops = s.paused?.[wid] ? 0 : s.decor.filter((d) => d.id === wid).length; // 멈춘 공방은 재료를 기다리지 않음
-      const ins = w.inputs.filter((id) => CROP[id] && CROP[id].level <= lv);
+      const ins = w.inputs.filter((id) => CROP[id] && CROP[id].level <= lv && !this.spared(wid, id));
       if (!shops || !ins.length) continue;
       // 한 번 자라는 동안 공방이 쓰는 양만큼은 공방 값으로 (그보다 많이 있으면 그냥 판매가)
       const pipe = ins.reduce((a, id) => a + (have[id] || 0), 0);
@@ -4859,7 +4867,7 @@ export class Game {
       case 'reservePlots': return this.reservePlots(action.plots, action.crop, action.sow === true);
       case 'setPlotHold': return this.setPlotHold(action.plots, !!action.on);
       case 'setPlotAuto': return this.setPlotAuto(action.plots, action.on);
-      case 'pauseWorkshop': return this.pauseWorkshop(action.id, action.on);
+      case 'pauseWorkshop': return this.pauseWorkshop(action.id, action.on, action.input);
       case 'pauseConverter': return this.pauseConverter(action.kind, action.on);
       case 'upgradeDecor': return this.upgradeDecor(action.uid);
       case 'upgradeDecorAll': return this.upgradeDecorAll(action.id);

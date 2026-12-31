@@ -396,10 +396,10 @@ function cliffHeight(j) {
 const tileHeight = (i, j) => (isLakeOpen() && behindCliff(i, j) ? cliffHeight(j + 0.5) : 0);
 const CLIFF_STEP = 24;
 const cliffBlocks = (i, j, a, c) => isLakeOpen() && Math.abs(tileHeight(i, j) - tileHeight(a, c)) > CLIFF_STEP;
-const fenceBlocks = (i, j, a, c) => {
+const fenceBlocks = (i, j, a, c, shut = false) => { // shut: 문도 막힌 것으로
   if (cliffBlocks(i, j, a, c)) return true; // 🏞️ 절벽 벽은 못 넘음 (동쪽 비탈로 오르내림)
   const v = a === i + 1 ? FENCES[`${i},${j},R`] : a === i - 1 ? FENCES[`${a},${c},R`] : c === j + 1 ? FENCES[`${i},${j},L`] : c === j - 1 ? FENCES[`${a},${c},L`] : null;
-  return !!v && !v.endsWith('-gate');
+  return !!v && (shut || !v.endsWith('-gate'));
 };
 // 칸 안의 두 점 사이 (0.1칸 간격 걷기 등): 지나가는 칸 경계마다 울타리를 넘는지 (대각선이면 두 갈래 모두 막혀야 막힘)
 const fenceCut = (i0, j0, i1, j1) => {
@@ -419,16 +419,17 @@ const fenceLine = (a, b) => {
 // 집(d, n×n 칸)에서 울타리(문은 지나감)를 넘지 않고 닿는 칸 ("i,j") — 둘레 r 칸 안. 울타리가 바뀌면(FENCES 가 새 객체) 다시 셈
 let denReachFences = null;
 const denReachCache = new Map();
-const denReach = (d, n, r = 3) => {
+// shut: 문도 닫힌 것으로 침 — 문을 지나지 않고 닿는, 정말 울타리 안쪽인 칸
+const denReach = (d, n, r = 3, shut = false) => {
   if (denReachFences !== FENCES) { denReachFences = FENCES; denReachCache.clear(); }
-  const ck = `${d.uid}|${d.i},${d.j},${n}`;
+  const ck = `${d.uid}|${d.i},${d.j},${n}${shut ? '|shut' : ''}`;
   if (denReachCache.has(ck)) return denReachCache.get(ck);
   const key = (i, j) => `${i},${j}`, seen = new Set(), q = [];
   for (let i = d.i; i < d.i + n; i++) for (let j = d.j; j < d.j + n; j++) { seen.add(key(i, j)); q.push([i, j]); }
   for (let h = 0; h < q.length; h++) {
     const [i, j] = q[h];
     for (const [a, c] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
-      if (seen.has(key(a, c)) || a < d.i - r || a >= d.i + n + r || c < d.j - r || c >= d.j + n + r || fenceBlocks(i, j, a, c)) continue;
+      if (seen.has(key(a, c)) || a < d.i - r || a >= d.i + n + r || c < d.j - r || c >= d.j + n + r || fenceBlocks(i, j, a, c, shut)) continue;
       seen.add(key(a, c)); q.push([a, c]);
     }
   }
@@ -1943,6 +1944,7 @@ const SAILS = { windmill: { rotor: 'windmill-rotor', back: 'windmill-axle', stil
 // 장식이 차지하는 칸 수(n×n): 서버 DECOR 의 foot (setState 에서 채움). 뒤쪽 모서리 (i, j) 부터
 let FOOT = {};
 export const footOf = (id) => FOOT[id] || 1;
+const inFront = (big, own) => big + 0.012 + own * 1e-6; // 여러 칸 장식(깊이 big) 바로 앞의 것: 그 장식보다 앞, 저희끼리는 제 깊이(own) 순서
 // 꾸미기: 장식을 이만큼 꾹 누르고 있으면 집어 듦 (그보다 먼저 끌면 화면 이동)
 const HOLD_PICK_MS = 350;
 const TAG_GROUP = 3; // 🧑‍🌾 이름표가 이만큼 이상 겹치면 '누구 외 n명' 하나로
@@ -7184,12 +7186,16 @@ export class Scene {
       // 2×2 집(n=2)이면 앞면이 두 칸 — 앞 왼쪽 면 [0, n], 앞 오른쪽 면 [n, 0] 부터
       const fn = footOf(d.id);
       // 🪵 집 앞 자리는 울타리 안쪽에서만 (앞이 다른 집에 막혀 뒤·옆으로 갈 때 울타리 너머 칸을 고르면 거기서 나와 거기로 돌아감)
-      const pen = denReach(d, fn), inPen = (p) => pen.has(`${Math.floor(p.i)},${Math.floor(p.j)}`);
-      let door = (den && d.flip ? [[fn, 0], [0, fn]] : [[0, fn], [fn, 0]]).concat([[fn - 1, fn], [fn, fn - 1], [-1, 0], [0, -1], [fn, fn], [-1, fn], [fn, -1], [-1, -1]])
-        .map(([a, b]) => ({ i: d.i + a + 0.5, j: d.j + b + 0.5 })).find((p) => free(p.i, p.j) && inPen(p));
-      for (let r = 2; !door && r <= 2; r++)
-        for (let a = -r; a <= r && !door; a++) for (let b = -r; b <= r && !door; b++)
+      // 문을 지나지 않고 닿는 칸부터 봄: 집 앞면이 울타리에 붙었을 때, 옆 문으로 돌아 나가면 닿는 울타리 바깥 칸에서 나오지 않게. 안에 빈칸이 없을 때만 문밖
+      let door, pen;
+      const inPen = (p) => pen.has(`${Math.floor(p.i)},${Math.floor(p.j)}`), sides = (den && d.flip ? [[fn, 0], [0, fn]] : [[0, fn], [fn, 0]]).concat([[fn - 1, fn], [fn, fn - 1], [-1, 0], [0, -1], [fn, fn], [-1, fn], [fn, -1], [-1, -1]]);
+      for (const shut of [true, false]) {
+        pen = denReach(d, fn, 3, shut);
+        door = sides.map(([a, b]) => ({ i: d.i + a + 0.5, j: d.j + b + 0.5 })).find((p) => free(p.i, p.j) && inPen(p));
+        for (let a = -2; a <= 2 && !door; a++) for (let b = -2; b <= 2 && !door; b++)
           if (free(d.i + a + 0.5, d.j + b + 0.5) && inPen({ i: d.i + a + 0.5, j: d.j + b + 0.5 })) door = { i: d.i + a + 0.5, j: d.j + b + 0.5 };
+        if (door) break;
+      }
       door ||= { i: d.i + 0.5, j: d.j + 1.5 };
       // 🌳 세계수 전설 동물: 나무 앞 왼쪽(수사슴)·오른쪽(부엉이)에서 나오고 잠
       const TD = { 'tree-stag': [2.1, 5.2], 'tree-owl': [5.2, 2.1] }[d.id];
@@ -12387,15 +12393,16 @@ export class Scene {
   // 움직이는 것(일꾼)의 그리기 순서: 건물 영역의 앞쪽(i 나 j 가 건물 끝보다 큼)에 있으면
   // 화면 y 가 건물 앞모서리보다 조금 위여도 건물보다 나중에(앞에) 그림. 판매대 앞을 지나가다 가려지던 문제
   // 여러 칸 장식 옆(앞쪽: i 나 j 가 장식 끝 이상)에서 화면상 그림 폭 안이면 그 장식보다 나중에(앞에) 그릴 깊이
+  // 앞으로 당겨진 것끼리는 원래 앞뒤 그대로 (own: 제 깊이) — 집 앞 울타리도 같은 식(inFront)이라, 그 앞의 건초·동물이 울타리에 덮이지 않음
   bigDecorBase(i, j, base) {
-    const x = iso.x(i, j);
+    const x = iso.x(i, j), own = base;
     for (const d of this.bigDecorNear(x)) {
       const n = footOf(d.id);
       if (!(i >= d.i + n || j >= d.j + n)) continue;
       if (!this.liftAt(i, j) !== !this.decorLift(d)) continue; // 🏞️ 언덕 위와 아래는 서로 앞뒤를 따지지 않음 (높이가 달라 겹쳐 보이는 자리가 다름)
       const cx = iso.x(d.i + n / 2, d.j + n / 2), half = Math.max(iso.x(n, 0) - iso.x(0, 0), (this.sp[artOf(d)]?.w || 0) / 2);
       if (x < cx - half - 2 || x > cx + half + 2) continue;
-      base = Math.max(base, iso.y(d.i + n, d.j + n) - 4 + 0.01);
+      base = Math.max(base, inFront(iso.y(d.i + n, d.j + n) - 4, own));
     }
     return base;
   }
@@ -13137,13 +13144,14 @@ export class Scene {
     for (const d of this.fence.length ? this.state?.decor || [] : []) {
       const n = footOf(d.id);
       if (n < 2 || WALKABLE_DECOR.has(d.id) || this.decorLift(d)) continue;
-      const b = iso.y(d.i + n, d.j + n) - 4 + 0.02;
+      const b = iso.y(d.i + n, d.j + n) - 4;
       for (let k = 0; k < n; k++) { putFront(`${d.i + k},${d.j + n - 1},L`, b); putFront(`${d.i + n - 1},${d.j + k},R`, b); }
-      for (let k = 0; k <= n; k++) { putFront(`v${d.i + k},${d.j + n}`, b); putFront(`v${d.i + n},${d.j + k}`, b); }
+      // 옆 모서리(k = 0) 기둥은 앞쪽 변에 울타리가 이어질 때만 — 집 옆에서 끝나는 울타리의 기둥이 집 앞 건초·동물 위로 튀어나오지 않게 (#51)
+      for (let k = 0; k <= n; k++) { if (k || FENCES[`${d.i},${d.j + n - 1},L`]) putFront(`v${d.i + k},${d.j + n}`, b); if (k || FENCES[`${d.i + n - 1},${d.j},R`]) putFront(`v${d.i + n},${d.j + k}`, b); }
     }
     for (const seg of this.fence) {
       const b0 = seg.kit && seg.gate ? this.fencePiece(seg).base : seg.base, up = frontOf.get(seg.post ? `v${seg.a.i},${seg.a.j}` : seg.key);
-      draw.push({ base: up != null ? Math.max(b0, up + (seg.post ? 0.01 : 0)) : b0, f: () => this.drawFenceSeg(seg) }); // 기둥은 벽보다 살짝 나중 (원래 순서 그대로)
+      draw.push({ base: up != null ? Math.max(b0, inFront(up, b0)) : b0, f: () => this.drawFenceSeg(seg) }); // 벽과 기둥의 순서도 원래 그대로
     }
     for (const run of this.bridgeRuns || []) this.bridgePartsUp(run, draw);
     this.railParts(draw, inView, light.night); // 🚝 모노레일 선로·열차

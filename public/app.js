@@ -1410,7 +1410,11 @@ function workCardHtml(id) {
     : cur
     ? `<span class="state">${t('⚙️ {name|으로} {made|을} 만드는 중', { name: `${cur.emoji} ${tr(cur.name)}`, made: tr(w.made) })}</span><div class="bar"><i style="width:${Math.round(w.progress * 100)}%"></i></div>`
     : `<span class="state">${s.stockCap ? t('💤 재료를 기다려요 — 창고에 재료가 들어오면 다시 일해요') : t('📦 창고가 있어야 재료를 모아 일해요')}</span>`;
-  const rows = w.inputs.map((x) => `<li class="${x.locked ? 'off' : ''} ${x.id === w.working ? 'now' : ''}"><span><b>${x.emoji} ${tr(x.name)}</b> ${x.locked ? t('농장 Lv.{n}부터', { n: x.level }) : t('창고 {n}개', { n: x.have.toLocaleString() })}</span><span>${t('하나에 +{c}🪙', { c: x.coins.toLocaleString() })}</span>${x.keep ? `<small class="keep-note">${t('📋 주문에 낼 {n}개는 쓰지 않고 남겨요', { n: x.keep.toLocaleString() })}</small>` : ''}</li>`).join('');
+  const pick = !w.stopped && w.inputs.filter((x) => !x.locked).length > 1; // 재료가 여럿이면 하나씩 아껴 둘 수 있음
+  const rows = w.inputs.map((x) => {
+    const have = x.locked ? t('농장 Lv.{n}부터', { n: x.level }) : t('창고 {n}개', { n: x.have.toLocaleString() }), gain = x.spared ? t('아껴 두는 중') : t('하나에 +{c}🪙', { c: x.coins.toLocaleString() }), name = `<b>${x.emoji} ${tr(x.name)}</b>`;
+    return `<li class="${x.locked ? 'off' : ''} ${x.id === w.working ? 'now' : ''} ${x.spared ? 'spared' : ''}">${pick && !x.locked ? `<span>${name}<br>${have} · ${gain}</span><button class="pbtn ${x.spared ? '' : 'alt'} spare" data-spare="${x.id}" data-on="${x.spared ? 0 : 1}">${x.spared ? `▶ ${t('다시 쓰기')}` : `🧺 ${t('아껴 두기')}`}</button>` : `<span>${name} ${have}</span><span>${gain}</span>`}${x.keep && !x.spared ? `<small class="keep-note">${t('📋 주문에 낼 {n}개는 쓰지 않고 남겨요', { n: x.keep.toLocaleString() })}</small>` : ''}</li>`;
+  }).join('');
   const milkTip = id === 'cheese-workshop' && !s.cowPens ? `<span class="muted">${t('🐄 소 목장이 있어야 우유가 들어와요')}</span>` : '';
   return head(`<span class="recipe">${ins} → ${made} <span class="muted">(${t('재료 값 ×{x}', { x: w.mult })})</span></span>
     <span class="muted">${speed} · ${rate}</span>${state1}${milkTip}
@@ -1608,6 +1612,17 @@ $('work-card').addEventListener('click', async (e) => {
     e.stopPropagation();
     if (fs.classList.contains('on')) return void scene.focusFieldSign(fs.dataset.fsign);
     if (await act({ type: 'setFieldSign', spot: fs.dataset.fsign })) { toast(`🪧 ${t('구획 팻말을 {spot}에 세워요', { spot: t(FIELD_SIGN_SPOTS.find(([k]) => k === fs.dataset.fsign)[1]) })}`); renderWorkCard(); scene.focusFieldSign(fs.dataset.fsign); }
+    return;
+  }
+  const sp = e.target.closest('[data-spare]');
+  if (sp && workCardId) { // 🧺 재료 하나만 아껴 두기·다시 쓰기
+    e.stopPropagation();
+    const on = sp.dataset.on === '1', w = state.workshops?.[workCardId], x = w?.inputs.find((q) => q.id === sp.dataset.spare);
+    if (x && await act({ type: 'pauseWorkshop', id: workCardId, input: x.id, on })) {
+      const name = `${x.emoji} ${tr(x.name)}`;
+      toast(on ? t('{name|은} 아껴 둘게요 — 창고에 쌓여요', { name }) : t('{name|으로} 다시 {made|을} 만들어요', { name, made: tr(w.made) }));
+      renderWorkCard();
+    }
     return;
   }
   const b = e.target.closest('[data-pause]');

@@ -808,7 +808,8 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .work-card .ins { list-style: none; margin: 2px 0 0; padding: 6px 0 0; border-top: 1px dashed rgba(110, 68, 34, .3); display: grid; gap: 3px; font-size: 12px; }
 .work-card .ins li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; }
 .work-card .ins li .keep-note { grid-column: 1 / -1; color: var(--muted); font-size: 11px; word-break: keep-all; } /* 주문 몫 안내는 값 줄과 섞이지 않게 아랫줄에 */
-.work-card .ins li > span:last-child { white-space: nowrap; }
+.work-card .ins li > span + span { white-space: nowrap; }
+.work-card .ins li:has(.spare) { align-items: center; padding: 3px 0; line-height: 1.45; } .work-card .ins .spare { margin: 0; padding: 4px 9px 5px; font-size: 12px; white-space: nowrap; } .work-card .ins li.spared > span { opacity: .6; }
 .work-card .ins li.off { opacity: .45; }
 .work-card .ins li.now b { color: #3c8a2a; }
 .conv-card { width: 300px; align-items: flex-start; } /* 🔆☁️ 장치 카드: 긴 까닭 문장은 줄바꿈 */
