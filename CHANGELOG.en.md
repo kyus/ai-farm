@@ -18,6 +18,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🌟 Constellations you already completed stay as they are — half-filled ones are completed once you find them in the sky
 - 🗺️ Set out right from the dig with the treasure maps you find — click the maps at the bottom right of the dig board to go to the expedition camp
 - 🫙 Workshops can save one ingredient at a time — to stock up on blueberries, click the jam workshop and choose “Save it”; the jam is then made from strawberries only
+- 💾 Fixed farms sometimes starting over after the computer suddenly shut down — if the save file is damaged, your farm now comes back on its own from a backup made every hour
+- 🏡 Fixed the same farm being able to run twice and overwrite itself
 - 🪵 Fixed fences showing in front of decorations placed before a house
 - 🐾 Fixed pets sometimes appearing outside the fence around their home
 - 🧺 Fixed the × button on the expedition lunch board being covered by a food slot

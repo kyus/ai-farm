@@ -54,14 +54,15 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 | `public/pens.js` | 🐄🐔 목장·닭장 자리 판정 `penMoods`(😣 답답·🌿 넉넉), 🪄 한 번에 풀기(간격 띄우기) 계획 `penSpreadPlan` | 답답·넉넉 규칙·배율 |
 | `src/star-sky.js`·`src/unicorn.js` | 🔭 별자리 찾기와 ✨ 별 잇기의 규칙·답 (답은 서버만 알고 화면엔 별·숫자·빛줄기만 보냄). 별 잇기 자세 `POSES`(별 자리·선)와 순서·기회 `UNI` | 별 자리·난이도·기회 수 |
 | `public/sky-board.js`·`public/new-stars.js` | 밤하늘 창: 별자리 찾기(니콜라·망원경·별지도)와 그 안에서 열리는 별 잇기. 잇기 규칙은 서버와 같이 쓰는 `public/star-lines.js` | 밤하늘 화면·대사·연출 |
+| `src/save-file.js` | 💾 저장 쓰기(디스크에 적힌 것을 확인한 뒤 바꿔 끼움)·하루와 한 시간 백업·깨졌을 때 쓸 백업 찾기·같은 저장으로 이미 켜진 농장 확인 | 저장·백업 방식 |
 | `public/assets/` | `tiles/` 바닥, `sprites/` 농부·작물·아이콘(SVG), `buildings/` `nature/` `props/` 일러스트(WebP+PNG), `fonts/` UI 글꼴 | 그림 교체 |
 | `tools/` | `build-tiles.mjs` `build-sprites.mjs` (코드로 그리는 에셋), `extract-sprite.py` (생성 이미지 배경 제거·축소) | 에셋 다시 만들기 |
 | `.claude-plugin/` `plugin/` | Claude Code 플러그인 마켓플레이스와 플러그인(스킬 `farm`: 켜기·끄기·확인) | 운영 방법이 바뀔 때 `plugin/skills/farm/SKILL.md` |
 | `test/` | 저장 마이그레이션 테스트(`npm test`), `fixtures/` 에 버전별 예전 저장 샘플 | 저장 구조 변경 시 |
-| `~/.ai-farm/` | `save.json` 저장, `server.log` 로그 (초기화하려면 서버를 끄고 save.json 삭제) | — |
+| `~/.ai-farm/` | `save.json` 저장, `server.log` 로그 (처음부터 다시 하려면 서버를 끄고 `save*.json` 을 모두 다른 폴더로 옮기기 — save.json 만 지우면 백업으로 되살아남) | — |
 
 행동(`POST /api/action` 의 `type`): `plant` `harvest` `harvestAll` `fertilize` `upgrade` `buyDecor` `placeDecor` `moveDecor`
-`storeDecor` `moveBuilding` `paintGround` `placeField` `moveField` `clearTrees` `startFrontier` `reset`
+`storeDecor` `moveBuilding` `paintGround` `placeField` `moveField` `clearTrees` `startFrontier`
 
 ### 자주 하는 변경이 닿는 곳
 
@@ -78,11 +79,12 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 - **저장 구조 변경**: `src/game.js` 의 `SAVE_VERSION` 을 올리고 `MIGRATIONS` 에 변환 함수 추가 → `test/fixtures/` 에 샘플 → `npm test`
 - `src/` 를 바꾸면 서버 재시작, `public/` 만 바꿨다면 브라우저 새로고침이면 됩니다
 
-### 하루 백업 (되돌리기)
+### 백업 (되돌리기)
 
-서버는 하루에 한 번, 그날 처음 저장하기 직전의 농장을 `~/.ai-farm/save.day-YYYY-MM-DD.json` 으로 남겨요 (최근 7일치만, `BACKUP_DAYS`).
+서버는 하루에 한 번 `~/.ai-farm/save.day-YYYY-MM-DD.json`(최근 7일치, `BACKUP_DAYS`), 한 시간에 한 번 `save.hour-YYYY-MM-DD-HH.json`(최근 24개, `BACKUP_HOURS`)으로
+새로 저장하기 직전의 농장을 남겨요. 멀쩡히 읽히는 저장만 남기고, 깨진 저장은 백업하지 않아요.
 실수로 모두 팔았거나 아끼던 장식을 치웠다면: 서버를 끄고(`kill $(lsof -ti tcp:4317)`) 돌아가고 싶은 날의 파일을 `save.json` 으로 복사한 뒤 다시 켜요.
-그날 아침(처음 켠 때) 상태로 돌아가요.
+`save.day-` 는 그날 아침(처음 켠 때), `save.hour-` 는 그 시각이 막 됐을 때 상태예요.
 
 ### 저장 버전과 업데이트
 
@@ -90,7 +92,9 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 
 - **예전 버전 저장** → 원본을 `~/.ai-farm/save.v<N>.bak.json` 으로 백업한 뒤 지금 버전으로 차례차례 변환합니다
 - **더 새 버전 저장**(예전 프로그램으로 열었을 때) → 저장을 건드리지 않고 "업데이트해 주세요" 를 띄운 채 서버를 켜지 않습니다
-- **깨진 저장**(JSON 이 아님) → `save.broken-<시각>.json` 으로 남겨 두고 새 농장으로 시작합니다
+- **깨진 저장**(JSON 이 아님) → `save.broken-<시각>.json` 으로 남겨 두고, 가장 최근의 멀쩡한 백업으로 되살린 뒤 촌장이 화면에서 언제 농장인지 알립니다 (`state.restored`). 백업이 하나도 없을 때만 새 농장으로 시작합니다
+- **없어진 저장** → 백업이 있으면 똑같이 되살립니다
+- **같은 저장으로 이미 켜진 농장이 있을 때** → 포트가 달라도 켜지 않고 그 주소를 알려 줍니다 (`farmUsing`). 따로 켜려면 `AI_FARM_HOME` 으로 저장 폴더를 나눠요
 
 ## 에셋 다시 만들기
 

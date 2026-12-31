@@ -5314,4 +5314,9 @@ export const EN = {
   "길잡이별은 다 알려 줬어요. ② 별만 찾으면 돼요": "The guide stars have told us all they can. Just star ② left",
   "길잡이별은 다 알려 줬어요": "The guide stars have told us all they can",
   "찾을 별자리가 없어요": "No constellation to find",
+  "농부 양반, 놀라지 말게. 농장 장부가 그만 못 쓰게 됐지 뭔가. 다행히 내가 따로 베껴 둔 게 있어 그대로 되살려 놓았네.": "Don't be alarmed, my friend. The farm ledger got ruined, but luckily I had made a copy, so I've brought your farm back from it.",
+  "농부 양반, 미안하네. 농장 장부가 그만 못 쓰게 됐는데 베껴 둔 것도 없지 뭔가. 새 장부를 펼쳐 놓았네.": "I'm sorry, my friend. The farm ledger got ruined, and there was no copy to be found. I've opened a new one for you.",
+  "{d}의 농장으로 되살렸어요": "Your farm is back as it was on {d}",
+  "새 농장으로 시작했어요": "Started a new farm",
+  "못 쓰게 된 저장 파일은 {f} 로 남겨 뒀어요": "The damaged save file is kept as {f}",
 };

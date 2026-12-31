@@ -832,7 +832,7 @@ const inScene = () => document.body.classList.contains('scenic');
 const outing = () => expUi.open || inScene() || performance.now() < holdUntil;
 // 🚪 저절로 뜨는 창은 모두 이 줄에 세워 한 문으로만 내보냄 (먼저 선 것이 먼저). outing 동안은 통째로 기다렸다가 끝나면 차례로.
 // 새로 만드는 창도 여기에만 — 다른 데서 따로 부르지 않음 (test/auto-pops.test.mjs 가 확인). 누른 결과로 뜨는 창(확인·납품 인사)은 바로 떠야 하니 해당 없음
-const AUTO_POPS = [maybeLevelUp, maybeHouseParty, maybeGoddessIntro, maybePremiumIntro, maybeGuestRoomIntro, maybeDigIntro, maybeMossOut, maybeMossIntro, maybeSpirit, maybeMapIntro, maybeMapKeep, maybeWheelIntro,
+const AUTO_POPS = [maybeRestored, maybeLevelUp, maybeHouseParty, maybeGoddessIntro, maybePremiumIntro, maybeGuestRoomIntro, maybeDigIntro, maybeMossOut, maybeMossIntro, maybeSpirit, maybeMapIntro, maybeMapKeep, maybeWheelIntro,
   maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake, maybeWild, maybeUnicorn, maybeFlea];
 function autoPops() {
   if (outing()) { popHeld ||= Date.now(); return; }
@@ -909,6 +909,24 @@ async function wildPut() {
   const at = scene.wild?.here(), r = await actResult({ type: 'wildCarrot' }); if (!r.ok) return;
   if (at) scene.lookAt(at);
   const h = scene.hourNow(); wildSay([h >= 19 || h < 6 ? '금방 오지 않을까요?' : '해가 지면 오지 않을까요?', '우린 멀찍이서 봐요']);
+}
+// 💾 저장 파일이 깨지거나 없어져 백업으로 되살아난 뒤 처음 여는 화면: 촌장이 언제 농장인지 알림. '고맙습니다' 를 눌러야 본 것으로 (그 전에 닫으면 다음에 다시)
+function maybeRestored() {
+  const L = state?.restored; if (!L || maybeRestored.on || document.visibilityState !== 'visible' || !versionChecked || !introQuiet(true)) return; // true: 어제의 농장·새 버전 소식보다 먼저
+  maybeRestored.on = updateNotice = true; clearTimeout(thanksTimer);
+  const when = L.at && new Date(L.at).toLocaleString(getLang() === 'ko' ? 'ko-KR' : 'en-US', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const el = $('thanks'); el.classList.remove('out');
+  // keep-scroll-ok: 한 번 띄움
+  el.innerHTML = `<div class="card update">
+    <div class="person"><img src="/assets/portraits/chief.webp" alt=""></div>
+    <div class="body">
+      <div class="who">${t('촌장 할아버지')}</div>
+      <div class="say">${when ? t('농부 양반, 놀라지 말게. 농장 장부가 그만 못 쓰게 됐지 뭔가. 다행히 내가 따로 베껴 둔 게 있어 그대로 되살려 놓았네.') : t('농부 양반, 미안하네. 농장 장부가 그만 못 쓰게 됐는데 베껴 둔 것도 없지 뭔가. 새 장부를 펼쳐 놓았네.')}</div>
+      <div class="notice"><b>📌 ${t('공고')}</b>${when ? t('{d}의 농장으로 되살렸어요', { d: `<b>${when}</b>` }) : t('새 농장으로 시작했어요')}</div>
+      <div class="btns"><button class="pbtn go" data-update="later" data-restored>${t('고맙습니다')}</button></div>
+      ${L.kept ? `<small class="upd-hint">${t('못 쓰게 된 저장 파일은 {f} 로 남겨 뒀어요', { f: esc(L.kept) })}</small>` : ''}
+    </div></div>`;
+  el.hidden = false;
 }
 async function maybeWild() {
   const w = state?.wild; if (!w?.news || maybeWild.on || $('loading') || document.visibilityState !== 'visible' || editing || performance.now() < 5000 || !introQuiet()) return;
@@ -4380,6 +4398,7 @@ $('thanks').addEventListener('click', (e) => {
     const scb = e.target.closest('[data-showcase]');
     if (scb) { updateNotice = false; closeThanks(); return openShowcase(SHOWCASES.find((x) => x.ver === scb.dataset.showcase)); } // 🎬 공고의 링크: 닫고 바로 구경
     if (!e.target.closest('[data-update="later"]')) return; // 공고문은 버튼으로만 닫음
+    if (e.target.closest('[data-restored]')) actResult({ type: 'restoredSeen' });
     updateNotice = false;
     if (updateShowcase && (updateShowcase.mode === 'always' || !showcaseSeen(updateShowcase.e))) showcasePending = updateShowcase.e; // 공고를 닫으면 이어서 새 랜드마크 구경
     return closeThanks();

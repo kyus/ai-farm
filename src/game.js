@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardText } from './records.js';
+import { parseSave, writeSafe, keepBackups, newestBackup } from './save-file.js';
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
@@ -31,7 +32,6 @@ export const SAVE_VERSION = 45;
 // 🪧 구획 팻말 자리: 앞 모서리 · 입구 옆 · 꼭대기 꼭지점 (같은 작물만 심긴 구획에 그 작물 팻말)
 export const FIELD_SIGN_SPOTS = ['front', 'gate', 'top'];
 export const FIELD_SIGN_DEFAULT = 'top';
-export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -1499,11 +1499,12 @@ export class Game {
       const from = migrateSave(saved);
       if (from < SAVE_VERSION) {
         const bak = this.file.replace(/\.json$/, '') + `.v${from}.bak.json`;
-        if (!fs.existsSync(bak)) fs.copyFileSync(this.file, bak); // 원본 그대로 백업 (이미 있으면 첫 백업을 지킴)
+        if (!fs.existsSync(bak)) fs.copyFileSync(this.source, bak); // 원본 그대로 백업 (이미 있으면 첫 백업을 지킴)
         console.log(`🔧 저장을 v${from} → v${SAVE_VERSION} 로 올렸어요 (원본 백업: ${bak})`);
       }
       s = { ...s, ...saved, upgrades: { ...s.upgrades, ...saved.upgrades } };
     }
+    if (this.lost) s.restored = this.lost; // 화면이 한 번 알리고 지움 (restoredSeen)
     // 서버가 꺼져 있던 동안의 성장 (부스트 없이, 최대 12시간)
     const offline = Math.min((Date.now() - s.lastTick) / 1000, offlineCapOf(s));
     this.state = s;
@@ -1520,47 +1521,42 @@ export class Game {
     return s;
   }
 
-  // 저장 읽기. 없으면 null. 깨진 파일이면 옆에 남겨 두고 새 농장으로 (그냥 덮어쓰면 복구할 길이 없음)
+  // 저장 읽기. 깨졌거나 없어졌으면 가장 최근의 멀쩡한 백업으로 되살리고(깨진 파일은 옆에 남김), 백업도 없으면 null → 새 농장.
+  // this.source: 실제로 읽은 파일 · this.lost: 되살린 일이 있으면 화면에 알릴 것 { at: 되돌아간 때 | null, kept: 남겨 둔 깨진 파일 }
   readSave() {
-    let text;
+    this.source = this.file;
+    this.lost = null;
+    let text = null;
     try {
       text = fs.readFileSync(this.file, 'utf8');
     } catch (e) {
-      if (e.code === 'ENOENT') return null;
-      throw e;
+      if (e.code !== 'ENOENT') throw e;
     }
-    try {
-      const saved = JSON.parse(text);
-      if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
-    } catch {}
-    const broken = this.file.replace(/\.json$/, '') + `.broken-${Date.now()}.json`;
-    fs.copyFileSync(this.file, broken);
-    console.log(`⚠️ 저장 파일을 읽을 수 없어 새 농장으로 시작해요. 원래 파일은 남겨 뒀어요: ${broken}`);
-    return null;
+    const saved = text === null ? null : parseSave(text);
+    if (saved) return saved;
+    const back = newestBackup(this.file);
+    if (text === null && !back) return null; // 처음 온 농부
+    let kept = null;
+    if (text !== null) {
+      kept = this.file.replace(/\.json$/, '') + `.broken-${Date.now()}.json`;
+      fs.copyFileSync(this.file, kept);
+    }
+    this.lost = { at: back ? back.at || null : null, kept: kept && path.basename(kept) };
+    const why = kept ? `저장 파일이 깨져 있어요 (원래 파일은 남겨 뒀어요: ${kept})` : `저장 파일이 없어졌어요 (${this.file})`;
+    if (!back) {
+      console.log(`⚠️ ${why}\n   되살릴 백업이 없어 새 농장으로 시작해요.`);
+      return null;
+    }
+    console.log(`⚠️ ${why}\n   가장 최근 백업으로 되살렸어요: ${back.file} (${new Date(back.at).toLocaleString('ko-KR')})\n   처음부터 다시 시작하려던 거라면: 농장을 끄고 ${path.dirname(this.file)} 의 ${path.basename(this.file, '.json')}*.json 을 모두 다른 폴더로 옮긴 뒤 켜세요.`);
+    this.source = back.file;
+    return back.state;
   }
 
   save(now = Date.now()) {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    this.dailyBackup(now);
-    const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.state));
-    fs.renameSync(tmp, this.file);
-  }
-
-  // 하루 한 번 백업: 그날 처음 저장하기 직전의 저장을 save.day-YYYY-MM-DD.json 으로 (실수로 팔거나 치운 걸 되돌릴 수 있게).
-  // 최근 BACKUP_DAYS 개만 남김. 되돌리려면 서버를 끄고 그 파일을 save.json 으로 복사
-  dailyBackup(now = Date.now()) {
-    const day = localDay(now);
-    if (this.backupDay === day) return;
-    this.backupDay = day;
-    try {
-      if (!fs.existsSync(this.file)) return;
-      const base = this.file.replace(/\.json$/, ''), out = `${base}.day-${day}.json`;
-      if (!fs.existsSync(out)) fs.copyFileSync(this.file, out);
-      const dir = path.dirname(this.file), prefix = `${path.basename(base)}.day-`;
-      const old = fs.readdirSync(dir).filter((f) => f.startsWith(prefix) && /\.day-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().slice(0, -BACKUP_DAYS);
-      for (const f of old) fs.rmSync(path.join(dir, f), { force: true });
-    } catch (e) { console.log(`⚠️ 하루 백업을 만들지 못했어요: ${e.message}`); }
+    // 하루·한 시간 백업. 되돌리려면 서버를 끄고 그 파일을 save.json 으로 복사
+    try { keepBackups(this.file, (this.backedUp ||= {}), now); } catch (e) { console.log(`⚠️ 백업을 만들지 못했어요: ${e.message}`); }
+    writeSafe(this.file, JSON.stringify(this.state));
   }
 
   // 👑 숙련 5등급(명인) 작물 id 목록 · 🌟 황금열매는 명인이 하나라도 있으면 열림
@@ -4953,6 +4949,7 @@ export class Game {
       case 'skyHint': return this.skyHint();
       case 'wildCarrot': return this.wildCarrot();
       case 'wildScare': return this.wildScare();
+      case 'restoredSeen': delete this.state.restored; return { ok: true };
       case 'wildSeen': return this.wildSeen();
       case 'unicornOpen': return this.unicornOpen(!!action.met);
       case 'unicornLink': return this.unicornLink(action.w);
@@ -4991,9 +4988,6 @@ export class Game {
       case 'openTreeGift': return this.openTreeGift(action.uid);
       case 'convertNow': return this.convertNow(action.kind);
       case 'namePet': return this.namePet(action.uid, action.name);
-      case 'reset':
-        this.state = freshState();
-        return { ok: true };
       default: return fail('알 수 없는 행동');
     }
   }
@@ -5893,6 +5887,7 @@ export class Game {
       wish: this.wishView(),
       goldenEggs: this.goldenEggView(),
       stars: this.starsView(),
+      restored: s.restored || null, // 💾 백업으로 되살아났으면 촌장이 한 번 알림
       unicorn: unicornView(s), // 🦄 별지도에 없는 별들 · 막 내려온 유니콘
       wild: wildView(s.wild, this.wildNight(), this.wildPass),
       dig: this.digView(),

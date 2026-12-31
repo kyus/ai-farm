@@ -218,9 +218,9 @@ Codex 만 WSL 이라면 Windows 에서 켤 때 `CODEX_HOME` 을 WSL 의 `.codex`
 | 로그 보기 | `AI Farm 로그 최근 거 보여줘` |
 | 사용량 없이 구경 | `AI Farm 데모 모드로 띄워줘` |
 | 저장 백업 | `~/.ai-farm/save.json 백업해줘` |
-| 처음부터 다시 | `AI Farm 끄고 저장 초기화해줘` (저장이 지워지니 백업부터 부탁하는 걸 추천) |
+| 처음부터 다시 | `AI Farm 끄고 ~/.ai-farm 의 save*.json 을 모두 다른 폴더로 옮긴 다음 다시 켜줘` |
 
-서버가 매일 남기는 백업으로 되돌리는 방법은 [하루 백업](docs/DEVELOPMENT.md#하루-백업-되돌리기)에 있어요.
+서버가 한 시간마다·매일 남기는 백업으로 되돌리는 방법은 [백업](docs/DEVELOPMENT.md#백업-되돌리기)에 있어요.
 
 ## 더 알아보기
 
