@@ -40,6 +40,13 @@ test('🐴 말 타기: 하트 다섯 개면 태워 주고, 펫 넷과 상관없�
   assert.ok(g.expRide(null).ok); assert.equal(g.expView().ride, undefined);
   g.expRide(8810); g.state.decor = g.state.decor.filter((d) => d.uid !== 8810); assert.equal(g.expView().ride, undefined, '마구간을 치우면 안 탄 것');
 });
+test('🦄 유니콘: 식량도 20% 덜 들고, 이길 때마다 살아 있는 펫이 모두 조금 회복', () => {
+  const trip = (home) => { const g = withParty(); g.state.decor.push({ id: home, uid: 8811, i: 44, j: 30 }); g.state.pets[8811] = { love: 150 }; assert.ok(g.expRide(8811).ok); g.expOpen(1); assert.ok(g.expStart([8800, 8801, 8802, 8803], LUNCH).ok); const e = g.state.exp; e.seed = 77; for (const p of e.party) { p.pet = 'dog-corgi'; p.hp = Math.round(p.max * 0.8); p.atk *= 30; } e.party[3].hp = 0; const id = e.nodes.find((n) => n.L === 0).id; e.nodes[id].type = 'battle'; let r = g.expMove(id); if (r.room.wait) r = g.expOrder(0, { auto: true }); return { e, room: r.room }; };
+  const pony = trip('pony-stable'), uni = trip('unicorn-stable'); assert.ok(pony.room.win && uni.room.win); assert.equal(uni.e.ride, 'pony-unicorn');
+  assert.equal(lunchMeals(pony.e.lunch), lunchMeals(uni.e.lunch)); assert.ok(!(pony.room.gifts || []).some((x) => x.ride));
+  const horn = uni.room.gifts.find((x) => x.ride === 'pony-unicorn'); assert.ok(horn.heal.length);
+  uni.e.party.forEach((p, i) => { const was = pony.e.party[i].hp, up = was > 0 ? Math.min(p.max - was, Math.round(p.max * MOUNTS['pony-unicorn'].heal)) : 0; assert.equal(p.hp, was + up); });
+});
 test('🐴 말 배달: 하루 첫 보통 주문만 보상 2배 · 특급 주문은 그대로고 오늘 몫도 안 씀', () => {
   const g = withPony(); const order = (id, more = {}) => ({ id, from: '카페 주인', items: { carrot: 10 }, coins: 1000, fert: 0, kind: 'coins', expires: Date.now() + 9e6, ...more }), pay = (id) => { const was = g.state.coins, r = g.deliverOrder(id); assert.ok(r.ok, r.error); return [g.state.coins - was, r.horse]; };
   g.state.stock.carrot = 999; g.state.orders = [order(1, { special: true }), order(2), order(3), order(4)]; const mult = (id) => g.view().orders.find((o) => o.id === id); assert.equal(mult(1).horse, undefined); assert.equal(mult(2).horse, 2);

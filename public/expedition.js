@@ -326,7 +326,7 @@ export const EXP_FEAST = { turns: 50, xp: 0.3 };
 export const feastBonus = (meals, pets, star) => (pets > 0 ? Math.min(1, meals / (EXP_FEAST.turns * pets * EXP_LUNCH_EAT[star])) * EXP_FEAST.xp : 0);
 export const lunchMeals = (l) => (l ? Object.entries(l.items || {}).reduce((a, [id, n]) => a + n * (EXP_LUNCH[id] || 0), l.open || 0) : 0); // 바구니에 남은 식량
 // 🐴 농부의 탈것: 펫 넷은 싸우고 농부는 탐 — 자리·힘·훈련과 상관없고, 짐을 실어 줘서 식량이 덜 듦(eat). 하트를 다 채운 적이 있으면 태워 줌
-export const MOUNTS = { pony: { eat: 0.8 }, 'pony-night': { eat: 0.8 } }; // 밤하늘 망아지도 조랑말과 같음
+export const MOUNTS = { pony: { eat: 0.8 }, 'pony-night': { eat: 0.8 }, 'pony-unicorn': { eat: 0.8, heal: 0.05 } }; // 밤하늘 망아지도 조랑말과 같음 · heal: 🦄 싸움에서 이길 때마다 모두 최대 체력의 몇 배 회복
 export const eatOf = (star, ride) => Math.round(EXP_LUNCH_EAT[star] * (MOUNTS[ride]?.eat || 1)); // 펫 하나가 한 차례에 먹는 식량
 export const lunchTurns = (meals, pets, star, ride) => (pets > 0 ? Math.floor(meals / (pets * eatOf(star, ride))) : 0);
 export function eatLunch(l, meals) { // 먹다 만 것부터, 그다음 싼 작물부터. open: 먹다 만 작물에 남은 식량

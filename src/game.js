@@ -2,13 +2,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ACHIEVEMENTS, DAYS_KEPT, localDay, snapshot, dayDelta, streak, rewardText } from './records.js';
+import { parseSave, writeSafe, keepBackups, newestBackup } from './save-file.js';
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
 import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS, LANDS, inMossLand, mossGround } from '../public/frontier.js';
 import { groundOpen, layGround } from '../public/grounds.js';
-import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
+import { CONSTELLATIONS, CONSTELLATION, STAR_SEASONS } from '../public/stars.js';
+import { countSkies, workSkies, newSky, pickSky, guideStar, skyView } from './star-sky.js';
+import { UNI, openLinks, linkWay, guideLink, unicornView } from './unicorn.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX, JUNK } from '../public/relics.js';
 import { WILD, freshWild, dawn, nextMorning, wildView } from './wild.js';
 import { SITE, FIRST, DEEP, realCount, JUNK_SELL, SKIP, siteSkip, deepOf, newSite, digAt, siteClear, siteOver, siteSize, siteView } from './dig-site.js';
@@ -25,11 +28,10 @@ const fail = (k, v) => ({ ok: false, error: ko(k, v), msg: msg(k, v) });
 // 저장 구조를 바꾸면: SAVE_VERSION 을 1 올리고, MIGRATIONS 에 "이전 버전 → 새 버전" 함수를 하나 추가한다.
 // 예전 함수는 지우거나 고치지 않는다 (아주 오래된 저장도 차례로 올라와야 하므로).
 // test/fixtures/ 에 새 버전 저장 샘플을 하나 남기고 `npm test` 로 확인한다.
-export const SAVE_VERSION = 44;
+export const SAVE_VERSION = 45;
 // 🪧 구획 팻말 자리: 앞 모서리 · 입구 옆 · 꼭대기 꼭지점 (같은 작물만 심긴 구획에 그 작물 팻말)
 export const FIELD_SIGN_SPOTS = ['front', 'gate', 'top'];
 export const FIELD_SIGN_DEFAULT = 'top';
-export const BACKUP_DAYS = 7; // 하루 백업(save.day-날짜.json)을 며칠치 남길지
 
 // MIGRATIONS[n]: 버전 n 저장 → 버전 n+1. 저장 객체를 그 자리에서 고친다.
 // 이 함수들은 지금 코드의 상수(START_DECOR 등)가 아니라 그 시점의 값에 기대야 안전하지만,
@@ -348,6 +350,8 @@ export const MIGRATIONS = {
     s.special ??= { got: {} }; // ✨ 특상품
     s.crewDays ??= { n: 0, last: null }; // 🍭 일꾼 여럿이 함께 일한 날
   },
+  // v44 → v45: 🦄 별지도에 없는 별들. 이미 네 계절 별자리를 다 찾은 농장에는 advanceUnicorn 이 곧 띄움
+  44(s) { s.unicorn ??= null; },
 };
 // 예전 저장의 연 날 추정: 하루 기록(days, 30일 보관)의 가장 이른 날 0시, 업적·소식 시각 중 가장 이른 것
 // (아주 예전 업적엔 시각 대신 1 같은 값이 있어 2020년 앞은 버림)
@@ -788,6 +792,7 @@ export const DECOR_CATS = [
   { id: 'landmark', name: '🏛️ 랜드마크', desc: '높은 레벨에 열리는 커다란 명소 — 종류마다 하나씩, 농장의 얼굴이 돼요' },
   { id: 'gourmet', name: '🎁 이웃 꾸러미', desc: '이웃들이 특등급 답례로 건네는 살림' },
 ];
+const UNICORN_STABLE = 'unicorn-stable'; // 🦄
 export const DECOR = [
   { id: 'bush',        name: '덤불', cat: 'nature',       cost: 20 },
   { id: 'barrel',      name: '나무통', cat: 'farm',     cost: 30 },
@@ -889,6 +894,7 @@ export const DECOR = [
   { id: 'alpaca-barn', name: '알파카 오두막', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'alpaca', petName: '알파카', perk: '알파카 한 마리 입양 (떠돌이 상인 전용)', short: '🦙 입양' },
   { id: 'pony-stable', name: '조랑말 마구간', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'pony', petName: '제주 조랑말', perk: '제주 조랑말 한 마리 입양 (떠돌이 상인 전용)', short: '🐴 입양' }, // 싸우지 않고 농부가 타는 탈것 (MOUNTS)
   { id: 'night-stable', name: '별빛 마구간', cat: 'pets', cost: null, merchant: true, noTrade: true, wild: true, foot: 2, pet: 'pony-night', petName: '밤하늘 망아지', perk: '밤하늘 망아지 한 마리 입양', short: '🐴 입양' }, // 🌌 상인이 팔지 않고, 밤마다 찾아오는 망아지를 길들이면 받음 (wild.js)
+  { id: UNICORN_STABLE, name: '무지개 마구간', cat: 'pets', cost: null, merchant: true, noTrade: true, sky: true, foot: 2, pet: 'pony-unicorn', petName: '유니콘', perk: '유니콘 한 마리 입양', short: '🦄 입양' }, // 🦄 별지도에 없는 별들을 다 이으면 받음 (finishUnicorn)
   // season: 그 계절에만 상인이 데려옴 (아기 펭귄은 겨울 한정)
   { id: 'penguin-igloo', name: '아기 펭귄 이글루', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'penguin', petName: '아기 펭귄', perk: '아기 펭귄 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐧 입양' },
   { id: 'polar-bear-den', name: '아기 북극곰 눈굴', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'polarbear', petName: '아기 북극곰', perk: '아기 북극곰 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐻‍❄️ 입양' },
@@ -1199,6 +1205,7 @@ export const PET_SKILLS = {
   stag: '🦌 세계수의 기운을 모아 줘요 — 세계수 카드가 3시간 → 2시간마다',
   owl: '🦉 밤새 농장을 지켜봐요 — 밤(19~6시)엔 수집 +20%',
   pony: '🐴 하루 첫 주문을 말로 배달해요 — 보상 2배, 원정 갈 땐 농부를 태워 줘요',
+  'pony-unicorn': '🦄 하루 첫 주문을 말로 배달해요 — 보상 2배, 원정 갈 땐 농부를 태우고 싸움에서 이길 때마다 펫들을 치료해 줘요', // 조랑말 특기 + 치유 (종류 이름이 먼저, 없으면 종 이름)
   gumiho: '🌙 흙 속의 반짝임을 알아봐요 — 발굴지에서 흙을 팔 때 15% 로 강화 원석 하나',
 };
 export { GUMIHO_STONE_P } from '../public/expedition.js';
@@ -1371,7 +1378,7 @@ function freshState() {
     railThemes: [], // 🚝 가진 계절 테마
     goldenEggs: {}, // 🥚 황금 닭장 uid → { acc, egg, at: 숨긴 자리 {di, dj} }
     dig: freshDig(), // ⛏️ 발굴지 { acc: 다음 조각까지 일한 초, shards: 나와 있는 조각 [{id}], got: 유물 id → 맞춘 조각 수, antique: 골동품으로 판 조각 수 }
-    stars: freshStars(), // 🔭 별똥별 { acc·need: 다음 별까지 밤 초, fallen: 바닥에 떨어진 별 [{id, di, dj}], got: 별자리 id → 켠 별 수, dust: 별가루가 된 별 수, caught: 잡은 지나가는 별 수 }
+    stars: freshStars(), // 🔭 별똥별 { acc·need: 다음 별까지 밤 초, fallen: 바닥에 떨어진 별 [{id, di, dj}], got: 별자리 id → 켠 별 수(찾으면 다 켜짐), dust: 별가루가 된 별 수, caught: 잡은 지나가는 별 수, sky: 지금 찾는 하늘(star-sky.js), skies: 기다리는 별지도, solved: 찾은 횟수, hint: 길잡이별 }
     houseTier: 1, // 🏠 농가 증축 단계
     cleared: {}, // 벤 숲 칸 "i,j" → 1
     layoutVer: 2,
@@ -1399,10 +1406,11 @@ function freshState() {
     seasonWish: null, // 소원 우물로 정한 계절: { season, until } (끝나면 날짜대로)
     seasonTickets: 0, // 🎫 계절 티켓 (떠돌이 상인과 교환) — 한 장에 SEASON_WISH_MS 동안 고른 계절
     lateNight: { night: '', sec: 0 }, // 밤샘: 그날 밤(nightOf) 일한 초
-    paused: {}, // 멈춘 공방 (공방 id → true): 재료를 쓰지 않아 창고에 쌓임 · 🔆☁️ 'sun-prism'·'cloud-machine' 이면 그 종류 장치가 모두 자동으로 바꾸지 않음
+    paused: {}, // 멈춘 공방 (공방 id → true): 재료를 쓰지 않아 창고에 쌓임 · '공방 id:재료 id' 는 그 재료만 아껴 둠 · 🔆☁️ 'sun-prism'·'cloud-machine' 이면 그 종류 장치가 모두 자동으로 바꾸지 않음
     snowmenSeen: {}, // 눈사람 도감: { 종류 id: 처음 만든 시각 }
     fishSeen: {}, // 🐟 물고기 도감: { 종류 id: 처음 낚은 시각 }
     fishCount: {}, // 종류 id → 낚은 마리 수
+    unicorn: null, // 🦄 네 계절 별자리를 다 찾으면 떠오르는 별들과 유니콘 (unicorn.js · 한 번뿐)
     petsSeen: {}, // 펫 도감: { 동물 시트 이름: { at: 처음 데려온 시각, hearts: 가장 많이 모은 하트 } } — 집을 치워도 남음
     snowmen: [], // 겨울 눈사람: { i, j, at: 만든 시각, look: 생김새 번호, melted: 녹기 시작한 시각 (겨울이 아니면) }
   };
@@ -1491,11 +1499,12 @@ export class Game {
       const from = migrateSave(saved);
       if (from < SAVE_VERSION) {
         const bak = this.file.replace(/\.json$/, '') + `.v${from}.bak.json`;
-        if (!fs.existsSync(bak)) fs.copyFileSync(this.file, bak); // 원본 그대로 백업 (이미 있으면 첫 백업을 지킴)
+        if (!fs.existsSync(bak)) fs.copyFileSync(this.source, bak); // 원본 그대로 백업 (이미 있으면 첫 백업을 지킴)
         console.log(`🔧 저장을 v${from} → v${SAVE_VERSION} 로 올렸어요 (원본 백업: ${bak})`);
       }
       s = { ...s, ...saved, upgrades: { ...s.upgrades, ...saved.upgrades } };
     }
+    if (this.lost) s.restored = this.lost; // 화면이 한 번 알리고 지움 (restoredSeen)
     // 서버가 꺼져 있던 동안의 성장 (부스트 없이, 최대 12시간)
     const offline = Math.min((Date.now() - s.lastTick) / 1000, offlineCapOf(s));
     this.state = s;
@@ -1512,47 +1521,42 @@ export class Game {
     return s;
   }
 
-  // 저장 읽기. 없으면 null. 깨진 파일이면 옆에 남겨 두고 새 농장으로 (그냥 덮어쓰면 복구할 길이 없음)
+  // 저장 읽기. 깨졌거나 없어졌으면 가장 최근의 멀쩡한 백업으로 되살리고(깨진 파일은 옆에 남김), 백업도 없으면 null → 새 농장.
+  // this.source: 실제로 읽은 파일 · this.lost: 되살린 일이 있으면 화면에 알릴 것 { at: 되돌아간 때 | null, kept: 남겨 둔 깨진 파일 }
   readSave() {
-    let text;
+    this.source = this.file;
+    this.lost = null;
+    let text = null;
     try {
       text = fs.readFileSync(this.file, 'utf8');
     } catch (e) {
-      if (e.code === 'ENOENT') return null;
-      throw e;
+      if (e.code !== 'ENOENT') throw e;
     }
-    try {
-      const saved = JSON.parse(text);
-      if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
-    } catch {}
-    const broken = this.file.replace(/\.json$/, '') + `.broken-${Date.now()}.json`;
-    fs.copyFileSync(this.file, broken);
-    console.log(`⚠️ 저장 파일을 읽을 수 없어 새 농장으로 시작해요. 원래 파일은 남겨 뒀어요: ${broken}`);
-    return null;
+    const saved = text === null ? null : parseSave(text);
+    if (saved) return saved;
+    const back = newestBackup(this.file);
+    if (text === null && !back) return null; // 처음 온 농부
+    let kept = null;
+    if (text !== null) {
+      kept = this.file.replace(/\.json$/, '') + `.broken-${Date.now()}.json`;
+      fs.copyFileSync(this.file, kept);
+    }
+    this.lost = { at: back ? back.at || null : null, kept: kept && path.basename(kept) };
+    const why = kept ? `저장 파일이 깨져 있어요 (원래 파일은 남겨 뒀어요: ${kept})` : `저장 파일이 없어졌어요 (${this.file})`;
+    if (!back) {
+      console.log(`⚠️ ${why}\n   되살릴 백업이 없어 새 농장으로 시작해요.`);
+      return null;
+    }
+    console.log(`⚠️ ${why}\n   가장 최근 백업으로 되살렸어요: ${back.file} (${new Date(back.at).toLocaleString('ko-KR')})\n   처음부터 다시 시작하려던 거라면: 농장을 끄고 ${path.dirname(this.file)} 의 ${path.basename(this.file, '.json')}*.json 을 모두 다른 폴더로 옮긴 뒤 켜세요.`);
+    this.source = back.file;
+    return back.state;
   }
 
   save(now = Date.now()) {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    this.dailyBackup(now);
-    const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.state));
-    fs.renameSync(tmp, this.file);
-  }
-
-  // 하루 한 번 백업: 그날 처음 저장하기 직전의 저장을 save.day-YYYY-MM-DD.json 으로 (실수로 팔거나 치운 걸 되돌릴 수 있게).
-  // 최근 BACKUP_DAYS 개만 남김. 되돌리려면 서버를 끄고 그 파일을 save.json 으로 복사
-  dailyBackup(now = Date.now()) {
-    const day = localDay(now);
-    if (this.backupDay === day) return;
-    this.backupDay = day;
-    try {
-      if (!fs.existsSync(this.file)) return;
-      const base = this.file.replace(/\.json$/, ''), out = `${base}.day-${day}.json`;
-      if (!fs.existsSync(out)) fs.copyFileSync(this.file, out);
-      const dir = path.dirname(this.file), prefix = `${path.basename(base)}.day-`;
-      const old = fs.readdirSync(dir).filter((f) => f.startsWith(prefix) && /\.day-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().slice(0, -BACKUP_DAYS);
-      for (const f of old) fs.rmSync(path.join(dir, f), { force: true });
-    } catch (e) { console.log(`⚠️ 하루 백업을 만들지 못했어요: ${e.message}`); }
+    // 하루·한 시간 백업. 되돌리려면 서버를 끄고 그 파일을 save.json 으로 복사
+    try { keepBackups(this.file, (this.backedUp ||= {}), now); } catch (e) { console.log(`⚠️ 백업을 만들지 못했어요: ${e.message}`); }
+    writeSafe(this.file, JSON.stringify(this.state));
   }
 
   // 👑 숙련 5등급(명인) 작물 id 목록 · 🌟 황금열매는 명인이 하나라도 있으면 열림
@@ -1961,7 +1965,7 @@ export class Game {
       pets: DECOR.filter((c) => c.pet).map((c) => {
         const e = s.petsSeen?.[c.pet];
         const nicks = this.petHomes().filter((h) => h.pet === c.pet).map((h) => s.pets?.[h.d.uid]?.name).filter(Boolean);
-        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, legend: !!c.legend, wild: !!c.wild, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[petSpecies(c.pet)] || '', grow: this.growOf(c.pet) || undefined, at: e?.at || 0, hearts: e?.hearts || 0, nicks };
+        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, legend: !!c.legend, wild: !!c.wild, sky: !!c.sky, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[c.pet] || PET_SKILLS[petSpecies(c.pet)] || '', grow: this.growOf(c.pet) || undefined, at: e?.at || 0, hearts: e?.hearts || 0, nicks };
       }),
     };
   }
@@ -2268,6 +2272,7 @@ export class Game {
     this.advanceGoldenEggs(dt, live);
     this.advanceStars(dt, live);
     this.advanceWild();
+    this.advanceUnicorn();
     this.advanceDig(dt, live);
     this.advanceTraining(dt, live);
     this.advanceBead(dt, live);
@@ -2282,6 +2287,7 @@ export class Game {
 
   // 공방 (잼·치즈·빵): 창고에 재료가 있을 때만 일함 (재료가 없을 땐 시간을 쌓아 두지 않음).
   // 주문 게시판에 걸린 주문에 필요한 몫은 남기고 그보다 많은 것만 씀 (우유가 주문에 모이기 전에 치즈가 되지 않게)
+  spared(wid, id) { return !!this.state.paused?.[`${wid}:${id}`]; } // 아껴 두기로 한 재료 (재료가 여럿인 공방에서 하나씩)
   advanceWorkshops(dt, live) {
     const s = this.state;
     this.craftAcc ||= {};
@@ -2292,7 +2298,7 @@ export class Game {
       const shops = s.decor.filter((d) => d.id === wid).length;
       if (!shops) continue;
       if (s.paused?.[wid]) { this.craftAcc[wid] = 0; continue; } // 멈춘 공방은 재료를 쓰지 않음
-      const has = () => w.inputs.find((id) => (s.stock[id] || 0) > (need[id] || 0));
+      const has = () => w.inputs.find((id) => !this.spared(wid, id) && (s.stock[id] || 0) > (need[id] || 0));
       if (!has()) { this.craftAcc[wid] = 0; continue; }
       this.craftAcc[wid] = (this.craftAcc[wid] || 0) + (dt * shops) / w.every;
       let n = 0, coins = 0, id;
@@ -2323,13 +2329,13 @@ export class Game {
       if (!shops) continue;
       const inputs = w.inputs.map((id) => ({
         id, emoji: ITEM[id].emoji, name: ITEM[id].name, have: s.stock[id] || 0, keep: need[id] || 0,
-        coins: Math.round(ITEM[id].sell * w.mult), locked: !!(CROP[id] && CROP[id].level > lv), level: CROP[id]?.level || 1,
+        coins: Math.round(ITEM[id].sell * w.mult), locked: !!(CROP[id] && CROP[id].level > lv), level: CROP[id]?.level || 1, spared: this.spared(wid, id),
       }));
-      const paused = !!s.paused?.[wid];
-      const next = paused ? null : inputs.find((x) => x.have > x.keep); // advanceWorkshops 와 같은 규칙
+      const paused = !!s.paused?.[wid] || inputs.every((x) => x.spared); // 재료를 모두 아껴 두면 공방이 멈춘 것
+      const next = paused ? null : inputs.find((x) => !x.spared && x.have > x.keep); // advanceWorkshops 와 같은 규칙
       const c = this.crafted?.[wid];
       out[wid] = {
-        shops, every: w.every, mult: w.mult, emoji: w.emoji, made: w.made, inputs, paused,
+        shops, every: w.every, mult: w.mult, emoji: w.emoji, made: w.made, inputs, paused, stopped: !!s.paused?.[wid],
         working: next ? next.id : null, progress: next ? (this.craftAcc?.[wid] || 0) % 1 : 0,
         count: c?.made || 0, last: c?.last || 0,
       };
@@ -2338,12 +2344,19 @@ export class Game {
   }
 
   // 공방 잠깐 멈추기·다시 켜기: 멈춘 동안은 재료(우유 등)가 창고에 쌓임
-  pauseWorkshop(id, on) {
+  pauseWorkshop(id, on, input = null) {
     const s = this.state;
     if (!own(WORKSHOPS, id)) return fail('잘못된 요청');
     if (!s.decor.some((d) => d.id === id)) return fail('잘못된 요청');
     s.paused ||= {};
-    if (on) s.paused[id] = true; else delete s.paused[id];
+    const ins = WORKSHOPS[id].inputs, key = (x) => `${id}:${x}`;
+    if (input != null) { // 재료 하나만 아껴 두기·다시 쓰기
+      if (ins.length < 2 || !ins.includes(input)) return fail('잘못된 요청');
+      if (on) s.paused[key(input)] = true; else delete s.paused[key(input)];
+      return { ok: true };
+    }
+    if (on) s.paused[id] = true;
+    else { delete s.paused[id]; if (ins.every((x) => s.paused[key(x)])) for (const x of ins) delete s.paused[key(x)]; } // 모두 아껴 둬서 멈췄던 공방은 모두 다시 씀
     return { ok: true };
   }
 
@@ -3666,6 +3679,8 @@ export class Game {
   advanceStars(dt, live, now = Date.now(), rand = Math.random) {
     const st = (this.state.stars ||= freshStars());
     if (!this.state.decor.some((d) => d.id === 'observatory')) { st.fallen = []; return; }
+    countSkies(st, now); // 🔭 별자리 찾기: 해가 질 때마다 별지도 한 장
+    if (live && this.boosted && workSkies(st, dt)) this.addLog('🔭 Claude 가 2시간 일해서 별지도가 한 장 왔어요'); // + Claude 가 SKY.work 초 일할 때마다 한 장
     if (st.fallen.length >= STAR_FALL_MAX) { st.acc = Math.min(st.acc, st.need); return; }
     st.acc += nightSeconds(now - dt * 1000, now);
     let fell = 0;
@@ -3699,7 +3714,7 @@ export class Game {
     if (k !== 'home') return k;
     s.inventory[WILD.stable] = (s.inventory[WILD.stable] || 0) + 1;
     this.addLog('🌌 밤하늘 망아지가 별을 물고 와서 눌러앉았어요');
-    this.addStars(1, at);
+    this.pocketStar();
     return k;
   }
   wildCarrot() {
@@ -3717,6 +3732,46 @@ export class Game {
     if (!v.last) w.scared = true; // 마지막 밤엔 눌러도 달아나지 않음
     return { ok: true, ran: w.scared };
   }
+  // 🦄 네 계절의 별자리를 모두 찾으면 별지도에 없는 별들이 떠오름 (규칙은 unicorn.js · 농장에 한 번뿐)
+  advanceUnicorn(now = Date.now()) {
+    const s = this.state, got = s.stars?.got || {}, u = s.unicorn;
+    if (u?.done && !u.home && s.decor.some((d) => d.id === UNICORN_STABLE)) u.home = true;
+    if (u || !Object.values(CONSTELLATIONS).flat().every((c) => (got[c.id] || 0) >= c.pts.length)) return;
+    s.unicorn = { at: now };
+    this.addLog('✨ 별지도에 없는 별들이 밤하늘에 떠올랐어요');
+  }
+  unicornOpen(met = false, now = Date.now(), rand = Math.random) {
+    const u = this.state.unicorn;
+    if (!u || u.done) return fail('밤하늘에 새로운 별이 없어요');
+    if (met) u.met = true;
+    return { ok: true, fresh: openLinks(u, now, rand) };
+  }
+  unicornLink(w, now = Date.now()) {
+    const r = linkWay(this.state.unicorn, w, now);
+    if (!r) return fail('여기엔 빛줄기가 없어요');
+    this.unicornStep(r.did, now);
+    return { ok: true, ...r };
+  }
+  unicornHint(now = Date.now(), rand = Math.random) {
+    const st = this.state.stars, u = this.state.unicorn;
+    if (!(st?.hint > 0)) return fail('길잡이별이 없어요');
+    const r = guideLink(u, now, rand); if (!r) return fail('길잡이별은 하룻밤에 하나만 띄울 수 있어요');
+    st.hint -= 1; this.unicornStep(r.did, now);
+    return { ok: true, ...r };
+  }
+  // 별자리 하나를 다 이음 (마지막이면 유니콘이 내려옴)
+  unicornStep(did, now) {
+    if (did === 'done') this.finishUnicorn(now);
+    if (did === 'step') this.addLog('✨ 유니콘자리를 이었어요 ({n}/{m})', { n: this.state.unicorn.step, m: UNI.poses.length });
+  }
+  // 다 이음: 유니콘이 마구간과 함께 농장으로 내려옴
+  finishUnicorn(now = Date.now()) {
+    const s = this.state;
+    Object.assign(s.unicorn, { done: now, news: true });
+    s.inventory[UNICORN_STABLE] = (s.inventory[UNICORN_STABLE] || 0) + 1;
+    this.addLog('🦄 유니콘이 은빛으로 달려 농장으로 내려왔어요');
+  }
+  unicornSeen() { if (this.state.unicorn) delete this.state.unicorn.news; return { ok: true }; }
   wildSeen() { if (this.state.wild) this.state.wild.news = null; return { ok: true }; }
   // 별 하나 몫 코인 (지금 레벨 구간 × STAR_SHARE)
   get starCoins() {
@@ -3731,34 +3786,6 @@ export class Game {
     st.dust = (st.dust || 0) + n; out.dust += n; out.coins += v * n; out.dustCoins += v * n; out.sun += sun * n;
     return out;
   }
-  // 별 n개를 지금 계절 별자리에 차례로 켬 → { lit: [{id, k}], done: [완성한 별자리 id], season: 다 채운 계절, dust, coins, fert }
-  addStars(n, now = Date.now()) {
-    const s = this.state, st = (s.stars ||= freshStars()), season = this.seasonAt(now), list = CONSTELLATIONS[season];
-    const out = { season, lit: [], done: [], seasonDone: false, dust: 0, coins: 0, fert: 0, sun: 0, dustCoins: 0 };
-    const before = this.level, star = this.starCoins;
-    for (let i = 0; i < n; i++) {
-      const c = list.find((x) => (st.got[x.id] || 0) < x.pts.length);
-      if (!c) { this.dustInto(out, 1); continue; }
-      st.got[c.id] = (st.got[c.id] || 0) + 1;
-      out.lit.push({ id: c.id, k: st.got[c.id] - 1 });
-      if (st.got[c.id] === c.pts.length) {
-        const coins = star * c.pts.length;
-        out.done.push(c.id); out.coins += coins;
-        this.addLog('🌟 {emoji} {name} 완성! → +{c}🪙', { emoji: c.emoji, name: c.name, c: coins.toLocaleString() });
-        if (list.every((x) => (st.got[x.id] || 0) >= x.pts.length)) {
-          out.seasonDone = true; out.fert += STAR_SEASON_FERT;
-          this.addLog('🔭 이번 계절 별자리를 모두 채웠어요! → 🧪+{f}', { f: STAR_SEASON_FERT });
-        }
-      }
-    }
-    if (out.dust) this.addLog('✨ 별 {n}개가 별가루가 되어 흩어졌어요 → +{c}🪙 ☀️+{s}', { n: out.dust, c: out.dustCoins.toLocaleString(), s: out.sun.toLocaleString() });
-    s.coins += out.coins; s.lifetime.coins += out.coins;
-    this.earn('etc', out.coins);
-    s.res.fert += out.fert; s.lifetime.fert += out.fert;
-    s.res.sun += out.sun;
-    this.noteLevel(before);
-    return out;
-  }
   // 🗺️ 스쳐 가던 별이 흘린 보물지도 (mapsOut 부터 · 별 등급은 땅에서 나올 때와 같은 비율) → { map: { star, theme } } 또는 null
   starMap(rand) {
     if (!this.mapsOut || rand() >= STAR_MAP_P) return null;
@@ -3771,7 +3798,48 @@ export class Game {
     const i = st?.fallen?.findIndex((f) => f.id === id) ?? -1;
     if (i < 0) return fail('여기엔 별이 없어요');
     st.fallen.splice(i, 1);
-    return { ok: true, n: 1, ...this.addStars(1, now) };
+    return { ok: true, n: 1, season: this.seasonAt(now), hint: this.pocketStar() };
+  }
+  // ⭐ 길잡이별: 주운 별을 넣어 두었다가 별자리 찾기에서 하나씩 띄움
+  pocketStar(n = 1) { const st = (this.state.stars ||= freshStars()); return (st.hint = (st.hint || 0) + n); }
+  // 🔭 별자리 찾기 (규칙은 star-sky.js)
+  skyOpen(now = Date.now(), rand = Math.random) {
+    const st = (this.state.stars ||= freshStars());
+    if (!this.state.decor.some((d) => d.id === 'observatory')) return fail('별 관측소가 없어요');
+    countSkies(st, now);
+    if ((!st.sky?.stars || st.sky.done) && st.skies > 0) { newSky(st, this.seasonAt(now), rand); return { ok: true, fresh: true }; }
+    return { ok: true };
+  }
+  skyPick(a, b, rand = Math.random) {
+    const st = this.state.stars, r = st?.sky && pickSky(st, a, b, rand);
+    if (!r) return fail('여기엔 별이 없어요');
+    return { ok: true, ...r, ...(r.did === 'done' && { prize: this.finishSky() }) };
+  }
+  skyHint(rand = Math.random) {
+    const st = this.state.stars;
+    if (!st?.sky || st.sky.done) return fail('찾을 별자리가 없어요');
+    if (!(st.hint > 0)) return fail('길잡이별이 없어요');
+    const help = guideStar(st.sky, rand); if (!help) return fail('길잡이별은 다 알려 줬어요');
+    st.hint -= 1;
+    return { ok: true, help };
+  }
+  // 찾은 별자리 → 보상. 처음 찾은 것은 완성(별 하나에 starCoins), 이미 찾은 것은 별 수만큼 별가루
+  finishSky() {
+    const s = this.state, st = s.stars, c = CONSTELLATION[st.sky.id], list = CONSTELLATIONS[c.season], before = this.level;
+    const out = { id: c.id, fresh: (st.got[c.id] || 0) < c.pts.length, seasonDone: false, dust: 0, coins: 0, fert: 0, sun: 0, dustCoins: 0 };
+    st.solved = (st.solved || 0) + 1;
+    if (out.fresh) {
+      st.got[c.id] = c.pts.length; out.coins = this.starCoins * c.pts.length;
+      this.addLog('🌟 {emoji} {name} 완성! → +{c}🪙', { emoji: c.emoji, name: c.name, c: out.coins.toLocaleString() });
+      if (list.every((x) => (st.got[x.id] || 0) >= x.pts.length)) { out.seasonDone = true; out.fert = STAR_SEASON_FERT; this.addLog('🔭 이번 계절 별자리를 모두 채웠어요! → 🧪+{f}', { f: STAR_SEASON_FERT }); this.advanceUnicorn(); }
+    } else {
+      this.dustInto(out, c.pts.length);
+      this.addLog('✨ 별 {n}개가 별가루가 되어 흩어졌어요 → +{c}🪙 ☀️+{s}', { n: out.dust, c: out.dustCoins.toLocaleString(), s: out.sun.toLocaleString() });
+    }
+    s.coins += out.coins; s.lifetime.coins += out.coins; this.earn('etc', out.coins);
+    s.res.fert += out.fert; s.lifetime.fert += out.fert; s.res.sun += out.sun;
+    this.noteLevel(before);
+    return (st.sky.prize = out);
   }
   // 하늘을 스쳐 가는 별 잡기 (화면이 볼 때만 띄움): 밤·관측소가 있을 때, STAR_CATCH_GAP_S 에 한 번까지
   catchStar(now = Date.now(), rand = Math.random) {
@@ -4206,10 +4274,12 @@ export class Game {
     return { scout: alive.some((p) => p.role === 'scout'), far: alive.some((p) => p.role === 'scout') ? (this.expGift(e, 'owl') ? 3 : 2 - dim) : 1 - dim, nose: alive.some((p) => p.role === 'scout' || p.pet.startsWith('dog-')) };
   }
   expGift(e, sp) { return e.party.find((p) => p.hp > 0 && speciesOf(p.pet) === sp); } // 🎁 그 재주를 가진 (살아 있는) 펫
-  // 방을 나설 때의 재주 (room.gifts 에 적어 화면이 보여 줌): 사슴 = 이긴 뒤 모두 회복 · 카피바라 = 방마다 조금 회복
+  // 방을 나설 때의 재주 (room.gifts 에 적어 화면이 보여 줌): 사슴 = 이긴 뒤 모두 회복 · 카피바라 = 방마다 조금 회복 · 유니콘(탈것) = 이긴 뒤 모두 회복
   expAfter(e, room) {
-    const heal = (sp, k) => { const p = this.expGift(e, sp); if (!p) return; const list = e.party.filter((q) => q.hp > 0 && q.hp < q.max).map((q) => { const h = Math.min(q.max - q.hp, Math.round(q.max * k)); q.hp += h; return { key: q.key, heal: h }; }); if (list.length) this.expNote(room, p, { heal: list }); };
+    const mend = (k) => e.party.filter((q) => q.hp > 0 && q.hp < q.max).map((q) => { const h = Math.min(q.max - q.hp, Math.round(q.max * k)); q.hp += h; return { key: q.key, heal: h }; });
+    const heal = (sp, k) => { const p = this.expGift(e, sp); if (!p) return; const list = mend(k); if (list.length) this.expNote(room, p, { heal: list }); };
     if (room.events) heal('deer', GIFT.deer);
+    const horn = room.events && MOUNTS[e.ride]?.heal; if (horn) { const list = mend(horn); if (list.length) (room.gifts ||= []).push({ ride: e.ride, heal: list }); } // 🦄 타고 있는 유니콘
     heal('capybara', GIFT.capybara);
   }
   expNote(room, p, more = {}) { (room.gifts ||= []).push({ k: p.key, id: speciesOf(p.pet), ...more }); }
@@ -4466,6 +4536,7 @@ export class Game {
       catchIn: Math.max(0, Math.round(((st.lastCatch || 0) + STAR_CATCH_GAP_S * 1000 - now) / 1000)),
       star: this.starCoins, dustK: STAR_DUST, seasonFert: STAR_SEASON_FERT,
       dustCoins: this.dustCoins, dustSun: this.dustSun, // 별가루 하나
+      ...skyView(st), skyBusy: this.boosted, // 🔭 별자리 찾기: 지금 하늘 · 기다리는 하늘 수 · 길잡이별
     };
   }
   // 화면용: 닭장 uid → { egg: 알이 있는지, left: 다음 알까지 남은 ms }
@@ -4551,7 +4622,7 @@ export class Game {
     const bump = (id, m) => { mult[id] = Math.max(mult[id] || 1, m); };
     for (const [wid, w] of Object.entries(WORKSHOPS)) {
       const shops = s.paused?.[wid] ? 0 : s.decor.filter((d) => d.id === wid).length; // 멈춘 공방은 재료를 기다리지 않음
-      const ins = w.inputs.filter((id) => CROP[id] && CROP[id].level <= lv);
+      const ins = w.inputs.filter((id) => CROP[id] && CROP[id].level <= lv && !this.spared(wid, id));
       if (!shops || !ins.length) continue;
       // 한 번 자라는 동안 공방이 쓰는 양만큼은 공방 값으로 (그보다 많이 있으면 그냥 판매가)
       const pipe = ins.reduce((a, id) => a + (have[id] || 0), 0);
@@ -4842,7 +4913,7 @@ export class Game {
       case 'reservePlots': return this.reservePlots(action.plots, action.crop, action.sow === true);
       case 'setPlotHold': return this.setPlotHold(action.plots, !!action.on);
       case 'setPlotAuto': return this.setPlotAuto(action.plots, action.on);
-      case 'pauseWorkshop': return this.pauseWorkshop(action.id, action.on);
+      case 'pauseWorkshop': return this.pauseWorkshop(action.id, action.on, action.input);
       case 'pauseConverter': return this.pauseConverter(action.kind, action.on);
       case 'upgradeDecor': return this.upgradeDecor(action.uid);
       case 'upgradeDecorAll': return this.upgradeDecorAll(action.id);
@@ -4873,9 +4944,17 @@ export class Game {
       case 'collectAllGifts': return this.collectAllGifts();
       case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
       case 'collectStar': return this.collectStar(action.id);
+      case 'skyOpen': return this.skyOpen();
+      case 'skyPick': return this.skyPick(action.a, action.b);
+      case 'skyHint': return this.skyHint();
       case 'wildCarrot': return this.wildCarrot();
       case 'wildScare': return this.wildScare();
+      case 'restoredSeen': delete this.state.restored; return { ok: true };
       case 'wildSeen': return this.wildSeen();
+      case 'unicornOpen': return this.unicornOpen(!!action.met);
+      case 'unicornLink': return this.unicornLink(action.w);
+      case 'unicornHint': return this.unicornHint();
+      case 'unicornSeen': return this.unicornSeen();
       case 'collectShard': return this.collectShard(action.id);
       case 'pickCell': return this.pickCell(action.cell);
       case 'pickDown': return this.pickDown();
@@ -4909,9 +4988,6 @@ export class Game {
       case 'openTreeGift': return this.openTreeGift(action.uid);
       case 'convertNow': return this.convertNow(action.kind);
       case 'namePet': return this.namePet(action.uid, action.name);
-      case 'reset':
-        this.state = freshState();
-        return { ok: true };
       default: return fail('알 수 없는 행동');
     }
   }
@@ -5811,6 +5887,8 @@ export class Game {
       wish: this.wishView(),
       goldenEggs: this.goldenEggView(),
       stars: this.starsView(),
+      restored: s.restored || null, // 💾 백업으로 되살아났으면 촌장이 한 번 알림
+      unicorn: unicornView(s), // 🦄 별지도에 없는 별들 · 막 내려온 유니콘
       wild: wildView(s.wild, this.wildNight(), this.wildPass),
       dig: this.digView(),
       expedition: this.expView(),

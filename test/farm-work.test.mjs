@@ -1043,6 +1043,28 @@ test('공방 잠깐 멈추기: 멈춘 동안은 재료를 쓰지 않아 창고�
   assert.equal(g.act({ type: 'pauseWorkshop', id: 'barn', on: true }).ok, false, '공방이 아닌 것');
 });
 
+test('공방 재료 아껴 두기 (#25): 고른 재료만 창고에 쌓이고 나머지로 만듦 · 모두 아껴 두면 멈춘 것 · 다시 만들기는 모두 다시 씀', () => {
+  const g = barnGame(1, false), jam = () => g.workshopView()['jam-workshop'], spare = (input, on) => g.act({ type: 'pauseWorkshop', id: 'jam-workshop', input, on });
+  g.state.lifetime.coins = LEVELS[25]; g.state.orders = [];
+  g.state.decor.push({ uid: 961, id: 'jam-workshop', i: 40, j: 40 }, { uid: 962, id: 'cheese-workshop', i: 42, j: 40 });
+  g.state.stock = { blueberry: 10, strawberry: 10 };
+  assert.ok(spare('blueberry', true).ok);
+  g.advanceWorkshops(180, true);
+  assert.deepEqual(g.state.stock, { blueberry: 10, strawberry: 7 }, '블루베리는 그대로, 딸기로만');
+  assert.equal(jam().working, 'strawberry'); assert.equal(jam().paused, false);
+  g.advanceWorkshops(3600, true); g.advanceWorkshops(1, true); // 재료가 없으면 다음 틱에 쌓인 시간을 비움
+  assert.deepEqual(g.state.stock, { blueberry: 10 }, '딸기가 다 떨어져도 아껴 둔 건 안 씀'); assert.equal(jam().working, null);
+  assert.ok(spare('strawberry', true).ok); assert.equal(jam().paused, true, '모두 아껴 두면 멈춘 것'); assert.equal(jam().stopped, false);
+  assert.ok(g.act({ type: 'pauseWorkshop', id: 'jam-workshop', on: false }).ok);
+  assert.equal(jam().paused, false); assert.ok(jam().inputs.every((x) => !x.spared), '다시 만들기는 모두 다시 씀');
+  g.advanceWorkshops(60, true); assert.equal(g.state.stock.blueberry, 9);
+  // 통째로 멈췄다 켜도 고른 것은 남음 · 재료가 하나뿐인 공방이나 엉뚱한 재료는 안 됨
+  spare('blueberry', true); g.act({ type: 'pauseWorkshop', id: 'jam-workshop', on: true }); g.act({ type: 'pauseWorkshop', id: 'jam-workshop', on: false });
+  assert.deepEqual(jam().inputs.filter((x) => x.spared).map((x) => x.id), ['blueberry']);
+  assert.equal(g.act({ type: 'pauseWorkshop', id: 'cheese-workshop', input: 'milk', on: true }).ok, false);
+  for (const x of ['corn', '__proto__', 7, {}]) assert.equal(spare(x, true).ok, false);
+});
+
 test('증축: 누른 목장 하나만 레벨이 오르고, 그 목장만 빨라짐', () => {
   const g = barnGame(5, false);
   g.state.coins = 1e7;

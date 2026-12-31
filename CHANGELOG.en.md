@@ -8,6 +8,22 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.23.0 — 2027-01-01
+
+- 🔭 Now you find the constellations yourself at the observatory — spot where the shape on the star chart is in the night sky, then click stars ① and ②. The night sky is open from 7 pm to 6 am
+- 📜 A star chart comes at every sunset, and another for every 2 hours Claude works — up to five wait for you
+- 🧣 Nicola the star keeper has moved into the observatory — on your first visit Nicola shows you how to read a star chart, and you can click Nicola to ask again anytime
+- ⭐ Fallen stars you pick up become guide stars — send one up when you're stuck and it shows you roughly where to look
+- 🦄 Find every constellation of all four seasons and stars that are on no chart rise in the sky — link them by their numbers to wake six constellations, and a unicorn comes to your farm. Fill its five hearts to ride it on expeditions, where it heals your pets after every fight you win
+- 🌟 Constellations you already completed stay as they are — half-filled ones are completed once you find them in the sky
+- 🗺️ Set out right from the dig with the treasure maps you find — click the maps at the bottom right of the dig board to go to the expedition camp
+- 🫙 Workshops can save one ingredient at a time — to stock up on blueberries, click the jam workshop and choose “Save it”; the jam is then made from strawberries only
+- 💾 Fixed farms sometimes starting over after the computer suddenly shut down — if the save file is damaged, your farm now comes back on its own from a backup made every hour
+- 🏡 Fixed the same farm being able to run twice and overwrite itself
+- 🪵 Fixed fences showing in front of decorations placed before a house
+- 🐾 Fixed pets sometimes appearing outside the fence around their home
+- 🧺 Fixed the × button on the expedition lunch board being covered by a food slot
+
 ## 0.22.0 — 2026-12-31
 
 - 🐴 The traveling merchant now brings the Jeju pony

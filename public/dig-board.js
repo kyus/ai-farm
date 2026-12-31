@@ -21,6 +21,7 @@ const SAY = {
   laidAll: ['숫자가 다 맞아떨어졌어요! 이대로 파 볼까요?'],
   deep: ['깊은 방이에요! 지워진 팻말이 있네요. 남은 숫자로 풀어 볼까요?'],
   near: ['바로 아래가 깊은 방이래요. 여기부터 잘 파 볼까요?', '바로 아래 깊은 방엔 진짜 유물이 더 잘 나온대요. 얼른 가 볼까요?'],
+  noMap: ['보물지도는 다섯 층마다 있는 깊은 방에서 나와요. 찾으면 원정을 떠나 볼까요?'],
   won: ['깊은 방을 열었어요! 더 깊은 방엔 뭐가 있을까요?', '이걸 다 풀다니! 다음 깊은 방도 가 볼까요?'],
   maybe: ['유물일까요, 고물일까요? 더 파 볼까요?', '흙이 잔뜩 묻었네요. 이번엔 진짜일까요?'],
   real: ['오, 이건 진짜 같은데요? 마저 파 볼까요?', '이 느낌은… 진짜예요! 더 파 볼까요?'],
@@ -55,7 +56,7 @@ export function tally(view, put = []) {
   const got = Object.keys(view.dug).filter((c) => Array.isArray(view.dug[c])).map(Number), plan = [...new Set([...got, ...put])], sum = (L, f, n) => { const a = Array(n).fill(0); for (const c of L) a[f(c)]++; return a; }, row = (c) => Math.floor(c / view.w), col = (c) => c % view.w;
   return { rows: { got: sum(got, row, view.h), plan: sum(plan, row, view.h) }, cols: { got: sum(got, col, view.w), plan: sum(plan, col, view.w) } };
 }
-const flag = (key) => [() => { try { return !!localStorage.getItem(key); } catch { return false; } }, () => { try { localStorage.setItem(key, '1'); } catch { /* 저장을 막아 둔 브라우저 */ } }], [learned, learn] = flag('ai-farm-dig-lay'), [solved, solve] = flag('ai-farm-dig-solved'); // 쪽지를 한 번이라도 대 봤는지 · 세 유물짜리 판을 한 번이라도 다 찾았는지
+const flag = (key) => [() => { try { return !!localStorage.getItem(key); } catch { return false; } }, () => { try { localStorage.setItem(key, '1'); } catch { /* 저장을 막아 둔 브라우저 */ } }], [learned, learn] = flag('ai-farm-dig-lay'), [tripped, tripOnce] = flag('ai-farm-dig-trip'), [solved, solve] = flag('ai-farm-dig-solved'); // 쪽지를 한 번이라도 대 봤는지 · 세 유물짜리 판을 한 번이라도 다 찾았는지
 const rng = (a) => () => { a = (a + 0x6d2b79f5) | 0; let q = Math.imul(a ^ (a >>> 15), 1 | a); q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q; return ((q ^ (q >>> 14)) >>> 0) / 4294967296; };
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -118,10 +119,11 @@ function shatter(img, seed = 1) {
 }
 const SHOVEL = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M57,6 L27,41" stroke="#1d1a17" stroke-width="8.4"/><path d="M57,6 L27,41" stroke="#c98f52" stroke-width="4"/><path d="M52,2 L62,11" stroke="#1d1a17" stroke-width="8"/><path d="M52,2 L62,11" stroke="#a86f38" stroke-width="3.8"/><path d="M34,43 L23,33 Q10,38 4,60 Q26,56 34,43 Z" fill="#c3ced8" stroke="#1d1a17" stroke-width="3.2"/><path d="M22,39 Q14,44 11,52" stroke="#f4f9ff" stroke-width="2.6"/></g></svg>')}`;
 
-export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook, mapArt, stages, onClose = () => {} }) {
+export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook, mapArt, stages, trip, onClose = () => {} }) {
   const el = Object.assign(document.createElement('div'), { id: 'dig-board', hidden: true }); document.body.appendChild(el);
   const shovel = Object.assign(new Image(), { src: SHOVEL }), pics = new Map(), shards = new Map();
   let cv, ctx, dpr = 1, W = 0, H = 0, view = null, top = null, deep = null, layer = null, raf = 0, hover = null, mouse = null, busy = false, turn = 0, card = null, lastSay = '';
+  let air = 0, mapSrc = ''; const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches; // 뭉치로 날아가는 중인 지도 수 · 지도 그림
   let held = null, beckon = null, drag = null, glide = null, shakeAt = 0, putAt = 0, laidFor = '', dim = 0, overAt = 0; const laid = new Map(); // 손에 든 쪽지 · 눌러 보라고 까딱이는 쪽지 · 판에 대 둔 쪽지(번호 → 칸)
   const clods = [], swings = [], pops = new Map(), flying = []; // 튀는 흙 · 삽질 · 막 드러난 칸 · 모여드는 조각
   const site = () => getState()?.dig?.site, $q = (s) => el.querySelector(s);
@@ -130,7 +132,7 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
   const say = (kind) => { const L = Array.isArray(kind) ? kind : SAY[kind], rest = L.filter((x) => x !== lastSay), s = rest[Math.floor(Math.random() * rest.length)] || L[0]; lastSay = s; const b = $q('.db-say p'); if (!b) return; b.textContent = t(s); b.parentNode.classList.remove('pop'); void b.offsetWidth; b.parentNode.classList.add('pop'); };
 
   function open() {
-    if (!site()) return; view = structuredClone(site()); el.hidden = false; busy = false; held = beckon = drag = glide = null; sfx.sync?.();
+    if (!site()) return; view = structuredClone(site()); el.hidden = false; busy = false; held = beckon = drag = glide = null; air = 0; sfx.sync?.();
     const key = view.depth + view.relics.map((r) => r.id).join(); if (laidFor !== key) { laid.clear(); laidFor = key; } sweep();
     const near = view.relics.map((r, k) => [r.hit, k]).filter(([n, k]) => n && n < RELIC_PIECES && !laid.has(k)).sort((a, b) => b[0] - a[0])[0], hint = near && view.shovel && (view.first || !learned()); if (hint) beckon = near[1];
     build(); say(view.clear ? doneSay() : !view.shovel ? ['삽을 다 썼어요. 일하는 동안 또 모아 둘게요'] : hint ? 'nudge' : view.first ? 'helloFirst' : enter()); if (view.over && !view.clear) say(overSay());
@@ -157,7 +159,7 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     el.innerHTML = `<div class="db-stage" role="dialog" aria-modal="true" style="--bw:${W};--bh:${H};--max:${view.w * 123}px">
       <div class="db-top"><div class="db-lamp" title="${t('이 층에서 더 팔 수 있는 횟수')}" hidden><img src="/assets/props/dig-lantern.webp" alt=""><b></b><small>${t('번 남음')}</small><em></em></div><span class="db-floor"><b></b><i class="db-way"></i></span><div class="db-prize" hidden><img src="/assets/sprites/treasure-map.svg" alt=""><span></span></div><button class="db-x" data-db-close title="${t('닫기 (Esc)')}">×</button></div>
       <div class="db-mid"><div class="db-notes"></div><div class="db-pit"><canvas width="${W * dpr}" height="${H * dpr}"></canvas><div class="db-fx"></div></div></div>
-      <div class="db-bottom"><div class="db-say"><img src="/assets/portraits/farmer.webp" alt=""><p></p></div><div class="db-shovel"><img src="${SHOVEL}" alt=""><b></b><small></small></div><div class="db-btns"><button class="pbtn alt" data-db-book>${t('유물 도감')}</button><button class="pbtn db-down" data-db-down hidden>⛏️ ${t('한 층 더 내려가기')}</button></div></div></div><div class="db-hold" hidden></div>`;
+      <div class="db-bottom"><div class="db-say"><img src="/assets/portraits/farmer.webp" alt=""><p></p></div><div class="db-shovel"><img src="${SHOVEL}" alt=""><b></b><small></small></div><button class="db-maps" data-db-trip hidden><span class="db-pile"></span><span><b></b><small></small></span></button><div class="db-btns"><button class="pbtn alt" data-db-book>${t('유물 도감')}</button><button class="pbtn db-down" data-db-down hidden>⛏️ ${t('한 층 더 내려가기')}</button></div></div></div><div class="db-hold" hidden></div>`;
     cv = $q('canvas'); ctx = cv.getContext('2d'); view.relics.forEach(ready);
     cv.addEventListener('pointermove', (e) => { if (held != null) return; mouse = at(e); hover = cellAt(mouse); if (view.over) hover = null; cv.style.cursor = hover != null && view.shovel ? 'none' : 'default'; draw(); });
     cv.addEventListener('pointerleave', () => { if (held != null) return; mouse = hover = null; draw(); });
@@ -165,6 +167,11 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     paintSoil(); refresh();
   }
   function paintSoil() { const p = SOIL[(view.depth - 1) % SOIL.length], w = view.w * C, h = view.h * C; top = soil(w, h, dpr, [p[0], p[1]], view.depth * 101 + 7, false); deep = soil(w, h, dpr, [p[2], p[3]], view.depth * 131 + 3, true); layer = null; }
+  function maps() { // 오른쪽 아래 지도 뭉치: 몇 장인지 · 누르면 야영지로
+    const w = trip.of(), n = Math.max(0, w.n - air), bag = $q('.db-maps'), ok = w.going || w.chief || n > 0, pile = Math.min(3, Math.max(1, n)); bag.hidden = !!view.first && !ok; bag.classList.toggle('none', !ok); bag.classList.toggle('beckon', ok && !w.going && !tripped());
+    if (bag.dataset.n !== String(pile)) { bag.dataset.n = pile; bag.querySelector('.db-pile').innerHTML = `<img src="${mapSrc ||= mapArt()}" alt="">`.repeat(pile); } // keep-scroll-ok: 스크롤 없는 그림
+    bag.querySelector('b').textContent = w.chief && !n ? t('촌장의 낡은 지도') : `${t('보물지도')} ×${n}`; bag.querySelector('small').textContent = w.going ? t('원정 이어 가기') : ok ? t('원정 떠나기') : t('깊은 방에서 찾아요');
+  }
   function refresh() { // 삽 수·쪽지·단추 (판은 삽이 꽂힐 때 따로)
     if (el.hidden || !view) return; const s = site(); if (!s) return close();
     if (!swings.length && !busy && s.depth === view.depth) { view.shovel = s.shovel; }
@@ -174,6 +181,7 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     const left = getState().dig.left; $q('.db-shovel small').textContent = left == null ? '' : t('일하면 {m}분 뒤 하나 더', { m: Math.max(1, Math.ceil(left / 60)) });
     const html = view.relics.map(note).join(''), box = $q('.db-notes'); if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; } // keep-scroll-ok: 스크롤 없는 쪽지
     const go = $q('[data-db-down]'), lb = view.skip ? `<img class="db-sh" src="${SHOVEL}" alt=""> ${t('삽 {n}자루로 내려가기', { n: view.skip })}` : `⛏️ ${t('한 층 더 내려가기')}`; go.hidden = !(view.clear || view.over || view.skip) || busy; go.classList.toggle('poor', view.skip > view.shovel); if (go.dataset.h !== lb) { go.dataset.h = lb; go.innerHTML = lb; }
+    if (!swings.some((s) => !s.hit)) maps();
     const lamp = $q('.db-lamp'), num = lamp.querySelector('b'); lamp.hidden = view.cap == null; const room = spare(); lamp.classList.toggle('low', room <= 0 && !view.over && !view.clear); lamp.querySelector('em').textContent = view.over || view.clear || view.skip || view.cap == null || room < 0 ? '' : room ? t('{n}번은 틀려도 괜찮아요', { n: room }) : t('이제 틀리면 안 돼요'); lamp.classList.toggle('out', !!view.over);
     if (num.textContent !== String(view.digs)) { const tick = num.textContent !== ''; num.textContent = view.digs; if (tick) { lamp.classList.remove('tick'); void lamp.offsetWidth; lamp.classList.add('tick'); } }
   }
@@ -216,14 +224,14 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     if (!r?.ok) return;
     const now = r.state.dig.site, was = view.relics.map(caked); view = { ...structuredClone(now), relics: now.relics }; layer = null; pops.set(c, performance.now()); hover = mouse && cellAt(mouse);
     const off = sweep(), show = r.at != null && !r.whole && !laid.has(r.at) && (view.first || !learned()); if (show) beckon = r.at; if (beckon != null && view.relics[beckon].hit >= RELIC_PIECES) beckon = null;
-    sfx.dig?.(); burst(c); refresh();
+    sfx.dig?.(); burst(c); air += (r.map ? 1 : 0) + (r.prize ? 1 : 0); refresh();
     view.relics.forEach((q, i) => { if (!was[i] || caked(q)) return; for (const [cell, v] of Object.entries(view.dug)) if (Array.isArray(v) && v[0] === i) { pops.set(+cell, performance.now()); crumbs(...mid(+cell), 46, 40, 9); } }); // 묻은 흙이 부스러져 떨어짐
     if (r.at != null) { sfx.glint?.(); link(c, r.at); const n = r.piece, doubt = !view.first && getState().dig.junk; if (!r.whole) say(off ? 'off' : sure(view.relics[r.at]) ? n === 1 ? 'skip' : n === RELIC_PIECES - 1 ? 'junk4' : 'junk' : show ? 'nudge' : n === 1 ? doubt ? 'maybe' : 'first' : n === 3 && doubt ? 'real' : n === RELIC_PIECES - 1 ? 'last' : 'more'); }
     else if (off) say('off');
     else if (!r.find && !r.map && !r.stone && (view.first || view.clear)) say('empty');
     if (r.find === 'antique') { float(c, iconize(`🏺 ${gainOf(r)}`)); sfx.coins?.(4); say('find'); }
     if (r.stone) { float(c, `💎 ${t('강화 원석')} +${r.stone}`); sfx.glint?.(); if (r.at == null) say('find'); }
-    if (r.map) { setTimeout(() => { if (me === turn) { float(c, `🗺️ ${t('보물지도')} ${'★'.repeat(r.mapStar)}`, 'big'); sfx.paper?.(); say(['세상에, 보물지도예요!']); } }, r.whole ? 0 : 260); }
+    if (r.map) { setTimeout(() => { if (me === turn) { float(c, `🗺️ ${t('보물지도')} ${'★'.repeat(r.mapStar)}`, 'big'); sfx.paper?.(); say(['세상에, 보물지도예요! 이걸로 원정을 떠날 수 있겠어요']); setTimeout(() => { if (me !== turn) return; const b = cv.getBoundingClientRect(), [x, y] = mid(c); tuck(b.left + x / W * b.width, b.top + y / H * b.height, 58); }, 900); } }, r.whole ? 0 : 260); }
     if (r.at == null && !view.first && !view.clear && !view.over && !r.map) { const n = spare(); say(n === 1 ? 'miss1' : n === 0 ? 'miss0' : n === -1 ? 'missOut' : off ? 'off' : 'empty'); }
     if (r.clear && !view.first) solve();
     if (r.whole) await assemble(r, me);
@@ -231,13 +239,20 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     if (me === turn && r.over && !r.clear) return lightsOut(me);
     if (me === turn && r.clear && !busy) { refresh(); if (!r.prize && (r.whole || !view.left || r.over)) say(doneSay()); }
   }
-  // 깊은 방을 연 상: 보물지도 카드
+  // 찾은 지도가 오른쪽 아래 지도 뭉치로 날아가 쌓임 (닿을 때 수가 오름)
+  async function tuck(x, y, size) {
+    const me = turn, b = $q('.db-pile').getBoundingClientRect(), d = Object.assign(new Image(), { src: mapSrc ||= mapArt(), className: 'db-tuck' }), X = b.left + b.width / 2, Y = b.top + b.height / 2, k = b.width / size, up = Math.min(y, Y) - 90; d.style.cssText = `left:${x - size / 2}px;top:${y - size / 2}px;width:${size}px;height:${size}px`; el.appendChild(d);
+    await d.animate([{ transform: 'none' }, { transform: `translate(${(X - x) * 0.45}px, ${up - y}px) rotate(-14deg) scale(${(1 + k) / 2 + 0.1})`, offset: 0.5 }, { transform: `translate(${X - x}px, ${Y - y}px) rotate(6deg) scale(${k})` }], { duration: calm() ? 1 : 780, easing: 'cubic-bezier(.45,0,.55,1)', fill: 'forwards' }).finished.catch(() => null);
+    d.remove(); if (me !== turn) return; air = Math.max(0, air - 1); refresh(); const bag = $q('.db-maps'); bag.classList.remove('got'); void bag.offsetWidth; bag.classList.add('got');
+  }
+  function depart(map) { tripOnce(); close(); trip.go(map); } // 야영지로 (map 이 있으면 바로 그 지도를 펼쳐서)
+  // 깊은 방을 연 상: 보물지도 카드 — 이 지도로 떠나거나 더 파거나
   async function reward({ star, theme }, me) {
-    busy = true; refresh(); await wait(260); if (me !== turn) return; const E = stages[theme], d = document.createElement('div'); d.className = 'db-card prize';
-    d.innerHTML = `<i class="db-rays"></i><img src="${mapArt()}" alt=""><span class="db-tag">✨ ${t('깊은 방을 열었어요!')}</span><b>${t('고대 보물지도')} ${'★'.repeat(star)}</b>${E ? `<span class="db-gain">${E.emoji} ${t(E.name)}</span>` : ''}<small>${t('유물 도감에 넣어 두었어요')}</small>`;
+    busy = true; refresh(); await wait(260); if (me !== turn) return; const E = stages[theme], w = trip.of(), d = document.createElement('div'); let go = false; d.className = 'db-card prize';
+    d.innerHTML = `<i class="db-rays"></i><img src="${mapSrc ||= mapArt()}" alt=""><span class="db-tag">✨ ${t('깊은 방을 열었어요!')}</span><b>${t('고대 보물지도')} ${'★'.repeat(star)}</b>${E ? `<span class="db-gain">${E.emoji} ${t(E.name)}</span>` : ''}<div class="db-acts">${w.going ? '' : `<button class="pbtn" data-db-go>${t(w.guide ? '원정 떠나기' : '이 지도로 떠나기')}</button>`}<button class="pbtn alt">${t('더 파기')}</button></div>`;
     $q('.db-fx').appendChild(d); sfx.paper?.(); setTimeout(() => me === turn && sfx.tada?.(), 380);
-    await new Promise((ok) => { const T = setTimeout(done, 5200); function done() { clearTimeout(T); card = null; d.classList.add('out'); setTimeout(() => d.remove(), 320); ok(); } card = { close: done }; d.addEventListener('click', done); });
-    if (me !== turn) return; busy = false; refresh(); say('won'); draw();
+    await new Promise((ok) => { function done() { if (!card) return; card = null; const b = d.querySelector('img').getBoundingClientRect(); d.classList.add('out'); setTimeout(() => d.remove(), 320); if (!go) tuck(b.left + b.width / 2, b.top + b.height / 2, b.width); ok(); } card = { close: done }; d.addEventListener('click', (e) => { go = !!e.target.closest('[data-db-go]'); done(); }); });
+    if (me !== turn) return; busy = false; if (go) return depart({ star, theme }); refresh(); say('won'); draw();
   }
   // 등불이 꺼짐: 어두워진 뒤 놓친 유물이 어디 있었는지 드러남
   async function lightsOut(me) {
@@ -375,7 +390,7 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
   el.addEventListener('pointerdown', (e) => { const n = e.target.closest('[data-db-note]'); if (!n || busy || card || e.button) return; e.preventDefault(); lift(+n.dataset.dbNote, e); loop(); });
   addEventListener('pointermove', (e) => { if (held == null || el.hidden) return; mouse = at(e); if (drag && Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) > 24) drag[2] = true; carry(e); loop(); });
   addEventListener('pointerup', (e) => { if (held == null || !drag || el.hidden) return; const far = drag[2]; drag = null; if (!far) return; mouse = at(e); if (board(mouse)) lay(); else drop(); });
-  el.addEventListener('click', (e) => { if (performance.now() - putAt < 80) return; if (held != null && e.target === el) return drop(); if (e.target.closest('[data-db-close]') || e.target === el) return close(); if (e.target.closest('[data-db-book]')) { close(); return openBook(RELIC[view?.relics[0]?.id]?.season); } if (e.target.closest('[data-db-down]')) down(); });
+  el.addEventListener('click', (e) => { if (performance.now() - putAt < 80) return; if (held != null && e.target === el) return drop(); if (e.target.closest('[data-db-close]') || e.target === el) return close(); if (e.target.closest('[data-db-book]')) { close(); return openBook(RELIC[view?.relics[0]?.id]?.season); } if (e.target.closest('[data-db-trip]')) { if (busy) return; const w = trip.of(); if (w.going || w.chief || w.n > 0) return depart(); sfx.tok?.(); return say('noMap'); } if (e.target.closest('[data-db-down]')) down(); });
   addEventListener('keydown', (e) => { if (!el.hidden && e.key === 'Escape') { e.stopPropagation(); if (card) card.close(); else if (held != null) drop(); else close(); } });
   return { open, close, refresh, get on() { return !el.hidden; } };
 }

@@ -4,8 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BACKUP_DAYS, BACKUP_HOURS } from '../src/save-file.js';
 import { Game, SAVE_VERSION, SaveTooNewError, LEVELS, levelGift, petHearts } from '../src/game.js';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -68,7 +71,7 @@ test('더 새 버전 저장은 열지 않고, 파일도 건드리지 않는다',
   assert.equal(fs.readFileSync(file, 'utf8'), text);
 });
 
-test('깨진 저장은 옆에 남겨 두고 새 농장으로 시작한다', () => {
+test('깨진 저장은 옆에 남겨 두고, 백업도 없으면 새 농장으로 시작한다', () => {
   const dir = tmp();
   const file = path.join(dir, 'save.json');
   fs.writeFileSync(file, '{"coins": 12');
@@ -123,7 +126,6 @@ test('알아서 심기 칸이 있는 저장을 불러오며 밀린 수확·파�
 });
 
 test('하루 백업: 그날 처음 저장할 때 직전 저장을 남기고, 최근 7일치만 유지', async () => {
-  const { Game, BACKUP_DAYS } = await import('../src/game.js');
   const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-bak-'));
   const file = path.join(dir, 'save.json');
@@ -158,4 +160,87 @@ test('v37 → v38: 펫 애정을 새 단위로 옮겨도 모은 하트 수와 �
   assert.equal(g.state.pets[33].love, 150); // 하트 5개 → 그대로 5개 (최대)
   assert.equal(g.state.pets[34].love, 60); // 하트 2개 + 반 → 하트 2개 + 반 (45 + 30 × ½)
   assert.deepEqual([33, 34].map((k) => petHearts(g.state.pets[k].love)), [5, 2]);
+});
+
+// ---------- 저장 지키기: 갑자기 꺼져 저장이 깨져도 농장이 처음으로 돌아가지 않게 ----------
+const HOUR = 3600_000;
+// 세 시간 동안 한 시간마다 저장한 농장 (코인 1·2·3 → 마지막 저장은 3, 백업은 1·2)
+function keptFarm() {
+  const dir = tmp(), file = path.join(dir, 'save.json'), g = quiet(() => new Game(file)), t0 = new Date(2026, 0, 5, 9, 30).getTime();
+  for (let n = 1; n <= 3; n++) { g.state.coins = n; g.state.lastTick = t0 + n * HOUR; g.save(t0 + n * HOUR); }
+  return { dir, file, t0 };
+}
+const names = (dir, part) => fs.readdirSync(dir).filter((f) => f.includes(part)).sort();
+
+for (const [name, spoil] of Object.entries({
+  '빈 파일': (f) => fs.writeFileSync(f, ''),
+  '0으로 채워진 파일': (f) => fs.writeFileSync(f, Buffer.alloc(fs.statSync(f).size)),
+  '뒤가 잘린 파일': (f) => fs.truncateSync(f, fs.statSync(f).size >> 1),
+  '없어진 파일': (f) => fs.renameSync(f, f + '.gone'),
+})) test(`저장이 못 쓰게 되면 가장 최근 백업으로 되살린다: ${name}`, () => {
+  const { dir, file, t0 } = keptFarm();
+  spoil(file);
+  const before = names(dir, '.hour-').map((f) => fs.readFileSync(path.join(dir, f), 'utf8'));
+  const g = quiet(() => new Game(file));
+  assert.equal(g.state.coins, 2);
+  assert.equal(g.state.restored.at, t0 + 2 * HOUR);
+  assert.equal(names(dir, '.broken-').length, name === '없어진 파일' ? 0 : 1);
+  g.save(t0 + 4 * HOUR); // 되살린 뒤 첫 저장: 깨진 파일이 백업으로 남지 않음
+  assert.deepEqual(names(dir, '.hour-').map((f) => fs.readFileSync(path.join(dir, f), 'utf8')), before);
+  g.save(t0 + 4 * HOUR);
+  assert.equal(names(dir, '.hour-').length, before.length + 1, '멀쩡해진 다음 저장부터 다시 남김');
+  const again = quiet(() => new Game(file));
+  assert.ok(again.view().restored, '알리기 전까지 남아 있음');
+  assert.ok(again.act({ type: 'restoredSeen' }).ok);
+  assert.equal(again.view().restored, null);
+});
+
+test('가장 최근 백업도 깨졌으면 그 앞의 멀쩡한 백업으로 되살린다', () => {
+  const { dir, file } = keptFarm();
+  fs.writeFileSync(file, '');
+  fs.writeFileSync(path.join(dir, names(dir, '.hour-').at(-1)), '');
+  assert.equal(quiet(() => new Game(file)).state.coins, 1);
+});
+
+test('예전 버전 백업으로 되살려도 지금 버전까지 올리고, 그 백업을 원본으로 남긴다', () => {
+  const dir = tmp(), file = path.join(dir, 'save.json'), raw = fs.readFileSync(path.join(FIX, 'save-v22.json'), 'utf8');
+  fs.writeFileSync(path.join(dir, 'save.day-2026-01-05.json'), raw);
+  fs.writeFileSync(file, '');
+  const g = quiet(() => new Game(file));
+  assert.equal(g.state.version, SAVE_VERSION);
+  assert.equal(fs.readFileSync(path.join(dir, 'save.v22.bak.json'), 'utf8'), raw);
+});
+
+test('한 시간 백업은 최근 것만 남기고, 처음 온 농부에겐 되살렸다고 하지 않는다', () => {
+  const dir = tmp(), file = path.join(dir, 'save.json'), g = quiet(() => new Game(file)), t0 = new Date(2026, 0, 5, 9, 30).getTime();
+  assert.equal(g.view().restored, null);
+  for (let n = 0; n < BACKUP_HOURS + 5; n++) g.save(t0 + n * HOUR);
+  assert.equal(names(dir, '.hour-').length, BACKUP_HOURS);
+  assert.deepEqual(names(dir, '.tmp'), []);
+});
+
+test('농장을 처음으로 되돌리는 명령은 없다', () => {
+  const g = quiet(() => new Game(path.join(tmp(), 'save.json')));
+  g.state.coins = 77;
+  assert.equal(g.act({ type: 'reset' }).ok, false);
+  assert.equal(g.state.coins, 77);
+});
+
+test('같은 저장으로는 농장이 두 개 켜지지 않는다 (포트가 달라도) · 끄면 다시 켜진다', async () => {
+  const port = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  const home = tmp(), open = async (dir = home) => {
+    const p = await port(), child = spawn(process.execPath, ['src/server.js', '--demo'], { cwd: path.join(FIX, '..', '..'), env: { ...process.env, PORT: String(p), AI_FARM_HOME: dir, AI_FARM_NO_UPDATE_CHECK: '1', AI_FARM_VISIT_PORT: String(await port()) } });
+    let said = ''; child.stdout.on('data', (d) => { said += d; }); child.stderr.on('data', (d) => { said += d; });
+    const gone = new Promise((ok) => child.on('exit', (code) => ok(code)));
+    for (let i = 0; i < 150 && child.exitCode === null && !said.includes('🌾'); i++) await new Promise((ok) => setTimeout(ok, 100));
+    return { child, gone, p, on: said.includes('🌾'), said: () => said };
+  };
+  const all = [];
+  try {
+    const a = await open(); all.push(a); assert.ok(a.on, a.said());
+    const b = await open(); all.push(b); assert.equal(await b.gone, 1); assert.match(b.said(), new RegExp(`이미 켜져 있어요 → http://localhost:${a.p}`));
+    const c = await open(tmp()); all.push(c); assert.ok(c.on, '저장 폴더가 다르면 따로 켜짐');
+    a.child.kill(); await a.gone;
+    const d = await open(); all.push(d); assert.ok(d.on, d.said());
+  } finally { for (const x of all) x.child.kill(); }
 });

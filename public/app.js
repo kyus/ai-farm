@@ -9,6 +9,7 @@ import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { RELIC } from './relics.js';
 import { relicBookBody, relicFig, relicPips, fxText } from './relicbook.js';
 import { createDigBoard } from './dig-board.js';
+import { createSkyBoard } from './sky-board.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
@@ -148,7 +149,7 @@ function petPerksHtml(p) {
     [at.joy, t('쓰다듬으면 폴짝폴짝 기뻐해요')],
     [at.buddy, t('쉬는 일꾼 옆에 와서 같이 쉬어요')],
     [at.name, t('이름 지어 주기')],
-    ...(state.petSkills[sp] ? [[at.skill, skillWith(sp, tr(state.petSkills[sp]), p.grow) + (p.boost ? ` <b>♨️ ×${state.capyBoost.x}</b>` : ''), false]] : []),
+    ...(state.petSkills[p.pet] || state.petSkills[sp] ? [[at.skill, skillWith(sp, tr(state.petSkills[p.pet] || state.petSkills[sp]), p.grow) + (p.boost ? ` <b>♨️ ×${state.capyBoost.x}</b>` : ''), false]] : []),
     ...(p.land ? [[at.skill, `🍄 ${t('집이 이끼 숲에 있어요')} · ${t('체력·힘')} +${growPct(p.land)}%`, true]] : []),
     ...(p.grow ? [[at.skill, `${{ 'fox-fire': '🔥', 'snow-scale': '❄️' }[legendGrow(p.pet).id]} ${t(legendGrow(p.pet).name)} ×${p.grow} · ${t('체력·힘·재주')} +${growPct(growSum(p.grow))}%`, true]] : []),
     ...(p.pals?.length ? [[at.skill, `♨️ ${t('지금 힘을 받는 친구: {who}', { who: p.pals.map((u) => esc(petInfo(u)?.name || '')).filter(Boolean).join(' · ') })}`]] : []),
@@ -647,7 +648,7 @@ async function collectGoldenEgg(uid, at) {
   showEggOpen(uid);
 }
 
-// 🔭 별똥별: 떨어진 별을 누르면 줍기(⭐1 — 지금 계절 별자리의 빈 별을 차례로 켬), 하늘을 스쳐 가는 별을 누르면 잡기(✨ 별가루 하나)
+// 🔭 별똥별: 떨어진 별을 누르면 줍기(길잡이별 ⭐1 — 별자리 찾기에서 막혔을 때 띄움), 하늘을 스쳐 가는 별을 누르면 잡기(✨ 별가루 하나)
 async function onStarClick(sk) {
   const at = sk.passing ? { x: sk.passing.x, y: sk.passing.y } : { x: sk.x, y: sk.y };
   if (sk.passing) { sk.passing.caught = true; scene.catchLabel = t('잡았다!'); scene.catchFx(at.x, at.y); sfx.starCatch?.(); } // 누르자마자 번쩍 + 소리 (두 번 눌러도 한 번만)
@@ -676,6 +677,7 @@ function showStarMap({ star, theme }, at, dug = false) {
 // 별을 주우면 화면 위쪽에 별자리 카드: 방금 켠 별이 그 자리에서 반짝 켜짐. 완성하면 금빛 카드 + 보상, 계절을 다 채우면 그것도.
 // 별자리를 다 채운 뒤의 별은 별가루 카드. 카드를 누르면 별자리 도감
 function showStarPop(r) {
+  if (r.hint) return popStarCard(`<div class="sp-card"><div class="sp-dust">⭐</div><div class="sp-txt"><b>${t('길잡이별')} ×${r.hint}</b><small>${t('별자리를 찾다 막히면 하나 띄워 볼까요?')}</small></div></div>`, 3200);
   const done = r.done[0], last = r.lit.at(-1);
   const id = done || last?.id, c = id && CONSTELLATION[id];
   let html;
@@ -705,7 +707,7 @@ function popStarCard(html, ms, map = false) {
   clearTimeout(showStarPop.t);
   showStarPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, ms);
 }
-$('star-pop').addEventListener('click', () => { const el = $('star-pop'); el.classList.remove('show'); el.hidden = true; if (!el.dataset.map) openStarBook(); else if (!state.expedition?.early) openRelicBook(); });
+$('star-pop').addEventListener('click', () => { const el = $('star-pop'); el.classList.remove('show'); el.hidden = true; if (!el.dataset.map) openSky(); else if (!state.expedition?.early) openRelicBook(); });
 // ⛏️ 발굴지 조각 줍기: 누르면 바로 사라지고(두 번 눌러도 한 번), 위쪽에 유물 카드 — 흙덩이가 붙은 채 나와 저절로 갈라지고, 맞춘 만큼 색이 차오름. 다 맞추면 금빛 + 효과
 async function onShardClick(sh) {
   localStorage.setItem(DIG_SHARD_SEEN, '1'); scene.digHint = '';
@@ -797,7 +799,7 @@ function maybeWake() {
     }, 1500); // 카메라가 집에 닿은 뒤에
   }
 }
-$('dig-pop').addEventListener('click', () => { const el = $('dig-pop'); el.classList.remove('show'); el.hidden = true; if (el.dataset.pet === 'wild') scene.lookAt(scene.wild.focus()); else if (el.dataset.pet) scene.focusPet(+el.dataset.pet); else openRelicBook(); });
+$('dig-pop').addEventListener('click', () => { const el = $('dig-pop'); el.classList.remove('show'); el.hidden = true; if (el.dataset.pet === 'wild') scene.lookAt(scene.wild.focus()); else if (el.dataset.pet === 'unicorn') scene.lookAt(scene.uni.focus()); else if (el.dataset.pet) scene.focusPet(+el.dataset.pet); else openRelicBook(); });
 // ⛏️ 유물 도감 (발굴지를 누름): 계절마다 6개, 맞춘 조각만큼 색이 차오름
 let relicBook = null;
 // 🗺️ 보물지도 원정 (유물 도감의 '지도 펼치기'로 들어감)
@@ -816,7 +818,13 @@ const tripMusic = {
 const expUi = createExpedition({ actResult, getState: () => state, fmtCost, sfx: tripSfx, toggleSfx: () => setSfx(!sfx.on), music: tripMusic, pets: PETS, onTrip: (away, to, crew) => { tripSfx.on = sfx.on; sfx.quiet = away; scene.paused = away; if (to === 'moss') showMoss(crew || []); else if (!away) setTimeout(showMoss, 700); } });
 // ⛏️ 골라 파기: 발굴지를 누르면 흙판이 열림 (유물 도감은 흙판 아래 단추로)
 const digSfx = new TripSfx(); digSfx.volume = 0.95; digSfx.sync = () => { digSfx.on = sfx.on; };
-const digBoard = createDigBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: (sea) => openRelicBook(sea), mapArt: () => scene.giftMapArt().toDataURL(), stages: EXP_STAGES });
+const digBoard = createDigBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: (sea) => openRelicBook(sea), mapArt: () => scene.giftMapArt().toDataURL(), stages: EXP_STAGES, trip: { of: tripOf, go: (map) => { const w = tripOf(); return expUi.start(w.guide, false, w.guide ? null : map); } } });
+// 흙판의 지도 뭉치: 가던 원정 · 가진 지도 수(펼쳐 둔 것도) · 아직 안 깬 촌장의 낡은 지도 (chief: 촌장이 이미 건네준 뒤)
+function tripOf() { const X = state.expedition, run = X?.run, going = run?.phase === 'run'; return { going, n: (X?.maps || 0) + (run?.phase === 'party' && run.star ? 1 : 0), guide: !going && !!X?.guide, chief: !going && !!X?.guide && !!localStorage.getItem(MAP_INTRO_SEEN) }; }
+// 🔭 별자리 찾기: 관측소를 누르면 밤하늘이 열림 (별자리 도감은 그 아래 단추로)
+const SKY_SEEN = 'farm-sky-seen'; let skyEarned = null; // 일해서 받은 별지도 수 (늘면 한 줄 알림)
+const skyBoard = createSkyBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: () => openStarBook(), obsArt: (tilt) => scene.obsPortrait(tilt), neigh: () => sfx.dip?.('neigh'), onOpen: () => { scene.paused = true; }, onClose: () => { scene.paused = false; } }); // 밤하늘이 화면을 다 덮는 동안 농장은 안 그림
+function openSky() { if (!scene.isNight()) return skyBoard.rest(); localStorage.setItem(SKY_SEEN, '1'); scene.skyHint = ''; return state.stars?.sky || state.stars?.skies || state.unicorn?.open ? skyBoard.open() : openStarBook(); } // 하늘은 밤(19~6시)에만
 // 🍄 숲의 심장 1층을 이기고 농장으로 돌아오면: 이끼 숲을 덮은 구름이 걷히고 그리로 화면을 옮겨 보여 줌
 let mossNews = false, holdUntil = 0, popHeld = 0;
 const inScene = () => document.body.classList.contains('scenic');
@@ -824,8 +832,8 @@ const inScene = () => document.body.classList.contains('scenic');
 const outing = () => expUi.open || inScene() || performance.now() < holdUntil;
 // 🚪 저절로 뜨는 창은 모두 이 줄에 세워 한 문으로만 내보냄 (먼저 선 것이 먼저). outing 동안은 통째로 기다렸다가 끝나면 차례로.
 // 새로 만드는 창도 여기에만 — 다른 데서 따로 부르지 않음 (test/auto-pops.test.mjs 가 확인). 누른 결과로 뜨는 창(확인·납품 인사)은 바로 떠야 하니 해당 없음
-const AUTO_POPS = [maybeLevelUp, maybeHouseParty, maybeGoddessIntro, maybePremiumIntro, maybeGuestRoomIntro, maybeDigIntro, maybeMossOut, maybeMossIntro, maybeSpirit, maybeMapIntro, maybeMapKeep, maybeWheelIntro,
-  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake, maybeWild, maybeFlea];
+const AUTO_POPS = [maybeRestored, maybeLevelUp, maybeHouseParty, maybeGoddessIntro, maybePremiumIntro, maybeGuestRoomIntro, maybeDigIntro, maybeMossOut, maybeMossIntro, maybeSpirit, maybeMapIntro, maybeMapKeep, maybeWheelIntro,
+  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake, maybeWild, maybeUnicorn, maybeFlea];
 function autoPops() {
   if (outing()) { popHeld ||= Date.now(); return; }
   for (const f of AUTO_POPS) { if (popOpen() || outing()) break; f(); } // 앞의 것이 창을 열거나 장면을 시작했으면 거기서 멈춤
@@ -902,6 +910,24 @@ async function wildPut() {
   if (at) scene.lookAt(at);
   const h = scene.hourNow(); wildSay([h >= 19 || h < 6 ? '금방 오지 않을까요?' : '해가 지면 오지 않을까요?', '우린 멀찍이서 봐요']);
 }
+// 💾 저장 파일이 깨지거나 없어져 백업으로 되살아난 뒤 처음 여는 화면: 촌장이 언제 농장인지 알림. '고맙습니다' 를 눌러야 본 것으로 (그 전에 닫으면 다음에 다시)
+function maybeRestored() {
+  const L = state?.restored; if (!L || maybeRestored.on || document.visibilityState !== 'visible' || !versionChecked || !introQuiet(true)) return; // true: 어제의 농장·새 버전 소식보다 먼저
+  maybeRestored.on = updateNotice = true; clearTimeout(thanksTimer);
+  const when = L.at && new Date(L.at).toLocaleString(getLang() === 'ko' ? 'ko-KR' : 'en-US', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const el = $('thanks'); el.classList.remove('out');
+  // keep-scroll-ok: 한 번 띄움
+  el.innerHTML = `<div class="card update">
+    <div class="person"><img src="/assets/portraits/chief.webp" alt=""></div>
+    <div class="body">
+      <div class="who">${t('촌장 할아버지')}</div>
+      <div class="say">${when ? t('농부 양반, 놀라지 말게. 농장 장부가 그만 못 쓰게 됐지 뭔가. 다행히 내가 따로 베껴 둔 게 있어 그대로 되살려 놓았네.') : t('농부 양반, 미안하네. 농장 장부가 그만 못 쓰게 됐는데 베껴 둔 것도 없지 뭔가. 새 장부를 펼쳐 놓았네.')}</div>
+      <div class="notice"><b>📌 ${t('공고')}</b>${when ? t('{d}의 농장으로 되살렸어요', { d: `<b>${when}</b>` }) : t('새 농장으로 시작했어요')}</div>
+      <div class="btns"><button class="pbtn go" data-update="later" data-restored>${t('고맙습니다')}</button></div>
+      ${L.kept ? `<small class="upd-hint">${t('못 쓰게 된 저장 파일은 {f} 로 남겨 뒀어요', { f: esc(L.kept) })}</small>` : ''}
+    </div></div>`;
+  el.hidden = false;
+}
 async function maybeWild() {
   const w = state?.wild; if (!w?.news || maybeWild.on || $('loading') || document.visibilityState !== 'visible' || editing || performance.now() < 5000 || !introQuiet()) return;
   if (w.here && w.news !== 'home') return; // 밤손님이 와 있는 동안엔 조용히
@@ -922,7 +948,19 @@ async function maybeWild() {
     showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, 9000);
   }, 1100);
 }
+// 🦄 별을 다 이은 뒤 농장으로 돌아오면: 하늘에서 내려오는 모습을 보여 주고, 내려앉으면 카드 한 번
+async function maybeUnicorn() {
+  if (!state?.unicorn?.news || maybeUnicorn.on || $('loading') || document.visibilityState !== 'visible' || editing || performance.now() < 5000 || !introQuiet() || !$('dig-pop').hidden || scene.paused) return;
+  const uni = scene.uni; if (!uni) return; if (!uni.landed) { if (!uni.called) { uni.call(); scene.lookAt(uni.spotsNow().door); } return; } if (scene.t - uni.t0 < 0.9) return;
+  maybeUnicorn.on = true; setTimeout(() => { maybeUnicorn.on = false; }, 4000);
+  if (!(await actResult({ type: 'unicornSeen' })).ok) return;
+  sfx.tada?.(); sfx.dip?.('neigh'); const el = $('dig-pop'); el.dataset.pet = 'unicorn'; el.hidden = false;
+  el.innerHTML = `<div class="sp-card done"><img class="sp-pet" src="/assets/props/pet-pony-unicorn-face.webp" alt=""><div class="sp-txt"><b>${t('유니콘')}</b><span class="sp-gain">${t('별을 이어 준 농부를 찾아왔어요')}</span><small>${t('무지개 마구간을 놓아 주면 거기서 살아요')}</small></div></div>`;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(showDigPop.t);
+  showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, 9000);
+}
 async function onWildClick(what) {
+  if (what === 'unicorn') { scene.uni.pat(); return fieldSay([], { img: '/assets/props/pet-pony-unicorn-face.webp', name: '유니콘' }, t('무지개 마구간을 놓아 주면 거기서 살 거예요'), { off: true }); }
   const w = state?.wild; if (!w) return;
   if (what === 'foal') {
     if (w.wait) { scene.wild.pat(); return wildSay('별빛 마구간을 놓아 주면 거기서 살 거예요'); }
@@ -1402,7 +1440,11 @@ function workCardHtml(id) {
     : cur
     ? `<span class="state">${t('⚙️ {name|으로} {made|을} 만드는 중', { name: `${cur.emoji} ${tr(cur.name)}`, made: tr(w.made) })}</span><div class="bar"><i style="width:${Math.round(w.progress * 100)}%"></i></div>`
     : `<span class="state">${s.stockCap ? t('💤 재료를 기다려요 — 창고에 재료가 들어오면 다시 일해요') : t('📦 창고가 있어야 재료를 모아 일해요')}</span>`;
-  const rows = w.inputs.map((x) => `<li class="${x.locked ? 'off' : ''} ${x.id === w.working ? 'now' : ''}"><span><b>${x.emoji} ${tr(x.name)}</b> ${x.locked ? t('농장 Lv.{n}부터', { n: x.level }) : t('창고 {n}개', { n: x.have.toLocaleString() })}</span><span>${t('하나에 +{c}🪙', { c: x.coins.toLocaleString() })}</span>${x.keep ? `<small class="keep-note">${t('📋 주문에 낼 {n}개는 쓰지 않고 남겨요', { n: x.keep.toLocaleString() })}</small>` : ''}</li>`).join('');
+  const pick = !w.stopped && w.inputs.filter((x) => !x.locked).length > 1; // 재료가 여럿이면 하나씩 아껴 둘 수 있음
+  const rows = w.inputs.map((x) => {
+    const have = x.locked ? t('농장 Lv.{n}부터', { n: x.level }) : t('창고 {n}개', { n: x.have.toLocaleString() }), gain = x.spared ? t('아껴 두는 중') : t('하나에 +{c}🪙', { c: x.coins.toLocaleString() }), name = `<b>${x.emoji} ${tr(x.name)}</b>`;
+    return `<li class="${x.locked ? 'off' : ''} ${x.id === w.working ? 'now' : ''} ${x.spared ? 'spared' : ''}">${pick && !x.locked ? `<span>${name}<br>${have} · ${gain}</span><button class="pbtn ${x.spared ? '' : 'alt'} spare" data-spare="${x.id}" data-on="${x.spared ? 0 : 1}">${x.spared ? `▶ ${t('다시 쓰기')}` : `🧺 ${t('아껴 두기')}`}</button>` : `<span>${name} ${have}</span><span>${gain}</span>`}${x.keep && !x.spared ? `<small class="keep-note">${t('📋 주문에 낼 {n}개는 쓰지 않고 남겨요', { n: x.keep.toLocaleString() })}</small>` : ''}</li>`;
+  }).join('');
   const milkTip = id === 'cheese-workshop' && !s.cowPens ? `<span class="muted">${t('🐄 소 목장이 있어야 우유가 들어와요')}</span>` : '';
   return head(`<span class="recipe">${ins} → ${made} <span class="muted">(${t('재료 값 ×{x}', { x: w.mult })})</span></span>
     <span class="muted">${speed} · ${rate}</span>${state1}${milkTip}
@@ -1600,6 +1642,17 @@ $('work-card').addEventListener('click', async (e) => {
     e.stopPropagation();
     if (fs.classList.contains('on')) return void scene.focusFieldSign(fs.dataset.fsign);
     if (await act({ type: 'setFieldSign', spot: fs.dataset.fsign })) { toast(`🪧 ${t('구획 팻말을 {spot}에 세워요', { spot: t(FIELD_SIGN_SPOTS.find(([k]) => k === fs.dataset.fsign)[1]) })}`); renderWorkCard(); scene.focusFieldSign(fs.dataset.fsign); }
+    return;
+  }
+  const sp = e.target.closest('[data-spare]');
+  if (sp && workCardId) { // 🧺 재료 하나만 아껴 두기·다시 쓰기
+    e.stopPropagation();
+    const on = sp.dataset.on === '1', w = state.workshops?.[workCardId], x = w?.inputs.find((q) => q.id === sp.dataset.spare);
+    if (x && await act({ type: 'pauseWorkshop', id: workCardId, input: x.id, on })) {
+      const name = `${x.emoji} ${tr(x.name)}`;
+      toast(on ? t('{name|은} 아껴 둘게요 — 창고에 쌓여요', { name }) : t('{name|으로} 다시 {made|을} 만들어요', { name, made: tr(w.made) }));
+      renderWorkCard();
+    }
     return;
   }
   const b = e.target.closest('[data-pause]');
@@ -2178,7 +2231,7 @@ const scene = new Scene($('farm'), {
   onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
   onBubblePop: () => sfx.bubblePop?.(),
   onShardClick,
-  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void (state.dig?.site ? digBoard.open() : openRelicBook()); if (id === 'heart-tree') return void enterHeart(); if (isMat(id)) return void fleaUi.press(); if (id === 'spirit-gate') return void ((state.frontierOpen?.includes('moss') && scene.focusHeart?.()) || enterHeart()); /* 이끼 숲이 열린 뒤엔 심장 나무로 데려다주는 지름길 */ if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
+  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openSky(); if (id === 'dig-site') return void (state.dig?.site ? digBoard.open() : openRelicBook()); if (id === 'heart-tree') return void enterHeart(); if (isMat(id)) return void fleaUi.press(); if (id === 'spirit-gate') return void ((state.frontierOpen?.includes('moss') && scene.focusHeart?.()) || enterHeart()); /* 이끼 숲이 열린 뒤엔 심장 나무로 데려다주는 지름길 */ if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
     workCardId = `bld:${id}`; workCardUid = null; renderWorkCard(x, y);
@@ -2494,7 +2547,7 @@ function update(s) {
   if (gOld && gNew && gNew.masters > gOld.masters && gNew.masters > 1) toast(t('🌟 황금열매가 더 넉넉해졌어요 — 명인 작물 {n}종, 한 번에 +{p}%', { n: gNew.masters, p: Math.round((gNew.masters - 1) * (gNew.perMaster ?? 0.25) * 100) }));
   state = s;
   scene.setState(s);
-  digBoard.refresh();
+  digBoard.refresh(); skyBoard.refresh();
   for (const id of opened) {
     if (id === 'moss') { mossNews = true; showMoss(); continue; }
     const z = s.frontier?.find((x) => x.id === id);
@@ -3115,6 +3168,8 @@ function renderHud() {
   maybeMasteryUp();
   const gp = fieldGap(), gu = gp && state.upgrades.find((u) => u.id === 'plots');
   scene.growSpot = gu?.cost != null && state.coins >= gu.cost ? { at: gp.at, text: `${t('밭 +2칸')} · ${fmt(gu.cost)}🪙` } : null; // 🟫 넓힐 수 있는 칸에 표시
+  { const n = state.stars?.skyEarned; if (n != null) { if (skyEarned != null && n > skyEarned && !skyBoard.on) toast(t('🔭 Claude 가 2시간 일해서 별지도가 한 장 왔어요'), 4200); skyEarned = n; } }
+  scene.skyHint = !localStorage.getItem(SKY_SEEN) && !state.stars?.solved ? t('밤하늘에 뭔가 보여요 — 눌러 보세요') : state.unicorn?.open && !state.unicorn.met ? t('처음 보는 별들이 떴어요 — 눌러 보세요') : '';
   const S0 = state.dig?.site; scene.digHint = S0 ? (S0.first && !Object.keys(S0.dug).length ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '') : state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : state.dig?.shards?.length >= 3 ? t('조각이 가득 찼어요 — 주우면 다시 파요') : '';
   syncSpreadUndo();
   $('coins').textContent = fmt(hudShow?.coins ?? s.coins);
@@ -4343,6 +4398,7 @@ $('thanks').addEventListener('click', (e) => {
     const scb = e.target.closest('[data-showcase]');
     if (scb) { updateNotice = false; closeThanks(); return openShowcase(SHOWCASES.find((x) => x.ver === scb.dataset.showcase)); } // 🎬 공고의 링크: 닫고 바로 구경
     if (!e.target.closest('[data-update="later"]')) return; // 공고문은 버튼으로만 닫음
+    if (e.target.closest('[data-restored]')) actResult({ type: 'restoredSeen' });
     updateNotice = false;
     if (updateShowcase && (updateShowcase.mode === 'always' || !showcaseSeen(updateShowcase.e))) showcasePending = updateShowcase.e; // 공고를 닫으면 이어서 새 랜드마크 구경
     return closeThanks();
@@ -4938,6 +4994,7 @@ function renderDecor(force) {
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
       : d.master ? `<span class="buy-none">${t('👑 숙련 5등급')}</span>`
       : d.wild ? `<span class="buy-none">🌙 ${t('밤손님')}</span>`
+      : d.sky ? `<span class="buy-none">🔭 ${t('별자리 손님')}</span>`
       : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
       : d.id === 'solar' ? ubuy('solar')
       // 하나(max 개)만 둘 수 있는 것(랜드마크 등)을 이미 맵에 놓았으면 사기 대신 '놓았어요' (서버도 더 못 사게 막음)
@@ -5312,7 +5369,7 @@ function fxCardBody(slot) {
   const th = decorThumb(d.id), use = decorUse(d), sp = d.pet?.split('-')[0];
   const tag = d.season ? ` <span class="m-season ${d.season}">${t({ winter: '❄️ 겨울 한정', spring: '🌸 봄 한정', summer: '☀️ 여름 한정', autumn: '🍁 가을 한정' }[d.season])}</span>` : '';
   const rows = [use ? `<div class="fx-main${d.look ? ' look' : ''}">${use}</div>` : `<div class="fx-main look">${t('🎨 효과는 없고 맵을 꾸며 줘요')}</div>`];
-  if (sp && state.petSkills?.[sp]) rows.push(`<div class="fx-sub">${t('🐾 하트 {h}개가 되면: {skill}', { h: state.petHeartsAt?.skill || 5, skill: tr(state.petSkills[sp]) })}</div>`);
+  if (sp && (state.petSkills?.[d.pet] || state.petSkills?.[sp])) rows.push(`<div class="fx-sub">${t('🐾 하트 {h}개가 되면: {skill}', { h: state.petHeartsAt?.skill || 5, skill: tr(state.petSkills[d.pet] || state.petSkills[sp]) })}</div>`);
   const cap = state.fxCaps?.[d.id];
   if (cap) {
     const placed = state.decor.filter((x) => x.id === d.id).length, next = state.fxCapNext?.[d.id];
@@ -6107,7 +6164,7 @@ const queueUpdate = (...a) => { pendingUpdate = a; pumpNotices(); };
 // 큰 알림이 떠 있는 동안 작은 말풍선(놓을 것·꾸미기 첫 안내·효과음)은 숨김
 let noticeLoading = false; // 마을 소식 공고를 준비하는 중(바뀐 점 불러오는 중): 그 틈에 하루 결산이 먼저 떠서 구경 창 순서가 밀리지 않게
 const horseUp = () => { const L = (state.expedition?.mounts || []).filter((m) => m.ok); return L[Math.floor(Math.random() * L.length)]?.pet; }; // 배달 나갈 말: 여럿이면 아무나
-function bigOpen() { return digBoard.on || noticeLoading || !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
+function bigOpen() { return digBoard.on || skyBoard.on || noticeLoading || !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
 let wasBig = null;
 function pumpNotices() {
   if (outing()) return;
@@ -6568,10 +6625,10 @@ function renderShowcase() {
 // 🔭 0.9.0 별 관측소 안내: 왼쪽 밤 장면(돔이 열리고 별을 따라보고 별이 떨어짐), 오른쪽 하는 법, 아래 이번 계절 별자리 8개
 const STAR_SHOW_LINES = [
   ['🌙', '밤(19~6시)이 되면 돔이 열리고 망원경이 솟아 하늘을 살펴요'],
-  ['🌠', '밤마다 별똥별이 관측소 둘레에 떨어져요 — 누르면 ⭐1'],
+  ['🌠', '밤마다 별똥별이 관측소 둘레에 떨어져요 — 누르면 길잡이별 ⭐1'],
   ['💫', '하늘을 스쳐 가는 별을 재빨리 누르면 ✨ 별가루(코인·☀️ 햇빛)'],
-  ['✨', '주운 별은 지금 계절 별자리를 하나씩 켜요 — 계절마다 8개, 사계절 32개'],
-  ['🎁', '별자리를 완성하면 코인, 계절을 다 채우면 🧪 비료, 그 뒤 떨어진 별도 별가루가 돼요'],
+  ['✨', '해가 질 때마다, 또 Claude 가 2시간 일할 때마다 별지도가 한 장 와요 — 밤에 관측소를 눌러 별자리를 찾아보세요'],
+  ['🎁', '별자리를 완성하면 코인, 계절을 다 채우면 🧪 비료, 다시 찾은 별자리는 별가루가 돼요'],
   ['📖', '관측소를 누르거나 🏆 일기장의 🔭 별자리 도감 탭에서 모은 별자리를 봐요'],
 ];
 function renderStarShowcase() {

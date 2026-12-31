@@ -6,6 +6,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { execFile, spawn } from 'node:child_process';
 import { Game, SaveTooNewError, onSnack } from './game.js';
+import { farmUsing, newestBackup } from './save-file.js';
 import { UsageCollector, DemoCollector } from './collector.js';
 import { sessionDetail } from './session.js';
 import { rewardText } from './records.js';
@@ -37,10 +38,16 @@ function openBrowser(url) {
 // 저장 위치: 코드 폴더가 아니라 사용자 홈(~/.ai-farm). npx 로 실행하면 코드는 캐시에 있어 지워질 수 있기 때문
 const SAVE_DIR = process.env.AI_FARM_HOME || path.join(os.homedir(), '.ai-farm');
 const SAVE_FILE = path.join(SAVE_DIR, DEMO ? 'save-demo.json' : 'save.json');
+const RUN_FILE = path.join(SAVE_DIR, DEMO ? 'server-demo.json' : 'server.json');
+const running = await farmUsing(SAVE_FILE, RUN_FILE, [PORT, 4317]);
+if (running) {
+  console.error(`⛔ 이 농장은 이미 켜져 있어요 → http://localhost:${running.port}  (v${running.version}, PID ${running.pid})\n   같은 저장으로 둘을 켜면 서로 덮어써서 농장이 예전으로 돌아갈 수 있어 켜지 않았어요.\n   다른 농장을 따로 켜려면 저장 폴더를 나누세요: AI_FARM_HOME=다른폴더`);
+  process.exit(1);
+}
 // 예전 저장(레포 안 data/save.json)이 있고 새 위치엔 아직 없으면 한 번 복사해 옴 (원본은 그대로 둠)
 const OLD_SAVE = path.join(ROOT, 'data', 'save.json');
 // AI_FARM_HOME 을 따로 준 경우(테스트용 임시 폴더 등)엔 옮겨 오지 않음 — 빈 농장으로 시험할 수 있게
-if (!DEMO && !process.env.AI_FARM_HOME && !fs.existsSync(SAVE_FILE) && fs.existsSync(OLD_SAVE)) {
+if (!DEMO && !process.env.AI_FARM_HOME && !fs.existsSync(SAVE_FILE) && fs.existsSync(OLD_SAVE) && !newestBackup(SAVE_FILE)) { // 백업이 있으면 그쪽이 더 최근
   fs.mkdirSync(SAVE_DIR, { recursive: true });
   fs.copyFileSync(OLD_SAVE, SAVE_FILE);
   console.log(`📦 예전 저장을 옮겨 왔어요: ${OLD_SAVE} → ${SAVE_FILE}`);
@@ -375,7 +382,6 @@ server.on('error', (e) => {
 // "농장 켜줘" 를 받은 Claude 가 어디서(클론·npx) 켰는지 알고 다음에도 같은 곳에서 띄울 수 있게.
 // 켜져 있는지는 이 파일이 아니라 /api/health 로 확인한다 (강제 종료되면 파일이 남으므로)
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-const RUN_FILE = path.join(SAVE_DIR, DEMO ? 'server-demo.json' : 'server.json');
 // 지난번에 켰던 버전 (server.json 을 덮어쓰기 전에): 업데이트 직후 처음 여는 화면이 '그 버전 이후 바뀐 점' 을 보여 줄 수 있게.
 // 같은 버전으로 다시 켜면 그 버전을 그대로 이어받음 (업데이트 뒤 브라우저를 열기 전에 몇 번 재시작해도 잃지 않게)
 const PREV_RUN = (() => { try { return JSON.parse(fs.readFileSync(RUN_FILE, 'utf8')); } catch { return null; } })();
