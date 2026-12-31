@@ -5262,6 +5262,8 @@ export const EN = {
   "니콜라에게 물어보기": "Ask Nicola",
   "어서 와요! 저는 별지기 니콜라예요. 밤마다 여기서 별을 지켜요": "Welcome! I'm Nicola, the star keeper. I watch over the stars here every night",
   "반가워요!": "Nice to meet you!",
+  "정말 와 줬네요! 기다리고 있었어요. 이제 별이 잘 보여요": "You really came! I've been waiting. The stars are out now",
+  "보여 주세요!": "Show me!",
   "이건 별지도예요. 여기 그려진 별자리가 저 하늘 어딘가에 숨어 있어요": "This is a star chart. The constellation on it is hiding somewhere up in that sky",
   "어디요?": "Where?",
   "지도의 ① 별과 ② 별을 하늘에서 찾아 누르면 돼요. 첫 장은 같이 볼까요?": "Find stars ① and ② from the chart in the sky and press them. Shall we do the first one together?",
