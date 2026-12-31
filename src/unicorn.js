@@ -1,14 +1,14 @@
-// 🦄 별지도에 없는 별들: 한 계절의 별자리를 모두 찾으면 밤하늘에 떠오름. 희미한 빛줄기 가운데 진짜만 이으면 유니콘자리가 드러남. 별자리 셋을 이으면 유니콘이 농장으로 내려옴 (농장에 한 번뿐)
-//   하나를 이으면 별들이 움직여 다음 자세가 됨(잠듦 → 풀 뜯음 → 히히힝) → 별 자리도 이을 선도 다름. 놓쳐서 다시 할 때도 다른 자세로 나옴 → 앞의 답을 외워도 소용없음
+// 🦄 별지도에 없는 별들: 네 계절의 별자리를 모두 찾으면 밤하늘에 떠오름. 희미한 빛줄기 가운데 진짜만 이으면 유니콘자리가 드러남. 여섯 자세를 다 이으면 유니콘이 농장으로 내려옴 (농장에 한 번뿐)
+//   하나를 이으면 별들이 움직여 다음 자세가 됨(잠듦 → 하품 → 풀 뜯음 → 걸음 → 앞발 듦 → 달림) → 별 자리도 이을 선도 다름. 놓치면 짝이 되는 자세가 먼저 나오고, 놓친 자세는 좌우가 뒤집혀 가짜 빛줄기도 새로 섞여 나옴 → 앞의 답을 외워도 그대로는 못 씀
 //   규칙은 둘: 별에 적힌 숫자만큼 잇기 · 진짜 선끼리는 엇갈리지 않음. 답이 하나뿐이고 따져 보면 끝까지 풀리는 하늘만 냄 (운 없음)
-//   기회는 하룻밤에 UNI.tries 번을 별자리 셋이 나눠 씀. 다 쓰면 구름이 끼고, 다음 날 밤에 막힌 별자리부터 다시 (이은 것은 그대로) → 찍어서는 못 이음
-//   저장: state.unicorn { at: 떠오른 때, met: 니콜라의 설명을 들음, step: 이은 별자리 수, miss: 이번 별자리를 놓친 횟수, sky: { pose, flip, ways, answer, on, gone, over: 놓침, night: 놓친 밤 } (막 이은 뒤엔 없음), left·day: 그 밤에 남은 기회, hintDay: 길잡이별을 띄운 밤, done: 다 이은 때, news: 아직 화면에 안 알림, home: 마구간을 놓음 }
+//   기회는 하룻밤에 UNI.tries 번을 별자리 여섯이 나눠 씀. 다 쓰면 구름이 끼고, 다음 날 밤에 막힌 별자리부터 다시 (이은 것은 그대로) → 찍어서는 못 이음
+//   저장: state.unicorn { at: 떠오른 때, met: 니콜라의 설명을 들음, step: 이은 별자리 수, miss: 이번 별자리를 놓친 횟수, order: 자세 차례 (놓쳐서 바뀌었을 때만), lost: { 자세: 놓친 횟수 }, sky: { pose, flip, ways, answer, on, gone, over: 놓침, night: 놓친 밤 } (막 이은 뒤엔 없음), left·day: 그 밤에 남은 기회, hintDay: 길잡이별을 띄운 밤, done: 다 이은 때, news: 아직 화면에 안 알림, home: 마구간을 놓음 }
 //   화면에는 별·숫자·빛줄기만 보냄 — 어느 선이 진짜인지, 무슨 자세인지는 이은 뒤에
 import { crossed, degrees, same, blocked } from '../public/star-lines.js';
 import { skyDay } from './star-sky.js';
 
-// steps: 차례로 나오는 자세 (처음 · 놓치면 번갈아) 와 섞는 가짜 빛줄기 수
-export const UNI = { tries: 3, stable: 'unicorn-stable', steps: [{ poses: ['sleep', 'yawn'], decoys: 16 }, { poses: ['graze', 'walk'], decoys: 20 }, { poses: ['rear', 'run'], decoys: 24 }] };
+// poses: 차례로 나오는 자세 (둘씩 짝) · decoys: 차례마다 섞는 가짜 빛줄기 수
+export const UNI = { tries: 3, stable: 'unicorn-stable', poses: ['sleep', 'yawn', 'graze', 'walk', 'rear', 'run'], decoys: [16, 18, 20, 21, 23, 24] };
 // 자세마다 그림(assets/sky/unicorn-*.webp 첫 장, 칸 483×455)의 윤곽을 따라 놓은 별과 이을 선. k: 그림 1px 이 밤하늘에서 차지하는 크기
 const POSES = {
   sleep: { k: 0.0033, pts: [[54, 404], [124, 444], [120, 354], [160, 316], [226, 311], [252, 287], [285, 284], [336, 282], [364, 322], [412, 294], [382, 352], [393, 398], [366, 429], [312, 416], [240, 412], [208, 437], [132, 424], [192, 374], [284, 372]], lines: [[0, 2], [0, 1], [1, 16], [2, 16], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [8, 10], [10, 11], [11, 12], [12, 13], [13, 18], [4, 18], [13, 14], [14, 15], [15, 16], [15, 17]] },
@@ -67,20 +67,22 @@ export const chances = (u, now) => (u.day === skyDay(now) ? u.left : UNI.tries);
 // 하늘을 엶: 처음이거나, 막 하나를 이었거나, 놓친 다음 날 밤이면 새 하늘로
 export function openLinks(u, now, rand = Math.random) {
   if (!u || u.done || (u.sky && !spent(u.sky, now))) return false;
-  const { poses, decoys } = UNI.steps[u.step || 0], m = u.miss || 0, pose = poses[m % poses.length];
-  u.sky = { pose, flip: ((u.step || 0) + (m + 1 >> 1)) % 2 < 1, ...drawLinks(pose, decoys, rand), on: [], gone: [] }; return true;
+  const step = u.step || 0, pose = (u.order || UNI.poses)[step], flip = (UNI.poses.indexOf(pose) + (u.lost?.[pose] || 0)) % 2 < 1; // 놓칠 때마다 좌우가 뒤집힘
+  u.sky = { pose, flip, ...drawLinks(pose, UNI.decoys[step], rand), on: [], gone: [] }; return true;
 }
 // 하늘 한 장을 다 이음 → 'done'(마지막 별자리) · 'step'(다음 별자리로)
 function joined(u) {
   const k = u.sky; if (k.on.length < k.answer.length) return { did: 'on' }; u.step = (u.step || 0) + 1; u.miss = 0; delete u.sky;
-  return { did: u.step >= UNI.steps.length ? 'done' : 'step', art: { pose: k.pose, flip: !!k.flip, ...shapeOf(k.pose).art } }; // art: 별 위에 떠오르는 그림
+  return { did: u.step >= UNI.poses.length ? 'done' : 'step', art: { pose: k.pose, flip: !!k.flip, ...shapeOf(k.pose).art } }; // art: 별 위에 떠오르는 그림
 }
 // 빛줄기 하나를 이음 → { did: 'on' · 'step' · 'done' · 'miss' · 'over'(기회를 다 씀) · 'block'(규칙에 어긋나 이을 수 없음 — 기회는 안 줄어듦) } · null
 export function linkWay(u, w, now) {
   const k = u?.sky; if (!k || u.done || k.over || !k.ways[w] || k.on.includes(w) || k.gone.includes(w)) return null;
   if (blocked(shape(k), k.on, w)) return { did: 'block' };
   if (k.answer.includes(w)) { k.on.push(w); return joined(u); }
-  k.gone.push(w); u.left = chances(u, now) - 1; u.day = skyDay(now); if (u.left > 0) return { did: 'miss' }; k.over = true; k.night = u.day; u.miss = (u.miss || 0) + 1; return { did: 'over' };
+  k.gone.push(w); u.left = chances(u, now) - 1; u.day = skyDay(now); if (u.left > 0) return { did: 'miss' };
+  k.over = true; k.night = u.day; u.miss = (u.miss || 0) + 1; (u.lost ||= {})[k.pose] = (u.lost[k.pose] || 0) + 1; const s = u.step || 0; if (s % 2 === 0) { u.order = [...(u.order || UNI.poses)]; [u.order[s], u.order[s + 1]] = [u.order[s + 1], u.order[s]]; } // 짝이 남아 있으면 짝부터
+  return { did: 'over' };
 }
 // ⭐ 길잡이별: 하룻밤에 하나, 진짜 선 하나를 이어 줌 (세기만 해도 아는 선보다 헷갈리는 선 먼저) → { way, did } · 못 띄우면 null
 export function guideLink(u, now, rand = Math.random) {
@@ -92,5 +94,5 @@ export function unicornView(s, now = Date.now()) {
   const u = s.unicorn; if (!u) return undefined;
   if (u.done) return u.news || !u.home ? { news: !!u.news, wait: !u.home } : undefined;
   const k = spent(u.sky, now) ? null : u.sky; // fresh: 새 하늘을 아직 안 엶
-  return { open: true, met: !!u.met, step: u.step || 0, steps: UNI.steps.length, over: !!k?.over, fresh: !k, again: !!u.miss, hinted: u.hintDay === skyDay(now), ...(k && { sky: { ...shape(k), on: [...k.on], gone: [...k.gone], tries: k.over ? 0 : chances(u, now), total: k.answer.length } }) };
+  return { open: true, met: !!u.met, step: u.step || 0, steps: UNI.poses.length, over: !!k?.over, fresh: !k, again: !!u.miss, hinted: u.hintDay === skyDay(now), ...(k && { sky: { ...shape(k), on: [...k.on], gone: [...k.gone], tries: k.over ? 0 : chances(u, now), total: k.answer.length } }) };
 }

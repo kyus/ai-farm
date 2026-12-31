@@ -1,5 +1,5 @@
 // ✨ 별지도에 없는 별들 (sky-board.js 의 밤하늘 안에서 열림): 희미한 빛줄기 가운데 진짜만 누르거나 별에서 별로 끌어 이음. 맞으면 금빛으로 남고 그 선에 막힌 빛줄기는 끊어져 사라짐, 아니면 제가 끊어지며 등불이 하나 꺼짐
-//   별자리 하나를 이을 때마다 유니콘이 그 자세로 떠오르고, 별들이 움직여 다음 별자리가 됨. 셋째를 이으면 히히힝 하고 은빛으로 마을까지 달려감. 등불(기회)은 하룻밤에 셋을 나눠 씀. 규칙은 star-lines.js, 맞고 틀림은 서버(src/unicorn.js)가 봄
+//   별자리 하나를 이을 때마다 유니콘이 그 자세로 떠오르고, 별들이 움직여 다음 별자리가 됨. 여섯째를 이으면 히히힝 하고 은빛으로 마을까지 달려감. 등불(기회)은 하룻밤에 여섯이 나눠 씀. 규칙은 star-lines.js, 맞고 틀림은 서버(src/unicorn.js)가 봄
 import { t } from './i18n.js';
 import { blocked, crossed, linked } from './star-lines.js';
 
@@ -16,9 +16,11 @@ const TALK = {
   hello: ['오늘은 어느 별부터 이어 볼까요?', '숫자와 빛줄기 수가 같은 별이 있을까요?', '맑은 밤이네요. 이어서 볼까요?'], first: ['이 별은 숫자가 {n}인데 빛줄기도 딱 {n}개네요. 이어 볼까요?'], next: ['바로 그거예요! 그럼 다음은 어느 별일까요?'], cut: ['봤어요? 금빛 선에 막힌 빛줄기가 끊어졌어요. 그 위로는 못 지나가거든요'],
   miss: ['앗, 그 선은 아니었네요', '툭! 가짜 빛줄기였어요', '아까워라, 끊어졌어요'], last: ['등불이 하나 남았어요. 천천히 볼까요?'], cross: ['거기로 이으면 금빛 선과 엇갈려요'], full: ['그 별은 숫자만큼 다 이었어요'], none: ['이 두 별 사이엔 빛줄기가 없어요'], gone: ['거긴 가짜였잖아요. 다른 데를 볼까요?'], tangle: ['빛줄기가 겹친 데예요. 별에서 별로 끌어 볼까요?'], tap: ['빛줄기를 누르거나 별에서 별로 끌면 이어져요'],
   over: ['구름이 몰려왔어요. 내일 밤에 다시 떠오르면 또 볼까요?'], kept: ['구름이 몰려왔어요. 이은 별자리는 그대로니까 내일 밤에 이어서 볼까요?'], cloudy: ['오늘은 구름이 안 걷히겠어요. 내일 밤에 다시 볼까요?'], hint: ['길잡이별이 하나 이어 줬어요. 그럼 다음은 어디일까요?'], hinted: ['길잡이별은 하룻밤에 하나만 띄울 수 있어요. 내일 또 띄울까요?'],
-  mark: ['가짜 같은 선은 오른쪽 버튼으로 지워 둘 수 있어요'], what: ['빛줄기에 손을 대 볼까요? 이으면 끊어질 선이 붉게 보여요'], half: [['뭔가 보이기 시작하는데요?', '이거 혹시… 동물일까요?'], ['이번엔 모습이 다른데요?', '이번엔 뭘 하고 있는 걸까요?']], most: [['저 뾰족한 건 설마…?', '거의 다 왔어요! 이제 알 것 같아요'], ['거의 다 왔어요! 오늘은 어떤 모습일까요?']],
-  again: ['다시 떠올랐어요! 그런데 별 자리가 또 바뀌었네요'], night: [null, ['또 떠올랐어요! 별 자리가 그새 바뀌었네요', '이번엔 깨어 있을까요? 이어 볼까요?'], ['오늘은 별이 유난히 밝아요. 이어 볼까요?', '이렇게 가까이 뜬 건 처음이에요. 이어 볼까요?']],
-  woke: { sleep: ['유니콘자리였네! 그런데… 쿨쿨 자고 있어요'], yawn: ['유니콘자리였네! 하암, 졸린가 봐요'], graze: ['일어났어요! 배가 고팠나 봐요'], walk: ['일어났어요! 이리저리 걸어 다니네요'], rear: ['우리를 봤어요! 어, 어디 가려는 걸까요?'], run: ['우리를 봤어요! 어, 어디 가려는 걸까요?'] }, move: [null, ['어, 별들이 움직여요! 깨어난 걸까요?'], ['별들이 또 움직여요! 하나만 더 이으면 될 것 같아요']], ran: ['농장 쪽으로 달려갔어요! 얼른 따라가 볼까요?'],
+  mark: ['가짜 같은 선은 오른쪽 버튼으로 지워 둘 수 있어요'], what: ['빛줄기에 손을 대 볼까요? 이으면 끊어질 선이 붉게 보여요'], half: [['뭔가 보이기 시작하는데요?', '이거 혹시… 동물일까요?'], ['이번엔 모습이 다른데요?', '이번엔 뭘 하고 있는 걸까요?', '벌써 반이나 이었어요!']], most: [['저 뾰족한 건 설마…?', '거의 다 왔어요! 이제 알 것 같아요'], ['거의 다 왔어요! 오늘은 어떤 모습일까요?', '조금만 더 이으면 보이겠어요!']],
+  again: ['다시 떠올랐어요! 그런데 별 자리가 또 바뀌었네요'], night: [null, ['또 떠올랐어요! 별 자리가 그새 바뀌었네요'], ['이번엔 깨어 있을까요? 이어 볼까요?'], ['또 떠올랐어요! 별 자리가 그새 바뀌었네요'], ['오늘은 별이 유난히 밝아요. 이어 볼까요?'], ['이렇게 가까이 뜬 건 처음이에요. 이어 볼까요?']],
+  woke: { // 자세마다 [짝 가운데 먼저 나왔을 때, 나중에 나왔을 때]
+    sleep: ['유니콘자리였네! 그런데… 쿨쿨 자고 있어요', '어라, 도로 잠들었네요. 쿨쿨…'], yawn: ['유니콘자리였네! 하암, 졸린가 봐요', '깼어요! 하암, 아직 졸린가 봐요'], graze: ['일어났어요! 배가 고팠나 봐요', '실컷 걷더니 배가 고파졌나 봐요'], walk: ['일어났어요! 이리저리 걸어 다니네요', '다 먹었나 봐요. 이리저리 걸어 다니네요'], rear: ['앞발을 번쩍 들었어요! 신이 났나 봐요', '우리를 봤어요! 어, 어디 가려는 걸까요?'], run: ['하늘을 신나게 달리네요! 기분이 좋은가 봐요', '우리를 봤어요! 어, 어디 가려는 걸까요?'] },
+  move: [null, ['어, 별들이 움직여요! 깨어난 걸까요?'], ['별들이 또 움직여요! 이번엔 일어나려나 봐요'], ['별들이 또 움직여요! 어디로 가는 걸까요?'], ['점점 이쪽으로 와요! 두 개만 더 이어 볼까요?'], ['별들이 또 움직여요! 하나만 더 이으면 될 것 같아요']], ran: ['농장 쪽으로 달려갔어요! 얼른 따라가 볼까요?'],
 };
 const svgStar = (x, y, r, c = '#4a2c10') => `<polygon points="${Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4 - Math.PI / 2, d = i % 2 ? r * 0.36 : r * 1.12; return `${(x + Math.cos(a) * d).toFixed(1)},${(y + Math.sin(a) * d).toFixed(1)}`; }).join(' ')}" fill="${c}"/>`;
 const svgLine = (x, y, u, v, c, w, more = '') => `<line x1="${x}" y1="${y}" x2="${u}" y2="${v}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${more}/>`;
@@ -31,7 +33,7 @@ export const rulePaper = () => `<svg viewBox="0 0 240 240"><defs><linearGradient
   <text x="120" y="217" text-anchor="middle">${t('금빛 선 위로는 못 지나가요')}</text></svg>`;
 
 // 이은 별자리 수만큼 켜지는 별
-export const gains = (n, all) => Array.from({ length: all || 3 }, (_, i) => `<svg viewBox="0 0 34 34" class="${i < n ? 'on' : ''}">${svgStar(17, 17, 13, i < n ? '#ffe28a' : '#161f4a').replace('/>', ` stroke="${i < n ? '#fff6d2' : '#7f92d8'}" stroke-width="1.8" stroke-linejoin="round"/>`)}</svg>`).join('');
+export const gains = (n, all) => Array.from({ length: all || 6 }, (_, i) => `<svg viewBox="0 0 34 34" class="${i < n ? 'on' : ''}">${svgStar(17, 17, 13, i < n ? '#ffe28a' : '#161f4a').replace('/>', ` stroke="${i < n ? '#fff6d2' : '#7f92d8'}" stroke-width="1.8" stroke-linejoin="round"/>`)}</svg>`).join('');
 
 export function createNewStars(K) { // K: sky-board.js 의 그리기·말하기 도구
   const { $q, act, getState, sfx, say, spark, beam, star, xy, ease, wait, reduce } = K, pics = {}, tints = {}, view = () => getState().unicorn;
@@ -51,7 +53,7 @@ export function createNewStars(K) { // K: sky-board.js 의 그리기·말하기 
     lamps(sky.tries, true); count();
   }
   function lamps(n, still) { [...$q('.sk-uni .sk-tries').children].forEach((b, i) => { const no = i >= n; b.classList.toggle('snuff', no && !still && !b.classList.contains('off')); b.classList.toggle('off', no); }); }
-  function setGains(u) { $q('.sk-uni .sk-gains span').innerHTML = gains(u?.step || 0, u?.steps); } // keep-scroll-ok: 스크롤 없는 별 세 개
+  function setGains(u) { $q('.sk-uni .sk-gains span').innerHTML = gains(u?.step || 0, u?.steps); } // keep-scroll-ok: 스크롤 없는 별 여섯 개
   function count() { $q('.sk-uni .sk-links b').textContent = `${sky.on.length}/${sky.total}`; }
   // 처음 이을 선은 니콜라와 함께: 숫자와 빛줄기 수가 같은 별을 비춤
   function lead() { const v = sky.deg.map((_, i) => i).filter((i) => !full(i) && rays(i).filter((w) => !sky.gone.includes(w) && !off(w)).length === sky.deg[i] - linked(sky.ways, sky.on, i)).map((i) => [rays(i).filter((w) => !sky.on.includes(w) && !dead.has(w)).reduce((n, w) => n + dying(w).filter((q) => crossed(sky.pts, sky.ways[q], sky.ways[w])).length, 0), i]).sort((a, b) => b[0] - a[0])[0]?.[1]; if (v == null || sky.on.length) return say(TALK.hello); tip = v; say(TALK.first, { n: sky.deg[v] }); }
@@ -91,9 +93,12 @@ export function createNewStars(K) { // K: sky-board.js 의 그리기·말하기 
     if (!pic || a <= 0) return; const c = K.ctx, { cx, cy } = fin.art; c.save(); c.globalAlpha = a; c.translate(x, y); c.rotate(turn); c.scale(f, 1); c.imageSmoothingQuality = 'high'; c.drawImage(pic, n % 3 * CW, Math.floor(n / 3) * CH, CW, CH, -cx * s, -cy * s, CW * s, CH * s); c.restore();
   }
   const halo = (x, y, r, col, a) => { const c = K.ctx, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(0.5, `rgba(${col},${a * 0.38})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
-  const MOVES = { // q: 다 떠오른 뒤 몇 초 → [칸, 앞으로 나간 길이(그림 px)]
+  const REAR = [[0, 0.4], [1, 0.17], [0, 0.15], [2, 0.17], [1, 0.17], [0, 0.18], [2, 0.17], [1, 0.17], [0, 0.22], [3, 0.13], [5, 9]]; // [칸, 몇 초]
+  const MOVES = { // q: 다 떠오른 뒤 몇 초 · far: 화면 밖까지의 길이 → [칸, 앞으로 나간 길이(그림 px)]
     sleep: (q) => [[0, 1, 2, 1][Math.floor(Math.max(0, q) / 0.85) % 4], 0], yawn: (q) => { const e = Math.max(0, q) % 7; return [e < 2 ? 0 : e < 2.3 || e > 6.7 ? 1 : 2, 0]; }, graze: (q) => [q < 0 ? 0 : [0, 1, 2, 1, 0, 0][Math.floor(q / 0.36) % 6], 0],
     walk: (q) => (q < 0.5 ? [0, 0] : q < 1.14 ? [1 + Math.floor((q - 0.5) / 0.16), (q - 0.5) / 0.64 * 96] : [q % 4 < 0.16 ? 6 : 5, 96]),
+    rear: (q) => { let r = q; for (const [i, d] of REAR) { if (r < d) return [i, 0]; r -= d; } return [5, 0]; },
+    run: (q, far) => { const go = q < 0.3 ? 0 : q < 1 ? far * ((q - 0.3) / 0.7) ** 1.7 : q < 1.3 ? -far : -far * Math.max(0, 1 - (q - 1.3) / 1.3) ** 2; return [((Math.floor(go / 80) % 6) + 6) % 6, go]; }, // 옆으로 뛰쳐나갔다가 반대쪽에서 돌아와 제자리로
   };
   // 달리는 길: 옆으로 뛰쳐나갔다가, 멀리 작아진 채 왼쪽 끝에서 하늘을 가로질러 마을로 내리꽂힘 → { x, y, s: 배율, f: 보는 쪽, turn }
   function road(t) {
@@ -113,7 +118,7 @@ export function createNewStars(K) { // K: sky-board.js 의 그리기·말하기 
   }
   function wake(p, now) {
     const { pose, flip, k } = fin.art, main = sheet(pose), at = p - 1; if (at < 0 || !main.complete || !main.naturalWidth) return; const U = K.U, f = flip ? -1 : 1, s = k * U, [x0, y0] = xy([0.8, 0.5]), show = ease(at / 1.3);
-    if (!fin.last) { const [n, go] = MOVES[pose](p - 2.5), x = x0 + f * go * s, a = show * (fin.bye ? 1 - ease((now - fin.bye) / 600) : 1); halo(x, y0, U * 0.62, '236,206,255', 0.24 * a); return stamp(main, n, x, y0, s, f, 0, a); }
+    if (!fin.last) { const [n, go] = MOVES[pose](p - 2.5, (K.W * 0.75 + CW * s) / s), x = x0 + f * go * s, a = show * (fin.bye ? 1 - ease((now - fin.bye) / 600) : 1); halo(x, y0, U * 0.62, '236,206,255', 0.24 * a); return stamp(main, n, x, y0, s, f, 0, a); }
     const still = reduce.matches; if (p < CRY || still) { const a = show * (still ? 1 - ease((p - CRY) / 0.8) : 1); halo(x0, y0, U * 0.62, '236,206,255', 0.24 * a); return stamp(main, 0, x0, y0, s, f, 0, a); }
     const t = p - BOLT, rear = sheet('rear'), glow = ease((p - CRY - 0.35) / 1); // glow: 은빛으로 물드는 정도
     if (t < 0) { // 히히힝: 앞발을 들고 허우적 → 내려딛고 움츠림
@@ -158,9 +163,9 @@ export function createNewStars(K) { // K: sky-board.js 의 그리기·말하기 
     sfx.shine?.(); spark(...A, 20, ['#c9f3ff', '#fff', '#ffe9a8']); spark(...B, 12); tip = null; marks.delete(r.way); joined(r.way, sky.ways[r.way][0], r, true);
   }
   function finish(r) {
-    const me = K.turn, on = (ms, f) => setTimeout(() => me === K.turn && f(), ms), last = r.did === 'done', N = view()?.steps || 3, step = last ? N : view()?.step || 1; fin = { t0: performance.now(), art: r.art, last, step }; tip = drag = hover = null; localStorage.removeItem(MARKS); sheet(r.art.pose); if (last) { sheet('rear'); sheet('run'); } K.refresh(); for (let i = 0; i < 10; i++) tone(i, 0.1 + i * 0.07); sky.pts.forEach((_, v) => on(v * 40, () => spark(...P(v), 6)));
+    const me = K.turn, on = (ms, f) => setTimeout(() => me === K.turn && f(), ms), last = r.did === 'done', N = view()?.steps || 6, step = last ? N : view()?.step || 1; fin = { t0: performance.now(), art: r.art, last, step }; tip = drag = hover = null; localStorage.removeItem(MARKS); sheet(r.art.pose); if (last) { sheet('rear'); sheet('run'); } K.refresh(); for (let i = 0; i < 10; i++) tone(i, 0.1 + i * 0.07); sky.pts.forEach((_, v) => on(v * 40, () => spark(...P(v), 6)));
     const box = $q('.sk-name'); on(1000, () => sfx.whoosh?.(0.7));
-    on(2300, () => { box.hidden = false; box.innerHTML = `<b>${t('유니콘자리')}</b><span class="sk-gains">${gains(step, N)}</span>`; box.classList.add('pop', 'side'); (sfx.bless || sfx.tada)?.call(sfx); say(TALK.woke[r.art.pose]); }); // keep-scroll-ok: 스크롤 없는 이름표
+    on(2300, () => { box.hidden = false; box.innerHTML = `<b>${t('유니콘자리')}</b><span class="sk-gains">${gains(step, N)}</span>`; box.classList.add('pop', 'side'); (sfx.bless || sfx.tada)?.call(sfx); say([TALK.woke[r.art.pose][(step + 1) % 2]]); }); // keep-scroll-ok: 스크롤 없는 이름표
     if (!last) return on(6600, onward);
     on(CRY * 1000 - 300, () => { silver('rear'); silver('run'); }); on(CRY * 1000, () => K.neigh?.()); on(BOLT * 1000 - 60, () => { box.hidden = true; sfx.whoosh?.(1.2); }); on((BOLT + OUT) * 1000, () => sfx.whoosh?.(0.8)); on(HOME * 1000, () => { const e = road(9); spark(e.x, e.y, 34, ['#fff', '#cfdcff', '#e6ecff']); sfx.shine?.(); }); on(HOME * 1000 + 900, () => { fin.home = true; K.refresh(); say(TALK.ran); });
   }

@@ -350,7 +350,7 @@ export const MIGRATIONS = {
     s.special ??= { got: {} }; // ✨ 특상품
     s.crewDays ??= { n: 0, last: null }; // 🍭 일꾼 여럿이 함께 일한 날
   },
-  // v44 → v45: 🦄 별지도에 없는 별들. 이미 한 계절 별자리를 다 찾은 농장에는 advanceUnicorn 이 곧 띄움
+  // v44 → v45: 🦄 별지도에 없는 별들. 이미 네 계절 별자리를 다 찾은 농장에는 advanceUnicorn 이 곧 띄움
   44(s) { s.unicorn ??= null; },
 };
 // 예전 저장의 연 날 추정: 하루 기록(days, 30일 보관)의 가장 이른 날 0시, 업적·소식 시각 중 가장 이른 것
@@ -1410,7 +1410,7 @@ function freshState() {
     snowmenSeen: {}, // 눈사람 도감: { 종류 id: 처음 만든 시각 }
     fishSeen: {}, // 🐟 물고기 도감: { 종류 id: 처음 낚은 시각 }
     fishCount: {}, // 종류 id → 낚은 마리 수
-    unicorn: null, // 🦄 한 계절 별자리를 다 찾으면 떠오르는 별들과 유니콘 (unicorn.js · 한 번뿐)
+    unicorn: null, // 🦄 네 계절 별자리를 다 찾으면 떠오르는 별들과 유니콘 (unicorn.js · 한 번뿐)
     petsSeen: {}, // 펫 도감: { 동물 시트 이름: { at: 처음 데려온 시각, hearts: 가장 많이 모은 하트 } } — 집을 치워도 남음
     snowmen: [], // 겨울 눈사람: { i, j, at: 만든 시각, look: 생김새 번호, melted: 녹기 시작한 시각 (겨울이 아니면) }
   };
@@ -3736,11 +3736,11 @@ export class Game {
     if (!v.last) w.scared = true; // 마지막 밤엔 눌러도 달아나지 않음
     return { ok: true, ran: w.scared };
   }
-  // 🦄 한 계절의 별자리를 모두 찾으면 별지도에 없는 별들이 떠오름 (규칙은 unicorn.js · 농장에 한 번뿐)
+  // 🦄 네 계절의 별자리를 모두 찾으면 별지도에 없는 별들이 떠오름 (규칙은 unicorn.js · 농장에 한 번뿐)
   advanceUnicorn(now = Date.now()) {
     const s = this.state, got = s.stars?.got || {}, u = s.unicorn;
     if (u?.done && !u.home && s.decor.some((d) => d.id === UNICORN_STABLE)) u.home = true;
-    if (u || !Object.values(CONSTELLATIONS).some((list) => list.every((c) => (got[c.id] || 0) >= c.pts.length))) return;
+    if (u || !Object.values(CONSTELLATIONS).flat().every((c) => (got[c.id] || 0) >= c.pts.length)) return;
     s.unicorn = { at: now };
     this.addLog('✨ 별지도에 없는 별들이 밤하늘에 떠올랐어요');
   }
@@ -3766,7 +3766,7 @@ export class Game {
   // 별자리 하나를 다 이음 (마지막이면 유니콘이 내려옴)
   unicornStep(did, now) {
     if (did === 'done') this.finishUnicorn(now);
-    if (did === 'step') this.addLog('✨ 유니콘자리를 이었어요 ({n}/{m})', { n: this.state.unicorn.step, m: UNI.steps.length });
+    if (did === 'step') this.addLog('✨ 유니콘자리를 이었어요 ({n}/{m})', { n: this.state.unicorn.step, m: UNI.poses.length });
   }
   // 다 이음: 유니콘이 마구간과 함께 농장으로 내려옴
   finishUnicorn(now = Date.now()) {

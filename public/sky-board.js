@@ -1,6 +1,6 @@
 // 🔭 별자리 찾기 화면 (관측소를 누름): 왼쪽 별지도에 그려진 모양을 하늘에서 찾아 ①·② 별을 누름. 아니면 왜 아닌지 한마디, 크기와 간격까지 맞으면 지도 종이가 날아가 겹쳐짐. 규칙은 sky.js, 맞고 틀림은 서버(star-sky.js)가 봄
 import { t } from './i18n.js';
-import { SHAPES, put, lay } from './sky.js';
+import { SHAPES, PICS, put, lay } from './sky.js';
 import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { currentSeason } from './season.js';
 import { createNewStars, rulePaper, MEET_NEW, ASK_NEW } from './new-stars.js';
@@ -11,7 +11,7 @@ const SAY = {
   drop: ['그 별이 아닌 것 같아요? 그럼 ① 별은 어디 있을까요?', '다시 골라 볼까요? ① 별은 지도의 주황 동그라미예요', '천천히 봐도 돼요. ① 별은 어느 별일까요?'], given: ['① 별은 거기가 맞아요. ② 별만 찾으면 돼요'],
   big0: ['지도의 ① 별은 이것보다 작아요'], small0: ['지도의 ① 별은 이것보다 커요'], big1: ['지도의 ② 별은 이것보다 작아요'], small1: ['지도의 ② 별은 이것보다 커요'],
   far: ['두 별 사이가 너무 멀어요. 더 가까운 별일까요?'], close: ['두 별 사이가 너무 가까워요. 더 떨어진 별일까요?'], shape: ['지도를 대 보니 별이 {n}개 비었어요. 여긴 아니네요'], other: ['지도를 대 보니 별이 {n}개 비었어요. ② 는 다른 별인가 봐요'], near: ['아깝다, 꼭 닮은 가짜였어요!'], cloud: ['구름이 지나가면 하늘이 바뀌겠어요'], again: ['별들이 자리를 옮겼어요. 다시 찾아볼까요?'],
-  ring: ['이 언저리에 있대요!'], star: ['① 별을 찾아 줬어요. 그럼 ② 별은 어디 있을까요?'], stuck: ['막혔으면 길잡이별을 하나 띄워 볼까요?'], sat: ['앗, 이건 인공위성이었네요!'], empty: ['하암… 별지도를 다 봤어요. 해가 지거나 Claude 가 {left} 더 일하면 새로 한 장 와요'], came: ['오, Claude 가 일한 덕분에 새 별지도가 왔어요! 이어서 볼까요?'],
+  ring: ['이 언저리에 있대요!'], star: ['① 별을 찾아 줬어요. 그럼 ② 별은 어디 있을까요?'], stuck: ['막혔으면 길잡이별을 하나 띄워 볼까요?'], sat: ['앗, 이건 인공위성이었네요!'], season: ['이 계절 하늘은 다 찾았어요! 네 계절을 다 찾으면 무슨 일이 생길까요?'], empty: ['하암… 별지도를 다 봤어요. 해가 지거나 Claude 가 {left} 더 일하면 새로 한 장 와요'], came: ['오, Claude 가 일한 덕분에 새 별지도가 왔어요! 이어서 볼까요?'],
   gift1: ['Claude 가 2시간 일할 때마다 별지도가 한 장씩 와요. 벌써 {n}장 왔네요!'], gift: ['일하는 동안 별지도가 {n}장 더 왔어요. 같이 볼까요?', 'Claude 가 열심히 일했나 봐요. 별지도가 {n}장 더 왔어요!'], more: ['별지도가 {n}장 남았어요. 이어서 볼까요?'],
 };
 // 별지기 니콜라: 말마다 어울리는 표정(없으면 explain) · 처음 만날 때 하는 말 (표정, 말, 단추, 별지도를 비출지)
@@ -26,6 +26,12 @@ const EARNED = 'farm-sky-earned', NAP = ['하암… 별은 밤에만 보여요. 
 const FOUND = {
   snowman: '눈사람자리였네! 하늘에선 녹을 걱정이 없겠어요', mitten: '장갑자리였네! 나머지 한 짝은 어디 흘렸을까요?', sled: '썰매자리였네! 은하수를 타고 내려가면 신나겠어요', penguin: '펭귄자리였네! 하늘도 꽤나 추운가 봐요',
   sweetpotato: '군고구마자리였네! 갑자기 배가 고파요', mug: '머그컵자리였네! 코코아 한 잔 따라 두고 싶어요', owl: '부엉이자리였네! 밤새 저를 보고 있었군요', candle: '양초자리였네! 어쩐지 그쪽이 환하더라고요',
+  carrot: '당근자리였네! 누가 하늘에 심어 뒀을까요?', sprout: '새싹자리였네! 내일이면 더 자라 있을 것 같아요', beehive: '벌집자리였네! 별똥별이 꿀처럼 떨어질지도 몰라요', can: '물뿌리개자리였네! 봄비가 여기서 나오나 봐요',
+  butterfly: '나비자리였네! 살금살금 봐야 안 날아가요', tulip: '튤립자리였네! 밤인데도 활짝 피었어요', rabbit: '토끼자리였네! 당근자리를 노리고 있는 걸까요?', umbrella: '우산자리였네! 별비가 쏟아져도 끄떡없겠어요',
+  watermelon: '수박자리였네! 씨까지 콕콕 박혀 있어요', sunflower: '해바라기자리였네! 밤엔 달을 보고 있나 봐요', hat: '밀짚모자자리였네! 해님이 벗어 두고 갔나 봐요', frog: '개구리자리였네! 어쩐지 개굴개굴 소리가 나더라고요',
+  lemonade: '레모네이드자리였네! 보기만 해도 입안이 새콤해요', firefly: '반딧불자리였네! 저 병은 누가 두고 갔을까요?', boat: '돛단배자리였네! 은하수에 바람이 부나 봐요', icecream: '아이스크림자리였네! 저건 한입에 못 먹겠어요',
+  hen: '암탉자리였네! 별을 알처럼 품고 있나 봐요', pumpkin: '호박자리였네! 웃고 있어서 하나도 안 무서워요', scarecrow: '허수아비자리였네! 덕분에 별을 쪼아 먹는 새가 없어요', acorn: '도토리자리였네! 다람쥐자리한테는 비밀이에요',
+  apple: '사과자리였네! 똑 따서 베어 물고 싶어요', squirrel: '다람쥐자리였네! 볼에 별을 잔뜩 숨겼을 거예요', maple: '단풍잎자리였네! 저 잎이 지면 겨울이 오려나 봐요', mushroom: '버섯자리였네! 밤새 쑥 자랐나 봐요',
 };
 const NOTES = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093, 2349, 2637, 3136], MARK = ['#ff9f43', '#4cc3ff'], SIZE = [0, 0.0092, 0.0148, 0.0225];
 const ROLL = '<svg viewBox="0 0 48 44"><g stroke="#6d4a22" stroke-width="2" stroke-linejoin="round"><path d="M12 5 L43 8 L40 38 L9 35 Z" fill="#cfae6f"/><path d="M6 9 L37 6 L40 36 L8 39 Z" fill="#f3e2b2"/></g><path d="M14 29 L19 17 L28 22 L33 13" fill="none" stroke="#9a7443" stroke-width="1.8"/><g fill="#4a2c10"><circle cx="14" cy="29" r="2.6"/><circle cx="19" cy="17" r="2.2"/><circle cx="28" cy="22" r="3"/><circle cx="33" cy="13" r="2.2"/></g></svg>'; // 별지도 두 장
@@ -137,11 +143,12 @@ export function createSkyBoard({ act, getState, sfx, iconize, fmtCost, openBook,
   }
   // 찾은 별자리: 별가루가 모여들어 그림이 됨
   function picture(p, now) {
-    if (!fin.dots) fin.dots = dust(); const D = fin.dots, at = p - drawn() - 0.95; if (at < 0) return; if (D.soft) { ctx.globalAlpha = 0.34 * ease(at / 1.6); ctx.drawImage(D.soft, D.x, D.y, D.w, D.h); }
+    if (!(fin.dots ||= dust())) return; const D = fin.dots, at = p - drawn() - 0.95; if (at < 0) return; if (D.soft) { ctx.globalAlpha = 0.34 * ease(at / 1.6); ctx.drawImage(D.soft, D.x, D.y, D.w, D.h); }
     for (const d of D.list) { const k = ease((at - d.wait) / 0.95); if (k <= 0) continue; const s = 1 - k, a = d.a + s * 1.9, x = d.x + Math.cos(a) * d.far * s, y = d.y + Math.sin(a) * d.far * s; ctx.globalAlpha = Math.min(1, k * 1.4) * (0.6 + 0.34 * Math.sin(now / d.tw + d.a * 9)); ctx.fillStyle = d.c; ctx.fillRect(x - d.r, y - d.r, d.r * 2, d.r * 2); } ctx.globalAlpha = 1;
   }
-  function dust() {
-    const N = 240, c = canvas(N, N), g = c.getContext('2d', { willReadFrequently: true }), R = rng(913); g.font = `${N * 0.8}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(CONSTELLATION[sky.id].emoji, N / 2, N / 2);
+  const drawings = {}, drawing = (id) => (PICS[id] ? (drawings[id] ||= Object.assign(new Image(), { src: PICS[id] })) : null);
+  function dust() { // 그림 파일을 아직 못 받았으면 null (다음 장면에 다시)
+    const im = drawing(sky.id); if (im && !im.complete) return null; const N = 240, c = canvas(N, N), g = c.getContext('2d', { willReadFrequently: true }), R = rng(913); g.font = `${N * 0.8}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; if (im?.naturalWidth) { const z = N * 0.96 / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * z, h = im.naturalHeight * z; g.drawImage(im, (N - w) / 2, (N - h) / 2, w, h); } else g.fillText(CONSTELLATION[sky.id].emoji, N / 2, N / 2);
     const px = g.getImageData(0, 0, N, N).data; let x0 = N, x1 = 0, y0 = N, y1 = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (px[(y * N + x) * 4 + 3] > 60) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } if (x1 <= x0) return { list: [] };
     const [cx, cy] = xy([END.cx, END.cy]), z = U * END.size / Math.max(x1 - x0, y1 - y0), ox = cx - (x0 + x1) / 2 * z, oy = cy - (y0 + y1) / 2 * z, step = Math.max(3, Math.sqrt((x1 - x0) * (y1 - y0) / 1500)), list = [];
     for (let y = y0; y <= y1; y += step) for (let x = x0; x <= x1; x += step) { const u = Math.min(N - 1, Math.max(0, Math.round(x + (R() - 0.5) * step))), v = Math.min(N - 1, Math.max(0, Math.round(y + (R() - 0.5) * step))), i = (v * N + u) * 4; if (px[i + 3] < 120) continue; const l = [0, 1, 2].map((q) => Math.round(px[i + q] + (255 - px[i + q]) * 0.22)); list.push({ x: ox + u * z, y: oy + v * z, c: `rgb(${l})`, r: 0.9 + R() * 1.1, a: R() * 7, far: 160 + R() * 340, wait: R() * 0.7, tw: 380 + R() * 700 }); }
@@ -187,11 +194,11 @@ export function createSkyBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     const fresh = !sky.help; sky.help = { ...r.help, at: fresh ? performance.now() : sky.help.at }; spark(...to, 26, ['#c9f3ff', '#fff', '#ffe9a8']); sfx.shine?.(); if (r.help.star != null) { picks = [{ i: r.help.star, n: 0, at: performance.now() }]; jolt.set(r.help.star, performance.now()); chart(); } say(r.help.star != null ? 'star' : 'ring');
   }
   function finish(prize, still) { // 별자리가 드러남
-    const s = data().sky; if (!s?.done || fin) return; hover = over = null; picks = []; Object.assign(sky, { id: s.id, spot: s.spot, done: true }); const P = shape().pts.map((p) => put(p, s.spot)), map = P.map(([x, y]) => sky.stars.findIndex((q) => Math.hypot(q[0] - x, q[1] - y) < 0.004)); fin = { t0: performance.now() - (still ? 60000 : 0), map, mag: map.map((i) => sky.stars[i]?.[2] || 2), dots: null }; const me = turn, c = CONSTELLATION[s.id], Z = prize || s.prize, L = shape().lines.length; chart();
+    const s = data().sky; if (!s?.done || fin) return; hover = over = null; picks = []; Object.assign(sky, { id: s.id, spot: s.spot, done: true }); drawing(s.id); const P = shape().pts.map((p) => put(p, s.spot)), map = P.map(([x, y]) => sky.stars.findIndex((q) => Math.hypot(q[0] - x, q[1] - y) < 0.004)); fin = { t0: performance.now() - (still ? 60000 : 0), map, mag: map.map((i) => sky.stars[i]?.[2] || 2), dots: null }; const me = turn, c = CONSTELLATION[s.id], Z = prize || s.prize, L = shape().lines.length; chart();
     const card = () => { if (me !== turn) return; const box = $q('.sk-name'); box.hidden = false; box.innerHTML = `<b>${t(c.name)}</b>${Z ? `<span>${iconize(Z.fresh ? `+${fmtCost(Z.coins)}🪙` : `✨ ×${Z.dust} · +${fmtCost(Z.dustCoins)}🪙 ☀️+${fmtCost(Z.sun)}`)}</span>` : ''}${Z?.seasonDone ? `<em>${iconize(`🔭 ${t('이번 계절 별자리를 모두 채웠어요!')} 🧪+${Z.fert}`)}</em>` : ''}`; box.classList.toggle('pop', !still); refresh(); };
     if (still) { card(); return say(data().skies ? 'more' : 'empty', { n: data().skies }); }
     say(['찾았다!']); for (let i = 0; i < L; i++) sfx.play?.(i * 0.07, (q) => { const f = NOTES[Math.min(NOTES.length - 1, i)]; sfx.tone(q, { type: 'triangle', from: f, dur: 0.5, gain: 0.1, attack: 0.003 }); }); map.forEach((i, k) => setTimeout(() => me === turn && spark(...xy(sky.stars[i] || P[k]), 7), k * 70)); const T = drawn() * 1000;
-    setTimeout(() => me === turn && sfx.whoosh?.(0.7), T + 700); setTimeout(() => { if (me !== turn) return; card(); (sfx.bless || sfx.tada)?.call(sfx); if (Z?.fresh) sfx.coins?.(5); say([FOUND[s.id] || '{name}였네!'], { name: t(c.name) }); if (Z?.seasonDone && getState().unicorn?.open) setTimeout(() => me === turn && void lateNight(), 5200); else if (!data().skies) setTimeout(() => me === turn && say('empty'), 4200); }, reduce.matches ? 300 : T + 2100);
+    setTimeout(() => me === turn && sfx.whoosh?.(0.7), T + 700); setTimeout(() => { if (me !== turn) return; card(); (sfx.bless || sfx.tada)?.call(sfx); if (Z?.fresh) sfx.coins?.(5); say([FOUND[s.id] || '{name}였네!'], { name: t(c.name) }); if (Z?.seasonDone && getState().unicorn?.open) setTimeout(() => me === turn && void lateNight(), 5200); else if (Z?.seasonDone && Object.values(CONSTELLATIONS).flat().some((q) => (data().got?.[q.id] || 0) < q.pts.length)) setTimeout(() => me === turn && say('season'), 4800); else if (!data().skies) setTimeout(() => me === turn && say('empty'), 4200); }, reduce.matches ? 300 : T + 2100);
   }
   // ---------- 창
   function build() { // keep-scroll-ok: 스크롤 없는 화면
