@@ -230,6 +230,7 @@ Codex 만 WSL 이라면 Windows 에서 켤 때 `CODEX_HOME` 을 WSL 의 `.codex`
   - 🐾 내 펫 목록: 상단 바 🐾 버튼(펫이 있을 때만, 선물 든 펫이 있으면 빨간 점). 지금 데려온 펫을 하트 순으로 보여 주고, 누르면 그 펫집으로 화면 이동(`scene.focusPetHome`, 세계수 전설 동물은 세계수). 맵에서 펫집 그림을 누르면 펫 카드가 뜨고(`petHomeAt` → `onPetHomeClick`, 쓰다듬기는 안 함) 🐾 펫 보기로 그 펫을 따라감(`scene.focusPet`, `follow.pet`, 화면을 끌면 그만)
     - 알파카(`alpaca-barn`, 2×2 오두막): 동작은 볼 부풀려 '퉤' 침 뱉기 · 엎드려 졸다가 일어나기 (`actSeqs`).
       새 동물을 그림보다 먼저 넣을 땐 `DECOR` 에 `soon: true` — 상인이 내놓지 않고 도감엔 '곧 와요'. 하트 5개 특기: 선물에 💧 진짜이슬(물)을 선물 코인만큼 함께 (`ALPACA_WATER`)
+    - 제주 조랑말(`pony-stable`, 2×2 초가 마구간): 싸우지 않고 농부가 타는 탈것 (`expedition.js` `MOUNTS` — 원정 식량 ×`eat`, 그리기는 `mount.js`·`keeper.js`). 야영지에서 타고 내리며(`expRide`, 저장 `expRide`) 펫 네 자리와 상관없음. 하트 5개 특기: 하루 첫 보통 주문 보상 ×`PONY_ORDER` (`horseOf`, 저장 `rideDay` — 특급·특등급 주문은 빼고 오늘 몫도 안 씀)
     - 아기 펭귄(`penguin-igloo`): 떠돌이 상인이 겨울에만 데려옴. 하트 5개면 겨울 선물 코인 2배 (`PENGUIN_WINTER_MULT`). 동작은 배로 미끄러져 앞으로 쭉(`actMove`) · 박수 치고 폴짝
     - 햄스터(`hamster-house`): 떠돌이 상인이 봄에만 데려옴. 하트 5개면 집 둘레 밭(`PET_SKILL_RANGE`)에 심을 때 ☀️·💧 20% 덜 듦 (`HAMSTER_SEED_SAVE`, `plantCost`, 올림). 동작은 볼 빵빵 · 폴짝 빙글
   - 눈사람 도감: 일기장의 ⛄ 탭. 만들어 본 종류는 그림과 처음 만든 날, 못 본 종류는 실루엣 (저장 `snowmenSeen`).

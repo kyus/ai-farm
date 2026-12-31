@@ -34,6 +34,7 @@ import { landName } from './land-map.js';
 import { createSpirit } from './spirit-quest.js';
 import { createFlea } from './flea-market.js';
 import { FLEA, isMat } from './flea.js';
+import { rideOut } from './mount.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html 에 적힌 글자(한국어 원문)를 고른 언어로: 글자 조각·title 등은 그대로 사전에서 찾고,
@@ -663,12 +664,13 @@ async function onStarClick(sk) {
 // 🗺️ 스쳐 가던 별이 흘린 보물지도: 하늘에서 내려와 펼쳐지는 연출 + 별가루 카드 다음에 이야기 한 줄이 적힌 지도 카드 (누르면 유물 도감)
 let mapShowUntil = 0;
 const STAR_MAP_TALES = ['별똥별을 잡았더니 낡은 지도가 함께 딸려 왔어요', '별똥별 꼬리에 낡은 지도 한 장이 걸려 있었어요', '오래전 누군가 별에 숨겨 둔 보물지도예요'];
-function showStarMap({ star, theme }, at) {
-  const E = EXP_STAGES[theme], open = scene.starMapFx(at.x, at.y, { star, place: E ? `${E.emoji} ${t(E.name)}` : t('고대 보물지도') }) * 1000;
+const DIG_MAP_TALES = ['흙을 털어 보니 낡은 지도가 돌돌 말려 있었어요', '유물 조각 밑에 낡은 지도 한 장이 깔려 있었어요', '오래전 누군가 땅에 묻어 둔 보물지도예요'];
+function showStarMap({ star, theme }, at, dug = false) {
+  const E = EXP_STAGES[theme], spot = { star, place: E ? `${E.emoji} ${t(E.name)}` : t('고대 보물지도') }, open = (dug ? scene.digMapFx(at.x, at.y, spot) : scene.starMapFx(at.x, at.y, spot)) * 1000, tales = dug ? DIG_MAP_TALES : STAR_MAP_TALES;
   setTimeout(() => sfx.paper?.(), open); setTimeout(() => sfx.tada?.(), open + 600);
-  setTimeout(() => popStarCard(`<div class="sp-card done map"><img class="sp-map" src="${scene.giftMapArt().toDataURL()}" alt=""><div class="sp-txt">
+  setTimeout(() => popStarCard(`<div class="sp-card done map${dug ? ' dug' : ''}"><img class="sp-map" src="${scene.giftMapArt().toDataURL()}" alt=""><div class="sp-txt">
       <b>${t('고대 보물지도')} ${'★'.repeat(star)}</b>${E ? `<span class="sp-season">${E.emoji} ${t(E.name)}</span>` : ''}
-      <small>${t(STAR_MAP_TALES[Math.floor(Math.random() * STAR_MAP_TALES.length)])}</small>${state.expedition?.early ? '' : `<small class="sp-where">${t('유물 도감에 넣어 두었어요')}</small>`}</div></div>`, 6000, true), open + 300);
+      <small>${t(tales[Math.floor(Math.random() * tales.length)])}</small>${state.expedition?.early ? '' : `<small class="sp-where">${t('유물 도감에 넣어 두었어요')}</small>`}</div></div>`, 6000, true), open + 300);
 }
 // 별을 주우면 화면 위쪽에 별자리 카드: 방금 켠 별이 그 자리에서 반짝 켜짐. 완성하면 금빛 카드 + 보상, 계절을 다 채우면 그것도.
 // 별자리를 다 채운 뒤의 별은 별가루 카드. 카드를 누르면 별자리 도감
@@ -708,15 +710,22 @@ async function onShardClick(sh) {
   localStorage.setItem(DIG_SHARD_SEEN, '1'); scene.digHint = '';
   if (state?.dig) state.dig.shards = state.dig.shards.filter((x) => x.id !== sh.id);
   const r = await fetch('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'collectShard', id: sh.id }) }).then((x) => x.json()).catch(() => ({ ok: false }));
+  if (r.map) mapShowUntil = performance.now() + (r.done || r.giltDone ? 12000 : 9500);
   if (r.state) update(r.state);
   if (!r.ok) return;
-  sfx.crackle?.(); showDigPop(r); if (relicBook) renderRelicBook();
+  sfx.crackle?.(); const turn = showDigPop(r); if (relicBook) renderRelicBook();
   await new Promise((ok) => setTimeout(ok, DIRT_MS)); // 흙덩이가 갈라지는 동안
   sfx.starPick?.();
   const gain = r.antique && `${{ coins: '🪙', sun: '☀️', water: '💧', fert: '🧪' }[r.kind]}+${fmtCost(r.n)}`;
   scene.starFx(sh.x, sh.y, r.antique ? gain : r.gilt ? '+1 ✨' : r.gold ? '+2 🏺' : '+1 🏺');
-  if (r.done || r.giltDone || r.map) sfx.tada?.();
+  if (r.done || r.giltDone) sfx.tada?.();
+  if (r.stone) setTimeout(() => { scene.starFx(sh.x, sh.y - 10, `🌙 ${t('강화 원석')} +${r.stone}`); sfx.signUp?.(3); }, 520); // 구미호가 찾아 준 원석도 구덩이에서 떠오름
+  if (!r.map) return;
+  await new Promise((ok) => setTimeout(ok, (r.done || r.giltDone ? 3000 : 600) + (r.stone ? 700 : 0))); // 유물 카드를 먼저 보고
+  showStarMap({ star: r.mapStar || 1, theme: r.mapTheme }, sh, true);
+  setTimeout(() => { const el = $('dig-pop'); if (digTurn === turn) { clearTimeout(showDigPop.t); el.classList.remove('show'); setTimeout(() => { if (digTurn === turn) el.hidden = true; }, 400); } else el.classList.add('below'); }, 1000); // 지도 카드에 자리를 내줌 (그새 다른 조각을 주웠으면 그 카드는 아래로)
 }
+let digTurn = 0;
 const DIRT_MS = 480; // 카드 그림을 덮은 흙덩이가 툭 갈라지는 때 (style.css .dirt)
 // 흙덩이 그림 (한 번만 그려 --dirt 로): 겹친 둥근 덩어리 + 알갱이 + 돌멩이
 let dirtUrl = '';
@@ -734,29 +743,30 @@ function dirtArt() {
 }
 const mapPlace = (theme) => (EXP_STAGES[theme] ? ` · ${t(EXP_STAGES[theme].name)}` : ''); // 🧭 지도의 스테이지 (길의 특징은 떠나야 앎)
 function showDigPop(r) {
-  const el = $('dig-pop'), c = r.relic && RELIC[r.relic];
-  const map = r.map ? `<span class="sp-season">🗺️ ${t('고대 보물지도를 찾았어요')} ${'★'.repeat(r.mapStar || 1)}${mapPlace(r.mapTheme)}</span>` : '', stone = r.stone ? `<span class="sp-season">🌙 ${t('구미호가 강화 원석을 찾아냈어요')} +${r.stone}</span>` : '';
+  const el = $('dig-pop'), c = r.relic && RELIC[r.relic], turn = ++digTurn; el.classList.toggle('below', !$('star-pop').hidden && $('star-pop').dataset.map === '1');
+  const stone = r.stone ? `<span class="sp-season">🌙 ${t('구미호가 강화 원석을 찾아냈어요')} +${r.stone}</span>` : '';
   const stand = r.stand ? `<small class="dp-first">🏛️ ${t('받침대에 올려 꾸미기 보관함에 넣었어요')}</small>` : '';
   const html = c && r.gilt ? `<div class="sp-card${r.giltDone ? ' done' : ''}">
       <div class="dirt">${relicFig(c, r.k, 'new gilt')}</div>
       <div class="sp-txt">
         <b>✨ ${t(c.name)} <i class="dp-gold">${t('금빛 조각')}</i></b>
-        ${r.giltDone ? `<span class="sp-cnt">✨ ${t('금빛 복원!')}</span><span class="sp-gain">${fxText(c, state?.dig?.giltFx || 1.5)}</span>${stand}` : `${relicPips(r.gk, 'gold')}<small>${t('금빛 조각 {n}개 더 찾으면 금빛 복원', { n: (state?.dig?.pieces || 5) - r.gk })}</small>`}${map}${stone}
+        ${r.giltDone ? `<span class="sp-cnt">✨ ${t('금빛 복원!')}</span><span class="sp-gain">${fxText(c, state?.dig?.giltFx || 1.5)}</span>${stand}` : `${relicPips(r.gk, 'gold')}<small>${t('금빛 조각 {n}개 더 찾으면 금빛 복원', { n: (state?.dig?.pieces || 5) - r.gk })}</small>`}${stone}
       </div></div>`
     : c ? `<div class="sp-card${r.done ? ' done' : ''}">
       <div class="dirt">${relicFig(c, r.k, 'new')}</div>
       <div class="sp-txt">
         <b>🏺 ${t(c.name)}${r.gold ? ` <i class="dp-gold">✨ ${t('한 번에 두 조각!')}</i>` : ''}</b>
         ${r.done ? `<span class="sp-cnt">✨ ${t('복원!')}</span><span class="sp-gain">${fxText(c)}</span><small>${t(c.story)}</small>${stand}` : `${relicPips(r.k)}<small>${t('조각 {n}개 더 찾으면 복원', { n: (state?.dig?.pieces || 5) - r.k })}</small>`}
-        ${r.seasonDone ? `<span class="sp-season">⛏️ ${t('이번 계절 지층의 유물을 모두 찾았어요!')} 🧪+${r.fert}</span>` : ''}${map}${stone}
+        ${r.seasonDone ? `<span class="sp-season">⛏️ ${t('이번 계절 지층의 유물을 모두 찾았어요!')} 🧪+${r.fert}</span>` : ''}${stone}
       </div></div>`
-    : `<div class="sp-card"><div class="dirt"><div class="sp-dust">🏺</div></div><div class="sp-txt"><b>${t('골동품')}</b><span class="sp-gain">${{ coins: '🪙', sun: '☀️', water: '💧', fert: '🧪' }[r.kind]}+${fmtCost(r.n)}</span><small>${t('이번 계절 유물을 다 맞춰서, 조각은 골동품 가게에 넘겼어요')}</small>${map}${stone}</div></div>`;
+    : `<div class="sp-card"><div class="dirt"><div class="sp-dust">🏺</div></div><div class="sp-txt"><b>${t('골동품')}</b><span class="sp-gain">${{ coins: '🪙', sun: '☀️', water: '💧', fert: '🧪' }[r.kind]}+${fmtCost(r.n)}</span><small>${t('이번 계절 유물을 다 맞춰서, 조각은 골동품 가게에 넘겼어요')}</small>${stone}</div></div>`;
   el.style.setProperty('--dirt', dirtArt());
   el.innerHTML = iconize(html); delete el.dataset.pet;
   el.hidden = false;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   clearTimeout(showDigPop.t);
-  showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, r.done || r.giltDone || r.map ? 5200 : 3200);
+  showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, r.done || r.giltDone ? 5200 : r.map ? 6000 : 3200);
+  return turn;
 }
 // 🌙🥚 전설 펫이 깨어나는 순간 (이 브라우저에서 한 번): 집을 비추고 깨는 장면 뒤에 카드 하나. 볼 때까지는 계속 자는(알인) 채로 (scene 의 hold)
 const WAKES = [
@@ -3442,7 +3452,7 @@ function renderBarn() {
         const c = [...s.crops, ...(s.goods || [])].find((x) => x.id === id), have = s.stock[id] || 0;
         return `<span class="o-item${c.premium ? ' prem' : ''}${have >= n ? ' ok' : ' pick'}" ${have >= n ? '' : `data-pick="${id}"`} title="${t('{name}: 창고 {have} / 필요 {n}', { name: c.name, have, n })}${have >= n ? '' : ` · ${t(cropOf(id) ? '누르면 이 씨앗을 골라요' : '누르면 어디서 나오는지 알려 줘요')}`}">${c.emoji} ${Math.min(have, n)}/${n}</span>`;
       }).join('')}</div>${o.box ? `<div class="o-box"><span class="o-box-ic">🎁</span>${t('{from}의 꾸러미', { from: tr(o.from) })}</div>` : ''}
-      <div class="o-foot"><span class="o-reward${GIFTS[o.kind] ? ` gift ${o.kind}` : ''}">${t('보상')} ${orderPrize(o)}${s.orderCard ? ` <small class="o-bonus" title="${t('📜 주문 대목 카드')}">📜×2</small>` : ''}${o.picks?.length ? ` <small class="o-bonus" title="${t('⛲ 여신 조각상: 납품할 때 보상을 원하는 자원으로 골라 받아요')}">⛲</small>` : ''}${s.orderPet ? ` <small class="o-bonus" title="${(s.orderPets || ['redpanda']).map((p) => t(p === 'parrot' ? '하트 5개 앵무새가 주문을 따라 외워요' : '하트 5개 레서판다가 손님을 반겨요')).join(' · ')}">${(s.orderPets || ['redpanda']).map((p) => (p === 'parrot' ? '🦜' : '🐾')).join('')}+${Math.round(s.orderPet * 100)}%</small>` : ''}</span>
+      <div class="o-foot"><span class="o-reward${GIFTS[o.kind] ? ` gift ${o.kind}` : ''}">${t('보상')} ${orderPrize(o)}${o.horse ? ` <small class="o-bonus" title="${t('🐴 조랑말: 하루 첫 주문은 말 배달')}">🐴×${o.horse}</small>` : ''}${s.orderCard ? ` <small class="o-bonus" title="${t('📜 주문 대목 카드')}">📜×2</small>` : ''}${o.picks?.length ? ` <small class="o-bonus" title="${t('⛲ 여신 조각상: 납품할 때 보상을 원하는 자원으로 골라 받아요')}">⛲</small>` : ''}${s.orderPet ? ` <small class="o-bonus" title="${(s.orderPets || ['redpanda']).map((p) => t(p === 'parrot' ? '하트 5개 앵무새가 주문을 따라 외워요' : '하트 5개 레서판다가 손님을 반겨요')).join(' · ')}">${(s.orderPets || ['redpanda']).map((p) => (p === 'parrot' ? '🦜' : '🐾')).join('')}+${Math.round(s.orderPet * 100)}%</small>` : ''}</span>
         <button class="pbtn" data-deliver="${o.id}" ${o.ready ? '' : `disabled title="${t('창고에 작물이 모자라요')}"`}>${t('납품')}</button></div>
     </div>`);
   for (let k = normal; k < s.orderSlots; k++)
@@ -3602,7 +3612,7 @@ function showThanks(from, coins, fert, gift = null, opts = {}) {
   el.innerHTML = `<div class="card" title="${t('클릭해서 닫기')}">${sparks}
     <div class="person">${villagerFace(v, tr(from))}</div>
     <div class="body">
-      <div class="who">${tr(from)} · ${opts.gourmet ? `🍽️ ${t('특등급 납품 완료!')}` : opts.special ? `🎪 ${t('특급 주문 납품 완료!')}` : `✔ ${t('납품 완료!')}`}</div>
+      <div class="who">${tr(from)} · ${opts.gourmet ? `🍽️ ${t('특등급 납품 완료!')}` : opts.special ? `🎪 ${t('특급 주문 납품 완료!')}` : opts.horse ? `🐴 ${t('말 배달 완료! 보상 {n}배', { n: opts.horse })}` : `✔ ${t('납품 완료!')}`}</div>
       <div class="say">${t(line)}</div>${heartLine}
       ${prizes || `<div class="reward">${gift ? `<img class="t-gift" src="/assets/props/${gift.img}.webp" alt="">${t(gift.name)} ${iconize(`${gift.unit}+${fmt(gift.n)}`)}` : `${iconize(`+${fmt(coins)}🪙`)}${fert ? `<small>${iconize(`+${fert}🧪`)}</small>` : ''}`}${opts.ticket ? ` <span class="t-ticket">🎫 ${t('계절 티켓 +1')}</span>` : ''}</div>`}${opts.boxItem ? `<div class="t-box"><span class="t-box-lid">🎁</span><span class="t-box-item"><img src="${decorThumb(opts.boxItem).src}" alt="">${tr(state.decorCatalog.find((d) => d.id === opts.boxItem)?.name || '')}</span></div>` : ''}
     </div></div>`;
@@ -4480,7 +4490,8 @@ $('barn-panel').addEventListener('click', async (e) => {
       if (!o.picks.some((p) => p.id === pick)) return;
     }
     const r = await actResult({ type: 'deliverOrder', id: +b.dataset.deliver, pick });
-    if (r.ok) showThanks(o.fromKey || o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n }, { special: o.special, heart: r.heart, gourmet: r.gourmet, ticket: r.ticket, boxItem: r.gift });
+    if (r.ok && r.horse) await rideOut(t('보상 {n}배!', { n: r.horse }), $('seedbar').getBoundingClientRect().top - 14); // 🐴 하루 첫 주문은 말 배달
+    if (r.ok) showThanks(o.fromKey || o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n }, { horse: r.horse, special: o.special, heart: r.heart, gourmet: r.gourmet, ticket: r.ticket, boxItem: r.gift });
   } else if (b.dataset.decline) {
     // 이미 모아 둔 재료가 있거나 납품할 수 있는 주문이면 한 번 묻기 (× 를 잘못 눌러 큰 주문을 날리지 않게)
     const o = state.orders.find((x) => x.id === +b.dataset.decline);

@@ -2346,8 +2346,11 @@ body.visit .vbar { position: fixed; top: 10px; left: 50%; transform: translateX(
 #dig-pop { position: fixed; top: 112px; left: 50%; z-index: 55; transform: translate(-50%, -24px) scale(.9); opacity: 0; transition: transform .35s cubic-bezier(.2,1.4,.4,1), opacity .3s; cursor: pointer; }
 #dig-pop[hidden] { display: none; }
 #dig-pop.show { transform: translate(-50%, 0) scale(1); opacity: 1; }
+#dig-pop.below { top: 236px; }
 #dig-pop .sp-card { background: linear-gradient(135deg, #4a2c14, #7a4a22); border-color: #c08a4a; box-shadow: 0 10px 30px rgba(30,15,0,.5), 0 0 22px rgba(255,190,110,.3); }
 #dig-pop .sp-card.done { border-color: #f1cf62; }
+.sp-card.dug { background: linear-gradient(135deg, #4a2c14, #7a4a22); }
+.sp-card.dug .sp-txt small { color: #f0d9b0; }
 #dig-pop .sp-txt small { color: #f0d9b0; }
 #dig-pop .rl-fig { width: 84px; height: 84px; flex: none; }
 #dig-pop .rl-base { filter: brightness(0) sepia(1) saturate(.6) opacity(.4) invert(.6); }

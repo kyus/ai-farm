@@ -8,9 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { GUMIHO_STONE_P, PET_SKILLS, Game, CROPS, DECOR, levelNeed, MAP_LV, SPECIALS, SPECIAL_CHANCE } from '../src/game.js';
 import { typeLines } from '../public/exp-guide.js';
-import { HEART, HEART_STAR, HEART_GATE, heartK, heartStone, HEART_STAGE, stageOf, BREATH, CHARM, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, seatIn, closeSeats, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
+import { MOUNTS, HEART, HEART_STAR, HEART_GATE, heartK, heartStone, HEART_STAGE, stageOf, BREATH, CHARM, COLDPROOF, EXP_BELL, WARM, WARM_SAY, warmPct, warmRoles, makeDungeon, makeFoes, seatIn, closeSeats, fight, petStats, roleOf, rng, xpNeed, SPECIES_ROLE, EXP_START_LV, EXP_TRAIN_XP_H, EXP_REST_MS, EXP_LAYERS, EXP_STONE, EXP_PLUS_STEP, EXP_PLUS_SAFE, EXP_OVER, plusChance, plusDrop, GIFTS, GIFT, EXP_BEAD, EXP_EGG, LEGENDS, WAKE_FAST, wakeLeft, EXP_GROW, growGain, growSum, growPct, growOdds, gumihoStoneP, skillWith, GRADES, SPECIES_GRADE, rollStar, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_LUNCH, lunchMeals, eatLunch, feastBonus, EXP_FEAST, EXP_LUNCH_EAT, EXP_LUNCH_FILL, lunchTurns, EXP_GUIDE, EXP_GIFT_P, TROPHIES, luckChance, luckMax, EXP_PIECES, MAP_TRAITS, rollTrait, rollTheme, THEMES, TRICKS, kidsIn, blows, guideFoes, EXP_BREW, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_REC, EXP_WARN, EXP_PIECE_P } from '../public/expedition.js';
 
-const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet && !d.soon).map((d) => d.pet.split('-')[0]))]; // 펫 집에 사는 동물 종 (dog-corgi → dog)
+const PETS_ALL = [...new Set(DECOR.filter((d) => d.pet && !d.soon).map((d) => d.pet.split('-')[0]))].filter((sp) => !MOUNTS[sp]); // 펫 집에 사는 동물 종 (dog-corgi → dog) · 탈것은 싸우지 않아 뺌
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-exp-')), 'save.json'));
 const maps = (...stars) => stars.map((star, k) => ({ star, seed: 101 + k * 37 })); // 별이 정해진 지도들
 // 하트 5개 펫 넷 (곰·코기·검은 고양이·롭이어)
@@ -26,6 +26,26 @@ const withParty = () => {
 
 test('🗺️ 역할: 모든 펫 종이 다섯 역할 중 하나', () => {
   for (const sp of PETS_ALL) assert.ok(SPECIES_ROLE[sp], sp);
+  for (const sp in MOUNTS) assert.ok(!SPECIES_ROLE[sp], sp);
+});
+
+const withPony = (love = 150) => { const g = withParty(); g.state.decor.push({ id: 'pony-stable', uid: 8810, i: 44, j: 30 }); g.state.pets[8810] = { love }; return g; };
+test('🐴 말 타기: 하트 다섯 개면 태워 주고, 펫 넷과 상관없이 식량이 20% 덜 듦', () => {
+  const shy = withPony(20); assert.equal(shy.expRide(8810).ok, false, '하트가 모자람'); assert.equal(shy.expView().mounts[0].ok, false);
+  const g = withPony(); assert.equal(g.expRide(8800).ok, false, '곰은 못 탐'); assert.ok(g.act({ type: 'expRide', uid: 8810 }).ok); assert.equal(g.expView().ride, 8810);
+  assert.ok(!g.expRoster().some((p) => p.pet === 'pony') && !g.expShy().some((p) => p.pet === 'pony'), '싸울 펫 목록엔 안 나옴');
+  const trip = (on) => { const q = withPony(); if (on) q.expRide(8810); q.expOpen(1); assert.ok(q.expStart([8800, 8801, 8802, 8803], LUNCH).ok); q.state.exp.seed = 77; assert.equal(q.state.exp.party.length, 4); assert.equal(q.expRide(null).ok, false, '길에서는 못 내림'); const id = q.state.exp.nodes.find((n) => n.L === 0).id; q.state.exp.nodes[id].type = 'battle'; const r = q.expMove(id); return { q, room: r.room, ate: 3000 - lunchMeals(q.state.exp.lunch) }; };
+  const a = trip(false), b = trip(true); assert.equal(a.q.expView().run.ride, undefined); assert.equal(b.q.expView().run.ride, 'pony');
+  assert.deepEqual(a.room.events.map((e) => [e.a, e.t, e.dmg]), b.room.events.map((e) => [e.a, e.t, e.dmg]), '싸움은 그대로'); assert.equal(b.ate, a.ate * 0.8);
+  assert.ok(g.expRide(null).ok); assert.equal(g.expView().ride, undefined);
+  g.expRide(8810); g.state.decor = g.state.decor.filter((d) => d.uid !== 8810); assert.equal(g.expView().ride, undefined, '마구간을 치우면 안 탄 것');
+});
+test('🐴 말 배달: 하루 첫 보통 주문만 보상 2배 · 특급 주문은 그대로고 오늘 몫도 안 씀', () => {
+  const g = withPony(); const order = (id, more = {}) => ({ id, from: '카페 주인', items: { carrot: 10 }, coins: 1000, fert: 0, kind: 'coins', expires: Date.now() + 9e6, ...more }), pay = (id) => { const was = g.state.coins, r = g.deliverOrder(id); assert.ok(r.ok, r.error); return [g.state.coins - was, r.horse]; };
+  g.state.stock.carrot = 999; g.state.orders = [order(1, { special: true }), order(2), order(3), order(4)]; const mult = (id) => g.view().orders.find((o) => o.id === id); assert.equal(mult(1).horse, undefined); assert.equal(mult(2).horse, 2);
+  assert.equal(pay(1)[1], undefined); assert.equal(mult(2).horse, 2, '특급 주문은 오늘 몫을 안 씀'); const base = Math.round(1000 * (mult(2).mult / 2));
+  assert.deepEqual(pay(2), [base * 2, 2]); assert.equal(mult(3).horse, undefined); assert.equal(pay(3)[1], undefined);
+  g.state.rideDay = '2000-01-01'; assert.equal(pay(4)[1], 2, '다음 날 다시');
 });
 
 test('🗺️ 갈림길 지도: 모든 방에 갈 수 있고 마지막은 보스 하나 · 같은 seed 면 같은 지도', () => {

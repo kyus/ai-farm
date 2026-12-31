@@ -11761,9 +11761,15 @@ export class Scene {
     (this.giftPops ||= []).push({ x, y, t0: this.t, seed: Math.random() * 100, map, pop: 0.25, fall: true, life: 5.55 });
     return 1.85;
   }
+  // 🗺️ 흙 속에서 나온 보물지도: 흙이 튀고 구덩이에서 말린 지도가 떠올라 펼쳐짐. 돌려주는 값: 펼쳐지기 시작하는 때(초)
+  digMapFx(x, y, map) {
+    (this.giftPops ||= []).push({ x, y, t0: this.t, seed: Math.random() * 100, map, pop: 0.12, rise: true, life: 4.52 });
+    for (let k = 0; k < 16; k++) this.particles.push({ k: 'spark', x: x + (Math.random() - 0.5) * 22, y: y - 2 - Math.random() * 14, life: 1.1, d: k * 0.04 });
+    return 0.82;
+  }
   drawGiftPop(p, day = false) { // day: 밝은 땅·눈밭에선 더하기 빛이 안 보여 지도 상자의 금빛을 그대로 칠함
     const ctx = this.ctx, t = this.t - p.t0, POP = p.pop;
-    if (p.fall) { if (t >= POP) this.drawGiftMap(p, t - POP, day); return; } // 별에서 나온 지도: 상자·색종이 없이
+    if (p.fall || p.rise) { if (t >= POP) this.drawGiftMap(p, t - POP, day); return; } // 별에서 나온 지도: 상자·색종이 없이
     if (p.map && t < POP) { // 덜컹덜컹 점점 세게, 뚜껑 틈으로 새는 금빛
       const u = t / POP, hop = Math.abs(Math.sin(u * Math.PI * 4)) * (1 + u * 2.5), D = day ? '255,184,40' : '255,205,90', g = ctx.createRadialGradient(p.x, p.y - 9, 0, p.x, p.y - 9, 10 + 16 * u);
       g.addColorStop(0, `rgba(${day ? '255,214,80' : '255,240,170'},${0.85 * u})`); g.addColorStop(0.5, `rgba(${D},${0.4 * u})`); g.addColorStop(1, `rgba(${D},0)`);
@@ -11807,6 +11813,10 @@ export class Scene {
     if (p.fall) { // 별을 잡은 하늘에서 아래로 (위쪽 별가루 카드·아래 농기구 줄에 가리지 않는 높이까지만)
       const top = this.toLocal({ clientX: 0, clientY: 226 }).y + (HH + 16) * k, low = this.toLocal({ clientX: 0, clientY: innerHeight - 230 }).y - (HH + 16) * k;
       X += sway * 26 * k; Y = p.y + (Math.max(top, Math.min(low, p.y + 62 * k)) - p.y) * up - Math.abs(sway) * 5 * k - out * 8 + bob;
+    }
+    if (p.rise) { // 발굴지: 위쪽 유물 카드와 아래 농기구 줄 사이에서 펼쳐짐
+      const top = this.toLocal({ clientX: 0, clientY: 262 }).y + (HH + 16) * k, low = this.toLocal({ clientX: 0, clientY: innerHeight - 230 }).y - (HH + 16) * k;
+      Y = p.y - 8 + (Math.max(top, Math.min(low, p.y - 8 - 48 * k)) - p.y + 8) * up - out * 8 + bob;
     }
     ctx.save();
     ctx.globalAlpha = a;

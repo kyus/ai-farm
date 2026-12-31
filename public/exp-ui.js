@@ -12,7 +12,7 @@ export function createExpedition({ actResult, getState, fmtCost, sfx, toggleSfx,
     run: () => view().run, open: (star, theme) => actResult({ type: 'expOpen', star, theme }), start: (party, lunch, bell) => actResult({ type: 'expStart', party, lunch, bell }), move: (id, command) => actResult({ type: 'expMove', id, command }), order: (n, order) => actResult({ type: 'expOrder', n, order }), event: (choice) => actResult({ type: 'expEvent', choice }),
     learn: (id) => actResult({ type: 'expLearn', id }), drop: (id) => actResult({ type: 'expDrop', id }), forget: () => actResult({ type: 'expForget' }),
     retreat: () => actResult({ type: 'expRetreat' }), close: () => actResult({ type: 'expClose' }), fare: (fare) => actResult({ type: 'expOpen', star: HEART_STAR, fare }),
-    train: (uid) => actResult({ type: 'expTrain', uid }), meal: (uid) => actResult({ type: 'expMeal', uid }), pill: (uid) => actResult({ type: 'expPill', uid }),
+    ride: (uid) => actResult({ type: 'expRide', uid }), train: (uid) => actResult({ type: 'expTrain', uid }), meal: (uid) => actResult({ type: 'expMeal', uid }), pill: (uid) => actResult({ type: 'expPill', uid }),
     brew: () => actResult({ type: 'expBrew' }), enhance: (uid, luck, ward) => actResult({ type: 'expEnhance', uid, luck, ward }),
   } });
   async function start(guide = false, heart = false) { // heart: 🌳 돌문이나 심장 나무로 들어옴 — 숲의 심장으로 떠날 채비 · 지도 펼치기 (펼쳐 둔 지도나 가던 길이 있으면 그대로 이어서) · 지도가 없으면 야영지만 (펫 강화) · guide: 촌장의 낡은 지도로

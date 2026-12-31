@@ -325,7 +325,10 @@ export const EXP_LUNCH_LOW = 20, EXP_LUNCH_WARN = { 0: 20, 1: 80, 2: 100, 3: 130
 export const EXP_FEAST = { turns: 50, xp: 0.3 };
 export const feastBonus = (meals, pets, star) => (pets > 0 ? Math.min(1, meals / (EXP_FEAST.turns * pets * EXP_LUNCH_EAT[star])) * EXP_FEAST.xp : 0);
 export const lunchMeals = (l) => (l ? Object.entries(l.items || {}).reduce((a, [id, n]) => a + n * (EXP_LUNCH[id] || 0), l.open || 0) : 0); // 바구니에 남은 식량
-export const lunchTurns = (meals, pets, star) => (pets > 0 ? Math.floor(meals / (pets * EXP_LUNCH_EAT[star])) : 0);
+// 🐴 농부의 탈것: 펫 넷은 싸우고 농부는 탐 — 자리·힘·훈련과 상관없고, 짐을 실어 줘서 식량이 덜 듦(eat). 하트를 다 채운 적이 있으면 태워 줌
+export const MOUNTS = { pony: { eat: 0.8 } };
+export const eatOf = (star, ride) => Math.round(EXP_LUNCH_EAT[star] * (MOUNTS[ride]?.eat || 1)); // 펫 하나가 한 차례에 먹는 식량
+export const lunchTurns = (meals, pets, star, ride) => (pets > 0 ? Math.floor(meals / (pets * eatOf(star, ride))) : 0);
 export function eatLunch(l, meals) { // 먹다 만 것부터, 그다음 싼 작물부터. open: 먹다 만 작물에 남은 식량
   let need = meals; const o = Math.min(l.open || 0, need); l.open = (l.open || 0) - o; need -= o;
   for (const [id, k] of Object.entries(EXP_LUNCH)) { if (need <= 0) break; const n = Math.min(l.items[id] || 0, Math.ceil(need / k)); if (!n) continue; l.items[id] -= n; if (!l.items[id]) delete l.items[id]; const over = n * k - need; need = Math.max(0, -over); if (over > 0) l.open += over; }

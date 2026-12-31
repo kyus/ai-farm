@@ -8,6 +8,13 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.22.0 — 2026-12-31
+
+- 🐴 The traveling merchant now brings the Jeju pony
+- 🏕️ Fill the pony's five hearts and the farmer can ride it on expeditions — press the pony at camp to get on or off. Riding uses less food
+- 📦 A pony with five hearts delivers your first order of the day — for double the reward
+- 🗺️ Fixed treasure maps being easy to miss when they turned up in the dig
+
 ## 0.21.2 — 2026-12-31
 
 - 🦊 Fixed the gumiho's foxfire and the dragon's frost breath not coming out when you command a boss fight yourself
