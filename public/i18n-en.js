@@ -5068,7 +5068,7 @@ export const EN = {
   "다시 찍기": "Start over",
   "돌보는 양": "Mend and wrap",
   "맞는 피해": "Damage taken",
-  "대신 맞을 땐 피해 -{p}%": "{p}% less damage while guarding",
+  "막아서는 동안 피해 -{p}%": "{p}% less damage while guarding",
   "배웠어요": "Learned",
   "{name|을} 먼저 배워요": "Learn {name} first",
   "지휘 레벨이 오르면 찍을 수 있어요": "Pick it when your command level goes up",
