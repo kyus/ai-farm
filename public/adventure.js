@@ -10,7 +10,7 @@ import { createMapMoss } from './map-moss.js';
 import { createBattle, FOE, MOOD, petSpot, foeSpot } from './battle.js';
 import { createLobby, CAMP_ART, campFaces } from './lobby.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
-import { RIDE_ART } from './mount.js';
+import { rideArt } from './mount.js';
 import { leadGauge } from './tactics.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
 import { SEASON, createAir, seasonSky, HAECHI_ART, drawMerry, haechiFace } from './haechi.js';
@@ -271,7 +271,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     box = document.createElement('div'); box.className = 'adv'; box.style.visibility = 'hidden'; box.innerHTML = '<canvas></canvas>'; document.body.appendChild(box); canvas = box.firstChild; c = canvas.getContext('2d'); kit = createKit(c, calm);
     Object.assign(ui, { iris: 0, hud: 0, title: 0, map: 0, ask: null, done: null, doneP: 0, dim: 0, flash: 0, shake: 0, mark: 0, cover: null, piece: null, charm: null, gate: 0, light: 0 }); tweens = []; parts = []; pops = []; objs = []; s = 0; trip = tripWas = 0; now = 0; mode = 'lock'; lob = null; lesson = ''; told = {}; keep = null; guide = createGuide({ c, kit, art, tween, sfx, now: () => now, calm }); if (camp) { run = api.run() || { phase: 'camp', theme: 'moss', star: 0 }; units = []; } else gather();
     motes = Array.from({ length: 30 }, () => ({ x: rnd(0, W), y: rnd(120, 640), v: rnd(6, 20), p: rnd(0, TAU), s: rnd(6, 15) })); ui.seeds = Array.from({ length: 24 }, () => [rnd(.7, 1.3), rnd(-20, 20), rnd(0, TAU)]);
-    const srcs = [stageSrc(run.theme, run.star), ...Object.values(PROP), ...KEEPER_ART, ...(api.view().mounts?.length ? RIDE_ART : []), ...GUIDE_ART, ...Object.keys(FOE).filter((k) => k !== 'haechi' || run.theme === 'heart').map((k) => `/assets/props/foe-${k}.webp`), ...(run.theme === 'heart' ? Object.values(HAECHI_ART) : []), ...units.flatMap((u) => [u.src, `/assets/props/pet-${u.pet}-face.webp`]), ...(camp ? [...CAMP_ART, ...campFaces([...api.view().roster, ...(api.view().shy || [])])] : [])];
+    const srcs = [stageSrc(run.theme, run.star), ...Object.values(PROP), ...KEEPER_ART, ...rideArt(camp ? api.view().mounts : run.ride && [{ pet: run.ride }]), ...(camp ? (api.view().mounts || []).map((m) => `/assets/props/pet-${m.pet}-face.webp`) : []), ...GUIDE_ART, ...Object.keys(FOE).filter((k) => k !== 'haechi' || run.theme === 'heart').map((k) => `/assets/props/foe-${k}.webp`), ...(run.theme === 'heart' ? Object.values(HAECHI_ART) : []), ...units.flatMap((u) => [u.src, `/assets/props/pet-${u.pet}-face.webp`]), ...(camp ? [...CAMP_ART, ...campFaces([...api.view().roster, ...(api.view().shy || [])])] : [])];
     await Promise.all([done, document.fonts?.load("40px 'Jua'"), ...srcs.map(async (x) => { art[x] = await load(x); })]);
     canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerdown', onDown); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp); addEventListener('keydown', onKey, true);
     box.style.visibility = ''; document.body.classList.add('adv-on'); ir.remove(); last = performance.now(); raf = requestAnimationFrame(loop);

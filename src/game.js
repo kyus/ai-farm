@@ -10,6 +10,7 @@ import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS
 import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
+import { WILD, freshWild, dawn, nextMorning, wildView } from './wild.js';
 import { PILL, lvCap, pillOdds, THEMES, floorShown, HEART_STAR, HEART_GATE, SPIRIT_NEED, SPIRIT_GATE, mossPower, heartStone, heartGift, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, SPECIES_ROLE, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, COMMAND, cmdXp, cmdAt, cmdSpent, canLearn, canDrop, canCommand, orderOk, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, eatOf, MOUNTS, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
 import { FLEA, fansOf } from '../public/flea.js';
 const fleaNo = (d) => d.cat === 'fx' || !!DECOR_UPGRADES[d.id] || d.id === 'sprinkler'; // 🧺 돗자리에 안 오르는 가게 물건: 효과·레벨이 붙는 것
@@ -889,6 +890,7 @@ export const DECOR = [
   // soon: true 면 그림(동물 시트·집)이 아직 없다는 뜻 — 상인이 내놓지 않고, 도감엔 '곧 와요'로
   { id: 'alpaca-barn', name: '알파카 오두막', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'alpaca', petName: '알파카', perk: '알파카 한 마리 입양 (떠돌이 상인 전용)', short: '🦙 입양' },
   { id: 'pony-stable', name: '조랑말 마구간', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'pony', petName: '제주 조랑말', perk: '제주 조랑말 한 마리 입양 (떠돌이 상인 전용)', short: '🐴 입양' }, // 싸우지 않고 농부가 타는 탈것 (MOUNTS)
+  { id: 'night-stable', name: '별빛 마구간', cat: 'pets', cost: null, merchant: true, noTrade: true, wild: true, foot: 2, pet: 'pony-night', petName: '밤하늘 망아지', perk: '밤하늘 망아지 한 마리 입양', short: '🐴 입양' }, // 🌌 상인이 팔지 않고, 밤마다 찾아오는 망아지를 길들이면 받음 (wild.js)
   // season: 그 계절에만 상인이 데려옴 (아기 펭귄은 겨울 한정)
   { id: 'penguin-igloo', name: '아기 펭귄 이글루', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'penguin', petName: '아기 펭귄', perk: '아기 펭귄 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐧 입양' },
   { id: 'polar-bear-den', name: '아기 북극곰 눈굴', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'polarbear', petName: '아기 북극곰', perk: '아기 북극곰 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐻‍❄️ 입양' },
@@ -1961,7 +1963,7 @@ export class Game {
       pets: DECOR.filter((c) => c.pet).map((c) => {
         const e = s.petsSeen?.[c.pet];
         const nicks = this.petHomes().filter((h) => h.pet === c.pet).map((h) => s.pets?.[h.d.uid]?.name).filter(Boolean);
-        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, legend: !!c.legend, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[petSpecies(c.pet)] || '', grow: this.growOf(c.pet) || undefined, at: e?.at || 0, hearts: e?.hearts || 0, nicks };
+        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, legend: !!c.legend, wild: !!c.wild, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[petSpecies(c.pet)] || '', grow: this.growOf(c.pet) || undefined, at: e?.at || 0, hearts: e?.hearts || 0, nicks };
       }),
     };
   }
@@ -2267,6 +2269,7 @@ export class Game {
     }
     this.advanceGoldenEggs(dt, live);
     this.advanceStars(dt, live);
+    this.advanceWild();
     this.advanceDig(dt, live);
     this.advanceTraining(dt, live);
     this.advanceBead(dt, live);
@@ -3678,6 +3681,45 @@ export class Game {
     if (st.fallen.length >= STAR_FALL_MAX) st.acc = Math.min(st.acc, st.need);
     if (fell && !live) this.addLog('🌠 밤사이 별똥별 {n}개가 관측소 둘레에 떨어졌어요', { n: fell });
   }
+  // 🌌 밤하늘 망아지: 관측소가 있고 별자리를 하나라도 다 켰으면 어느 아침 발자국이 생김 (규칙은 wild.js)
+  get wildReady() {
+    const s = this.state, got = s.stars?.got || {};
+    return !DECOR_BY_ID[WILD.stable].soon && s.decor.some((d) => d.id === 'observatory') && Object.values(CONSTELLATIONS).flat().some((c) => (got[c.id] || 0) >= c.pts.length);
+  }
+  wildNight(now = Date.now()) { return nightHour(now); }
+  get wildPass() { const w = this.state.wild; return !!w && w.step == null && !w.n && !w.wait && this.wildNight() && this.wildReady; } // 첫 발자국 전날 밤
+  advanceWild(now = Date.now()) {
+    const s = this.state;
+    if (!s.wild) { if (this.wildReady) s.wild = freshWild(now); return; }
+    if (s.wild.wait && !(s.inventory[WILD.stable] > 0)) s.wild.wait = false; // 마구간을 놓았음
+    for (let k = 0; k < 60 && now >= s.wild.due; k++) { const at = s.wild.due; s.wild.due = nextMorning(at); this.wildDawn(at); }
+    if (now >= s.wild.due) s.wild.due = nextMorning(now);
+  }
+  wildDawn(at = Date.now()) {
+    const s = this.state, k = dawn(s.wild, at, this.wildReady);
+    if (k === 'ate') this.addLog('🥕 밤사이 누가 당근을 먹고 갔어요');
+    if (k !== 'home') return k;
+    s.inventory[WILD.stable] = (s.inventory[WILD.stable] || 0) + 1;
+    this.addLog('🌌 밤하늘 망아지가 별을 물고 와서 눌러앉았어요');
+    this.addStars(1, at);
+    return k;
+  }
+  wildCarrot() {
+    const s = this.state, w = s.wild;
+    if (w?.step == null) return fail('발자국이 사라졌어요');
+    if (w.carrot) return fail('당근은 벌써 놔뒀어요');
+    if (!(s.stock.carrot > 0)) return fail('창고에 당근이 없어요');
+    s.stock.carrot -= 1; if (!s.stock.carrot) delete s.stock.carrot;
+    w.carrot = true;
+    return { ok: true };
+  }
+  wildScare(now = Date.now()) {
+    const w = this.state.wild, v = wildView(w, this.wildNight(now));
+    if (!v?.here) return fail('벌써 가 버렸어요');
+    if (!v.last) w.scared = true; // 마지막 밤엔 눌러도 달아나지 않음
+    return { ok: true, ran: w.scared };
+  }
+  wildSeen() { if (this.state.wild) this.state.wild.news = null; return { ok: true }; }
   // 별 하나 몫 코인 (지금 레벨 구간 × STAR_SHARE)
   get starCoins() {
     const lv = this.level;
@@ -4766,6 +4808,9 @@ export class Game {
       case 'collectAllGifts': return this.collectAllGifts();
       case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
       case 'collectStar': return this.collectStar(action.id);
+      case 'wildCarrot': return this.wildCarrot();
+      case 'wildScare': return this.wildScare();
+      case 'wildSeen': return this.wildSeen();
       case 'collectShard': return this.collectShard(action.id);
       case 'expOpen': return this.expOpen([0, 1, 2, 3, HEART_STAR].includes(action.star) ? action.star : null, typeof action.theme === 'string' ? action.theme : null, fareIn(action.fare));
       case 'fleaAsk': return this.fleaAsk();
@@ -5699,6 +5744,7 @@ export class Game {
       wish: this.wishView(),
       goldenEggs: this.goldenEggView(),
       stars: this.starsView(),
+      wild: wildView(s.wild, this.wildNight(), this.wildPass),
       dig: this.digView(),
       expedition: this.expView(),
       flea: this.fleaView(),

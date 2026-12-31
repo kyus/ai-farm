@@ -6,7 +6,7 @@ import { drawGrow, drawGrowOne, growOf } from './legend-glow.js';
 import { drawBreath, warmBreath, BREATH_ART, breathPose, breathMouth, BREATH_TAIL } from './frost-breath.js';
 import { flap, stageSrc, ROLE_COLOR, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit } from './stage-kit.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
-import { RIDE_ART } from './mount.js';
+import { rideArt } from './mount.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
 import { CUTIN, cutinEnd, cutinOut, CUT_ART, MINI, MINI_ART, drawCutin, drawMini, freezeShot, warmCutin, warmMini } from './cutin.js';
 import { createBossActs, BOSS_ART } from './boss-acts.js';
@@ -631,7 +631,7 @@ export function createBattle(canvas, o) {
     tween(500, (p) => { cam.dim = p * (win ? .4 : .72); }); await tween(900, (p) => { hud.end = p; }, E.lin); ended = true; tween(500, (p) => { hud.tap = p; });
   }
   async function play() {
-    keep.calm = true; const srcs = [...new Set([...KEEPER_ART, ...(o.ride ? RIDE_ART : []), ...(chief ? GUIDE_ART : []), ...units.map((u) => u.src), ...party.map((p) => `/assets/props/pet-${p.pet}-face.webp`), ...(lord ? Object.values(HAECHI_ART) : []), ...units.map((u) => BOSS_ART[u.id]).filter(Boolean), ...(party.some((p) => p.pet === 'gumiho') ? [ORB, ...foxCuts().map((k) => CUT_ART[k].src)] : []), ...(party.some((p) => p.pet === 'dragon') ? [CUT_ART.dragon.src] : []), ...(party.some((p) => p.pet === 'stag') ? [CUT_ART.stag.src] : []), ...party.map((p) => MINI_ART[p.pet]?.src).filter(Boolean), stageSrc(stage, o.star)])];
+    keep.calm = true; const srcs = [...new Set([...KEEPER_ART, ...(o.ride ? rideArt([{ pet: o.ride }]) : []), ...(chief ? GUIDE_ART : []), ...units.map((u) => u.src), ...party.map((p) => `/assets/props/pet-${p.pet}-face.webp`), ...(lord ? Object.values(HAECHI_ART) : []), ...units.map((u) => BOSS_ART[u.id]).filter(Boolean), ...(party.some((p) => p.pet === 'gumiho') ? [ORB, ...foxCuts().map((k) => CUT_ART[k].src)] : []), ...(party.some((p) => p.pet === 'dragon') ? [CUT_ART.dragon.src] : []), ...(party.some((p) => p.pet === 'stag') ? [CUT_ART.stag.src] : []), ...party.map((p) => MINI_ART[p.pet]?.src).filter(Boolean), stageSrc(stage, o.star)])];
     await Promise.all([...srcs.map(async (s) => { art[s] = await load(s); }), document.fonts?.load("40px 'Jua'")]);
     if (dead) return; const wing = units.some((u) => u.wing), fox = units.some((u) => u.pet === 'gumiho'), deer = units.some((u) => u.pet === 'stag'), jobs = [...(lord?.warm() || []), ...units.filter((u) => BOSS_ART[u.id]).flatMap((u) => beast.warm(u.id))]; // 큰 그림 미리 올리기: 한 장면에 하나씩 (한꺼번에 하면 싸움 첫머리가 멈칫)
     if (wing) for (let k = 0; k < BREATH_ART; k++) jobs.push(() => warmBreath(k));

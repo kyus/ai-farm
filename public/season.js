@@ -246,8 +246,14 @@ const THATCH = {
     line: [[49, 84], [65, 99], [99, 116], [133, 132], [177, 152], [215, 169], [256, 184], [282, 188], [308, 184], [345, 171], [384, 154], [418, 136], [447, 121], [463, 106]],
     caps: [[239, 284.5, 13.6, 8.6]], // 돌하르방 모자
   },
+  // 🌌 별빛 마구간: 용마루에서 흘러내린 만큼만 — 망아지 별자리는 눈 밑으로 보이게
+  'img-tree-night-stable': {
+    show: 0.2,
+    line: [[40, 107], [52, 98], [66, 86], [84, 72], [102, 65], [120, 57], [140, 50], [160, 45], [180, 47], [200, 44], [222, 48], [244, 55], [262, 66], [276, 60], [292, 52], [312, 52], [334, 52], [354, 55], [372, 62], [390, 66], [406, 71], [424, 83], [442, 97], [456, 110]],
+    caps: [[35, 254, 24, 8], [47, 256, 24, 9], [64, 259, 21, 8.5], [248, 312.5, 7.5, 4.6]], // 건초 더미 · 주워 온 별
+  },
 };
-function snowThatch(c, { line, caps }) {
+function snowThatch(c, { line, caps, show = 0.8 }) { // show: 눈 끝자락에서 밧줄·기와 선이 드러나는 만큼
   const W = c.width, H = c.height, N = W * H, cx = c.getContext('2d', { willReadFrequently: true });
   const im = cx.getImageData(0, 0, W, H), d = im.data, clamp = (v) => Math.max(0, Math.min(1, v)), ease = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
   // 둘레 평균보다 어두운 곳 = 밧줄 (그늘진 쪽 지푸라기는 빼고). 살짝 번지게 해서 눈에 묻힌 밧줄의 볼록한 높이로 씀
@@ -277,7 +283,7 @@ function snowThatch(c, { line, caps }) {
       if (y >= end) { const m = 0.3 * (1 - (y - end) / 3); d[i] *= 1 - m; d[i + 1] *= 1 - m; d[i + 2] *= 1 - m * 0.7; continue; } // 눈 아래 얇은 그늘
       // 빛은 왼쪽 위: 밧줄 자리의 왼쪽 위는 하얗고 오른쪽 아래는 푸르스름하게
       const slope = up(x - 2, y - 3) - up(x + 2, y + 3), shade = clamp(0.1 + 1.05 * Math.max(0, slope) - 0.25 * Math.max(0, -slope) + 0.12 * ease(0.62, 0.45, L[p]) + 0.55 * ease(end - 6, end, y));
-      const bare = ease(end - 20, end - 3, y) * ease(0.35, 0.8, D[p]) * 0.8, edge = ease(3, 0.5, y - top) * 0.7, m = 0.98 * (1 - Math.max(bare, edge)); // 처마 가까이는 밧줄이 드러나고, 맨 윗선은 외곽선을 남김
+      const bare = ease(end - 20, end - 3, y) * ease(0.35, 0.8, D[p]) * show, edge = ease(3, 0.5, y - top) * 0.7, m = 0.98 * (1 - Math.max(bare, edge)); // 처마 가까이는 밧줄이 드러나고, 맨 윗선은 외곽선을 남김
       d[i] += (253 - 66 * shade - d[i]) * m; d[i + 1] += (254 - 48 * shade - d[i + 1]) * m; d[i + 2] += (255 - 24 * shade - d[i + 2]) * m;
     }
   }

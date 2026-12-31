@@ -796,7 +796,7 @@ function maybeWake() {
     }, 1500); // 카메라가 집에 닿은 뒤에
   }
 }
-$('dig-pop').addEventListener('click', () => { const el = $('dig-pop'); el.classList.remove('show'); el.hidden = true; if (el.dataset.pet) scene.focusPet(+el.dataset.pet); else openRelicBook(); });
+$('dig-pop').addEventListener('click', () => { const el = $('dig-pop'); el.classList.remove('show'); el.hidden = true; if (el.dataset.pet === 'wild') scene.lookAt(scene.wild.focus()); else if (el.dataset.pet) scene.focusPet(+el.dataset.pet); else openRelicBook(); });
 // ⛏️ 유물 도감 (발굴지를 누름): 계절마다 6개, 맞춘 조각만큼 색이 차오름
 let relicBook = null;
 // 🗺️ 보물지도 원정 (유물 도감의 '지도 펼치기'로 들어감)
@@ -821,7 +821,7 @@ const outing = () => expUi.open || inScene() || performance.now() < holdUntil;
 // 🚪 저절로 뜨는 창은 모두 이 줄에 세워 한 문으로만 내보냄 (먼저 선 것이 먼저). outing 동안은 통째로 기다렸다가 끝나면 차례로.
 // 새로 만드는 창도 여기에만 — 다른 데서 따로 부르지 않음 (test/auto-pops.test.mjs 가 확인). 누른 결과로 뜨는 창(확인·납품 인사)은 바로 떠야 하니 해당 없음
 const AUTO_POPS = [maybeLevelUp, maybeHouseParty, maybeGoddessIntro, maybePremiumIntro, maybeGuestRoomIntro, maybeDigIntro, maybeMossOut, maybeMossIntro, maybeSpirit, maybeMapIntro, maybeMapKeep, maybeWheelIntro,
-  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake, maybeFlea];
+  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake, maybeWild, maybeFlea];
 function autoPops() {
   if (outing()) { popHeld ||= Date.now(); return; }
   for (const f of AUTO_POPS) { if (popOpen() || outing()) break; f(); } // 앞의 것이 창을 열거나 장면을 시작했으면 거기서 멈춤
@@ -881,6 +881,56 @@ const fleaUi = createFlea({ el: () => $('thanks'), act: (a) => actResult(a), vie
 function maybeFlea() {
   if (!state?.flea?.call || Date.now() < +(localStorage.getItem('fleaLater') || 0) || document.visibilityState !== 'visible' || performance.now() < 5000 || !introQuiet()) return;
   const wait = (h) => localStorage.setItem('fleaLater', Date.now() + h * 3600e3); wait(1); fleaUi.call(() => wait(24)); // 그냥 닫으면 한 시간 뒤, '조금 있다가'를 고르면 하루 뒤에 다시
+}
+// 🌌 밤하늘 망아지 길들이기: 아침에 무슨 일이 있었는지는 이웃 농부가 한마디로 알려 주고, 눌러앉은 날엔 카드 (움직임은 wild.js)
+const HOOF = { img: '/assets/props/pet-pony-night-face.webp', name: '은빛 발자국' };
+const wildSay = (lines, { no = false, by, ask } = {}) => fieldSay([], HOOF, [lines].flat().map((x) => t(x)).join('\n'), { off: true, no, by, ask });
+// 며칠째인지는 말 대신 말발굽으로: 당근을 먹고 간 밤마다 하나씩 은빛 (fresh: 어젯밤에 찬 것)
+const HOOF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="edge" d="M6.5 4.5C3 11 5 19.5 12 19.5S21 11 17.5 4.5"/><path class="shoe" d="M6.5 4.5C3 11 5 19.5 12 19.5S21 11 17.5 4.5"/><path class="nail" d="M5.7 9h.01M6.7 14.3h.01M12 19.4h.01M17.3 14.3h.01M18.3 9h.01"/></svg>';
+const hooves = (n, need, fresh = false) => `<span class="wild-hooves" role="img" aria-label="${n}/${need}">${Array.from({ length: need }, (_, k) => `<i class="${k < n ? 'on' : ''}${fresh && k === n - 1 ? ' new' : ''}">${HOOF_SVG}</i>`).join('')}</span>`;
+const wildAsk = (w, fresh = false) => ({ html: `${hooves(w.step || 0, w.need, fresh)}<button class="pbtn go">${t('🥕 당근 하나 놓기')}</button>`, go: wildPut });
+// 답을 알려 주지 않고 다음에 해 볼 일 하나만 떠봄
+const wildLine = (w) => (w.last ? ['문 앞까지 왔었네요! 우리 집이 마음에 드나 봐요', '하나만 더 놔둬 볼까요?'] : w.step > 1 ? ['어제보다 집 가까이 왔어요', '오늘은 조금 더 안쪽에 놔둬 볼까요?'] : w.step ? ['당근을 먹고 갔네요!', '오늘도 하나 놔둬 볼까요?'] : w.n ? ['은빛 발자국이 또 있어요!', '우리 당근 맛이 소문났나 봐요'] : ['배가 고팠던 걸까요?', '당근이라도 하나 놔둬 볼까요?']);
+const WILD_HUSH = [['쉿, 모른 척하세요', '자꾸 보면 티 나요'], ['밤까지 기다려 봐요', '저도 아까부터 궁금해 죽겠어요']];
+async function wildPut() {
+  if (!(state.stock?.carrot > 0)) return wildSay(['당근이라도 놔두고 싶은데', '창고에 하나도 없네요'], { no: true });
+  const at = scene.wild?.here(), r = await actResult({ type: 'wildCarrot' }); if (!r.ok) return;
+  if (at) scene.lookAt(at);
+  const h = scene.hourNow(); wildSay([h >= 19 || h < 6 ? '금방 오지 않을까요?' : '해가 지면 오지 않을까요?', '우린 멀찍이서 봐요']);
+}
+async function maybeWild() {
+  const w = state?.wild; if (!w?.news || maybeWild.on || $('loading') || document.visibilityState !== 'visible' || editing || performance.now() < 5000 || !introQuiet()) return;
+  if (w.here && w.news !== 'home') return; // 밤손님이 와 있는 동안엔 조용히
+  const foal = scene.wild; if (foal && foal.mode !== 'wait' && (foal.mode !== 'away' || scene.t - foal.t0 < 1.6)) return; // 날아가는 모습과 먹다 남긴 당근을 다 본 뒤에, 새 발자국으로
+  const { news, n } = w, at = scene.wild?.focus(); maybeWild.on = true; setTimeout(() => { maybeWild.on = false; }, 4000);
+  await actResult({ type: 'wildSeen' });
+  if (at) scene.lookAt(at);
+  const talk = (...a) => setTimeout(() => wildSay(...a), 900); // 발자국이 화면에 들어온 뒤에
+  if (news === 'came') return n ? talk(wildLine(w), { ask: wildAsk(w) }) : talk(['어젯밤에 누가 다녀갔나 봐요', '배가 고팠던 걸까요?']);
+  if (news === 'rumor') return talk(['말은 당근이라면 사족을 못 쓴다던데…', '여기 하나 놔두면 또 오지 않을까요?'], { by: 'naru', ask: wildAsk(w) });
+  if (news === 'idle') return talk(['요즘은 통 안 오네요', '당근이 없어서 그럴까요?'], { ask: wildAsk(w) });
+  if (news === 'left') return talk(['당근이 그대로예요', '오늘 밤엔 모른 척해 볼까요?']);
+  if (news === 'ate') return talk(wildLine(w), { ask: wildAsk(w, true) });
+  setTimeout(() => {
+    sfx.tada?.(); const el = $('dig-pop'); el.dataset.pet = 'wild'; el.hidden = false;
+    el.innerHTML = `<div class="sp-card done"><img class="sp-pet" src="/assets/props/pet-pony-night-face.webp" alt=""><div class="sp-txt"><b>${t('밤하늘 망아지')}</b><span class="sp-gain">${t(n > 1 ? '식구가 하나 더 늘었어요' : '우리 농장에 눌러앉았어요')}</span>${hooves(w.need, w.need, true)}<small>${t('별빛 마구간을 놓아 주면 거기서 살아요')}</small></div></div>`;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(showDigPop.t);
+    showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, 9000);
+  }, 1100);
+}
+async function onWildClick(what) {
+  const w = state?.wild; if (!w) return;
+  if (what === 'foal') {
+    if (w.wait) { scene.wild.pat(); return wildSay('별빛 마구간을 놓아 주면 거기서 살 거예요'); }
+    if (w.last) return scene.wild.pat();
+    if (!scene.wild.scare() || w.pass) return; // 스쳐 가는 밤엔 그냥 날아가기만
+    await actResult({ type: 'wildScare' }, () => {});
+    return setTimeout(() => wildSay(['너무 가까이 갔나 봐요', '다음엔 모른 척해 볼까요?'], { no: true }), 3300);
+  }
+  if (w.carrot) return wildSay(pickOf(WILD_HUSH));
+  closeFarmer(); // 묻는 창에도 농부가 있으니 말풍선은 접음
+  const pick = await confirmBox({ title: t('🌙 은빛 발자국'), body: `<div class="wild-ask"><img src="/assets/portraits/farmer.webp" alt=""><div><p>${wildLine(w).map((x) => t(x)).join('<br>')}</p>${hooves(w.step || 0, w.need)}</div></div>`, buttons: [['go', t('🥕 당근 하나 놓기'), 'go'], ['cancel', t('그냥 두기'), 'alt']] });
+  if (pick === 'go') wildPut();
 }
 // 🌳 돌문이나 심장 나무로: 못 들어가는 까닭은 그 자리에서 이웃 농부가 말함
 async function enterHeart() {
@@ -1924,6 +1974,7 @@ const scene = new Scene($('farm'), {
     renderSeeds();
   },
   onPetClick: (uid, x, y) => onPetClick(uid, x, y),
+  onWildClick: (what) => onWildClick(what),
   onSleeperPoke: (id) => { if (id === 'ice-egg') for (const ms of [0, 140]) setTimeout(() => sfx.knock(1), ms); else sfx.bubblePop?.(); }, // 🥚 톡톡 · 🌙 뒤척
   onPetHomeClick: (uid, x, y) => { closePetList(); petCardHome = true; petCardUid = uid; renderPetCard(x, y); }, // 🐾 펫집: 카드 + 펫 보기
   // 겨울에 빈 눈밭 더블클릭
@@ -4495,7 +4546,7 @@ $('barn-panel').addEventListener('click', async (e) => {
       if (!o.picks.some((p) => p.id === pick)) return;
     }
     const r = await actResult({ type: 'deliverOrder', id: +b.dataset.deliver, pick });
-    if (r.ok && r.horse) await rideOut(t('보상 {n}배!', { n: r.horse }), $('seedbar').getBoundingClientRect().top - 14, () => sfx.dip('neigh')); // 🐴 하루 첫 주문은 말 배달
+    if (r.ok && r.horse) await rideOut(t('보상 {n}배!', { n: r.horse }), $('seedbar').getBoundingClientRect().top - 14, () => sfx.dip('neigh'), horseUp()); // 🐴 하루 첫 주문은 말 배달
     if (r.ok) showThanks(o.fromKey || o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n }, { horse: r.horse, special: o.special, heart: r.heart, gourmet: r.gourmet, ticket: r.ticket, boxItem: r.gift });
   } else if (b.dataset.decline) {
     // 이미 모아 둔 재료가 있거나 납품할 수 있는 주문이면 한 번 묻기 (× 를 잘못 눌러 큰 주문을 날리지 않게)
@@ -4880,6 +4931,7 @@ function renderDecor(force) {
       : d.bead ? `<span class="buy-none sp-need">🗿 ${t(d.bead === 'iceEgg' ? '얼음 신전 ★2부터' : '이끼 숲 ★2부터')}</span>`
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
       : d.master ? `<span class="buy-none">${t('👑 숙련 5등급')}</span>`
+      : d.wild ? `<span class="buy-none">🌙 ${t('밤손님')}</span>`
       : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
       : d.id === 'solar' ? ubuy('solar')
       // 하나(max 개)만 둘 수 있는 것(랜드마크 등)을 이미 맵에 놓았으면 사기 대신 '놓았어요' (서버도 더 못 사게 막음)
@@ -6048,6 +6100,7 @@ const queueUpdate = (...a) => { pendingUpdate = a; pumpNotices(); };
 // 큰 알림(가운데 카드): 마을 소식 > 하루 결산 > 상인 인사 순. 납품 인사·선물처럼 누른 결과로 뜨는 건 바로.
 // 큰 알림이 떠 있는 동안 작은 말풍선(놓을 것·꾸미기 첫 안내·효과음)은 숨김
 let noticeLoading = false; // 마을 소식 공고를 준비하는 중(바뀐 점 불러오는 중): 그 틈에 하루 결산이 먼저 떠서 구경 창 순서가 밀리지 않게
+const horseUp = () => { const L = (state.expedition?.mounts || []).filter((m) => m.ok); return L[Math.floor(Math.random() * L.length)]?.pet; }; // 배달 나갈 말: 여럿이면 아무나
 function bigOpen() { return noticeLoading || !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
 let wasBig = null;
 function pumpNotices() {
@@ -6832,27 +6885,32 @@ async function askFert(ks, always) {
 // 🧑‍🌾 화면이 살짝 어두워지고 이웃 농부가 나와 무엇이 달라졌는지 말함. 일을 막지 않게 클릭은 그대로 밭에 닿고, 연달아 쓰면 말만 바뀜.
 // off: 끈 것 — 칸마다 튀는 그림은 없이 · no: 못 한 까닭. 밭 하나면 그 밭은 밝게 남김
 let farmerTimer = 0, farmerField = -1;
-function fieldSay(ks, id, line, { all = false, off = false, no = false, rest = '' } = {}) {
+const SPEAKERS = { farmer: ['farmer', '이웃 농부'], naru: ['errand', '심부름꾼 나루'] };
+function fieldSay(ks, id, line, { all = false, off = false, no = false, rest = '', by = 'farmer', ask = null } = {}) { // by: 말하는 사람 · ask: 말 아래에 붙는 것 { html, go(단추를 누르면) }
   const text = (all && !no ? t('밭 {n}곳, {line}', { n: ks.length, line }) : line) + (rest ? `\n${rest}` : ''), o = TOOL[id] || id, el = $('farmer-say');
   if (!off && !no) scene.fieldPop(ks, o.pop);
-  const again = !el.hidden && !el.classList.contains('out');
-  clearTimeout(farmerTimer);
+  const again = !el.hidden && !el.classList.contains('out') && el.dataset.by === by;
+  clearTimeout(farmerTimer); el.dataset.by = by;
   farmerField = all || ks.length !== 1 ? -1 : ks[0];
   if (!again) {
-    el.innerHTML = `<div class="card"><div class="person"><img src="/assets/portraits/farmer.webp" alt=""></div><div class="body"><div class="who"></div><div class="say"></div></div></div>`;
+    el.innerHTML = `<div class="card"><div class="person"><img src="/assets/portraits/${SPEAKERS[by][0]}.webp" alt=""></div><div class="body"><div class="who"></div><div class="say"></div><div class="talk-more" hidden></div></div></div>`;
     el.classList.remove('out'); el.hidden = false;
     const at = farmerField < 0 ? null : scene.fieldSpot(farmerField);
     el.classList.toggle('right', !!at && at.x < innerWidth * 0.42); // 누른 밭을 가리지 않는 쪽에 섬
     requestAnimationFrame(lightField);
   }
-  el.querySelector('.who').innerHTML = `${t('이웃 농부')} · <img src="${o.img}" alt=""> ${t(o.name)}`;
+  el.querySelector('.who').innerHTML = `${t(SPEAKERS[by][1])} · <img src="${o.img}" alt=""> ${t(o.name)}`;
   const say = el.querySelector('.say');
   say.textContent = text; say.classList.toggle('no', no);
   const act = el.querySelector('.card'); act.classList.remove('nod', 'shake');
   if (again || no) { void act.offsetWidth; act.classList.add(no ? 'shake' : 'nod'); }
   sfx.bubblePop?.();
-  farmerTimer = setTimeout(closeFarmer, 1900 + text.length * 45);
+  const box = el.querySelector('.talk-more'); box.hidden = !ask;
+  box.innerHTML = ask?.html || '';
+  if (ask) box.querySelector('button').addEventListener('click', () => { closeFarmer(); ask.go(); });
+  farmerTimer = setTimeout(closeFarmer, ask ? 14000 : 1900 + text.length * 45);
 }
+document.addEventListener('pointerdown', (e) => { if (!$('farmer-say').querySelector('.talk-more:not([hidden])') || e.target.closest?.('.farmer-say .talk-more')) return; closeFarmer(); }); // 단추가 붙은 말은 다른 곳을 누르면 바로 비켜 줌
 function closeFarmer() {
   const el = $('farmer-say');
   if (el.hidden || el.classList.contains('out')) return;

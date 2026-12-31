@@ -919,6 +919,9 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .farmer-say .say { white-space: pre-line; word-break: keep-all; font-size: 20px; }
 .farmer-say .say.no { background: #fff0e6; color: #8a3318; }
 .farmer-say .say.no::before { border-right-color: #fff0e6; }
+.farmer-say .talk-more { display: flex; align-items: center; gap: 12px; margin-top: 10px; width: max-content; padding: 8px 10px 8px 14px; border-radius: 16px; background: rgba(255, 253, 246, .97); box-shadow: 0 6px 0 rgba(60, 30, 8, .28); pointer-events: auto; }
+.farmer-say .talk-more[hidden] { display: none; }
+.farmer-say .talk-more .pbtn { font-size: 17px; padding: 9px 16px; white-space: nowrap; }
 .farmer-say.right { place-items: end end; }
 body:not(.panel-off) .farmer-say.right { padding-right: 340px; }
 .farmer-say.right .card { flex-direction: row-reverse; }
@@ -2429,3 +2432,22 @@ body.scenic-back :is(header.hud, main > aside, .stage > .hotbar, .fab-row, .cam-
 .adv-iris { position: fixed; left: 50%; top: 50%; z-index: 910; translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 200vmax #0c1208; pointer-events: none; }
 .rb-go { display: flex; justify-content: center; gap: 8px; margin: 8px 0 2px; }
 .pbtn.exp-open { padding: 7px 18px; font: 400 16px/1 var(--game); }
+
+/* 🌙 은빛 발자국: 당근을 놓아 볼지 묻는 창 */
+.wild-ask { display: flex; align-items: center; gap: 14px; }
+.wild-ask img { width: 92px; height: 104px; object-fit: contain; flex: none; }
+.wild-ask .wild-hooves { margin-top: 10px; }
+.wild-hooves { display: inline-flex; gap: 5px; }
+.wild-hooves i { width: 26px; height: 26px; }
+.wild-hooves svg { width: 100%; height: 100%; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.wild-hooves .edge { stroke: rgba(92, 62, 30, .3); stroke-width: 6.4; }
+.wild-hooves .shoe { stroke: #efe3c9; stroke-width: 3.8; }
+.wild-hooves .nail { stroke: rgba(92, 62, 30, .3); stroke-width: 1.5; }
+.wild-hooves .on .edge { stroke: #3b4a8c; }
+.wild-hooves .on .shoe { stroke: #dfe8ff; }
+.wild-hooves .on .nail { stroke: #5a6cb8; }
+.wild-hooves .on svg { filter: drop-shadow(0 0 4px rgba(150, 178, 255, .85)); }
+.wild-hooves .new svg { animation: hoof-in .7s .5s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+@keyframes hoof-in { from { transform: scale(2.1) rotate(-24deg); opacity: 0; } }
+.sp-card .wild-hooves { margin: 6px 0 2px; }
+.wild-ask p { margin: 0; text-align: left; font-size: 18px; line-height: 1.5; word-break: keep-all; }

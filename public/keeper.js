@@ -44,7 +44,7 @@ export function createKeeper(c, kit, art, { x = 0, y = 0, h = 150, now = () => 0
     f ||= mountFrame(how, at); const y = seatAt(f)[2], dt = n - seatT; seatT = n; seatY = seatY == null || dt > 200 || dt < 0 ? y : seatY + (y - seatY) * (1 - Math.exp(-dt / 40)); const lag = clamp(y - seatY, -5, 8); // 말 등이 오르내리면 농부는 반 박자 늦게 따라감
     const X = k.x + k.ox + jit, wild = live === 'cheer' || live === 'joy', drop = live === 'gasp' ? E.out(clamp(t / 260, 0, 1)) : 0;
     c.save(); c.globalAlpha *= .42 * clamp(1 - k.z / 260, .4, 1); c.fillStyle = '#0d1406'; c.beginPath(); c.ellipse(X - 6 * p * k.face, k.y - 2, 82 * p, 13 * p, 0, 0, TAU); c.fill(); c.restore();
-    drawMount(c, art, { x: X, y: k.y - k.z, k: p, face: k.face, frame: f, pose, up: up + lag, lean, behind: () => fork(n, wild, drop, 1) }); const mx = X - 15 * p * k.face, my = k.y - k.z; if (k.late) k.word2 = () => talk(n, mx, my); else talk(n, mx, my);
+    drawMount(c, art, { pet: k.ride, x: X, y: k.y - k.z, k: p, face: k.face, frame: f, pose, up: up + lag, lean, behind: () => fork(n, wild, drop, 1) }); const mx = X - 15 * p * k.face, my = k.y - k.z; if (k.late) k.word2 = () => talk(n, mx, my); else talk(n, mx, my);
   }
   k.draw = () => {
     if (k.hide) return; if (k.ride) { const n = now(); return drawRide(n, n < until ? k.mood : '', n - from); } const n = now(), t = n - from, live = n < until ? k.mood : '', back = k.face < 0, side = back ? 'left' : 'right';

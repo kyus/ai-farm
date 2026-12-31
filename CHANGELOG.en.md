@@ -13,6 +13,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🐴 The traveling merchant now brings the Jeju pony
 - 🏕️ Fill the pony's five hearts and the farmer can ride it on expeditions — press the pony at camp to get on or off. Riding uses less food
 - 📦 A pony with five hearts delivers your first order of the day — for double the reward
+- 🌌 On starry nights a stranger visits your farm — it comes once you've finished a constellation at the observatory
+- 🔄 With more than one horse, you can switch mounts at camp
 - 🗺️ Fixed treasure maps being easy to miss when they turned up in the dig
 
 ## 0.21.2 — 2026-12-31
