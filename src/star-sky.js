@@ -4,7 +4,7 @@
 import { SHAPES, put, lay, fits, TOL } from '../public/sky.js';
 import { CONSTELLATIONS, CONSTELLATION } from '../public/stars.js';
 
-export const SKY = { max: 3, dusk: 19, w: 1.6, tries: 3, gap: 0.052, size: 0.54 }; // w: 하늘 폭 (높이 1) · gap: 별 사이 가장 가까운 거리 · size: 별자리 크기
+export const SKY = { max: 5, dusk: 19, work: 2 * 3600, w: 1.6, tries: 3, gap: 0.052, size: 0.54 }; // work: Claude 가 이만큼(초) 일할 때마다 별지도 한 장 더 · w: 하늘 폭 (높이 1) · gap: 별 사이 가장 가까운 거리 · size: 별자리 크기
 // 찾은 별자리 수에 따라: stars 별 수 (more: 별자리 말고 더 뜨는 별) · turn 돌아간 정도 · twin 별 몇 개만 어긋난 가짜 모양 · sats 인공위성 · torn 찢어진 지도
 export const LEVELS = [
   { from: 0, more: 5, turn: 0.2 }, { from: 1, stars: 22, turn: 0.3 }, { from: 2, stars: 34, turn: 1.2 }, { from: 3, stars: 46, turn: Math.PI },
@@ -16,6 +16,12 @@ export function skyDay(now) { const d = new Date(now); d.setHours(d.getHours() -
 export function countSkies(st, now) {
   const d = skyDay(now); if (st.skyDay == null) { st.skyDay = d; st.skies ??= 1; return; }
   if (d > st.skyDay) { st.skies = Math.max(st.skies || 0, Math.min(SKY.max, (st.skies || 0) + d - st.skyDay)); st.skyDay = d; }
+}
+// 일한 시간으로 오는 별지도: SKY.max 장이 기다리는 동안은 세지 않고 멈춰 둠
+export function workSkies(st, dt) {
+  if ((st.skies || 0) >= SKY.max) return 0; let n = 0; st.skyWork = (st.skyWork || 0) + dt;
+  while (st.skyWork >= SKY.work && st.skies < SKY.max) { st.skyWork -= SKY.work; st.skies = (st.skies || 0) + 1; n++; } if (st.skies >= SKY.max) st.skyWork = Math.min(st.skyWork, SKY.work - 1);
+  if (n) st.skyEarned = (st.skyEarned || 0) + n; return n; // skyEarned: 일해서 받은 별지도 (화면이 못 본 것을 니콜라가 알려 줌)
 }
 const shapeOf = (id) => SHAPES[id] || CONSTELLATION[id], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), round = (p) => p.map((v) => Math.round(v * 1000) / 1000);
 const inside = ([x, y]) => x > 0.04 && x < SKY.w - 0.04 && y > 0.05 && y < 0.95;
@@ -70,6 +76,6 @@ export function guideStar(s, rand = Math.random) {
   return s.help;
 }
 export function skyView(st) {
-  const s = st.sky, base = { skies: st.skies || 0, hint: st.hint || 0, solved: st.solved || 0 }; if (!s?.stars) return base;
+  const s = st.sky, base = { skies: st.skies || 0, hint: st.hint || 0, solved: st.solved || 0, skyLeft: (st.skies || 0) < SKY.max ? Math.max(1, Math.round(SKY.work - (st.skyWork || 0))) : null, skyEvery: SKY.work, skyEarned: st.skyEarned || 0 }; if (!s?.stars) return base;
   return { ...base, sky: { stars: s.stars, chart: s.chart, size: s.size, tries: s.tries, sats: s.sats || [], help: s.help || null, first: !!s.first, ...(s.done && { done: true, id: s.id, spot: s.spot, prize: s.prize || null }) } };
 }

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SHAPES, put, lay, fits } from '../public/sky.js';
 import { CONSTELLATIONS, CONSTELLATION } from '../public/stars.js';
-import { SKY, LEVELS, levelOf, skyDay, countSkies, newSky, drawSky, pickSky, guideStar, skyView } from '../src/star-sky.js';
+import { SKY, LEVELS, levelOf, skyDay, countSkies, workSkies, newSky, drawSky, pickSky, guideStar, skyView } from '../src/star-sky.js';
 
 const rng = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647, at = (d, h) => new Date(2026, 11, d, h).getTime(), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const fresh = (n = 0) => ({ got: {}, skies: 99, solved: n, hint: 0 }), over = (s, i, j) => fits(lay(s.chart.pts, s.chart.marks, s.stars[i], s.stars[j], s.size), s.stars).filter(Boolean).length;
@@ -35,6 +35,11 @@ test('🔭 해가 질 때마다 하늘 한 장 · 세 장까지 기다림 · 찾
   assert.equal(skyDay(at(12, 18)), skyDay(at(12, 5))); assert.equal(skyDay(at(12, 19)), skyDay(at(12, 18)) + 1);
   const st = { got: {} }; countSkies(st, at(12, 13)); assert.equal(st.skies, 1, '처음 지은 날에도 한 장'); countSkies(st, at(12, 18)); assert.equal(st.skies, 1); countSkies(st, at(12, 19)); assert.equal(st.skies, 2); countSkies(st, at(20, 19)); assert.equal(st.skies, SKY.max);
   countSkies(st, at(12, 19)); assert.equal(st.skies, SKY.max); countSkies(st, at(20, 20)); assert.equal(st.skies, SKY.max, '시계를 되돌려도 더 안 생김');
+});
+
+test('🔭 일한 두 시간마다 별지도 한 장 더 · 세 장이 기다리면 멈춤 · 한 장 쓰면 거기서부터 이어 셈', () => {
+  const st = { skies: 0 }; workSkies(st, SKY.work - 60); assert.equal(st.skies, 0); assert.equal(skyView(st).skyLeft, 60); workSkies(st, 90); assert.equal(st.skies, 1); assert.equal(st.skyWork, 30); assert.equal(skyView(st).skyEarned, 1); workSkies(st, SKY.work * 9); assert.equal(st.skies, SKY.max); assert.equal(skyView(st).skyLeft, null);
+  const w = st.skyWork; assert.ok(w < SKY.work); workSkies(st, 500); assert.equal(st.skyWork, w, '가득 차면 안 셈'); st.skies--; workSkies(st, SKY.work - w); assert.equal(st.skies, SKY.max);
 });
 
 test('🔭 짚기: 맞으면 끝(①② 를 바꿔 짚어도) · 틀리면 기회가 줄고, 다 쓰면 같은 별자리가 다른 자리에', () => {

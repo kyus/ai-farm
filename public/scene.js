@@ -3460,8 +3460,10 @@ export class Scene {
     const P = (this.obsPort ||= { cv: Object.assign(document.createElement('canvas'), { width: 120 * k, height: 96 * k }), scope: null }), keep = [this.ctx, this.obs, this.obsCv], g = P.cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, 120, 96);
     this.ctx = g; this.obs = { o: 1, ext: 1, pose: Math.abs(tilt) < 9 ? 2 : tilt > 0 ? 7 : 4, tilt }; this.obsCv = P.scope; let ok = false; try { ok = this.drawObservatory(60, 84, false); P.scope = this.obsCv; } finally { [this.ctx, this.obs, this.obsCv] = keep; } return ok ? P.cv : null;
   }
-  // 관측소 위: 이을 하늘이 있으면 🔭 ×장수 (처음엔 말풍선)
+  isNight() { const h = this.hourNow(); return h >= 19 || h < 6; }
+  // 관측소 위: 밤이고 찾을 하늘이 있으면 🔭 ×장수 (처음엔 말풍선)
   drawSkyTag(d, x, y) {
+    if (!this.isNight()) return;
     const s = this.state?.stars; if (!s) return; const n = (s.skies || 0) + (s.sky && !s.sky.done ? 1 : 0); if (!n) return;
     if (this.skyHint) this.drawHintLabel(x, y - 84, this.skyHint); else this.drawPill(x, y - 80, `🔭 ×${n}`, false, 11);
   }

@@ -9,7 +9,7 @@ import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, 
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS, LANDS, inMossLand, mossGround } from '../public/frontier.js';
 import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, CONSTELLATION, STAR_SEASONS } from '../public/stars.js';
-import { countSkies, newSky, pickSky, guideStar, skyView } from './star-sky.js';
+import { countSkies, workSkies, newSky, pickSky, guideStar, skyView } from './star-sky.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX, JUNK } from '../public/relics.js';
 import { WILD, freshWild, dawn, nextMorning, wildView } from './wild.js';
 import { SITE, FIRST, DEEP, realCount, JUNK_SELL, SKIP, siteSkip, deepOf, newSite, digAt, siteClear, siteOver, siteSize, siteView } from './dig-site.js';
@@ -3667,7 +3667,8 @@ export class Game {
   advanceStars(dt, live, now = Date.now(), rand = Math.random) {
     const st = (this.state.stars ||= freshStars());
     if (!this.state.decor.some((d) => d.id === 'observatory')) { st.fallen = []; return; }
-    countSkies(st, now); // 🔭 별자리 찾기: 해가 질 때마다 하늘 한 장
+    countSkies(st, now); // 🔭 별자리 찾기: 해가 질 때마다 별지도 한 장
+    if (live && this.boosted && workSkies(st, dt)) this.addLog('🔭 Claude 가 2시간 일해서 별지도가 한 장 왔어요'); // + Claude 가 SKY.work 초 일할 때마다 한 장
     if (st.fallen.length >= STAR_FALL_MAX) { st.acc = Math.min(st.acc, st.need); return; }
     st.acc += nightSeconds(now - dt * 1000, now);
     let fell = 0;
@@ -4481,7 +4482,7 @@ export class Game {
       catchIn: Math.max(0, Math.round(((st.lastCatch || 0) + STAR_CATCH_GAP_S * 1000 - now) / 1000)),
       star: this.starCoins, dustK: STAR_DUST, seasonFert: STAR_SEASON_FERT,
       dustCoins: this.dustCoins, dustSun: this.dustSun, // 별가루 하나
-      ...skyView(st), // 🔭 별자리 찾기: 지금 하늘 · 기다리는 하늘 수 · 길잡이별
+      ...skyView(st), skyBusy: this.boosted, // 🔭 별자리 찾기: 지금 하늘 · 기다리는 하늘 수 · 길잡이별
     };
   }
   // 화면용: 닭장 uid → { egg: 알이 있는지, left: 다음 알까지 남은 ms }

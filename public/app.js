@@ -818,11 +818,13 @@ const tripMusic = {
 const expUi = createExpedition({ actResult, getState: () => state, fmtCost, sfx: tripSfx, toggleSfx: () => setSfx(!sfx.on), music: tripMusic, pets: PETS, onTrip: (away, to, crew) => { tripSfx.on = sfx.on; sfx.quiet = away; scene.paused = away; if (to === 'moss') showMoss(crew || []); else if (!away) setTimeout(showMoss, 700); } });
 // ⛏️ 골라 파기: 발굴지를 누르면 흙판이 열림 (유물 도감은 흙판 아래 단추로)
 const digSfx = new TripSfx(); digSfx.volume = 0.95; digSfx.sync = () => { digSfx.on = sfx.on; };
-const digBoard = createDigBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: (sea) => openRelicBook(sea), mapArt: () => scene.giftMapArt().toDataURL(), stages: EXP_STAGES });
+const digBoard = createDigBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: (sea) => openRelicBook(sea), mapArt: () => scene.giftMapArt().toDataURL(), stages: EXP_STAGES, trip: { of: tripOf, go: (map) => { const w = tripOf(); return expUi.start(w.guide, false, w.guide ? null : map); } } });
+// 흙판의 지도 뭉치: 가던 원정 · 가진 지도 수(펼쳐 둔 것도) · 아직 안 깬 촌장의 낡은 지도 (chief: 촌장이 이미 건네준 뒤)
+function tripOf() { const X = state.expedition, run = X?.run, going = run?.phase === 'run'; return { going, n: (X?.maps || 0) + (run?.phase === 'party' && run.star ? 1 : 0), guide: !going && !!X?.guide, chief: !going && !!X?.guide && !!localStorage.getItem(MAP_INTRO_SEEN) }; }
 // 🔭 별자리 찾기: 관측소를 누르면 밤하늘이 열림 (별자리 도감은 그 아래 단추로)
-const SKY_SEEN = 'farm-sky-seen';
+const SKY_SEEN = 'farm-sky-seen'; let skyEarned = null; // 일해서 받은 별지도 수 (늘면 한 줄 알림)
 const skyBoard = createSkyBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: () => openStarBook(), obsArt: (tilt) => scene.obsPortrait(tilt), onOpen: () => { scene.paused = true; }, onClose: () => { scene.paused = false; } }); // 밤하늘이 화면을 다 덮는 동안 농장은 안 그림
-function openSky() { localStorage.setItem(SKY_SEEN, '1'); scene.skyHint = ''; return state.stars?.sky || state.stars?.skies ? skyBoard.open() : openStarBook(); }
+function openSky() { if (!scene.isNight()) return skyBoard.rest(); localStorage.setItem(SKY_SEEN, '1'); scene.skyHint = ''; return state.stars?.sky || state.stars?.skies ? skyBoard.open() : openStarBook(); } // 하늘은 밤(19~6시)에만
 // 🍄 숲의 심장 1층을 이기고 농장으로 돌아오면: 이끼 숲을 덮은 구름이 걷히고 그리로 화면을 옮겨 보여 줌
 let mossNews = false, holdUntil = 0, popHeld = 0;
 const inScene = () => document.body.classList.contains('scenic');
@@ -3121,6 +3123,7 @@ function renderHud() {
   maybeMasteryUp();
   const gp = fieldGap(), gu = gp && state.upgrades.find((u) => u.id === 'plots');
   scene.growSpot = gu?.cost != null && state.coins >= gu.cost ? { at: gp.at, text: `${t('밭 +2칸')} · ${fmt(gu.cost)}🪙` } : null; // 🟫 넓힐 수 있는 칸에 표시
+  { const n = state.stars?.skyEarned; if (n != null) { if (skyEarned != null && n > skyEarned && !skyBoard.on) toast(t('🔭 Claude 가 2시간 일해서 별지도가 한 장 왔어요'), 4200); skyEarned = n; } }
   scene.skyHint = !localStorage.getItem(SKY_SEEN) && !state.stars?.solved ? t('밤하늘에 뭔가 보여요 — 눌러 보세요') : '';
   const S0 = state.dig?.site; scene.digHint = S0 ? (S0.first && !Object.keys(S0.dug).length ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '') : state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : state.dig?.shards?.length >= 3 ? t('조각이 가득 찼어요 — 주우면 다시 파요') : '';
   syncSpreadUndo();
@@ -6577,7 +6580,7 @@ const STAR_SHOW_LINES = [
   ['🌙', '밤(19~6시)이 되면 돔이 열리고 망원경이 솟아 하늘을 살펴요'],
   ['🌠', '밤마다 별똥별이 관측소 둘레에 떨어져요 — 누르면 길잡이별 ⭐1'],
   ['💫', '하늘을 스쳐 가는 별을 재빨리 누르면 ✨ 별가루(코인·☀️ 햇빛)'],
-  ['✨', '해가 지면 새 하늘이 떠요 — 별지도에 그려진 별자리를 찾아보세요'],
+  ['✨', '해가 질 때마다, 또 Claude 가 2시간 일할 때마다 별지도가 한 장 와요 — 밤에 관측소를 눌러 별자리를 찾아보세요'],
   ['🎁', '별자리를 완성하면 코인, 계절을 다 채우면 🧪 비료, 다시 찾은 별자리는 별가루가 돼요'],
   ['📖', '관측소를 누르거나 🏆 일기장의 🔭 별자리 도감 탭에서 모은 별자리를 봐요'],
 ];

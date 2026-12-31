@@ -10,16 +10,18 @@ const SAY = {
   drop: ['그 별이 아닌 것 같아요? 그럼 ① 별은 어디 있을까요?', '다시 골라 볼까요? ① 별은 지도의 주황 동그라미예요', '천천히 봐도 돼요. ① 별은 어느 별일까요?'], given: ['① 별은 거기가 맞아요. ② 별만 찾으면 돼요'],
   big0: ['지도의 ① 별은 이것보다 작아요'], small0: ['지도의 ① 별은 이것보다 커요'], big1: ['지도의 ② 별은 이것보다 작아요'], small1: ['지도의 ② 별은 이것보다 커요'],
   far: ['두 별 사이가 너무 멀어요. 더 가까운 별일까요?'], close: ['두 별 사이가 너무 가까워요. 더 떨어진 별일까요?'], shape: ['지도를 대 보니 별이 {n}개 비었어요. 여긴 아니네요'], other: ['지도를 대 보니 별이 {n}개 비었어요. ② 는 다른 별인가 봐요'], near: ['아깝다, 꼭 닮은 가짜였어요!'], cloud: ['구름이 지나가면 하늘이 바뀌겠어요'], again: ['별들이 자리를 옮겼어요. 다시 찾아볼까요?'],
-  ring: ['이 언저리에 있대요!'], star: ['① 별을 찾아 줬어요. 그럼 ② 별은 어디 있을까요?'], stuck: ['막혔으면 길잡이별을 하나 띄워 볼까요?'], sat: ['앗, 이건 인공위성이었네요!'], empty: ['하암… 별지도를 다 봤어요. 해가 지면 새로 한 장 와요'], more: ['별지도가 {n}장 남았어요. 이어서 볼까요?'],
+  ring: ['이 언저리에 있대요!'], star: ['① 별을 찾아 줬어요. 그럼 ② 별은 어디 있을까요?'], stuck: ['막혔으면 길잡이별을 하나 띄워 볼까요?'], sat: ['앗, 이건 인공위성이었네요!'], empty: ['하암… 별지도를 다 봤어요. 해가 지거나 Claude 가 {left} 더 일하면 새로 한 장 와요'], came: ['오, Claude 가 일한 덕분에 새 별지도가 왔어요! 이어서 볼까요?'],
+  gift1: ['Claude 가 2시간 일할 때마다 별지도가 한 장씩 와요. 벌써 {n}장 왔네요!'], gift: ['일하는 동안 별지도가 {n}장 더 왔어요. 같이 볼까요?', 'Claude 가 열심히 일했나 봐요. 별지도가 {n}장 더 왔어요!'], more: ['별지도가 {n}장 남았어요. 이어서 볼까요?'],
 };
 // 별지기 니콜라: 말마다 어울리는 표정(없으면 explain) · 처음 만날 때 하는 말 (표정, 말, 단추, 별지도를 비출지)
-const FACES = ['hello', 'explain', 'found', 'sleepy'], FACE = { empty: 'sleepy', hello: 'hello', more: 'hello', solo: 'hello' };
+const FACES = ['hello', 'explain', 'found', 'sleepy'], FACE = { empty: 'sleepy', gift1: 'hello', gift: 'hello', came: 'found', hello: 'hello', more: 'hello', solo: 'hello' };
 const MEET = [
   ['hello', '어서 와요! 저는 별지기 니콜라예요. 밤마다 여기서 별을 지켜요', '반가워요!'],
   ['explain', '이건 별지도예요. 여기 그려진 별자리가 저 하늘 어딘가에 숨어 있어요', '어디요?', true],
   ['explain', '지도의 ① 별과 ② 별을 하늘에서 찾아 누르면 돼요. 첫 장은 같이 볼까요?', '같이 봐요!', true],
 ];
 const ASK = [['explain', '지도에 그려진 별자리가 하늘 어딘가에 똑같은 모양으로 떠 있어요', '음…', true], ['explain', '지도의 ① 별과 ② 별을 하늘에서 찾아 눌러 봐요. 막히면 길잡이별을 띄워 볼까요?', '알겠어요!', true]]; // 니콜라를 누르면 다시 알려 줌
+const EARNED = 'farm-sky-earned', NAP = ['하암… 별은 밤에만 보여요. 저녁 7시에 해가 지면 다시 와 줄래요?', '쿨… 앗, 안 잤어요! 저녁 7시에 해가 지면 같이 별 봐요', '하암… 낮엔 자고 밤엔 별을 봐요. 저녁 7시에 만날까요?'], NAP_FIRST = '하암… 저는 별지기 니콜라예요. 별은 밤에만 보여요. 저녁 7시에 해가 지면 다시 와 줄래요?'; // 낮에 관측소를 누르면
 const FOUND = {
   snowman: '눈사람자리였네! 하늘에선 녹을 걱정이 없겠어요', mitten: '장갑자리였네! 나머지 한 짝은 어디 흘렸을까요?', sled: '썰매자리였네! 은하수를 타고 내려가면 신나겠어요', penguin: '펭귄자리였네! 하늘도 꽤나 추운가 봐요',
   sweetpotato: '군고구마자리였네! 갑자기 배가 고파요', mug: '머그컵자리였네! 코코아 한 잔 따라 두고 싶어요', owl: '부엉이자리였네! 밤새 저를 보고 있었군요', candle: '양초자리였네! 어쩐지 그쪽이 환하더라고요',
@@ -32,14 +34,18 @@ const spark4 = (r) => Array.from({ length: 8 }, (_, i) => { const a = i * Math.P
 
 export function createSkyBoard({ act, getState, sfx, iconize, fmtCost, openBook, obsArt, onOpen = () => {}, onClose = () => {} }) {
   const el = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'sky-board', hidden: true })), $q = (q) => el.querySelector(q);
-  let cv, ctx, W, H, dpr, U, X0, Y0, bg = null, fog = null, raf = 0, turn = 0, sky = null, hover = null, picks = [], over = null, fin = null, busy = 0, skip = false, born = 0, lastMove = 0, nudged = false, said = '', roll = 0, twinkles = [], paper = null, dome = null, gaze = null, tube = {}, met = false, talk = null; // dome: 언덕 위 관측소 자리 · gaze: 마우스가 있는 하늘 · tube: 망원경 각도 · met: 니콜라와 인사함 · talk: 니콜라의 다음 말로
+  let cv, ctx, W, H, dpr, U, X0, Y0, bg = null, fog = null, raf = 0, turn = 0, sky = null, hover = null, picks = [], over = null, fin = null, busy = 0, skip = false, born = 0, lastMove = 0, nudged = false, said = '', roll = 0, twinkles = [], paper = null, dome = null, gaze = null, tube = {}, had = null, met = false, talk = null; // dome: 언덕 위 관측소 자리 · gaze: 마우스가 있는 하늘 · tube: 망원경 각도 · had: 기다리던 별지도 수 · met: 니콜라와 인사함 · talk: 니콜라의 다음 말로
   const puff = Object.assign(new Image(), { src: '/assets/props/rain-cloud.webp' }), jolt = new Map(), bits = [], comets = [], looks = new Map();
   const data = () => getState().stars || {}, reduce = matchMedia('(prefers-reduced-motion: reduce)'), shape = () => SHAPES[sky.id] || CONSTELLATION[sky.id];
   const xy = ([x, y]) => [X0 + x * U, Y0 + y * U], clock = () => (fin ? (performance.now() - fin.t0) / 1000 : 0), satAt = ([x, y, dx, dy], now) => { const k = (now - born) / 1000, m = (v, n) => ((v % n) + n) % n; return [m(x + dx * k, 1.6), 0.03 + m(y - 0.03 + dy * k, 0.94)]; };
   const drawn = () => shape().lines.length * 0.07 + 0.45, END = { cx: 0.8, cy: 0.45, size: 0.84 }; // 선을 다 긋는 때 · 다 찾은 뒤 똑바로 서는 자리
   function spot() { const e = ease((clock() - drawn()) / 1.2), s = sky.spot, a = Math.atan2(Math.sin(s.turn), Math.cos(s.turn)); return { cx: s.cx + (END.cx - s.cx) * e, cy: s.cy + (END.cy - s.cy) * e, size: s.size + (END.size - s.size) * e, turn: a * (1 - e) }; }
 
+  // 일해서 받은 별지도 가운데 아직 못 알려 준 것 { n, first } (알려 주면 본 것으로)
+  function gift() { const all = data().skyEarned || 0, was = Math.min(all, +localStorage.getItem(EARNED) || 0); if (all <= was) return null; localStorage.setItem(EARNED, all); return { n: all - was, first: !was }; }
+  const untilNext = () => { const s = data().skyLeft ?? data().skyEvery ?? 7200, m = Math.max(1, Math.ceil(s / 60)), h = Math.floor(m / 60); return h && m % 60 ? t('{h}시간 {m}분', { h, m: m % 60 }) : h ? t('{h}시간', { h }) : t('{m}분', { m }); }; // 다음 별지도까지 더 일할 시간
   function say(key, vars) {
+    if (key === 'empty') vars = { left: untilNext() };
     face(FACE[key] || (fin ? 'found' : 'explain')); const list = Array.isArray(key) ? key : SAY[key], pick = list.filter((x) => x !== said), k = pick[Math.floor(Math.random() * pick.length)] || list[0]; said = k; const box = $q('.sk-say'); if (!box) return;
     box.querySelector('p').textContent = t(k, vars); box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
   }
@@ -67,7 +73,7 @@ export function createSkyBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     [[0, 34, '#2c3266', 0.0042, 1], [34, 26, '#1d2450', 0.0058, 4], [66, 18, '#121736', 0.0071, 2]].forEach(([dy, amp, c, f, ph]) => { const top = (x) => base + dy + Math.sin(x * f + ph) * amp + Math.sin(x * f * 2.7 + ph * 2) * amp * 0.28; g.fillStyle = c; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W + 8; x += 8) g.lineTo(x, top(x)); g.lineTo(W, H); g.fill(); const lit = g.createLinearGradient(0, base + dy - amp, 0, base + dy + 60); lit.addColorStop(0, 'rgba(190,200,255,.16)'); lit.addColorStop(1, 'rgba(190,200,255,0)'); g.fillStyle = lit; g.fill(); if (dy === 34) hut(g, top); });
   }
   function hut(g, top, at) { // 돔을 연 관측소가 언덕 위에 (별지도 아래쪽)
-    const room = H * 0.86 - (W >= 1000 ? 496 : 436), h = Math.min(230, H * 0.25, room); dome = null; if (h < 90) return; const w = h * 0.77, x = at ?? Math.max(w * 0.62, X0 * 0.5), y = top(x) + h * 0.1, q = g.createRadialGradient(x, y - h * 0.3, 0, x, y - h * 0.3, h); q.addColorStop(0, 'rgba(255,196,110,.26)'); q.addColorStop(1, 'rgba(255,196,110,0)'); g.fillStyle = q; g.fillRect(x - h, y - h * 1.3, h * 2, h * 2);
+    const room = H * 0.86 - (W >= 1000 ? 528 : 468), h = Math.min(230, H * 0.25, room); dome = null; if (h < 90) return; const w = h * 0.77, x = at ?? Math.max(w * 0.62, X0 * 0.5), y = top(x) + h * 0.1, q = g.createRadialGradient(x, y - h * 0.3, 0, x, y - h * 0.3, h); q.addColorStop(0, 'rgba(255,196,110,.26)'); q.addColorStop(1, 'rgba(255,196,110,0)'); g.fillStyle = q; g.fillRect(x - h, y - h * 1.3, h * 2, h * 2);
     dome = { x, y: y - h, h, px: x, py: y - h * 0.633, art: null, key: null };
   }
   // 망원경은 보고 있는 별을 따라감 (36도 넘게 누우면 돔에 걸려서 절반씩만 더 기욺): 짚은 별 → 고른 별 → 마우스가 있는 하늘. 답이 있는 쪽은 찾기 전엔 절대 가리키지 않음
@@ -183,7 +189,7 @@ export function createSkyBoard({ act, getState, sfx, iconize, fmtCost, openBook,
   }
   // ---------- 창
   function build() { // keep-scroll-ok: 스크롤 없는 화면
-    el.innerHTML = `<canvas></canvas><div class="sk-top"><span class="sk-sign"><b></b><i></i></span></div><button class="sk-x" data-sk-close title="${t('닫기 (Esc)')}">×</button><div class="sk-map"><div class="sk-chart"></div><p>${t('이 별자리는 하늘 어디에?')}</p><div class="sk-kit"><span class="sk-plate sk-lamps"><span class="sk-tries">${'<img src="/assets/props/dig-lantern.webp" alt="">'.repeat(3)}</span><small>${t('남은 기회')}</small></span><span class="sk-plate sk-left"><span class="sk-roll">${ROLL}<b></b></span><small>${t('남은 별지도')}</small><em>${t('해가 지면 +1장')}</em></span></div></div><div class="sk-name" hidden></div>
+    el.innerHTML = `<canvas></canvas><div class="sk-top"><span class="sk-sign"><b></b><i></i></span></div><button class="sk-x" data-sk-close title="${t('닫기 (Esc)')}">×</button><div class="sk-map"><div class="sk-chart"></div><p>${t('이 별자리는 하늘 어디에?')}</p><div class="sk-kit"><span class="sk-plate sk-lamps"><span class="sk-tries">${'<img src="/assets/props/dig-lantern.webp" alt="">'.repeat(3)}</span><small>${t('남은 기회')}</small></span><span class="sk-plate sk-left"><span class="sk-roll">${ROLL}<b></b></span><small>${t('남은 별지도')}</small><em>${t('해가 지면 +1장')}</em></span></div><div class="sk-work"><i></i><span></span></div></div><div class="sk-name" hidden></div>
       <div class="sk-bottom"><div class="sk-say"><button class="sk-face" data-sk-ask title="${t('니콜라에게 물어보기')}"></button><div class="sk-line"><small>${t('별지기 니콜라')}</small><p></p></div></div><button class="sk-pocket" data-sk-hint><i></i><span><b></b><small>${t('길잡이별')}</small></span></button><div class="sk-btns"><button class="pbtn alt" data-sk-book>${t('별자리 도감')}</button><button class="pbtn sk-next" data-sk-next hidden></button></div></div>
       <div class="sk-host" hidden><img alt=""><div class="sk-talk"><b>${t('별지기 니콜라')}</b><p></p><button class="pbtn"></button></div></div>`;
     cv = $q('canvas'); ctx = cv.getContext('2d'); font = getComputedStyle(el).fontFamily; const R = rng(5); twinkles = Array.from({ length: 40 }, () => [R(), R(), 0.5 + R() * 0.7, 500 + R() * 1500]); size();
@@ -192,9 +198,10 @@ export function createSkyBoard({ act, getState, sfx, iconize, fmtCost, openBook,
   function refresh() {
     if (el.hidden || !cv) return; const s = data(), sea = currentSeason(getState().season), list = CONSTELLATIONS[sea], got = list.map((c) => (s.got?.[c.id] || 0) >= c.pts.length).sort((a, b) => b - a), dots = got.map((g) => `<u class="${g ? 'on' : ''}"></u>`).join(''), way = $q('.sk-sign i');
     const hide = fin && clock() < drawn() + 2; $q('.sk-sign b').textContent = t({ spring: '봄 밤하늘', summer: '여름 밤하늘', autumn: '가을 밤하늘', winter: '겨울 밤하늘' }[sea]); if (!hide && way.dataset.h !== dots) { way.dataset.h = dots; way.innerHTML = dots; way.title = t('찾은 별자리 {n}/{m}', { n: got.filter(Boolean).length, m: list.length }); } // keep-scroll-ok: 스크롤 없는 점
-    $q('.sk-pocket b').textContent = `×${s.hint || 0}`; $q('.sk-pocket').classList.toggle('none', !s.hint); $q('.sk-pocket').hidden = !!fin || !!sky?.first; $q('.sk-map').classList.toggle('gone', !!fin || !sky); const next = $q('[data-sk-next]'); next.hidden = !fin || hide || !s.skies; next.textContent = `${t('다음 별지도 보기')} ×${s.skies || 0}`; const N = (s.skies || 0) + (sky && !sky.done ? 1 : 0), left = $q('.sk-left b'); left.textContent = `×${N}`; $q('.sk-left em').hidden = (s.skies || 0) >= 3; // 남은 별지도 = 지금 것 + 기다리는 것 (농장 관측소의 🔭 ×n 과 같은 수)
+    $q('.sk-pocket b').textContent = `×${s.hint || 0}`; $q('.sk-pocket').classList.toggle('none', !s.hint); $q('.sk-pocket').hidden = !!fin || !!sky?.first; $q('.sk-map').classList.toggle('gone', !!fin || !sky); const next = $q('[data-sk-next]'); next.hidden = !fin || hide || !s.skies; next.textContent = `${t('다음 별지도 보기')} ×${s.skies || 0}`; const N = (s.skies || 0) + (sky && !sky.done ? 1 : 0), left = $q('.sk-left b'); left.textContent = `×${N}`; $q('.sk-left em').hidden = $q('.sk-work').hidden = s.skyLeft == null; $q('.sk-work').classList.toggle('on', !!s.skyBusy); $q('.sk-work i').style.width = `${100 - (s.skyLeft ?? 0) / (s.skyEvery || 7200) * 100}%`; $q('.sk-work span').textContent = t('Claude 가 {left} 더 일하면 +1장', { left: untilNext() });
+    if (had != null && (s.skies || 0) > had && !busy && !talk && (fin ? clock() > drawn() + 2.5 : !sky)) { gift(); say('came'); } had = s.skies || 0; // 남은 별지도 = 지금 것 + 기다리는 것 (농장 관측소의 🔭 ×n 과 같은 수)
   }
-  function load(again) { const s = data().sky; if (!s) return; turn++; fin = over = hover = null; $q('.sk-chart').classList.remove('away'); picks = []; jolt.clear(); bits.length = comets.length = 0; busy = 0; if (!again) roll = 0; sky = structuredClone(s); born = performance.now() + (again ? 500 : 150); lastMove = born; nudged = false; $q('.sk-name').hidden = true; if (sky.help) { sky.help.at = 0; if (sky.help.star != null && !(s.first && !s.done)) picks = [{ i: sky.help.star, n: 0, at: 0 }]; } chart(); keepPaper(); $q('.sk-lamps').hidden = !!s.first; if (s.first && !s.done) void (met ? lead() : meet(MEET).then((ok) => { if (ok) { met = true; return lead(300); } })); [...$q('.sk-tries').children].forEach((b, i) => { b.className = i >= s.tries ? 'off' : ''; }); if (s.done) finish(null, true); else if (!again && !s.first) say(data().solved === 1 ? 'solo' : data().solved === 2 ? 'tilt' : s.chart.cut ? 'torn' : s.sats.length && Math.random() < 0.5 ? 'twin' : 'hello'); refresh(); }
+  function load(again) { const s = data().sky; if (!s) return; turn++; fin = over = hover = null; $q('.sk-chart').classList.remove('away'); picks = []; jolt.clear(); bits.length = comets.length = 0; busy = 0; if (!again) roll = 0; sky = structuredClone(s); born = performance.now() + (again ? 500 : 150); lastMove = born; nudged = false; $q('.sk-name').hidden = true; if (sky.help) { sky.help.at = 0; if (sky.help.star != null && !(s.first && !s.done)) picks = [{ i: sky.help.star, n: 0, at: 0 }]; } chart(); keepPaper(); $q('.sk-lamps').hidden = !!s.first; if (s.first && !s.done) void (met ? lead() : meet(MEET).then((ok) => { if (ok) { met = true; return lead(300); } })); [...$q('.sk-tries').children].forEach((b, i) => { b.className = i >= s.tries ? 'off' : ''; }); if (s.done) finish(null, true); else if (!again && !s.first) { const g = data().solved > 2 ? gift() : null; if (g) say(g.first ? 'gift1' : 'gift', { n: g.n }); else say(data().solved === 1 ? 'solo' : data().solved === 2 ? 'tilt' : s.chart.cut ? 'torn' : s.sats.length && Math.random() < 0.5 ? 'twin' : 'hello'); } refresh(); }
   function keepPaper() { // 날려 보낼 종이 그림 (①② 표시는 빼고)
     const s = $q('.sk-chart svg').cloneNode(true); s.querySelectorAll('.sk-mark, .sk-gap').forEach((x) => x.remove()); s.setAttribute('width', 960); s.setAttribute('height', 960); paper = Object.assign(new Image(), { src: `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(s))}` });
   }
@@ -204,9 +211,18 @@ export function createSkyBoard({ act, getState, sfx, iconize, fmtCost, openBook,
   }
   async function open() { if (!el.hidden || skip) return; skip = true; const s = data(); if ((!s.sky || s.sky.done) && s.skies) await act({ type: 'skyOpen' }).catch(() => null); view(); await Promise.race([views[currentSeason(getState().season)].decode().catch(() => null), wait(700)]); skip = false; el.hidden = false; sfx.sync?.(); build(); if (!data().sky) say('empty'); load(); refresh(); loop(); onOpen(); }
   async function next() { if (busy) return; busy++; const r = await act({ type: 'skyOpen' }).catch(() => null); busy--; if (r?.fresh) { sfx.whoosh?.(0.8); load(); } }
-  function close() { if (el.hidden) return; el.hidden = true; el.innerHTML = ''; cancelAnimationFrame(raf); raf = roll = busy = 0; turn++; sky = fin = over = bg = fog = cv = dome = gaze = null; tube = {}; talk = null; el.classList.remove('meeting', 'mapping'); onClose(); }
+  function close() { if (el.hidden) return; el.hidden = true; el.innerHTML = ''; cancelAnimationFrame(raf); raf = roll = busy = 0; turn++; sky = fin = over = bg = fog = cv = dome = gaze = null; tube = {}; talk = had = null; el.classList.remove('meeting', 'mapping'); onClose(); }
   el.addEventListener('click', (e) => { if (e.target.closest('[data-sk-close]')) return close(); if (talk) return talk(); if (e.target.closest('[data-sk-ask]')) { if (sky && !fin && !busy && !over) void meet(ASK); return; } if (e.target.closest('[data-sk-hint]')) return void launch(); if (e.target.closest('[data-sk-book]')) { close(); return openBook(); } if (e.target.closest('[data-sk-next]')) return void next(); });
   addEventListener('resize', () => { if (!el.hidden && cv) size(); });
   addEventListener('keydown', (e) => { if (!el.hidden && e.key === 'Escape') { e.stopPropagation(); close(); } }, true);
-  return { open, close, refresh, get on() { return !el.hidden; } };
+  // 낮: 하늘은 안 열리고 자다 깬 니콜라가 밤에 오라고 알려 줌 (모인 별지도 수 · 도감은 볼 수 있음)
+  const nap = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'sky-nap', hidden: true })); let yawn = -1;
+  function rest() {
+    const s = data(), n = (s.skies || 0) + (s.sky && !s.sky.done ? 1 : 0), first = !s.solved && !met && yawn < 0; if (!first) yawn = (yawn + 1 + Math.floor(Math.random() * (NAP.length - 1))) % NAP.length; else yawn = 0;
+    nap.innerHTML = `<div class="sk-host pop"><img src="/assets/portraits/nicola-sleepy.webp" alt=""><div class="sk-talk"><b>${t('별지기 니콜라')}</b><p>${t(first ? NAP_FIRST : NAP[yawn])}</p>${n ? `<small>${ROLL}${t('별지도 {n}장은 잘 챙겨 뒀어요', { n })}</small>` : ''}${s.skyLeft != null ? `<small>${t('Claude 가 {left} 더 일하면 한 장 더 와요', { left: untilNext() })}</small>` : ''}<div class="sk-acts"><button class="pbtn alt" data-nap-book>${t('별자리 도감')}</button><button class="pbtn">${t('밤에 올게요')}</button></div></div></div>`; nap.hidden = false; // keep-scroll-ok: 스크롤 없는 화면
+  }
+  const wake = () => { nap.hidden = true; nap.innerHTML = ''; }; // keep-scroll-ok: 스크롤 없는 화면
+  nap.addEventListener('click', (e) => { const book = e.target.closest('[data-nap-book]'); wake(); if (book) openBook(); });
+  addEventListener('keydown', (e) => { if (!nap.hidden && e.key === 'Escape') { e.stopPropagation(); wake(); } }, true);
+  return { open, close, refresh, rest, get on() { return !el.hidden || !nap.hidden; } };
 }
