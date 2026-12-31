@@ -160,8 +160,8 @@ export const EXP_GROW = { p: { 2: 0.1, 3: 0.25 }, sure: 8, round: 9, step: [0.01
 export const growGain = (n) => EXP_GROW.step[Math.min(EXP_GROW.step.length - 1, Math.floor((n - 1) / EXP_GROW.round))]; // n 번째 하나의 몫
 export const growSum = (n) => { let sum = 0; for (let k = 1; k <= n; k += EXP_GROW.round) sum += growGain(k) * Math.min(EXP_GROW.round, n - k + 1); return Math.round(sum * 1e4) / 1e4; };
 export const growPct = (x) => Math.round(x * 1000) / 10; // 0.105 → 10.5
-export const GUMIHO_STONE_P = 0.2, gumihoStoneP = (n) => Math.min(1, GUMIHO_STONE_P + growSum(n) * 2); // 🌙 하트 5개 구미호: 유물 조각을 하나 캘 때 강화 원석이 함께 나올 확률 (여우불 하나에 두 배씩: +2%p)
-export const skillWith = (pet, text, n) => (pet === 'gumiho' && n ? text.replace('20%', `${Math.round(gumihoStoneP(n) * 100)}%`) : text); // 능력 글의 확률도 지금 값으로
+export const GUMIHO_STONE_P = 0.15, gumihoStoneP = (n) => Math.min(1, GUMIHO_STONE_P + growSum(n) * 1.5); // 🌙 하트 5개 구미호: 발굴지에서 흙을 한 칸 팔 때 강화 원석이 함께 나올 확률 (여우불 하나에 +1.5%p)
+export const skillWith = (pet, text, n) => (pet === 'gumiho' && n ? text.replace('15%', `${Math.round(gumihoStoneP(n) * 100)}%`) : text); // 능력 글의 확률도 지금 값으로
 export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }, { id: 'trophy-mammoth-1', boss: 'mammoth', star: 1, name: '혼쭐난 서리 매머드' }, { id: 'trophy-mammoth-2', boss: 'mammoth', star: 2, name: '은빛 서리 매머드' }, { id: 'trophy-mammoth-3', boss: 'mammoth', star: 3, name: '금빛 서리 매머드' },
   ...[[4, '숲의 해치 석상'], [8, '은빛 해치 석상'], [16, '금빛 해치 석상'], [32, '사계절 해치 석상']].map(([floor, name], i) => ({ id: `trophy-haechi-${i + 1}`, boss: 'haechi', star: HEART_STAR, floor, name }))]; // 🌳 숲의 심장은 그 층을 이기면 꼭 (floor)
 // 🔔 깨우는 방울: 챙겨 가면 싸우다 처음 쓰러진 펫을 최대 체력의 이만큼으로 한 번 일으키고 사라짐 (원정에 하나 · 안 울리면 그대로 남음). 쉬운 던전에서 얻어 어려운 던전에 쓰는 것

@@ -599,7 +599,7 @@ test('🔥 여우불 하나하나: 처음 아홉 개는 +1% 씩, 바퀴마다 �
   assert.deepEqual([1, 9, 10, 18, 19, 27, 36, 45].map((n) => growPct(growSum(n))), [1, 9, 9.5, 13.5, 13.8, 16.2, 18, 18.9]); assert.equal(growSum(0), 0); for (let n = 1; n < 400; n++) { assert.ok(growSum(n) > growSum(n - 1)); assert.ok(growGain(n + 1) <= growGain(n)); assert.ok(Math.abs(growSum(n) - growSum(n - 1) - growGain(n)) < 1e-9); }
   const a = petStats('gumiho', 20, 10), b = petStats('gumiho', 20, 10, 9); for (const k of ['hp', 'atk', 'agi']) assert.ok(Math.abs(b[k] / a[k] - 1.09) < 0.012, k);
   const g = withParty(); g.state.foxBead = { got: 1, at: 1 }; g.state.decor.push({ id: EXP_BEAD.id, i: 3, j: 3, flip: false, uid: 7780 }); g.petRecord(7780).love = 1e6; const me = () => g.expRoster().find((p) => p.pet === 'gumiho'), was = me(); g.state.foxBead.grow = 9; assert.equal(me().grow, 9); assert.ok(me().power > was.power); assert.equal(g.view().pets[7780].grow, 9);
-  assert.equal(gumihoStoneP(0), GUMIHO_STONE_P); assert.ok(Math.abs(gumihoStoneP(9) - 0.38) < 1e-9); assert.ok(gumihoStoneP(1e5) <= 1); assert.ok(PET_SKILLS.gumiho.includes('20%')); assert.ok(skillWith('gumiho', PET_SKILLS.gumiho, 9).includes('38%')); assert.equal(skillWith('fox', '20%', 9), '20%');
+  assert.equal(gumihoStoneP(0), GUMIHO_STONE_P); assert.ok(Math.abs(gumihoStoneP(9) - 0.285) < 1e-9); assert.ok(gumihoStoneP(1e5) <= 1); assert.ok(PET_SKILLS.gumiho.includes('15%')); assert.ok(skillWith('gumiho', PET_SKILLS.gumiho, 9).includes(`${Math.round(gumihoStoneP(9) * 100)}%`)); assert.equal(skillWith('fox', '20%', 9), '20%');
 });
 
 test('⏳ 깨어날 때까지: 일·시간·분으로 · 0 인 자리는 빼고 · 마지막까지 0분은 안 나옴', () => {

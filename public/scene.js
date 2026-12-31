@@ -6664,7 +6664,8 @@ export class Scene {
       }
     }
     // 처음 나온 조각: 구덩이 위 말풍선 (app.js 가 digHint 를 채움 — 한 번 주우면 끔)
-    if (this.digHint && g.shards?.length) { const [hx, hy] = this.digPt(d, x, y, ...DIG.hole); this.drawHintLabel(hx, hy - 34, this.digHint); }
+    if (this.digHint && (g.shards?.length || g.site)) { const [hx, hy] = this.digPt(d, x, y, ...DIG.hole); this.drawHintLabel(hx, hy - 34, this.digHint); }
+    if (g.site?.shovel && !this.digHint) { const [hx, hy] = this.digPt(d, x, y, ...DIG.hole); this.drawPill(hx, hy - 24, `⛏️ ×${g.site.shovel}`, g.site.shovel >= 20 ? 'good' : false, 11); } // 골라 파기: 모인 삽
     // 나온 조각: 바닥에 반짝이는 토기 조각
     (g.shards || []).forEach((sh, k) => {
       const [sx, sy] = this.digPt(d, x, y, ...DIG.spots[(sh.at ?? k) % DIG.spots.length]);

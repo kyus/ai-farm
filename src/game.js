@@ -9,8 +9,9 @@ import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, 
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS, LANDS, inMossLand, mossGround } from '../public/frontier.js';
 import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
-import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX } from '../public/relics.js';
+import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX, JUNK } from '../public/relics.js';
 import { WILD, freshWild, dawn, nextMorning, wildView } from './wild.js';
+import { SITE, FIRST, realCount, JUNK_SELL, SKIP, siteSkip, deepOf, newSite, digAt, siteClear, siteOver, siteSize, siteView } from './dig-site.js';
 import { PILL, lvCap, pillOdds, THEMES, floorShown, HEART_STAR, HEART_GATE, SPIRIT_NEED, SPIRIT_GATE, mossPower, heartStone, heartGift, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, SPECIES_ROLE, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, COMMAND, cmdXp, cmdAt, cmdSpent, canLearn, canDrop, canCommand, orderOk, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, eatOf, MOUNTS, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
 import { FLEA, fansOf } from '../public/flea.js';
 const fleaNo = (d) => d.cat === 'fx' || !!DECOR_UPGRADES[d.id] || d.id === 'sprinkler'; // 🧺 돗자리에 안 오르는 가게 물건: 효과·레벨이 붙는 것
@@ -674,12 +675,9 @@ export const STAR_DUST = 0.25;     // 별가루 하나 = 별 하나 몫의 0.25�
 export const STAR_DUST_SUN = 0.1;  // + 별 하나 몫의 0.1배 값어치 ☀️ (REWARD_PER.sun 으로 환산 — 하룻밤 별가루 햇빛이 하루 햇빛 수입을 넘지 않게)
 export const STAR_SEASON_FERT = 300;
 export const STAR_MAP_P = 0.05;     // 🗺️ 하늘을 스쳐 가는 별을 잡으면 보물지도가 딸려 올 확률 (바닥에 떨어진 별은 안 줌 · 별폭풍 유성은 5분에 20개라 뺌)
-// ⛏️ 고대 유적 발굴지 (Lv.28 랜드마크): Claude 가 일하는 동안만(성장 ×2 와 같은 때) 파서, 일한 DIG_EVERY_S 마다 유물 조각 하나가 발굴지에 나옴.
-//   눌러서 줍기 전까지 DIG_MAX 개까지 쌓이고, 다 차면 쉼. 조각은 지금 계절 유물(public/relics.js) 중 덜 맞춘 것 하나에 무작위로 들어감 → 다 맞추면 진열대에 오르고 영구 효과
-//   + 받침대에 올린 그 유물(꾸미기 'relic-<id>')이 보관함으로. DIG_GOLD_P 확률로 금빛 조각(두 조각어치), DIG_MAP_P 확률로 🗺️ 고대 보물지도 (별과 특징은 그때 정해짐 — addMap)
-//   계절 유물을 모두 맞추면 DIG_SEASON_FERT 🧪, 그 뒤 조각은 골동품으로 팔려 레벨 구간 × DIG_ANTIQUE_SHARE 값어치의 🪙·☀️·💧·🧪 중 하나 (고르게 무작위, REWARD_KINDS 환산 — 황금알과 같은 방식)
-export const DIG_EVERY_S = 20 * 60;
-export const DIG_MAX = 3;
+// ⛏️ 고대 유적 발굴지 (Lv.28 랜드마크): Claude 가 일하는 동안만(성장 ×2 와 같은 때) 삽이 모이고, 그 삽으로 흙판에서 유물을 찾아 팜 (규칙은 dig-site.js · pickCell)
+//   찾은 유물은 진열대에 오르고 영구 효과 + 받침대에 올린 그 유물(꾸미기 'relic-<id>')이 보관함으로. 계절 유물을 모두 찾으면 DIG_SEASON_FERT 🧪, 골동품은 레벨 구간 × DIG_ANTIQUE_SHARE 값어치의 🪙·☀️·💧·🧪 중 하나
+//   아래 DIG_GOLD_P · DIG_GILT_P · DIG_MAP_P 는 옛 조각 줍기(collectShard)의 확률
 export const DIG_SEASON_FERT = 300;
 export const DIG_ANTIQUE_SHARE = 0.004;
 export const DIG_GOLD_P = 0.1;
@@ -833,7 +831,7 @@ export const DECOR = [
   { id: 'errand-center', name: '심부름센터', cat: 'fx', cost: 3_000_000, foot: 3, max: 1, perk: '📮 특등급 주문을 낼 이웃을 바로 불러오고, 🍖 동물들도 돌봐 주고, 🗺️ 보물지도 소문도 알아봐 줘요 (하나만)', short: '📮 바로 부르기' },
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
-  { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 땅을 파 유물 조각이 나와요 — 계절 유물을 맞추면 진열대에 올라 농장이 조금씩 강해져요 (발굴지를 누르면 유물 도감)', short: '⛏️ 유물' },
+  { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 삽이 모여요 — 쪽지를 보고 유물을 찾아 파내면 진열대에 올라 농장이 조금씩 강해져요', short: '⛏️ 유물' },
   { id: SPIRIT_GATE, name: '이끼 돌문', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, foot: 4, max: 1, perk: '🌀 나루의 영로가 이어진 문 — 누르면 숲의 심장으로 가요', short: '🌀 영로' }, // 조각을 다 맞추고 나루에게 재료를 건네면 하나
   ...['벼룩시장 돗자리', '넓은 벼룩시장 돗자리', '아주 넓은 벼룩시장 돗자리'].map((name, k) => ({ id: FLEA.sizes[k].id, name, cat: 'village', look: true, cost: null, merchant: true, noTrade: true, foot: FLEA.sizes[k].foot, max: 1, perk: '🧺 안 쓰는 물건을 올려 두면 이웃이 제 물건과 바꿔 가요', short: '🧺 벼룩시장' })), // 안 쓰는 물건이 쌓이면 나루가 하나 가져다줌. 코인을 내면 다음 크기로
   { id: MOSS_TREE, name: '심장 나무', cat: 'nature', look: true, cost: null, merchant: true, noTrade: true, foot: 4, max: 1, perk: '🌳 뿌리 사이 문으로 들어가면 숲의 심장이에요', short: '🌳 숲의 심장' }, // 🍄 이끼 숲이 열릴 때 숲 안쪽에 서 있음 (옮길 수 있음)
@@ -1201,7 +1199,7 @@ export const PET_SKILLS = {
   stag: '🦌 세계수의 기운을 모아 줘요 — 세계수 카드가 3시간 → 2시간마다',
   owl: '🦉 밤새 농장을 지켜봐요 — 밤(19~6시)엔 수집 +20%',
   pony: '🐴 하루 첫 주문을 말로 배달해요 — 보상 2배, 원정 갈 땐 농부를 태워 줘요',
-  gumiho: '🌙 흙 속의 반짝임을 알아봐요 — 유물 조각을 캘 때 20% 로 강화 원석 하나',
+  gumiho: '🌙 흙 속의 반짝임을 알아봐요 — 발굴지에서 흙을 팔 때 15% 로 강화 원석 하나',
 };
 export { GUMIHO_STONE_P } from '../public/expedition.js';
 const nightHour = (now) => { const h = new Date(now).getHours(); return h >= 19 || h < 6; };
@@ -3791,18 +3789,21 @@ export class Game {
     this.noteLevel(before);
     return { ok: true, n: 1, ...out, ...(storm ? null : this.starMap(rand)) };
   }
-  // ⛏️ 발굴: 발굴지가 있고 Claude 가 일하는 동안(boosted) 흐른 시간만 쌓아 조각을 내놓음 (DIG_MAX 개까지). 발굴지를 치우면 나와 있던 조각도 묻힘
+  // ⛏️ 발굴: 발굴지가 있고 Claude 가 일하는 동안(boosted) 흐른 시간만 쌓아 삽을 모음 (SITE.max 자루까지). 발굴지를 치워도 삽과 흙판은 그대로
   advanceDig(dt, live) {
     const g = (this.state.dig ||= freshDig());
-    if (!this.state.decor.some((d) => d.id === 'dig-site')) { g.shards = []; return; }
-    if (g.shards.length >= DIG_MAX) { g.acc = Math.min(g.acc, DIG_EVERY_S); return; }
-    if (!live || !this.boosted) return;
-    g.acc += dt;
-    while (g.acc >= DIG_EVERY_S && g.shards.length < DIG_MAX) { // at: 구덩이 바닥 자리 번호 (비어 있는 첫 자리 — 하나를 주워도 남은 조각은 제자리)
-      g.acc -= DIG_EVERY_S;
-      let at = 0; while (g.shards.some((x) => x.at === at)) at++;
-      g.shards.push({ id: g.next++, at });
-    }
+    if (!this.state.decor.some((d) => d.id === 'dig-site')) return;
+    if (!g.site) this.startSite();
+    if ((g.shovel || 0) >= SITE.max) { g.acc = Math.min(g.acc, SITE.every); return; }
+    if (live && this.boosted) g.acc += dt;
+    while (g.acc >= SITE.every && (g.shovel || 0) < SITE.max) { g.acc -= SITE.every; g.shovel = (g.shovel || 0) + 1; }
+  }
+  // 흙판을 처음 엶: 삽 SITE.start 자루. 옛 방식(~0.21)으로 구덩이에 나와 있던 조각과 맞추다 만 조각은 하나에 삽 SITE.swap 자루로 바꿔 줌
+  startSite() {
+    const g = this.state.dig, half = Object.entries(g.got).filter(([, n]) => n < RELIC_PIECES), loose = g.shards.length + half.reduce((s, [, n]) => s + n, 0);
+    for (const [id] of half) delete g.got[id];
+    g.shards = []; g.shovel = Math.min(SITE.max, (g.shovel || 0) + SITE.start + loose * SITE.swap); this.openSite();
+    if (loose) this.addLog('⛏️ 발굴지에 흙판이 열렸어요 — 모아 둔 유물 조각 {n}개는 삽 {m}자루로 바꿨어요', { n: loose, m: loose * SITE.swap });
   }
   // 맞춘 유물들의 영구 효과 합 { grow, gain, sell, order }
   get relicFx() { return relicFxOf(this.state?.dig?.got, this.state?.dig?.gold); }
@@ -3820,7 +3821,7 @@ export class Game {
     }
     return out;
   }
-  // 조각 하나 줍기 → 지금 계절의 덜 맞춘 유물 하나에 무작위로. { relic, k: 맞춘 조각 수, gold, map, done, stand, seasonDone, fert, antique, coins }
+  // (옛 방식 ~0.21 · 이제 새 조각은 안 나옴) 조각 하나 줍기 → 지금 계절의 덜 맞춘 유물 하나에 무작위로. { relic, k: 맞춘 조각 수, gold, map, done, stand, seasonDone, fert, antique, coins }
   collectShard(id, now = Date.now(), rand = Math.random) {
     const s = this.state, g = (s.dig ||= freshDig()), i = g.shards.findIndex((x) => x.id === id);
     if (i < 0) return fail('여기엔 조각이 없어요');
@@ -3835,21 +3836,11 @@ export class Game {
     if (dull.length && rand() < DIG_GILT_P) { // ✨ 다 복원한 계절: 금빛 조각
       const r = dull[Math.min(dull.length - 1, Math.floor(rand() * dull.length))];
       g.gold[r.id] = (g.gold[r.id] || 0) + 1;
-      Object.assign(out, { relic: r.id, k: RELIC_PIECES, gilt: true, gk: g.gold[r.id] });
-      if (g.gold[r.id] >= RELIC_PIECES) {
-        const fx = RELIC_FX[r.fx];
-        out.giltDone = true;
-        out.stand = this.grantRelicStands()[0] || null;
-        this.addLog('✨ {name} 금빛 복원! → {e} {fx} +{p}%', { name: r.name, e: fx.emoji, fx: fx.name, p: Math.round(r.v * DIG_GILT_FX * 100) });
-      }
+      this.relicGilt(r, out);
       return out;
     }
     if (!left.length) {
-      const kind = REWARD_KINDS[Math.min(REWARD_KINDS.length - 1, Math.floor(rand() * REWARD_KINDS.length))].id, n = Math.max(1, Math.floor(this.antiqueCoins / REWARD_PER[kind])); // 황금알과 같은 환산
-      Object.assign(out, { antique: true, kind, n, coins: kind === 'coins' ? n : 0 });
-      g.antique = (g.antique || 0) + 1;
-      if (kind === 'coins') { s.coins += n; s.lifetime.coins += n; this.earn('etc', n); }
-      else { s.res[kind] += n; if (kind === 'fert') s.lifetime.fert += n; }
+      this.sellAntique(out, rand);
       this.noteLevel(before);
       return out;
     }
@@ -3857,26 +3848,100 @@ export class Game {
     out.gold = rand() < DIG_GOLD_P;
     g.got[r.id] = Math.min(RELIC_PIECES, (g.got[r.id] || 0) + (out.gold ? 2 : 1));
     Object.assign(out, { relic: r.id, k: g.got[r.id] });
-    if (g.got[r.id] >= RELIC_PIECES) {
-      const fx = RELIC_FX[r.fx];
-      out.done = true;
-      out.stand = this.grantRelicStands()[0] || null;
-      this.addLog('🏺 {name} 복원! 진열대에 올렸어요 → {e} {fx} +{p}%', { name: r.name, e: fx.emoji, fx: fx.name, p: Math.round(r.v * 100) });
-      if (list.every((x) => (g.got[x.id] || 0) >= RELIC_PIECES)) {
-        out.seasonDone = true; out.fert = DIG_SEASON_FERT;
-        s.res.fert += DIG_SEASON_FERT; s.lifetime.fert += DIG_SEASON_FERT;
-        this.addLog('⛏️ 이번 계절 지층의 유물을 모두 찾았어요! → 🧪+{f}', { f: DIG_SEASON_FERT });
-      }
-    }
+    if (g.got[r.id] >= RELIC_PIECES) this.relicDone(r, out);
     return out;
+  }
+  // 조각을 다 맞춘 유물: 받침대에 올리고, 그 계절을 다 찾았으면 🧪 덤
+  relicDone(r, out) {
+    const s = this.state, g = s.dig, fx = RELIC_FX[r.fx];
+    out.done = true;
+    out.stand = this.grantRelicStands()[0] || null;
+    this.addLog('🏺 {name} 복원! 진열대에 올렸어요 → {e} {fx} +{p}%', { name: r.name, e: fx.emoji, fx: fx.name, p: Math.round(r.v * 100) });
+    if (RELICS[RELIC[r.id].season].every((x) => (g.got[x.id] || 0) >= RELIC_PIECES)) {
+      out.seasonDone = true; out.fert = DIG_SEASON_FERT;
+      s.res.fert += DIG_SEASON_FERT; s.lifetime.fert += DIG_SEASON_FERT;
+      this.addLog('⛏️ 이번 계절 지층의 유물을 모두 찾았어요! → 🧪+{f}', { f: DIG_SEASON_FERT });
+    }
+  }
+  // 금빛 조각을 칠한 뒤: 다 칠했으면 금빛 복원
+  relicGilt(r, out) {
+    const g = this.state.dig;
+    Object.assign(out, { relic: r.id, k: RELIC_PIECES, gilt: true, gk: g.gold[r.id] });
+    if (g.gold[r.id] < RELIC_PIECES) return;
+    const fx = RELIC_FX[r.fx];
+    out.giltDone = true;
+    out.stand = this.grantRelicStands()[0] || null;
+    this.addLog('✨ {name} 금빛 복원! → {e} {fx} +{p}%', { name: r.name, e: fx.emoji, fx: fx.name, p: Math.round(r.v * DIG_GILT_FX * 100) });
+  }
+  // 골동품으로 팔기: 🪙·☀️·💧·🧪 중 하나 (황금알과 같은 환산) · k 는 몇 개어치
+  sellAntique(out, rand, k = 1) {
+    const s = this.state, g = s.dig, kind = REWARD_KINDS[Math.min(REWARD_KINDS.length - 1, Math.floor(rand() * REWARD_KINDS.length))].id, n = Math.max(1, Math.floor(this.antiqueCoins * k / REWARD_PER[kind]));
+    Object.assign(out, { antique: true, kind, n, coins: kind === 'coins' ? n : 0 });
+    g.antique = (g.antique || 0) + 1;
+    if (kind === 'coins') { s.coins += n; s.lifetime.coins += n; this.earn('etc', n); }
+    else { s.res[kind] += n; if (kind === 'fert') s.lifetime.fert += n; }
+  }
+  // ⛏️ 골라 파기. 흙판 한 층의 규칙은 src/dig-site.js
+  //   묻히는 유물 셋: 아직 못 찾은 것 먼저, 그다음 금빛을 덜 칠한 것. 처음 찾으면 복원, 다시 찾으면 금빛 두 겹, 금빛까지 다 됐으면 골동품 다섯 개어치
+  siteRelics(season, rand, again = []) { // again: 바로 위층에서 놓친 것 — 같은 순위면 먼저
+    const g = this.state.dig, rank = (r) => ((g.got[r.id] || 0) < RELIC_PIECES ? 0 : ((g.gold ||= {})[r.id] || 0) < RELIC_PIECES ? 1 : 2);
+    return RELICS[season].map((r) => [rank(r), again.includes(r.id) ? -1 : rand(), r.id]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 3).map((x) => x[2]);
+  }
+  openSite(now = Date.now(), rand = Math.random, season = null) {
+    const g = (this.state.dig ||= freshDig()), depth = (g.site?.depth || 0) + 1, at = season || g.site?.season || null;
+    const first = !g.site && !g.pickKnown, miss = (g.site?.relics || []).filter((r) => r.hit < SITE.cells && !(r.junk && r.hit)).map((r) => r.id), ids = this.siteRelics(at || this.seasonAt(now), rand, miss); // 첫 유물을 찾아 본 적이 없으면 작은 판에 하나만
+    g.site = newSite(first ? ids.slice(0, 1) : ids, rand, depth, first ? FIRST : SITE); if (at) g.site.season = at;
+    if (!first && !deepOf(g.site)) { // 진짜는 없거나 하나, 가끔 둘이나 셋 — 나머지는 고물 (고물 그림이 있는 계절만)
+      const L = g.site.relics.map((r) => [rand(), r]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); for (const r of L.slice(realCount(rand()))) if (JUNK[r.id]) r.junk = true;
+    }
+    return g.site;
+  }
+  pickCell(cell, rand = Math.random) {
+    const g = this.state.dig, S = g?.site, before = this.level;
+    if (!S || !this.state.decor.some((d) => d.id === 'dig-site')) return fail('발굴지가 없어요');
+    if (!Number.isInteger(cell) || cell < 0 || cell >= siteSize(S) || S.dug[cell] != null) return fail('이미 판 자리예요');
+    if (siteOver(S)) return fail('등불이 꺼졌어요');
+    if (!(g.shovel >= 1)) return fail('삽을 다 썼어요');
+    g.shovel--;
+    const hit = digAt(S, cell), out = { ok: true, cell, at: hit.relic, piece: hit.k, whole: hit.whole, find: hit.find, relic: null }, deep = 1 + 0.2 * Math.log2(S.depth); // 깊을수록 값지되 폭은 줄어듦
+    if (this.hasSkilledPet('gumiho') && rand() < gumihoStoneP(this.growOf('gumiho')) * this.petBoost('gumiho')) { this.expBag.stone++; out.stone = 1; }
+    g.mapMiss = (g.mapMiss || 0) + 1;
+    if (rand() < SITE.mapP || g.mapMiss >= SITE.mapSure) { delete g.mapMiss; const m = this.addMap(); out.map = true; out.mapStar = m.star; out.mapTheme = m.theme; this.addLog('🗺️ 흙 속에서 고대 보물지도가 나왔어요 (★{n})', { n: out.mapStar }); }
+    if (hit.find === 'antique') this.sellAntique(out, rand, 2 * deep);
+    if (hit.find === 'stone') { out.stone = (out.stone || 0) + 2; this.expBag.stone += 2; }
+    if (hit.whole && S.relics[hit.relic].junk) { // 유물인 줄 알았는데 고물: 처음이면 도감에, 또 나오면 푼돈
+      const id = out.junk = S.relics[hit.relic].id, J = (g.junk ||= {}), s = this.state; out.junkNew = !J[id]; J[id] = (J[id] || 0) + 1; g.pickKnown = true;
+      if (!out.junkNew) { out.kind = 'coins'; out.n = out.coins = Math.max(1, Math.round(this.antiqueCoins * JUNK_SELL)); s.coins += out.n; s.lifetime.coins += out.n; this.earn('etc', out.n); }
+    } else if (hit.whole) {
+      const r = RELIC[S.relics[hit.relic].id]; out.relic = r.id; g.pickKnown = true;
+      if ((g.got[r.id] || 0) < RELIC_PIECES) { g.got[r.id] = RELIC_PIECES; this.relicDone(r, out); }
+      else if (((g.gold ||= {})[r.id] || 0) < RELIC_PIECES) { g.gold[r.id] = Math.min(RELIC_PIECES, (g.gold[r.id] || 0) + 2); this.relicGilt(r, out); }
+      else this.sellAntique(out, rand, 5 * deep);
+    }
+    out.clear = siteClear(S); out.over = siteOver(S);
+    if (out.clear && deepOf(S) && !S.won) { // 깊은 방을 다 찾음: 보물지도 한 장은 꼭
+      S.won = true; g.deepWon = (g.deepWon || 0) + 1; const m = this.addMap(); out.prize = { star: m.star, theme: m.theme };
+      this.addLog('🗺️ 깊은 방을 열고 고대 보물지도를 찾았어요 (★{n})', { n: m.star });
+    }
+    this.noteLevel(before);
+    return out;
+  }
+  // 유물 셋을 다 찾았거나 등불이 꺼졌거나, 남은 것이 모두 고물인 층(삽 SKIP 자루)에서 한 층 아래로 (덤이 남아 있어도 내려갈 수 있음 — 더 팔지 내려갈지 고르는 맛)
+  pickDown(now = Date.now(), rand = Math.random) {
+    const S = this.state.dig?.site;
+    if (!S || !siteClear(S) && !siteOver(S) && !siteSkip(S)) return fail('아직 유물이 묻혀 있어요');
+    if (siteSkip(S)) { if (!(this.state.dig.shovel >= SKIP)) return fail('삽이 모자라요'); this.state.dig.shovel -= SKIP; } // 남은 것이 모두 고물
+    this.openSite(now, rand);
+    return { ok: true, depth: this.state.dig.site.depth };
   }
   digView() {
     const g = this.state.dig || freshDig(), on = this.state.decor.some((d) => d.id === 'dig-site');
     return {
-      shards: g.shards.map((x, k) => ({ id: x.id, at: x.at ?? k })), got: { ...g.got }, gold: { ...(g.gold || {}) }, antique: g.antique || 0, maps: this.mapStars, giltFx: DIG_GILT_FX,
+      shards: g.shards.map((x, k) => ({ id: x.id, at: x.at ?? k })), got: { ...g.got }, gold: { ...(g.gold || {}) }, ...(g.junk ? { junk: { ...g.junk } } : {}), antique: g.antique || 0, maps: this.mapStars, giltFx: DIG_GILT_FX,
       fx: this.relicFx, antiqueCoins: this.antiqueCoins, seasonFert: DIG_SEASON_FERT, pieces: RELIC_PIECES,
-      left: on && g.shards.length < DIG_MAX ? Math.max(0, Math.round(DIG_EVERY_S - g.acc)) : null, every: DIG_EVERY_S, // 다음 조각까지 일할 초 · 조각 하나에 드는 초
-      digging: on && this.boosted && g.shards.length < DIG_MAX,
+      left: on && (g.shovel || 0) < SITE.max ? Math.max(0, Math.round(SITE.every - g.acc)) : null, every: SITE.every, // 다음 삽까지 일할 초 · 삽 하나에 드는 초
+      digging: on && this.boosted && (g.shovel || 0) < SITE.max,
+      ...(g.site ? { site: { ...siteView(g.site), shovel: g.shovel || 0, max: SITE.max, wins: g.deepWon || 0 } } : {}),
     };
   }
   // ───────── 🗺️ 보물지도 원정 (0.20.0 샘플 — public/expedition.js 의 규칙) ─────────
@@ -4812,6 +4877,8 @@ export class Game {
       case 'wildScare': return this.wildScare();
       case 'wildSeen': return this.wildSeen();
       case 'collectShard': return this.collectShard(action.id);
+      case 'pickCell': return this.pickCell(action.cell);
+      case 'pickDown': return this.pickDown();
       case 'expOpen': return this.expOpen([0, 1, 2, 3, HEART_STAR].includes(action.star) ? action.star : null, typeof action.theme === 'string' ? action.theme : null, fareIn(action.fare));
       case 'fleaAsk': return this.fleaAsk();
       case 'fleaPut': return this.fleaPut(action.id);

@@ -46,3 +46,13 @@ export const RELICS = {
 export const RELIC_SEASONS = Object.keys(RELICS);
 export const RELIC = Object.fromEntries(RELIC_SEASONS.flatMap((s) => RELICS[s].map((r, k) => [r.id, { ...r, season: s, k }])));
 export const relicImg = (id) => `/assets/relics/${id}.webp`;
+// 유물인 줄 알았던 고물: 짝이 되는 유물과 윤곽이 비슷함 (골라 파기에서만 나옴 · 그림이 있는 계절만)
+export const JUNK = {
+  'seed-jar': { name: '찌그러진 냄비', story: '라면 세 개까지는 거뜬하겠는데요?' },
+  'rain-flute': { name: '대걸레 자루', story: '불어 봤는데 소리는 안 나고 걸레 냄새만 나요' },
+  'sprout-bowl': { name: '금 간 바가지', story: '테이프까지 붙여 쓴 걸 보니 누가 참 아꼈나 봐요' },
+  'stone-plough': { name: '먹다 남은 피자', story: '한 입 베어 물고 왜 묻었을까요? 맛이 없었나…' },
+  'market-coin': { name: '녹슨 병뚜껑', story: "뒤집어 봤는데 '한 병 더'는 없네요" },
+  'swallow-seal': { name: '고무 오리', story: '눌러 보니 아직도 삑 소리가 나요!' },
+};
+export const junkImg = (id) => `/assets/relics/junk-${id}.webp`;

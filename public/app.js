@@ -8,6 +8,7 @@ import { FISH_KINDS, FISH_BY_ID, FISH_RARITY, FISH_WHEN } from './fish.js';
 import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { RELIC } from './relics.js';
 import { relicBookBody, relicFig, relicPips, fxText } from './relicbook.js';
+import { createDigBoard } from './dig-board.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
@@ -813,6 +814,9 @@ const tripMusic = {
   leave() { if (localStorage.getItem('bgm') !== '1') music.stop(); music.setTheme('farm', 0.6); music.dropTapes(); },
 };
 const expUi = createExpedition({ actResult, getState: () => state, fmtCost, sfx: tripSfx, toggleSfx: () => setSfx(!sfx.on), music: tripMusic, pets: PETS, onTrip: (away, to, crew) => { tripSfx.on = sfx.on; sfx.quiet = away; scene.paused = away; if (to === 'moss') showMoss(crew || []); else if (!away) setTimeout(showMoss, 700); } });
+// ⛏️ 골라 파기: 발굴지를 누르면 흙판이 열림 (유물 도감은 흙판 아래 단추로)
+const digSfx = new TripSfx(); digSfx.volume = 0.95; digSfx.sync = () => { digSfx.on = sfx.on; };
+const digBoard = createDigBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: (sea) => openRelicBook(sea), mapArt: () => scene.giftMapArt().toDataURL(), stages: EXP_STAGES });
 // 🍄 숲의 심장 1층을 이기고 농장으로 돌아오면: 이끼 숲을 덮은 구름이 걷히고 그리로 화면을 옮겨 보여 줌
 let mossNews = false, holdUntil = 0, popHeld = 0;
 const inScene = () => document.body.classList.contains('scenic');
@@ -2174,7 +2178,7 @@ const scene = new Scene($('farm'), {
   onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
   onBubblePop: () => sfx.bubblePop?.(),
   onShardClick,
-  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void openRelicBook(); if (id === 'heart-tree') return void enterHeart(); if (isMat(id)) return void fleaUi.press(); if (id === 'spirit-gate') return void ((state.frontierOpen?.includes('moss') && scene.focusHeart?.()) || enterHeart()); /* 이끼 숲이 열린 뒤엔 심장 나무로 데려다주는 지름길 */ if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
+  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void (state.dig?.site ? digBoard.open() : openRelicBook()); if (id === 'heart-tree') return void enterHeart(); if (isMat(id)) return void fleaUi.press(); if (id === 'spirit-gate') return void ((state.frontierOpen?.includes('moss') && scene.focusHeart?.()) || enterHeart()); /* 이끼 숲이 열린 뒤엔 심장 나무로 데려다주는 지름길 */ if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
     workCardId = `bld:${id}`; workCardUid = null; renderWorkCard(x, y);
@@ -2490,6 +2494,7 @@ function update(s) {
   if (gOld && gNew && gNew.masters > gOld.masters && gNew.masters > 1) toast(t('🌟 황금열매가 더 넉넉해졌어요 — 명인 작물 {n}종, 한 번에 +{p}%', { n: gNew.masters, p: Math.round((gNew.masters - 1) * (gNew.perMaster ?? 0.25) * 100) }));
   state = s;
   scene.setState(s);
+  digBoard.refresh();
   for (const id of opened) {
     if (id === 'moss') { mossNews = true; showMoss(); continue; }
     const z = s.frontier?.find((x) => x.id === id);
@@ -2591,6 +2596,7 @@ function nextGoal(s) {
   const r = ripe(s);
   if (r >= 2 && (goalGo = { to: 'harvest' })) return t('🧺 다 자란 작물 {n}칸 · 수확 전부를 눌러요', { n: r });
   // ⛏️ 조각 셋이 쌓이면 발굴이 멈춤 · 🗺️ 멈춰 둔 원정 · 떠날 수 있는 보물지도 (갈 펫이 있을 때)
+  if (s.dig?.site?.shovel >= 20 && s.decor.some((d) => d.id === 'dig-site') && (goalGo = { to: 'dig' })) return t('⛏️ 삽이 {n}자루 모였어요 · 발굴지에서 유물을 찾아봐요', { n: s.dig.site.shovel });
   if (s.dig?.shards?.length >= 3 && s.decor.some((d) => d.id === 'dig-site') && (goalGo = { to: 'dig' })) return t('⛏️ 유물 조각 3개가 묻혀 있어요 · 주우면 발굴을 이어 가요');
   const X = s.expedition;
   if (X?.run?.phase === 'run' && (goalGo = { to: 'camp' })) return t('🗺️ 원정대가 기다리고 있어요 · 눌러서 이어 가요');
@@ -3109,7 +3115,7 @@ function renderHud() {
   maybeMasteryUp();
   const gp = fieldGap(), gu = gp && state.upgrades.find((u) => u.id === 'plots');
   scene.growSpot = gu?.cost != null && state.coins >= gu.cost ? { at: gp.at, text: `${t('밭 +2칸')} · ${fmt(gu.cost)}🪙` } : null; // 🟫 넓힐 수 있는 칸에 표시
-  scene.digHint = state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : state.dig?.shards?.length >= 3 ? t('조각이 가득 찼어요 — 주우면 다시 파요') : '';
+  const S0 = state.dig?.site; scene.digHint = S0 ? (S0.first && !Object.keys(S0.dug).length ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '') : state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : state.dig?.shards?.length >= 3 ? t('조각이 가득 찼어요 — 주우면 다시 파요') : '';
   syncSpreadUndo();
   $('coins').textContent = fmt(hudShow?.coins ?? s.coins);
   { const r = coinRates()?.total; setText($('coin-rate'), r > 0 ? `+${fmt(r)}/h` : ''); } // 🪙 시간당 번 코인 (아주 작게, 눌러서 자세히)
@@ -4101,8 +4107,8 @@ function maybeDigIntro() {
     body: `<div class="dig-intro"><img class="di-site" src="/assets/props/dig-site.webp" alt="">
       <p class="guest-intro">${t('허허, 이 땅 밑에 옛 마을이 잠들어 있었구먼! 천천히 파 보세나.')} <span class="muted">— ${t('촌장 할아버지')}</span></p>
       <ol class="di-steps">
-        ${step('⛏️', t('Claude 가 일하는 동안 땅을 파요'), t('일한 20분마다 구덩이에서 유물 조각이 하나 나와요'))}
-        ${step(relic('seed-jar'), t('반짝이는 조각을 눌러 주워요'), t('조각 5개를 모으면 유물 하나가 복원돼요'))}
+        ${step('⛏️', t('Claude 가 일하는 동안 삽이 모여요'), t('일한 15분마다 한 자루씩, 40자루까지 모여요'))}
+        ${step(relic('seed-jar'), t('쪽지를 보고 유물을 찾아요'), t('유물은 쪽지에 그려진 모양 그대로 묻혀 있어요'))}
         ${step(`${relic('sun-disc')}${relic('golden-sickle')}`, t('복원한 유물은 진열대에 올라요'), t('유물마다 농장을 조금씩 도와줘요 — 계절마다 새 유물이 묻혀 있어요'))}
       </ol></div>`,
     buttons: [['book', `📖 ${t('유물 도감 보기')}`, ''], ['ok', t('좋아요'), 'go']],
@@ -6101,7 +6107,7 @@ const queueUpdate = (...a) => { pendingUpdate = a; pumpNotices(); };
 // 큰 알림이 떠 있는 동안 작은 말풍선(놓을 것·꾸미기 첫 안내·효과음)은 숨김
 let noticeLoading = false; // 마을 소식 공고를 준비하는 중(바뀐 점 불러오는 중): 그 틈에 하루 결산이 먼저 떠서 구경 창 순서가 밀리지 않게
 const horseUp = () => { const L = (state.expedition?.mounts || []).filter((m) => m.ok); return L[Math.floor(Math.random() * L.length)]?.pet; }; // 배달 나갈 말: 여럿이면 아무나
-function bigOpen() { return noticeLoading || !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
+function bigOpen() { return digBoard.on || noticeLoading || !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
 let wasBig = null;
 function pumpNotices() {
   if (outing()) return;

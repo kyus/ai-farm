@@ -15,6 +15,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 📦 A pony with five hearts delivers your first order of the day — for double the reward
 - 🌌 On starry nights a stranger visits your farm — it comes once you've finished a constellation at the observatory
 - 🔄 With more than one horse, you can switch mounts at camp
+- ⛏️ You now hunt for relics yourself at the dig site — use the shapes on the notes and the numbers on the tags to work out where they're buried. Shovels pile up while Claude works, and the shards you had are traded for shovels
+- 🏮 Every five levels down there's a deep chamber — find all three relics to get a treasure map
 - 🗺️ Fixed treasure maps being easy to miss when they turned up in the dig
 
 ## 0.21.2 — 2026-12-31
