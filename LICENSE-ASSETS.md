@@ -5,7 +5,7 @@
 > [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): share and adapt it for non-commercial purposes with credit
 > (e.g. `Art: AI Farm (https://github.com/kyus/ai-farm), CC BY-NC 4.0`, noting any changes). For commercial use, open an issue to ask —
 > the copyright holder may also use or license the art commercially. Some art was made by editing and combining images generated with
-> Gemini; the music and hit sounds were made with Suno. The recorded sound effects in `public/assets/sounds` are cut from CC0 (public domain) packs by Kenney (kenney.nl), rubberduck, artisticdude and qubodup (opengameart.org) and stay CC0. Fonts in `public/assets/fonts/` keep their SIL Open Font License 1.1 (Jua; Pretendard, renamed **Farm Sans** as the OFL requires).
+> Gemini; the music and hit sounds were made with Suno. The recorded sound effects in `public/assets/sounds` are cut from CC0 (public domain) packs by Kenney (kenney.nl), rubberduck, artisticdude and qubodup (opengameart.org), and from CC0 recordings by Kubuzz, Salsero_classic and craigsmith (freesound.org), and stay CC0. Fonts in `public/assets/fonts/` keep their SIL Open Font License 1.1 (Jua; Pretendard, renamed **Farm Sans** as the OFL requires).
 > AI Farm is an unofficial project, not affiliated with Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic; OpenAI and Codex are trademarks of OpenAI.
 
 AI Farm 의 **소스 코드**는 [BSL 1.1](LICENSE) 입니다 (버전마다 공개 4년 뒤 MIT). 그림·음악·폰트는 코드와 따로 아래 라이선스를 따릅니다.
@@ -44,6 +44,7 @@ Copyright (c) 2026 kyus — 출처 표시 예) `음악: AI Farm (https://github.
 - [rubberduck](https://opengameart.org/content/100-cc0-sfx) — 100 CC0 SFX, 80 CC0 RPG SFX, 80 CC0 creature SFX, 75 CC0 breaking / falling / hit SFX, 40 CC0 water / splash / slime SFX, 25 CC0 bang / firework SFX
 - [artisticdude](https://opengameart.org/content/rpg-sound-pack) — RPG Sound Pack, Swishes Sound Pack
 - [qubodup](https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes) — Swish - bamboo stick weapon swhoshes
+- 말 울음소리 (freesound): [Kubuzz](https://freesound.org/s/347036/) — horse's whinny · [Salsero_classic](https://freesound.org/s/826753/) — Renill de cavall / Horse Neigh · [craigsmith](https://freesound.org/s/437110/) — G38-15-Perfect Horse Whinny
 
 ## 폰트 — SIL Open Font License 1.1
 

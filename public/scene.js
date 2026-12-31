@@ -8859,6 +8859,7 @@ export class Scene {
     const ctx = this.ctx, t = this.t + g.ph * 10, D = PETS[g.kind], H = g.hunt;
     if (g.pose !== 'nap' || g.tgt || H) g.napAt = null;
     if (g.pose !== 'wag' || g.tgt || H || g.frame != null) g.wagAt = null; // 두 팔 번쩍은 멈춰 선 때부터 셈
+    if (g.kind === 'pony' && g.seq === 1 && g.wagAt != null && this.t - g.wagAt > D.actRest + 0.2 && this.t - (this.neighAt ?? -99) > 60) { const v = this.view(); if (x > v.x && x < v.x + v.w && y > v.y && y < v.y + v.h) { this.neighAt = this.t; this.onDipSound?.('neigh', Math.min(0.6, Math.max(0.2, this.cam.z / 3))); } } // 🐴 히힝: 화면에 보일 때만, 일 분에 한 번까지, 멀리서 보면 작게
     const iceSlide = g.tgt && g.frame == null && !H && !g.ride && this.onIce(g.i, g.j); // ❄️ 얼음 위: 다리를 모으고 미끄러짐 (걷기 첫 칸에 멈춤)
     const dash = D.gallop && g.tgt && g.run && g.frame == null && !H && !iceSlide ? this.gallop(g) : null;
     const air = D.fly && !H ? this.flyAir(g) : null;

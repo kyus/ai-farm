@@ -4490,7 +4490,7 @@ $('barn-panel').addEventListener('click', async (e) => {
       if (!o.picks.some((p) => p.id === pick)) return;
     }
     const r = await actResult({ type: 'deliverOrder', id: +b.dataset.deliver, pick });
-    if (r.ok && r.horse) await rideOut(t('보상 {n}배!', { n: r.horse }), $('seedbar').getBoundingClientRect().top - 14); // 🐴 하루 첫 주문은 말 배달
+    if (r.ok && r.horse) await rideOut(t('보상 {n}배!', { n: r.horse }), $('seedbar').getBoundingClientRect().top - 14, () => sfx.dip('neigh')); // 🐴 하루 첫 주문은 말 배달
     if (r.ok) showThanks(o.fromKey || o.from, r.coins, r.fert, GIFTS[r.kind] && { ...GIFTS[r.kind], n: r.n }, { horse: r.horse, special: o.special, heart: r.heart, gourmet: r.gourmet, ticket: r.ticket, boxItem: r.gift });
   } else if (b.dataset.decline) {
     // 이미 모아 둔 재료가 있거나 납품할 수 있는 주문이면 한 번 묻기 (× 를 잘못 눌러 큰 주문을 날리지 않게)

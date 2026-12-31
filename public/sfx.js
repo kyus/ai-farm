@@ -36,6 +36,7 @@ export const BITS = {
   plunge: [[18.5487, 1.0498, 0.5]],
   hothot: [[19.6287, 0.5998, 0.37]],
   disarm: [[20.2287, 0.21, 0.998]],
+  neigh: [[20.4987, 2.1949, 0.4], [22.7237, 1.7549, 0.4], [24.5086, 1.6549, 0.4]],
 };
 let bits = null, bitsAsked = false; // 농장과 원정이 같이 씀
 function loadBits(ctx) {

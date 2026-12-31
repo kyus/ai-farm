@@ -83,7 +83,7 @@ export function createBattle(canvas, o) {
   let aimed = null; const cmd = createCommand({ c, kit: { text, grad, wood, glow, leafPath, roleIcon }, party, by, now: () => now, tween, cue: (...a) => cue(...a), atX: (u) => u.x + u.ox, midY: (u) => midY(u), heir: (u) => (baton > 0 && heir() === u.key ? baton : 0), foeFace: (u, x, y, r) => foeDisc(u, x, y, r), petFace: (u, x, y, r) => faceDisc(art[`/assets/props/pet-${u.pet}-face.webp`], x, y, r) }); // ✋ 지휘
   // 🧑‍🌾 뒤에서 응원하는 농사꾼: 싸움의 흐름을 보고 외침 (큰일이면 바로, 아니면 뜸을 두고)
   const [kx, ky] = keeperSpot(party.length), keep = createKeeper(c, { text }, art, { x: kx + (o.ride ? 18 : 0), y: ky, now: () => now }), any = (xs) => xs[Math.floor(Math.random() * xs.length)];
-  keep.ride = o.ride || '';
+  keep.ride = o.ride || ''; keep.onRear = () => cue('dip', 'neigh');
   const chief = o.tips ? createGuide({ c, kit: { text, wood }, art, tween, sfx, now: () => now, calm }) : null; // 👴 첫 싸움에서만: 차례와 식량을 짚어 줌
   function tip() { if (!chief || hud.in < 1 || ended) return; if (hud.turn < 4) chief.hint('덩굴에 걸린 얼굴 순서대로 움직인다네', [52, 112, 1], 700); else if (hud.turn < 9) chief.hint('바구니의 식량을 먹으며 힘을 내는구먼', [LX, LY - 46], 700); }
   function root(e, a, x) {

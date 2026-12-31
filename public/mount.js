@@ -28,14 +28,14 @@ export function drawMount(c, art, { x, y, k = 1, face = 1, frame = 8, pose = '',
 }
 
 // 📦 말 배달: 농장 화면 위로 달려 들어와 히힝 하고 다시 달려 나감. 달려 나가기 시작하면 끝난 것으로 알려 줌 (그때 감사 인사가 뜸)
-export async function rideOut(word, floor = innerHeight * .9, step) { // floor: 말이 딛는 높이 (화면 px)
+export async function rideOut(word, floor = innerHeight * .9, neigh) { // floor: 말이 딛는 높이 (화면 px)
   if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return; const art = {}; await Promise.all([SADDLE, RIDER].map(async (s) => { art[s] = await load(s); })); if (!art[SADDLE]) return;
   const cv = document.createElement('canvas'), W = innerWidth, H = innerHeight, r = Math.min(2, devicePixelRatio || 1); cv.width = W * r; cv.height = H * r; cv.style.cssText = `position:fixed;inset:0;width:${W}px;height:${H}px;pointer-events:none;z-index:9000`; document.body.appendChild(cv); const c = cv.getContext('2d');
   const k = clamp(H / 720, .75, 1.6) * 1.15, y = clamp(floor, H * .5, H * .92), mid = W * .4, IN = 620, OUT = 700, dust = [], t0 = performance.now(); let foot = 0, last = t0;
   return new Promise((ok) => { const tick = (now) => {
     const t = now - t0, dt = Math.min(50, now - last) / 1000; last = now; if (t > IN + REAR_MS + OUT) { cv.remove(); return ok(); }
-    const a = clamp(t / IN, 0, 1), b = clamp((t - IN - REAR_MS) / OUT, 0, 1), stop = t >= IN && t < IN + REAR_MS, x = b ? mid + (W - mid + 260 * k) * b * b : -200 * k + (mid + 200 * k) * (1 - (1 - a) ** 2); if (b) ok();
-    if (!stop && now - foot > 110) { foot = now; step?.(); for (let i = 0; i < 4; i++) dust.push({ x: x - 60 * k + Math.random() * 60 * k, y: y - 4, vx: -60 - Math.random() * 120, vy: -20 - Math.random() * 60, s: (9 + Math.random() * 12) * k, t: 0 }); }
+    const a = clamp(t / IN, 0, 1), b = clamp((t - IN - REAR_MS) / OUT, 0, 1), stop = t >= IN && t < IN + REAR_MS; if (stop && neigh) { neigh(); neigh = null; } const x = b ? mid + (W - mid + 260 * k) * b * b : -200 * k + (mid + 200 * k) * (1 - (1 - a) ** 2); if (b) ok();
+    if (!stop && now - foot > 110) { foot = now; for (let i = 0; i < 4; i++) dust.push({ x: x - 60 * k + Math.random() * 60 * k, y: y - 4, vx: -60 - Math.random() * 120, vy: -20 - Math.random() * 60, s: (9 + Math.random() * 12) * k, t: 0 }); }
     c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, W, H); for (const d of dust) { d.t += dt; d.x += d.vx * dt; d.y += d.vy * dt; const q = 1 - d.t / .5; if (q <= 0) continue; c.globalAlpha = q * .6; c.fillStyle = '#e8d3a8'; c.beginPath(); c.arc(d.x, d.y, d.s * (1.3 - q * .5), 0, TAU); c.fill(); }
     c.globalAlpha = .34; c.fillStyle = '#0d1406'; c.beginPath(); c.ellipse(x, y - 2, 84 * k, 13 * k, 0, 0, TAU); c.fill(); c.globalAlpha = 1; drawMount(c, art, { x, y, k, frame: stop ? mountFrame('rear', t - IN) : mountFrame('run', t), pose: stop ? 'cheer' : 'sit', lean: stop ? 0 : .07 });
     if (stop) { const z = Math.min(1, (t - IN) / 160), Y = y - 262 * k; c.save(); c.translate(x, Y); c.scale(z, z); c.font = `${Math.round(40 * k)}px 'Jua', 'Apple SD Gothic Neo', sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.strokeStyle = '#2a1a0c'; c.lineWidth = 9 * k; c.strokeText(word, 0, 0); c.fillStyle = '#ffd65a'; c.fillText(word, 0, 0); c.restore(); }

@@ -12,7 +12,7 @@ const RIDE_K = .9 / .43; // 말을 타면 농부는 10% 작게 (안장이 보이
 
 export function createKeeper(c, kit, art, { x = 0, y = 0, h = 150, now = () => 0 } = {}) {
   const k = { x, y, h, ox: 0, z: 0, run: 0, face: 1, flag: true, mood: '', word: '', hide: false, ride: '', trot: false, calm: false }; // ride: 타고 있는 동물 (MOUNTS) · trot: 달릴 때도 걷는 걸음으로 · calm: 짧은 기쁨엔 말이 앞발을 안 듦 (전투)
-  let from = 0, until = 0, said = -9999, saidMs = 0, seatY = null, seatT = 0;
+  let reared = -1, from = 0, until = 0, said = -9999, saidMs = 0, seatY = null, seatT = 0;
   const steed = () => k.h / 247 * RIDE_K; k.tall = () => (k.ride ? riderTop(steed()) : k.h * 1.06); k.mouth = () => (k.ride ? riderTop(steed()) - k.h * .4 : k.h * .62); // 발바닥에서 머리 끝 · 입까지
   // mood: cheer 폴짝폴짝 응원 · joy 만세 · gasp 화들짝 · think 두리번 (야영지)
   k.act = (mood, ms = 1200) => { k.mood = mood; from = now(); until = from + ms; };
@@ -37,7 +37,7 @@ export function createKeeper(c, kit, art, { x = 0, y = 0, h = 150, now = () => 0
   function drawRide(n, live, t) {
     const p = steed(), ms = until - from, rear = live === 'joy' && ms >= (k.calm ? 3000 : 1100) && t < REAR_MS; let how = '', at = n, pose = 'sit', up = 0, lean = 0, jit = 0, f = 0;
     if (k.run) { how = k.trot ? 'walk' : 'run'; lean = k.trot ? 0 : .07; if (live === 'cheer' || live === 'joy') pose = 'cheer'; }
-    else if (rear) { how = 'rear'; at = t; pose = 'cheer'; }
+    else if (rear) { how = 'rear'; at = t; pose = 'cheer'; if (reared !== from) { reared = from; k.onRear?.(); } }
     else if (live === 'cheer' || live === 'joy') { pose = 'cheer'; up = Math.abs(Math.sin(t / 118)) * (live === 'joy' ? 13 : 8); lean = Math.sin(t / 118) * .06; }
     else if (live === 'gasp') { pose = 'gasp'; f = t < 70 || t > ms - 90 ? 18 : 9; up = Math.sin(clamp(t / 180, 0, 1) * Math.PI) * 15; jit = Math.sin(n / 22) * 1.4; }
     else if (live === 'think') lean = Math.sin(t / 420) * .07;

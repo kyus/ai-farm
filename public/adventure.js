@@ -47,7 +47,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   function unit(p, x, y) { const P = pets[p.pet]; return { ...p, max: p.max ?? p.hp, isPet: true, x, y, ...petCell(p.pet, P), h: petH(p.pet), k: y < 560 ? .92 : 1, ox: 0, z: 0, sx: 1, sy: 1, rot: 0, alpha: 1, frame: 8, run: 0, ph: rnd(0, TAU), hpv: p.hp, hpg: p.hp, hud: 0, lift: 0, bend: 0, bv: 0, str: 0, px: 0, pz: 0, soft: 1, face: 1, down: p.hp <= 0 }; }
   function gather() { // 서버 상태 → 화면의 원정대
     run = api.run(); ui.coins = run.loot.coins; ui.stone = run.loot.stone || 0; Object.assign(yr, { from: 0, to: seasonOf(run.nodes.find((n) => n.id === run.pos)?.L), mix: 1 });
-    units = run.party.map((p, k) => unit(p, ...petSpot(k))); const [x, y] = keeperSpot(units.length); keep = createKeeper(c, kit, art, { x, y, now: () => now }); if ((keep.ride = run.ride || '')) keep.x += 18; // 말은 길어서 조금 안쪽으로
+    units = run.party.map((p, k) => unit(p, ...petSpot(k))); const [x, y] = keeperSpot(units.length); keep = createKeeper(c, kit, art, { x, y, now: () => now }); keep.onRear = neigh; if ((keep.ride = run.ride || '')) keep.x += 18; // 말은 길어서 조금 안쪽으로
   }
   function sync() { run = api.run() || run; music.depth(run.pos == null ? 0 : run.nodes.find((n) => n.id === run.pos).L / layersOf(run.star)); for (const u of units) { const p = run.party.find((q) => q.key === u.key); if (p) { u.hp = p.hp; if (u.hpv !== p.hp) { u.hud = 1; u.hpv = p.hp; } u.down = p.hp <= 0; } } ui.coins = run.loot.coins; ui.stone = run.loot.stone || 0; }
   const lunchLeft = () => lunchTurns(run.lunch?.meals || 0, alive().length, run.star, run.ride), lunchArt = () => Object.keys(run.lunch?.items || {}).slice(-3); // 🧺 남은 턴 · 바구니 위로 보이는 작물
@@ -61,6 +61,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   const label = (n) => (n.hidden ? 'secret' : n.type);
   const mood = () => MOOD[run?.theme] || MOOD.moss;
   const teach = () => !!run && run.phase !== 'camp' && !run.star; // 👴 촌장의 낡은 지도 (별 0): 길목마다 촌장이 일러 줌
+  const neigh = () => sfx.dip('neigh'); // 🐴 말이 앞발을 들 때
   const placeName = () => [t(teach() ? EXP_GUIDE.name : stageOf(run.theme).name), floorShown(run.floor) ? t('{n}층', { n: run.floor }) : ''].filter(Boolean).join(' '), heart = () => run?.star === HEART_STAR, traitName = (id) => (MAP_TRAITS[id] ? t(MAP_TRAITS[id].name) : ''), mapNames = (r) => (r.mapStars || [1]).map((n, i) => ['★'.repeat(n), t(THEMES[r.mapThemes?.[i]]?.name || '')].filter(Boolean).join(' ')).join(' · '), nameOf = (k) => (k === 'boss' ? t(teach() ? EXP_GUIDE.boss : stageOf(run.theme).boss[run.trait === 'rage' ? 'angry' : 'name']) : t(ROOM[k][0]));
   function scenery() { // 지나치는 풍경: 빛나는 버섯·그루터기 (서는 자리엔 안 둠)
     for (let x = W + 60; x < TRIP - 260; x += rnd(170, 340)) { const set = SCENE[run.theme] || SCENE.moss, k = set[Math.floor(rnd(0, set.length))], back = Math.random() < .7; objs.push({ kind: 'prop', img: k, x, y: back ? rnd(462, 486) : rnd(676, 700), h: rnd(70, 120) * (back ? .9 : 1.25), flip: Math.random() < .5, glow: k === 'glow' || k === 'crystal' }); }
@@ -278,7 +279,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     openCamp();
   }
   function openCamp(first) {
-    keep = createKeeper(c, kit, art, { x: 552, y: 404, h: 138, now: () => now }); keep.face = -1; keep.flag = false; keep.ride = api.view().mounts?.find((m) => m.uid === api.view().ride)?.pet || ''; keep.trot = true;
+    keep = createKeeper(c, kit, art, { x: 552, y: 404, h: 138, now: () => now }); keep.onRear = neigh; keep.face = -1; keep.flag = false; keep.ride = api.view().mounts?.find((m) => m.uid === api.view().ride)?.pet || ''; keep.trot = true;
     lob = createLobby({ gift: drawGift, query, help: (key) => guide.say(key), chief: () => !teach() && !lesson, first, keep, c, kit, art, ui, units, run, api, view: api.view, now: () => now, spots: () => spots, hover: () => hover, unit, tween, sleep, move, hop, squash, dust, sparkle, part, low() { for (const p of parts) if (p.low) drawPart(p); }, pop, plank, button: (k, x, y, name, draw, below) => button(k, x, y, name, draw || GLYPH[k], below), icon, drawPet, sfx, music });
     mode = 'lobby'; tween(800, (p) => { ui.iris = p; }, E.io); if (teach() && first !== 'again') sleep(700).then(() => on && guide.say('camp', api.view().roster.some((p) => p.lent) ? 'lent' : '')); else if (lesson) sleep(700).then(() => on && guide.say(lesson));
   }
