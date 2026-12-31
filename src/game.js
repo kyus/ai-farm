@@ -8,7 +8,8 @@ import { FISH_KINDS, FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
 import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS, LANDS, inMossLand, mossGround } from '../public/frontier.js';
 import { groundOpen, layGround } from '../public/grounds.js';
-import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
+import { CONSTELLATIONS, CONSTELLATION, STAR_SEASONS } from '../public/stars.js';
+import { countSkies, newSky, pickSky, guideStar, skyView } from './star-sky.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX, JUNK } from '../public/relics.js';
 import { WILD, freshWild, dawn, nextMorning, wildView } from './wild.js';
 import { SITE, FIRST, DEEP, realCount, JUNK_SELL, SKIP, siteSkip, deepOf, newSite, digAt, siteClear, siteOver, siteSize, siteView } from './dig-site.js';
@@ -1371,7 +1372,7 @@ function freshState() {
     railThemes: [], // 🚝 가진 계절 테마
     goldenEggs: {}, // 🥚 황금 닭장 uid → { acc, egg, at: 숨긴 자리 {di, dj} }
     dig: freshDig(), // ⛏️ 발굴지 { acc: 다음 조각까지 일한 초, shards: 나와 있는 조각 [{id}], got: 유물 id → 맞춘 조각 수, antique: 골동품으로 판 조각 수 }
-    stars: freshStars(), // 🔭 별똥별 { acc·need: 다음 별까지 밤 초, fallen: 바닥에 떨어진 별 [{id, di, dj}], got: 별자리 id → 켠 별 수, dust: 별가루가 된 별 수, caught: 잡은 지나가는 별 수 }
+    stars: freshStars(), // 🔭 별똥별 { acc·need: 다음 별까지 밤 초, fallen: 바닥에 떨어진 별 [{id, di, dj}], got: 별자리 id → 켠 별 수(찾으면 다 켜짐), dust: 별가루가 된 별 수, caught: 잡은 지나가는 별 수, sky: 지금 찾는 하늘(star-sky.js), skies: 기다리는 별지도, solved: 찾은 횟수, hint: 길잡이별 }
     houseTier: 1, // 🏠 농가 증축 단계
     cleared: {}, // 벤 숲 칸 "i,j" → 1
     layoutVer: 2,
@@ -3666,6 +3667,7 @@ export class Game {
   advanceStars(dt, live, now = Date.now(), rand = Math.random) {
     const st = (this.state.stars ||= freshStars());
     if (!this.state.decor.some((d) => d.id === 'observatory')) { st.fallen = []; return; }
+    countSkies(st, now); // 🔭 별자리 찾기: 해가 질 때마다 하늘 한 장
     if (st.fallen.length >= STAR_FALL_MAX) { st.acc = Math.min(st.acc, st.need); return; }
     st.acc += nightSeconds(now - dt * 1000, now);
     let fell = 0;
@@ -3699,7 +3701,7 @@ export class Game {
     if (k !== 'home') return k;
     s.inventory[WILD.stable] = (s.inventory[WILD.stable] || 0) + 1;
     this.addLog('🌌 밤하늘 망아지가 별을 물고 와서 눌러앉았어요');
-    this.addStars(1, at);
+    this.pocketStar();
     return k;
   }
   wildCarrot() {
@@ -3731,34 +3733,6 @@ export class Game {
     st.dust = (st.dust || 0) + n; out.dust += n; out.coins += v * n; out.dustCoins += v * n; out.sun += sun * n;
     return out;
   }
-  // 별 n개를 지금 계절 별자리에 차례로 켬 → { lit: [{id, k}], done: [완성한 별자리 id], season: 다 채운 계절, dust, coins, fert }
-  addStars(n, now = Date.now()) {
-    const s = this.state, st = (s.stars ||= freshStars()), season = this.seasonAt(now), list = CONSTELLATIONS[season];
-    const out = { season, lit: [], done: [], seasonDone: false, dust: 0, coins: 0, fert: 0, sun: 0, dustCoins: 0 };
-    const before = this.level, star = this.starCoins;
-    for (let i = 0; i < n; i++) {
-      const c = list.find((x) => (st.got[x.id] || 0) < x.pts.length);
-      if (!c) { this.dustInto(out, 1); continue; }
-      st.got[c.id] = (st.got[c.id] || 0) + 1;
-      out.lit.push({ id: c.id, k: st.got[c.id] - 1 });
-      if (st.got[c.id] === c.pts.length) {
-        const coins = star * c.pts.length;
-        out.done.push(c.id); out.coins += coins;
-        this.addLog('🌟 {emoji} {name} 완성! → +{c}🪙', { emoji: c.emoji, name: c.name, c: coins.toLocaleString() });
-        if (list.every((x) => (st.got[x.id] || 0) >= x.pts.length)) {
-          out.seasonDone = true; out.fert += STAR_SEASON_FERT;
-          this.addLog('🔭 이번 계절 별자리를 모두 채웠어요! → 🧪+{f}', { f: STAR_SEASON_FERT });
-        }
-      }
-    }
-    if (out.dust) this.addLog('✨ 별 {n}개가 별가루가 되어 흩어졌어요 → +{c}🪙 ☀️+{s}', { n: out.dust, c: out.dustCoins.toLocaleString(), s: out.sun.toLocaleString() });
-    s.coins += out.coins; s.lifetime.coins += out.coins;
-    this.earn('etc', out.coins);
-    s.res.fert += out.fert; s.lifetime.fert += out.fert;
-    s.res.sun += out.sun;
-    this.noteLevel(before);
-    return out;
-  }
   // 🗺️ 스쳐 가던 별이 흘린 보물지도 (mapsOut 부터 · 별 등급은 땅에서 나올 때와 같은 비율) → { map: { star, theme } } 또는 null
   starMap(rand) {
     if (!this.mapsOut || rand() >= STAR_MAP_P) return null;
@@ -3771,7 +3745,48 @@ export class Game {
     const i = st?.fallen?.findIndex((f) => f.id === id) ?? -1;
     if (i < 0) return fail('여기엔 별이 없어요');
     st.fallen.splice(i, 1);
-    return { ok: true, n: 1, ...this.addStars(1, now) };
+    return { ok: true, n: 1, season: this.seasonAt(now), hint: this.pocketStar() };
+  }
+  // ⭐ 길잡이별: 주운 별을 넣어 두었다가 별자리 찾기에서 하나씩 띄움
+  pocketStar(n = 1) { const st = (this.state.stars ||= freshStars()); return (st.hint = (st.hint || 0) + n); }
+  // 🔭 별자리 찾기 (규칙은 star-sky.js)
+  skyOpen(now = Date.now(), rand = Math.random) {
+    const st = (this.state.stars ||= freshStars());
+    if (!this.state.decor.some((d) => d.id === 'observatory')) return fail('별 관측소가 없어요');
+    countSkies(st, now);
+    if ((!st.sky?.stars || st.sky.done) && st.skies > 0) { newSky(st, this.seasonAt(now), rand); return { ok: true, fresh: true }; }
+    return { ok: true };
+  }
+  skyPick(a, b, rand = Math.random) {
+    const st = this.state.stars, r = st?.sky && pickSky(st, a, b, rand);
+    if (!r) return fail('여기엔 별이 없어요');
+    return { ok: true, ...r, ...(r.did === 'done' && { prize: this.finishSky() }) };
+  }
+  skyHint(rand = Math.random) {
+    const st = this.state.stars;
+    if (!st?.sky || st.sky.done) return fail('찾을 별자리가 없어요');
+    if (!(st.hint > 0)) return fail('길잡이별이 없어요');
+    const help = guideStar(st.sky, rand); if (!help) return fail('길잡이별은 다 알려 줬어요');
+    st.hint -= 1;
+    return { ok: true, help };
+  }
+  // 찾은 별자리 → 보상. 처음 찾은 것은 완성(별 하나에 starCoins), 이미 찾은 것은 별 수만큼 별가루
+  finishSky() {
+    const s = this.state, st = s.stars, c = CONSTELLATION[st.sky.id], list = CONSTELLATIONS[c.season], before = this.level;
+    const out = { id: c.id, fresh: (st.got[c.id] || 0) < c.pts.length, seasonDone: false, dust: 0, coins: 0, fert: 0, sun: 0, dustCoins: 0 };
+    st.solved = (st.solved || 0) + 1;
+    if (out.fresh) {
+      st.got[c.id] = c.pts.length; out.coins = this.starCoins * c.pts.length;
+      this.addLog('🌟 {emoji} {name} 완성! → +{c}🪙', { emoji: c.emoji, name: c.name, c: out.coins.toLocaleString() });
+      if (list.every((x) => (st.got[x.id] || 0) >= x.pts.length)) { out.seasonDone = true; out.fert = STAR_SEASON_FERT; this.addLog('🔭 이번 계절 별자리를 모두 채웠어요! → 🧪+{f}', { f: STAR_SEASON_FERT }); }
+    } else {
+      this.dustInto(out, c.pts.length);
+      this.addLog('✨ 별 {n}개가 별가루가 되어 흩어졌어요 → +{c}🪙 ☀️+{s}', { n: out.dust, c: out.dustCoins.toLocaleString(), s: out.sun.toLocaleString() });
+    }
+    s.coins += out.coins; s.lifetime.coins += out.coins; this.earn('etc', out.coins);
+    s.res.fert += out.fert; s.lifetime.fert += out.fert; s.res.sun += out.sun;
+    this.noteLevel(before);
+    return (st.sky.prize = out);
   }
   // 하늘을 스쳐 가는 별 잡기 (화면이 볼 때만 띄움): 밤·관측소가 있을 때, STAR_CATCH_GAP_S 에 한 번까지
   catchStar(now = Date.now(), rand = Math.random) {
@@ -4466,6 +4481,7 @@ export class Game {
       catchIn: Math.max(0, Math.round(((st.lastCatch || 0) + STAR_CATCH_GAP_S * 1000 - now) / 1000)),
       star: this.starCoins, dustK: STAR_DUST, seasonFert: STAR_SEASON_FERT,
       dustCoins: this.dustCoins, dustSun: this.dustSun, // 별가루 하나
+      ...skyView(st), // 🔭 별자리 찾기: 지금 하늘 · 기다리는 하늘 수 · 길잡이별
     };
   }
   // 화면용: 닭장 uid → { egg: 알이 있는지, left: 다음 알까지 남은 ms }
@@ -4873,6 +4889,9 @@ export class Game {
       case 'collectAllGifts': return this.collectAllGifts();
       case 'collectGoldenEgg': return this.collectGoldenEgg(action.uid);
       case 'collectStar': return this.collectStar(action.id);
+      case 'skyOpen': return this.skyOpen();
+      case 'skyPick': return this.skyPick(action.a, action.b);
+      case 'skyHint': return this.skyHint();
       case 'wildCarrot': return this.wildCarrot();
       case 'wildScare': return this.wildScare();
       case 'wildSeen': return this.wildSeen();

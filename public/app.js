@@ -9,6 +9,7 @@ import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { RELIC } from './relics.js';
 import { relicBookBody, relicFig, relicPips, fxText } from './relicbook.js';
 import { createDigBoard } from './dig-board.js';
+import { createSkyBoard } from './sky-board.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
@@ -647,7 +648,7 @@ async function collectGoldenEgg(uid, at) {
   showEggOpen(uid);
 }
 
-// 🔭 별똥별: 떨어진 별을 누르면 줍기(⭐1 — 지금 계절 별자리의 빈 별을 차례로 켬), 하늘을 스쳐 가는 별을 누르면 잡기(✨ 별가루 하나)
+// 🔭 별똥별: 떨어진 별을 누르면 줍기(길잡이별 ⭐1 — 별자리 찾기에서 막혔을 때 띄움), 하늘을 스쳐 가는 별을 누르면 잡기(✨ 별가루 하나)
 async function onStarClick(sk) {
   const at = sk.passing ? { x: sk.passing.x, y: sk.passing.y } : { x: sk.x, y: sk.y };
   if (sk.passing) { sk.passing.caught = true; scene.catchLabel = t('잡았다!'); scene.catchFx(at.x, at.y); sfx.starCatch?.(); } // 누르자마자 번쩍 + 소리 (두 번 눌러도 한 번만)
@@ -676,6 +677,7 @@ function showStarMap({ star, theme }, at, dug = false) {
 // 별을 주우면 화면 위쪽에 별자리 카드: 방금 켠 별이 그 자리에서 반짝 켜짐. 완성하면 금빛 카드 + 보상, 계절을 다 채우면 그것도.
 // 별자리를 다 채운 뒤의 별은 별가루 카드. 카드를 누르면 별자리 도감
 function showStarPop(r) {
+  if (r.hint) return popStarCard(`<div class="sp-card"><div class="sp-dust">⭐</div><div class="sp-txt"><b>${t('길잡이별')} ×${r.hint}</b><small>${t('별자리를 찾다 막히면 하나 띄워 볼까요?')}</small></div></div>`, 3200);
   const done = r.done[0], last = r.lit.at(-1);
   const id = done || last?.id, c = id && CONSTELLATION[id];
   let html;
@@ -705,7 +707,7 @@ function popStarCard(html, ms, map = false) {
   clearTimeout(showStarPop.t);
   showStarPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, ms);
 }
-$('star-pop').addEventListener('click', () => { const el = $('star-pop'); el.classList.remove('show'); el.hidden = true; if (!el.dataset.map) openStarBook(); else if (!state.expedition?.early) openRelicBook(); });
+$('star-pop').addEventListener('click', () => { const el = $('star-pop'); el.classList.remove('show'); el.hidden = true; if (!el.dataset.map) openSky(); else if (!state.expedition?.early) openRelicBook(); });
 // ⛏️ 발굴지 조각 줍기: 누르면 바로 사라지고(두 번 눌러도 한 번), 위쪽에 유물 카드 — 흙덩이가 붙은 채 나와 저절로 갈라지고, 맞춘 만큼 색이 차오름. 다 맞추면 금빛 + 효과
 async function onShardClick(sh) {
   localStorage.setItem(DIG_SHARD_SEEN, '1'); scene.digHint = '';
@@ -817,6 +819,10 @@ const expUi = createExpedition({ actResult, getState: () => state, fmtCost, sfx:
 // ⛏️ 골라 파기: 발굴지를 누르면 흙판이 열림 (유물 도감은 흙판 아래 단추로)
 const digSfx = new TripSfx(); digSfx.volume = 0.95; digSfx.sync = () => { digSfx.on = sfx.on; };
 const digBoard = createDigBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: (sea) => openRelicBook(sea), mapArt: () => scene.giftMapArt().toDataURL(), stages: EXP_STAGES });
+// 🔭 별자리 찾기: 관측소를 누르면 밤하늘이 열림 (별자리 도감은 그 아래 단추로)
+const SKY_SEEN = 'farm-sky-seen';
+const skyBoard = createSkyBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: () => openStarBook(), obsArt: (tilt) => scene.obsPortrait(tilt), onOpen: () => { scene.paused = true; }, onClose: () => { scene.paused = false; } }); // 밤하늘이 화면을 다 덮는 동안 농장은 안 그림
+function openSky() { localStorage.setItem(SKY_SEEN, '1'); scene.skyHint = ''; return state.stars?.sky || state.stars?.skies ? skyBoard.open() : openStarBook(); }
 // 🍄 숲의 심장 1층을 이기고 농장으로 돌아오면: 이끼 숲을 덮은 구름이 걷히고 그리로 화면을 옮겨 보여 줌
 let mossNews = false, holdUntil = 0, popHeld = 0;
 const inScene = () => document.body.classList.contains('scenic');
@@ -2178,7 +2184,7 @@ const scene = new Scene($('farm'), {
   onPetBubble: (uid) => { const day = new Date().toDateString(); if (petBubbleDay === day) return; petBubbleDay = day; actResult({ type: 'petBubble', uid }); },
   onBubblePop: () => sfx.bubblePop?.(),
   onShardClick,
-  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openStarBook(); if (id === 'dig-site') return void (state.dig?.site ? digBoard.open() : openRelicBook()); if (id === 'heart-tree') return void enterHeart(); if (isMat(id)) return void fleaUi.press(); if (id === 'spirit-gate') return void ((state.frontierOpen?.includes('moss') && scene.focusHeart?.()) || enterHeart()); /* 이끼 숲이 열린 뒤엔 심장 나무로 데려다주는 지름길 */ if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
+  onWorkshopClick: (id, x, y, uid, egg) => { if (id === 'observatory') return void openSky(); if (id === 'dig-site') return void (state.dig?.site ? digBoard.open() : openRelicBook()); if (id === 'heart-tree') return void enterHeart(); if (isMat(id)) return void fleaUi.press(); if (id === 'spirit-gate') return void ((state.frontierOpen?.includes('moss') && scene.focusHeart?.()) || enterHeart()); /* 이끼 숲이 열린 뒤엔 심장 나무로 데려다주는 지름길 */ if (id === 'name-sign') return void editSign(uid); if (id === 'mailbox') return void openMailTip(x, y); if (egg) return void collectGoldenEgg(uid, egg); workCardId = id; workCardUid = uid ?? null; renderWorkCard(x, y); },
   onBuildingClick: (id, x, y) => {
     if (id === 'barn' && panelOff()) return openBarnPop(x, y, 'barn');
     workCardId = `bld:${id}`; workCardUid = null; renderWorkCard(x, y);
@@ -2494,7 +2500,7 @@ function update(s) {
   if (gOld && gNew && gNew.masters > gOld.masters && gNew.masters > 1) toast(t('🌟 황금열매가 더 넉넉해졌어요 — 명인 작물 {n}종, 한 번에 +{p}%', { n: gNew.masters, p: Math.round((gNew.masters - 1) * (gNew.perMaster ?? 0.25) * 100) }));
   state = s;
   scene.setState(s);
-  digBoard.refresh();
+  digBoard.refresh(); skyBoard.refresh();
   for (const id of opened) {
     if (id === 'moss') { mossNews = true; showMoss(); continue; }
     const z = s.frontier?.find((x) => x.id === id);
@@ -3115,6 +3121,7 @@ function renderHud() {
   maybeMasteryUp();
   const gp = fieldGap(), gu = gp && state.upgrades.find((u) => u.id === 'plots');
   scene.growSpot = gu?.cost != null && state.coins >= gu.cost ? { at: gp.at, text: `${t('밭 +2칸')} · ${fmt(gu.cost)}🪙` } : null; // 🟫 넓힐 수 있는 칸에 표시
+  scene.skyHint = !localStorage.getItem(SKY_SEEN) && !state.stars?.solved ? t('밤하늘에 뭔가 보여요 — 눌러 보세요') : '';
   const S0 = state.dig?.site; scene.digHint = S0 ? (S0.first && !Object.keys(S0.dug).length ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '') : state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : state.dig?.shards?.length >= 3 ? t('조각이 가득 찼어요 — 주우면 다시 파요') : '';
   syncSpreadUndo();
   $('coins').textContent = fmt(hudShow?.coins ?? s.coins);
@@ -6107,7 +6114,7 @@ const queueUpdate = (...a) => { pendingUpdate = a; pumpNotices(); };
 // 큰 알림이 떠 있는 동안 작은 말풍선(놓을 것·꾸미기 첫 안내·효과음)은 숨김
 let noticeLoading = false; // 마을 소식 공고를 준비하는 중(바뀐 점 불러오는 중): 그 틈에 하루 결산이 먼저 떠서 구경 창 순서가 밀리지 않게
 const horseUp = () => { const L = (state.expedition?.mounts || []).filter((m) => m.ok); return L[Math.floor(Math.random() * L.length)]?.pet; }; // 배달 나갈 말: 여럿이면 아무나
-function bigOpen() { return digBoard.on || noticeLoading || !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
+function bigOpen() { return digBoard.on || skyBoard.on || noticeLoading || !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
 let wasBig = null;
 function pumpNotices() {
   if (outing()) return;
@@ -6568,10 +6575,10 @@ function renderShowcase() {
 // 🔭 0.9.0 별 관측소 안내: 왼쪽 밤 장면(돔이 열리고 별을 따라보고 별이 떨어짐), 오른쪽 하는 법, 아래 이번 계절 별자리 8개
 const STAR_SHOW_LINES = [
   ['🌙', '밤(19~6시)이 되면 돔이 열리고 망원경이 솟아 하늘을 살펴요'],
-  ['🌠', '밤마다 별똥별이 관측소 둘레에 떨어져요 — 누르면 ⭐1'],
+  ['🌠', '밤마다 별똥별이 관측소 둘레에 떨어져요 — 누르면 길잡이별 ⭐1'],
   ['💫', '하늘을 스쳐 가는 별을 재빨리 누르면 ✨ 별가루(코인·☀️ 햇빛)'],
-  ['✨', '주운 별은 지금 계절 별자리를 하나씩 켜요 — 계절마다 8개, 사계절 32개'],
-  ['🎁', '별자리를 완성하면 코인, 계절을 다 채우면 🧪 비료, 그 뒤 떨어진 별도 별가루가 돼요'],
+  ['✨', '해가 지면 새 하늘이 떠요 — 별지도에 그려진 별자리를 찾아보세요'],
+  ['🎁', '별자리를 완성하면 코인, 계절을 다 채우면 🧪 비료, 다시 찾은 별자리는 별가루가 돼요'],
   ['📖', '관측소를 누르거나 🏆 일기장의 🔭 별자리 도감 탭에서 모은 별자리를 봐요'],
 ];
 function renderStarShowcase() {

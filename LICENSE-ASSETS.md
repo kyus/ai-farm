@@ -1,7 +1,7 @@
 # 그림·음악·폰트 라이선스 (Assets License)
 
 > **English summary** — The source code is [BSL 1.1](LICENSE) (becomes MIT four years after each release). The art (images in `public/assets/buildings`, `cutscenes`, `guide`, `nature`, `portraits`,
-> `props`, `relics`, `sprites`, `sprites3d`, `stages`, `tiles`, and the screenshots in `docs/`) and the music and hit sounds in `public/assets/music` are © 2026 kyus under
+> `props`, `relics`, `sky`, `sprites`, `sprites3d`, `stages`, `tiles`, and the screenshots in `docs/`) and the music and hit sounds in `public/assets/music` are © 2026 kyus under
 > [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): share and adapt it for non-commercial purposes with credit
 > (e.g. `Art: AI Farm (https://github.com/kyus/ai-farm), CC BY-NC 4.0`, noting any changes). For commercial use, open an issue to ask —
 > the copyright holder may also use or license the art commercially. Some art was made by editing and combining images generated with
@@ -15,7 +15,7 @@ AI Farm 의 **소스 코드**는 [BSL 1.1](LICENSE) 입니다 (버전마다 공�
 다음 폴더의 그림(건물·나무·소품·동물·초상화·타일·작물·아이콘 등)과 스크린샷:
 
 - `public/assets/buildings/`, `public/assets/cutscenes/`, `public/assets/guide/`, `public/assets/nature/`, `public/assets/portraits/`,
-  `public/assets/props/`, `public/assets/relics/`, `public/assets/sprites/`, `public/assets/sprites3d/`, `public/assets/stages/`, `public/assets/tiles/`
+  `public/assets/props/`, `public/assets/relics/`, `public/assets/sky/`, `public/assets/sprites/`, `public/assets/sprites3d/`, `public/assets/stages/`, `public/assets/tiles/`
 - `docs/` (홍보 포스터·계절 스크린샷)
 
 Copyright (c) 2026 kyus — [Creative Commons Attribution-NonCommercial 4.0 International](https://creativecommons.org/licenses/by-nc/4.0/) (CC BY-NC 4.0)

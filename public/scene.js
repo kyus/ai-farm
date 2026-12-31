@@ -1876,6 +1876,7 @@ const OBS = {
   sheet: { fw: 170, fh: 370, ax: 85, ay: 260, k: 2 / 1.42 },
   next: { 0: [1], 1: [0, 2], 2: [1, 3, 5, 6], 3: [2], 4: [5], 5: [4, 2], 6: [2, 7], 7: [6] },
   idle: [1, 2, 3, 2, 6, 7, 6, 2, 5, 4, 5, 2],
+  sidepad: 200, lean: [0, 0, 0, 0, -14, -6, 5, 12.5], // 자세 그림마다 이미 기울어 있는 각도
   fade: 0.3, sway: 1.6, // 자세 바뀔 때 스며드는 초 · 천천히 흔들리는 폭(도)
   lamps: [[128, 346], [102, 223], [394, 223]], // 문 옆 등불 · 창 둘 (몸통 그림 px)
 };
@@ -3454,6 +3455,16 @@ export class Scene {
     return up > 1460 ? 3 : up > 960 ? 2 : up > 550 ? 1 : 0;
   }
   // 그림이 다 오면 true (아직이면 정지 그림으로 그리게 false)
+  // 별자리 찾기 화면의 언덕에 세울 관측소: 돔을 열고 망원경을 tilt 도(오른쪽 +)만큼 기울인 모습 (그림이 아직이면 null). 캔버스는 한 장을 계속 다시 씀
+  obsPortrait(tilt = 0, k = 6) {
+    const P = (this.obsPort ||= { cv: Object.assign(document.createElement('canvas'), { width: 120 * k, height: 96 * k }), scope: null }), keep = [this.ctx, this.obs, this.obsCv], g = P.cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, 120, 96);
+    this.ctx = g; this.obs = { o: 1, ext: 1, pose: Math.abs(tilt) < 9 ? 2 : tilt > 0 ? 7 : 4, tilt }; this.obsCv = P.scope; let ok = false; try { ok = this.drawObservatory(60, 84, false); P.scope = this.obsCv; } finally { [this.ctx, this.obs, this.obsCv] = keep; } return ok ? P.cv : null;
+  }
+  // 관측소 위: 이을 하늘이 있으면 🔭 ×장수 (처음엔 말풍선)
+  drawSkyTag(d, x, y) {
+    const s = this.state?.stars; if (!s) return; const n = (s.skies || 0) + (s.sky && !s.sky.done ? 1 : 0); if (!n) return;
+    if (this.skyHint) this.drawHintLabel(x, y - 84, this.skyHint); else this.drawPill(x, y - 80, `🔭 ×${n}`, false, 11);
+  }
   drawObservatory(x, y, flip) {
     const I = (n) => this.spriteImgs[`img-tree-${n}`], base = this.sp['observatory-base'];
     const floor = I('obs-dome-floor'), back = I('obs-dome-back'), body = I('obs-dome-body'), front = I('obs-dome-front');
@@ -3466,23 +3477,24 @@ export class Scene {
     ctx.drawImage(floor, ox, oy, W2, H2);
     ctx.drawImage(back, fi * OBS.fw, 0, OBS.fw, OBS.fh, ox, oy, W2, H2);
     ctx.drawImage(body, ox, oy, W2, H2);
-    const sc = st.ext > 0 ? this.obsScope(st) : null, TP = OBS.toppad * dk;
-    if (sc) ctx.drawImage(sc.inner, ox, oy - TP, W2, H2 + TP);
+    const sc = st.ext > 0 ? this.obsScope(st) : null, TP = OBS.toppad * dk, SP = st.tilt == null ? 0 : OBS.sidepad * dk;
+    if (sc) ctx.drawImage(sc.inner, ox - SP, oy - TP, W2 + SP * 2, H2 + TP);
     ctx.drawImage(front, fi * OBS.fw, 0, OBS.fw, OBS.fh, ox, oy, W2, H2);
-    if (sc) ctx.drawImage(sc.outer, ox, oy - TP, W2, H2 + TP);
+    if (sc) ctx.drawImage(sc.outer, ox - SP, oy - TP, W2 + SP * 2, H2 + TP);
     ctx.restore();
     return true;
   }
   // 망원경 (돔 그림 px 캔버스, 위로 toppad 여유): 동작·올라온 정도가 바뀔 때만 다시 그림
   obsScope(st) {
-    const F = OBS.floor, S = OBS.sheet, Wc = OBS.fw, Hc = OBS.fh + OBS.toppad;
+    const F = OBS.floor, S = OBS.sheet, side = st.tilt == null ? 0 : OBS.sidepad, Wc = OBS.fw + side * 2, Hc = OBS.fh + OBS.toppad; // tilt: 별 쪽으로 더 기울이는 각도 (밤하늘 화면). 옆으로 삐져나와서 캔버스가 넓음
     const C = (this.obsCv ||= { inner: Object.assign(document.createElement('canvas'), { width: Wc, height: Hc }), outer: Object.assign(document.createElement('canvas'), { width: Wc, height: Hc }), key: '' });
     const slide = Math.round((1 - (1 - Math.pow(1 - st.ext, 3))) * 430), mix = st.from == null ? 1 : Math.round((st.mix ?? 1) * 8) / 8;
-    const sway = Math.round(Math.sin(this.t * 0.8) * OBS.sway * 8) / 8 + Math.round(Math.sin(this.t * 2.3) * 0.4 * 8) / 8 * st.ext; // 축을 중심으로 천천히 흔들림 (도)
+    const lean = st.tilt == null ? 0 : st.tilt - OBS.lean[st.pose];
+    const sway = st.tilt != null ? lean : Math.round(Math.sin(this.t * 0.8) * OBS.sway * 8) / 8 + Math.round(Math.sin(this.t * 2.3) * 0.4 * 8) / 8 * st.ext; // 축을 중심으로 천천히 흔들림 (도)
     const key = `${st.pose}|${st.from}|${mix}|${sway}|${slide}`;
     if (C.key === key) return C;
     C.key = key;
-    const g = C.inner.getContext('2d'), px = OBS.pivot[0], py = OBS.pivot[1] + OBS.toppad + slide, FY = OBS.toppad + F.cy;
+    const g = C.inner.getContext('2d'), px = OBS.pivot[0] + side, py = OBS.pivot[1] + OBS.toppad + slide, FY = OBS.toppad + F.cy;
     g.clearRect(0, 0, Wc, Hc);
     // 놋쇠 받침 기둥: 돔 바닥 가운데 → 축
     { const r = 24, ry = 12, bot = FY + slide, gr = g.createLinearGradient(px - r, 0, px + r, 0);
@@ -3499,11 +3511,12 @@ export class Scene {
     g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(14,10,30,.12)'; g.fillRect(0, 0, Wc, Hc);
     // 돔 바닥 위쪽만 보임 → 올라올 때 바닥 앞끝(고리 뒤)에서 솟아오름
     g.globalCompositeOperation = 'destination-in'; g.fillStyle = '#000';
-    g.beginPath(); g.rect(0, 0, Wc, FY); g.ellipse(F.cx, FY, F.a, F.b, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.rect(0, 0, Wc, FY); g.ellipse(F.cx + side, FY, F.a, F.b, 0, 0, Math.PI * 2); g.fill();
     g.globalCompositeOperation = 'source-over';
     // 돔 밖으로 나온 부분 (앞 날개 위에 한 번 더): 동작마다 껍질을 지나는 높이 위쪽만, 10px 흐리게
     const o = C.outer.getContext('2d'), cut = py - OBS.exitUp[st.pose];
     o.clearRect(0, 0, Wc, Hc); o.drawImage(C.inner, 0, 0);
+    if (st.tilt != null) { const a = (st.tilt * Math.PI) / 180, e = OBS.exitUp[st.pose], q = o.createLinearGradient(px + Math.sin(a) * (e + 10), py - Math.cos(a) * (e + 10), px + Math.sin(a) * (e - 10), py - Math.cos(a) * (e - 10)); q.addColorStop(0, '#000'); q.addColorStop(1, 'rgba(0,0,0,0)'); o.globalCompositeOperation = 'destination-in'; o.fillStyle = q; o.fillRect(0, 0, Wc, Hc); o.globalCompositeOperation = 'source-over'; return C; } // 기울면 자르는 선도 같이 기욺
     const gr = o.createLinearGradient(0, cut - 10, 0, cut + 10); gr.addColorStop(0, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     o.globalCompositeOperation = 'destination-in'; o.fillStyle = gr; o.fillRect(0, 0, Wc, Hc); o.globalCompositeOperation = 'source-over';
     return C;
@@ -6923,6 +6936,7 @@ export class Scene {
     if (d.id === 'spirit-gate') return this.gateFx(d, x, y, draw);
     if (FLEA_AT[d.id]) return this.fleaFx(d, x, y, draw);
     if (d.id === 'heart-tree') { const f = this.state?.expedition?.heart?.floor; if (f > 1 && !this.edit && !this.reveal && this.cam.z > 0.8) draw.push({ base: 1e9, f: () => this.drawHintLabel(x + REVEAL.door[0] * (d.flip ? -1 : 1), y - 26, tr({ k: '{n}층', v: { n: f } })) }); return; }
+    if (d.id === 'observatory') draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawSkyTag(d, x, y) });
     if (d.id === 'dig-site') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawDigFx(d, x, y) }); return; }
     if (d.id === 'dew-spring') { draw.push({ base: iso.y(d.i + 1, d.j + 1) - 4 + 0.02, f: () => this.drawDewFx(d, x, y, seed) }); return; }
     if (d.id === 'name-sign') {

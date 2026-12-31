@@ -10,6 +10,10 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.23.0 — 2026-12-31
 
+- 🔭 Now you find the constellations yourself at the observatory — spot where the shape on the star chart is in the night sky, then click stars ① and ②. A new chart comes every sunset, and up to three wait for you
+- 🧣 Nicola the star keeper has moved into the observatory — on your first visit Nicola shows you how to read a star chart, and you can click Nicola to ask again anytime
+- ⭐ Fallen stars you pick up become guide stars — send one up when you're stuck and it shows you roughly where to look
+- 🌟 Constellations you already completed stay as they are — half-filled ones are completed once you find them in the sky
 - 🧺 Fixed the × button on the expedition lunch board being covered by a food slot
 
 ## 0.22.0 — 2026-12-31

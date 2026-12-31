@@ -21,9 +21,9 @@ export function starBookBody(state, sea, iconize, fmtCost) {
     return `<div class="sb-con${done ? ' done' : ''}">${constellationSvg(c, got)}<div class="sb-name">${c.emoji} ${t(c.name)} <small>${done ? `🌟 ${t('완성')}` : `${got}/${c.pts.length}`}</small></div></div>`;
   };
   return `<div class="sb-tabs">${SEASONS.map(tab).join('')}</div>
-    <div class="sb-sub">${sea === now ? t('지금 밤하늘: 주운 별이 이 계절 별자리를 차례로 켜요') : t('이 계절이 오면 채울 수 있어요')} · ⭐ ${lit}/${total}${sv.dust ? ` · ✨ ${t('별가루 {n}', { n: sv.dust })}` : ''}</div>
+    <div class="sb-sub">${sea === now ? t('지금 밤하늘: 별지도를 보고 하나씩 찾아요') : t('이 계절이 오면 채울 수 있어요')} · ⭐ ${lit}/${total}${sv.dust ? ` · ✨ ${t('별가루 {n}', { n: sv.dust })}` : ''}</div>
     <div class="sb-grid">${list.map(card).join('')}</div>
-    <div class="sb-foot"><small>${iconize(`${t('🌠 밤(19~6시)마다 별똥별이 관측소 둘레에 떨어져요 — 누르면 ⭐1 · 하늘을 스쳐 가는 별을 누르면 ✨ 별가루')}<br>${t('별자리를 완성하면 별 하나에 {c}🪙 · 계절을 다 채우면 🧪{f} · 그 뒤 별은 ✨ 별가루 (별 하나 {d}🪙 + ☀️{s})', { c: fmtCost(sv.star || 0), f: sv.seasonFert || 0, d: fmtCost(sv.dustCoins || 0), s: fmtCost(sv.dustSun || 0) })}`)}</small></div>`;
+    <div class="sb-foot"><small>${iconize(`${t('🌠 밤(19~6시)마다 별똥별이 관측소 둘레에 떨어져요 — 누르면 길잡이별 ⭐1 · 하늘을 스쳐 가는 별을 누르면 ✨ 별가루')}<br>${t('별자리를 완성하면 별 하나에 {c}🪙 · 계절을 다 채우면 🧪{f} · 다시 찾은 별자리는 ✨ 별가루 (별 하나 {d}🪙 + ☀️{s})', { c: fmtCost(sv.star || 0), f: sv.seasonFert || 0, d: fmtCost(sv.dustCoins || 0), s: fmtCost(sv.dustSun || 0) })}`)}</small></div>`;
 }
 // 일기장 탭을 보일지·뱃지: 관측소가 있거나 별자리를 하나라도 켰으면
 export function starBookTab(state) {

@@ -66,45 +66,31 @@ test('🔭 별똥별: 관측소가 있어야 · 밤에만 · 바닥에 3개까�
   assert.equal(g.state.stars.fallen.length, 0);
 });
 
-test('🔭 별 줍기: 지금 계절 별자리를 차례로 켜고, 완성하면 별 수 × 레벨 구간 몫 코인', () => {
+const solve = (g) => g.skyPick(...g.state.stars.sky.at);
+test('🔭 별 줍기: 주운 별은 길잡이별이 됨 (별자리는 저절로 켜지지 않음)', () => {
   const g = withObs();
   g.advanceStars(12 * 3600, false, at(12, 13, 6));
-  const first = g.state.stars.fallen[0].id;
-  const r = g.collectStar(first, NIGHT);
-  assert.equal(r.ok, true);
-  assert.equal(r.season, 'winter');
-  assert.deepEqual(r.lit, [{ id: 'snowman', k: 0 }]);
+  const first = g.state.stars.fallen[0].id, r = g.collectStar(first, NIGHT);
+  assert.equal(r.ok, true); assert.equal(r.hint, 1);
   assert.equal(g.collectStar(first, NIGHT).ok, false, '같은 별은 한 번만');
-  const snow = CONSTELLATIONS.winter[0], star = g.starCoins;
-  assert.equal(star, Math.max(100, Math.round(rewardGap(g.level) * STAR_SHARE))); // 보상 잣대: 1.5배 곡선 구간 × 로그 감소
-  const c0 = g.state.coins;
-  const r2 = g.addStars(snow.pts.length - 1, NIGHT);
-  assert.deepEqual(r2.done, ['snowman']);
-  assert.equal(g.state.coins - c0, star * snow.pts.length);
-  assert.equal(g.state.stars.got.snowman, snow.pts.length);
-  assert.equal(g.addStars(1, NIGHT).lit[0].id, CONSTELLATIONS.winter[1].id, '다음 별자리로');
+  assert.deepEqual(g.state.stars.got, {});
 });
 
-test('🔭 계절을 다 채우면 🧪 덤, 그 뒤 별은 별가루(별 하나 몫의 반 코인 + 같은 값의 햇빛) · 업적', () => {
-  const g = withObs();
-  const f0 = g.state.res.fert;
-  const r = g.addStars(seasonStarTotal('winter'), NIGHT);
-  assert.equal(r.done.length, 8);
-  assert.equal(r.seasonDone, true);
-  assert.equal(g.state.res.fert - f0, STAR_SEASON_FERT);
-  const c0 = g.state.coins, s0 = g.state.res.sun, star = g.starCoins, v = Math.max(100, Math.round(star * STAR_DUST));
-  const d = g.addStars(2, NIGHT);
-  assert.equal(d.dust, 2);
-  assert.equal(g.state.coins - c0, 2 * v);
-  const sun = Math.floor(star * STAR_DUST_SUN / 4); // 별 하나 몫의 0.1배 값어치 · ☀️ 1 = 4🪙 (주문 보상 환산)
-  assert.equal(g.state.res.sun - s0, 2 * sun);
-  assert.equal(g.starsView(NIGHT).dustSun, sun);
-  assert.equal(g.starsView(NIGHT).done.winter, 8);
-  const got = g.checkAchievements().map((a) => a.id);
-  assert.ok(got.includes('star-1') && got.includes('star-season') && !got.includes('star-all'));
+test('🔭 별자리를 찾으면 별 수 × 레벨 구간 몫 코인 · 계절을 다 채우면 🧪 덤 · 다시 찾은 별자리는 별 수만큼 별가루 · 업적', () => {
+  const g = withObs(), f0 = g.state.res.fert; g.state.stars.skies = 9; g.state.stars.skyDay = 1e6; // 하늘 아홉 장
+  const star = g.starCoins; assert.equal(star, Math.max(100, Math.round(rewardGap(g.level) * STAR_SHARE))); // 보상 잣대: 1.5배 곡선 구간 × 로그 감소
+  g.state.stars.got.mug = 3; // 옛 방식으로 켜 둔 별이 있어도
+  for (let k = 0; k < 8; k++) {
+    assert.equal(g.skyOpen(NIGHT).fresh, true); const c0 = g.state.coins, v = g.starCoins, r = solve(g), id = g.state.stars.sky.id, n = CONSTELLATIONS.winter.find((c) => c.id === id).pts.length;
+    assert.equal(r.did, 'done'); assert.equal(r.prize.fresh, true); assert.equal(g.state.coins - c0, v * n); assert.equal(g.state.stars.got[id], n); assert.equal(r.prize.seasonDone, k === 7);
+  }
+  assert.equal(g.state.res.fert - f0, STAR_SEASON_FERT); assert.equal(g.starsView(NIGHT).done.winter, 8);
+  const got = g.checkAchievements().map((a) => a.id); assert.ok(got.includes('star-1') && got.includes('star-season') && !got.includes('star-all'));
   assert.equal(ACHIEVEMENTS.find((a) => a.id === 'star-all').goal, Object.values(CONSTELLATIONS).flat().length);
-  // 다른 계절은 그 계절에 (소원 우물로 계절을 바꿔도 그 계절 별자리가 켜짐)
-  assert.equal(g.addStars(1, at(4, 10, 22)).lit[0].id, CONSTELLATIONS.spring[0].id);
+  const last = g.state.stars.sky.id; g.skyOpen(NIGHT); const c0 = g.state.coins, s0 = g.state.res.sun, v = g.dustCoins, u = g.dustSun, r = solve(g), n = CONSTELLATIONS.winter.find((c) => c.id === g.state.stars.sky.id).pts.length;
+  assert.notEqual(g.state.stars.sky.id, last, '방금 찾은 별자리가 또 나오지 않음'); assert.equal(r.prize.fresh, false); assert.equal(r.prize.dust, n); assert.equal(g.state.coins - c0, v * n); assert.equal(g.state.res.sun - s0, u * n); assert.equal(g.starsView(NIGHT).dustSun, g.dustSun);
+  assert.equal(u, Math.floor(star * STAR_DUST_SUN / 4)); // 별 하나 몫의 0.1배 값어치 · ☀️ 1 = 4🪙 (주문 보상 환산)
+  assert.equal(g.skyOpen(NIGHT).fresh, undefined, '하늘을 다 쓰면 다음 해 질 때까지');
 });
 
 test('🔭 지나가는 별 잡기: 밤·관측소일 때만 ✨ 별가루 하나(별자리는 안 켬), 너무 잦으면 거절', () => {
