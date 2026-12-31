@@ -11,7 +11,7 @@ import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, STAR_SEASONS } from '../public/stars.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX, JUNK } from '../public/relics.js';
 import { WILD, freshWild, dawn, nextMorning, wildView } from './wild.js';
-import { SITE, FIRST, realCount, JUNK_SELL, SKIP, siteSkip, deepOf, newSite, digAt, siteClear, siteOver, siteSize, siteView } from './dig-site.js';
+import { SITE, FIRST, DEEP, realCount, JUNK_SELL, SKIP, siteSkip, deepOf, newSite, digAt, siteClear, siteOver, siteSize, siteView } from './dig-site.js';
 import { PILL, lvCap, pillOdds, THEMES, floorShown, HEART_STAR, HEART_GATE, SPIRIT_NEED, SPIRIT_GATE, mossPower, heartStone, heartGift, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, SPECIES_ROLE, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, COMMAND, cmdXp, cmdAt, cmdSpent, canLearn, canDrop, canCommand, orderOk, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, eatOf, MOUNTS, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
 import { FLEA, fansOf } from '../public/flea.js';
 const fleaNo = (d) => d.cat === 'fx' || !!DECOR_UPGRADES[d.id] || d.id === 'sprinkler'; // 🧺 돗자리에 안 오르는 가게 물건: 효과·레벨이 붙는 것
@@ -3891,8 +3891,8 @@ export class Game {
     const g = (this.state.dig ||= freshDig()), depth = (g.site?.depth || 0) + 1, at = season || g.site?.season || null;
     const first = !g.site && !g.pickKnown, miss = (g.site?.relics || []).filter((r) => r.hit < SITE.cells && !(r.junk && r.hit)).map((r) => r.id), ids = this.siteRelics(at || this.seasonAt(now), rand, miss); // 첫 유물을 찾아 본 적이 없으면 작은 판에 하나만
     g.site = newSite(first ? ids.slice(0, 1) : ids, rand, depth, first ? FIRST : SITE); if (at) g.site.season = at;
-    if (!first && !deepOf(g.site)) { // 진짜는 없거나 하나, 가끔 둘이나 셋 — 나머지는 고물 (고물 그림이 있는 계절만)
-      const L = g.site.relics.map((r) => [rand(), r]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); for (const r of L.slice(realCount(rand()))) if (JUNK[r.id]) r.junk = true;
+    if (!first) { // 진짜는 없거나 하나, 가끔 둘이나 셋 (깊은 방은 하나나 둘, 가끔 셋이나 꽝) — 나머지는 고물
+      const L = g.site.relics.map((r) => [rand(), r]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); for (const r of L.slice(realCount(rand(), deepOf(g.site) ? DEEP.real : undefined))) if (JUNK[r.id]) r.junk = true;
     }
     return g.site;
   }

@@ -3,13 +3,13 @@
 //   한 층에서 digs 번까지만 팜 (등불 기름) → 다 쓰면 층이 닫히고, 못 찾은 유물은 나중 층에 다시 묻힘. 유물 15칸 + 실수 두 번
 //   운은 없음: 줄마다 묻힌 칸 수(rows·cols)를 알려 주고, 그 숫자와 모양에 맞는 답이 하나뿐인 판만 냄 (single)
 //   깊은 방: DEEP.every 층마다. 팻말 몇 개가 지워져 있고(방이 깊을수록 더, 로그로) 셋을 다 찾으면 보물지도 한 장. 그만큼 보통 때 지도가 나올 확률(mapP)은 낮춤 — 다섯 층에 4.4장쯤으로 전과 같음
-//   고물: 보통 층의 셋은 거의 비슷하게 생긴 고물(relic.junk)이고 진짜는 없거나 하나, 가끔 둘이나 셋(REAL_ODDS). 첫 판·깊은 방은 모두 진짜. 화면엔 첫 조각이 나온 뒤에만 알림
+//   고물: 보통 층의 셋은 거의 비슷하게 생긴 고물(relic.junk)이고 진짜는 없거나 하나, 가끔 둘이나 셋(REAL_ODDS). 깊은 방은 진짜가 더 잘 나오되 꽝도 있고(DEEP.real), 첫 판은 모두 진짜. 화면엔 첫 조각이 나온 뒤에만 알림
 //   맨 첫 판(first)은 횟수 없이 작은 판에 유물 하나만: 쪽지를 대 보고 남은 칸을 짐작하는 법을 여기서 익힘
 //   site = { depth, w, h, first?, relics: [{ id, sh: [[x, y] × 5], at: [x, y], hit }], finds: { 칸: 'antique' | 'stone' }, dug: { 칸: 0 빈 흙 | [유물 번호, 몇 번째 조각] | 찾은 것 } }
 export const SITE = { w: 7, h: 6, cells: 5, every: 15 * 60, max: 40, digs: 17, antiques: 5, stones: 1, mapP: 0.026, mapSure: 40, start: 12, swap: 2 }; // start: 흙판이 처음 열릴 때 삽 · swap: 옛 방식으로 모아 둔 조각 하나를 바꿔 주는 삽
-export const DEEP = { every: 5, hide: (n) => Math.min(9, Math.round(3 + 2 * Math.log2(n))) }; // n 번째 깊은 방에서 지워진 팻말 수: 3 · 5 · 6 · 7 · 8 … 9
+export const DEEP = { every: 5, hide: (n) => Math.min(9, Math.round(3 + 2 * Math.log2(n))), real: [0.1, 0.4, 0.4, 0.1] }; // n 번째 깊은 방에서 지워진 팻말 수: 3 · 5 · 6 · 7 · 8 … 9 · real: 진짜 유물이 0 · 1 · 2 · 3개일 확률
 export const REAL_ODDS = [0.4, 0.45, 0.1, 0.05], JUNK_SELL = 0.2; // 보통 층에 진짜 유물이 0 · 1 · 2 · 3개일 확률 (나머지는 고물) · 또 나온 고물 값 = 골동품의 몇 배
-export const realCount = (u) => { let n = 0; while (n < REAL_ODDS.length - 1 && u >= REAL_ODDS[n]) u -= REAL_ODDS[n++]; return n; };
+export const realCount = (u, odds = REAL_ODDS) => { let n = 0; while (n < odds.length - 1 && u >= odds[n]) u -= odds[n++]; return n; };
 export const deepOf = (site) => (site.first || site.depth % DEEP.every ? 0 : site.depth / DEEP.every); // 몇 번째 깊은 방 (0 = 보통 층)
 export const FIRST = { w: 5, h: 4, antiques: 2, stones: 0, shapes: [1, 2, 4], first: true }; // shapes: 알아보기 쉬운 모양만 (SHAPES 번호)
 const BASE = ['11111', '111/11', '1/1/111', '01/111/01', '1111/0001', '101/111', '11/01/011', '111/01/01', '11/011', '1111/01'].map((s) => s.split('/').flatMap((row, y) => [...row].flatMap((c, x) => (c === '1' ? [[x, y]] : []))));
@@ -65,8 +65,8 @@ export const siteClear = (site) => site.relics.every((r) => r.hit >= SITE.cells)
 const capOf = (site) => (site.first ? null : site.digs || 20); // digs 가 안 적힌 옛 판은 스무 번
 export const siteLeft = (site) => (site.first ? null : Math.max(0, capOf(site) - Object.keys(site.dug).length)); // 이 층에서 더 팔 수 있는 횟수 (첫 판은 끝없음)
 export const siteOver = (site) => siteLeft(site) === 0;
-export const SKIP = 3; // 남은 쪽지가 모두 고물로 밝혀졌으면 다 안 파고 삽 세 자루로 내려갈 수 있음
-export const siteSkip = (site) => !siteClear(site) && !siteOver(site) && site.relics.every((r) => r.hit >= SITE.cells || r.junk && r.hit > 0);
+export const SKIP = 3; // 남은 쪽지가 모두 고물로 밝혀졌으면 다 안 파고 삽 세 자루로 내려갈 수 있음. 깊은 방은 고물까지 다 찾아야 지도가 나오므로 해당 없음 (모르고 지도를 두고 가지 않게)
+export const siteSkip = (site) => !deepOf(site) && !siteClear(site) && !siteOver(site) && site.relics.every((r) => r.hit >= SITE.cells || r.junk && r.hit > 0);
 // 한 칸 파기 → { relic: 유물 번호 | null, k: 몇 번째 조각, whole: 다 드러남, find }
 export function digAt(site, cell) {
   const i = site.relics.findIndex((r) => r.sh.some(([a, b]) => cellOf(r.at[0] + a, r.at[1] + b, wide(site)) === cell));

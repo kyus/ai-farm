@@ -93,11 +93,15 @@ test('깊은 방을 다 찾으면 보물지도 한 장 꼭 (한 번만) · 놓�
   const [h, E, Q] = room(8), all = Q.relics.flatMap(cellsOf), m = h.mapBag.length; Array.from({ length: 42 }, (_, c) => c).filter((c) => !all.includes(c)).slice(0, SITE.digs).forEach((c) => h.pickCell(c, () => 0.99)); assert.ok(siteView(Q).over); assert.equal(h.mapBag.length, m); assert.ok(!E.deepWon); assert.ok(siteView(Q).rows.every((v) => v != null));
 });
 const known = (g) => { for (const r of RELICS.spring) g.state.dig.got[r.id] = RELIC_PIECES; };
-test('고물: 보통 층의 진짜는 없음 40% · 하나 45% · 둘 10% · 셋 5% · 첫 판과 깊은 방은 모두 진짜', () => {
-  const g = withSite(5), D = g.state.dig, rand = mulberry(11), n = [0, 0, 0, 0]; let all = 0; D.site = null; D.pickKnown = true;
-  for (let k = 0; k < 3000; k++) { const S = g.openSite(0, rand, 'spring'), real = S.relics.filter((r) => !r.junk).length; if (S.depth % 5 === 0) assert.equal(real, 3); else { n[real]++; all++; } }
-  REAL_ODDS.forEach((p, k) => assert.ok(Math.abs(n[k] / all - p) < 0.04, `진짜 ${k}개 ${n[k] / all}`));
+test('고물: 보통 층의 진짜는 없음 40% · 하나 45% · 둘 10% · 셋 5% · 깊은 방은 없음 10% · 하나 40% · 둘 40% · 셋 10% · 첫 판은 모두 진짜', () => {
+  const g = withSite(5), D = g.state.dig, rand = mulberry(11), n = [0, 0, 0, 0], m = [0, 0, 0, 0]; let all = 0, deep = 0; D.site = null; D.pickKnown = true;
+  for (let k = 0; k < 5000; k++) { const S = g.openSite(0, rand, 'spring'), real = S.relics.filter((r) => !r.junk).length; if (S.depth % 5 === 0) { m[real]++; deep++; } else { n[real]++; all++; } }
+  REAL_ODDS.forEach((p, k) => assert.ok(Math.abs(n[k] / all - p) < 0.04, `진짜 ${k}개 ${n[k] / all}`)); DEEP.real.forEach((p, k) => assert.ok(Math.abs(m[k] / deep - p) < 0.06, `깊은 방 진짜 ${k}개 ${m[k] / deep}`));
   D.site = null; delete D.pickKnown; assert.ok(!g.openSite(0, () => 0, 'spring').relics.some((r) => r.junk));
+});
+test('깊은 방: 남은 게 고물뿐이어도 삽 세 자루로 건너뛰지 않음 (지도를 모르고 두고 가지 않게) · 고물까지 다 찾으면 지도', () => {
+  const g = withSite(3), D = g.state.dig; let S, k = 0; do { D.site.depth = 4; S = g.openSite(0, seeded(++k), 'spring'); } while (!S.relics.some((r) => r.junk)); D.shovel = 99; const bad = S.relics.filter((r) => r.junk);
+  for (const r of S.relics) if (!r.junk) cellsOf(r).forEach((c) => g.pickCell(c, () => 0.99)); for (const r of bad) g.pickCell(cellsOf(r)[0], () => 0.99); assert.equal(siteView(S).skip, 0); assert.equal(g.pickDown().ok, false); let x; for (const r of bad) for (const c of cellsOf(r).slice(1)) x = g.pickCell(c, () => 0.99); assert.ok(x.prize.star >= 1); assert.equal(g.pickDown().ok, true);
 });
 test('고물은 첫 조각이 나온 뒤에만 알리고 · 다 파면 유물 대신 도감에, 또 나오면 푼돈', () => {
   const g = withSite(7), D = g.state.dig; known(g); D.gold = {}; let S; do S = g.openSite(0, seeded(D.site.depth * 7 + 1), 'spring'); while (!S.relics.some((r) => r.junk)); D.shovel = 99;

@@ -20,13 +20,13 @@ const SAY = {
   laidOver: ['빨간 팻말은 숫자를 넘었대요. 조금 옮겨 볼까요?'],
   laidAll: ['숫자가 다 맞아떨어졌어요! 이대로 파 볼까요?'],
   deep: ['깊은 방이에요! 지워진 팻말이 있네요. 남은 숫자로 풀어 볼까요?'],
-  near: ['바로 아래가 깊은 방이래요. 여기부터 잘 파 볼까요?'],
+  near: ['바로 아래가 깊은 방이래요. 여기부터 잘 파 볼까요?', '바로 아래 깊은 방엔 진짜 유물이 더 잘 나온대요. 얼른 가 볼까요?'],
   won: ['깊은 방을 열었어요! 더 깊은 방엔 뭐가 있을까요?', '이걸 다 풀다니! 다음 깊은 방도 가 볼까요?'],
-  real1: ['오, 이건 진짜 같은데요? 마저 파 볼까요?', '이 느낌은… 진짜예요! 더 파 볼까요?'],
+  maybe: ['유물일까요, 고물일까요? 더 파 볼까요?', '흙이 잔뜩 묻었네요. 이번엔 진짜일까요?'],
+  real: ['오, 이건 진짜 같은데요? 마저 파 볼까요?', '이 느낌은… 진짜예요! 더 파 볼까요?'],
   allJunk: ['몽땅 고물이네요! 진짜는 더 아래에 있을까요?', '셋 다 고물이라니! 한 층 더 내려가 볼까요?'],
   allJunkGlint: ['몽땅 고물이네요! 그래도 흙 속에 반짝이는 게 있어요. 파 볼까요?'],
-  junk1: ['어라? 나오긴 나왔는데… 이거 유물 맞아요?', '잠깐, 색이 좀 이상한데요? 더 파 볼까요?'],
-  junk: ['옛날 사람들도 이런 걸 썼을까요?', '음… 아무리 봐도 옛날 물건 같지가 않은데요?', '설마 아니겠죠? 조금만 더 파 볼까요?'],
+  junk: ['잠깐, 색이 좀 이상한데요? 더 파 볼까요?', '옛날 사람들도 이런 걸 썼을까요?', '음… 아무리 봐도 옛날 물건 같지가 않은데요?', '설마 아니겠죠? 조금만 더 파 볼까요?'],
   junk4: ['에이, 설마… 하나만 더 파 볼까요?'],
   skip: ['남은 건 다 고물이네요. 그냥 내려가 볼까요?', '더 파도 고물이에요. 삽을 아껴서 내려가 볼까요?'],
   poor: ['삽이 세 자루는 있어야 내려가요. 조금 더 모아 볼까요?'],
@@ -82,18 +82,38 @@ function hole(c, x, y, seed, grow = 1) {
   c.moveTo((P[0][0] + P[n - 1][0]) / 2, (P[0][1] + P[n - 1][1]) / 2);
   for (let k = 0; k < n; k++) { const q = P[(k + 1) % n]; c.quadraticCurveTo(P[k][0], P[k][1], (P[k][0] + q[0]) / 2, (P[k][1] + q[1]) / 2); }
 }
-// 유물 그림을 무게가 같은 다섯 조각으로 쪼갬 (긴 쪽을 따라 들쭉날쭉 끊음) → [{ cv, x, y, w, h }] 원래 그림 안의 자리
-function shatter(img) {
+const DUST = 0.8, MUCK = [0.5, 0.18], CLEAN = 3; // 조각에 덮인 흙먼지 · 덕지덕지 묻은 흙이 가리는 넓이(처음 · CLEAN 조각째부터) → 눈여겨보면 가려낼 수 있을 만큼만
+// 조각에 군데군데 묻은 흙: 조각 넓이의 part 만큼을 가림 (가장자리는 조금 삐져나옴)
+function muck(src, N, part, seed) {
+  const o = canvas(N, N), c = o.getContext('2d'), R = rng(seed), G = Array.from({ length: 400 }, R); c.drawImage(src, 0, 0); const I = c.getImageData(0, 0, N, N), d = I.data, A = new Uint8Array(N * N), on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && A[y * N + x];
+  const noise = (x, y, z) => { x /= z; y /= z; const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, g = (a, b) => G[(a % 20) + (b % 20) * 20]; return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v; }, H = new Float32Array(N * N), L = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const p = y * N + x; H[p] = noise(x, y, 11) + noise(x + 40, y + 23, 5) * 0.34; if (d[p * 4 + 3] > 40) { A[p] = 1; L.push(H[p]); } }
+  const cut = L.sort((a, b) => b - a)[Math.floor(L.length * part)];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const p = y * N + x, h = H[p] - cut; if (h < 0 || !(A[p] || on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1) || on(x - 2, y) || on(x + 2, y) || on(x, y + 2) || on(x, y - 2))) continue;
+    const lit = Math.max(0, Math.min(1, 0.5 + (H[p] - (H[Math.max(0, p - N - 1)] || 0)) * 2.6 + (R() - 0.5) * 0.3)), k = h < 0.035 ? 0.62 : 1, q = p * 4; d[q] = (92 + lit * 74) * k; d[q + 1] = (65 + lit * 60) * k; d[q + 2] = (41 + lit * 45) * k; d[q + 3] = 255;
+  }
+  c.putImageData(I, 0, 0); return o;
+}
+// 그림의 밝고 어두운 결만 남기고 흙빛으로 덮음 (그림마다 밝기를 고르게 맞춤)
+function dusty(d) {
+  const lum = (p) => d[p] * 0.3 + d[p + 1] * 0.59 + d[p + 2] * 0.11, o = new Uint8ClampedArray(d), R = rng(7); let n = 0, m = 0, q = 0;
+  for (let p = 0; p < d.length; p += 4) if (d[p + 3] > 40) { const l = lum(p); n++; m += l; q += l * l; } m /= n; const sd = Math.sqrt(q / n - m * m) || 1;
+  for (let p = 0; p < d.length; p += 4) { if (!d[p + 3]) continue; const l = Math.max(0, Math.min(1, 0.52 + (lum(p) - m) / sd * 0.2 + (R() - 0.5) * 0.1)); [58 + l * 150, 38 + l * 122, 22 + l * 84].forEach((e, z) => { o[p + z] = d[p + z] * (1 - DUST) + e * DUST; }); }
+  return o;
+}
+// 유물 그림을 무게가 같은 다섯 조각으로 쪼갬 (긴 쪽을 따라 들쭉날쭉 끊음) → [{ cv, soil 흙 조금 · mire 흙 많이 묻은 모습, x, y, w, h }] 원래 그림 안의 자리
+function shatter(img, seed = 1) {
   const N = img.naturalWidth, cv = canvas(N, N), c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(img, 0, 0, N, N);
-  const D = c.getImageData(0, 0, N, N), px = []; let mx = 0, my = 0, xx = 0, yy = 0, xy = 0;
+  const D = c.getImageData(0, 0, N, N), E = dusty(D.data), px = []; let mx = 0, my = 0, xx = 0, yy = 0, xy = 0;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (D.data[(y * N + x) * 4 + 3] > 40) { px.push([x, y]); mx += x; my += y; }
   mx /= px.length; my /= px.length; for (const [x, y] of px) { xx += (x - mx) ** 2; yy += (y - my) ** 2; xy += (x - mx) * (y - my); }
   const a = 0.5 * Math.atan2(2 * xy, xx - yy), ux = Math.cos(a), uy = Math.sin(a), along = (x, y) => (x - mx) * ux + (y - my) * uy + 2.6 * Math.sin(((y - my) * ux - (x - mx) * uy) * 0.2) + 0.9 * Math.sin(((y - my) * ux - (x - mx) * uy) * 0.63);
   const v = px.map(([x, y]) => along(x, y)).sort((m, n) => m - n), cut = [1, 2, 3, 4].map((k) => v[Math.floor(v.length * k / RELIC_PIECES)]);
   return Array.from({ length: RELIC_PIECES }, (_, k) => {
-    const o = canvas(N, N), q = o.getContext('2d'), I = q.createImageData(N, N); let x0 = N, y0 = N, x1 = 0, y1 = 0;
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const s = along(x, y); if ((k && s < cut[k - 1]) || (k < 4 && s >= cut[k])) continue; const p = (y * N + x) * 4; if (!D.data[p + 3]) continue; for (let z = 0; z < 4; z++) I.data[p + z] = D.data[p + z]; if (D.data[p + 3] > 40) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }
-    q.putImageData(I, 0, 0); return { cv: o, x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, N };
+    const o = canvas(N, N), q = o.getContext('2d'), I = q.createImageData(N, N), o2 = canvas(N, N), q2 = o2.getContext('2d'), I2 = q2.createImageData(N, N); let x0 = N, y0 = N, x1 = 0, y1 = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const s = along(x, y); if ((k && s < cut[k - 1]) || (k < 4 && s >= cut[k])) continue; const p = (y * N + x) * 4; if (!D.data[p + 3]) continue; for (let z = 0; z < 4; z++) { I.data[p + z] = D.data[p + z]; I2.data[p + z] = E[p + z]; } if (D.data[p + 3] > 40) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }
+    q.putImageData(I, 0, 0); q2.putImageData(I2, 0, 0); return { cv: o, soil: muck(o2, N, MUCK[1], seed + k), mire: muck(o2, N, MUCK[0], seed + k), x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, N };
   });
 }
 const SHOVEL = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M57,6 L27,41" stroke="#1d1a17" stroke-width="8.4"/><path d="M57,6 L27,41" stroke="#c98f52" stroke-width="4"/><path d="M52,2 L62,11" stroke="#1d1a17" stroke-width="8"/><path d="M52,2 L62,11" stroke="#a86f38" stroke-width="3.8"/><path d="M34,43 L23,33 Q10,38 4,60 Q26,56 34,43 Z" fill="#c3ced8" stroke="#1d1a17" stroke-width="3.2"/><path d="M22,39 Q14,44 11,52" stroke="#f4f9ff" stroke-width="2.6"/></g></svg>')}`;
@@ -106,7 +126,7 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
   const clods = [], swings = [], pops = new Map(), flying = []; // 튀는 흙 · 삽질 · 막 드러난 칸 · 모여드는 조각
   const site = () => getState()?.dig?.site, $q = (s) => el.querySelector(s);
   const faceOf = (r) => (r.junk ? `junk-${r.id}` : r.id), ready = (r) => { pic(r.id); if (JUNK[r.id]) pic(`junk-${r.id}`); }; // 고물 그림은 늘 함께 받아 둠 (받는 것만 보고 알아채지 못하게)
-  const pic = (id) => { if (!pics.has(id)) { const im = new Image(); im.onload = () => { try { shards.set(id, shatter(im)); } catch { /* 그림이 없으면 조각 대신 빛만 */ } layer = null; draw(); }; im.src = id.startsWith('junk-') ? junkImg(id.slice(5)) : relicImg(id); pics.set(id, im); } return pics.get(id); };
+  const pic = (id) => { if (!pics.has(id)) { const im = new Image(); im.onload = () => { try { shards.set(id, shatter(im, [...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0) | 0, 7))); } catch { /* 그림이 없으면 조각 대신 빛만 */ } layer = null; draw(); }; im.src = id.startsWith('junk-') ? junkImg(id.slice(5)) : relicImg(id); pics.set(id, im); } return pics.get(id); };
   const say = (kind) => { const L = Array.isArray(kind) ? kind : SAY[kind], rest = L.filter((x) => x !== lastSay), s = rest[Math.floor(Math.random() * rest.length)] || L[0]; lastSay = s; const b = $q('.db-say p'); if (!b) return; b.textContent = t(s); b.parentNode.classList.remove('pop'); void b.offsetWidth; b.parentNode.classList.add('pop'); };
 
   function open() {
@@ -119,7 +139,9 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
   function close() { if (el.hidden) return; el.hidden = true; el.innerHTML = ''; cancelAnimationFrame(raf); raf = 0; turn++; card = null; clods.length = swings.length = flying.length = 0; pops.clear(); held = beckon = drag = null; onClose(); }
   // 등불이 줄수록 어두워지는 만큼 (열 번 남을 때부터)
   const dusk = () => (view.cap == null || view.clear ? 0 : view.over ? 0.66 : 0.4 * Math.max(0, 1 - view.digs / 9));
-  const spare = () => view.digs - view.relics.reduce((s, r) => s + (r.junk ? 0 : RELIC_PIECES - r.hit), 0); // 더 틀려도 되는 횟수
+  const sure = (r) => r.junk && (r.hit >= 3 || view.skip); // 고물인 게 티가 나는 때: 세 조각째부터 (남은 게 다 고물이면 바로). 그 전에는 말도 숫자도 유물과 똑같이
+  const caked = (r) => !view.first && r.hit < CLEAN && !sure(r); // 아직 흙이 많이 묻은 유물(이나 고물)
+  const spare = () => view.digs - view.relics.reduce((s, r) => s + (sure(r) ? 0 : RELIC_PIECES - r.hit), 0); // 더 틀려도 되는 횟수
   const taken = (but) => [...laid].filter(([k]) => k !== but).flatMap(([k, p]) => tryFit(view, k, p).cells);
   const enter = () => (view.deep ? 'deep' : !solved() ? 'number' : view.depth % view.every === view.every - 1 ? 'near' : 'lamp'); // 새 층에 들어설 때
   const overSay = () => { if (view.deep) return ['아깝다! 깊은 방은 다섯 층 아래에 또 있대요. 다시 가 볼까요?']; const near = Math.max(...view.relics.filter((r) => r.hit < RELIC_PIECES).map((r) => r.hit)); return [near === RELIC_PIECES - 1 ? '으아, 한 칸만 더 팠으면! 아래층에서 다시 찾아볼까요?' : near ? '아깝다, 거의 다 왔는데! 아래층에서 다시 찾아볼까요?' : '바로 저기 있었네요! 아래층에서 다시 찾아볼까요?']; };
@@ -192,10 +214,11 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     if (me !== turn) return;
     sw.hit = true; sw.t1 = performance.now(); setTimeout(() => { swings.splice(swings.indexOf(sw), 1); }, 190);
     if (!r?.ok) return;
-    const now = r.state.dig.site; view = { ...structuredClone(now), relics: now.relics }; layer = null; pops.set(c, performance.now()); hover = mouse && cellAt(mouse);
+    const now = r.state.dig.site, was = view.relics.map(caked); view = { ...structuredClone(now), relics: now.relics }; layer = null; pops.set(c, performance.now()); hover = mouse && cellAt(mouse);
     const off = sweep(), show = r.at != null && !r.whole && !laid.has(r.at) && (view.first || !learned()); if (show) beckon = r.at; if (beckon != null && view.relics[beckon].hit >= RELIC_PIECES) beckon = null;
     sfx.dig?.(); burst(c); refresh();
-    if (r.at != null) { sfx.glint?.(); link(c, r.at); const n = r.piece; if (!r.whole) say(off ? 'off' : view.relics[r.at].junk ? n === 1 && view.skip ? 'skip' : n === 1 ? 'junk1' : n === RELIC_PIECES - 1 ? 'junk4' : 'junk' : show ? 'nudge' : n === 1 && !view.deep && getState().dig.junk ? 'real1' : n === 1 ? 'first' : n === RELIC_PIECES - 1 ? 'last' : 'more'); }
+    view.relics.forEach((q, i) => { if (!was[i] || caked(q)) return; for (const [cell, v] of Object.entries(view.dug)) if (Array.isArray(v) && v[0] === i) { pops.set(+cell, performance.now()); crumbs(...mid(+cell), 46, 40, 9); } }); // 묻은 흙이 부스러져 떨어짐
+    if (r.at != null) { sfx.glint?.(); link(c, r.at); const n = r.piece, doubt = !view.first && getState().dig.junk; if (!r.whole) say(off ? 'off' : sure(view.relics[r.at]) ? n === 1 ? 'skip' : n === RELIC_PIECES - 1 ? 'junk4' : 'junk' : show ? 'nudge' : n === 1 ? doubt ? 'maybe' : 'first' : n === 3 && doubt ? 'real' : n === RELIC_PIECES - 1 ? 'last' : 'more'); }
     else if (off) say('off');
     else if (!r.find && !r.map && !r.stone && (view.first || view.clear)) say('empty');
     if (r.find === 'antique') { float(c, iconize(`🏺 ${gainOf(r)}`)); sfx.coins?.(4); say('find'); }
@@ -228,12 +251,19 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     const [x, y] = mid(c), p = SOIL[(view.depth - 1) % SOIL.length];
     for (let k = 0; k < 20; k++) { const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.5, v = 120 + Math.random() * 230; clods.push({ x: x + (Math.random() - 0.5) * 34, y: y + (Math.random() - 0.5) * 24, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: 2 + Math.random() * 5.5, f: p[k % 3], t0: performance.now(), life: 480 + Math.random() * 260, s: Math.random() * 9 }); }
   }
-  // 다섯 조각이 구덩이에서 떠올라 하나로 맞춰지고 카드가 뜸
+  function shed() { // 맞춘 조각에서 흙이 털려 떨어짐
+    const now = performance.now(); for (const f of flying) { f.t1 = now; crumbs(f.tx, f.ty, f.s.w * f.tz, f.s.h * f.tz, 7); }
+  }
+  function crumbs(x, y, w, h, n) { // 부스러지는 흙
+    const now = performance.now(); for (let k = 0; k < n; k++) clods.push({ x: x + (Math.random() - 0.5) * w, y: y + (Math.random() - 0.5) * h, vx: (Math.random() - 0.5) * 130, vy: -30 - Math.random() * 110, r: 1.6 + Math.random() * 3.4, f: ['#8a6238', '#a67c4c', '#6d4a28'][k % 3], t0: now + Math.random() * 120, life: 480 + Math.random() * 260, s: Math.random() * 9 });
+  }
+  // 다섯 조각이 구덩이에서 떠올라 하나로 맞춰지고, 흙이 털려 제 색이 드러난 뒤 카드가 뜸
   async function assemble(r, me) {
     busy = true; say(['다 나왔어요! 맞춰 볼게요']); const i = r.at, id = r.junk || r.relic, P = shards.get(r.junk ? `junk-${id}` : id), Z = 1.7, cx = W / 2, cy = H / 2, from = Object.entries(view.dug).filter(([, v]) => Array.isArray(v) && v[0] === i);
     await wait(260); if (me !== turn) return;
     if (P) for (const [c, [, k]] of from) { const s = P[k], [x, y] = mid(+c); flying.push({ s, x, y, tx: cx + (s.x + s.w / 2 - s.N / 2) * Z, ty: cy + (s.y + s.h / 2 - s.N / 2) * Z, z: Math.min(58 / s.w, 58 / s.h), tz: Z, t0: performance.now() + k * 70 }); }
     layer = null; sfx.whoosh?.(); loop(); await wait(860); if (me !== turn) return;
+    if (P) { shed(); loop(); await wait(520); if (me !== turn) return; }
     const R = RELIC[id], old = r.gilt || r.antique, stand = r.stand ? `<small>🏛️ ${t('받침대에 올려 꾸미기 보관함에 넣었어요')}</small>` : '';
     const body = r.junk ? `<span class="db-tag">${t('유물인 줄 알았는데…')}</span><b>${t(JUNK[id].name)}</b>${r.junkNew ? '' : `<span class="db-gain">${iconize(gainOf(r))}</span>`}<small>${t(JUNK[id].story)}</small>`
       : r.done ? `<span class="db-tag">✨ ${t('복원!')}</span><b>${t(R.name)}</b><span class="db-gain">${iconize(fxText(R))}</span><small>${t(R.story)}</small>${stand}`
@@ -272,7 +302,7 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     const r = view.relics[i], [x, y] = mid(cell).map((v) => v + off), P = shards.get(faceOf(r)), done = r.hit >= RELIC_PIECES;
     const g = c.createRadialGradient(x, y, 2, x, y, 38); g.addColorStop(0, `${TINT[i]}${done ? '55' : 'aa'}`); g.addColorStop(1, `${TINT[i]}00`); c.fillStyle = g; c.fillRect(x - 40, y - 40, 80, 80);
     if (!P || done && !flying.length && !busy) return; if (done && busy && flying.length) return;
-    const s = P[k], f = Math.min(58 / s.w, 58 / s.h) * pop; c.save(); c.translate(x, y); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 6; c.shadowOffsetY = 4; c.imageSmoothingQuality = 'high'; c.drawImage(s.cv, s.x, s.y, s.w, s.h, -s.w * f / 2, -s.h * f / 2, s.w * f, s.h * f); c.restore();
+    const s = P[k], f = Math.min(58 / s.w, 58 / s.h) * pop; c.save(); c.translate(x, y); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 6; c.shadowOffsetY = 4; c.imageSmoothingQuality = 'high'; c.drawImage(caked(r) ? s.mire : s.soil, s.x - 2, s.y - 2, s.w + 4, s.h + 4, -(s.w + 4) * f / 2, -(s.h + 4) * f / 2, (s.w + 4) * f, (s.h + 4) * f); c.restore();
   }
   function frame() { // 나무틀과 말뚝
     const R = rng(5), beam = (x, y, w, h, flat) => { const g = flat ? ctx.createLinearGradient(0, y, 0, y + h) : ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#b67d45'); g.addColorStop(0.5, '#96622f'); g.addColorStop(1, '#6b431d'); ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill(); ctx.strokeStyle = '#3c2410'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.strokeStyle = 'rgba(60,32,10,.35)'; ctx.lineWidth = 1; for (let k = 0; k < 7; k++) { ctx.beginPath(); if (flat) { const yy = y + 4 + R() * (h - 8), xx = x + R() * w * 0.7; ctx.moveTo(xx, yy); ctx.quadraticCurveTo(xx + 60, yy + 3, xx + 130, yy); } else { const xx = x + 4 + R() * (w - 8), yy = y + R() * h * 0.7; ctx.moveTo(xx, yy); ctx.quadraticCurveTo(xx + 3, yy + 60, xx, yy + 130); } ctx.stroke(); } };
@@ -335,8 +365,8 @@ export function createDigBoard({ act, getState, sfx, iconize, fmtCost, openBook,
     if (!busy) for (const [k, p] of laid) ghost(k, p, tryFit(view, k, p), false);
     if (held != null && mouse && board(mouse)) { const p = snap(held), g = (glide ||= [...p]); for (const q of [0, 1]) g[q] = Math.abs(p[q] - g[q]) < 0.02 ? p[q] : g[q] + (p[q] - g[q]) * 0.38; ghost(held, g, tryFit(view, held, p, taken(held)), true, 9 * Math.sin((now - shakeAt) / 26) * Math.max(0, 1 - (now - shakeAt) / 320)); } else glide = null;
     if (hover != null && !busy && view.shovel) { const [x, y] = [M + (hover % view.w) * C, M + Math.floor(hover / view.w) * C]; ctx.save(); ctx.beginPath(); hole(ctx, x, y, hover + view.depth * 50, 0.94); ctx.fillStyle = 'rgba(255,240,200,.22)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,248,226,.9)'; ctx.lineWidth = 2; ctx.setLineDash([7, 6]); ctx.stroke(); ctx.restore(); }
-    for (const f of flying) { const u = Math.max(0, Math.min(1, (now - f.t0) / 560)), e = u * u * (3 - 2 * u), x = f.x + (f.tx - f.x) * e, y = f.y + (f.ty - f.y) * e - Math.sin(u * Math.PI) * 46, z = f.z + (f.tz - f.z) * e; ctx.save(); ctx.translate(x, y); ctx.rotate((1 - e) * Math.sin(u * 7) * 0.4); ctx.shadowColor = '#ffe9a8'; ctx.shadowBlur = 22; ctx.drawImage(f.s.cv, f.s.x, f.s.y, f.s.w, f.s.h, -f.s.w * z / 2, -f.s.h * z / 2, f.s.w * z, f.s.h * z); ctx.restore(); }
-    for (let k = clods.length; k--;) { const p = clods[k], s = (now - p.t0) / 1000, u = (now - p.t0) / p.life; if (u >= 1) { clods.splice(k, 1); continue; } ctx.save(); ctx.globalAlpha = Math.min(1, (1 - u) * 2.4); ctx.translate(p.x + p.vx * s, p.y + p.vy * s + 620 * s * s); ctx.rotate(p.s + s * 6); ctx.fillStyle = p.f; ctx.strokeStyle = 'rgba(40,18,5,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-p.r, -p.r * 0.3); ctx.lineTo(-p.r * 0.2, -p.r); ctx.lineTo(p.r, -p.r * 0.4); ctx.lineTo(p.r * 0.7, p.r * 0.8); ctx.lineTo(-p.r * 0.6, p.r * 0.7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    for (const f of flying) { const u = Math.max(0, Math.min(1, (now - f.t0) / 560)), e = u * u * (3 - 2 * u), x = f.x + (f.tx - f.x) * e, y = f.y + (f.ty - f.y) * e - Math.sin(u * Math.PI) * 46, z = f.z + (f.tz - f.z) * e, w = f.t1 ? now - f.t1 : 0, put = (o) => ctx.drawImage(o, f.s.x, f.s.y, f.s.w, f.s.h, -f.s.w * z / 2, -f.s.h * z / 2, f.s.w * z, f.s.h * z); ctx.save(); ctx.translate(x + 4 * Math.sin(w / 17) * Math.max(0, 1 - w / 340), y); ctx.rotate((1 - e) * Math.sin(u * 7) * 0.4); ctx.shadowColor = '#ffe9a8'; ctx.shadowBlur = 22; put(f.s.soil); if (w > 60) { ctx.globalAlpha = Math.min(1, (w - 60) / 280); put(f.s.cv); } ctx.restore(); }
+    for (let k = clods.length; k--;) { const p = clods[k], s = Math.max(0, now - p.t0) / 1000, u = (now - p.t0) / p.life; if (u >= 1) { clods.splice(k, 1); continue; } ctx.save(); ctx.globalAlpha = Math.min(1, (1 - u) * 2.4); ctx.translate(p.x + p.vx * s, p.y + p.vy * s + 620 * s * s); ctx.rotate(p.s + s * 6); ctx.fillStyle = p.f; ctx.strokeStyle = 'rgba(40,18,5,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-p.r, -p.r * 0.3); ctx.lineTo(-p.r * 0.2, -p.r); ctx.lineTo(p.r, -p.r * 0.4); ctx.lineTo(p.r * 0.7, p.r * 0.8); ctx.lineTo(-p.r * 0.6, p.r * 0.7); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
     const spade = (x, y, a) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 5; ctx.drawImage(shovel, -5, -86, 92, 92); ctx.restore(); }; // 날 끝이 (x, y)
     for (const s of swings) { const [x, y] = mid(s.c), u = Math.min(1, (now - s.t0) / 150); if (!s.hit) spade(x + 16 * (1 - u * u), y + 10 - 40 * Math.sin(Math.min(1, u * 1.1) * Math.PI) * (1 - u), 0.24 * (1 - u)); else { const v = Math.min(1, (now - s.t1) / 190); spade(x + 8 * v, y + 10 - 22 * v, 0.42 * Math.sin(v * Math.PI * 0.8)); } }
     if (mouse && hover != null && held == null && view.shovel && !swings.length && !busy) spade(mouse[0], mouse[1], 0);
