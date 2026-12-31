@@ -827,6 +827,9 @@ const IMG_TREES = {
   // 🏛️ 랜드마크: 받침판 마름모 가운데 (왼·오른 끝 높이)
   'lighthouse': { src: '/assets/props/lighthouse.webp', ax: 210, ay: 398, crown: 0 },
   'errand-center': { src: '/assets/props/errand-center.webp', ax: 236, ay: 356, crown: 0 }, // 📮 심부름센터: 3×3 칸 가운데 — 건물(2×2 크기)과 앞 자전거·상자·팻말을 함께 칸 안에 두려고 반 칸쯤 뒤로
+  'errand-center-2': { src: '/assets/props/errand-center-2.webp', ax: 239, ay: 512, crown: 0 }, // 🏠 나루네 2단계: 1층이 1단계와 같은 자리에 겹침
+  'errand-center-3': { src: '/assets/props/errand-center-3.webp', ax: 239, ay: 598, crown: 0 }, // 🏠 나루네 3단계: 금 운동화 돔 · 사이드카 (오른쪽으로 조금 삐져나옴)
+  'errand-center-4': { src: '/assets/props/errand-center-4.webp', ax: 265, ay: 598, crown: 0 }, // 🏠 나루네 4단계: 금 오픈카 · 앞마당 돌길까지 그림에 들어 있음
   'seed-lab': { src: '/assets/props/seed-lab.webp', ax: 190, ay: 268, crown: 0 },
   'seed-lab-2': { src: '/assets/props/seed-lab-2.webp', ax: 200, ay: 280, crown: 0 }, // 🏗️ 증축 1단계: 1단계보다 1.05배 크게 그려진 그림 — 돌기둥 밑동(197,394)·온실 벽 끝(438,278)을 1단계와 같은 칸에
   'seed-lab-3': { src: '/assets/props/seed-lab-3.webp', ax: 198, ay: 362, crown: 0 }, // 🏗️ 증축 2단계 (탑·청록 지붕): 같은 1.05배 — 돌기둥 밑동(195,476)·온실 벽 끝(437,360) // 🧬 종자 연구소: 2×2 칸 가운데 (앞 돌기둥 밑 모서리 190,380 · 오른쪽 벽 끝 417,270)
@@ -1146,6 +1149,9 @@ const TREE_VARIANTS = {
   'seed-lab-2': { img: 'seed-lab-2', w: 60 },
   'seed-lab-3': { img: 'seed-lab-3', w: 60 },
   'errand-center': { img: 'errand-center', w: 76 },
+  'errand-center-2': { img: 'errand-center-2', w: 76.83 },
+  'errand-center-3': { img: 'errand-center-3', w: 84.92 },
+  'errand-center-4': { img: 'errand-center-4', w: 97.48 },
   'onsen': { img: 'onsen', w: 98 },
   'dig-site': { img: 'dig-site', w: 161.6 }, // 5×5 칸 — 돌 테두리 바깥선(그림 1024px)이 칸 경계 160 에 (DIG.w / DIG.bw)
   'greenhouse': { img: 'greenhouse', w: 132.5 },
@@ -1358,7 +1364,11 @@ export const decorTier = (d) => 1 + (DECOR_TIERS[d.id] || []).filter((n) => (d.l
 // 🏗️ 종자 연구소 증축 단계 그림 (농장에 하나뿐이라 저장의 upgrades.seedLab 으로 고름 · 그림이 없는 단계는 가장 높은 그림)
 const LAB_ART = ['seed-lab', 'seed-lab-2', 'seed-lab-3'];
 let labStage = 0;
+// 🏠 심부름센터: 나루네 살림이 피는 만큼 (state.naruHome) · NARU_UP 은 머리 위 표시 높이
+const NARU_ARTS = ['errand-center', 'errand-center-2', 'errand-center-3', 'errand-center-4'], NARU_UP = [66, 92, 106, 106];
+let naruHome = 0;
 const artOf = (d) => {
+  if (d.id === 'errand-center') return NARU_ARTS[Math.min(naruHome, NARU_ARTS.length - 1)];
   if (d.id === 'seed-lab') return LAB_ART[Math.min(labStage, LAB_ART.length - 1)];
   const v = DECOR_SIZES[d.id];
   if (v) return v[Number.isInteger(d.size) && d.size >= 0 && d.size < v.length ? d.size : SIZE_DEFAULT];
@@ -5753,6 +5763,7 @@ export class Scene {
       // 반려동물 집 → 그 집에 사는 동물 (꾸미기 목록의 pet)
       this.petOf = Object.fromEntries(s.decorCatalog.filter((d) => d.pet && PETS[d.pet]).map((d) => [d.id, d.pet]));
     }
+    naruHome = s.naruHome || 0;
     labStage = s.upgrades?.find?.((u) => u.id === 'seedLab')?.level || 0;
     const prev = this.state;
     this.state = s;
@@ -13339,10 +13350,10 @@ export class Scene {
       }
       if (d.id === 'errand-center' && this.state?.errand?.job && !this.edit) { // 🏃 심부름꾼이 다녀오는 동안 건물 위에 남은 시간
         const J = this.state.errand.job;
-        draw.push({ base: 1e9, f: () => { const left = Math.max(0, J.doneAt - Date.now()); this.drawPill(x, y - 66, `🏃 ${Math.floor(Math.ceil(left / 1000) / 60)}:${String(Math.ceil(left / 1000) % 60).padStart(2, '0')}`, false, 11); } });
+        draw.push({ base: 1e9, f: () => { const left = Math.max(0, J.doneAt - Date.now()); this.drawPill(x, y - NARU_UP[Math.min(naruHome, NARU_UP.length - 1)], `🏃 ${Math.floor(Math.ceil(left / 1000) / 60)}:${String(Math.ceil(left / 1000) % 60).padStart(2, '0')}`, false, 11); } });
       }
       const rumorAt = d.id === 'errand-center' && !this.edit && !this.state?.errand?.job && this.state?.errand?.rumor?.doneAt; // 🗺️ 소문이 퍼지는 중
-      if (rumorAt) draw.push({ base: 1e9, f: () => { const t = Math.max(0, Math.ceil((rumorAt - Date.now()) / 1000)); this.drawPill(x, y - 66, `🗺️ ${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, false, 11); } });
+      if (rumorAt) draw.push({ base: 1e9, f: () => { const t = Math.max(0, Math.ceil((rumorAt - Date.now()) / 1000)); this.drawPill(x, y - NARU_UP[Math.min(naruHome, NARU_UP.length - 1)], `🗺️ ${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`, false, 11); } });
       if (d.id === 'campfire') {
         fires.push({ x, y });
         if (fire > 0.03) draw.push({ base: base + 0.01, f: () => this.drawFlame(x, y - 3, s?.boosted, fire) }); // 모닥불 그림 바로 위 (큰 장식 앞이라 앞으로 당겨 그린 모닥불이면 불꽃도 같이 — 아니면 돌에 가려 뒤로 숨음)

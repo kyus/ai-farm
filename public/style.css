@@ -1198,6 +1198,7 @@ button.fl-slot:hover { filter: brightness(1.04); transform: translateY(-2px); }
 .work-card .er-paper .errand-who button span { max-width: 100%; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .work-card .er-face.er-gone { filter: grayscale(.8); opacity: .45; }
 .work-card .er-say { margin: 4px 0 0; padding: 5px 9px; background: #fff; border: 1.5px solid var(--edge); border-radius: 10px 10px 10px 2px; font-size: 12.5px; line-height: 1.35; }
+.work-card .er-aside { flex-basis: 100%; margin: 3px 4px -4px 0; text-align: right; font-size: 10px; line-height: 1.2; color: #a8906c; opacity: .8; } /* 🏠 나루의 귀띔: 일부러 눈에 안 띄게 */
 .work-card .er-say.muted { background: transparent; border-style: dashed; }
 /* 📝 의뢰서: 줄 쳐진 종이 */
 .work-card .er-paper { position: relative; margin-top: 8px; padding: 8px 10px 10px; background: #fffdf4 repeating-linear-gradient(transparent 0 27px, #efe2c8 27px 28px); border: 1.5px solid #d9c3a0; border-radius: 4px; box-shadow: 2px 3px 0 rgba(120, 80, 30, .12); display: flex; flex-direction: column; gap: 7px; }

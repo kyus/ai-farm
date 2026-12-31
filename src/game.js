@@ -1269,6 +1269,9 @@ export const MAP_LV = 24; // 세계수가 열리는 레벨 — 발굴지(28)를 
 export const RUMOR_PRICE = 0.02, RUMOR_S = 5 * 3600;
 // 🥚 황금알 줍기 심부름: 미리 내는 보수 없이, 돌아올 때 나와 있는 알을 모두 찾아서 몇 개를 심부름꾼이 챙기고(어느 알인지는 무작위) 나머지를 까서 받음. 황금 닭장이 있을 때만 보임
 //   챙기는 수 = 알의 EGG_ERRAND_CUT, 그날 맡길 때마다 EGG_ERRAND_UP 씩 더 (EGG_ERRAND_MAX 까지) — 10개면 3·4·5·6·7개. 적어도 하나는 남기고, 하나뿐이면 안 가져감 (맡겨서 손해 보지 않게). 맡길 때 나와 있던 수로 정하고 그대로 지킴 — 그사이 나온 알은 모두 보스 몫
+// 🏠 나루네 살림 (이스터에그 — 화면·기록·소식 어디에도 수치나 조건을 적지 않음): 심부름값을 '그 레벨의 손님 부르기 첫 값 = 1' 로 셈해 몰래 쌓고 (state.naru.n), NARU_HOME 을 넘을 때마다 심부름센터가 한 단계씩 좋아짐.
+// 하루 네다섯 번이면 2단계 일주일 · 3단계 한 달 · 4단계 석 달쯤. 한 번에 NARU_PAY_MAX 까지만 쳐서 하루에 몰아 맡겨도 껑충 뛰지 않음. NARU_ART = 그림이 있는 단계 수
+export const NARU_HOME = [30, 140, 420], NARU_ART = 3, NARU_PAY_MAX = 2, NARU_EGG = 0.5, NARU_EGG_MAX = 1;
 export const EGG_ERRAND_CUT = 0.3, EGG_ERRAND_UP = 0.1, EGG_ERRAND_MAX = 0.7;
 export const eggTake = (n, nth) => (n < 2 ? 0 : Math.max(1, Math.min(n - 1, Math.round(n * Math.min(EGG_ERRAND_MAX, EGG_ERRAND_CUT + EGG_ERRAND_UP * (nth - 1))))));
 export const ERRAND_TRIP_S = { guest: 60, pet: 120, eggs: 60 }; // 🏃 맡긴 뒤 다녀오는 시간
@@ -3240,10 +3243,14 @@ export class Game {
     if (gift) { s.stock[gift] -= ERRAND_GIFT; if (!s.stock[gift]) delete s.stock[gift]; }
     const day = localDay(now);
     s.errand = { day, n: s.errand?.day === day ? s.errand.n + 1 : 1 };
-    s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'guest', pick: bx ? bx.id : null, cost, gift: gift || null, at: now, doneAt: now + ERRAND_TRIP_S.guest * 1000 };
+    s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'guest', pick: bx ? bx.id : null, pay: Math.min(NARU_PAY_MAX, ERRAND_DAY ** (s.errand.n - 1)), cost, gift: gift || null, at: now, doneAt: now + ERRAND_TRIP_S.guest * 1000 };
     s.nextGourmetAt = null; // 다녀오는 동안 저절로 특등급 손님이 오지 않게 (돌아오면 다시 정함)
     return { ok: true, cost, pick: s.errandJob.pick, doneAt: s.errandJob.doneAt };
   }
+  // 🏠 나루가 번 몫 { n 쌓인 값, home 단계, day 그 단계가 된 날 }. 이 기능 전부터 맡겨 온 농장은 다녀온 횟수로 어림
+  naru() { const s = this.state, r = s.rumor; return (s.naru ||= { n: (s.errandBack?.id || 0) + 2 * Math.max(0, (r?.id || 0) - (r?.doneAt ? 1 : 0)), home: 0 }); }
+  naruEarn(n, now = Date.now()) { const N = this.naru(); N.n = Math.round((N.n + n) * 100) / 100; if (N.home < NARU_ART && N.n >= NARU_HOME[N.home] && N.day !== localDay(now)) { N.home++; N.day = localDay(now); } }
+  naruHome(now = Date.now()) { const N = this.state.naru; return !N?.home ? 0 : N.home - (N.day === localDay(now) ? 1 : 0); } // 집은 밤사이 바뀜 (알림 없이 — 다음 날 보면 달라져 있음)
   petErrandToday(now = Date.now()) { const e = this.state.petErrand; return e?.day === localDay(now) ? e.n || 1 : 0; } // 예전 저장 { day } 는 한 번으로 침
   petErrandCost(now = Date.now()) { return Math.round(sig2(levelNeed(Math.max(this.level, ERRAND_LV)) * ERRAND_PRICE * PET_ERRAND_SHARE) * ERRAND_DAY ** this.petErrandToday(now)); }
   // 오늘 애정이 더 오를 수 있는 동물 수 (기록을 새로 만들거나 고치지 않고 봄 — 1초마다 보내는 상태용)
@@ -3261,7 +3268,7 @@ export class Game {
     if (s.coins < cost) return fail('코인 {n} 부족', { n: Math.ceil(cost - s.coins).toLocaleString() });
     s.coins -= cost;
     s.petErrand = { day: localDay(now), n: this.petErrandToday(now) + 1 };
-    s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'pet', cost, at: now, doneAt: now + ERRAND_TRIP_S.pet * 1000 };
+    s.errandJob = { id: (s.errandBack?.id || 0) + 1, kind: 'pet', pay: PET_ERRAND_SHARE * Math.min(NARU_PAY_MAX, ERRAND_DAY ** (s.petErrand.n - 1)), cost, at: now, doneAt: now + ERRAND_TRIP_S.pet * 1000 };
     return { ok: true, cost, doneAt: s.errandJob.doneAt };
   }
   eggErrandNth(now = Date.now()) { const e = this.state.eggErrand; return (e?.day === localDay(now) ? e.n : 0) + 1; } // 이번에 맡기면 오늘 몇 번째인지
@@ -3290,7 +3297,7 @@ export class Game {
   }
   advanceRumor(now = Date.now(), rand = Math.random) {
     const s = this.state, r = s.rumor; if (!r?.doneAt || r.doneAt > now) return;
-    const m = this.addMap(rand); s.rumor = { id: r.id, day: r.day, back: { star: m.star, theme: m.theme, at: now } };
+    this.naruEarn(Math.min(NARU_PAY_MAX, RUMOR_PRICE / ERRAND_PRICE), now); const m = this.addMap(rand); s.rumor = { id: r.id, day: r.day, back: { star: m.star, theme: m.theme, at: now } };
     this.addLog('🗺️ 심부름꾼이 소문을 따라가 고대 보물지도를 구해 왔어요 (★{n})', { n: m.star });
   }
   get rumorView() { // 발굴지가 있어야 보임
@@ -3315,7 +3322,7 @@ export class Game {
       const o = this.orderSlots && !s.orders.some((x) => x.gourmet) && this.premiumAskers().length ? this.makeGourmet(rand, now, j.pick) : null;
       if (o) {
         s.orders.push(o); s.gourmetSeen = true;
-        back.from = o.from;
+        back.from = o.from; this.naruEarn(j.pay ?? 1, now);
         this.addLog('📮 심부름꾼이 {from}을 모셔 왔어요: {items} — 특등급만 받아요', { from: o.from, items: orderText(o.items) });
       } else {
         s.coins += j.cost;
@@ -3328,7 +3335,7 @@ export class Game {
       const take = Math.min(j.take ?? eggTake(uids.length, j.nth || 1), Math.max(0, uids.length - 1)), kept = [...uids]; // 맡길 때 말한 만큼만 (그사이 손수 주워 모자라면 하나는 남김)
       for (let k = 0; k < take; k++) { const [uid] = kept.splice(Math.floor(rand() * kept.length), 1), r = s.goldenEggs[uid]; r.egg = false; r.acc = 0; delete r.at; } // 심부름꾼 몫은 안 깐 채로
       for (const uid of kept) { const r = this.crackGoldenEgg(uid, rand); got[r.kind] += r.n; }
-      Object.assign(back, { n: uids.length, take, nth: j.nth || 1, got });
+      Object.assign(back, { n: uids.length, take, nth: j.nth || 1, got }); if (take) this.naruEarn(Math.min(NARU_EGG_MAX, take * NARU_EGG), now);
       if (uids.length) this.addLog('🥚 심부름꾼이 찾아온 황금알 {n}개 중 {m}개를 받았어요 → {got}', { n: uids.length, m: kept.length, got: Object.entries({ coins: '🪙', sun: '☀️', water: '💧' }).filter(([k]) => got[k]).map(([k, e]) => `${e}+${got[k].toLocaleString('en-US')}`).join(' ') });
       this.noteLevel(before);
     } else {
@@ -3340,7 +3347,7 @@ export class Game {
         if (gained) { r.treatAt = now; fed.push(h.d.uid); }
         this.heartLog(h, before, r);
       }
-      back.n = homes.length; back.fed = fed;
+      back.n = homes.length; back.fed = fed; this.naruEarn(j.pay ?? PET_ERRAND_SHARE, now);
       this.addLog('📮 심부름꾼이 동물 {n}마리를 돌봤어요', { n: homes.length });
     }
     s.errandBack = back;
@@ -5762,6 +5769,7 @@ export class Game {
       cleared: s.cleared, mossDry: s.mossDry || {},
       decorCatalog: DECOR,
       kitchenBoxes: KITCHEN_BOXES.map((b) => ({ id: b.id, emoji: b.emoji, from: b.from, likes: b.likes, items: b.items.map(([id]) => id), open: this.premiumAskers().includes(b) })), boxHearts: BOX_HEARTS, // 🎁 이웃 꾸러미 탭: 사람별로 나눠 봄
+      naruHome: this.naruHome(), // 🏠 나루네 집 단계 (손님도 봄)
       errand: { rumor: this.rumorView, eggs: s.decor.some((d) => d.id === 'golden-coop') ? (() => { const n = this.goldenEggsOut().length, nth = this.eggErrandNth(); return { n, nth, take: eggTake(n, nth) }; })() : null, pet: (() => { const hungry = this.petHungry(); return { cost: this.petErrandCost(), today: this.petErrandToday(), n: this.petHomes().length, hungry, done: !hungry }; })(), job: s.errandJob ? { kind: s.errandJob.kind, pick: s.errandJob.pick || null, at: s.errandJob.at, doneAt: s.errandJob.doneAt } : null, back: s.errandBack || null, cost: this.errandCost(), gift: ERRAND_GIFT, today: s.errand?.day === localDay() ? s.errand.n : 0, busy: s.orders.some((o) => o.gourmet), open: this.gourmetOpen, seen: !!s.gourmetSeen }, // 📮 심부름센터 (seen: 특등급 주문을 받아 본 적 있음 — 짓기 안내 때)
       greenhouses: s.fields.flatMap((f, k) => (f.gh ? [k] : [])), ghCap: ghCap(this.level), ghStored: s.ghStored || 0, ghFx: GREENHOUSE, wheel: { on: this.wheelReach().on, fields: this.wheelReach().fields }, wheelFx: WATERWHEEL, // 🌊 물레방아 바퀴가 도나 · 물이 닿은 밭 번호 / 🏡 온실 씌운 밭 번호들 · 지금 레벨에 씌울 수 있는 채 수
       plotRate: this.plotRates().map((v) => Math.round(v * 1000) / 1000), // 칸마다 지금 자라는 빠르기 — 남은 시간 계산

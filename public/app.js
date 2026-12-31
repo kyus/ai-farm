@@ -1278,7 +1278,7 @@ function workCardHtml(id) {
     if (!kind) { // ✉️ 먼저 봉투 고르기: 의뢰마다 편지 한 통
       const env = (k, seal, title, sub, off, lock) => `<button type="button" class="er-env${off ? ' off' : ''}${lock ? ' lock' : ''}" ${lock ? 'disabled' : `data-errand-kind="${k}"`}><span class="er-flap"></span><b class="er-seal">${seal}</b><span class="er-env-t">${title}</span><small>${sub}</small></button>`;
       const gSub = !E.open ? t('특등급 밭이 열리면') : E.busy ? t('게시판에 이미 있어요') : `${fmt(E.cost)}🪙${E.today ? ` ×${2 ** E.today}` : ''}`;
-      return `${top(t('무슨 일을 맡기실래요?'))}</div><div class="er-envs">${env('guest', '📮', t('특등급 손님 모셔 오기'), gSub, !can)}${P ? env('pet', '🍖', t('동물 밥 주기'), P.done ? t('오늘은 배불러요') : `🐾${P.hungry} · ${fmt(P.cost)}🪙${P.today ? ` ×${2 ** P.today}` : ''}`, P.done || !P.n) : ''}${G ? env('eggs', '🥚', t('황금알 줍기'), G.n ? t('지금 {n}개', { n: G.n }) : t('아직 없어요'), !G.n) : ''}${R ? env('rumor', '🗺️', t('보물지도 소문 알아보기'), R.doneAt ? `⏳ ${hms(R.doneAt - Date.now())}` : R.today ? t('내일 또 가요') : `${fmt(R.cost)}🪙`, R.doneAt || R.today) : env('rumor', '🗺️', t('보물지도 소문 알아보기'), t('🔒 발굴지를 지으면'), true, true)}</div>`; // 소문은 발굴지를 지어야 열림: 그 전엔 잠긴 봉투로
+      return `${top(t('무슨 일을 맡기실래요?'))}</div><div class="er-envs">${env('guest', '📮', t('특등급 손님 모셔 오기'), gSub, !can)}${P ? env('pet', '🍖', t('동물 밥 주기'), P.done ? t('오늘은 배불러요') : `🐾${P.hungry} · ${fmt(P.cost)}🪙${P.today ? ` ×${2 ** P.today}` : ''}`, P.done || !P.n) : ''}${G ? env('eggs', '🥚', t('황금알 줍기'), G.n ? t('지금 {n}개', { n: G.n }) : t('아직 없어요'), !G.n) : ''}${R ? env('rumor', '🗺️', t('보물지도 소문 알아보기'), R.doneAt ? `⏳ ${hms(R.doneAt - Date.now())}` : R.today ? t('내일 또 가요') : `${fmt(R.cost)}🪙`, R.doneAt || R.today) : env('rumor', '🗺️', t('보물지도 소문 알아보기'), t('🔒 발굴지를 지으면'), true, true)}</div>${naruAside()}`; // 소문은 발굴지를 지어야 열림: 그 전엔 잠긴 봉투로
     }
     const pick = who.find((b) => b.id === errandPick && want(b).ok);
     if (!pick) errandPick = '';
@@ -3683,6 +3683,11 @@ function maybeRumorBack() {
   if (Date.now() - b.at > 48 * 3600_000) return;
   sfx.tada?.(); showErrand({ tag: `🗺️ ${t('고대 보물지도')} ${'★'.repeat(b.star)}${mapPlace(b.theme)}`, line: pickOf(RUMOR_LINES) });
 }
+// 🏠 나루네 살림 (이스터에그): 집은 밤사이 말없이 바뀌고, 의뢰서 구석에 작은 글씨로 한마디만 흘림 (날마다 다른 말 · 알림·연출·조건 안내 없음)
+const NARU_ASIDE = [[], ['덕분에 요즘 살림이 좀 폈어요', '요즘은 고기반찬도 먹어요, 보스', '일 맡겨 주셔서 늘 고마워요', '앞으로도 잘 부탁드려요, 보스'],
+  ['금색 아니에요, 그냥 노란 스쿠터예요', '지붕에 저거요? 장식이에요, 장식', '다 보스 덕분이죠 뭐', '옆자리요? 언젠가 보스 태워 드리려고요', '심부름은 계속 제가 뛸 거예요, 보스'],
+  ['차요? 중고예요, 중고', '심부름은 뛰어서 가요. 차는 긁힐까 봐서요', '저 분수요? 손 씻는 데예요', '이사요? 보스 옆집이 제일 좋은걸요', '보스 덕분에 여기까지 왔어요. 앞으로도 잘 부탁드려요']];
+const naruAside = () => { const L = NARU_ASIDE[Math.min(state?.naruHome || 0, NARU_ASIDE.length - 1)]; return L.length ? `<small class="er-aside">${t(L[Math.floor((Date.now() - new Date().getTimezoneOffset() * 60_000) / 864e5) % L.length])}</small>` : ''; };
 // 🥚 황금알 줍기에서 돌아옴: 그림 한 장 + 제 몫 챙기는 한마디 + 받은 것 (그림이 없으면 심부름꾼 카드로)
 const EGG_ERRAND_ART = '/assets/cutscenes/errand-eggs.webp';
 const EGG_LINES = {
