@@ -9966,7 +9966,7 @@ export class Scene {
     }
     ctx.globalAlpha = 1;
   }
-  // 🌌 별빛 마구간의 밤 (어둠 위에 'lighter'): 지붕의 망아지 별자리가 숨 쉬듯 빛나고, 주워 온 별이 발치를 비춤
+  // 🌌 별빛 마구간의 밤 (어둠 위에 'lighter'): 지붕의 별이 숨 쉬듯 빛나고(선·망아지 테두리까지 빛내면 멀리서 허연 덩어리로 뭉침), 주워 온 별이 발치를 비춤
   drawStableNight(d, x, y, base, fronts, night) {
     const im = this.propImg('night-stable-glow'), s = this.sp['night-stable']; if (!im || !s) return;
     const ctx = this.ctx, m = d.flip ? -1 : 1, ph = (d.uid || 1) * 1.7, K = s.w / 477, at = (px, py) => [x + m * (px * K - s.ax), y + py * K - s.ay];
@@ -9985,15 +9985,14 @@ export class Scene {
       }
       src = q.c;
     }
-    const breath = 0.5 + 0.5 * Math.sin(this.t * 0.9 + ph);
-    ctx.save(); ctx.globalAlpha = (0.55 + 0.35 * breath) * night; ctx.translate(x, y); ctx.scale(m, 1); ctx.drawImage(src, -s.ax, -s.ay, s.w, s.h); ctx.restore();
+    const breath = 0.5 + 0.5 * Math.sin(this.t * 0.55 + ph);
+    ctx.save(); ctx.globalAlpha = (0.3 + 0.15 * breath) * night; ctx.translate(x, y); ctx.scale(m, 1); ctx.drawImage(src, -s.ax, -s.ay, s.w, s.h); ctx.restore();
     const soft = (px, py, r, a, col, flat = 1) => { const [X, Y] = at(px, py); if (this.coveredAt(fronts, X, Y, base)) return; ctx.globalAlpha = a * night; ctx.drawImage(this.softGlow(col), X - r, Y - r * flat, r * 2, r * 2 * flat); };
-    soft(346, 122, 13, 0.12 + 0.1 * breath, '130,150,255'); // 별자리 둘레
     const tw = 0.9 + 0.1 * Math.sin(this.t * 1.7 + ph); soft(241, 344, 11 * tw, 0.5, '255,214,120'); soft(241, 374, 15, 0.24 * tw, '255,214,130', 0.45); soft(199, 245, 5, 0.42 * tw, '255,205,110'); // 주워 온 별 · 땅에 번진 빛 · 문간 별등
     ctx.globalAlpha = 1;
-    for (let k = 0; k < 3; k++) { // 별자리 위 별이 하나씩 반짝
-      const u = this.t * 0.4 + k / 3 + ph, n = STABLE_STARS[Math.floor(hash(Math.floor(u), k, 91) * STABLE_STARS.length)], [X, Y] = at(...n);
-      if (!this.coveredAt(fronts, X, Y, base)) this.drawTwinkle(X, Y, 0.6, Math.sin((u % 1) * Math.PI) ** 2 * 0.85 * night, '255,240,200');
+    for (let k = 0; k < 2; k++) { // 별자리 위 별이 하나씩 반짝
+      const u = this.t * 0.25 + k / 2 + ph, n = STABLE_STARS[Math.floor(hash(Math.floor(u), k, 91) * STABLE_STARS.length)], [X, Y] = at(...n);
+      if (!this.coveredAt(fronts, X, Y, base)) this.drawTwinkle(X, Y, 0.5, Math.sin((u % 1) * Math.PI) ** 2 * 0.45 * night, '255,240,200');
     }
   }
   // 불빛 (x, y) 가 그보다 앞(깊이 base 보다 큼)에 그린 장식 그림의 불투명한 곳에 덮였나 — 그림 알파를 한 번 읽어 둠
