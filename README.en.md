@@ -154,7 +154,7 @@ For 60 seconds after each Claude or Codex response, every crop grows **twice as 
 - **Idle**: the game runs on the server, so crops keep growing with the browser closed, and for up to 12 hours (more with a town hall) while the server is off.
 - **Keys**: E decorate, H harvest all, P side panel, D diary, M music, number keys pick seeds, ? lists them all. 🔔 toggles sound effects, 🎵 the background music.
 
-The full design notes, game rules and code structure are in the [Korean README](README.md).
+You don't need these to install or play, but the full [game rules](docs/GAME.md) and [code structure](docs/DEVELOPMENT.md) are written up in Korean.
 
 ## License
 

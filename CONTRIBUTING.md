@@ -3,7 +3,7 @@
 **한국어** | [English](#english)
 
 AI Farm 에 관심 가져 주셔서 고마워요. 버그나 아이디어는 [이슈](https://github.com/kyus/ai-farm/issues)로, 코드·그림은 PR 로 보내 주세요.
-PR 을 보내기 전에 `npm test` 가 통과하는지 확인해 주세요. 개발 방법은 [README](README.md) 의 '구조' 절과 [CLAUDE.md](CLAUDE.md) 에 있어요.
+PR 을 보내기 전에 `npm test` 가 통과하는지 확인해 주세요. 개발 방법은 [개발 문서](docs/DEVELOPMENT.md)와 [CLAUDE.md](CLAUDE.md) 에 있어요.
 
 ## 기여물의 라이선스
 
@@ -24,7 +24,7 @@ PR 로 코드·그림·글을 보내면 아래에 동의하는 것으로 봐요.
 ## English
 
 Thanks for your interest in AI Farm. Report bugs and ideas as [issues](https://github.com/kyus/ai-farm/issues), and send code or art as a pull request.
-Please make sure `npm test` passes first. See the 'Structure' section of the [README](README.en.md) and [CLAUDE.md](CLAUDE.md) for how the project is put together.
+Please make sure `npm test` passes first. See the [development notes](docs/DEVELOPMENT.md) (in Korean) and [CLAUDE.md](CLAUDE.md) for how the project is put together.
 
 ### License of contributions
 

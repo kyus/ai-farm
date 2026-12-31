@@ -60,7 +60,9 @@ Claude 사용량 없이 화면만 보고 싶다면 `npm run demo` (포트 4318, 
 
 ## 개발할 때
 
-- 구조와 게임 규칙은 `README.md` 의 '구조' 절을 본다. 서버가 상태의 주인이고(`src/game.js`), 화면은 `public/`
+- 코드 구조는 `docs/DEVELOPMENT.md`, 게임 규칙은 `docs/GAME.md` 를 본다. 서버가 상태의 주인이고(`src/game.js`), 화면은 `public/`
+- **문서 나누기**: `README.md` 는 설치하는 Claude 와 처음 온 사람이 읽는다. 소개·설치·켜고 끄기만 짧게 두고 코드 이름·수치·숨은 내용은 쓰지 않는다.
+  새 기능의 상세 규칙은 `docs/GAME.md`, 구조·저장·에셋은 `docs/DEVELOPMENT.md` 에 쓴다. README 의 '무엇을 할 수 있나'는 큰 즐길 거리가 새로 생겼을 때만 한 줄 고친다 (`README.en.md` 도 함께)
 - 서버 코드(`src/`)를 바꾸면 서버를 다시 띄워야 한다. `public/` 은 새로고침만 하면 된다
 - **다시 그려도 스크롤이 튀지 않게**: 상태는 약 1초마다 오고 열린 창들이 그때마다 다시 그려진다. 스크롤 칸(`overflow: auto|scroll`)이 든 HTML 을 `innerHTML` 로 통째로 새로 쓰면 보던 자리가 맨 위로 돌아간다.
   `public/keep-scroll.js` 의 `setHtmlKeepScroll(el, html, { reset })` 을 쓴다 (내용이 같으면 안 그리고, 다르면 스크롤 자리를 옮김 · 탭을 바꿀 때만 `reset: true`).
