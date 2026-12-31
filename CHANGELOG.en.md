@@ -8,6 +8,17 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
+## 0.22.0 — 2026-12-31
+
+- 🐴 The traveling merchant now brings the Jeju pony
+- 🏕️ Fill the pony's five hearts and the farmer can ride it on expeditions — press the pony at camp to get on or off. Riding uses less food
+- 📦 A pony with five hearts delivers your first order of the day — for double the reward
+- 🌌 On starry nights a stranger visits your farm — it comes once you've finished a constellation at the observatory
+- 🔄 With more than one horse, you can switch mounts at camp
+- ⛏️ You now hunt for relics yourself at the dig site — use the shapes on the notes and the numbers on the tags to work out where they're buried. Shovels pile up while Claude works, and the shards you had are traded for shovels
+- 🏮 Every five levels down there's a deep chamber — find all three buried things to get a treasure map
+- 🗺️ Fixed treasure maps being easy to miss when they turned up in the dig
+
 ## 0.21.2 — 2026-12-31
 
 - 🦊 Fixed the gumiho's foxfire and the dragon's frost breath not coming out when you command a boss fight yourself

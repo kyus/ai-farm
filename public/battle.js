@@ -6,6 +6,7 @@ import { drawGrow, drawGrowOne, growOf } from './legend-glow.js';
 import { drawBreath, warmBreath, BREATH_ART, breathPose, breathMouth, BREATH_TAIL } from './frost-breath.js';
 import { flap, stageSrc, ROLE_COLOR, W, H, TAU, INK, petH, petCell, clamp, lerp, rnd, E, load, pacer, createKit } from './stage-kit.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
+import { rideArt } from './mount.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
 import { CUTIN, cutinEnd, cutinOut, CUT_ART, MINI, MINI_ART, drawCutin, drawMini, freezeShot, warmCutin, warmMini } from './cutin.js';
 import { createBossActs, BOSS_ART } from './boss-acts.js';
@@ -57,7 +58,7 @@ export function createBattle(canvas, o) {
     await sleep(first ? 900 : o.order ? 130 : 430);
   }
   const mouth = (u) => [atX(u) + u.h * u.k * .2, u.y - u.h * u.k * .5];
-  const turnsLeft = () => lunchTurns(lunch.left, units.filter((u) => u.isPet && !u.down).length, o.star || 1);
+  const turnsLeft = () => lunchTurns(lunch.left, units.filter((u) => u.isPet && !u.down).length, o.star || 1, o.ride);
   const cue = (n, ...a) => { if (!skip) sfx?.[n]?.(...a); };
   let raf = 0, last = 0, dead = false, now = 0, speed = o.speed || 1, tempo = 1, shows = 0, skip = false, stopMs = 0, slowMs = 0, ended = false;
   let tweens = [], parts = [], fxs = [], pops = [], ghosts = [];
@@ -81,7 +82,8 @@ export function createBattle(canvas, o) {
     if (!units.some((u) => u.boss && u.weak > .01)) return ''; if (cmd.on) return wait?.who; const e = events[hud.turn]; if (e && by[e.a]?.isPet && (e.dmg || e.miss)) return e.a; return events.slice(hud.turn + 1).find((q) => by[q.a]?.isPet && !q.skip)?.a ?? wait?.who; };
   let aimed = null; const cmd = createCommand({ c, kit: { text, grad, wood, glow, leafPath, roleIcon }, party, by, now: () => now, tween, cue: (...a) => cue(...a), atX: (u) => u.x + u.ox, midY: (u) => midY(u), heir: (u) => (baton > 0 && heir() === u.key ? baton : 0), foeFace: (u, x, y, r) => foeDisc(u, x, y, r), petFace: (u, x, y, r) => faceDisc(art[`/assets/props/pet-${u.pet}-face.webp`], x, y, r) }); // ✋ 지휘
   // 🧑‍🌾 뒤에서 응원하는 농사꾼: 싸움의 흐름을 보고 외침 (큰일이면 바로, 아니면 뜸을 두고)
-  const [kx, ky] = keeperSpot(party.length), keep = createKeeper(c, { text }, art, { x: kx, y: ky, now: () => now }), any = (xs) => xs[Math.floor(Math.random() * xs.length)];
+  const [kx, ky] = keeperSpot(party.length), keep = createKeeper(c, { text }, art, { x: kx + (o.ride ? 18 : 0), y: ky, now: () => now }), any = (xs) => xs[Math.floor(Math.random() * xs.length)];
+  keep.ride = o.ride || ''; keep.onRear = () => cue('dip', 'neigh');
   const chief = o.tips ? createGuide({ c, kit: { text, wood }, art, tween, sfx, now: () => now, calm }) : null; // 👴 첫 싸움에서만: 차례와 식량을 짚어 줌
   function tip() { if (!chief || hud.in < 1 || ended) return; if (hud.turn < 4) chief.hint('덩굴에 걸린 얼굴 순서대로 움직인다네', [52, 112, 1], 700); else if (hud.turn < 9) chief.hint('바구니의 식량을 먹으며 힘을 내는구먼', [LX, LY - 46], 700); }
   function root(e, a, x) {
@@ -592,7 +594,7 @@ export function createBattle(canvas, o) {
     const x0 = u.ox, x1 = gap(u, b, b.boss ? 190 : 74); await tween(150, (p) => { u.ox = lerp(x0, x1, p); u.y = lerp(y, b.y + 2, p); ghost(u, '#8fc8ff', 220); }, E.in); u.sx = u.sy = 1; slash(atX(b) - 20, midY(b), 118, -.35, '#8fd0ff', 280, .5); strike(u, b, { a: u.key, t: b.key, dmg: g.dmg, ko: g.ko }, { color: '#8fd0ff', heavy: true }); await sleep(230); unfocus(); await home(u, y, 320, 90); if (g.ko) await sleep(300);
   }
   async function lend(e) { // 🧑‍🌾 농부의 한 수: 뒤에서 응원하던 농부가 직접 거듦
-    const X = keep.x + 20, Y = keep.y - keep.h * .62, x = by[e.t], col = '#ffd65a'; if (skip) return;
+    const X = keep.x + 20, Y = keep.y - keep.mouth(), x = by[e.t], col = '#ffd65a'; if (skip) return;
     if (e.farm === 'horn') {
       call(t('호루라기'), col); focus(260, 480, 1.1, 240); keep.act('cheer', 1100); await sleep(160); cue('whistle'); for (let i = 0; i < 3; i++) sleep(i * 130).then(() => ring(X + 26, Y, 90 + i * 46, '#fff0b0', 460, 1, 9, 'over')); pops.push({ t: 0, x: X + 70, y: Y - 60, vx: 20, text: t('삐익!'), style: 'mock' }); await sleep(330);
       x.flash = .6; x.flashC = '#fff3a0'; ring(x.x, x.y, 150, col, 520); sparks(atX(x), midY(x), 14, col, .8); pop(x, t('한 번 더!'), 'mock', -16); await hopTo(x, { ox: x.ox }, 260, 52); squash(x); unfocus(); await sleep(160); return;
@@ -629,7 +631,7 @@ export function createBattle(canvas, o) {
     tween(500, (p) => { cam.dim = p * (win ? .4 : .72); }); await tween(900, (p) => { hud.end = p; }, E.lin); ended = true; tween(500, (p) => { hud.tap = p; });
   }
   async function play() {
-    const srcs = [...new Set([...KEEPER_ART, ...(chief ? GUIDE_ART : []), ...units.map((u) => u.src), ...party.map((p) => `/assets/props/pet-${p.pet}-face.webp`), ...(lord ? Object.values(HAECHI_ART) : []), ...units.map((u) => BOSS_ART[u.id]).filter(Boolean), ...(party.some((p) => p.pet === 'gumiho') ? [ORB, ...foxCuts().map((k) => CUT_ART[k].src)] : []), ...(party.some((p) => p.pet === 'dragon') ? [CUT_ART.dragon.src] : []), ...(party.some((p) => p.pet === 'stag') ? [CUT_ART.stag.src] : []), ...party.map((p) => MINI_ART[p.pet]?.src).filter(Boolean), stageSrc(stage, o.star)])];
+    keep.calm = true; const srcs = [...new Set([...KEEPER_ART, ...(o.ride ? rideArt([{ pet: o.ride }]) : []), ...(chief ? GUIDE_ART : []), ...units.map((u) => u.src), ...party.map((p) => `/assets/props/pet-${p.pet}-face.webp`), ...(lord ? Object.values(HAECHI_ART) : []), ...units.map((u) => BOSS_ART[u.id]).filter(Boolean), ...(party.some((p) => p.pet === 'gumiho') ? [ORB, ...foxCuts().map((k) => CUT_ART[k].src)] : []), ...(party.some((p) => p.pet === 'dragon') ? [CUT_ART.dragon.src] : []), ...(party.some((p) => p.pet === 'stag') ? [CUT_ART.stag.src] : []), ...party.map((p) => MINI_ART[p.pet]?.src).filter(Boolean), stageSrc(stage, o.star)])];
     await Promise.all([...srcs.map(async (s) => { art[s] = await load(s); }), document.fonts?.load("40px 'Jua'")]);
     if (dead) return; const wing = units.some((u) => u.wing), fox = units.some((u) => u.pet === 'gumiho'), deer = units.some((u) => u.pet === 'stag'), jobs = [...(lord?.warm() || []), ...units.filter((u) => BOSS_ART[u.id]).flatMap((u) => beast.warm(u.id))]; // 큰 그림 미리 올리기: 한 장면에 하나씩 (한꺼번에 하면 싸움 첫머리가 멈칫)
     if (wing) for (let k = 0; k < BREATH_ART; k++) jobs.push(() => warmBreath(k));

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { RUMOR_PRICE, RUMOR_S, Game, DECOR, DECOR_LEVELS, ERRAND, ERRAND_LV, ERRAND_PRICE, ERRAND_DAY, ERRAND_GIFT, GOURMET_NAME, BOX_HEARTS, REGULAR_STEPS, KITCHEN_BOXES, CROPS, levelNeed, PET_ERRAND_SHARE, PET_TREAT_LOVE, PET_LOVE_PER_DAY, PET_LOVE_MAX, ERRAND_TRIP_S } from '../src/game.js';
+import { visitView } from '../src/village.js';
+import { NARU_HOME, NARU_ART, RUMOR_PRICE, RUMOR_S, Game, DECOR, DECOR_LEVELS, ERRAND, ERRAND_LV, ERRAND_PRICE, ERRAND_DAY, ERRAND_GIFT, GOURMET_NAME, BOX_HEARTS, REGULAR_STEPS, KITCHEN_BOXES, CROPS, levelNeed, PET_ERRAND_SHARE, PET_TREAT_LOVE, PET_LOVE_PER_DAY, PET_LOVE_MAX, ERRAND_TRIP_S } from '../src/game.js';
 
 const sig2 = (v) => { const e = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / e) * e; };
 // 창고·게시판·특등급 작물·코인이 있는 농장. center: 심부름센터를 지어 둘지
@@ -149,4 +150,19 @@ test('🥚 황금알 줍기: 찾은 알 중 몇 개는 심부름꾼 몫 · 그�
   lay([9101]); g.eggErrand(now + 2 * trip); lay([9102, 9103]); g.advanceErrand(now + 3 * trip, coin); assert.deepEqual([s.errandBack.n, s.errandBack.take], [3, 0], '하나뿐일 때 맡겼으면 그사이 더 나와도 안 챙김');
   lay(uids); g.eggErrand(now + 2 * trip); assert.equal(s.errandJob.take, 7); for (const u of uids.slice(2)) g.collectGoldenEgg(u, coin); g.advanceErrand(now + 3 * trip, coin); assert.deepEqual([s.errandBack.n, s.errandBack.take], [2, 1], '손수 주워 모자라면 하나는 남김');
   lay([9101]); g.eggErrand(now + 3 * trip); g.collectGoldenEgg(9101, coin); const c1 = s.coins; g.advanceErrand(now + 4 * trip, coin); assert.equal(s.errandBack.n, 0); assert.equal(s.coins, c1);
+});
+
+test('🏠 나루네 살림: 심부름값이 몰래 쌓여 다음 날 집이 바뀜 · 빈손으로 오면 안 쌓임 · 몰아 맡겨도 한 번에 2까지', () => {
+  const g = farm(), s = g.state, day = new Date(2026, 11, 26, 10).getTime(), T = ERRAND_TRIP_S.guest * 1000; let now = day;
+  const guest = () => { s.orders = s.orders.filter((o) => !o.gourmet); assert.ok(g.callErrand(null, now).ok); now += T; g.advanceErrand(now); };
+  guest(); assert.equal(s.naru.n, 1); guest(); assert.equal(s.naru.n, 3); guest(); guest(); assert.equal(s.naru.n, 7, '1 + 2 + 2 + 2'); assert.equal(g.view().naruHome, 0);
+  s.orders = s.orders.filter((o) => !o.gourmet); g.callErrand(null, now); s.orders.push({ id: 1, gourmet: true, items: {} }); now += T; g.advanceErrand(now); assert.ok(s.errandBack.refund); assert.equal(s.naru.n, 7);
+  s.naru.n = NARU_HOME[0] - 0.5; guest(); assert.equal(s.naru.home, 1); assert.equal(g.naruHome(now), 0, '그날은 그대로'); assert.equal(g.naruHome(now + 24 * 3600_000), 1, '다음 날 보면 바뀌어 있음');
+  s.naru.n = 1e6; now += 24 * 3600_000; guest(); assert.equal(s.naru.home, Math.min(2, NARU_ART), '그림이 있는 단계까지 · 하루에 한 단계');
+  for (const want of [3, 3]) { now += 24 * 3600_000; s.errand.n = 0; s.orders = s.orders.filter((o) => !o.gourmet); g.naruEarn(1, now); assert.equal(s.naru.home, Math.min(want, NARU_ART), '4단계가 마지막'); }
+});
+
+test('🏠 나루네 살림: 전부터 맡겨 온 농장은 다녀온 횟수로 어림 · 손님에겐 집 단계만', () => {
+  const g = farm(), s = g.state; s.errandBack = { id: 16, kind: 'eggs', at: 1 }; s.rumor = { id: 4, day: '2026-12-01', back: { star: 1, theme: 'moss', at: 1 } };
+  assert.equal(g.naru().n, 24); const v = visitView(g.view(), { name: 'x' }); assert.equal(v.naruHome, 0); assert.ok(!('naru' in v) && !('naru' in g.view()), '쌓인 값은 어디에도 안 내보냄');
 });

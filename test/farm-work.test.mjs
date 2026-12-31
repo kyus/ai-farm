@@ -1217,7 +1217,7 @@ test('떠돌이 상인: 희귀품 2개 + 상인 전용 반려동물 1마리, 아
   g.seasonAt = () => 'summer'; // 여름: 계절 한정 가운데 아기 수달만
   const pets = DECOR.filter((d) => d.merchant && !d.noTrade && d.pet && !d.soon && (!d.season || d.season === 'summer')).map((d) => d.id); // soon: 그림이 아직 없어 상인이 안 내놓음
   assert.ok(rares.length >= 6);
-  assert.deepEqual(pets.sort(), ['alpaca-barn', 'fawn-nest', 'fox-den', 'hedgehog-burrow', 'otter-holt', 'panda-house', 'raccoon-log', 'red-panda-stump']);
+  assert.deepEqual(pets.sort(), ['alpaca-barn', 'fawn-nest', 'fox-den', 'hedgehog-burrow', 'otter-holt', 'panda-house', 'pony-stable', 'raccoon-log', 'red-panda-stump']);
   for (let k = 0; k < 30; k++) {
     const items = g.makeTrades().filter((x) => !x.ticket).map((x) => x.item);
     assert.equal(items.length, MERCHANT_TRADES);
@@ -1659,7 +1659,6 @@ test('아기 카피바라: 온천 둘레 친구들의 하트 5개 능력이 1.3�
 test('하트 5개 능력: 모든 종에 설명이 있음', () => {
   const species = new Set(DECOR.filter((d) => d.pet).map((d) => d.pet.split('-')[0]));
   species.delete('dragon'); // 눈꽃 아기 용의 농장 능력은 아직 안 정함
-  species.delete('pony'); // 제주 조랑말도 아직
   for (const sp of species) assert.ok(PET_SKILLS[sp], sp);
 });
 

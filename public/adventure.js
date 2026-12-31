@@ -10,6 +10,7 @@ import { createMapMoss } from './map-moss.js';
 import { createBattle, FOE, MOOD, petSpot, foeSpot } from './battle.js';
 import { createLobby, CAMP_ART, campFaces } from './lobby.js';
 import { createKeeper, KEEPER_ART, keeperSpot } from './keeper.js';
+import { rideArt } from './mount.js';
 import { leadGauge } from './tactics.js';
 import { createGuide, GUIDE_ART } from './exp-guide.js';
 import { SEASON, createAir, seasonSky, HAECHI_ART, drawMerry, haechiFace } from './haechi.js';
@@ -46,10 +47,10 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   function unit(p, x, y) { const P = pets[p.pet]; return { ...p, max: p.max ?? p.hp, isPet: true, x, y, ...petCell(p.pet, P), h: petH(p.pet), k: y < 560 ? .92 : 1, ox: 0, z: 0, sx: 1, sy: 1, rot: 0, alpha: 1, frame: 8, run: 0, ph: rnd(0, TAU), hpv: p.hp, hpg: p.hp, hud: 0, lift: 0, bend: 0, bv: 0, str: 0, px: 0, pz: 0, soft: 1, face: 1, down: p.hp <= 0 }; }
   function gather() { // 서버 상태 → 화면의 원정대
     run = api.run(); ui.coins = run.loot.coins; ui.stone = run.loot.stone || 0; Object.assign(yr, { from: 0, to: seasonOf(run.nodes.find((n) => n.id === run.pos)?.L), mix: 1 });
-    units = run.party.map((p, k) => unit(p, ...petSpot(k))); const [x, y] = keeperSpot(units.length); keep = createKeeper(c, kit, art, { x, y, now: () => now });
+    units = run.party.map((p, k) => unit(p, ...petSpot(k))); const [x, y] = keeperSpot(units.length); keep = createKeeper(c, kit, art, { x, y, now: () => now }); keep.onRear = neigh; if ((keep.ride = run.ride || '')) keep.x += 18; // 말은 길어서 조금 안쪽으로
   }
   function sync() { run = api.run() || run; music.depth(run.pos == null ? 0 : run.nodes.find((n) => n.id === run.pos).L / layersOf(run.star)); for (const u of units) { const p = run.party.find((q) => q.key === u.key); if (p) { u.hp = p.hp; if (u.hpv !== p.hp) { u.hud = 1; u.hpv = p.hp; } u.down = p.hp <= 0; } } ui.coins = run.loot.coins; ui.stone = run.loot.stone || 0; }
-  const lunchLeft = () => lunchTurns(run.lunch?.meals || 0, alive().length, run.star), lunchArt = () => Object.keys(run.lunch?.items || {}).slice(-3); // 🧺 남은 턴 · 바구니 위로 보이는 작물
+  const lunchLeft = () => lunchTurns(run.lunch?.meals || 0, alive().length, run.star, run.ride), lunchArt = () => Object.keys(run.lunch?.items || {}).slice(-3); // 🧺 남은 턴 · 바구니 위로 보이는 작물
   const squash = (u, v = .16) => { u.sx = 1 + v; u.sy = 1 - v; return move(u, { sx: 1, sy: 1 }, 260, E.back); };
   const hop = async (u, z = 40, ms = 280) => { await tween(ms, (p) => { u.z = Math.sin(p * Math.PI) * z; }, E.lin); squash(u); };
 
@@ -60,6 +61,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   const label = (n) => (n.hidden ? 'secret' : n.type);
   const mood = () => MOOD[run?.theme] || MOOD.moss;
   const teach = () => !!run && run.phase !== 'camp' && !run.star; // 👴 촌장의 낡은 지도 (별 0): 길목마다 촌장이 일러 줌
+  const neigh = () => sfx.dip('neigh'); // 🐴 말이 앞발을 들 때
   const placeName = () => [t(teach() ? EXP_GUIDE.name : stageOf(run.theme).name), floorShown(run.floor) ? t('{n}층', { n: run.floor }) : ''].filter(Boolean).join(' '), heart = () => run?.star === HEART_STAR, traitName = (id) => (MAP_TRAITS[id] ? t(MAP_TRAITS[id].name) : ''), mapNames = (r) => (r.mapStars || [1]).map((n, i) => ['★'.repeat(n), t(THEMES[r.mapThemes?.[i]]?.name || '')].filter(Boolean).join(' ')).join(' · '), nameOf = (k) => (k === 'boss' ? t(teach() ? EXP_GUIDE.boss : stageOf(run.theme).boss[run.trait === 'rage' ? 'angry' : 'name']) : t(ROOM[k][0]));
   function scenery() { // 지나치는 풍경: 빛나는 버섯·그루터기 (서는 자리엔 안 둠)
     for (let x = W + 60; x < TRIP - 260; x += rnd(170, 340)) { const set = SCENE[run.theme] || SCENE.moss, k = set[Math.floor(rnd(0, set.length))], back = Math.random() < .7; objs.push({ kind: 'prop', img: k, x, y: back ? rnd(462, 486) : rnd(676, 700), h: rnd(70, 120) * (back ? .9 : 1.25), flip: Math.random() < .5, glow: k === 'glow' || k === 'crystal' }); }
@@ -150,7 +152,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
       v.q = p; const at = x.from + x.gain * p, lv = cmdAt(at).lv; if (lv > v.lv) { v.lv = lv; if (at < old) return; sfx.bless(); v.up = true; keep.joy('', 1300); const [X, Y] = credAt(); sparkle(X, Y + 60, 26, '#ffd65a', 90); pop(X + 40, Y - 44, t('지휘 Lv.{n}!', { n: lv }), ['#fff7c0', '#ffb02e'], 44, 1900); }
     }, E.io); if (stay) return; await sleep(1500); if (cred === v) { await tween(300, (p) => { v.a = 1 - p; }); if (cred === v) cred = null; if (v.up && on && keep) keep.say(t('작전이 떠올랐어! 야영지에서 짜 보자'), 2800); }
   }
-  const credAt = () => [clamp(keep.x + (keep.ox || 0), 128, W - 128), keep.y - 252];
+  const credAt = () => [clamp(keep.x + (keep.ox || 0), 128, W - 128), keep.y - (keep.ride ? keep.tall() + 66 : 252)];
   function drawCred() { if (!cred || !keep) return; const [x, y] = credAt(); leadGauge(c, kit, { x, y, w: 190, at: cred.from + cred.gain * cred.q, gain: Math.round(cred.gain * cred.q), a: cred.a }); }
   async function rejoin() { // 싸우다 나갔다 돌아옴: 그 자리에서 이어 싸움
     const r = await api.order(null, null); if (!r?.ok) return fork(); return meet(r.room, run, run.nodes.find((n) => n.id === r.room.id));
@@ -164,7 +166,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     const tally = (events) => { const after = Object.fromEntries([...party, ...foes, ...kidsIn(events)].map((u) => [u.key, u.hp])); for (const e of events) for (const f of blows(e)) after[f.t] = Math.max(0, after[f.t] + (f.heal || 0) - (f.dmg || 0)); return after; }; let got = from; // got: 화면에 넘긴 사건 수
     const order = async (x) => { const r = await api.order(room.n, x); if (!r?.ok) return null; const events = r.room.events.slice(got); got = r.room.events.length; room = r.room; return { events, wait: room.wait, win: room.win, stone: boss ? 0 : room.stone, loot: room.coins && !boss ? fmtCost(room.coins) : '', after: tally(room.events.slice(from)) }; };
     await new Promise((ok) => {
-      bt = createBattle(cv, { party, foes, after: tally(room.events.slice(from)), events: room.events.slice(from), open: from ? [] : room.open, win: room.win, wait: room.wait, on: room.now && room.wait?.on, order: room.wait && order, stage: run.theme, star: run.star, season: heart() && !boss ? node.L : undefined, stone: boss ? 0 : room.stone, pets, sfx, speed, onSpeed: (v) => { speed = v; }, seamless: true, food: room.now ? room.now.food : room.food, lunch: before.lunch, tips: teach() && !node.L, loot: room.coins && !boss ? fmtCost(room.coins) : '',
+      bt = createBattle(cv, { party, foes, after: tally(room.events.slice(from)), events: room.events.slice(from), open: from ? [] : room.open, win: room.win, wait: room.wait, on: room.now && room.wait?.on, order: room.wait && order, stage: run.theme, star: run.star, ride: run.ride, season: heart() && !boss ? node.L : undefined, stone: boss ? 0 : room.stone, pets, sfx, speed, onSpeed: (v) => { speed = v; }, seamless: true, food: room.now ? room.now.food : room.food, lunch: before.lunch, tips: teach() && !node.L, loot: room.coins && !boss ? fmtCost(room.coins) : '',
         onHeat: music.heat, onHush: () => music.scene(null, 1.4), onResult: (w) => { if (w) { music.scene(boss ? 'home' : 'cave'); sfx.win(); } else { music.scene('lose', .9); if (!music.on) sfx.lose(); } /* 음악을 꺼 두었으면 뿔피리로 */ }, onEnd: ok });
       bt.play();
     });
@@ -269,7 +271,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     box = document.createElement('div'); box.className = 'adv'; box.style.visibility = 'hidden'; box.innerHTML = '<canvas></canvas>'; document.body.appendChild(box); canvas = box.firstChild; c = canvas.getContext('2d'); kit = createKit(c, calm);
     Object.assign(ui, { iris: 0, hud: 0, title: 0, map: 0, ask: null, done: null, doneP: 0, dim: 0, flash: 0, shake: 0, mark: 0, cover: null, piece: null, charm: null, gate: 0, light: 0 }); tweens = []; parts = []; pops = []; objs = []; s = 0; trip = tripWas = 0; now = 0; mode = 'lock'; lob = null; lesson = ''; told = {}; keep = null; guide = createGuide({ c, kit, art, tween, sfx, now: () => now, calm }); if (camp) { run = api.run() || { phase: 'camp', theme: 'moss', star: 0 }; units = []; } else gather();
     motes = Array.from({ length: 30 }, () => ({ x: rnd(0, W), y: rnd(120, 640), v: rnd(6, 20), p: rnd(0, TAU), s: rnd(6, 15) })); ui.seeds = Array.from({ length: 24 }, () => [rnd(.7, 1.3), rnd(-20, 20), rnd(0, TAU)]);
-    const srcs = [stageSrc(run.theme, run.star), ...Object.values(PROP), ...KEEPER_ART, ...GUIDE_ART, ...Object.keys(FOE).filter((k) => k !== 'haechi' || run.theme === 'heart').map((k) => `/assets/props/foe-${k}.webp`), ...(run.theme === 'heart' ? Object.values(HAECHI_ART) : []), ...units.flatMap((u) => [u.src, `/assets/props/pet-${u.pet}-face.webp`]), ...(camp ? [...CAMP_ART, ...campFaces([...api.view().roster, ...(api.view().shy || [])])] : [])];
+    const srcs = [stageSrc(run.theme, run.star), ...Object.values(PROP), ...KEEPER_ART, ...rideArt(camp ? api.view().mounts : run.ride && [{ pet: run.ride }]), ...(camp ? (api.view().mounts || []).map((m) => `/assets/props/pet-${m.pet}-face.webp`) : []), ...GUIDE_ART, ...Object.keys(FOE).filter((k) => k !== 'haechi' || run.theme === 'heart').map((k) => `/assets/props/foe-${k}.webp`), ...(run.theme === 'heart' ? Object.values(HAECHI_ART) : []), ...units.flatMap((u) => [u.src, `/assets/props/pet-${u.pet}-face.webp`]), ...(camp ? [...CAMP_ART, ...campFaces([...api.view().roster, ...(api.view().shy || [])])] : [])];
     await Promise.all([done, document.fonts?.load("40px 'Jua'"), ...srcs.map(async (x) => { art[x] = await load(x); })]);
     canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerdown', onDown); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp); addEventListener('keydown', onKey, true);
     box.style.visibility = ''; document.body.classList.add('adv-on'); ir.remove(); last = performance.now(); raf = requestAnimationFrame(loop);
@@ -277,7 +279,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     openCamp();
   }
   function openCamp(first) {
-    keep = createKeeper(c, kit, art, { x: 552, y: 404, h: 138, now: () => now }); keep.face = -1; keep.flag = false;
+    keep = createKeeper(c, kit, art, { x: 552, y: 404, h: 138, now: () => now }); keep.onRear = neigh; keep.face = -1; keep.flag = false; keep.ride = api.view().mounts?.find((m) => m.uid === api.view().ride)?.pet || ''; keep.trot = true;
     lob = createLobby({ gift: drawGift, query, help: (key) => guide.say(key), chief: () => !teach() && !lesson, first, keep, c, kit, art, ui, units, run, api, view: api.view, now: () => now, spots: () => spots, hover: () => hover, unit, tween, sleep, move, hop, squash, dust, sparkle, part, low() { for (const p of parts) if (p.low) drawPart(p); }, pop, plank, button: (k, x, y, name, draw, below) => button(k, x, y, name, draw || GLYPH[k], below), icon, drawPet, sfx, music });
     mode = 'lobby'; tween(800, (p) => { ui.iris = p; }, E.io); if (teach() && first !== 'again') sleep(700).then(() => on && guide.say('camp', api.view().roster.some((p) => p.lent) ? 'lent' : '')); else if (lesson) sleep(700).then(() => on && guide.say(lesson));
   }
@@ -313,7 +315,7 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
   const dare = (sure) => (k) => { sfx.tap(); ui.ask = null; hover = ''; mode = 'lobby'; if (k === 'yes') setOut(sure); };
   async function setOut(sure = 0) { // sure: 1 센 지도여도 · 2 치료할 펫이 없어도 · 3 도시락이 적어도 · 4 귀한 지도를 내도. 야영지에서 동굴로: 모두 달려 나가면 화면이 닫혔다가 동굴에서 열림
     if (mode !== 'lobby' || !lob.picked.length || run.phase !== 'party') return; const need = recOf(run.star, run.theme, run.floor), sum = lob.power; const n = lob.turns; if (!Object.keys(lob.lunch).length) { sfx.boing(); lob.openPack(); return pop(836, 380, t('빈속으로는 못 싸워요'), undefined, 27); } const bare = !!run.star && !api.view().roster.some((p) => p.role === 'healer' && lob.picked.includes(String(p.uid))); if (run.star && sure < 1 && sum < need * EXP_WARN) return warn(sum, need, bare); if (bare && sure < 2) return unhealed(); if (sure < 3 && n < EXP_LUNCH_WARN[run.star]) return thin(n); if (sure < 4 && heart() && farePrize(run.fare, api.view())) return spare(); mode = 'lock'; hover = ''; sfx.tap(); lob.off(true); const r = await api.start(lob.picked, lob.lunch, lob.bell); if (!r?.ok && !(await remap(r))) { lob.off(false); mode = 'lobby'; return; }
-    sfx.depart(); music.scene('cave'); keep.face = 1; keep.flag = true; keep.cheer(t('자, 출발!'), 700); const go = units.filter((u) => !u.gone); await Promise.all([...go.map((u) => hop(u, 46, 260)), sleep(420)]); keep.run = 1; move(keep, { ox: W + 160 - keep.x }, 1300, (p) => p * p); for (const u of go) { u.run = 1; u.face = 1; u.bv -= 500; } const st = setInterval(() => { if (!document.hidden) sfx.step(); }, 130);
+    sfx.depart(); music.scene('cave'); keep.face = 1; keep.flag = true; keep.trot = false; if (keep.ride) { keep.joy(t('자, 출발!'), 1150); await sleep(560); if (!on) return; } else keep.cheer(t('자, 출발!'), 700); const go = units.filter((u) => !u.gone); await Promise.all([...go.map((u) => hop(u, 46, 260)), sleep(420)]); keep.run = 1; move(keep, { ox: W + 160 - keep.x }, 1300, (p) => p * p); for (const u of go) { u.run = 1; u.face = 1; u.bv -= 500; } const st = setInterval(() => { if (!document.hidden) sfx.step(); }, 130);
     go.forEach((u, k) => sleep(k * 70).then(() => move(u, { ox: W + 160 - u.x }, 1150, (p) => p * p))); await sleep(620); await tween(calm ? 150 : 560, (p) => { ui.iris = 1 - p; }, E.io); clearInterval(st); if (!on) return;
     lob = null; tweens = []; parts = []; pops = []; gather(); await Promise.all(units.map(async (u) => { art[u.src] ||= await load(u.src); })); trail();
   }

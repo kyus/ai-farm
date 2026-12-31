@@ -46,3 +46,31 @@ export const RELICS = {
 export const RELIC_SEASONS = Object.keys(RELICS);
 export const RELIC = Object.fromEntries(RELIC_SEASONS.flatMap((s) => RELICS[s].map((r, k) => [r.id, { ...r, season: s, k }])));
 export const relicImg = (id) => `/assets/relics/${id}.webp`;
+// 유물인 줄 알았던 고물: 짝이 되는 유물과 윤곽이 비슷함 (골라 파기에서만 나옴 · 유물마다 하나씩)
+export const JUNK = {
+  'seed-jar': { name: '찌그러진 냄비', story: '라면 세 개까지는 거뜬하겠는데요?' },
+  'rain-flute': { name: '대걸레 자루', story: '불어 봤는데 소리는 안 나고 걸레 냄새만 나요' },
+  'sprout-bowl': { name: '금 간 바가지', story: '테이프까지 붙여 쓴 걸 보니 누가 참 아꼈나 봐요' },
+  'stone-plough': { name: '먹다 남은 피자', story: '한 입 베어 물고 왜 묻었을까요? 맛이 없었나…' },
+  'market-coin': { name: '녹슨 병뚜껑', story: "뒤집어 봤는데 '한 병 더'는 없네요" },
+  'swallow-seal': { name: '고무 오리', story: '눌러 보니 아직도 삑 소리가 나요!' },
+  'snow-lantern': { name: '빈 우유갑', story: '흔들어 보니 한 방울도 안 남았어요. 참 알뜰하게 마셨네요' },
+  'hearth-pot': { name: '멈춘 자명종', story: '종이 안 울려서 여태 땅속에서 자고 있었나 봐요' },
+  'star-compass': { name: '빈 참치 캔', story: '가시만 남은 걸 보니 고양이가 먼저 다녀갔네요' },
+  'frost-mirror': { name: '눌어붙은 프라이팬', story: '거울인 줄 알고 들여다봤는데 달걀이랑 눈이 마주쳤어요' },
+  'wool-spindle': { name: '먼지 붙은 왕사탕', story: '세 번 털면 먹어도… 안 되겠죠?' },
+  'village-key': { name: '개구리 칫솔', story: '문은 못 열어도 이는 닦을 수 있겠어요' },
+  'sun-disc': { name: '타다 만 모기향', story: '보고 있으니까 눈이 뱅글뱅글 돌아요' },
+  'bee-amulet': { name: '끊어진 전구', story: '좋은 생각이 떠오르려다 말았어요' },
+  'melon-cup': { name: '금 간 고양이 머그컵', story: '고양이가 깰까 봐 살살 들었어요' },
+  'straw-doll': { name: '빨간 내복', story: '무릎까지 기워 입은 걸 보니 참 따뜻했나 봐요' },
+  'well-bucket': { name: '모래놀이 양동이', story: '모래성 짓다가 저녁밥 먹으러 갔나 봐요' },
+  'festival-mask': { name: '쓰고 버린 마스크팩', story: '옛날 탈보다 피부가 좋은데요?' },
+  'golden-sickle': { name: '까다 만 바나나', story: '황금빛에 깜빡 속았네요. 밟고 넘어지지 않은 게 다행이에요' },
+  'acorn-necklace': { name: '줄줄이 소시지', story: '목에 걸면 동네 강아지가 다 따라오겠어요' },
+  'scale-weights': { name: '먹다 남은 케이크', story: '누구 생일이었을까요? 늦었지만 축하해요!' },
+  'scarecrow-bell': { name: '깃털 빠진 셔틀콕', story: '흔들어도 소리는 안 나고 깃털만 빠져요' },
+  'grain-tablet': { name: '화면 깨진 태블릿', story: '옛날 판 대신 요즘 판이 나왔네요. 충전기도 묻혀 있을까요?' },
+  'maple-comb': { name: '금니 박힌 틀니', story: '촌장 할아버지, 혹시 이거 찾으셨어요?' },
+};
+export const junkImg = (id) => `/assets/relics/junk-${id}.webp`;

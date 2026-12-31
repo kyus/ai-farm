@@ -160,8 +160,8 @@ export const EXP_GROW = { p: { 2: 0.1, 3: 0.25 }, sure: 8, round: 9, step: [0.01
 export const growGain = (n) => EXP_GROW.step[Math.min(EXP_GROW.step.length - 1, Math.floor((n - 1) / EXP_GROW.round))]; // n 번째 하나의 몫
 export const growSum = (n) => { let sum = 0; for (let k = 1; k <= n; k += EXP_GROW.round) sum += growGain(k) * Math.min(EXP_GROW.round, n - k + 1); return Math.round(sum * 1e4) / 1e4; };
 export const growPct = (x) => Math.round(x * 1000) / 10; // 0.105 → 10.5
-export const GUMIHO_STONE_P = 0.2, gumihoStoneP = (n) => Math.min(1, GUMIHO_STONE_P + growSum(n) * 2); // 🌙 하트 5개 구미호: 유물 조각을 하나 캘 때 강화 원석이 함께 나올 확률 (여우불 하나에 두 배씩: +2%p)
-export const skillWith = (pet, text, n) => (pet === 'gumiho' && n ? text.replace('20%', `${Math.round(gumihoStoneP(n) * 100)}%`) : text); // 능력 글의 확률도 지금 값으로
+export const GUMIHO_STONE_P = 0.15, gumihoStoneP = (n) => Math.min(1, GUMIHO_STONE_P + growSum(n) * 1.5); // 🌙 하트 5개 구미호: 발굴지에서 흙을 한 칸 팔 때 강화 원석이 함께 나올 확률 (여우불 하나에 +1.5%p)
+export const skillWith = (pet, text, n) => (pet === 'gumiho' && n ? text.replace('15%', `${Math.round(gumihoStoneP(n) * 100)}%`) : text); // 능력 글의 확률도 지금 값으로
 export const TROPHIES = [{ id: 'trophy-golem-1', boss: 'golem', star: 1, name: '혼쭐난 이끼 골렘' }, { id: 'trophy-golem-2', boss: 'golem', star: 2, name: '은빛 이끼 골렘' }, { id: 'trophy-golem-3', boss: 'golem', star: 3, name: '금빛 이끼 골렘' }, { id: 'trophy-mammoth-1', boss: 'mammoth', star: 1, name: '혼쭐난 서리 매머드' }, { id: 'trophy-mammoth-2', boss: 'mammoth', star: 2, name: '은빛 서리 매머드' }, { id: 'trophy-mammoth-3', boss: 'mammoth', star: 3, name: '금빛 서리 매머드' },
   ...[[4, '숲의 해치 석상'], [8, '은빛 해치 석상'], [16, '금빛 해치 석상'], [32, '사계절 해치 석상']].map(([floor, name], i) => ({ id: `trophy-haechi-${i + 1}`, boss: 'haechi', star: HEART_STAR, floor, name }))]; // 🌳 숲의 심장은 그 층을 이기면 꼭 (floor)
 // 🔔 깨우는 방울: 챙겨 가면 싸우다 처음 쓰러진 펫을 최대 체력의 이만큼으로 한 번 일으키고 사라짐 (원정에 하나 · 안 울리면 그대로 남음). 쉬운 던전에서 얻어 어려운 던전에 쓰는 것
@@ -325,7 +325,10 @@ export const EXP_LUNCH_LOW = 20, EXP_LUNCH_WARN = { 0: 20, 1: 80, 2: 100, 3: 130
 export const EXP_FEAST = { turns: 50, xp: 0.3 };
 export const feastBonus = (meals, pets, star) => (pets > 0 ? Math.min(1, meals / (EXP_FEAST.turns * pets * EXP_LUNCH_EAT[star])) * EXP_FEAST.xp : 0);
 export const lunchMeals = (l) => (l ? Object.entries(l.items || {}).reduce((a, [id, n]) => a + n * (EXP_LUNCH[id] || 0), l.open || 0) : 0); // 바구니에 남은 식량
-export const lunchTurns = (meals, pets, star) => (pets > 0 ? Math.floor(meals / (pets * EXP_LUNCH_EAT[star])) : 0);
+// 🐴 농부의 탈것: 펫 넷은 싸우고 농부는 탐 — 자리·힘·훈련과 상관없고, 짐을 실어 줘서 식량이 덜 듦(eat). 하트를 다 채운 적이 있으면 태워 줌
+export const MOUNTS = { pony: { eat: 0.8 }, 'pony-night': { eat: 0.8 } }; // 밤하늘 망아지도 조랑말과 같음
+export const eatOf = (star, ride) => Math.round(EXP_LUNCH_EAT[star] * (MOUNTS[ride]?.eat || 1)); // 펫 하나가 한 차례에 먹는 식량
+export const lunchTurns = (meals, pets, star, ride) => (pets > 0 ? Math.floor(meals / (pets * eatOf(star, ride))) : 0);
 export function eatLunch(l, meals) { // 먹다 만 것부터, 그다음 싼 작물부터. open: 먹다 만 작물에 남은 식량
   let need = meals; const o = Math.min(l.open || 0, need); l.open = (l.open || 0) - o; need -= o;
   for (const [id, k] of Object.entries(EXP_LUNCH)) { if (need <= 0) break; const n = Math.min(l.items[id] || 0, Math.ceil(need / k)); if (!n) continue; l.items[id] -= n; if (!l.items[id]) delete l.items[id]; const over = n * k - need; need = Math.max(0, -over); if (over > 0) l.open += over; }

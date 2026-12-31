@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, DECOR, levelNeed, DIG_EVERY_S, DIG_MAX, DIG_SEASON_FERT, DIG_GOLD_P, DIG_MAP_P, DIG_MAP_SURE, DIG_GILT_P, DIG_GILT_FX, relicStandId, relicGiltId } from '../src/game.js';
+import { Game, DECOR, levelNeed, DIG_SEASON_FERT, DIG_GOLD_P, DIG_MAP_P, DIG_MAP_SURE, DIG_GILT_P, DIG_GILT_FX, relicStandId, relicGiltId } from '../src/game.js';
+import { SITE } from '../src/dig-site.js';
 import { RELICS, RELIC, RELIC_PIECES } from '../public/relics.js';
 
 const newGame = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-farm-dig-')), 'save.json'));
@@ -25,18 +26,20 @@ test('⛏️ 유물: 계절마다 6개 · id 겹치지 않음 · 효과 종류�
   for (const r of Object.values(RELIC)) assert.ok(['grow', 'gain', 'sell', 'order'].includes(r.fx) && r.v > 0 && r.v <= 0.05, r.id);
 });
 
-test('⛏️ Claude 가 일하는 동안만 · 일한 20분마다 조각 하나 · 3개까지 쌓임', () => {
-  const g = withDig();
-  working(g, false); g.advanceDig(DIG_EVERY_S * 3, true);
-  assert.equal(g.state.dig.shards.length, 0, '일 안 하면 안 팜');
-  working(g, true); g.advanceDig(DIG_EVERY_S - 1, true);
-  assert.equal(g.state.dig.shards.length, 0);
-  g.advanceDig(1, true);
-  assert.equal(g.state.dig.shards.length, 1);
-  g.advanceDig(DIG_EVERY_S * 10, true);
-  assert.equal(g.state.dig.shards.length, DIG_MAX, '다 차면 쉼');
-  g.state.decor = g.state.decor.filter((x) => x.id !== 'dig-site'); g.advanceDig(1, true);
-  assert.equal(g.state.dig.shards.length, 0, '발굴지를 치우면 조각도 묻힘');
+test('⛏️ 발굴지를 세우면 흙판이 열리고 삽 12자루 · Claude 가 일하는 동안만 15분마다 한 자루 · 40자루까지', () => {
+  const g = withDig(), D = g.state.dig;
+  working(g, false); g.advanceDig(SITE.every * 3, true);
+  assert.ok(D.site.first, '처음엔 배우는 작은 판'); assert.equal(D.shovel, SITE.start, '일 안 하면 안 모임');
+  working(g, true); g.advanceDig(SITE.every - 1, true); assert.equal(D.shovel, SITE.start);
+  g.advanceDig(1, true); assert.equal(D.shovel, SITE.start + 1);
+  g.advanceDig(SITE.every * 100, true); assert.equal(D.shovel, SITE.max, '다 차면 쉼');
+  const site = D.site; g.state.decor = g.state.decor.filter((x) => x.id !== 'dig-site'); D.shovel = 5; g.advanceDig(SITE.every * 3, true);
+  assert.equal(D.shovel, 5); assert.equal(D.site, site, '치워도 흙판은 그대로');
+});
+test('⛏️ 옛 방식으로 모아 둔 것: 찾은 유물·금빛·골동품은 그대로 · 나와 있던 조각과 맞추다 만 조각은 삽으로', () => {
+  const g = withDig(), D = g.state.dig; working(g, false); Object.assign(D, { shards: [{ id: 1, at: 0 }, { id: 2, at: 1 }], got: { 'snow-lantern': 5, 'seed-jar': 3 }, gold: { 'snow-lantern': 3 }, antique: 23, acc: 700 });
+  g.advanceDig(1, true); assert.deepEqual(D.got, { 'snow-lantern': 5 }); assert.deepEqual(D.gold, { 'snow-lantern': 3 }); assert.equal(D.antique, 23); assert.equal(D.acc, 700); assert.deepEqual(D.shards, []); assert.equal(D.shovel, SITE.start + 5 * SITE.swap);
+  g.advanceDig(1, true); assert.equal(D.shovel, SITE.start + 5 * SITE.swap, '한 번만');
 });
 
 test('⛏️ 조각 줍기 → 지금 계절의 덜 맞춘 유물 하나에 · 복원하면 효과 · 계절을 다 맞추면 비료, 그 뒤엔 골동품 코인', () => {
