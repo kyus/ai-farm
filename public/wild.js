@@ -6,7 +6,7 @@ const DOWN = 3.1, UP = 2.5, START = 1.05, RISE = 150, RUN = 7; // 내려오는 �
 const KIND = 'pony-night', PASS = 300; // 스쳐 가는 밤: 다시 들르기까지 초
 
 export class WildFoal {
-  constructor(sc, K) { this.sc = sc; this.K = K; this.g = null; this.mode = 'away'; this.t0 = 0; } // K: scene.js 의 iso · PETS · centerOf
+  constructor(sc, K) { this.sc = sc; this.K = K; this.g = null; this.mode = 'away'; this.t0 = 0; this.kind = KIND; this.tint = '120,150,255'; } // K: scene.js 의 iso · PETS · centerOf
   get w() { return this.sc.state?.wild || null; }
   get visit() { return this.w.visit + (this.w.pass ? 1 : 0); } // 스쳐 가는 밤에도 이튿날 발자국이 생길 바로 그 자리에
   // ---- 자리 ----
@@ -76,9 +76,9 @@ export class WildFoal {
 
   // ---- 움직임 ----
   set(mode) { this.mode = mode; this.t0 = this.sc.t; }
-  act(seq) { const g = this.g; Object.assign(g, { pose: 'wag', seq, wagAt: null, tgt: null, run: false }); const D = this.K.PETS[KIND]; this.until = this.sc.t + D.actRest + D.actSeqs[seq].reduce((a, [, s]) => a + s, 0); }
-  gait(d) { const g = this.g, S = this.K.PETS[KIND].stride; g.gaitU = ((g.gaitU || 0) + d / S[g.run ? 1 : 0]) % 1; g.gaitT = this.sc.t; }
-  spawn(p) { this.acts = 0; this.g = { kind: KIND, uid: null, hearts: 0, i: p.i, j: p.j, dir: 1, pose: 'stand', seq: 0, ph: 0, tgt: null, run: false, lift: 0 }; }
+  act(seq) { const g = this.g; Object.assign(g, { pose: 'wag', seq, wagAt: null, tgt: null, run: false }); const D = this.K.PETS[this.kind]; this.until = this.sc.t + D.actRest + D.actSeqs[seq].reduce((a, [, s]) => a + s, 0); }
+  gait(d) { const g = this.g, S = this.K.PETS[this.kind].stride; g.gaitU = ((g.gaitU || 0) + d / S[g.run ? 1 : 0]) % 1; g.gaitT = this.sc.t; }
+  spawn(p) { this.acts = 0; this.g = { kind: this.kind, uid: null, hearts: 0, i: p.i, j: p.j, dir: 1, pose: 'stand', seq: 0, ph: 0, tgt: null, run: false, lift: 0 }; }
   step(dt) {
     const w = this.w, sc = this.sc;
     this.dust = (this.dust || []).filter((p) => sc.t - p.t < p.life);
@@ -225,7 +225,7 @@ export class WildFoal {
   // 밤 막 위에 얹는 빛 (scene.js 의 불빛 단계, 'lighter')
   glow(night, covered) {
     const w = this.w, sc = this.sc, ctx = sc.ctx, iso = this.K.iso; if (!w) return;
-    const halo = (x, y, r, a) => { const G = ctx.createRadialGradient(x, y, 1, x, y, r); G.addColorStop(0, `rgba(120,150,255,${a * night})`); G.addColorStop(1, 'rgba(120,150,255,0)'); ctx.fillStyle = G; ctx.fillRect(x - r, y - r, r * 2, r * 2); };
+    const halo = (x, y, r, a) => { const G = ctx.createRadialGradient(x, y, 1, x, y, r); G.addColorStop(0, `rgba(${this.tint},${a * night})`); G.addColorStop(1, `rgba(${this.tint},0)`); ctx.fillStyle = G; ctx.fillRect(x - r, y - r, r * 2, r * 2); };
     const S = this.spots(), c = this.here();
     if (c && w.step != null && !w.here) { for (const q of S.trails[w.step] || []) this.hoof(q, 0, true); halo(iso.x(c.i, c.j), sc.gy(c.i, c.j), 16, 0.18); }
     const g = this.g;
@@ -239,4 +239,43 @@ export class WildFoal {
     const T = this.star, e = T ? (sc.t - T.t) / 1.5 : 1;
     if (e < 1) { const a = Math.sin(e * Math.PI); halo(T.x, T.y, 10 + a * 16, 0.6 * a); sc.drawTwinkle(T.x, T.y, 1.4 + a * 3.4, a, '240,245,255'); }
   }
+}
+const DASH = 1.35, REACH = 13; // 🦄 은빛으로 쏜살같이 내려오는 초 · 그동안 달리는 칸
+// 🦄 별을 다 이은 뒤 하늘에서 내려오는 유니콘: 농가 앞에 내려앉아 무지개 마구간을 놓을 때까지 기다림
+const GUEST = { visit: 0, n: 0, need: 3, step: null, wait: true };
+export class Unicorn extends WildFoal {
+  constructor(sc, K) { super(sc, K); this.kind = 'pony-unicorn'; this.tint = '255,190,235'; this.called = false; }
+  get u() { return this.sc.state?.unicorn; }
+  get w() { return this.u?.wait || (this.u?.news && this.g) ? GUEST : null; }
+  get landed() { return this.mode === 'wait'; }
+  call() { this.called = true; } // 화면이 조용해지면 내려오라고 부름 (창에 가려 못 보고 지나가지 않게)
+  pickSpots() { // 농가 앞 빈 땅. 밤하늘 망아지가 문 앞에 와 있으면 옆으로 비켜 섬
+    const sc = this.sc, H = sc.houseFront(), free = sc.groundFree(), look = sc.groundSeen(), foal = sc.wild?.g; let best = null, bd = 1e9;
+    for (const pts of [BODY, CORE]) { for (let i = Math.floor(H.i - 7); i <= H.i + 7; i++) for (let j = Math.floor(H.j - 7); j <= H.j + 7; j++) { const p = { i: i + 0.5, j: j + 0.5 }, d = Math.hypot(p.i - H.i, p.j - H.j); if (d < 1.2 || d >= bd || !free(i, j) || !free(i + 1, j) || !free(i, j + 1) || (foal && Math.hypot(p.i - foal.i, p.j - foal.j) < 2.4) || !look(p.i, p.j, pts)) continue; bd = d; best = p; } if (best) break; }
+    const door = best || { i: H.i + 1.5, j: H.j + 1.5 }; return { list: [door], trails: [[]], door };
+  }
+  here() { return null; }
+  step() {
+    const sc = this.sc; this.dust = (this.dust || []).filter((p) => sc.t - p.t < p.life);
+    if (!this.u || sc.edit || !(this.u.wait || this.u.news)) { if (!sc.edit) { this.g = null; this.mode = 'away'; this.called = false; } return; }
+    if (this.mode === 'away') { if (this.u.news && !this.called) return; this.cache = null; const door = this.spotsNow().door; this.spawn(door); this.nest = door; if (this.u.news) return this.set('come'); this.set('wait'); return this.act(2); }
+    if (this.mode === 'come') { if (sc.t - this.t0 > 1.2) this.set('down'); return; }
+    if (this.mode === 'down') { const u = clamp((sc.t - this.t0) / DASH); this.fly(u); if (u >= 1) { Object.assign(this.g, { lift: 0, i: this.nest.i, j: this.nest.j, tilt: 0 }); this.set('wait'); this.act(1); } return; }
+    if (sc.t > this.until) { const h = sc.hourNow(); this.act(h >= 19 || h < 6 ? 3 : Math.random() < 0.5 ? 0 : 2); }
+  }
+  // 먼 하늘에서 은빛 줄을 그으며 단숨에 내려와 농가 앞에 멈춰 섬
+  fly(u) {
+    const g = this.g, N = this.nest, iso = this.K.iso, x0 = iso.x(g.i, g.j), y0 = iso.y(g.i, g.j) - g.lift, k = 1 - (1 - u) ** 1.45; Object.assign(g, { run: u < 0.95, tgt: u < 1 ? { i: N.i, j: N.j } : null, dir: 1, pose: 'stand', i: N.i - REACH * (1 - k), lift: RISE * 1.15 * (1 - u) ** 2, alpha: clamp(u * 12), tilt: 0.36 * clamp((1 - u) * 1.7) });
+    const x = iso.x(g.i, g.j), y = iso.y(g.i, g.j) - g.lift, d = Math.hypot(x - x0, y - y0); if (u > 0.02 && d < 60) this.gait(d); (this.path ||= []).push({ t: this.sc.t, x, y }); if (u <= 0.02) this.path = [];
+    for (let n = 0; n < 2; n++) this.dust.push({ t: this.sc.t, life: 0.5 + Math.random() * 0.9, x: x - 5 + (Math.random() - 0.5) * 9, y: y - 1 - Math.random() * 12, r: 0.4 + Math.random() * 0.7, v: 2 + Math.random() * 4 });
+  }
+  draw(draw, inView) { super.draw(draw, inView); if (this.path?.length) draw.push({ base: 1e9, f: () => this.streak() }); }
+  streak() { // 지나온 길에 남는 은빛 줄
+    const c = this.sc.ctx, now = this.sc.t, P = (this.path = this.path.filter((p) => now - p.t < 0.45)); c.save(); c.lineCap = 'round';
+    for (let n = 1; n < P.length; n++) { const a = P[n - 1], b = P[n], k = 1 - (now - b.t) / 0.45; for (let j = 0; j < 5; j++) { const h = 2 + j * 2.6; c.strokeStyle = ['#cfdcff', '#ffffff', '#b4c8ff', '#ffffff', '#ffd9f0'][j]; c.globalAlpha = k * k * (j % 2 ? 0.75 : 0.5); c.lineWidth = Math.max(0.2, (j % 2 ? 1.5 : 0.9) * k); c.beginPath(); c.moveTo(a.x - 5, a.y - h); c.lineTo(b.x - 5, b.y - h); c.stroke(); } }
+    c.restore();
+  }
+  spotsNow() { return (this.cache = { state: this.sc.state, sig: '', ...this.pickSpots() }); }
+  spots() { return this.cache || this.spotsNow(); }
+  hit(e) { const g = this.g; if (!g || this.mode !== 'wait' || this.sc.edit) return null; const p = this.sc.toLocal(e), x = this.K.iso.x(g.i, g.j), y = this.sc.gy(g.i, g.j); return Math.abs(p.x - x) < 9 && p.y > y - 19 && p.y < y + 3 ? 'unicorn' : null; }
 }

@@ -52,6 +52,8 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 | `public/scene.js` | 아이소메트릭 맵, 에셋 로딩, 깊이 정렬, 일꾼 AI·길찾기, 말풍선 `SAYINGS`, 모자 색 `HATS`, 장식 그림 `DECOR_ART`, 낮/밤·비 | 그림·애니메이션·일꾼 행동 |
 | `public/frontier.js` | 🗺️ 개척지 구역 `FRONTIER`(값·레벨·공사 시간·팻말 자리·혜택 문구), 들판 `MEADOW`, 호숫가 바위 능선 `CLIFF`·능선 위 물길 | 구역 추가·값·혜택 |
 | `public/pens.js` | 🐄🐔 목장·닭장 자리 판정 `penMoods`(😣 답답·🌿 넉넉), 🪄 한 번에 풀기(간격 띄우기) 계획 `penSpreadPlan` | 답답·넉넉 규칙·배율 |
+| `src/star-sky.js`·`src/unicorn.js` | 🔭 별자리 찾기와 ✨ 별 잇기의 규칙·답 (답은 서버만 알고 화면엔 별·숫자·빛줄기만 보냄). 별 잇기 자세 `POSES`(별 자리·선)와 순서·기회 `UNI` | 별 자리·난이도·기회 수 |
+| `public/sky-board.js`·`public/new-stars.js` | 밤하늘 창: 별자리 찾기(니콜라·망원경·별지도)와 그 안에서 열리는 별 잇기. 잇기 규칙은 서버와 같이 쓰는 `public/star-lines.js` | 밤하늘 화면·대사·연출 |
 | `public/assets/` | `tiles/` 바닥, `sprites/` 농부·작물·아이콘(SVG), `buildings/` `nature/` `props/` 일러스트(WebP+PNG), `fonts/` UI 글꼴 | 그림 교체 |
 | `tools/` | `build-tiles.mjs` `build-sprites.mjs` (코드로 그리는 에셋), `extract-sprite.py` (생성 이미지 배경 제거·축소) | 에셋 다시 만들기 |
 | `.claude-plugin/` `plugin/` | Claude Code 플러그인 마켓플레이스와 플러그인(스킬 `farm`: 켜기·끄기·확인) | 운영 방법이 바뀔 때 `plugin/skills/farm/SKILL.md` |

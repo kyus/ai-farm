@@ -103,14 +103,16 @@ export function createAdventure({ pets, sfx, toggleSfx, music, fmtCost, api, onE
     if (room.type !== 'event') { await parting(room); await sleep(260); fork(); }
   }
   // 🎁 고유 재주: 그 펫이 폴짝 뛰며 재주 이름을 띄움. now = 방 안에서 바로, parting = 길을 나서기 전 (간호·온기)
-  const LATER = ['deer', 'capybara'];
+  const LATER = ['deer', 'capybara'], later = (g) => !!g.ride || LATER.includes(g.id);
+  const mended = (list) => { for (const h of list || []) { const x = units.find((q) => q.key === h.key); if (x && h.heal) sleep(rnd(160, 380)).then(() => { sparkle(x.x, x.y - 50, 6, '#b9ff9a', 36); pop(x.x, x.y - x.h * x.k - 6, `+${h.heal}`, ['#f1ffd6', '#6ed84a'], 30); }); } };
   function gift(g) {
+    if (g.ride) { if (!on) return; const x = keep.x + (keep.ox || 0) + 50; keep.joy('', 900); pop(clamp(x + 150, 128, W - 128), keep.y - 205, t('치유의 뿔'), ['#fff0fb', '#ff9fd0'], 32); sparkle(x + 100, keep.y - 190, 16, '#ffd6f0', 60); return mended(g.heal); } // 🦄 타고 있는 유니콘: 글자는 뿔 옆에 (머리 위는 지휘 경험치 막대 자리)
     const u = units.find((x) => x.key === g.k); if (!u || !on) return; pop(u.x, u.y - u.h * u.k - 46, t(GIFTS[g.id].name), ['#f4ffe0', '#8fe0c0'], 32); sparkle(u.x, u.y - 60, 10, '#b9ffd8'); hop(u, 40);
     if (g.stone) sleep(260).then(() => pop(u.x, u.y - u.h * u.k - 6, `${t('강화 원석')} +${g.stone}`, ['#f6e6ff', '#c08cff'], 28));
-    for (const h of g.heal || []) { const x = units.find((q) => q.key === h.key); if (x && h.heal) sleep(rnd(160, 380)).then(() => { sparkle(x.x, x.y - 50, 6, '#b9ff9a', 36); pop(x.x, x.y - x.h * x.k - 6, `+${h.heal}`, ['#f1ffd6', '#6ed84a'], 30); }); }
+    mended(g.heal);
   }
-  const nowGifts = (room) => (room.gifts || []).filter((g) => !LATER.includes(g.id)).forEach((g, i) => sleep(i * 320).then(() => gift(g)));
-  async function parting(room) { for (const g of (room.gifts || []).filter((x) => LATER.includes(x.id))) { gift(g); await sleep(g.id === 'capybara' ? 420 : 760); } }
+  const nowGifts = (room) => (room.gifts || []).filter((g) => !later(g)).forEach((g, i) => sleep(i * 320).then(() => gift(g)));
+  async function parting(room) { for (const g of (room.gifts || []).filter(later)) { gift(g); await sleep(g.id === 'capybara' ? 420 : 760); } }
   const things = (k) => objs.find((o) => o.kind === k);
   async function lift(o) { // 상자가 덜컹거리다 열림
     for (const d of [-1, 1, -1]) { o.tilt = d * .05; sfx.step(); await sleep(80); } o.tilt = 0; sfx.chest(); await sleep(300); o.open = 1; o.pop = 1; tween(420, (p) => { o.pop = 1 - p; }); shake(5); ui.flash = .16;

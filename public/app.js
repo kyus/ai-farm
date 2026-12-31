@@ -149,7 +149,7 @@ function petPerksHtml(p) {
     [at.joy, t('쓰다듬으면 폴짝폴짝 기뻐해요')],
     [at.buddy, t('쉬는 일꾼 옆에 와서 같이 쉬어요')],
     [at.name, t('이름 지어 주기')],
-    ...(state.petSkills[sp] ? [[at.skill, skillWith(sp, tr(state.petSkills[sp]), p.grow) + (p.boost ? ` <b>♨️ ×${state.capyBoost.x}</b>` : ''), false]] : []),
+    ...(state.petSkills[p.pet] || state.petSkills[sp] ? [[at.skill, skillWith(sp, tr(state.petSkills[p.pet] || state.petSkills[sp]), p.grow) + (p.boost ? ` <b>♨️ ×${state.capyBoost.x}</b>` : ''), false]] : []),
     ...(p.land ? [[at.skill, `🍄 ${t('집이 이끼 숲에 있어요')} · ${t('체력·힘')} +${growPct(p.land)}%`, true]] : []),
     ...(p.grow ? [[at.skill, `${{ 'fox-fire': '🔥', 'snow-scale': '❄️' }[legendGrow(p.pet).id]} ${t(legendGrow(p.pet).name)} ×${p.grow} · ${t('체력·힘·재주')} +${growPct(growSum(p.grow))}%`, true]] : []),
     ...(p.pals?.length ? [[at.skill, `♨️ ${t('지금 힘을 받는 친구: {who}', { who: p.pals.map((u) => esc(petInfo(u)?.name || '')).filter(Boolean).join(' · ') })}`]] : []),
@@ -799,7 +799,7 @@ function maybeWake() {
     }, 1500); // 카메라가 집에 닿은 뒤에
   }
 }
-$('dig-pop').addEventListener('click', () => { const el = $('dig-pop'); el.classList.remove('show'); el.hidden = true; if (el.dataset.pet === 'wild') scene.lookAt(scene.wild.focus()); else if (el.dataset.pet) scene.focusPet(+el.dataset.pet); else openRelicBook(); });
+$('dig-pop').addEventListener('click', () => { const el = $('dig-pop'); el.classList.remove('show'); el.hidden = true; if (el.dataset.pet === 'wild') scene.lookAt(scene.wild.focus()); else if (el.dataset.pet === 'unicorn') scene.lookAt(scene.uni.focus()); else if (el.dataset.pet) scene.focusPet(+el.dataset.pet); else openRelicBook(); });
 // ⛏️ 유물 도감 (발굴지를 누름): 계절마다 6개, 맞춘 조각만큼 색이 차오름
 let relicBook = null;
 // 🗺️ 보물지도 원정 (유물 도감의 '지도 펼치기'로 들어감)
@@ -823,8 +823,8 @@ const digBoard = createDigBoard({ act: actResult, getState: () => state, sfx: di
 function tripOf() { const X = state.expedition, run = X?.run, going = run?.phase === 'run'; return { going, n: (X?.maps || 0) + (run?.phase === 'party' && run.star ? 1 : 0), guide: !going && !!X?.guide, chief: !going && !!X?.guide && !!localStorage.getItem(MAP_INTRO_SEEN) }; }
 // 🔭 별자리 찾기: 관측소를 누르면 밤하늘이 열림 (별자리 도감은 그 아래 단추로)
 const SKY_SEEN = 'farm-sky-seen'; let skyEarned = null; // 일해서 받은 별지도 수 (늘면 한 줄 알림)
-const skyBoard = createSkyBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: () => openStarBook(), obsArt: (tilt) => scene.obsPortrait(tilt), onOpen: () => { scene.paused = true; }, onClose: () => { scene.paused = false; } }); // 밤하늘이 화면을 다 덮는 동안 농장은 안 그림
-function openSky() { if (!scene.isNight()) return skyBoard.rest(); localStorage.setItem(SKY_SEEN, '1'); scene.skyHint = ''; return state.stars?.sky || state.stars?.skies ? skyBoard.open() : openStarBook(); } // 하늘은 밤(19~6시)에만
+const skyBoard = createSkyBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: () => openStarBook(), obsArt: (tilt) => scene.obsPortrait(tilt), neigh: () => sfx.dip?.('neigh'), onOpen: () => { scene.paused = true; }, onClose: () => { scene.paused = false; } }); // 밤하늘이 화면을 다 덮는 동안 농장은 안 그림
+function openSky() { if (!scene.isNight()) return skyBoard.rest(); localStorage.setItem(SKY_SEEN, '1'); scene.skyHint = ''; return state.stars?.sky || state.stars?.skies || state.unicorn?.open ? skyBoard.open() : openStarBook(); } // 하늘은 밤(19~6시)에만
 // 🍄 숲의 심장 1층을 이기고 농장으로 돌아오면: 이끼 숲을 덮은 구름이 걷히고 그리로 화면을 옮겨 보여 줌
 let mossNews = false, holdUntil = 0, popHeld = 0;
 const inScene = () => document.body.classList.contains('scenic');
@@ -833,7 +833,7 @@ const outing = () => expUi.open || inScene() || performance.now() < holdUntil;
 // 🚪 저절로 뜨는 창은 모두 이 줄에 세워 한 문으로만 내보냄 (먼저 선 것이 먼저). outing 동안은 통째로 기다렸다가 끝나면 차례로.
 // 새로 만드는 창도 여기에만 — 다른 데서 따로 부르지 않음 (test/auto-pops.test.mjs 가 확인). 누른 결과로 뜨는 창(확인·납품 인사)은 바로 떠야 하니 해당 없음
 const AUTO_POPS = [maybeLevelUp, maybeHouseParty, maybeGoddessIntro, maybePremiumIntro, maybeGuestRoomIntro, maybeDigIntro, maybeMossOut, maybeMossIntro, maybeSpirit, maybeMapIntro, maybeMapKeep, maybeWheelIntro,
-  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake, maybeWild, maybeFlea];
+  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake, maybeWild, maybeUnicorn, maybeFlea];
 function autoPops() {
   if (outing()) { popHeld ||= Date.now(); return; }
   for (const f of AUTO_POPS) { if (popOpen() || outing()) break; f(); } // 앞의 것이 창을 열거나 장면을 시작했으면 거기서 멈춤
@@ -930,7 +930,19 @@ async function maybeWild() {
     showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, 9000);
   }, 1100);
 }
+// 🦄 별을 다 이은 뒤 농장으로 돌아오면: 하늘에서 내려오는 모습을 보여 주고, 내려앉으면 카드 한 번
+async function maybeUnicorn() {
+  if (!state?.unicorn?.news || maybeUnicorn.on || $('loading') || document.visibilityState !== 'visible' || editing || performance.now() < 5000 || !introQuiet() || !$('dig-pop').hidden || scene.paused) return;
+  const uni = scene.uni; if (!uni) return; if (!uni.landed) { if (!uni.called) { uni.call(); scene.lookAt(uni.spotsNow().door); } return; } if (scene.t - uni.t0 < 0.9) return;
+  maybeUnicorn.on = true; setTimeout(() => { maybeUnicorn.on = false; }, 4000);
+  if (!(await actResult({ type: 'unicornSeen' })).ok) return;
+  sfx.tada?.(); sfx.dip?.('neigh'); const el = $('dig-pop'); el.dataset.pet = 'unicorn'; el.hidden = false;
+  el.innerHTML = `<div class="sp-card done"><img class="sp-pet" src="/assets/props/pet-pony-unicorn-face.webp" alt=""><div class="sp-txt"><b>${t('유니콘')}</b><span class="sp-gain">${t('별을 이어 준 농부를 찾아왔어요')}</span><small>${t('무지개 마구간을 놓아 주면 거기서 살아요')}</small></div></div>`;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(showDigPop.t);
+  showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, 9000);
+}
 async function onWildClick(what) {
+  if (what === 'unicorn') { scene.uni.pat(); return fieldSay([], { img: '/assets/props/pet-pony-unicorn-face.webp', name: '유니콘' }, t('무지개 마구간을 놓아 주면 거기서 살 거예요'), { off: true }); }
   const w = state?.wild; if (!w) return;
   if (what === 'foal') {
     if (w.wait) { scene.wild.pat(); return wildSay('별빛 마구간을 놓아 주면 거기서 살 거예요'); }
@@ -3139,7 +3151,7 @@ function renderHud() {
   const gp = fieldGap(), gu = gp && state.upgrades.find((u) => u.id === 'plots');
   scene.growSpot = gu?.cost != null && state.coins >= gu.cost ? { at: gp.at, text: `${t('밭 +2칸')} · ${fmt(gu.cost)}🪙` } : null; // 🟫 넓힐 수 있는 칸에 표시
   { const n = state.stars?.skyEarned; if (n != null) { if (skyEarned != null && n > skyEarned && !skyBoard.on) toast(t('🔭 Claude 가 2시간 일해서 별지도가 한 장 왔어요'), 4200); skyEarned = n; } }
-  scene.skyHint = !localStorage.getItem(SKY_SEEN) && !state.stars?.solved ? t('밤하늘에 뭔가 보여요 — 눌러 보세요') : '';
+  scene.skyHint = !localStorage.getItem(SKY_SEEN) && !state.stars?.solved ? t('밤하늘에 뭔가 보여요 — 눌러 보세요') : state.unicorn?.open && !state.unicorn.met ? t('처음 보는 별들이 떴어요 — 눌러 보세요') : '';
   const S0 = state.dig?.site; scene.digHint = S0 ? (S0.first && !Object.keys(S0.dug).length ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '') : state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : state.dig?.shards?.length >= 3 ? t('조각이 가득 찼어요 — 주우면 다시 파요') : '';
   syncSpreadUndo();
   $('coins').textContent = fmt(hudShow?.coins ?? s.coins);
@@ -4963,6 +4975,7 @@ function renderDecor(force) {
       : d.legend ? `<span class="buy-none">${t('🃏 세계수 카드')}</span>`
       : d.master ? `<span class="buy-none">${t('👑 숙련 5등급')}</span>`
       : d.wild ? `<span class="buy-none">🌙 ${t('밤손님')}</span>`
+      : d.sky ? `<span class="buy-none">🔭 ${t('별자리 손님')}</span>`
       : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
       : d.id === 'solar' ? ubuy('solar')
       // 하나(max 개)만 둘 수 있는 것(랜드마크 등)을 이미 맵에 놓았으면 사기 대신 '놓았어요' (서버도 더 못 사게 막음)
@@ -5337,7 +5350,7 @@ function fxCardBody(slot) {
   const th = decorThumb(d.id), use = decorUse(d), sp = d.pet?.split('-')[0];
   const tag = d.season ? ` <span class="m-season ${d.season}">${t({ winter: '❄️ 겨울 한정', spring: '🌸 봄 한정', summer: '☀️ 여름 한정', autumn: '🍁 가을 한정' }[d.season])}</span>` : '';
   const rows = [use ? `<div class="fx-main${d.look ? ' look' : ''}">${use}</div>` : `<div class="fx-main look">${t('🎨 효과는 없고 맵을 꾸며 줘요')}</div>`];
-  if (sp && state.petSkills?.[sp]) rows.push(`<div class="fx-sub">${t('🐾 하트 {h}개가 되면: {skill}', { h: state.petHeartsAt?.skill || 5, skill: tr(state.petSkills[sp]) })}</div>`);
+  if (sp && (state.petSkills?.[d.pet] || state.petSkills?.[sp])) rows.push(`<div class="fx-sub">${t('🐾 하트 {h}개가 되면: {skill}', { h: state.petHeartsAt?.skill || 5, skill: tr(state.petSkills[d.pet] || state.petSkills[sp]) })}</div>`);
   const cap = state.fxCaps?.[d.id];
   if (cap) {
     const placed = state.decor.filter((x) => x.id === d.id).length, next = state.fxCapNext?.[d.id];
