@@ -4,6 +4,7 @@ import { t, tr, getLang, initLang, setLang } from './i18n.js';
 initLang();
 import { Scene } from './scene.js';
 import { currentSeason } from './season.js';
+import { openPrint } from './fish-print.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -50,6 +51,7 @@ const scene = new Scene($('farm'), {
   floatLayer: $('floats'),
   onPlotClick: noop,
   onHover: noop,
+  onPrintClick: (kind) => openPrint(kind, state?.prints?.[kind]), // 🖌️ 이웃이 걸어 둔 어탁
   // 우체통을 누르면 방명록
   onWorkshopClick: (id) => { if (id === 'mailbox') openGuestbook(); },
   // 손님도 해 볼 수 있는 장식 (game.js DECOR 의 guest: true → 아래 GUEST_PLAY)

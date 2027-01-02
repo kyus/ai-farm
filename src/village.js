@@ -73,6 +73,7 @@ export function visitView(v, { name, id, version } = {}, now = Date.now()) {
   out.upgrades = (v.upgrades || []).map((u) => ({ id: u.id, level: u.level }));
   out.crafted = Object.fromEntries(Object.entries(v.crafted || {}).map(([k, c]) => [k, { made: c?.made || 0 }])); // last(마지막 판매 코인)는 빼고
   out.pets = Object.fromEntries(Object.entries(v.pets || {}).map(([uid, p]) => [uid, { hearts: p.hearts, name: p.name || null, grow: p.grow }]));
+  out.prints = Object.fromEntries(Object.entries(v.prints || {}).map(([k, p]) => [k, { cm: p.cm }])); // 🖌️ 걸어 둔 어탁의 길이만 (낚은 날은 빼고)
   out.lateNight = 0;
   out.rainWater = false;
   out.merchant = null;

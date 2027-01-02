@@ -2,11 +2,12 @@
 // 그림자 크기가 곧 물고기 크기라 눈으로 고르고, 몸짓을 읽으면 늘 잡힘 (test/fishing.test.mjs)
 import { t as word, tr } from './i18n.js'; // t 는 이 파일에서 시각·비율로 씀
 import { Fight, KINDS, pickKind, shadowLen } from './fish-fight.js';
+import { openPrint, pressPrint } from './fish-print.js';
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
 const TAUGHT = 'farm-fish-taught', FOLD = 'farm-fish-fold', GOT = 'farm-bait-got';
 const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* 기억 못 해도 낚시는 됨 */ } return null; };
 // act 서버에 보내기 · look() { season, hour, snow, lake } 지금 농장의 계절·시각·함박눈·호숫가인지 · openDex 물고기 도감
-export function createFishBoard({ act, getState, sfx, look, openDex, hungry = () => false, onOpen = () => {}, onClose = () => {} }) {
+export function createFishBoard({ act, getState, sfx, look, openDex, onHang = () => {}, hungry = () => false, onOpen = () => {}, onClose = () => {} }) {
 const el = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'fish-board', hidden: true }));
 el.innerHTML = `<canvas class="fb-lake"></canvas><div class="fb-bait fb-sign"></div><div class="fb-top"><button class="fb-log fb-sign">${word('낚시 기록')}</button><button class="fb-drill fb-sign">${word('연습하기')}</button><button class="fb-home fb-sign">${word('농장으로')}</button></div><div class="fb-note" hidden></div><div class="fb-bag fb-sign" hidden></div><div class="fb-hint"></div><div class="fb-coach" hidden></div><div class="fb-veil" hidden></div>`;
 const $ = (id) => el.querySelector('.fb-' + id), cv = $('lake'), g = cv.getContext('2d'), box = () => getState()?.fishing || {};
@@ -103,10 +104,8 @@ function spray(x, y, n, k = 1) { for (let i = 0; i < n; i++) drops.push({ x, y, 
 // ---- 알려 주기: 마우스 그림 + 짧은 말. 연습에선 중요한 순간에 시간을 멈추고(hush) 맞게 할 때까지 기다림 ----
 const MICE = { hold: '꾹 누르고 있기', free: '손 떼기', tap: '한 번 누르기', wait: '기다리기' };
 const mouseArt = (need) => `<svg class="fb-mouse ${need}" viewBox="0 0 44 60"><g style="transform-origin:14px 15px" class="wave"><circle cx="14" cy="15" r="20" fill="none" stroke="#ef6a2c" stroke-width="3"/></g><rect x="5" y="4" width="34" height="52" rx="17" fill="#fff6e2" stroke="#4a2c14" stroke-width="3"/><path class="btn" d="M22 5.5C12 5.5 6.5 12 6.5 21V26H22Z" stroke="#4a2c14" stroke-width="2.4"/><path d="M6 26H38M22 5V26" stroke="#4a2c14" stroke-width="2.4"/><g class="up"><path d="M14 -3V-17M7.5 -10.5L14 -17.5L20.5 -10.5" fill="none" stroke="#2f7fb8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></g><g class="bar"><circle cx="35" cy="48" r="11" fill="#6b7480" stroke="#4a2c14" stroke-width="2.4"/><path d="M31.8 43.5V52.5M38.2 43.5V52.5" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g></svg>`;
-const BODY = '<path d="M20 30C26 19 44 17 58 27L70 20C68 27 68 33 70 40L58 33C44 43 26 41 20 30Z" fill="#12303d"/>';
-const PIC = { run: `<svg viewBox="0 0 110 60"><rect width="110" height="60" rx="10" fill="#3b8490"/>${BODY}<g fill="#eafaf8"><circle cx="80" cy="15" r="3.4"/><circle cx="90" cy="22" r="4.4"/><circle cx="84" cy="30" r="3"/><circle cx="92" cy="38" r="3.8"/><circle cx="80" cy="45" r="3"/><circle cx="100" cy="30" r="2.6"/></g></svg>`, jump: `<svg viewBox="0 0 110 60"><rect width="110" height="60" rx="10" fill="#3b8490"/>${BODY}<g fill="none" stroke="#eafaf8" stroke-width="2.4"><ellipse cx="45" cy="31" rx="38" ry="20" opacity=".55"/><circle cx="34" cy="21" r="6"/><circle cx="48" cy="33" r="7.5"/><circle cx="58" cy="18" r="4.5"/><circle cx="31" cy="38" r="4"/><circle cx="63" cy="36" r="3.4"/></g></svg>`, dive: `<svg viewBox="0 0 110 60"><rect width="110" height="60" rx="10" fill="#3b8490"/><g fill="#6d5a36" opacity=".8"><ellipse cx="30" cy="40" rx="24" ry="11"/><ellipse cx="62" cy="42" rx="27" ry="11"/><ellipse cx="46" cy="25" rx="27" ry="12" opacity=".7"/><ellipse cx="82" cy="31" rx="15" ry="8" opacity=".6"/></g><g transform="translate(11 7) scale(.76)">${BODY}</g></svg>` };
 const SIGN = { run: ['꼬리로 물을 차면 달아나요', 'free', '달아나기'], jump: ['거품이 올라오면 튀어 올라요', 'free', '튀어 오르기'], dive: ['흙탕물이 번지면 파고들어요', 'hold', '파고들기'] };
-const tells = (names) => `<div class="fb-tells">${Object.entries(SIGN).map(([k, [, need, name]]) => `<div class="fb-tell" data-k="${k}">${PIC[k]}${names ? `<span>${word(name)}</span>` : ''}<span class="fb-pill ${need}">${word(need === 'hold' ? '꾹 당기기' : '손 떼기')}</span></div>`).join('')}</div>`;
+const tells = (names) => `<div class="fb-tells">${Object.entries(SIGN).map(([k, [, need, name]]) => `<div class="fb-tell" data-k="${k}"><img src="/assets/props/fish-sign-${k}.webp" alt="">${names ? `<span>${word(name)}</span>` : ''}<span class="fb-pill ${need}">${word(need === 'hold' ? '꾹 당기기' : '손 떼기')}</span></div>`).join('')}</div>`;
 let coachKey = '', hush = null, drill = null;
 function coach(c, x, y) { // c: { say, need } 또는 없음
   const co = $('coach'); if (!c) { if (coachKey) { co.hidden = true; coachKey = ''; } return; }
@@ -159,8 +158,11 @@ function aimGuide() { // 연습 첫걸음: 물고기 앞 "여기"
 // ---- 한 판 ----
 const know = { nib: 0, run: 0, jump: 0, dive: 0 };
 // bait 이번 판에 남은 미끼 · size 들고 온 미끼 · cast 건 횟수 · bag 이번 판에 낚은 것
-const game = { phase: 'off', bait: 0, size: 0, cast: 0, bag: [], t: 0 }; let bob = { X: 0, D: 8, dip: 0, sunk: 0, h: 0 }, mouse = { x: innerWidth * 0.4, y: innerHeight * 0.66 }, hold = false, war = null, prey = null, lift = 0, shake = 0, slow = 0, air = null, spin = 0, tick = 0;
-const go = (p) => { game.phase = p; game.t = 0; el.classList.toggle('pull', p === 'fight'); $('log').disabled = p !== 'aim'; };
+const game = { phase: 'off', bait: 0, size: 0, cast: 0, bag: [], t: 0 }; let bob = { X: 0, D: 8, dip: 0, sunk: 0, tilt: 0, spin: 0 }, mouse = { x: innerWidth * 0.4, y: innerHeight * 0.66 }, hold = false, war = null, prey = null, lift = 0, shake = 0, slow = 0, air = null, spin = 0, tick = 0;
+const go = (p) => {
+  if (game.phase === 'fight' && p !== 'fight' && flex.last) { const b = rodBase(), x = flex.last.x - b.x, y = b.y - flex.last.y; Object.assign(flex, { q: Math.atan2(x, y), u: Math.hypot(x, y) / rodLong(), dq: 0, du: 0 }); } if (p === 'fight') { hang = null; flex.join = 1; }
+  if (p === 'back' || p === 'over') { hang = null; if (game.phase === 'wait') { const q = pos(bob.X, bob.D), t = rodTip(), k = clamp(q.s / 52, 0.6, 1.5); hang = { x: q.x, y: q.y, vx: 0, vy: 0, len: Math.max(4, Math.hypot(q.x - t.x, q.y - t.y) - 54 * k), k }; } }
+  game.phase = p; game.t = 0; el.classList.toggle('pull', p === 'fight'); $('log').disabled = p !== 'aim'; };
 function hud() {
   const spare = Math.max(0, (box().bait || 0) - game.bait); $('bait').innerHTML = `${word('미끼')} ${Array.from({ length: game.size }, (_, k) => `<i class="${k < game.bait ? '' : 'gone'}"></i>`).join('')}${game.size ? '' : '0'}${spare && !drill ? `<small>${word('상자에 {n}개 더', { n: spare })}</small>` : ''}`; $('bait').hidden = !!drill;
   $('log').hidden = !!drill; $('log').classList.toggle('new', fresh);
@@ -173,8 +175,19 @@ const mins = () => Math.max(1, Math.ceil((box().left ?? box().every ?? 720) / 60
 // 📏 낚시 기록: 직접 낚은 종류마다 제일 큰 길이 (큰 것부터). 못 낚은 자리는 그림자로
 function openLog(back) {
   const B = box().big || {}, mine = Object.values(KINDS).filter((k) => B[k.id]).sort((a, b) => B[b.id] - B[a.id]), rest = Object.values(KINDS).filter((k) => !B[k.id]); fresh = false; hud(); go('end');
-  const slot = (k, cm) => `<div class="fb-slot${cm ? '' : ' none'}"><img src="/assets/props/${k.art}.webp" alt=""><span>${cm ? tr(k.name) : '???'}</span><b>${cm ? `${cm}cm` : '–'}</b></div>`;
+  const slot = (k, cm) => `<div class="fb-slot${cm ? '' : ' none'}"><img src="/assets/props/${k.art}.webp" alt=""><span>${cm ? tr(k.name) : '???'}</span><b>${cm ? `${cm}cm` : '–'}</b>${!cm ? '' : inky(k.id) ? `<button class="fb-ink" data-ink="${k.id}">${word('어탁 뜨기')}</button>` : `<button class="fb-ink got" data-see="${k.id}">${word('어탁')}</button>`}</div>`;
   card(`<h2>${word('낚시 기록')}</h2><p class="fb-dim">${mine.length ? word('직접 낚은 물고기 {n}/{all}', { n: mine.length, all: mine.length + rest.length }) : word('낚으면 제일 큰 길이가 여기에 적혀요')}</p><div class="fb-slots">${mine.map((k) => slot(k, B[k.id])).join('')}${rest.map((k) => slot(k)).join('')}</div>`, [[word('돌아가기'), back], [word('도감 보기'), () => { close(); openDex(); }]], 'fb-book'); esc = back;
+  const top = () => { const s = $('veil').querySelector('.fb-slots'), at = s.scrollTop; return () => { openLog(back); const n = $('veil').querySelector('.fb-slots'); if (n) n.scrollTop = at; }; };
+  $('veil').querySelectorAll('.fb-ink').forEach((b) => { b.onclick = () => (b.dataset.see ? openPrint(b.dataset.see, getState().prints[b.dataset.see]) : ink(b.dataset.ink, [word('돌아가기'), top()])); });
+}
+// 🖌️ 어탁 뜨기: 가장 큰 기록으로 종류마다 한 장. 더 큰 것을 낚으면 새로 뜰 수 있고, 걸려 있던 어탁도 함께 바뀜
+const inky = (kind) => (box().big?.[kind] || 0) > (getState()?.prints?.[kind]?.cm || 0);
+async function ink(kind, back) {
+  const r = await act({ type: 'fishPrint', kind }).catch(() => null); if (!on) return; if (!r?.ok) return back[1]();
+  card(`<h2>${word('{name} 어탁', { name: tr(KINDS[kind].name) })}</h2><div class="fp-stage"></div><p class="fp-after"></p>`, [...(r.hung ? [] : [[word('농장에 걸기'), () => { close(); onHang(kind); }]]), back], 'fb-print'); esc = back[1];
+  const v = $('veil'), b = v.querySelector('.fb-btns'), say = v.querySelector('.fp-after'); b.classList.add('wait');
+  await pressPrint(v.querySelector('.fp-stage'), kind, r, sfx); b.classList.remove('wait');
+  say.textContent = [r.was && word('{a}cm → {b}cm', { a: r.was, b: r.cm }), r.hung && word('농장에 걸린 어탁도 바뀌었어요')].filter(Boolean).join(' · ');
 }
 const nextBait = () => word('Claude 가 {m}분 더 일하면 미끼가 하나 와요', { m: mins() });
 // 새 판: 상자에서 미끼를 다섯 개까지 꺼냄
@@ -188,7 +201,7 @@ function press() {
   sfx.ensure();
   if (hush && hush.need !== 'hold' && hush.need !== 'free') { if (hush.need === 'tap') { hush = null; const f = fish.find((o) => o.mood === 'bite'); if (f) hook(f); } else { if (game.phase === 'fight') hold = true; else nope(); } return; }
   if (game.phase === 'aim') {
-    const s = target(); Object.assign(bob, { from: { ...rodTip() }, X: s.X, D: s.D, dip: 0, sunk: 0 }); snd.cast(); go('fly'); tip('');
+    const s = target(); Object.assign(bob, { from: null, sung: false, X: s.X, D: s.D, dip: 0, sunk: 0, tilt: 0, spin: 0 }); go('fly'); tip('');
   } else if (game.phase === 'wait') {
     const f = fish.find((o) => o.mood === 'bite' || o.mood === 'nibble' || o.mood === 'come');
     if (f?.mood === 'bite') hook(f);
@@ -231,11 +244,12 @@ function fightStep(dt) {
   if (ev === 'snap') { sfx.snap(); shake = 12; flee(f); f.big = 1; air = null; lose(...(WHY[a?.kind] || WHY.dive)); } else if (ev === 'empty') { flee(f); air = null; lose('줄이 다 풀려 버렸어요', war.was === 'dive' ? '흙탕물이 번지면 꾹 당겨요' : '물고기가 잠잠할 땐 꾹 감아요'); }
   else if (ev === 'land') { go('land'); tip(''); spray(p.x, p.y, 50, 1.5); snd.splash(1.4); ring(f.X, f.D, 2.5); shake = 8; }
 }
+const onward = () => [word(game.bait > 0 ? '다시 던지기' : '바구니 열기'), next];
 async function show(f) { // 잰 길이 카드
   go('card'); fish = fish.filter((o) => o !== f); war = prey = null; const r = await act({ type: 'fishLand', kind: f.kind, cm: f.cm }).catch(() => null); if (!on || game.phase !== 'card') return; game.bait--;
   if (!r?.ok) { hud(); return next(); } game.bag.push({ kind: f.kind, cm: f.cm, first: r.first }); if (r.record) fresh = true; hud();
   const hi = f.k.cm[1], top = hi > 100 ? 200 : hi > 60 ? 100 : hi > 30 ? 60 : hi > 18 ? 30 : 20, marks = Array.from({ length: 21 }, (_, k) => `<path d="M${k * 5} 0V${k % 5 ? 9 : 17}" stroke="#6e4422" stroke-width="${k % 5 ? 0.3 : 0.5}"/>`).join(''), nums = [0, 1, 2, 3, 4].map((k) => `<span style="left:${k * 25}%;transform:translateX(${k === 0 ? '5px' : k === 4 ? '-115%' : '-50%'})">${top * k / 4}</span>`).join(''), legend = f.k.rarity === 'legend';
-  card(`${legend ? '<div class="fb-rays"></div>' : ''}<h2>${tr(f.k.name)}</h2><div class="fb-tape"><img src="/assets/props/${f.k.art}.webp" style="width:${100 * f.cm / top}%" alt=""><svg viewBox="0 0 100 46" preserveAspectRatio="none"><rect width="100" height="46" fill="#f3d58c" stroke="#6e4422" stroke-width=".4"/>${marks}</svg>${nums}</div><div class="fb-cm">0.0cm</div><div class="fb-best"></div>`, [[word(game.bait > 0 ? '다시 던지기' : '바구니 열기'), next]], legend ? 'fb-legend' : ''); if (legend) sfx.tada?.(); else sfx.bless();
+  card(`${legend ? '<div class="fb-rays"></div>' : ''}<h2>${tr(f.k.name)}</h2><div class="fb-tape"><img src="/assets/props/${f.k.art}.webp" style="width:${100 * f.cm / top}%" alt=""><svg viewBox="0 0 100 46" preserveAspectRatio="none"><rect width="100" height="46" fill="#f3d58c" stroke="#6e4422" stroke-width=".4"/>${marks}</svg>${nums}</div><div class="fb-cm">0.0cm</div><div class="fb-best"></div>`, [...(r.record ? [[word('어탁 뜨기'), () => ink(f.kind, onward())]] : []), onward()], legend ? 'fb-legend' : ''); if (legend) sfx.tada?.(); else sfx.bless();
   const v = $('veil'), n = v.querySelector('.fb-cm'), t0 = performance.now(), run = (at) => { if (!n.isConnected) return; const u = Math.min(1, (at - t0) / 900); n.textContent = `${(f.cm * (1 - (1 - u) ** 3)).toFixed(1)}cm`; if (u < 1) return requestAnimationFrame(run); v.querySelector('.fb-best').textContent = !r.record ? word('내 최고 기록 {cm}cm', { cm: r.big }) : r.was ? word('낚시 기록을 새로 썼어요 · 지난 기록 {cm}cm', { cm: r.was }) : word('낚시 기록에 적었어요') + (r.first ? ` · ${word('물고기 도감 {n}/{all}', { n: r.seen, all: r.all })}` : ''); if (r.first || r.record && r.was) { const s = document.createElement('div'); s.className = 'fb-stamp'; s.textContent = word(r.first ? '처음 낚았다!' : '새 기록!'); v.querySelector('.fb-card').append(s); sfx.stamp(); } }; requestAnimationFrame(run);
 }
 const next = () => { if (game.bait > 0) { go('aim'); aimTip(); } else finish(); };
@@ -261,26 +275,53 @@ function shadow(f) {
   f.lip = { x: p.x + ca * L * 0.5, y: p.y + sa * L * 0.5 };
 }
 const rodBase = () => ({ x: W * 0.5 + Math.min(330, W * 0.23), y: H + 46 });
-function rodTip() {
-  const b = rodBase(), L = Math.min(H * 0.6, 560), t = war?.tension || 0, f = prey ? pos(prey.X, prey.D) : game.phase === 'wait' || game.phase === 'fly' ? pos(bob.X, bob.D) : { x: mouse.x, y: mouse.y }, lean = clamp((f.x - b.x) / W, -0.6, 0.4) * 0.75 - 0.1, wind = game.phase === 'fly' ? -0.5 * Math.cos(Math.min(1, game.t / 0.35) * Math.PI) - 0.1 : 0, u = prey ? 0.74 + 0.26 * lift : 0.86 + 0.14 * Math.max(0, wind), x = b.x + Math.sin(lean - wind * 0.25) * L * u, y = b.y - Math.cos(lean) * L * u;
-  if (!prey) return { x, y: y + Math.sin(now * 1.4) * 2 }; const d = Math.hypot(f.x - x, f.y - y) || 1, k = L * 0.3 * t ** 0.8; return { x: x + (f.x - x) / d * k + (t > 0.7 ? rnd(-1, 1) * (t - 0.7) * 9 : 0), y: y + Math.max(0.25, (f.y - y) / d) * k, sx: x, sy: y };
+// 던지기: 뒤로 젖혔다가 앞으로 휘두르고, 휘두른 끝(LET)에 찌가 줄을 끌며 AIR 초 동안 날아감
+const SWING = [[0, 0], [0.27, 1], [0.43, -0.34], [0.95, 0]], LET = 0.38, AIR = 0.62, ROPE = 30, flex = { base: null, lean: 0, len: 0.86, q: 0, dq: 0, u: 0.86, du: 0, join: 0, last: null };
+const sway = (t) => { for (let i = 1; i < SWING.length; i++) if (t < SWING[i][0]) { const [a, v] = SWING[i - 1], [b, w] = SWING[i], u = (t - a) / (b - a); return mix(v, w, u * u * (3 - 2 * u)); } return 0; };
+const rodLong = () => Math.min(H * 0.6, 560), leanTo = (f) => clamp((f.x - rodBase().x) / W, -0.6, 0.4) * 0.75 - 0.1, rodAt = (a, u) => { const b = rodBase(), L = rodLong(); return { x: b.x + Math.sin(a) * L * u, y: b.y - Math.cos(a) * L * u }; };
+let hang = null; // 낚싯대 끝에 매달린 찌 { x, y, vx, vy, len, k }
+function rodStep(dt) {
+  const cast = game.phase === 'wait' || game.phase === 'fly', at = cast ? pos(bob.X, bob.D) : mouse; let to = leanTo(at); if (flex.base === null) flex.base = flex.q = to;
+  if (cast) { const b = rodBase(), far = Math.hypot(at.x - b.x, b.y - at.y), a = Math.atan2(at.x - b.x, b.y - at.y), gap = clamp(76 / far, 0.13, 0.5); if (far < rodLong() * 1.05 && Math.abs(to - a) < gap) to = a + (to < a - 0.04 ? -gap : gap); } // 낚싯대가 찌를 가리면 옆으로 비켜섬
+  const s = game.phase === 'fly' ? sway(game.t) : 0;
+  flex.base += (to - flex.base) * Math.min(1, dt * 8); flex.lean = flex.base + s * 0.36; flex.len = 0.86 + s * 0.11; flex.join = Math.max(0, flex.join - dt * 5); const h = dt / 2;
+  for (let n = 0; n < 2; n++) { flex.dq += ((flex.lean - flex.q) * 430 - flex.dq * 13) * h; flex.q += flex.dq * h; flex.du += ((flex.len - flex.u) * 430 - flex.du * 14) * h; flex.u += flex.du * h; }
 }
+function hangStep(dt) {
+  if (game.phase === 'aim' && !hang) { const t = rodTip(); hang = { x: t.x, y: t.y + 48, vx: 0, vy: 0, len: 4, k: 0.8 }; } if (!hang) return;
+  const e = Math.min(1, dt * 7), h = dt / 3, t = rodTip(), o = hang; o.len += (ROPE - o.len) * e; o.k += (0.8 - o.k) * e; const far = o.len + 54 * o.k;
+  for (let n = 0; n < 3; n++) { const x0 = o.x, y0 = o.y; o.vy += 2600 * h; o.x += o.vx * h; o.y += o.vy * h; const dx = o.x - t.x, dy = o.y - t.y, d = Math.hypot(dx, dy) || 1; if (d > far) { o.x = t.x + dx / d * far; o.y = t.y + dy / d * far; } const calm = Math.exp(-2.2 * h); o.vx = clamp((o.x - x0) / h, -2600, 2600) * calm; o.vy = clamp((o.y - y0) / h, -2600, 2600) * calm; }
+}
+const toTip = (o, t) => Math.atan2(t.x - o.x, o.y - t.y), near = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+function flyStep(dt) { // 찌는 무거운 쪽이 앞서고 고리는 줄에 끌려 뒤따름
+  if (game.t > 0.25 && !bob.sung) { bob.sung = true; snd.cast(); } if (game.t < LET) return; const t = rodTip(); if (!bob.from) { bob.from = { x: hang.x, y: hang.y, k: hang.k }; bob.rot = toTip(hang, t); hang = null; }
+  const f = bob.from, p = pos(bob.X, bob.D), u = Math.min(1, (game.t - LET) / AIR), e = 1 - (1 - u) ** 1.35; Object.assign(bob, { u, ax: mix(f.x, p.x, e), ay: mix(f.y, p.y, e) - 4 * H * 0.13 * u * (1 - u), ak: mix(f.k, clamp(p.s / 52, 0.6, 1.5), e) });
+  bob.rot = near(bob.rot + near(toTip({ x: bob.ax, y: bob.ay }, t) * (1 - 0.55 * clamp((u - 0.6) / 0.4, 0, 1)) - bob.rot) * Math.min(1, dt * 30));
+}
+function rodTip() {
+  if (!prey) { const s = rodAt(flex.lean, flex.len), e = rodAt(flex.q + flex.lean * 0.14, flex.u); return { x: e.x, y: e.y + Math.sin(now * 1.4) * 2, sx: s.x, sy: s.y }; }
+  const L = rodLong(), t = war?.tension || 0, f = pos(prey.X, prey.D), { x, y } = rodAt(leanTo(f), 0.74 + 0.26 * lift), d = Math.hypot(f.x - x, f.y - y) || 1, k = L * 0.3 * t ** 0.8, j = flex.join ** 2, o = rodAt(flex.q, flex.u);
+  return { x: mix(x + (f.x - x) / d * k + (t > 0.7 ? rnd(-1, 1) * (t - 0.7) * 9 : 0), o.x, j), y: mix(y + Math.max(0.25, (f.y - y) / d) * k, o.y, j), sx: mix(x, o.x, j), sy: mix(y, o.y, j) };
+}
+// 곧은 낚싯대 그림(1320×78 · 가운데 선 y 48.7 · 끝 고리 x 1306.6)을 잘게 나눠 휜 선을 따라 이어 붙임
 function drawRod(tipAt) {
-  const b = rodBase(), c = { x: mix(b.x, tipAt.sx ?? tipAt.x, 0.62), y: mix(b.y, tipAt.sy ?? tipAt.y, 0.62) }, at = (u) => ({ x: (1 - u) ** 2 * b.x + 2 * u * (1 - u) * c.x + u * u * tipAt.x, y: (1 - u) ** 2 * b.y + 2 * u * (1 - u) * c.y + u * u * tipAt.y }), thick = (u) => mix(15, 2.4, u ** 0.8); g.lineCap = 'round';
-  for (const [col, add] of [['#3a2210', 5], ['#c08a48', 0]]) for (let i = 0; i < 26; i++) { const p = at(i / 26), q = at((i + 1) / 26); g.strokeStyle = col; g.lineWidth = thick(i / 26) + add * (1 - i / 40); g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke(); }
-  for (let i = 0; i < 24; i++) { const p = at(i / 26), q = at((i + 1) / 26), w = thick(i / 26) * 0.24; g.strokeStyle = 'rgba(255,226,160,.75)'; g.lineWidth = Math.max(0.8, w); g.beginPath(); g.moveTo(p.x - w, p.y); g.lineTo(q.x - w, q.y); g.stroke(); }
-  for (const u of [0.3, 0.44, 0.58, 0.7, 0.81, 0.9]) { const p = at(u), q = at(u + 0.02), a = Math.atan2(q.y - p.y, q.x - p.x), w = thick(u); g.save(); g.translate(p.x, p.y); g.rotate(a); g.fillStyle = '#7c2f22'; g.strokeStyle = '#3a2210'; g.lineWidth = 1.4; g.beginPath(); g.rect(-w * 0.3, -w * 0.62, Math.max(4, w * 0.6), w * 1.24); g.fill(); g.stroke(); g.strokeStyle = '#d8dde0'; g.lineWidth = 1.8; g.beginPath(); g.arc(0, -w * 0.62 - 3.2, 3.2, 0, 7); g.stroke(); g.restore(); }
+  const im = pic('props/fish-rod.webp'); if (!ready(im)) return;
+  const b = rodBase(), c = { x: mix(b.x, tipAt.sx ?? tipAt.x, 0.62), y: mix(b.y, tipAt.sy ?? tipAt.y, 0.62) }, N = 44, P = Array.from({ length: N + 1 }, (_, i) => { const u = i / N, v = 1 - u; return { x: v * v * b.x + 2 * u * v * c.x + u * u * tipAt.x, y: v * v * b.y + 2 * u * v * c.y + u * u * tipAt.y }; }), far = [0];
+  for (let i = 0; i < N; i++) far.push(far[i] + Math.hypot(P[i + 1].x - P[i].x, P[i + 1].y - P[i].y)); const k = far[N] / 1306.6;
+  for (let i = 0; i < N; i++) { const from = far[i] / k, w = i === N - 1 ? 1320 - from : Math.min(1320 - from, (far[i + 1] - far[i]) / k + 2.5); g.save(); g.imageSmoothingQuality = 'high'; g.translate(P[i].x, P[i].y); g.rotate(Math.atan2(P[i + 1].y - P[i].y, P[i + 1].x - P[i].x)); g.drawImage(im, from, 0, w, 78, 0, -48.7 * k, w * k, 78 * k); g.restore(); }
 }
 function drawLine(a, b, t, loose) {
   const hot = clamp((t - 0.45) / 0.45, 0, 1), col = hot < 0.5 ? [255, mix(250, 214, hot * 2), mix(235, 90, hot * 2)] : [255, mix(214, 74, hot * 2 - 1), mix(90, 52, hot * 2 - 1)], sag = loose * (1 - t) * Math.min(120, Math.abs(b.y - a.y) * 0.5), j = t > 0.66 ? Math.sin(now * 90) * (t - 0.66) * 11 : 0;
   g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo((a.x + b.x) / 2 + j, (a.y + b.y) / 2 + sag + j, b.x, b.y); g.strokeStyle = 'rgba(20,40,50,.35)'; g.lineWidth = 3.4 + hot; g.stroke(); g.strokeStyle = `rgb(${col.map(Math.round)})`; g.lineWidth = 1.6 + hot * 1.6; g.stroke();
 }
 // 찌 그림 110×425: 꼭대기 고리 y 16 · 물에 잠기는 선(놋쇠 띠 아랫변) y 268 · 물 아래는 비쳐 보이게
+function floatPic(x, y, k, rot) { const im = pic('props/fish-float.webp'), K = 54 * k / 252; if (!ready(im)) return; g.translate(x, y); g.rotate(rot); g.imageSmoothingQuality = 'high'; g.drawImage(im, -55 * K, -268 * K, 110 * K, 425 * K); }
+function drawAir(x, y, k, rot) { g.save(); floatPic(x, y, k, rot); g.restore(); return { x: x + Math.sin(rot) * 54 * k, y: y - Math.cos(rot) * 54 * k }; }
 function drawBob() {
-  const p = pos(bob.X, bob.D), k = clamp(p.s / 52, 0.6, 1.5), y = p.y - (bob.h || 0) + bob.dip * 10 * k + bob.sunk * 44 * k + Math.sin(now * 2.2) * 1.2, rot = Math.sin(now * 1.7) * 0.06 + bob.dip * 0.16, im = pic('props/fish-float.webp'), K = 54 * k / 252, surf = p.y + 2 * k;
-  const put = (y0, y1, a) => { g.save(); g.beginPath(); g.rect(p.x - 60 * k, y0, 120 * k, y1 - y0); g.clip(); g.globalAlpha = a; g.translate(p.x, y); g.rotate(rot); if (ready(im)) g.drawImage(im, -55 * K, -268 * K, 110 * K, 425 * K); g.restore(); };
-  if (bob.h) put(-50, H, 1); else { put(surf, H, 0.3); put(-50, surf, 1); g.strokeStyle = 'rgba(232,250,250,.7)'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(p.x, surf, 12 * k, 3.6 * k, 0, 0, 7); g.stroke(); }
-  return { x: p.x + Math.sin(rot) * 54 * k, y: Math.min(y - 54 * k * Math.cos(rot), p.y + 2), under: bob.h ? 0 : clamp(bob.sunk, 0, 1) };
+  const p = pos(bob.X, bob.D), k = clamp(p.s / 52, 0.6, 1.5), y = p.y + bob.dip * 10 * k + bob.sunk * 44 * k + Math.sin(now * 2.2) * 1.2, rot = Math.sin(now * 1.7) * 0.06 + bob.dip * 0.16 + bob.tilt, surf = p.y + 2 * k;
+  const put = (y0, y1, a) => { g.save(); g.beginPath(); g.rect(p.x - 90 * k, y0, 180 * k, y1 - y0); g.clip(); g.globalAlpha = a; floatPic(p.x, y, k, rot); g.restore(); };
+  put(surf, H, 0.3); put(-50, surf, 1); g.strokeStyle = 'rgba(232,250,250,.7)'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(p.x, surf, 12 * k, 3.6 * k, 0, 0, 7); g.stroke();
+  return { x: p.x + Math.sin(rot) * 54 * k, y: Math.min(y - 54 * k * Math.cos(rot), p.y + 2), under: clamp(bob.sunk, 0, 1) };
 }
 function drawWater() {
   const a = g.createLinearGradient(0, hy, 0, H); [0, 0.28, 0.7, 1].forEach((at, n) => a.addColorStop(at, WATER[time][n])); g.fillStyle = a; g.fillRect(0, hy, W, H - hy);
@@ -314,7 +355,8 @@ function frame(ms) {
 function step(dt) {
   now += dt; game.t += dt; for (const f of fish) swim(f, dt); fish = fish.filter((f) => !f.gone); if (game.phase === 'aim') { if (!drill) stock(); else if (!fish.length) fish = [drillFish()]; }
   bob.dip = Math.max(0, bob.dip - dt * 5); shake = Math.max(0, shake - dt * 22);
-  if (game.phase === 'fly' && game.t > 0.18) { const u = Math.min(1, (game.t - 0.18) / 0.6); bob.h = Math.sin(Math.PI * u) * H * 0.16 + (1 - u) * 60; bob.u = u; if (u >= 1) { bob.h = 0; go('wait'); snd.plop(); ring(bob.X, bob.D, 0.9); const p = pos(bob.X, bob.D); spray(p.x, p.y, 9, 0.55); let scared = 0; for (const f of fish) if (f.mood === 'swim' && Math.hypot(bob.X - f.X, bob.D - f.D) < SCARE) { flee(f); scared++; } if (scared) { shout('첨벙! 놀라 달아났어요', p.x, p.y - 84, 32, '#ffd9c9', 2); if (drill || know.nib < 2) shout('조금 더 앞쪽에 던져요', p.x, p.y - 42, 26, '#fff3c4', 2); if (drill) { go('back'); game.rest = 2; } } } }
+  rodStep(dt); hangStep(dt); if (game.phase === 'wait') { bob.spin += (-bob.tilt * 90 - bob.spin * 5) * dt; bob.tilt += bob.spin * dt; }
+  if (game.phase === 'fly') { flyStep(dt); if (bob.from && bob.u >= 1) { Object.assign(bob, { tilt: bob.rot, spin: 0, dip: 1 }); go('wait'); snd.plop(); ring(bob.X, bob.D, 0.9); const p = pos(bob.X, bob.D); spray(p.x, p.y, 9, 0.55); let scared = 0; for (const f of fish) if (f.mood === 'swim' && Math.hypot(bob.X - f.X, bob.D - f.D) < SCARE) { flee(f); scared++; } if (scared) { shout('첨벙! 놀라 달아났어요', p.x, p.y - 84, 32, '#ffd9c9', 2); if (drill || know.nib < 2) shout('조금 더 앞쪽에 던져요', p.x, p.y - 42, 26, '#fff3c4', 2); if (drill) { go('back'); game.rest = 2; } } } }
   if (game.phase === 'wait') { if (!fish.some((f) => ['come', 'nibble', 'bite'].includes(f.mood))) { const see = fish.filter((f) => f.mood === 'swim').map((f) => { const d = Math.hypot(bob.X - f.X, bob.D - f.D), to = Math.atan2(bob.D - f.D, bob.X - f.X), off = Math.abs(Math.atan2(Math.sin(to - f.a), Math.cos(to - f.a))); return { f, d, ok: d < SEE && off < 1.15 }; }).filter((o) => o.ok).sort((a, b) => a.d - b.d)[0]; if (see) { see.f.mood = 'come'; if (!know.nib && !drill) tip('눈치챘어요. 가만히…'); } else if (drill && game.t > 1.1 && !fish.some((f) => f.mood === 'come')) { const p = pos(bob.X, bob.D); shout('여긴 물고기가 못 봐요', p.x, p.y - 84, 32, '#ffd9c9', 2); shout('머리가 향한 쪽에 던져요', p.x, p.y - 42, 26, '#fff3c4', 2); go('back'); game.rest = 1.6; } else if (!know.nib && game.t > 1.5) tip('여긴 안 보나 봐요. 누르면 찌를 거둬요'); } }
   if (game.phase === 'fight') fightStep(dt); else lift += (0 - lift) * dt * 5;
   if (game.phase === 'back' && game.t > (game.rest || 0.75)) { game.rest = 0.75; go('aim'); if (!drill) aimTip(); } if (game.phase === 'over' && game.t > 2.2) finish(); if (game.phase === 'land' && game.t > 0.95) { if (drill) endDrill(true); else show(prey); }
@@ -339,7 +381,8 @@ function draw() {
   const t = rodTip(); let end = null;
   if (game.phase === 'fight') { const mouth = air ? flying(prey) : prey.lip; drawLine(t, mouth, war.tension, war.act?.phase === 'go' && hold ? 0 : hold ? 0.15 : 0.7); if (!air) { g.strokeStyle = 'rgba(232,248,246,.75)'; g.lineWidth = 2; g.beginPath(); g.ellipse(mouth.x, mouth.y, 8 + Math.sin(now * 14) * 2, 4, 0, 0, 7); g.stroke(); } const p = pos(prey.X, prey.D); label(`${Math.max(0, war.d - 1.6).toFixed(0)}m`, p.x - p.s * 0.55 - 34, Math.min(H - 40, p.y + 6), 24); }
   else if (game.phase === 'land') { const u = clamp(game.t / 0.8, 0, 1), e = 1 - (1 - u) ** 2, p = pos(prey.X, prey.D), x = mix(p.x, W / 2, e), y = mix(p.y, H * 0.46, e) - Math.sin(Math.PI * u) * H * 0.16, w = mix(prey.L * p.s * 1.1, Math.min(460, W * 0.6), e), im = art(prey.k), r = mix(0.9, 0, e) + Math.sin(game.t * 26) * 0.09; g.save(); g.translate(x, y); g.scale(-1, 1); g.rotate(r); g.drawImage(im, -w / 2, -w * prey.k.ratio / 2, w, w * prey.k.ratio); g.restore(); drawLine(t, { x: x + w * 0.475 * Math.cos(r), y: y - w * 0.475 * Math.sin(r) }, 0.3, 0.1); if (Math.random() < 0.7) drops.push({ x: x + rnd(-w, w) * 0.4, y: y + 20, vx: rnd(-30, 30), vy: 30, r: rnd(2, 4), t: 0, floor: H }); }
-  else if (game.phase === 'wait') { end = drawBob(); drawLine(t, end, 0.05 + bob.sunk * 0.3, bob.sunk ? 0.25 : 1); } else if (game.phase === 'fly') { if (game.t > 0.18) { const keep = { X: bob.X, D: bob.D }, p = pos(bob.X, bob.D), f = bob.from, u = bob.u || 0, s = spot(mix(f.x, p.x, u), Math.max(hy + 8, mix(Math.max(f.y, hy + 8), p.y, u))); Object.assign(bob, s); end = drawBob(); Object.assign(bob, keep); drawLine(t, end, 0.1, 0.5); } }
+  else if (game.phase === 'wait') { end = drawBob(); drawLine(t, end, 0.05 + bob.sunk * 0.3, bob.sunk ? 0.25 : 1); } else if (game.phase === 'fly' && bob.from) { end = drawAir(bob.ax, bob.ay, bob.ak, bob.rot); drawLine(t, end, 0.1, 0.35); } else if (hang) { end = drawAir(hang.x, hang.y, hang.k, toTip(hang, t)); drawLine(t, end, 0.1, 0); }
+  flex.last = t;
   drawRod(t);
   g.fillStyle = 'rgba(232,250,248,.92)'; for (const d of drops) { g.beginPath(); g.ellipse(d.x, d.y, d.r * 0.8, d.r * 1.15, 0, 0, 7); g.fill(); }
   const reeds = pic('props/reeds.webp'); if (sky.season === 'winter') snowfall(); else if (ready(reeds)) { const h = Math.min(300, H * 0.34); g.save(); g.translate(-h * 0.24, H - h * 0.8); g.rotate(Math.sin(now * 0.7) * 0.012); g.drawImage(reeds, 0, 0, h, h); g.restore(); }
@@ -353,7 +396,7 @@ document.addEventListener('keyup', (e) => { if (on && isKey(e)) { e.stopImmediat
 $('home').onclick = () => close(); $('log').onclick = () => openLog(() => { go('aim'); aimTip(); }); $('drill').onclick = () => (drill ? endDrill(false) : startDrill()); $('note').onclick = () => fold(!$('note').classList.contains('fold'));
 function open() {
   if (on) return; on = true; el.hidden = false; onOpen(); sky = look(); const w = sky.when || {}; time = w.night ? 'night' : w.morning ? 'morning' : w.evening ? 'evening' : 'day'; snow = null; fit(); fold(!!keep(FOLD));
-  fish = []; ripples = []; drops = []; floats = []; bubbles = []; war = prey = air = hush = drill = cue = null; game.cast = 0; hold = false; $('veil').hidden = true; coach(null); tip(''); for (const n of ['gauge', 'wheel', 'crank', 'float']) pic(`props/fish-${n}.webp`); cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame);
+  fish = []; ripples = []; drops = []; floats = []; bubbles = []; war = prey = air = hush = drill = cue = hang = null; flex.base = null; game.cast = 0; hold = false; $('veil').hidden = true; coach(null); tip(''); for (const n of ['gauge', 'wheel', 'crank', 'float', 'rod']) pic(`props/fish-${n}.webp`); cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame);
   if (!keep(TAUGHT)) { game.size = game.bait = 0; game.bag = []; return startDrill(); }
   begin(); const got = box().got || 0, was = Math.min(got, +keep(GOT) || 0); keep(GOT, got); if (got > was && game.bait) tip(word('Claude 가 일하는 동안 미끼가 {n}개 모였어요', { n: got - was })); // 모르는 새 모인 미끼는 까닭을 말해 줌
 }

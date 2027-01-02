@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Fight, KINDS, BAIT, pickKind, shadowLen } from '../public/fish-fight.js';
+import { Fight, KINDS, BAIT, pickKind, shadowLen, printId, printOf, printWide, isTrophy } from '../public/fish-fight.js';
 import { FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
 import { Game, DECOR, pierWaterNear } from '../src/game.js';
+import { visitView } from '../src/village.js';
 
 const DT = 1 / 60;
 const dice = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
@@ -40,7 +41,7 @@ test('연습에선 계속 눌러도 놓치지 않고, 몸짓 셋을 다 겪어�
 
 test('직접 낚을 수 있는 물고기는 도감에 있고 그림이 있음 · 작을수록 그림자도 짧음 · 밤·아침·저녁·함박눈 물고기는 그때만 나옴', () => {
   for (const k of Object.values(KINDS)) { assert.ok(FISH_BY_ID[k.id] && FISH_FOOD.has(k.id), k.id); assert.ok(fs.existsSync(new URL(`../public/assets/props/${k.art}.webp`, import.meta.url)), k.art); assert.ok(k.cm[0] < k.cm[1] && shadowLen(k.cm[0]) <= shadowLen(k.cm[1]), k.id); }
-  for (const n of ['gauge', 'wheel', 'crank', 'float']) assert.ok(fs.existsSync(new URL(`../public/assets/props/fish-${n}.webp`, import.meta.url)), n); // 릴 눈금·바퀴·손잡이·찌
+  for (const n of ['gauge', 'wheel', 'crank', 'float', 'rod', 'sign-run', 'sign-jump', 'sign-dive']) assert.ok(fs.existsSync(new URL(`../public/assets/props/fish-${n}.webp`, import.meta.url)), n); // 릴 눈금·바퀴·손잡이·찌·낚싯대·몸짓 쪽지
   for (const s of ['spring', 'summer', 'autumn', 'winter']) for (const n of ['', '-day']) assert.ok(fs.existsSync(new URL(`../public/assets/sky/${s}${n}.webp`, import.meta.url)), s + n);
   const seen = (now) => new Set(Array.from({ length: 4000 }, (_, i) => pickKind(i / 4000, now))), all = new Set();
   for (const now of [{}, { night: true }, { morning: true }, { evening: true }, { snow: true }]) for (const id of seen(now)) { all.add(id); if (KINDS[id].when) assert.ok(now[KINDS[id].when], id); }
@@ -72,4 +73,23 @@ test('낚으면 미끼 하나 · 도감 · 가장 큰 길이 · 펫 먹이통, �
 test('낚시터는 물과 맞닿은 땅에만', () => {
   assert.equal(pierWaterNear({}, 40, 40), false); for (const at of ['39,40', '42,41', '40,39', '41,42']) assert.ok(pierWaterNear({ [at]: 'water' }, 40, 40), at);
   assert.equal(pierWaterNear({ '39,39': 'water' }, 40, 40), false, '모서리만 닿으면 안 됨'); const d = DECOR.find((x) => x.id === 'fishing-pier'); assert.equal(d.foot, 2); assert.equal(d.max, 1); assert.equal(d.level, 12);
+});
+
+test('어탁: 직접 낚은 기록으로 종류마다 하나 · 더 큰 것을 낚으면 새로 뜨고 꾸미기는 늘지 않음 · 그림과 이름이 있음', () => {
+  const g = pier(), id = printId('trout'); assert.ok(!g.fishPrint('trout').ok, '아직 못 낚음'); for (const k of ['boot', 'toString', '__proto__', undefined]) assert.ok(!g.fishPrint(k).ok, String(k));
+  g.state.fishSeen.carp = 1; assert.ok(!g.fishPrint('carp').ok, '일꾼이 낚은 것만으로는 안 됨');
+  g.fishLand('trout', 33); const a = g.fishPrint('trout'); assert.ok(a.ok && !a.hung); assert.equal(a.was, 0); assert.equal(a.cm, 33); assert.equal(g.state.inventory[id], 1); assert.equal(g.state.prints.trout.at, g.state.fishDay.trout);
+  assert.ok(!g.fishPrint('trout').ok, '같은 기록으로 두 번은 안 됨'); g.fishLand('trout', 30); assert.ok(!g.fishPrint('trout').ok, '더 작은 것으로는 안 됨');
+  g.fishLand('trout', 41); const b = g.fishPrint('trout'); assert.ok(b.ok && !b.hung); assert.equal(b.was, 33); assert.equal(g.state.inventory[id], 1, '보관함에 있으면 그대로 하나');
+  g.state.inventory[id] = 0; g.state.decor.push({ uid: 9002, id, i: 34, j: 30 }); g.fishLand('trout', 44); const c = g.fishPrint('trout'); assert.ok(c.ok && c.hung); assert.equal(g.state.inventory[id], 0, '걸려 있으면 그 어탁이 바뀜'); assert.equal(g.state.prints.trout.cm, 44);
+  for (const k of Object.values(KINDS)) {
+    const d = DECOR.find((x) => x.id === printId(k.id)); assert.ok(d && d.max === 1 && d.cost === null && d.noTrade, k.id); assert.equal(printOf(d.id), k.id);
+    for (const n of ['ink', 'print']) assert.ok(fs.existsSync(new URL(`../public/assets/props/fish-${n}-${k.id}.webp`, import.meta.url)), `${n} ${k.id}`);
+    assert.ok(printWide(k.cm[0]) <= printWide(k.cm[1]), k.id); assert.ok(isTrophy(k.id, k.cm[1]) && !isTrophy(k.id, (k.cm[0] + k.cm[1]) / 2), k.id);
+  }
+  assert.ok(printWide(6) < printWide(40) && printWide(40) < printWide(120), '큰 물고기일수록 액자도 큼'); assert.equal(printOf('bench'), null); assert.equal(printOf(undefined), null); assert.ok(fs.existsSync(new URL('../public/assets/props/fish-ribbon.webp', import.meta.url)));
+});
+
+test('이웃이 구경할 때 어탁은 길이만 보이고 낚은 날은 안 나감', () => {
+  const g = pier(); g.fishLand('trout', 33); g.fishPrint('trout'); assert.deepEqual(visitView(g.view()).prints, { trout: { cm: 33 } });
 });

@@ -6,7 +6,7 @@ import { parseSave, writeSafe, keepBackups, newestBackup } from './save-file.js'
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
-import { BAIT, KINDS as HAND_FISH } from '../public/fish-fight.js';
+import { BAIT, KINDS as HAND_FISH, printId } from '../public/fish-fight.js';
 import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS, LANDS, inMossLand, mossGround } from '../public/frontier.js';
 import { groundOpen, layGround } from '../public/grounds.js';
@@ -1134,6 +1134,7 @@ export const BOX_BY_ID = Object.fromEntries(KITCHEN_BOXES.map((b) => [b.id, b]))
 for (const r of Object.values(RELIC)) DECOR.push({ id: relicStandId(r.id), name: r.name, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, relic: r.id }); // 🏺 복원한 유물을 받침대에 올린 소품 (발굴지에서만)
 for (const r of Object.values(RELIC)) DECOR.push({ id: relicGiltId(r.id), name: `금빛 ${r.name}`, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, relic: r.id, gilt: true }); // ✨ 금빛 복원한 유물
 for (const x of TROPHIES) DECOR.push({ id: x.id, name: x.name, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, trophy: x.star, ...(x.floor && { floor: x.floor }) }); // 🗿 보스 전리품 (보스 상자에서만)
+for (const k of Object.values(HAND_FISH)) DECOR.push({ id: printId(k.id), name: `${k.name} 어탁`, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, max: 1, print: k.id }); // 🖌️ 어탁 (직접 낚은 물고기로만)
 for (const b of KITCHEN_BOXES) for (const [id, name] of b.items) DECOR.push({ id, name, cat: 'gourmet', cost: null, merchant: true, noTrade: true, box: b.id, boxFrom: b.from });
 const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
 
@@ -1417,6 +1418,8 @@ function freshState() {
     fishSeen: {}, // 🐟 물고기 도감: { 종류 id: 처음 낚은 시각 }
     fishCount: {}, // 종류 id → 낚은 마리 수
     fishBig: {}, // 손으로 낚은 것 가운데 가장 큰 길이: { 종류 id: cm }
+    fishDay: {}, // 그 길이를 낚은 때: { 종류 id: 시각 }
+    prints: {}, // 🖌️ 뜬 어탁: { 종류 id: { cm, at 낚은 때 } } (꾸미기 fish-print-<종류> 는 종류마다 하나)
     fishing: null, // 🎣 낚시터: { bait 미끼, acc 다음 미끼까지 일한 초, got 지금까지 받은 미끼 } (낚시터를 처음 놓을 때 생김)
     unicorn: null, // 🦄 네 계절 별자리를 다 찾으면 떠오르는 별들과 유니콘 (unicorn.js · 한 번뿐)
     petsSeen: {}, // 펫 도감: { 동물 시트 이름: { at: 처음 데려온 시각, hearts: 가장 많이 모은 하트 } } — 집을 치워도 남음
@@ -2819,9 +2822,21 @@ export class Game {
     if (!(f.bait >= 1)) return fail('미끼를 다 썼어요');
     f.bait--;
     const { first, seen } = this.noteFish(FISH_BY_ID[kind], now), was = (s.fishBig ||= {})[kind] || 0, big = Math.round(cm * 10) / 10;
-    if (big > was) s.fishBig[kind] = big;
+    if (big > was) { s.fishBig[kind] = big; (s.fishDay ||= {})[kind] = now; }
     this.noteLevel(before);
     return { ok: true, kind, first, seen, all: FISH_KINDS.length, was, record: big > was, big: s.fishBig[kind], n: s.fishCount[kind], bait: f.bait };
+  }
+  // 🖌️ 어탁 뜨기: 그 종류에서 가장 큰 기록으로. 처음이면 꾸미기 하나, 이미 있으면 걸려 있는 어탁이 새 기록으로 바뀜
+  fishPrint(kind, now = Date.now()) {
+    const s = this.state, k = Object.hasOwn(HAND_FISH, kind) ? HAND_FISH[kind] : null, cm = k && s.fishBig?.[kind];
+    if (!cm) return fail('직접 낚은 물고기만 어탁을 뜰 수 있어요');
+    const P = (s.prints ||= {}), was = P[kind]?.cm || 0, id = printId(kind);
+    if (cm <= was) return fail('이미 뜬 어탁이에요');
+    P[kind] = { cm, at: s.fishDay?.[kind] || now };
+    const hung = s.decor.some((d) => d.id === id);
+    if (!hung && !(s.inventory[id] > 0)) s.inventory[id] = 1;
+    this.addLog(was ? '🖌️ {name} 어탁을 새로 떴어요: {a}cm → {b}cm' : '🖌️ {name} 어탁을 떴어요: {b}cm', { name: k.name, a: was, b: cm });
+    return { ok: true, kind, cm, was, at: P[kind].at, hung };
   }
   buildSnowman(i, j, now = Date.now(), rand = Math.random) {
     const s = this.state;
@@ -4987,6 +5002,7 @@ export class Game {
       case 'fishCatch': return this.fishCatch(action.kind);
       case 'fishLand': return this.fishLand(action.kind, action.cm);
       case 'fishLose': return this.fishLose();
+      case 'fishPrint': return this.fishPrint(action.kind);
       case 'removeSnowman': return this.removeSnowman(action.i, action.j);
       case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);
@@ -5942,6 +5958,7 @@ export class Game {
       wild: wildView(s.wild, this.wildNight(), this.wildPass),
       dig: this.digView(),
       fishing: this.fishingView(),
+      prints: s.prints || {},
       expedition: this.expView(),
       flea: this.fleaView(),
       foxBead: this.legendView(EXP_BEAD), iceEgg: this.legendView(EXP_EGG), // 🌙 아기 구미호 · 🥚 눈꽃 아기 용

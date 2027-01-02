@@ -25,6 +25,10 @@ const HAND = {
 };
 export const KINDS = Object.fromEntries(Object.entries(HAND).map(([id, [temper, lo, hi, body]]) => { const f = FISH_BY_ID[id]; return [id, { id, name: f.name, rarity: f.rarity, art: f.art, ratio: f.size[1] / f.size[0], w: f.w, when: f.when || null, cm: [lo, hi], body, fat: FAT[body], pull: PULL[f.rarity], ...TEMPER[temper] }]; }));
 export const shadowLen = (cm) => Math.max(0.72, Math.min(4.5, 0.163 * cm ** 0.696)); // 그림자 길이: 클수록 길게 (실제 크기 차례를 지킴)
+// 🖌️ 어탁: 직접 낚은 물고기를 먹으로 찍은 꾸미기 (종류마다 하나, 더 큰 것을 낚으면 새로 뜸) · printWide 맵에서 액자 폭 · isTrophy 월척: 그 종류치고 유난히 큰 것
+export const printId = (kind) => `fish-print-${kind}`, printOf = (id) => (id?.startsWith('fish-print-') ? id.slice(11) : null);
+export const printWide = (cm) => Math.round((25 + 14 * (shadowLen(cm) - 0.72) / 3.78) * 10) / 10;
+export const isTrophy = (kind, cm) => { const k = KINDS[kind]; return !!k && cm >= k.cm[0] + (k.cm[1] - k.cm[0]) * 0.85; };
 // 지금 물에 나오는 물고기 하나. r: 0 이상 1 미만 · now: fish.js fishWhen + lake(🏞️ 호숫가는 귀함·전설 두 배)
 export function pickKind(r, now = {}) {
   const pool = Object.values(KINDS).filter((k) => !k.when || now[k.when]), w = (k) => k.w * (now.lake && (k.rarity === 'rare' || k.rarity === 'legend') ? LAKE_RARE : 1); let x = r * pool.reduce((s, k) => s + w(k), 0);
