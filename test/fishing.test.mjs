@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Fight, KINDS, BAIT, pickKind, shadowLen, printId, printOf, printWide, isTrophy, LORD, LORDS, LordFight, lordOf, woodFishId } from '../public/fish-fight.js';
+import { Fight, KINDS, BAIT, pickKind, shadowLen, printId, printOf, printWide, isTrophy, LORD, LORDS, LordFight, lordOf, woodFishId, CAST, castFar, fightFrom } from '../public/fish-fight.js';
 import { FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
 import { Game, DECOR, pierWaterNear } from '../src/game.js';
 import { visitView } from '../src/village.js';
@@ -116,4 +116,34 @@ test('물의 주인: 직접 20마리 낚으면 나타나 잡힐 때까지 기다
 
 test('물의 주인마다 그림·목어·어탁이 있고 꾸미기로 놓을 수 있음 · 보통 물고기로는 안 나옴', () => {
   for (const k of Object.values(LORDS)) { for (const n of [k.art, `fish-ink-${k.id}`, `fish-print-${k.id}`, woodFishId(k.season), `${woodFishId(k.season)}-body`]) assert.ok(fs.existsSync(new URL(`../public/assets/props/${n}.webp`, import.meta.url)), n); const d = DECOR.find((x) => x.id === woodFishId(k.season)); assert.ok(d && d.max === 1 && d.cost === null && d.noTrade, k.id); assert.ok(!KINDS[k.id] && isTrophy(k.id, k.cm[0])); }
+});
+
+test('🧙 태공도사: 놓친 까닭마다 할 말이 있고, 얼굴 그림이 모두 있다', async () => {
+  const { DONE, EMPTY, HELLO, HUSH, MEET, TIPS } = await import('../public/taegong.js'), board = fs.readFileSync(new URL('../public/fish-board.js', import.meta.url), 'utf8');
+  for (const k of ['run', 'jump', 'dive', 'mud', 'slack', 'late', 'early']) { assert.ok(TIPS[k]?.length > 1, k); assert.ok(board.includes(`'${k}'`) || board.includes(`${k}:`), `${k} 를 부르는 곳`); }
+  for (const p of new Set([...MEET, ...HELLO].map(([pose]) => pose).concat('joy', 'miss', 'hush', 'needle'))) assert.ok(fs.existsSync(new URL(`../public/assets/portraits/taegong-${p}.webp`, import.meta.url)), p);
+  assert.ok(DONE.length > 1 && EMPTY.length > 1 && HUSH.length > 2);
+});
+
+test('🧙 태공도사는 부두 둘레 여덟 칸 어디에 물이 있어도 물 쪽을 보고 앉는다 (뒤집은 부두도)', async () => {
+  globalThis.Image ||= class {}; const { Taegong } = await import('../public/taegong.js');
+  for (const flip of [false, true]) for (const k of [0, 1]) for (const [a, c] of [[-1, k], [2, k], [k, -1], [k, 2]]) {
+    const s = new Taegong({ wetAt: (i, j) => i === 10 + a && j === 20 + c }).seat({ i: 10, j: 20, flip }), m = s.m * (flip ? -1 : 1);
+    assert.equal(!!s.back, a < 0 || c < 0, `${a},${c} 물이 뒤면 뒷모습`); assert.equal(m, a < 0 || c > 1 ? 1 : -1, `${a},${c} ${flip} 물이 왼쪽이면 왼쪽을 봄`);
+  }
+});
+
+test('🧙 하루 첫 한마디: 차례로 돌아가고, 밤·아침·겨울 말은 그때만 한다', async () => {
+  const { DAILY, nextDaily } = await import('../public/taegong.js'), run = (now) => { const got = []; let n = -1; for (let k = 0; k < 20; k++) { const m = nextDaily(n, now); assert.notEqual(m, n, '같은 말을 잇달아 하지 않음'); n = m; got.push(DAILY[n]); } return got; };
+  const day = run(['day', 'summer']); assert.ok(day.every((l) => !l[2])); assert.equal(new Set(day).size, DAILY.filter((l) => !l[2]).length);
+  for (const k of ['night', 'morning', 'winter']) assert.ok(run([k]).some((l) => l[2] === k) && run([k]).every((l) => !l[2] || l[2] === k), k);
+});
+
+test('던지기: 누르고 있을수록 멀리, 끝까지 가면 되돌아옴', () => {
+  const T = CAST.time; assert.equal(castFar(0), CAST.near); assert.ok(Math.abs(castFar(T) - CAST.far) < 1e-6); assert.ok(Math.abs(castFar(T * 2) - CAST.near) < 1e-6);
+  for (let t = 0.05; t <= T; t += 0.05) assert.ok(castFar(t) > castFar(t - 0.05));
+  for (let t = 0; t < 20; t += 0.01) { const D = castFar(t); assert.ok(D >= CAST.near - 1e-9 && D <= CAST.far + 1e-9); }
+});
+test('먼 물에서 걸려도 힘겨루기는 시험해 둔 거리(6~15m)에서 시작', () => {
+  for (let D = 2.6; D <= 30; D += 0.1) { const d = fightFrom(D); if (D <= 27) assert.ok(d >= 6 && d <= 15.2, `${D} → ${d}`); assert.ok(fightFrom(D + 0.1) >= d); }
 });

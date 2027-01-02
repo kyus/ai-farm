@@ -3,6 +3,11 @@ import { FISH_BY_ID, LAKE_RARE } from './fish.js';
 // 🪱 미끼: Claude 가 일한 every 초마다 하나, max 개까지. 한 판에 round 개씩 들고 감 · start 처음 낚시터를 놓았을 때 주는 것
 export const BAIT = { every: 12 * 60, max: 20, round: 5, start: 5 };
 // 지는 길은 둘: 줄이 끊어짐(tension 1) · 줄이 다 풀림(SPOOL). 이기는 길은 하나: 물고기가 발밑(LAND)까지 옴.
+// 던지기: 누르고 있는 동안 떨어질 자리가 가까운 물에서 먼 물로 나아감 (끝까지 가면 되돌아와 다시 겨눌 수 있음). 가까울수록 천천히 나아가 눈에는 고르게 보임
+export const CAST = { near: 3, far: 26, time: 1.6 };
+export const castFar = (held) => { const u = held / CAST.time % 2, v = u > 1 ? 2 - u : u; return CAST.near * (CAST.far / CAST.near) ** v; };
+// 힘겨루기는 늘 15m 안에서 시작 (시험해 둔 거리). 더 멀리서 걸린 물고기는 화면에서만 그만큼 멀리 보였다가 감을수록 제자리로
+export const fightFrom = (D) => Math.max(6, D > 12 ? 12 + (D - 12) * 0.21 : D);
 export const LAND = 1.6, SPOOL = 24;
 // 성격: 물고기는 큰 동작 전에 꼭 몸짓(tell 초)을 보임 — run 달아나기: 놓기 · jump 튀어오르기: 놓기(잡고 있으면 확 당겨짐) · dive 파고들기: 꾹 당기기
 // plan 되풀이하는 순서 · last 발밑까지 왔을 때의 마지막 발버둥 · gap 동작 사이 초 · nibbles 톡톡 횟수 · bite 찌가 들어가 있는 초 · swim 헤엄 빠르기

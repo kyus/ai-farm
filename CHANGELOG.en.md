@@ -10,7 +10,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.24.0 — 2027-01-02
 
-- 🎣 The fishing pier is here (Lv.12) — place it beside a stream or the lake and click it to fish yourself. Your catches go into the fish album with your biggest size, and in winter you can fish at the ice fishing spot too
+- 🎣 The fishing pier is here (Lv.12) — place it beside a stream or the lake and click it to fish yourself. The longer you hold, the farther your float flies. Your catches go into the fish album with your biggest size, and in winter you can fish at the ice fishing spot too
+- 🧙 Master Taegong sits on the fishing pier — he practises with you on your first day and tells you why a fish got away
 - 🖌️ Make ink prints of the fish you catch by hand and hang them on your farm — 27 kinds, with a new print whenever you beat your record, and workers stop by to admire them
 - 👑 Every season has a lord of the waters — keep fishing by hand and it will show up. Catch it, let it go, and it leaves you that season's wooden fish
 - 🎩 Let every lord of the water go and Byeoljubu, the Dragon King's errand-runner, comes up the waterway — set down the Rabbit Wanted Notice and he'll stay there and swim your water

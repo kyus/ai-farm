@@ -9,7 +9,7 @@ const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]], BODY = [[0, 0], [-6, -2], [6, 
 const STROKE = [[20, 0.34, 0.26], [21, 0.26, 0.3], [22, 0.32, 0.88], [23, 0.72, 0.38]], BEAT = STROKE.reduce((a, [, s]) => a + s, 0);
 const SINK = 3.6, LINE = 42; // 물은 땅보다 한 단 낮음(논리 px) · 시트에서 발끝보다 이만큼 위가 물에 닿는 줄(시트 px)
 const INTO = 1.25, OUT = 1.5, AGAIN = [45, 60], FAR = 10; // 물에 들어가고 나오는 초 · 다시 헤엄칠 때까지 · 집에서 이 칸 안의 물가로
-const ASK = [['귀가 길고…', '눈이 동그랗고…', '아무래도 닮았소', '간은 잘 계시오?'], ['거기 계신 분, 잠시만', '용궁 구경 안 하시겠소?', '간은 두고 오셔도 되오'], ['이 그림, 본 적 있으시오?', '…', '…본인이시오?']], SAY = 1.9;
+const ASK = [['귀가 길고…', '눈이 동그랗고…', '아무래도 닮았소', '간은 잘 계시오?'], ['거기 계신 분, 잠시만', '용궁 구경 안 하시겠소?', '간은 두고 오셔도 되오'], ['이 그림, 본 적 있으시오?', '…', '…본인이시오?']], SAY = 1.9, HELLO = 'ai-farm-byeol-hello';
 
 export class Envoy extends WildFoal {
   constructor(sc, K) { super(sc, K); this.kind = ENVOY; this.called = false; this.rings = []; this.drops = []; }
@@ -83,9 +83,10 @@ export class Envoy extends WildFoal {
     g.meet = { r, t0: sc.t, lines: pick(ASK) }; g.tgt = null; g.dir = this.K.iso.x(r.i, r.j) >= this.K.iso.x(g.i, g.j) ? 1 : -1; r.react = null; return true;
   }
   // 펫마다 한 프레임 (true: 이 일을 하는 동안은 다른 일을 안 함)
-  petStep(g, dt, { night, home }) {
+  petStep(g, dt, { night, home, d, ctx }) {
     if (night || this.sc.edit) { g.swimGo = g.meetGo = null; if (g.meet) { g.meet = null; g.frame = null; } }
     if (g.swim) { this.swim(g, dt, night, home); return !!g.swim; }
+    if (!night && !g.meet && !g.meetGo && !g.swimGo && (g.tgt || g.pose === 'sit' && g.wait < 1)) this.hello(g, d, ctx); // 산책 중이었어도 바로 (하던 동작은 마치고)
     if (g.meetGo) this.hold(g);
     if (g.meet) { this.meet(g); return !!g.meet; }
     return false;
@@ -131,9 +132,19 @@ export class Envoy extends WildFoal {
     for (const r of list.slice(0, 3)) { const path = this.beside(g, r, ctx); if (path) { g.meetGo = { r, ctx, near: false }; g.run = false; g.tgt = this.K.leg(path); return true; } }
     return false;
   }
+  // 벽보를 처음 놓거나 옮기면 그 자리에서 한 번은 꼭 (말을 마친 자리를 기억 · 가까이에 토끼가 없으면 생길 때까지 기다림)
+  told() { if (this.toldAt == null) { try { this.toldAt = localStorage.getItem(HELLO) || ''; } catch { this.toldAt = ''; } } return this.toldAt; }
+  hello(g, d, ctx) {
+    g.at = `${d.i},${d.j}`; if (this.sc.edit || this.told() === g.at || (g.helloAt || 0) > this.sc.t) return false;
+    g.helloAt = this.sc.t + 3; g.meetAgain = 0; if (!this.goMeet(g, ctx)) return false;
+    const M = g.meetGo, r = M.r, near = [[0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7], [1, 0], [0, 1]].map(([a, c]) => ({ i: g.i + a, j: g.j + c })).filter((p) => ctx.free(p.i, p.j)).sort((p, q) => Math.hypot(p.i - r.i, p.j - r.j) - Math.hypot(q.i - r.i, q.j - r.j));
+    for (const p of Math.hypot(r.i - g.i, r.j - g.j) > 2 ? near.slice(0, 3) : []) { const path = this.sc.tilePath(r, p, ctx.pass, 30); if (path) { M.come = true; Object.assign(r, { tgt: this.K.leg(path), pose: 'stand', wait: 0, run: true }); break; } } // 거북이 걸음은 느리니 이번엔 토끼도 마중 나옴
+    return true;
+  }
+  said(g) { if (!g.at || this.told() === g.at) return; this.toldAt = g.at; try { localStorage.setItem(HELLO, g.at); } catch {} }
   hold(g) { // 가까이 가면 토끼가 멈춰 서서 쳐다봄
     const M = g.meetGo, r = M.r; if (!this.can(r)) { g.meetGo = null; return; }
-    if (Math.hypot(r.i - g.i, r.j - g.j) > 3.2) return;
+    if (Math.hypot(r.i - g.i, r.j - g.j) > (M.come && r.tgt ? 1.5 : 3.2)) return;
     Object.assign(r, { tgt: null, wait: 1, pose: 'sit', run: false, dir: this.K.iso.x(g.i, g.j) >= this.K.iso.x(r.i, r.j) ? 1 : -1 });
     if (!M.near) { M.near = true; const path = this.beside(g, r, M.ctx); if (path) g.tgt = this.K.leg(path); }
   }
@@ -142,7 +153,7 @@ export class Envoy extends WildFoal {
     if (!this.can(r)) { g.meet = null; g.frame = null; return; }
     if (e < talk + 0.5) Object.assign(r, { tgt: null, wait: 1, pose: 'sit', run: false, dir: -g.dir });
     g.frame = e < 0.3 ? 12 : e < talk - SAY ? (e % 2.3 > 2.15 ? 15 : 10) : e < talk ? 8 : e < talk + 0.25 ? 13 : e < end - 0.3 ? 14 : 12;
-    if (e > talk + 0.5 && !M.left) { M.left = true; Object.assign(r, { wait: 0, pose: 'stand', run: true }); } // 토끼는 못 들은 척 제 갈 길
+    if (e > talk + 0.5 && !M.left) { M.left = true; this.said(g); Object.assign(r, { wait: 0, pose: 'stand', run: true }); } // 토끼는 못 들은 척 제 갈 길
     if (e > end) { g.meet = null; g.frame = null; g.meetAgain = this.sc.t + 90 + Math.random() * 120; g.back = true; g.wait = 0.6; }
   }
   // 말: 머리 위에 한 줄씩

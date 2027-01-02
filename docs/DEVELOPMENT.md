@@ -55,6 +55,7 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 | `src/star-sky.js`·`src/unicorn.js` | 🔭 별자리 찾기와 ✨ 별 잇기의 규칙·답 (답은 서버만 알고 화면엔 별·숫자·빛줄기만 보냄). 별 잇기 자세 `POSES`(별 자리·선)와 순서·기회 `UNI` | 별 자리·난이도·기회 수 |
 | `public/sky-board.js`·`public/new-stars.js` | 밤하늘 창: 별자리 찾기(니콜라·망원경·별지도)와 그 안에서 열리는 별 잇기. 잇기 규칙은 서버와 같이 쓰는 `public/star-lines.js` | 밤하늘 화면·대사·연출 |
 | `public/fish-board.js`·`public/fish-fight.js` | 직접 낚시 창(0.24.0)과 힘겨루기 규칙·물고기 성격·미끼 수(`BAIT`, 서버도 같이 씀). 시험은 `test/fishing.test.mjs`. 낮 풍경 `assets/sky/<계절>-day.webp` 는 밤 그림의 y 520~1400 을 낮빛으로 바꾼 것 | 물고기 몸짓·연습·안내 문구 |
+| `public/taegong.js` | 태공도사(0.24.0). 낚시 창에서 하는 말과 말풍선, 농장 낚시터에 앉은 모습(`Taegong`). 얼굴은 `assets/portraits/taegong-*.webp`, 앉은 모습은 `assets/props/taegong-sit.webp` 한 장(234×255 여덟 칸), 낚싯줄과 바늘은 코드로 그림 | 하는 말·앉는 자리 |
 | `src/save-file.js` | 💾 저장 쓰기(디스크에 적힌 것을 확인한 뒤 바꿔 끼움)·하루와 한 시간 백업·깨졌을 때 쓸 백업 찾기·같은 저장으로 이미 켜진 농장 확인 | 저장·백업 방식 |
 | `public/assets/` | `tiles/` 바닥, `sprites/` 농부·작물·아이콘(SVG), `buildings/` `nature/` `props/` 일러스트(WebP+PNG), `fonts/` UI 글꼴 | 그림 교체 |
 | `tools/` | `build-tiles.mjs` `build-sprites.mjs` (코드로 그리는 에셋), `extract-sprite.py` (생성 이미지 배경 제거·축소) | 에셋 다시 만들기 |

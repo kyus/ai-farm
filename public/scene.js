@@ -11,6 +11,7 @@ import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shore
 import { gateOn, inHole, GATE_Z, MID, drawSwirl, drawGateLit, drawGateFloor, drawPortalBurst, PORTAL_ART, PORTAL_OPEN } from './portal.js';
 import { WildFoal, Unicorn } from './wild.js';
 import { Envoy, ENVOY, ENVOY_HOME, drawNotice } from './envoy.js';
+import { Taegong } from './taegong.js';
 import { REVEAL, walkerAt, holeR, camAt, revealEnd, punch, glideStops, glideStep, glideZoom } from './moss-reveal.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_HINT_LV, MEADOW, inMeadow, CLIFF, behindCliff, inCliffStream, MOSS, LANDS, MOSS_GLADES, MOSS_GIANTS, MOSS_GATE, mossOpenAt, mossTrailDist, inMossLand } from './frontier.js';
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, penMoods, penRing, penSpreadPlan } from './pens.js';
@@ -4894,7 +4895,7 @@ export class Scene {
       const c = centerOf(d), cx = iso.x(c.i, c.j), cy = iso.y(c.i, c.j) + this.decorDip(d);
       const art = d.id === 'scarecrow' ? 'scarecrow-off' : artOf(d);
       // 🪨 디딤돌은 바닥처럼 맨 아래 — 위에 얹은 장식이 먼저 집힘 (디딤돌은 그 장식을 치운 뒤 집음)
-      if (inFoot(d, i, j) || this.spriteHit(art, cx, cy, d.flip, x, y)) take(d.id === 'stepping-stones' ? cy - 1e6 : cy, { kind: 'decor', d });
+      if (inFoot(d, i, j) || this.spriteHit(art, cx, cy, d.flip, x, y) || d.id === 'fishing-pier' && this.sage?.on(d, cx, cy, x, y)) take(d.id === 'stepping-stones' ? cy - 1e6 : cy, { kind: 'decor', d });
     }
     for (const [name, b] of Object.entries(BLD)) {
       const inFoot = i + 0.5 > b.i && i + 0.5 < b.i + b.w && j + 0.5 > b.j && j + 0.5 < b.j + b.d;
@@ -7029,6 +7030,7 @@ export class Scene {
     if (d.id === 'spirit-gate') return this.gateFx(d, x, y, draw);
     if (FLEA_AT[d.id]) return this.fleaFx(d, x, y, draw);
     if (d.id === 'heart-tree') { const f = this.state?.expedition?.heart?.floor; if (f > 1 && !this.edit && !this.reveal && this.cam.z > 0.8) draw.push({ base: 1e9, f: () => this.drawHintLabel(x + REVEAL.door[0] * (d.flip ? -1 : 1), y - 26, tr({ k: '{n}층', v: { n: f } })) }); return; }
+    if (d.id === 'fishing-pier') (this.sage ||= new Taegong(this)).draw(d, x, y, draw, iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4, night);
     if (d.id === 'fishing-pier' || d.id === 'ice-fishing') draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawBaitTag(d, x, y) });
     if (printOf(d.id)) { draw.push({ base: y + 0.01, f: () => this.drawPrintTag(d, x, y) }); return; }
     if (d.id === ENVOY_HOME) { draw.push({ base: y + 0.01, f: () => { const c = this.ctx, sp = this.sp[d.id]; if (!sp) return; c.save(); c.translate(x, y); drawNotice(c, sp.w / 300, IMG_TREES[d.id], d.flip ? -1 : 1); c.restore(); } }); return; }
@@ -7307,7 +7309,7 @@ export class Scene {
       // 🎡 관람차: 승강장 앞에서 기다리는 동안은 앉은 채 그 자리 그대로, 탄 동안은 땅에선 안 보임 (관람차가 그림)
       const ride = g.riding && this.rideStep(g, decor);
       if (ride) { if (ride === 'wait') out.push(g); continue; }
-      if (g.kind === ENVOY && this.envoy?.petStep(g, dt, { night: owl, home: door })) { out.push(g); continue; } // 🎩 헤엄 · 토끼와 마주침
+      if (g.kind === ENVOY && this.envoy?.petStep(g, dt, { night: owl, home: door, d, ctx: { pass, free } })) { out.push(g); continue; } // 🎩 헤엄 · 토끼와 마주침
       if (g.bathing && this.bathStep(g, decor)) continue; // ♨️ 온천에 들어가 있는 동안은 온천이 그림
       const fe = fetches.get(d.uid);
       // 북극곰 눈사람: 눈사람 화면 왼쪽 1.2칸쯤으로 걸어가, 눈덩이를 오른쪽으로 밀며 굴리기 (actSeqs 0)
@@ -7476,7 +7478,7 @@ export class Scene {
       } else if (!g.tgt && PETS[g.kind].hunt && !owl && this.state?.weather !== 'rain' && Math.random() < 0.12 && this.pickRoof(g, d, decor, free, clear)) {} // 고양이: 가끔 근처 지붕에 올라가 낮잠
       else if (!g.tgt && PETS[g.kind].wakeSeq != null && !owl && g.pose === 'nap') { g.bolt = 0; g.pose = 'wag'; g.seq = PETS[g.kind].wakeSeq; g.wagAt = this.t - PETS[g.kind].actRest; /* 누운 채로 바로 이어짐 */ g.wait = PETS[g.kind].actSeqs[g.seq].reduce((a, [, s]) => a + s, 0); } // 🐴 아침: 기지개 켜듯 하품하고 일어남
       else if (!g.tgt && g.pose === 'wag' && g.seq != null && g.seq === PETS[g.kind].dashSeq && !owl && (g.seq = null, g.bolt = 2, g.run = true, g.tgt = spot(d, true, g), g.tgt || (g.bolt = 0))) {} // 🐴 히힝! 하고 나면 달려감
-      else if (!g.tgt && g.kind === ENVOY && !owl && this.envoy && (this.envoy.homeward(g, door, pass) || Math.random() < 0.34 && this.envoy.goSwim(g, d, { pass, free }) || Math.random() < 0.3 && this.envoy.goMeet(g, { pass, free }))) {} // 🎩 가끔 물길로 · 토끼에게
+      else if (!g.tgt && g.kind === ENVOY && !owl && this.envoy && (this.envoy.hello(g, d, { pass, free }) || this.envoy.homeward(g, door, pass) || Math.random() < 0.34 && this.envoy.goSwim(g, d, { pass, free }) || Math.random() < 0.3 && this.envoy.goMeet(g, { pass, free }))) {} // 🎩 가끔 물길로 · 토끼에게
       // 느긋한 동물(lazy, 판다)은 한 동작이 끝나도 대개 그 자리에서 다음 동작 — 걷는 건 가끔. noRun: 뛰지 않음
       else if (!g.tgt && PETS[g.kind].lazy && Math.random() < PETS[g.kind].lazy) rest(g);
       else if (!g.tgt && PETS[g.kind].drinkSeq != null && !owl && Math.random() < 0.18 && this.goDrink(g, d, decor, pass)) {} // 🦌 이슬 샘에 물 마시러
@@ -14394,9 +14396,11 @@ export class Scene {
     // 그림이 칸을 가려도 알 수 있게 그림 자체에 초록/빨강 테두리 (막혔으면 그림도 붉게)
     const evergreen = ZONE_SHOWN.has('moss') && (this.season === 'winter' || this.season === 'autumn'), asPlaced = (name, a, c, f) => (evergreen && mossAt(a, c) ? this.inGreen(name, f) : f()); // 🍄 이끼 숲 위에서는 놓였을 때처럼 눈·단풍 없이
     const ghostDraw = (name, sx, sy, flip, id, dip = 0) => {
+      const q = id === 'fishing-pier' && iso.inv(sx, sy);
       // 그림은 칸에 맞추지 않고 마우스를 그대로 따라감 (어디에 놓일지는 바닥 칸 표시가 칸에 맞춰 보여 줌) · dip: 한 단 낮은 얼음 칸 기준
       sx += x - iso.x(i + 0.5, j + 0.5); sy += y - iso.y(i + 0.5, j + 0.5) - dip;
       asPlaced(name, i, j, () => (PILES[id] ? this.drawPile(id, name, sx, sy, flip) : this.drawSprite(name, sx, sy, flip)));
+      if (q) (this.sage ||= new Taegong(this)).still({ id, i: Math.round(q.i - 1), j: Math.round(q.j - 1), flip }, sx, sy); // 🧙 들고 옮기는 동안 태공도사도 함께
     };
     const ghostPx = (1 / this.k) * 3;
     const ghostLook = (ok) => ok ? [`drop-shadow(0 0 ${ghostPx}px #3f3) drop-shadow(0 0 ${ghostPx}px #3f3)`, 0.85] : [`grayscale(1) sepia(1) saturate(6) hue-rotate(-45deg) drop-shadow(0 0 ${ghostPx}px #f22)`, 0.55];
@@ -14423,6 +14427,7 @@ export class Scene {
             const c = centerOf(d), name = d.id === 'scarecrow' ? 'scarecrow-off' : artOf(d), sx = iso.x(c.i, c.j), sy = iso.y(c.i, c.j) + this.decorDip(d);
             if (PILES[d.id]) this.drawPile(d.id, name, sx, sy, d.flip);
             else this.drawSprite(name, sx, sy, d.flip);
+            if (d.id === 'fishing-pier') this.sage?.still(d, sx, sy);
           }
         });
       };
@@ -14477,9 +14482,10 @@ export class Scene {
       // 아무것도 안 들었을 때: 집을 수 있는 것 전체(바닥 + 그림)를 노랗게 강조
       const pk = this.pickAt(x, y, i, j);
       const glowSprite = (name, sx, sy, flip, id) => {
-        const px = (1 / this.k) * 3;
+        const px = (1 / this.k) * 3, glow = `brightness(1.6) sepia(1) saturate(3) drop-shadow(0 0 ${px}px #ffe14a) drop-shadow(0 0 ${px}px #ffe14a)`;
+        if (id === 'fishing-pier' && this.sage) return this.drawFiltered(glow, 0.45, () => { this.drawSprite(name, sx, sy, flip); this.sage.still(pk.d, sx, sy); }); // 🧙 태공도사까지 한 장으로
         ctx.globalAlpha = 0.45;
-        ctx.filter = `brightness(1.6) sepia(1) saturate(3) drop-shadow(0 0 ${px}px #ffe14a) drop-shadow(0 0 ${px}px #ffe14a)`;
+        ctx.filter = glow;
         asPlaced(name, i, j, () => (PILES[id] ? this.drawPile(id, name, sx, sy, flip) : this.drawSprite(name, sx, sy, flip)));
         ctx.filter = 'none';
         ctx.globalAlpha = 1;
