@@ -1,7 +1,7 @@
-# 🖌️ 어탁: 물고기 그림(props/ice-fish*.webp) → 먹으로 찍은 그림 props/fish-ink-<종류>.webp (속이 비치는 먹)
+# 🖌️ 어탁: 물고기 큰 그림(props/fish-big-<종류>.webp) → 먹으로 찍은 그림 props/fish-ink-<종류>.webp (속이 비치는 먹)
 #    + 월척 리본 props/fish-ribbon.webp
 #    + 통나무 틀(props/tactics-easel.webp)에 한지를 붙이고 그 먹 그림을 얹은 꾸미기 props/fish-print-<종류>.webp
-# usage: python3 -I tools/fish-print.py public/assets/props out_dir smelt:ice-fish crucian:ice-fish-crucian …
+# usage: python3 -I tools/fish-print.py public/assets/props out_dir smelt:fish-big-smelt crucian:fish-big-crucian …
 import sys
 import numpy as np
 from scipy import ndimage as nd

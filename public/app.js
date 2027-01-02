@@ -12,7 +12,7 @@ import { createDigBoard } from './dig-board.js';
 import { createSkyBoard } from './sky-board.js';
 import { createFishBoard } from './fish-board.js';
 import { openPrint, printOpen } from './fish-print.js';
-import { printId } from './fish-fight.js';
+import { kindOf, printId } from './fish-fight.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
@@ -6603,7 +6603,7 @@ function showFishCard() {
     <div class="fish-pop-head">${seen === 1 ? t('🐟 첫 물고기!') : t('🐟 새로 등록!')}</div>
     <div class="snow-card fish-card got r-${k.rarity}">
       <span class="fish-rare">${t(FISH_RARITY[k.rarity])}</span>
-      <img src="/assets/props/${k.art}.webp" alt="">
+      <img src="/assets/props/${kindOf(k.id)?.pic || k.art}.webp" alt="">
       <b>${esc(t(k.name))}</b>
       <span>${t('물고기 도감 {n}/{all}', { n: seen, all })}</span>
       ${k.when ? `<span class="fish-when">${t(FISH_WHEN[k.when])}</span>` : ''}

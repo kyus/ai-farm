@@ -10,6 +10,7 @@ import { starBookBody, starBookTab } from './starbook.js';
 import { relicBookAll, relicBookTab } from './relicbook.js';
 import { currentSeason } from './season.js';
 import { FISH_RARITY, FISH_WHEN } from './fish.js';
+import { kindOf } from './fish-fight.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = (n) => Math.floor(n).toLocaleString();
@@ -184,7 +185,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
     const cards = list.map((k) => `
       <div class="snow-card fish-card ${k.at ? 'got' : ''} r-${k.rarity}">
         <span class="fish-rare">${t(FISH_RARITY[k.rarity])}</span>
-        <img src="/assets/props/${k.art}.webp" alt="">
+        <img src="/assets/props/${kindOf(k.id)?.pic || k.art}.webp" alt="">
         <b>${k.at ? esc(tr(k.name)) : '???'}</b>
         <span>${k.at ? t('{date} 처음 낚음 · {n}마리', { date: new Date(k.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US'), n: num(k.n) }) : t('아직 못 낚았어요')}</span>
         ${k.big ? `<span class="fish-size">${t('내 최고 기록 {cm}cm', { cm: k.big })}</span>` : ''}

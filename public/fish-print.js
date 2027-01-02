@@ -10,7 +10,7 @@ export function paper(kind, { cm, at }, cls = '') {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // 먹을 바르고 → 한지를 덮어 → 두드리고 → 떼어 내면 찍혀 있음 → 글씨와 도장. 누르면 바로 끝으로
 export async function pressPrint(box, kind, p, sfx) {
-  const k = kindOf(kind), w = wide(p.cm); let skip = false; box.innerHTML = `<div class="fp-board"><div class="fp-pic"><img class="fp-fish" src="/assets/props/${k.art}.webp" style="width:${w}%" alt=""><img class="fp-fish fp-wet" src="/assets/props/${k.art}.webp" style="width:${w}%" alt=""></div></div>${paper(kind, p, 'blank')}`; box.onclick = () => { skip = true; };
+  const k = kindOf(kind), w = wide(p.cm); let skip = false; box.innerHTML = `<div class="fp-board"><div class="fp-pic"><img class="fp-fish" src="/assets/props/${k.pic}.webp" style="width:${w}%" alt=""><img class="fp-fish fp-wet" src="/assets/props/${k.pic}.webp" style="width:${w}%" alt=""></div></div>${paper(kind, p, 'blank')}`; box.onclick = () => { skip = true; };
   const sheet = box.querySelector('.fp-paper'), wet = box.querySelector('.fp-wet'), alive = () => box.isConnected, nap = async (ms) => { for (let n = 0; n < ms && !skip; n += 40) await wait(40); return alive(); };
   const brush = () => sfx.play(0, (at) => sfx.hiss(at, { dur: 0.34, gain: 0.1, type: 'bandpass', freq: 2100, q: 0.7 })), pat = () => sfx.play(0, (at) => { sfx.tone(at, { from: 150, to: 82, dur: 0.1, gain: 0.26 }); sfx.hiss(at, { dur: 0.07, gain: 0.09, type: 'lowpass', freq: 1300 }); });
   if (!await nap(350)) return; wet.classList.add('on'); brush(); if (!await nap(420)) return; if (!skip) brush(); if (!await nap(560)) return;

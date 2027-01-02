@@ -1026,7 +1026,7 @@ const IMG_TREES = {
   'chestnut-crank': { src: '/assets/props/chestnut-crank.webp', ax: 11, ay: 21, crown: 0 }, // 바퀴 손잡이 (핀 끝이 기준점 · 늘 축 방향 오른쪽 아래로 튀어나옴)
   'chestnut': { src: '/assets/props/chestnut.webp', ax: 32, ay: 28, crown: 0 }, // 톡 튀어 오르는 군밤 한 알
   'ice-fishing': { src: '/assets/props/ice-fishing.webp', ax: 224, ay: 118, crown: 0 }, // 🎣 얼음 낚시터 (2×2 — 얼음 판 가운데). 낚싯대(코드로 그림)·줄·물고기 자리는 FISHING
-  'ice-fish': { src: '/assets/props/ice-fish.webp', ax: 40, ay: 23, crown: 0 }, // 펄떡 튀어 오르는 물고기 (왼쪽을 봄) = 🐟 도감의 빙어
+  'ice-fish': { src: '/assets/props/ice-fish.webp', ax: 100, ay: 57.5, crown: 0 }, // 펄떡 튀어 오르는 물고기 (왼쪽을 봄) = 🐟 도감의 빙어
   // 🐟 물고기 도감의 다른 종류 (public/fish.js): 왼쪽을 봄 · 기준점은 그림 가운데 · 화면 폭은 dw
   ...Object.fromEntries(FISH_KINDS.filter((k) => k.art !== 'ice-fish').map((k) => [k.art, { src: `/assets/props/${k.art}.webp`, ax: k.size[0] / 2, ay: k.size[1] / 2, crown: 0 }])),
   'bubble-machine': { src: '/assets/props/bubble-machine.webp', ax: 120, ay: 300, crown: 0 }, // 🫧 네 발 가운데. 고리 가운데는 (258, 110)

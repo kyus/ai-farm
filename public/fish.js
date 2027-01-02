@@ -4,7 +4,7 @@
 // size: 그림 px (왼쪽을 봄, 기준점은 가운데) · dw: 화면에 그리는 폭 (빙어 7)
 // steal: 근처 고양이가 날아가는 물고기를 가로챌 수 있나 — 귀함·전설은 못 채 감 (애써 낚은 게 아깝지 않게), 장화는 고양이도 안 먹음
 export const FISH_KINDS = [
-  { id: 'smelt', name: '빙어', rarity: 'common', w: 34, steal: true, art: 'ice-fish', size: [80, 46], dw: 7 },
+  { id: 'smelt', name: '빙어', rarity: 'common', w: 34, steal: true, art: 'ice-fish', size: [200, 115], dw: 7 },
   { id: 'crucian', name: '붕어', rarity: 'common', w: 26, steal: true, size: [200, 135], dw: 7 },
   { id: 'trout', name: '송어', rarity: 'uncommon', w: 12, steal: true, size: [200, 84], dw: 8 },
   { id: 'masu', name: '산천어', rarity: 'uncommon', w: 10, steal: true, size: [200, 82], dw: 8 },

@@ -28,12 +28,13 @@ const HAND = {
   carp: ['wild', 40, 88, 'stout'], salmon: ['leap', 50, 92, 'slim'], bluegill: ['calm', 12, 26, 'stout'], bass: ['leap', 25, 56, 'stout'], ricefish: ['calm', 3, 6, 'slim'],
   sculpin: ['dig', 8, 17, 'stout'], 'crystal-smelt': ['legend', 11, 19, 'slim'],
 };
-export const KINDS = Object.fromEntries(Object.entries(HAND).map(([id, [temper, lo, hi, body]]) => { const f = FISH_BY_ID[id]; return [id, { id, name: f.name, rarity: f.rarity, art: f.art, ratio: f.size[1] / f.size[0], w: f.w, when: f.when || null, cm: [lo, hi], body, fat: FAT[body], pull: PULL[f.rarity], ...TEMPER[temper] }]; }));
+// art: 농장·바구니에 쓰는 작은 그림 (200px) · pic: 카드처럼 크게 보일 때 쓰는 큰 그림 (720px)
+export const KINDS = Object.fromEntries(Object.entries(HAND).map(([id, [temper, lo, hi, body]]) => { const f = FISH_BY_ID[id]; return [id, { id, name: f.name, rarity: f.rarity, art: f.art, pic: `fish-big-${id}`, ratio: f.size[1] / f.size[0], w: f.w, when: f.when || null, cm: [lo, hi], body, fat: FAT[body], pull: PULL[f.rarity], ...TEMPER[temper] }]; }));
 export const shadowLen = (cm) => Math.max(0.72, Math.min(4.5, 0.163 * cm ** 0.696)); // 그림자 길이: 클수록 길게 (실제 크기 차례를 지킴)
 // 👑 물의 주인: 계절마다 한 마리. 직접 need 마리 낚을 때마다 반드시 나타나 잡힐 때까지 기다림 (운 없음). 잡으면 돌려보내고, 처음엔 목어 꾸미기 · 그다음부턴 미끼 gift 개
 export const LORD = { need: 20, gift: 5 };
 const lord = (season, name, cm, body, ratio, lip) => // lip: 그림에서 입 자리 [왼쪽부터, 위부터] (낚싯줄이 걸리는 데)
-  [`lord-${season}`, { id: `lord-${season}`, season, name, lord: true, rarity: 'lord', art: `fish-lord-${season}`, ratio, lip, cm, body, fat: FAT[body], pull: 1, when: null, w: 0, plan: ['run', 'jump', 'dive'], last: [], gap: [1.6, 2.4], tell: 0.6, nibbles: [3, 5], bite: 1, swim: 0.75, slack: 0.45 }];
+  [`lord-${season}`, { id: `lord-${season}`, season, name, lord: true, rarity: 'lord', art: `fish-lord-${season}`, pic: `fish-lord-${season}`, ratio, lip, cm, body, fat: FAT[body], pull: 1, when: null, w: 0, plan: ['run', 'jump', 'dive'], last: [], gap: [1.6, 2.4], tell: 0.6, nibbles: [3, 5], bite: 1, swim: 0.75, slack: 0.45 }];
 export const LORDS = Object.fromEntries([lord('spring', '용문 잉어', [140, 210], 'stout', 655 / 1079, [0.03, 0.59]), lord('summer', '천둥 메기', [180, 260], 'cat', 428 / 1063, [0.07, 0.61]), lord('autumn', '노을 연어', [150, 220], 'slim', 429 / 1057, [0.04, 0.53]), lord('winter', '서리 철갑상어', [220, 320], 'long', 345 / 1060, [0.15, 0.64])]);
 export const LORD_LEN = 6.6, lordOf = (season) => LORDS[`lord-${season}`], kindOf = (id) => (Object.hasOwn(KINDS, id) ? KINDS[id] : Object.hasOwn(LORDS, id) ? LORDS[id] : null);
 export const woodFishId = (season) => `wood-fish-${season}`; // 🐟 목어 꾸미기

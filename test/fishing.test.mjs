@@ -147,3 +147,8 @@ test('던지기: 누르고 있을수록 멀리, 끝까지 가면 되돌아옴', 
 test('먼 물에서 걸려도 힘겨루기는 시험해 둔 거리(6~15m)에서 시작', () => {
   for (let D = 2.6; D <= 30; D += 0.1) { const d = fightFrom(D); if (D <= 27) assert.ok(d >= 6 && d <= 15.2, `${D} → ${d}`); assert.ok(fightFrom(D + 0.1) >= d); }
 });
+
+test('직접 낚는 물고기마다 카드에 쓸 큰 그림이 있고, 작은 그림과 비율이 같다', () => {
+  const size = (n) => { const b = fs.readFileSync(new URL(`../public/assets/props/${n}.webp`, import.meta.url)); assert.equal(b.toString('latin1', 12, 16), 'VP8X', n); return [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)]; };
+  for (const k of Object.values(KINDS)) { const [w, h] = size(k.pic), [a, b] = size(k.art); assert.ok(w >= 700, `${k.pic} ${w}`); assert.ok(Math.abs(h / w - k.ratio) < 0.01, `${k.pic} 비율`); assert.ok(Math.abs(b / a - k.ratio) < 0.01 && a >= 200, `${k.art} ${a}×${b}`); }
+});
