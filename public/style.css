@@ -889,9 +889,9 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 #pet-card .pet-name .pbtn { font-size: 12px; padding: 4px 10px; }
 .hearts i { font-style: normal; color: #d9c7a8; }
 /* 주문 납품: 화면 가운데에 주문한 사람이 농장 위에 나와 말풍선으로 인사 (상자 없이). 잠깐 떴다 사라짐, 누르면 바로 닫힘 */
-.thanks { position: fixed; inset: 0; z-index: 28; display: grid; place-items: center; pointer-events: none;
+.thanks { position: fixed; inset: 0; z-index: 28; display: grid; place-items: center; /* 어두운 동안 뒤는 안 눌림 */
   background: radial-gradient(ellipse at center, rgba(20, 10, 2, .32), rgba(20, 10, 2, .58)); animation: thanks-dim .3s ease-out both; }
-.thanks.out { animation: thanks-undim .3s ease-in both; }
+.thanks.out { animation: thanks-undim .3s ease-in both; pointer-events: none; }
 @keyframes thanks-dim { from { opacity: 0; } }
 @keyframes thanks-undim { to { opacity: 0; } }
 .thanks[hidden] { display: none; }
@@ -911,7 +911,7 @@ aside { display: flex; flex-direction: column; gap: 16px; }
 .thanks .done { margin-left: 10px; padding: 6px 12px; border-radius: 12px; background: rgba(255, 253, 246, .95); font: 600 13px/1.4 var(--sans); letter-spacing: -.1px; color: #5a3519; box-shadow: 0 2px 8px rgba(30, 16, 4, .3); } /* 🛒 상인 인사 끝줄: 어두운 배경 위에서도 읽히게 */
 .thanks.out .card { animation: thanks-out .3s ease-in both; }
 .thanks .spark { position: absolute; left: 110px; top: 40%; font-size: 22px; animation: thanks-spark 1.2s ease-out both; pointer-events: none; }
-/* 🧑‍🌾 농기구를 쓴 뒤 이웃 농부의 한마디: 아래쪽 옆에 서고, 클릭은 모두 지나감 */
+/* 🧑‍🌾 농기구를 쓴 뒤 이웃 농부의 한마디: 아래쪽 옆에 섬. 어두운 동안 밭은 안 눌리고, 아무 데나 누르면 비켜 줌 */
 .farmer-say { z-index: 13; place-items: end start; padding: 0 24px 118px; background: rgba(20, 10, 2, .3); }
 .farmer-say.spot { background: radial-gradient(ellipse var(--r) calc(var(--r) * .62) at var(--x) var(--y), transparent 62%, rgba(20, 10, 2, .42) 100%); }
 .farmer-say .card { pointer-events: none; cursor: default; }
@@ -1033,7 +1033,6 @@ body:not(.panel-off) .farmer-say.right { padding-right: 340px; }
 .spirit-chip.can { animation: chip-in .5s ease-out, chip-glow 2.4s ease-in-out .5s infinite; }
 @media (max-width: 640px) { .thanks .spirit-sheet .person { display: none; } .sq-need { flex-wrap: wrap; max-width: 280px; } }
 /* 🧺 벼룩시장 돗자리: 세 자리 · 안 쓰는 물건 선반 · 손님 수첩 */
-.thanks:has(.flea-sheet) { pointer-events: auto; } /* 바깥을 누르면 닫힘 (뒤의 농장이 눌리지 않게) */
 .thanks .flea-sheet .body { width: 520px; max-width: min(520px, 94vw); }
 .flea-sheet .fl-scroll { max-height: min(54vh, 460px); overflow-y: auto; scrollbar-width: thin; margin: 0 -8px; padding: 0 8px 6px; }
 .fl-mat { list-style: none; margin: 0; padding: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; border-radius: 12px; border: 3px solid #4a2c14; background: conic-gradient(from 45deg, #d9604f 0 25%, #f6e7c4 0 50%, #6fb0a4 0 75%, #e8b656 0) 0 0 / 74px 74px; box-shadow: inset 0 0 0 3px rgba(255, 246, 220, .5), 0 4px 0 #a9743c; }
@@ -1280,18 +1279,24 @@ main { display: block; padding: 0; }
 .stage { display: contents; }
 .viewport { position: fixed; inset: 0; z-index: 0; }
 .hud { position: fixed; top: 10px; left: 10px; right: 10px; margin: 0; z-index: 20; }
-/* 🪵 위쪽 메뉴 접기: 나무판 아래 가운데 손잡이. 접으면 왼쪽 위에 코인·햇빛·물만 적힌 작은 팻말 (어디를 눌러도 다시 펼침) */
+/* 🪵 위쪽 메뉴 접기: 나무판 아래 가운데 손잡이. 접으면 왼쪽 위에 코인·햇빛·물·비료와 펫 선물·버프만 적힌 작은 팻말 (🎁 는 펫 목록, 버프는 무슨 효과인지, 다른 데는 어디를 눌러도 다시 펼침) */
 #hud-fold { left: 50%; bottom: -13px; margin-left: -20px; width: 40px; }
 .hud.tiny { right: auto; padding: 5px 6px; gap: 7px; border-radius: 14px; cursor: pointer; }
-.hud.tiny > :not(.resources, #hud-fold) { display: none !important; }
+.hud.tiny > :not(.resources, #hud-fold, #pets-btn, #buff-chip:not([hidden])), .hud.tiny #pets-btn:not(:has(.gift:not([hidden]))) { display: none !important; } /* 펫 단추는 선물을 들고 기다리는 펫이 있을 때만 */
+.hud.tiny #pets-btn { padding: 3px 6px 3px 8px; }
+.hud.tiny #pets-btn > :not(.gift) { display: none; }
+.hud.tiny #pets-btn .gift { margin-left: 0; }
+.hud.tiny #buff-chip { order: 1; padding: 4px 7px; font-size: 15px; } /* 켜진 버프는 맨 끝에 그림만 (▾ 앞) */
+.hud.tiny #buff-chip small { display: none; }
 .hud.tiny .resources { display: flex; gap: 6px; }
 .hud.tiny .res { padding: 2px 9px 2px 5px; cursor: pointer; }
 .hud.tiny .res b { min-width: 0; font-size: 15px; }
 .hud.tiny .res img { width: 20px; height: 20px; }
-.hud.tiny .res :is(.lbl, .mult), .hud.tiny .res[data-bonus="fert"] { display: none; }
-.hud.tiny #hud-fold { position: relative; left: 0; bottom: 0; margin: 0; width: 30px; }
-/* 접혀서 안 보이는 단추에 새 소식(받을 보상·상인·영로 재료·새 버전·방명록·펫 선물)이 있으면 빨간 점 */
-.hud.tiny:has(#reward-chip:not([hidden]), #merchant-chip.hey:not([hidden]), #spirit-chip.can:not([hidden]), #ver-up:not([hidden]), #diary-btn.new, #community-btn .dot, #pets-btn .gift:not([hidden])) #hud-fold::after {
+.hud.tiny .res :is(.lbl, .mult) { display: none; }
+@media (max-width: 479px) { .hud.tiny { flex-wrap: wrap; } } /* 전화기 폭에선 🎁 가 밖으로 밀려나지 않게 두 줄로 */
+.hud.tiny #hud-fold { order: 2; position: relative; left: 0; bottom: 0; margin: 0; width: 30px; }
+/* 접혀서 안 보이는 단추에 새 소식(받을 보상·상인·영로 재료·새 버전·방명록)이 있으면 빨간 점 — 펫 선물은 팻말에 그대로 보임 */
+.hud.tiny:has(#reward-chip:not([hidden]), #merchant-chip.hey:not([hidden]), #spirit-chip.can:not([hidden]), #ver-up:not([hidden]), #diary-btn.new, #community-btn .dot) #hud-fold::after {
   content: ''; position: absolute; top: -5px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: #ff5d4a; border: 2px solid #fff4dc; }
 @media (min-width: 641px) { body.hud-tiny aside:not(.session-drawer) { top: 10px; max-height: calc(100vh - 74px); } } /* 오른쪽은 위까지 비었으니 패널도 위로 */
 /* 🌱 심기 모드 띠: 씨앗 줄 위 (다음 할 일 띠 자리) */
@@ -2519,6 +2524,8 @@ body.scenic-back :is(header.hud, main > aside, .stage > .hotbar, .fab-row, .cam-
 .db-float.big { font-size: 25px; color: #ffe27a; }
 @keyframes db-up { 0% { transform: translate(-50%, -20%) scale(.5); opacity: 0; } 16% { transform: translate(-50%, -80%) scale(1.15); opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(-50%, -210%); opacity: 0; } }
 .db-card { position: absolute; left: 50%; top: 50%; width: 320px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 20px 20px 18px; text-align: center; pointer-events: auto; cursor: pointer; background: linear-gradient(160deg, #5a3517, #8a5626); border: 3px solid #f1cf62; border-radius: 18px; box-shadow: 0 16px 44px rgba(0,0,0,.6), 0 0 40px rgba(255,214,120,.45); transform: translate(-50%, -50%); animation: db-card .42s cubic-bezier(.2,1.5,.4,1) both; }
+/* 🗺️ 밤하늘에서 떨어진 지도 카드: 접으면 아래 별자리 이름 쪽으로 */
+.sk-prize { z-index: 5; width: max-content; min-width: 320px; max-width: calc(100vw - 16px); } .sk-prize.out { transform: translate(-50%, 70%) scale(.2); }
 .db-card.plain { border-color: #c08a4a; box-shadow: 0 16px 44px rgba(0,0,0,.6); }
 .db-card img:not(.ic) { position: relative; width: 132px; height: 132px; object-fit: contain; filter: drop-shadow(0 6px 8px rgba(0,0,0,.45)); }
 .db-card b { font-weight: 400; font-size: 22px; } .db-card small { font-size: 13.5px; color: #f3dfb8; }

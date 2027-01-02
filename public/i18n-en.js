@@ -3340,6 +3340,13 @@ export const EN = {
   // 🎄 눈꽃 트리
   "눈꽃 트리": "Snowflake tree",
   "🎁 하루 한 번 트리마다 선물 상자 — 열면 코인 · 🧪{f} · 많을수록 하나의 몫은 조금씩 줄어요": "🎁 A gift box under each tree once a day — open it for coins · 🧪{f} · the more trees, the smaller each extra gift",
+  "어, 저기 뭐가 떨어져요!": "Oh, something's falling over there!",
+  "다시 찾아 주니 별들도 반가웠나 봐요": "I think the stars were happy to be found again",
+  "별자리도 답가를 불러 준 걸까요?": "Did the constellation sing us a song back?",
+  "별자리가 지도를 떨어뜨렸어요!": "The constellation dropped a map!",
+  "밤하늘 더 보기": "Keep stargazing",
+  "밤하늘을 보고 오는 길에 지도 한 장이 떨어졌어요": "A map fell from the sky on your way back from stargazing",
+  "🗺️ 다시 찾은 별자리가 고대 보물지도를 떨어뜨렸어요 (★{n})": "🗺️ A constellation you found again dropped an ancient treasure map (★{n})",
   "🗺️ 별똥별이 고대 보물지도를 떨어뜨리고 갔어요 (★{n})": "🗺️ A shooting star dropped an ancient treasure map (★{n})",
   "별똥별을 잡았더니 낡은 지도가 함께 딸려 왔어요": "You caught a shooting star, and an old map came with it",
   "별똥별 꼬리에 낡은 지도 한 장이 걸려 있었어요": "An old map was caught on the shooting star's tail",

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Game, DECOR, levelNeed, rewardGap, nightSeconds, STAR_FALL_MAX, STAR_SHARE, STAR_DUST, STAR_SEASON_FERT, STAR_CATCH_GAP_S, STAR_DUST_SUN, STORM_CATCH_GAP_S, STORM_DUST_K, STAR_MAP_P, MAP_LV, TREE_CARDS } from '../src/game.js';
+import { Game, DECOR, levelNeed, rewardGap, nightSeconds, STAR_FALL_MAX, STAR_SHARE, STAR_DUST, STAR_SEASON_FERT, STAR_CATCH_GAP_S, STAR_DUST_SUN, STORM_CATCH_GAP_S, STORM_DUST_K, STAR_MAP_P, SKY_MAP_P, MAP_LV, TREE_CARDS } from '../src/game.js';
 import { CONSTELLATIONS, seasonStarTotal } from '../public/stars.js';
 import { ACHIEVEMENTS } from '../src/records.js';
 
@@ -129,6 +129,18 @@ test('🗺️ 스쳐 가는 별을 잡으면 5%로 보물지도 (떨어진 별·
   g.buffOn = (k) => k === 'storm'; assert.equal(g.catchStar(later(9), seq(0)).map, undefined); assert.equal(maps(), 1);
   const low = withObs(); low.state.lifetime.coins = (levelNeed(MAP_LV - 1) + levelNeed(MAP_LV)) / 2;
   assert.equal(low.catchStar(NIGHT, seq(0)).map, undefined); assert.equal(low.mapBag.length, 0);
+});
+
+test('🗺️ 이미 찾은 별자리를 또 찾으면 가끔 보물지도: 쉬운 하늘 3% · 중간 5% · 어려운 하늘 7.5% (처음 찾은 별자리는 빼고 · 레벨 24부터 · 별가루는 그대로)', () => {
+  assert.deepEqual(SKY_MAP_P, [0.03, 0.05, 0.075]);
+  const seq = (first) => { let n = 0; return () => (n++ ? 0.5 : first); }, find = (g, first, n = 9) => { g.skyOpen(NIGHT); g.state.stars.sky.n = n; return g.skyPick(...g.state.stars.sky.at, seq(first)); };
+  const ready = (known) => { const g = withObs(); g.state.stars.skies = 5; g.state.stars.skyDay = 1e6; if (known) for (const c of CONSTELLATIONS.winter) g.state.stars.got[c.id] = c.pts.length; return g; };
+  const a = ready(false), first = find(a, 0); assert.equal(first.prize.fresh, true); assert.equal(first.prize.map, undefined); assert.equal(a.mapBag.length, 0);
+  const g = ready(true), no = find(g, 0.05); assert.equal(no.prize.fresh, false); assert.equal(no.prize.map, undefined); assert.equal(g.mapBag.length, 0);
+  const yes = find(g, 0.049); assert.ok(yes.prize.dust > 0); assert.equal(g.mapBag.length, 1); assert.deepEqual(yes.prize.map, { star: g.mapBag[0].star, theme: g.mapBag[0].theme });
+  assert.equal(g.state.log.filter((l) => /별자리가 고대 보물지도/.test(JSON.stringify(l))).length, 1);
+  for (const [n, p] of [[3, 0.03], [6, 0.05], [12, 0.075]]) { assert.equal(find(ready(true), p, n).prize.map, undefined); assert.ok(find(ready(true), p - 0.001, n).prize.map, `${n}`); }
+  const low = ready(true); low.state.lifetime.coins = (levelNeed(MAP_LV - 1) + levelNeed(MAP_LV)) / 2; assert.equal(find(low, 0).prize.map, undefined);
 });
 
 test('🔭 화면용 starsView · 구경 화면엔 별 기록이 나가지 않음', async () => {

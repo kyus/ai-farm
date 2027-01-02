@@ -439,7 +439,7 @@ function fitHud() {
 addEventListener('resize', fitHud);
 new MutationObserver(fitHud).observe(document.querySelector('header.hud'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
 document.fonts?.ready.then(fitHud);
-// 🪵 위쪽 메뉴 접기: 나무판을 올리고 왼쪽 위에 코인·햇빛·물만 적힌 작은 팻말을 남김. 이 브라우저에 기억
+// 🪵 위쪽 메뉴 접기: 나무판을 올리고 왼쪽 위에 코인·햇빛·물만 적힌 작은 팻말을 남김 (비료와 펫 선물도). 이 브라우저에 기억
 const HUD_TINY = 'ai-farm-hud-tiny';
 function setHud(tiny) {
   const h = document.querySelector('header.hud'), b = $('hud-fold');
@@ -464,10 +464,10 @@ async function foldHud(tiny) {
   foldHud.on = false;
   fitCamPad(); if (state) renderSfx(); placeDrawer();
 }
-// 접혀 있을 땐 팻말 어디를 눌러도 펼침 (안의 자원 칸이 받기 전에)
+// 접혀 있을 땐 팻말 어디를 눌러도 펼침 (안의 자원 칸이 받기 전에) — 🎁 는 펫 목록을, 버프는 무슨 효과인지를 바로 보여 줌
 document.querySelector('header.hud').addEventListener('click', (e) => {
   const tiny = document.body.classList.contains('hud-tiny');
-  if (!tiny && !e.target.closest('#hud-fold')) return;
+  if (tiny ? e.target.closest('#pets-btn, #buff-chip') : !e.target.closest('#hud-fold')) return;
   e.stopPropagation(); foldHud(!tiny);
 }, true);
 // 뱃지는 일꾼마다 한 번 만들고 그 뒤로는 글자·표시만 바꿈 (다시 만들면 등장 애니메이션이 매번 재생됨)
@@ -701,8 +701,8 @@ async function onStarClick(sk) {
 let mapShowUntil = 0;
 const STAR_MAP_TALES = ['별똥별을 잡았더니 낡은 지도가 함께 딸려 왔어요', '별똥별 꼬리에 낡은 지도 한 장이 걸려 있었어요', '오래전 누군가 별에 숨겨 둔 보물지도예요'];
 const DIG_MAP_TALES = ['흙을 털어 보니 낡은 지도가 돌돌 말려 있었어요', '유물 조각 밑에 낡은 지도 한 장이 깔려 있었어요', '오래전 누군가 땅에 묻어 둔 보물지도예요'];
-function showStarMap({ star, theme }, at, dug = false) {
-  const E = EXP_STAGES[theme], spot = { star, place: E ? `${E.emoji} ${t(E.name)}` : t('고대 보물지도') }, open = (dug ? scene.digMapFx(at.x, at.y, spot) : scene.starMapFx(at.x, at.y, spot)) * 1000, tales = dug ? DIG_MAP_TALES : STAR_MAP_TALES;
+function showStarMap({ star, theme }, at, dug = false, tales = dug ? DIG_MAP_TALES : STAR_MAP_TALES) {
+  const E = EXP_STAGES[theme], spot = { star, place: E ? `${E.emoji} ${t(E.name)}` : t('고대 보물지도') }, open = (dug ? scene.digMapFx(at.x, at.y, spot) : scene.starMapFx(at.x, at.y, spot)) * 1000;
   setTimeout(() => sfx.paper?.(), open); setTimeout(() => sfx.tada?.(), open + 600);
   setTimeout(() => popStarCard(`<div class="sp-card done map${dug ? ' dug' : ''}"><img class="sp-map" src="${scene.giftMapArt().toDataURL()}" alt=""><div class="sp-txt">
       <b>${t('고대 보물지도')} ${'★'.repeat(star)}</b>${E ? `<span class="sp-season">${E.emoji} ${t(E.name)}</span>` : ''}
@@ -852,12 +852,13 @@ const tripMusic = {
 const expUi = createExpedition({ actResult, getState: () => state, fmtCost, sfx: tripSfx, toggleSfx: () => setSfx(!sfx.on), music: tripMusic, pets: PETS, onTrip: (away, to, crew) => { tripSfx.on = sfx.on; sfx.quiet = away; scene.paused = away; if (to === 'moss') showMoss(crew || []); else if (!away) setTimeout(showMoss, 700); } });
 // ⛏️ 골라 파기: 발굴지를 누르면 흙판이 열림 (유물 도감은 흙판 아래 단추로)
 const digSfx = new TripSfx(); digSfx.volume = 0.95; digSfx.sync = () => { digSfx.on = sfx.on; };
-const digBoard = createDigBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: (sea) => openRelicBook(sea), mapArt: () => scene.giftMapArt().toDataURL(), stages: EXP_STAGES, trip: { of: tripOf, go: (map) => { const w = tripOf(); return expUi.start(w.guide, false, w.guide ? null : map); } } });
+const mapTrip = { of: tripOf, go: (map) => { const w = tripOf(); return expUi.start(w.guide, false, w.guide ? null : map); } }; // 찾은 지도로 바로 떠나기 (흙판·밤하늘)
+const digBoard = createDigBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: (sea) => openRelicBook(sea), mapArt: () => scene.giftMapArt().toDataURL(), stages: EXP_STAGES, trip: mapTrip });
 // 흙판의 지도 뭉치: 가던 원정 · 가진 지도 수(펼쳐 둔 것도) · 아직 안 깬 촌장의 낡은 지도 (chief: 촌장이 이미 건네준 뒤)
 function tripOf() { const X = state.expedition, run = X?.run, going = run?.phase === 'run'; return { going, n: (X?.maps || 0) + (run?.phase === 'party' && run.star ? 1 : 0), guide: !going && !!X?.guide, chief: !going && !!X?.guide && !!localStorage.getItem(MAP_INTRO_SEEN) }; }
 // 🔭 별자리 찾기: 관측소를 누르면 밤하늘이 열림 (별자리 도감은 그 아래 단추로)
 const SKY_SEEN = 'farm-sky-seen'; let skyEarned = null; // 일해서 받은 별지도 수 (늘면 한 줄 알림)
-const skyBoard = createSkyBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: () => openStarBook(), obsArt: (tilt) => scene.obsPortrait(tilt), neigh: () => sfx.dip?.('neigh'), onOpen: () => { scene.paused = true; }, onClose: () => { scene.paused = false; } }); // 밤하늘이 화면을 다 덮는 동안 농장은 안 그림
+const skyBoard = createSkyBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: () => openStarBook(), obsArt: (tilt) => scene.obsPortrait(tilt), neigh: () => sfx.dip?.('neigh'), mapArt: () => scene.giftMapArt().toDataURL(), stages: EXP_STAGES, trip: mapTrip, onMap: (m) => { const v = scene.view(); mapShowUntil = performance.now() + 9000; showStarMap(m, { x: scene.cam.x + v.w / 2, y: scene.cam.y + v.h * 0.3 }, false, ['밤하늘을 보고 오는 길에 지도 한 장이 떨어졌어요']); }, onOpen: () => { scene.paused = true; }, onClose: () => { scene.paused = false; } }); // 밤하늘이 화면을 다 덮는 동안 농장은 안 그림
 // 🎣 직접 낚시: 낚시터(또는 겨울 얼음 낚시터)를 누르면 물가로
 let pierAt = null, baitHad = null; // 누른 낚시터 · 지난번 미끼 수 (한 판만큼 모이면 한 줄 알림)
 const fishBoard = createFishBoard({ act: actResult, getState: () => state, sfx: digSfx, openDex: () => diary.show('fish'), onHang: (kind) => { setEditing(true); setGhost({ id: printId(kind), flip: false }); }, onPlace: (id) => { setEditing(true); setGhost({ id, flip: false }); }, hungry: () => !!state.expedition && !state.expedition.early, onOpen: () => { scene.paused = true; }, onClose: () => { scene.paused = false; scene.fishHint = ''; },
@@ -4430,6 +4431,10 @@ function maybeHouseParty() {
   showVillageParty('open', h.tier);
 }
 $('thanks').addEventListener('click', (e) => {
+  // 어두워진 바깥을 누름: 뒤는 안 눌리고 말만 닫힘. 막 떠오르는 중이면 다른 것을 누르려던 것이라 그대로 둠 · 촌장 말은 다음 말로 (고를 단추가 나오면 그대로)
+  const el = $('thanks'), card = el.firstElementChild, outside = e.target === el;
+  if (outside && el.getAnimations().some((a) => a.animationName === 'thanks-dim' && a.playState === 'running')) return;
+  if (outside && card?.matches('.chief-map:not(.flea-sheet)')) return void card.onclick?.(e);
   if (partyNotice) {
     if (partyNotice === 'open') {
       const lg = e.target.closest('[data-lvgo]');
@@ -4462,7 +4467,7 @@ $('thanks').addEventListener('click', (e) => {
     return closeThanks();
   }
   // 상인 도착 알림: 누르면 닫고 마차 쪽으로 화면을 옮김
-  if (merchantNotice) return retireMerchantNotice(true);
+  if (merchantNotice) return retireMerchantNotice(!outside);
   closeThanks();
 });
 
@@ -7008,7 +7013,7 @@ async function askFert(ks, always) {
     buttons: [['go', t('비료 주기'), 'go'], ['cancel', t('그냥 두기'), 'alt']] });
   return pick === 'go';
 }
-// 🧑‍🌾 화면이 살짝 어두워지고 이웃 농부가 나와 무엇이 달라졌는지 말함. 일을 막지 않게 클릭은 그대로 밭에 닿고, 연달아 쓰면 말만 바뀜.
+// 🧑‍🌾 화면이 살짝 어두워지고 이웃 농부가 나와 무엇이 달라졌는지 말함. 어두운 동안 밭은 안 눌리고, 아무 데나 누르면 바로 비켜 줌 (휠은 그대로).
 // off: 끈 것 — 칸마다 튀는 그림은 없이 · no: 못 한 까닭. 밭 하나면 그 밭은 밝게 남김
 let farmerTimer = 0, farmerField = -1;
 const SPEAKERS = { farmer: ['farmer', '이웃 농부'], naru: ['errand', '심부름꾼 나루'] };
@@ -7036,7 +7041,9 @@ function fieldSay(ks, id, line, { all = false, off = false, no = false, rest = '
   if (ask) box.querySelector('button').addEventListener('click', () => { closeFarmer(); ask.go(); });
   farmerTimer = setTimeout(closeFarmer, ask ? 14000 : 1900 + text.length * 45);
 }
-document.addEventListener('pointerdown', (e) => { if (!$('farmer-say').querySelector('.talk-more:not([hidden])') || e.target.closest?.('.farmer-say .talk-more')) return; closeFarmer(); }); // 단추가 붙은 말은 다른 곳을 누르면 바로 비켜 줌
+document.addEventListener('pointerdown', (e) => { if (!$('farmer-say').querySelector('.talk-more:not([hidden])') || e.target.closest?.('#farmer-say')) return; closeFarmer(); }); // 단추가 붙은 말은 메뉴를 눌러도 바로 비켜 줌
+$('farmer-say').addEventListener('click', (e) => { if (!e.target.closest('.talk-more')) closeFarmer(); });
+$('farmer-say').addEventListener('wheel', (e) => $('farm').dispatchEvent(new WheelEvent('wheel', e)), { passive: true });
 function closeFarmer() {
   const el = $('farmer-say');
   if (el.hidden || el.classList.contains('out')) return;

@@ -1105,8 +1105,8 @@ const isWoodFish = (id) => !!id?.startsWith('wood-fish-'); // 🐟 목어 (tools
 for (const k of Object.values(LORDS)) { const id = woodFishId(k.season); IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: 142, ay: 265, crown: 0 }; IMG_TREES[`${id}-body`] = { src: `/assets/props/${id}-body.webp`, ax: 284, ay: 530, crown: 0 }; }
 for (const kind of [...Object.keys(HAND_FISH), ...Object.keys(LORDS)]) IMG_TREES[printId(kind)] = { src: `/assets/props/${printId(kind)}.webp`, ax: 143, ay: 322, crown: 0 }; // 🖌️ 어탁 액자 (300×369 · tools/fish-print.py) — 가진 것만 그때 불러옴 (loadPrint)
 const PRINT_TAG = { x: 128.6, y: 266, k: 0.187, e: -0.15 }, PRINT_BOW = [262, 30]; // 나무패 가운데·가로 기울기·세로 누움 · 월척 리본 자리 (그림 px)
-// 🪑 의자 뒷모습 (turns.js 의 BACKED): 앞모습과 같은 배율로 줄여, 칸 가운데를 축으로 반 바퀴 돌린 자리에 기준점을 둠. [id, 그림 폭, 높이, 기준점 x, y, 그림 px 하나의 농장 크기]
-const CHAIR_BACKS = [
+// 🪑💡 의자·가로등 뒷모습 (turns.js 의 BACKED): 앞모습과 같은 배율로 줄여, 칸 가운데를 축으로 반 바퀴 돌린 자리에 기준점을 둠. [id, 그림 폭, 높이, 기준점 x, y, 그림 px 하나의 농장 크기, 등불 자리]
+const BACK_ART = [
   ['bench', 258, 240, 132, 188, 24 / 260],
   ['rocking-chair', 263, 278, 133, 214, 22 / 260],
   ['camp-chair', 261, 236, 127, 191, 24 / 264],
@@ -1115,8 +1115,14 @@ const CHAIR_BACKS = [
   ['cushion-bench', 314, 293, 148, 233, 30 / 330],
   ['marble-bench', 321, 311, 165, 220, 28 / 330],
   ['swing', 307, 356, 152, 283, 40 / 300],
+  ['lamp-post', 169, 415, 91, 359, 18 / 170, [38, 94]],
+  ['star-lamp', 313, 715, 229, 664, 19 / 320, [131, 207]],
+  ['dock-lamp', 263, 646, 138, 659, 18 / 260, [58, 179]],
+  ['reading-lantern', 251, 561, 126, 549, 10 / 260, [178, 181]],
+  ['moon-lamp', 266, 545, 131, 539, 12 / 260, [191, 178]],
 ];
-for (const [id, , , ax, ay] of CHAIR_BACKS) IMG_TREES[`${id}-back`] = { src: `/assets/props/${id}-back.webp`, ax, ay, crown: 0 };
+const BACK_LIT = Object.fromEntries(BACK_ART.filter((b) => b[6]).map(([id, , , ax, ay, k, [x, y]]) => [id, [(x - ax) * k, (y - ay) * k]])); // 돌아선 가로등의 등불 (기준점에서 농장 단위로)
+for (const [id, , , ax, ay] of BACK_ART) IMG_TREES[`${id}-back`] = { src: `/assets/props/${id}-back.webp`, ax, ay, crown: 0 };
 for (const [id, w, n, W, H, dy, dx = 0] of THEME_ART) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: W / 2 + dx, ay: themeAy(W, H, dy), crown: 0 }; // dx(그림 px): 바닥 가운데가 그림 가운데에서 비낀 만큼
 // 🎪 밤에 켜지는 테마 소품: 그림 픽셀 자리 [x, y] (그림 원본 크기 기준) · r 빛 반경 · a 세기 · col 빛깔 · pulse 반딧불처럼 깜빡
 const THEME_DIM = Object.fromEntries(THEME_ART.map(([id, w, n, W, H, dy, dx = 0]) => [id, { K: w / W, ax: W / 2 + dx, ay: themeAy(W, H, dy) }]));
@@ -1380,7 +1386,7 @@ const DECOR_ART = {
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'knitting-basket': 'knitting-basket', 'old-suitcases': 'old-suitcases', 'newspaper-stand': 'newspaper-stand', 'jangdokdae': 'jangdokdae', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock', 'quilt-rack': 'quilt-rack',
 };
 for (const [id, w] of THEME_ART) { TREE_VARIANTS[id] = { img: id, w }; DECOR_ART[id] = id; } // 🎪 테마 소품
-for (const [id, W, , , , k] of CHAIR_BACKS) TREE_VARIANTS[`${id}-back`] = { img: `${id}-back`, w: W * k };
+for (const [id, W, , , , k] of BACK_ART) TREE_VARIANTS[`${id}-back`] = { img: `${id}-back`, w: W * k };
 for (const r of Object.values(RELICS).flat()) for (const id of [`relic-${r.id}`, `relic-gold-${r.id}`]) { TREE_VARIANTS[id] = { img: id, w: 25 }; DECOR_ART[id] = id; }
 for (const k of Object.values(LORDS)) { const id = woodFishId(k.season); TREE_VARIANTS[id] = { img: id, w: 25 }; TREE_VARIANTS[`${id}-body`] = { img: `${id}-body`, w: 25 }; DECOR_ART[id] = id; }
 for (const kind of [...Object.keys(HAND_FISH), ...Object.keys(LORDS)]) { const id = printId(kind); TREE_VARIANTS[id] = { img: id, w: 30 }; DECOR_ART[id] = id; } // 🖌️ 폭은 낚은 길이대로 (syncPrints)
@@ -13648,7 +13654,8 @@ export class Scene {
       if (d.id === 'ice-egg') this.drawSnowEgg(d, x, y, draw); // 🥚 눈구름 둥지
       if (d.id === 'night-stable' && night) themeLights.push({ x, y, base: -1, fn: () => this.drawStableNight(d, x, y, base, fronts, light.night) }); // 🌌 지붕 별자리 · 주워 온 별
       if (d.id === 'unicorn-stable' && night) themeLights.push({ x, y, base: -1, fn: () => this.drawUnicornNight(d, x, y, base, fronts, light.night) }); // 🦄 등불 · 수정
-      if (d.id === 'star-lamp') starLamps.push({ x: x - (d.flip ? -1 : 1) * 6.1, y: y - 22.3, seed: (d.uid || 1) * 2.3 }); // 별빛 가로등 등불
+      const lit = d.back && BACK_LIT[d.id]; // 💡 돌아선 가로등은 등불 자리가 다름
+      if (d.id === 'star-lamp') starLamps.push({ x: x + (d.flip ? -1 : 1) * (lit ? lit[0] : -6.1), y: y + (lit ? lit[1] : -22.3), seed: (d.uid || 1) * 2.3 }); // 별빛 가로등 등불
       if (d.id === 'solar') greens.push({ x, y: y - 9, seed: (d.uid || 1) * 1.7 }); // 햇빛 온실: 밤엔 유리 안이 은은하게
       if (d.id === 'ferris-wheel') { const m = d.flip ? -1 : 1; ferrisLights.push({ x: x + m * FERRIS['ferris-wheel'].hub[0], y: y + FERRIS['ferris-wheel'].hub[1], m }); }
       if (d.id === 'onsen') { draw.push({ base: base + 0.01, f: () => this.drawOnsen(d, x, y) }); warmLamps.push(onsenPt(x, y, d.flip ? -1 : 1, ONSEN.lamp)); }
@@ -13658,8 +13665,8 @@ export class Scene {
       if (d.id === 'world-tree') { const K = 230.6 / 1560, m = d.flip ? -1 : 1; treeLights.push({ x, y: y - 84 - WT_DY, seed: (d.uid || 1) * 1.3, pts: [[958, 490], [1205, 563], [577, 840], [526, 1010], [1046, 1057]].map(([px, py]) => [x + m * (px - 791) * K, y + (py - 1520.7) * K]) }); }
       if (d.id === 'dig-site') { const K = DIG.w / DIG.bw, m = d.flip ? -1 : 1; const at = ([px, py]) => [x + m * (px - DIG.ax) * K, y + (py - DIG.ay) * K]; for (const p of DIG.bulbs) digBulbs.push(at(p)); digTents.push(DIG.tent.map(at)); } // ⛏️ 전구 줄 · 천막 등불
       if (THEME_FX[d.id]) { draw.push({ base: base + 0.01, f: () => this.drawThemeFx(d, x, y) }); if (night) themeLights.push({ x, y, base: -1, fn: () => this.drawThemeNight(d, x, y) }); }
-      if (THEME_LIGHTS[d.id] && night) { const L = THEME_LIGHTS[d.id], D = THEME_DIM[d.id], m = d.flip ? -1 : 1; L.p.forEach(([px, py], k) => themeLights.push({ x: x + m * (px - D.ax) * D.K, y: y + (py - D.ay) * D.K, base, L, k, seed: (d.uid || 1) * 1.9 })); } // 🎪 테마 등불
-      if (d.id === 'lamp-post') lamps.push({ x: x - (d.flip ? -1 : 1) * 7.2, y: y - 27.4 }); // 등불 위치 (뒤집으면 반대쪽)
+      if (THEME_LIGHTS[d.id] && night) { const L = THEME_LIGHTS[d.id], D = THEME_DIM[d.id], m = d.flip ? -1 : 1; L.p.forEach(([px, py], k) => themeLights.push({ x: x + m * (lit ? lit[0] : (px - D.ax) * D.K), y: y + (lit ? lit[1] : (py - D.ay) * D.K), base, L, k, seed: (d.uid || 1) * 1.9 })); } // 🎪 테마 등불
+      if (d.id === 'lamp-post') lamps.push({ x: x + (d.flip ? -1 : 1) * (lit ? lit[0] : -7.2), y: y + (lit ? lit[1] : -27.4) }); // 등불 위치 (뒤집으면 반대쪽)
       const ch = CHIMNEYS[d.id];
       // 멈춘 공방: 굴뚝 연기를 끄고 지붕 위에 ⏸ 말풍선 (맵에서 바로 알아보게)
       if (this.state?.workshops?.[d.id]?.paused) draw.push({ base: 1e9, f: () => this.drawPauseBadge(x, y - 58, d.uid || 1) });

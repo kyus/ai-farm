@@ -5,12 +5,21 @@ import { SHAPES, put, lay, fits, TOL } from '../public/sky.js';
 import { CONSTELLATIONS, CONSTELLATION } from '../public/stars.js';
 
 export const SKY = { max: 5, dusk: 19, work: 2 * 3600, w: 1.6, tries: 3, gap: 0.052, size: 0.54 }; // work: Claude 가 이만큼(초) 일할 때마다 별지도 한 장 더 · w: 하늘 폭 (높이 1) · gap: 별 사이 가장 가까운 거리 · size: 별자리 크기
-// 찾은 별자리 수에 따라: stars 별 수 (more: 별자리 말고 더 뜨는 별) · turn 돌아간 정도 · twin 별 몇 개만 어긋난 가짜 모양 · sats 인공위성 · torn 찢어진 지도
+// 찾은 별자리 수에 따라 열림 (열린 뒤 섞는 법은 MIX): stars 별 수 (more: 별자리 말고 더 뜨는 별) · turn 돌아간 정도 · twin 별 몇 개만 어긋난 가짜 모양 · sats 인공위성 · torn 찢어진 지도
 export const LEVELS = [
   { from: 0, more: 5, turn: 0.2 }, { from: 1, stars: 22, turn: 0.3 }, { from: 2, stars: 34, turn: 1.2 }, { from: 3, stars: 46, turn: Math.PI },
   { from: 6, stars: 54, turn: Math.PI, twin: 2, sats: 1 }, { from: 9, stars: 58, turn: Math.PI, twin: 1, sats: 1 }, { from: 12, stars: 58, turn: Math.PI, twin: 1, sats: 2, torn: true },
 ];
 export const levelOf = (n) => LEVELS.findLast((l) => n >= l.from);
+// 난이도 셋: 찾을수록 더 어려운 하늘이 열리고, 열린 뒤에는 w 몫으로 섞여 나옴 (같은 난이도는 이어서 MIX_RUN 번까지). from: 열리는 찾은 수, 나오는 LEVELS 의 from
+export const MIX = [{ from: [2, 3], w: 3 }, { from: [6, 9], w: 4 }, { from: [12], w: 3 }], MIX_RUN = 2;
+export const mixOf = (n) => Math.max(0, MIX.findLastIndex((m) => n >= m.from[0])); // 0 쉬움 · 1 중간 · 2 어려움
+// 다음 하늘의 난이도(LEVELS 의 from). 둘째 난이도가 열리기 전에는 찾은 수대로, 막 열린 난이도는 먼저 한 번 보여 줌
+export function rollSky(solved, last, rand = Math.random) {
+  if (solved < MIX[1].from[0] || MIX.some((m) => m.from[0] === solved)) return levelOf(solved).from;
+  const open = MIX.filter((m, k) => solved >= m.from[0] && !(last?.run >= MIX_RUN && mixOf(last.n) === k)); let r = rand() * open.reduce((a, m) => a + m.w, 0); const m = open.find((x) => (r -= x.w) < 0) || open.at(-1), L = m.from.filter((f) => solved >= f);
+  return L[Math.floor(rand() * L.length)];
+}
 // 해 질 때(19시)를 하루의 시작으로 센 날짜
 export function skyDay(now) { const d = new Date(now); d.setHours(d.getHours() - SKY.dusk); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
 export function countSkies(st, now) {
@@ -54,7 +63,7 @@ export function drawSky(id, n, rand = Math.random) {
 }
 export function newSky(st, season, rand = Math.random) {
   const list = CONSTELLATIONS[season], left = list.filter((c) => (st.got[c.id] || 0) < c.pts.length), n = st.solved || 0, pool = left.length ? left : list.filter((c) => c.id !== st.sky?.id), c = pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))];
-  st.sky = drawSky(c.id, n, rand); if (!n) Object.assign(st.sky, { first: true, help: { star: st.sky.at[0] } }); st.skies = Math.max(0, (st.skies || 0) - 1); return st.sky;
+  const old = st.sky, lv = rollSky(n, old, rand); st.sky = drawSky(c.id, lv, rand); st.sky.run = old?.n && mixOf(old.n) === mixOf(lv) ? (old.run || 1) + 1 : 1; if (!n) Object.assign(st.sky, { first: true, help: { star: st.sky.at[0] } }); st.skies = Math.max(0, (st.skies || 0) - 1); return st.sky;
 }
 // 왜 아닌지: 별 크기 → 두 별 사이 → 지도를 대 보니 빈 별 (지도와 하늘만 보면 알 수 있는 것만 말해 줌)
 function whyNot(s, A, B, fit) {
@@ -67,7 +76,7 @@ export function pickSky(st, a, b, rand = Math.random) {
   const s = st.sky, A = s?.stars?.[a], B = s?.stars?.[b]; if (!A || !B || a === b || s.done) return null;
   const fit = fits(lay(s.chart.pts, s.chart.marks, A, B, s.size), s.stars), why = whyNot(s, A, B, fit); if ((why.k === 'shape' && !why.n) || (a === s.at[1] && b === s.at[0])) { s.done = true; return { did: 'done' }; } // 두 별도 지도도 다 맞으면 찾은 것 (①② 를 바꿔 짚어도)
   const out = { why, ...(why.k === 'shape' && { fit }) }; if (!s.first) s.tries -= 1; if (s.tries > 0) return { did: 'miss', ...out };
-  st.sky = drawSky(s.id, s.n, rand); if (s.help) guideStar(st.sky, rand); if (s.help?.star != null) guideStar(st.sky, rand); return { did: 'cloud', ...out }; // 쓴 길잡이별은 바뀐 하늘에서도 그대로
+  st.sky = Object.assign(drawSky(s.id, s.n, rand), { run: s.run }); if (s.help) guideStar(st.sky, rand); if (s.help?.star != null) guideStar(st.sky, rand); return { did: 'cloud', ...out }; // 쓴 길잡이별은 바뀐 하늘에서도 그대로
 }
 // ⭐ 길잡이별: 처음엔 별자리가 있는 언저리를, 그다음엔 ① 별을 알려 줌 (둘 다 썼으면 null)
 export function guideStar(s, rand = Math.random) {

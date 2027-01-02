@@ -15,12 +15,14 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🖌️ Make ink prints of the fish you catch by hand and hang them on your farm — 27 kinds, with a new print whenever you beat your record, and workers stop by to admire them
 - 👑 Every season has a lord of the waters — keep fishing by hand and it will show up. Catch it, let it go, and it leaves you that season's wooden fish
 - 🎩 Let every lord of the water go and Byeoljubu, the Dragon King's errand-runner, comes up the waterway — set down the Rabbit Wanted Notice and he'll stay there and swim your water
+- 🗺️ Find a constellation you already know and an ancient treasure map sometimes drops from it
 - 🪱 Bait gathers while Claude works — one every 12 minutes, up to twenty
-- 🪵 You can fold the top bar away — click ▴ under the wooden board to shrink it to a small sign with just your coins, sun and water, and click the sign to bring it back
-- 🪑 Eight seats such as the bench, swing, rocking chair and camp chair, plus the Parasol table and the Café Table, can face four ways — press R while holding one to turn it
+- 🪵 You can fold the top bar away — click ▴ under the wooden board to shrink it to a small sign with just your coins, sun, water, fertilizer, pet gifts and active buffs, and click the sign to bring it back
+- 🪑 Eight seats such as the bench, swing, rocking chair and camp chair, five lamps with an arm such as the street lamp and the dock lamp, plus the Parasol table and the Café Table, can face four ways — press R while holding one to turn it
 - 🧱 Fixed big decorations such as the windmill, hot spring and pond sticking out through the walls or fences around them
 - 🧺 Fixed the picnic mat sitting off its tiles, and its basket being covered by a wall behind it
 - 🔍 Fixed the farm stuttering while you zoom in and out
+- 💬 Fixed clicks going through to the darkened farm while a neighbor is talking — click anywhere to close what they are saying
 - 🐰 Fixed the white patches in the rabbit hutch's wire mesh, the rose arch and the swing, and the holes in the poodle house's eaves and cushion
 
 ## 0.23.0 — 2027-01-01

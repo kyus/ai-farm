@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SHAPES, put, lay, fits } from '../public/sky.js';
 import { CONSTELLATIONS, CONSTELLATION } from '../public/stars.js';
-import { SKY, LEVELS, levelOf, skyDay, countSkies, workSkies, newSky, drawSky, pickSky, guideStar, skyView } from '../src/star-sky.js';
+import { SKY, LEVELS, levelOf, skyDay, countSkies, workSkies, newSky, drawSky, pickSky, guideStar, skyView, MIX, MIX_RUN, mixOf, rollSky } from '../src/star-sky.js';
 
 const rng = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647, at = (d, h) => new Date(2026, 11, d, h).getTime(), far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const fresh = (n = 0) => ({ got: {}, skies: 99, solved: n, hint: 0 }), over = (s, i, j) => fits(lay(s.chart.pts, s.chart.marks, s.stars[i], s.stars[j], s.size), s.stars).filter(Boolean).length;
@@ -29,6 +29,13 @@ test('🔭 엉뚱한 자리에는 다 맞는 일이 없음 · 가짜 모양은 �
 test('🔭 갈수록 별이 많아지고 더 돌아감 · 찍어서는 못 찾음 (세 번 다 써도 2% 아래)', () => {
   LEVELS.slice(2).forEach((l, i) => { assert.ok(l.stars >= LEVELS[i + 1].stars && l.turn >= LEVELS[i + 1].turn); }); assert.equal(levelOf(0), LEVELS[0]); assert.equal(levelOf(99), LEVELS.at(-1));
   const R = rng(9); for (const l of LEVELS.slice(1)) { const N = drawSky('mug', l.from, R).stars.length; assert.ok(SKY.tries / (N * (N - 1) / 2) < 0.02, `별 ${N}`); }
+});
+
+test('🔭 난이도 섞기: 열리기 전엔 차례대로 · 막 열린 난이도는 먼저 한 번 · 다 열리면 셋이 섞여 나오고 같은 난이도가 세 번 이어지지 않음', () => {
+  const R = rng(21); for (let n = 0; n <= 6; n++) assert.equal(rollSky(n, null, R), levelOf(n).from); assert.equal(rollSky(12, null, R), 12);
+  const roll = (solved, N = 3000) => { const c = [0, 0, 0]; let last = null, long = 0; for (let k = 0; k < N; k++) { const n = rollSky(solved, last, R), m = mixOf(n); assert.ok(n <= solved && MIX[m].from.includes(n)); last = { n, run: last && mixOf(last.n) === m ? last.run + 1 : 1 }; long = Math.max(long, last.run); c[m]++; } assert.equal(long, MIX_RUN); return c.map((x) => x / N); };
+  const mid = roll(8), all = roll(40); assert.equal(mid[2], 0); assert.ok(mid[0] > 0.35 && mid[1] > 0.4); assert.ok(all.every((p) => p > 0.25 && p < 0.42), all.join());
+  const st = fresh(40); for (let k = 0; k < 4; k++) { const s = newSky(st, 'winter', R); assert.equal(!!s.chart.cut, mixOf(s.n) === 2 && !!s.chart.cut); assert.equal(!!s.sats, mixOf(s.n) > 0); } const s = st.sky, o = s.stars.map((_, i) => i).filter((i) => !s.at.includes(i)); for (let k = 0; k < 6; k += 2) pickSky(st, o[k], o[k + 1], R); assert.equal(st.sky.n, s.n, '구름이 지나가도 난이도는 그대로'); assert.equal(st.sky.run, s.run);
 });
 
 test('🔭 해가 질 때마다 하늘 한 장 · 세 장까지 기다림 · 찾던 하늘은 그대로', () => {

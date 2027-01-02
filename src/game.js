@@ -11,7 +11,7 @@ import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, 
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS, LANDS, inMossLand, mossGround } from '../public/frontier.js';
 import { groundOpen, layGround } from '../public/grounds.js';
 import { CONSTELLATIONS, CONSTELLATION, STAR_SEASONS } from '../public/stars.js';
-import { countSkies, workSkies, newSky, pickSky, guideStar, skyView } from './star-sky.js';
+import { countSkies, workSkies, newSky, pickSky, guideStar, skyView, mixOf } from './star-sky.js';
 import { UNI, openLinks, linkWay, guideLink, unicornView } from './unicorn.js';
 import { RELICS, RELIC, RELIC_SEASONS, RELIC_PIECES, RELIC_FX, JUNK } from '../public/relics.js';
 import { WILD, freshWild, dawn, nextMorning, wildView } from './wild.js';
@@ -680,6 +680,7 @@ export const CLOUD_RAIN_DELAY_MS = 9000; // 햇빛은 바꾸는 순간 빠지고
 export const STAR_DUST = 0.25;     // 별가루 하나 = 별 하나 몫의 0.25배 코인
 export const STAR_DUST_SUN = 0.1;  // + 별 하나 몫의 0.1배 값어치 ☀️ (REWARD_PER.sun 으로 환산 — 하룻밤 별가루 햇빛이 하루 햇빛 수입을 넘지 않게)
 export const STAR_SEASON_FERT = 300;
+export const SKY_MAP_P = [0.03, 0.05, 0.075]; // 🗺️ 이미 찾은 별자리를 또 찾았을 때 보물지도가 딸려 올 확률: 쉬운·중간·어려운 하늘 (star-sky.js MIX · 처음 찾은 별자리는 완성 보상이 따로 있어 뺌)
 export const STAR_MAP_P = 0.05;     // 🗺️ 하늘을 스쳐 가는 별을 잡으면 보물지도가 딸려 올 확률 (바닥에 떨어진 별은 안 줌 · 별폭풍 유성은 5분에 20개라 뺌)
 // ⛏️ 고대 유적 발굴지 (Lv.28 랜드마크): Claude 가 일하는 동안만(성장 ×2 와 같은 때) 삽이 모이고, 그 삽으로 흙판에서 유물을 찾아 팜 (규칙은 dig-site.js · pickCell)
 //   찾은 유물은 진열대에 오르고 영구 효과 + 받침대에 올린 그 유물(꾸미기 'relic-<id>')이 보관함으로. 계절 유물을 모두 찾으면 DIG_SEASON_FERT 🧪, 골동품은 레벨 구간 × DIG_ANTIQUE_SHARE 값어치의 🪙·☀️·💧·🧪 중 하나
@@ -3914,7 +3915,7 @@ export class Game {
   skyPick(a, b, rand = Math.random) {
     const st = this.state.stars, r = st?.sky && pickSky(st, a, b, rand);
     if (!r) return fail('여기엔 별이 없어요');
-    return { ok: true, ...r, ...(r.did === 'done' && { prize: this.finishSky() }) };
+    return { ok: true, ...r, ...(r.did === 'done' && { prize: this.finishSky(rand) }) };
   }
   skyHint(rand = Math.random) {
     const st = this.state.stars;
@@ -3924,8 +3925,8 @@ export class Game {
     st.hint -= 1;
     return { ok: true, help };
   }
-  // 찾은 별자리 → 보상. 처음 찾은 것은 완성(별 하나에 starCoins), 이미 찾은 것은 별 수만큼 별가루
-  finishSky() {
+  // 찾은 별자리 → 보상. 처음 찾은 것은 완성(별 하나에 starCoins), 이미 찾은 것은 별 수만큼 별가루 + SKY_MAP_P 로 🗺️ 보물지도 (mapsOut 부터)
+  finishSky(rand = Math.random) {
     const s = this.state, st = s.stars, c = CONSTELLATION[st.sky.id], list = CONSTELLATIONS[c.season], before = this.level;
     const out = { id: c.id, fresh: (st.got[c.id] || 0) < c.pts.length, seasonDone: false, dust: 0, coins: 0, fert: 0, sun: 0, dustCoins: 0 };
     st.solved = (st.solved || 0) + 1;
@@ -3936,6 +3937,7 @@ export class Game {
     } else {
       this.dustInto(out, c.pts.length);
       this.addLog('✨ 별 {n}개가 별가루가 되어 흩어졌어요 → +{c}🪙 ☀️+{s}', { n: out.dust, c: out.dustCoins.toLocaleString(), s: out.sun.toLocaleString() });
+      if (this.mapsOut && rand() < SKY_MAP_P[mixOf(st.sky.n)]) { const m = this.addMap(rand); out.map = { star: m.star, theme: m.theme }; this.addLog('🗺️ 다시 찾은 별자리가 고대 보물지도를 떨어뜨렸어요 (★{n})', { n: m.star }); }
     }
     s.coins += out.coins; s.lifetime.coins += out.coins; this.earn('etc', out.coins);
     s.res.fert += out.fert; s.lifetime.fert += out.fert; s.res.sun += out.sun;
