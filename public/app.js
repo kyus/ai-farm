@@ -832,7 +832,7 @@ function maybeWake() {
     }, 1500); // 카메라가 집에 닿은 뒤에
   }
 }
-$('dig-pop').addEventListener('click', () => { const el = $('dig-pop'); el.classList.remove('show'); el.hidden = true; if (el.dataset.pet === 'wild') scene.lookAt(scene.wild.focus()); else if (el.dataset.pet === 'unicorn') scene.lookAt(scene.uni.focus()); else if (el.dataset.pet) scene.focusPet(+el.dataset.pet); else openRelicBook(); });
+$('dig-pop').addEventListener('click', () => { const el = $('dig-pop'); el.classList.remove('show'); el.hidden = true; if (el.dataset.pet === 'wild') scene.lookAt(scene.wild.focus()); else if (el.dataset.pet === 'unicorn') scene.lookAt(scene.uni.focus()); else if (el.dataset.pet === 'envoy') scene.lookAt(scene.envoy.focus()); else if (el.dataset.pet) scene.focusPet(+el.dataset.pet); else openRelicBook(); });
 // ⛏️ 유물 도감 (발굴지를 누름): 계절마다 6개, 맞춘 조각만큼 색이 차오름
 let relicBook = null;
 // 🗺️ 보물지도 원정 (유물 도감의 '지도 펼치기'로 들어감)
@@ -871,7 +871,7 @@ const outing = () => expUi.open || inScene() || performance.now() < holdUntil;
 // 🚪 저절로 뜨는 창은 모두 이 줄에 세워 한 문으로만 내보냄 (먼저 선 것이 먼저). outing 동안은 통째로 기다렸다가 끝나면 차례로.
 // 새로 만드는 창도 여기에만 — 다른 데서 따로 부르지 않음 (test/auto-pops.test.mjs 가 확인). 누른 결과로 뜨는 창(확인·납품 인사)은 바로 떠야 하니 해당 없음
 const AUTO_POPS = [maybeRestored, maybeLevelUp, maybeHouseParty, maybeGoddessIntro, maybePremiumIntro, maybeGuestRoomIntro, maybeDigIntro, maybeMossOut, maybeMossIntro, maybeSpirit, maybeMapIntro, maybeMapKeep, maybeWheelIntro,
-  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake, maybeWild, maybeUnicorn, maybeFlea];
+  maybeErrandIntro, maybeErrandBack, maybeRumorBack, maybeGuestHello, maybePenStress, maybeMerchantHello, maybeRecap, maybeReward, maybeBarnSay, maybeConvertNote, maybeWake, maybeWild, maybeUnicorn, maybeEnvoy, maybeFlea];
 function autoPops() {
   if (outing()) { popHeld ||= Date.now(); return; }
   for (const f of AUTO_POPS) { if (popOpen() || outing()) break; f(); } // 앞의 것이 창을 열거나 장면을 시작했으면 거기서 멈춤
@@ -997,7 +997,20 @@ async function maybeUnicorn() {
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(showDigPop.t);
   showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, 9000);
 }
+// 🎩 네 물의 주인을 모두 놓아준 뒤 농장으로 돌아오면: 물길로 헤엄쳐 와 꾸벅 인사하고, 카드 한 번
+async function maybeEnvoy() {
+  if (!state?.byeol?.news || maybeEnvoy.on || $('loading') || document.visibilityState !== 'visible' || editing || performance.now() < 5000 || !introQuiet() || !$('dig-pop').hidden || scene.paused) return;
+  const E = scene.envoy; if (!E) return; if (!E.landed) { if (!E.called) { E.call(); scene.lookAt(E.spotsNow().door, 2.6); } return; } if (scene.t - E.t0 < 2.4) return;
+  maybeEnvoy.on = true; setTimeout(() => { maybeEnvoy.on = false; }, 4000);
+  if (!(await actResult({ type: 'byeolSeen' })).ok) return;
+  sfx.tada?.(); const el = $('dig-pop'); el.dataset.pet = 'envoy'; el.hidden = false;
+  el.innerHTML = `<div class="sp-card done"><img class="sp-pet" src="/assets/props/pet-turtle-byeol-face.webp" alt=""><div class="sp-txt"><b>${t('별주부')}</b><span class="sp-gain">${t('용왕님의 심부름으로 물길을 따라왔어요')}</span><small>${t('토끼 찾는 벽보를 놓아 주면 거기서 지내요')}</small></div></div>`;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(showDigPop.t);
+  showDigPop.t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, 400); }, 9000);
+}
+const ENVOY_SAY = ['실례하오. 벽보 붙일 자리 하나 내어 주시겠소?', '혹 귀가 긴 분을 보셨소?', '물이 맑아 오는 길이 즐거웠소'];
 async function onWildClick(what) {
+  if (what === 'envoy') { scene.envoy.pat(); const n = onWildClick.n = ((onWildClick.n ?? -1) + 1) % ENVOY_SAY.length; return fieldSay([], { img: '/assets/props/pet-turtle-byeol-face.webp', name: '별주부' }, t(ENVOY_SAY[n]), { off: true }); }
   if (what === 'unicorn') { scene.uni.pat(); return fieldSay([], { img: '/assets/props/pet-pony-unicorn-face.webp', name: '유니콘' }, t('무지개 마구간을 놓아 주면 거기서 살 거예요'), { off: true }); }
   const w = state?.wild; if (!w) return;
   if (what === 'foal') {
@@ -5040,6 +5053,7 @@ function renderDecor(force) {
       : d.master ? `<span class="buy-none">${t('👑 숙련 5등급')}</span>`
       : d.wild ? `<span class="buy-none">🌙 ${t('밤손님')}</span>`
       : d.sky ? `<span class="buy-none">🔭 ${t('별자리 손님')}</span>`
+      : d.river ? `<span class="buy-none">👑 ${t('물길 손님')}</span>`
       : d.merchant ? `<span class="buy-none">${t('🛒 상인 전용')}</span>`
       : d.id === 'solar' ? ubuy('solar')
       // 하나(max 개)만 둘 수 있는 것(랜드마크 등)을 이미 맵에 놓았으면 사기 대신 '놓았어요' (서버도 더 못 사게 막음)

@@ -2,7 +2,7 @@
 export const W = 1280, H = 720, TAU = Math.PI * 2;
 export const INK = '#2a190d';
 const TALL = /^(cat|otter|panda)/; // 시트 칸 위가 비어(꼬리 자리) 조금 크게 그려야 다른 펫과 키가 맞음
-export const petH = (pet) => (pet.startsWith('stag') ? 216 : pet.startsWith('gumiho') ? 196 : pet.startsWith('dragon') ? 160 : TALL.test(pet) ? 144 : 126); // 은빛 수사슴은 강아지의 1.6배 (농장에선 1.9배)
+export const petH = (pet) => (pet === 'turtle-byeol' ? 184 : pet.startsWith('stag') ? 216 : pet.startsWith('gumiho') ? 196 : pet.startsWith('dragon') ? 160 : TALL.test(pet) ? 144 : 126); // 은빛 수사슴은 강아지의 1.6배 (농장에선 1.9배)
 // 원정에서 크게 그리는 펫은 농장 시트와 칸 배치가 같은 큰 시트(pet-<동물>-l.webp, big 배)를 씀
 const BIG = { stag: 3, gumiho: 2.5, dragon: 2.5 };
 const ROOM = { gumiho: 220 / 184, dragon: 236 / 153 }; // 걷는 꼬리·펼친 날개 때문에 칸을 더 비운 시트: 그만큼 크게 그려야 몸 크기가 그대로

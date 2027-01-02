@@ -32,10 +32,10 @@ def warp(img, quad, size):  # 반듯한 그림을 네 모서리에 맞춰 눕힘
     w, h = img.size; A, b = [], []
     for (x, y), (u, v) in zip(quad, [(0, 0), (w, 0), (w, h), (0, h)]): A += [[x, y, 1, 0, 0, 0, -u * x, -u * y], [0, 0, 0, x, y, 1, -v * x, -v * y]]; b += [u, v]
     return img.transform(size, Image.PERSPECTIVE, np.linalg.solve(np.array(A, float), np.array(b, float)), Image.BICUBIC)
-def plate(size):  # 길이를 적는 나무패: 릴 이름패(props/fish-gauge.webp)를 떼어 틀 아래에 비스듬히. 가운데·기울기는 scene.js PRINT_TAG 와 같게
+def plate(size):  # 길이를 적는 나무패: 릴 이름패(props/fish-gauge.webp)를 떼어 틀 아래쪽 통나무의 가운데에 비스듬히 (틀이 왼쪽 아래로 기울어 그림 한가운데보다 왼쪽). 가운데·기울기는 scene.js PRINT_TAG 와 같게
     im = Image.open(f'{src}/fish-gauge.webp').convert('RGBA').crop((179, 476, 382, 567)); W, H = im.size; m = Image.new('L', (W * 4, H * 4), 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, W * 4 - 1, H * 4 - 1], 84, fill=255)
-    al = np.minimum(np.asarray(im)[..., 3], np.asarray(m.resize((W, H), Image.LANCZOS))); im.putalpha(Image.fromarray(al)); cx, cy, w, k = 210, 378, 272, .185; h = w * H / W
-    return warp(im, [((cx + u * w / 2) * 2, (cy + u * w / 2 * k + v * h / 2) * 2) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], size)
+    al = np.minimum(np.asarray(im)[..., 3], np.asarray(m.resize((W, H), Image.LANCZOS))); im.putalpha(Image.fromarray(al)); cx, cy, w, k, e = 180, 372.4, 272, .187, -.15; h = w * H / W  # k: 가로 통나무 기울기 · e: 세로 통나무가 누운 정도
+    return warp(im, [((cx + u * w / 2 + v * h / 2 * e) * 2, (cy + u * w / 2 * k + v * h / 2) * 2) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))], size)
 def ribbon(path):  # 월척 리본: 전리품 받침대(tools/trophy-pedestal.webp)에 달린 붉은 리본만 오림
     import os
     im = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'trophy-pedestal.webp')).convert('RGBA').crop((318, 178, 402, 318)); im = im.resize((im.width * 3, im.height * 3), Image.LANCZOS); a = np.asarray(im).astype(float); r, g, b = a[..., 0], a[..., 1], a[..., 2]

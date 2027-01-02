@@ -31,6 +31,7 @@ const MOCK = {
   panda: { idle: [29, 30, 31, 32, 33, 34, 35, 32], ms: 210, jeer: [22, 23], word: '냠냠', snd: 'munch' },
   capybara: { idle: [20, 21, 22, 22, 23, 21], ms: 520, hit: 24, jeer: [22, 21], word: '어~ 시원하다', snd: 'splash' },
   turtle: { idle: [22, 23, 20, 23], ms: 620, hide: 13, jeer: [14, 13], word: '빼꼼', snd: 'giggle' },
+  'turtle-byeol': { idle: [10, 10, 10, 10, 10, 15], ms: 380, hide: 11, jeer: [13, 14], word: '어험!', snd: 'giggle' }, // 🎩 두루마리만 들여다봄
   alpaca: { idle: [23, 20], ms: 700, jeer: [21, 22], word: '퉤!', snd: 'spit' },
   bear: { idle: [13, 14, 15, 14], ms: 300, hit: 12, jeer: [16, 17], word: '간질간질~', snd: 'giggle' },
   polarbear: { idle: [33, 34, 35, 34], ms: 190, hit: 24, jeer: [30, 31], word: '긁적긁적', snd: 'giggle' },
@@ -72,7 +73,7 @@ export function createBattle(canvas, o) {
 
   // ── 등장인물
   const mood = MOOD[stage] || MOOD.moss, kids = kidsIn(events), born = Object.fromEntries(foes.map((f, k) => [f.key, foeSpot(k, foes.length, f.boss)])); // kids: 눈뭉치가 갈라질 때 나올 작은 눈뭉치 (그때까지는 안 보임)
-  const units = [...party.map((p, k) => ({ ...p, isPet: true, face: 1, x: petSpot(k)[0], y: petSpot(k)[1], ...petCell(p.pet, pets[p.pet]), h: petH(p.pet), idle: 8, mock: p.role === 'guard' ? MOCK[p.pet.split('-')[0]] : null, out: p.hp <= 0 })),
+  const units = [...party.map((p, k) => ({ ...p, isPet: true, face: 1, x: petSpot(k)[0], y: petSpot(k)[1], ...petCell(p.pet, pets[p.pet]), h: petH(p.pet), idle: 8, mock: p.role === 'guard' ? MOCK[p.pet] || MOCK[p.pet.split('-')[0]] : null, out: p.hp <= 0 })),
     ...foes.map((f, k) => { const F = FOE[f.id], n = foes.length; return { ...f, face: 1, x: foeSpot(k, n, f.boss)[0], y: foeSpot(k, n, f.boss)[1], src: `/assets/props/foe-${f.id}.webp`, ...F, h: F.h * (f.elite ? 1.3 : 1) * (f.small || 1), idle: 0 }; }), ...kids.map(kidOf)]
     .map(ready);
   function kidOf(f, k) { const F = FOE[f.id], [x, y] = born[f.from] || [960, 606], d = k % 2 ? 1 : -1; return { ...f, ...F, face: 1, x: x + d * 56, y: y + (d > 0 ? 16 : -6), src: `/assets/props/foe-${f.id}.webp`, h: F.h * (f.small || 1), idle: 0, kid: true, out: true }; }

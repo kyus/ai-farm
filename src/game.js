@@ -794,6 +794,8 @@ export const DECOR_CATS = [
   { id: 'gourmet', name: '🎁 이웃 꾸러미', desc: '이웃들이 특등급 답례로 건네는 살림' },
 ];
 const UNICORN_STABLE = 'unicorn-stable'; // 🦄
+const ENVOY = 'turtle-byeol', ENVOY_HOME = 'rabbit-notice'; // 🎩 별주부
+export const ENVOY_BAIT = 0.2; // 별주부(하트 5개): 직접 낚을 때 미끼 다섯 개에 하나는 건져 옴 (차곡차곡 세므로 운 없음)
 export const DECOR = [
   { id: 'bush',        name: '덤불', cat: 'nature',       cost: 20 },
   { id: 'barrel',      name: '나무통', cat: 'farm',     cost: 30 },
@@ -897,6 +899,7 @@ export const DECOR = [
   { id: 'pony-stable', name: '조랑말 마구간', cat: 'pets', cost: null, merchant: true, foot: 2, pet: 'pony', petName: '제주 조랑말', perk: '제주 조랑말 한 마리 입양 (떠돌이 상인 전용)', short: '🐴 입양' }, // 싸우지 않고 농부가 타는 탈것 (MOUNTS)
   { id: 'night-stable', name: '별빛 마구간', cat: 'pets', cost: null, merchant: true, noTrade: true, wild: true, foot: 2, pet: 'pony-night', petName: '밤하늘 망아지', perk: '밤하늘 망아지 한 마리 입양', short: '🐴 입양' }, // 🌌 상인이 팔지 않고, 밤마다 찾아오는 망아지를 길들이면 받음 (wild.js)
   { id: UNICORN_STABLE, name: '무지개 마구간', cat: 'pets', cost: null, merchant: true, noTrade: true, sky: true, foot: 2, pet: 'pony-unicorn', petName: '유니콘', perk: '유니콘 한 마리 입양', short: '🦄 입양' }, // 🦄 별지도에 없는 별들을 다 이으면 받음 (finishUnicorn)
+  { id: ENVOY_HOME, name: '토끼 찾는 벽보', cat: 'pets', cost: null, merchant: true, noTrade: true, river: true, max: 1, pet: ENVOY, petName: '별주부', perk: '용왕님의 심부름꾼 별주부가 지내요', short: '🎩 별주부' }, // 네 계절의 물의 주인을 모두 놓아주면 받음 (advanceEnvoy)
   // season: 그 계절에만 상인이 데려옴 (아기 펭귄은 겨울 한정)
   { id: 'penguin-igloo', name: '아기 펭귄 이글루', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'penguin', petName: '아기 펭귄', perk: '아기 펭귄 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐧 입양' },
   { id: 'polar-bear-den', name: '아기 북극곰 눈굴', cat: 'pets', cost: null, merchant: true, season: 'winter', foot: 2, pet: 'polarbear', petName: '아기 북극곰', perk: '아기 북극곰 한 마리 입양 (떠돌이 상인 · 겨울 한정)', short: '🐻‍❄️ 입양' },
@@ -1160,6 +1163,7 @@ export const petHearts = (love) => { let h = 0; while (h < 5 && (love || 0) >= P
 export const PET_JOY_HEARTS = 2, PET_BUDDY_HEARTS = 3, PET_NAME_HEARTS = 4, PET_SKILL_HEARTS = 5;
 export const PET_NAME_MAX = 10;
 export const petSpecies = (pet) => pet.split('-')[0]; // dog-corgi → dog
+const skillKey = (pet) => (pet === ENVOY ? pet : petSpecies(pet)); // 🎩 별주부는 거북이(햇빛 수집)와 특기가 아주 다름
 // 하트 5개 능력
 export const HAMSTER_SEED_SAVE = 0.2;    // 햄스터(하트 5개): 집 둘레 밭에 심을 때 ☀️·💧 20% 덜 듦
 export const DOG_FETCH_S = 10 * 60;      // 강아지: 10분마다 밭에서 작물 하나를 더 물어 옴
@@ -1209,6 +1213,7 @@ export const PET_SKILLS = {
   bear: '🐻 숲에서 산딸기를 따 와요 — 선물 코인 2배',
   otter: '🦦 여름엔 물놀이에 신이 나요 — 💧 물 수집 +15%, 선물은 반짝이는 조개로 1.5배',
   turtle: '🐢 느긋하게 일광욕을 즐겨요 — ☀️ 햇빛 수집 +10%',
+  'turtle-byeol': '🎩 물에 빠뜨린 미끼를 건져 와요 — 직접 낚을 때 미끼 다섯 개에 하나는 돌아와요',
   capybara: '♨️ 누구와도 금세 친구가 돼요 — 온천 둘레 펫들의 하트 5개 능력이 1.3배, 선물도 30% 더 자주 와요',
   stag: '🦌 세계수의 기운을 모아 줘요 — 세계수 카드가 3시간 → 2시간마다',
   owl: '🦉 밤새 농장을 지켜봐요 — 밤(19~6시)엔 수집 +20%',
@@ -1715,7 +1720,7 @@ export class Game {
   // 이 동물(species)의 하트 5개 능력에 곱할 값: 온천 둘레에 사는 아이가 하나라도 있으면 CAPY_BOOST, 아니면 1
   petBoost(species) {
     const homes = this.petHomes(), capys = this.skilledCapys(homes); if (!capys.length) return 1;
-    return homes.some(({ d, pet }) => petSpecies(pet) === species && petHearts(this.state.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS && this.capyFriend(d, capys)) ? CAPY_BOOST : 1;
+    return homes.some(({ d, pet }) => skillKey(pet) === species && petHearts(this.state.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS && this.capyFriend(d, capys)) ? CAPY_BOOST : 1;
   }
   petWarm(d) { const capys = this.skilledCapys(this.petHomes()); return capys.length > 0 && this.capyFriend(d, capys); }
   // ♨️ 아기 카피바라(하트 5개) 온천 둘레의 다른 반려동물 집인지 (선물이 CAPY_GIFT_RATE 배 자주)
@@ -1978,7 +1983,7 @@ export class Game {
       pets: DECOR.filter((c) => c.pet).map((c) => {
         const e = s.petsSeen?.[c.pet];
         const nicks = this.petHomes().filter((h) => h.pet === c.pet).map((h) => s.pets?.[h.d.uid]?.name).filter(Boolean);
-        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, legend: !!c.legend, wild: !!c.wild, sky: !!c.sky, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[c.pet] || PET_SKILLS[petSpecies(c.pet)] || '', grow: this.growOf(c.pet) || undefined, at: e?.at || 0, hearts: e?.hearts || 0, nicks };
+        return { pet: c.pet, home: c.id, name: c.petName, cost: c.cost, merchant: !!c.merchant, legend: !!c.legend, wild: !!c.wild, sky: !!c.sky, river: !!c.river, soon: !!c.soon, season: c.season || null, skill: PET_SKILLS[c.pet] || PET_SKILLS[petSpecies(c.pet)] || '', grow: this.growOf(c.pet) || undefined, at: e?.at || 0, hearts: e?.hearts || 0, nicks };
       }),
     };
   }
@@ -2286,6 +2291,7 @@ export class Game {
     this.advanceStars(dt, live);
     this.advanceWild();
     this.advanceUnicorn();
+    this.advanceEnvoy();
     this.advanceDig(dt, live);
     this.advanceBait(dt, live);
     this.advanceTraining(dt, live);
@@ -2820,15 +2826,16 @@ export class Game {
     if (big > was) { s.fishBig[k.id] = big; (s.fishDay ||= {})[k.id] = now; }
     const gift = first ? woodFishId(k.season) : null; if (gift) s.inventory[gift] = (s.inventory[gift] || 0) + 1; else f.bait += LORD.gift; // 미끼 상자가 꽉 차 있어도 버리지 않음
     this.addLog(gift ? '👑 {name|을} 낚았다 놓아줬어요 ({cm}cm) — {gift|을} 두고 갔어요' : '👑 {name|을} 낚았다 놓아줬어요 ({cm}cm) — 미끼 {n}개를 두고 갔어요', { name: k.name, cm: big, gift: `${k.name} 목어`, n: LORD.gift });
-    return { ok: true, kind: k.id, first, was, record: big > was, big: s.fishBig[k.id], n: L.got[k.id], bait: f.bait, gift, lords: Object.keys(L.got).length };
+    const saved = this.saveBait(), envoy = this.advanceEnvoy(now) || undefined;
+    return { ok: true, saved, envoy, kind: k.id, first, was, record: big > was, big: s.fishBig[k.id], n: L.got[k.id], bait: f.bait, gift, lords: Object.keys(L.got).length };
   }
   lordMet() { const v = this.lordView(); if (v.ready) (this.state.lord.met ||= {})[v.kind] = true; return { ok: true }; }
   fishLose() {
     if (!this.fishSpot) return fail('낚시터가 없어요');
     const f = this.baitBox;
     if (!(f.bait >= 1)) return fail('미끼를 다 썼어요');
-    f.bait--;
-    return { ok: true, bait: f.bait };
+    f.bait--; const saved = this.saveBait();
+    return { ok: true, bait: f.bait, saved };
   }
   fishLand(kind, cm, now = Date.now()) {
     const s = this.state, k = kindOf(kind), before = this.level;
@@ -2840,8 +2847,8 @@ export class Game {
     f.bait--; const L = (s.lord ||= { n: 0, got: {} }), wait = L.n < LORD.need; if (wait) L.n++;
     const { first, seen } = this.noteFish(FISH_BY_ID[kind], now), was = (s.fishBig ||= {})[kind] || 0, big = Math.round(cm * 10) / 10;
     if (big > was) { s.fishBig[kind] = big; (s.fishDay ||= {})[kind] = now; }
-    this.noteLevel(before);
-    return { ok: true, kind, first, seen, all: FISH_KINDS.length, was, record: big > was, big: s.fishBig[kind], n: s.fishCount[kind], bait: f.bait, lord: wait && L.n >= LORD.need };
+    this.noteLevel(before); const saved = this.saveBait();
+    return { ok: true, saved, kind, first, seen, all: FISH_KINDS.length, was, record: big > was, big: s.fishBig[kind], n: s.fishCount[kind], bait: f.bait, lord: wait && L.n >= LORD.need };
   }
   // 🖌️ 어탁 뜨기: 그 종류에서 가장 큰 기록으로. 처음이면 꾸미기 하나, 이미 있으면 걸려 있는 어탁이 새 기록으로 바뀜
   fishPrint(kind, now = Date.now()) {
@@ -3641,7 +3648,7 @@ export class Game {
   get orderBonus() { return (1 + this.orderPet + this.relicFx.order) * (this.buffOn('order') ? 1 + BUFF_FX.order : 1) - 1; } // 📜 주문 대목 카드: 2배
   get orderPet() { return (this.hasSkilledPet('redpanda') ? REDPANDA_ORDER * this.petBoost('redpanda') : 0) + (this.hasSkilledPet('parrot') ? PARROT_ORDER * this.petBoost('parrot') : 0); } // 🐾 레서판다 + 🦜 앵무새
   hasSkilledPet(species) {
-    return this.petHomes().some(({ d, pet }) => petSpecies(pet) === species && petHearts(this.state.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS);
+    return this.petHomes().some(({ d, pet }) => skillKey(pet) === species && petHearts(this.state.pets?.[d.uid]?.love) >= PET_SKILL_HEARTS);
   }
   // 이름 짓기 (하트 4개부터). 빈 이름이면 원래 이름으로
   namePet(uid, raw) {
@@ -3850,6 +3857,19 @@ export class Game {
     Object.assign(s.unicorn, { done: now, news: true });
     s.inventory[UNICORN_STABLE] = (s.inventory[UNICORN_STABLE] || 0) + 1;
     this.addLog('🦄 유니콘이 은빛으로 달려 농장으로 내려왔어요');
+  }
+  // 🎩 네 계절의 물의 주인을 모두 잡았다 놓아주면 용왕의 심부름꾼이 찾아옴 (농장에 한 번뿐 · 벽보를 놓으면 거기서 지냄)
+  advanceEnvoy(now = Date.now()) {
+    const s = this.state; if (s.byeol || !Object.keys(LORDS).every((k) => s.lord?.got?.[k] > 0)) return false;
+    s.byeol = { at: now, news: true }; s.inventory[ENVOY_HOME] = (s.inventory[ENVOY_HOME] || 0) + 1;
+    this.addLog('🎩 용왕님의 심부름꾼 별주부가 물길을 따라왔어요 — 토끼 찾는 벽보를 놓아 주면 거기서 지내요'); return true;
+  }
+  byeolSeen() { if (this.state.byeol) delete this.state.byeol.news; return { ok: true }; }
+  get byeolView() { const s = this.state; return s.byeol ? { news: !!s.byeol.news, wait: s.inventory[ENVOY_HOME] > 0 } : null; }
+  // 하트 5개 별주부: 쓴 미끼를 차곡차곡 세어 다섯 개째마다 하나를 돌려줌
+  saveBait() {
+    if (!this.hasSkilledPet(ENVOY)) return undefined; const f = this.baitBox; f.keep = (f.keep || 0) + ENVOY_BAIT * this.petBoost(ENVOY);
+    if (f.keep < 1 - 1e-9) return undefined; f.keep = Math.max(0, f.keep - 1); f.bait++; return true;
   }
   unicornSeen() { if (this.state.unicorn) delete this.state.unicorn.news; return { ok: true }; }
   wildSeen() { if (this.state.wild) this.state.wild.news = null; return { ok: true }; }
@@ -5039,6 +5059,7 @@ export class Game {
       case 'unicornLink': return this.unicornLink(action.w);
       case 'unicornHint': return this.unicornHint();
       case 'unicornSeen': return this.unicornSeen();
+      case 'byeolSeen': return this.byeolSeen();
       case 'collectShard': return this.collectShard(action.id);
       case 'pickCell': return this.pickCell(action.cell);
       case 'pickDown': return this.pickDown();
@@ -5972,6 +5993,7 @@ export class Game {
       goldenEggs: this.goldenEggView(),
       stars: this.starsView(),
       restored: s.restored || null, // 💾 백업으로 되살아났으면 촌장이 한 번 알림
+      byeol: this.byeolView, // 🎩 물길로 찾아온 별주부
       unicorn: unicornView(s), // 🦄 별지도에 없는 별들 · 막 내려온 유니콘
       wild: wildView(s.wild, this.wildNight(), this.wildPass),
       dig: this.digView(),

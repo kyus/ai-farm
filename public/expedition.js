@@ -46,8 +46,9 @@ export const SPECIES_GRADE = {
   dog: 'common', cat: 'common', rabbit: 'common', turtle: 'fine', parrot: 'fine', bear: 'fine',
   fox: 'rare', raccoon: 'rare', hedgehog: 'rare', deer: 'rare', redpanda: 'rare', panda: 'rare', alpaca: 'rare',
   penguin: 'epic', polarbear: 'epic', tit: 'epic', otter: 'epic', capybara: 'epic', hamster: 'epic', stag: 'legend', owl: 'legend', gumiho: 'legend', dragon: 'legend',
+  'turtle-byeol': 'epic', // 종 이름보다 먼저 봄
 };
-export const gradeOf = (pet) => SPECIES_GRADE[speciesOf(pet)] || 'common';
+export const gradeOf = (pet) => SPECIES_GRADE[pet] || SPECIES_GRADE[speciesOf(pet)] || 'common';
 export const EXP_PARTY = 4;            // 원정대 (앞줄 2 · 뒷줄 2)
 // 🪑 야영지의 네 자리(앞줄 0·1, 뒷줄 2·3). 비면 null 로 남아, 한 마리를 빼도 나머지는 제자리
 // seatIn: uid 를 to 에 세움 — 이미 서 있던 펫이면 그 자리 펫과 맞바꾸고, 새로 온 펫이면 그 자리 펫이 나감(out)
