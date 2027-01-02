@@ -133,7 +133,7 @@ function drillWatch(dt) {
   const d = drill.done, a = war?.act;
   if (game.phase !== 'fight' || hush) return;
   if (!d.reel) { if (war.time > 0.15) { d.reel = 1; stop({ say: '걸렸어요! 누르고 있으면 감겨요', need: 'hold', at: overPrey, hole: prey, min: 1.2 }); } return; }
-  if (!d.line && hold && war.tension > 0.4) { d.line = 1; return stop({ say: '여기가 빨개지면 줄이 끊어져요', act: '손 떼면 내려가요', need: 'wait', min: 2.6, at: () => ({ x: W - 210, y: H - 220 }), gauge: true, side: true }); }
+  if (!d.line && hold && war.tension > 0.4) { d.line = 1; return stop({ say: '여기가 빨개지면 줄이 끊어져요', act: '손 떼면 내려가요', need: 'wait', min: 2.6, at: () => { const q = reelAt(); return { x: q.x - q.r * 0.7, y: q.y - q.r - 16 }; }, gauge: true, side: true }); }
   const want = a ? SIGN[a.kind][1] : war.stun > 0 ? 'hold' : null; if (a?.phase === 'tell' && a.t < 0.4) return;
   if (a && !d[a.kind]) { d[a.kind] = 1; return stop({ say: SIGN[a.kind][0], need: want, at: overPrey, hole: prey, min: 1.5 }); }
   if (!a && war.stun > 0 && !d.rest) { d.rest = 1; return stop({ say: '지쳤어요! 지금이 감을 때예요', need: 'hold', at: overPrey, hole: prey, min: 1.1 }); }
@@ -146,11 +146,11 @@ function hushStep(dt) {
   if (h.t >= h.min && (h.need === 'hold' ? hold : h.need === 'free' ? !hold : h.need === 'wait')) hush = null;
 }
 function dimAround() { // 볼 곳만 밝게
-  const h = hush, k = clamp(h.t / 0.25, 0, 1) * 0.5; let x, y, r; if (h.gauge) { x = W - clamp(H * 0.075, 48, 66) - 46; y = H - clamp(H * 0.075, 48, 66) - 50; r = 120; } else { const p = h.hole ? pos(h.hole.X, h.hole.D) : pos(bob.X, bob.D); x = p.x; y = p.y; r = Math.max(110, p.s * 1.9); }
+  const h = hush, k = clamp(h.t / 0.25, 0, 1) * 0.5; let x, y, r; if (h.gauge) { ({ x, y, r } = reelAt()); r *= 1.25; } else { const p = h.hole ? pos(h.hole.X, h.hole.D) : pos(bob.X, bob.D); x = p.x; y = p.y; r = Math.max(110, p.s * 1.9); }
   const s = g.createRadialGradient(x, y, r * 0.75, x, y, r * 1.5); s.addColorStop(0, 'rgba(8,20,32,0)'); s.addColorStop(1, `rgba(8,20,32,${k})`); g.fillStyle = s; g.fillRect(-20, -20, W + 40, H + 40);
 }
 function lens() { // 돋보기: 찌가 작아서 크게 보여 줌
-  const p = pos(bob.X, bob.D), r = clamp(H * 0.11, 74, 104), x = clamp(p.x - r * 2.1, r + 12, W - r - 12), y = clamp(p.y + r * 0.5, r + 80, H - r - 12), z = 2.6, sw = r * 2 / z; g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.clip(); g.drawImage(cv, (p.x - sw / 2) * R, (p.y - 12 - sw / 2) * R, sw * R, sw * R, x - r, y - r, r * 2, r * 2); g.restore(); g.lineWidth = 9; g.strokeStyle = '#4a2c14'; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.lineWidth = 4; g.strokeStyle = '#d9a467'; g.stroke();
+  const p = pos(bob.X, bob.D), r = clamp(H * 0.11, 74, 104), x = clamp(p.x - r * 2.1, r + 12, W - r - 12), y = clamp(p.y + r * 0.5, r + 80, H - r - 12), z = 2, sw = r * 2 / z; g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.clip(); g.drawImage(cv, (p.x - sw / 2) * R, (p.y - 24 - sw / 2) * R, sw * R, sw * R, x - r, y - r, r * 2, r * 2); g.restore(); g.lineWidth = 9; g.strokeStyle = '#4a2c14'; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.lineWidth = 4; g.strokeStyle = '#d9a467'; g.stroke();
 }
 function aimGuide() { // 연습 첫걸음: 물고기 앞 "여기"
   const f = fish[0]; if (!f || f.mood !== 'swim') return null; const X = clamp(f.X + Math.cos(f.a) * 2.3, -5.4, 5.4), p = pos(X, f.D + Math.sin(f.a) * 2.3), b = 0.5 + 0.5 * Math.sin(now * 5); g.strokeStyle = `rgba(255,214,92,${0.55 + 0.4 * b})`; g.lineWidth = 4; for (const k of [0.55, 0.95 + 0.25 * b]) { g.beginPath(); g.ellipse(p.x, p.y, p.s * k, p.s * k * 0.5, 0, 0, 7); g.stroke(); } const y = p.y - 16 - 9 * b; g.fillStyle = '#ffd65c'; g.strokeStyle = '#4a2c14'; g.lineWidth = 3; g.beginPath(); g.moveTo(p.x, y); g.lineTo(p.x - 15, y - 19); g.lineTo(p.x - 6, y - 19); g.lineTo(p.x - 6, y - 36); g.lineTo(p.x + 6, y - 36); g.lineTo(p.x + 6, y - 19); g.lineTo(p.x + 15, y - 19); g.closePath(); g.stroke(); g.fill(); return { x: p.x, y: p.y - 76 };
@@ -275,9 +275,12 @@ function drawLine(a, b, t, loose) {
   const hot = clamp((t - 0.45) / 0.45, 0, 1), col = hot < 0.5 ? [255, mix(250, 214, hot * 2), mix(235, 90, hot * 2)] : [255, mix(214, 74, hot * 2 - 1), mix(90, 52, hot * 2 - 1)], sag = loose * (1 - t) * Math.min(120, Math.abs(b.y - a.y) * 0.5), j = t > 0.66 ? Math.sin(now * 90) * (t - 0.66) * 11 : 0;
   g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo((a.x + b.x) / 2 + j, (a.y + b.y) / 2 + sag + j, b.x, b.y); g.strokeStyle = 'rgba(20,40,50,.35)'; g.lineWidth = 3.4 + hot; g.stroke(); g.strokeStyle = `rgb(${col.map(Math.round)})`; g.lineWidth = 1.6 + hot * 1.6; g.stroke();
 }
+// 찌 그림 110×425: 꼭대기 고리 y 16 · 물에 잠기는 선(놋쇠 띠 아랫변) y 268 · 물 아래는 비쳐 보이게
 function drawBob() {
-  const p = pos(bob.X, bob.D), k = clamp(p.s / 52, 0.6, 1.5), y = p.y - (bob.h || 0) + bob.dip * 7 * k + bob.sunk * 26 * k + Math.sin(now * 2.2) * 1.2, under = bob.h ? 0 : clamp(bob.sunk, 0, 1); g.save(); g.beginPath(); g.rect(0, 0, W, bob.h ? H : p.y + 5 * k); g.clip(); g.translate(p.x, y); g.rotate(Math.sin(now * 1.7) * 0.06 + bob.dip * 0.16); g.scale(k, k); g.lineWidth = 2.2; g.strokeStyle = '#3a2210';
-  g.fillStyle = '#f7c64c'; g.beginPath(); g.rect(-1.8, -26, 3.6, 14); g.fill(); g.stroke(); g.fillStyle = '#e04a35'; g.beginPath(); g.ellipse(0, -5, 7.5, 10, 0, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff6e2'; g.beginPath(); g.ellipse(0, -1, 7.2, 6.4, 0, 0, Math.PI); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.ellipse(-2.6, -9, 1.7, 3, 0.3, 0, 7); g.fill(); g.restore(); return { x: p.x, y: Math.min(y - 25 * k, p.y + 2), under };
+  const p = pos(bob.X, bob.D), k = clamp(p.s / 52, 0.6, 1.5), y = p.y - (bob.h || 0) + bob.dip * 10 * k + bob.sunk * 44 * k + Math.sin(now * 2.2) * 1.2, rot = Math.sin(now * 1.7) * 0.06 + bob.dip * 0.16, im = pic('props/fish-float.webp'), K = 54 * k / 252, surf = p.y + 2 * k;
+  const put = (y0, y1, a) => { g.save(); g.beginPath(); g.rect(p.x - 60 * k, y0, 120 * k, y1 - y0); g.clip(); g.globalAlpha = a; g.translate(p.x, y); g.rotate(rot); if (ready(im)) g.drawImage(im, -55 * K, -268 * K, 110 * K, 425 * K); g.restore(); };
+  if (bob.h) put(-50, H, 1); else { put(surf, H, 0.3); put(-50, surf, 1); g.strokeStyle = 'rgba(232,250,250,.7)'; g.lineWidth = 1.6; g.beginPath(); g.ellipse(p.x, surf, 12 * k, 3.6 * k, 0, 0, 7); g.stroke(); }
+  return { x: p.x + Math.sin(rot) * 54 * k, y: Math.min(y - 54 * k * Math.cos(rot), p.y + 2), under: bob.h ? 0 : clamp(bob.sunk, 0, 1) };
 }
 function drawWater() {
   const a = g.createLinearGradient(0, hy, 0, H); [0, 0.28, 0.7, 1].forEach((at, n) => a.addColorStop(at, WATER[time][n])); g.fillStyle = a; g.fillRect(0, hy, W, H - hy);
@@ -288,10 +291,16 @@ function aimRing() {
   const t = target(), p = pos(t.X, t.D), near = fish.filter((f) => f.mood === 'swim').map((f) => ({ f, d: Math.hypot(t.X - f.X, t.D - f.D), off: Math.abs(Math.atan2(Math.sin(Math.atan2(t.D - f.D, t.X - f.X) - f.a), Math.cos(Math.atan2(t.D - f.D, t.X - f.X) - f.a))) })), bad = near.some((n) => n.d < SCARE), good = !bad && near.some((n) => n.d < SEE && n.off < 1.15), col = bad ? '255,112,84' : good ? '255,222,110' : '240,250,248';
   g.strokeStyle = `rgba(${col},.95)`; g.lineWidth = 3; g.beginPath(); g.ellipse(p.x, p.y, SCARE * p.s * 0.8, SCARE * p.s * 0.42, 0, 0, 7); g.stroke(); g.fillStyle = `rgba(${col},.16)`; g.fill(); g.setLineDash([9, 9]); g.lineDashOffset = -now * 14; g.lineWidth = 2; g.strokeStyle = `rgba(${col},.45)`; g.beginPath(); g.ellipse(p.x, p.y, SCARE * p.s * 1.25, SCARE * p.s * 0.66, 0, 0, 7); g.stroke(); g.setLineDash([]); g.fillStyle = `rgba(${col},1)`; g.beginPath(); g.ellipse(p.x, p.y, 4, 2.6, 0, 0, 7); g.fill();
 }
-function drawReel() { // 오른쪽 아래 릴: 바퀴는 감고 푸는 대로 돌고, 둘레는 줄이 버티는 힘
-  const r = clamp(H * 0.075, 48, 66), x = W - r - 46, y = H - r - 50, t = war.tension, A = Math.PI * 0.75, Z = Math.PI * 1.5; g.lineCap = 'butt'; g.lineWidth = 26; g.strokeStyle = '#4a2c14'; g.beginPath(); g.arc(x, y, r + 19, A - 0.05, A + Z + 0.05); g.stroke(); g.lineWidth = 18; for (const [a, b, c] of [[0, 0.5, '#6f8f4a'], [0.5, 0.75, '#b98a2c'], [0.75, 1, '#a23b2c']]) { g.strokeStyle = c; g.beginPath(); g.arc(x, y, r + 19, A + Z * a, A + Z * b); g.stroke(); }
-  g.strokeStyle = t < 0.5 ? '#c5ec7c' : t < 0.75 ? '#ffd24d' : Math.sin(now * 26) > 0 ? '#ff5a41' : '#ffb19e'; g.beginPath(); g.arc(x, y, r + 19, A, A + Z * clamp(t, 0.01, 1)); g.stroke();
-  const wood = g.createRadialGradient(x - r * 0.3, y - r * 0.4, 4, x, y, r); wood.addColorStop(0, '#dca868'); wood.addColorStop(1, '#8d5a2c'); g.fillStyle = wood; g.strokeStyle = '#4a2c14'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); g.save(); g.translate(x, y); g.rotate(spin); for (let i = 0; i < 6; i++) { g.rotate(Math.PI / 3); g.fillStyle = 'rgba(58,34,16,.6)'; g.beginPath(); g.arc(0, -r * 0.6, r * 0.17, 0, 7); g.fill(); } g.fillStyle = '#e8c48a'; g.strokeStyle = '#4a2c14'; g.lineWidth = 3; g.beginPath(); g.roundRect(-r * 0.12, -r * 0.1, r * 1.1, r * 0.2, 6); g.fill(); g.stroke(); g.fillStyle = '#c8362a'; g.beginPath(); g.arc(r * 0.92, 0, r * 0.19, 0, 7); g.fill(); g.stroke(); g.restore(); g.fillStyle = '#d8dde0'; g.beginPath(); g.arc(x, y, r * 0.17, 0, 7); g.fill(); g.stroke(); if (t > 0.75) label(word('끊어져요!'), x, y - r - 46, 24, '#ffb19e'); label(word('줄'), x, y + r + 32, 23);
+const reelAt = () => { const r = clamp(H * 0.128, 84, 120); return { r, x: W - r - 24, y: H - r * 1.03 - 20 }; };
+function drawReel() { // 오른쪽 아래 릴: 바퀴와 손잡이는 감고 푸는 대로 돌고, 둘레 타일은 줄이 버티는 만큼 켜짐
+  const { x, y, r } = reelAt(), t = clamp(war.tension, 0, 1), A = Math.PI * 0.75, Z = Math.PI * 1.5, tip = A + Z * Math.max(0.012, t), ring = pic('props/fish-gauge.webp'), wheel = pic('props/fish-wheel.webp'), crank = pic('props/fish-crank.webp');
+  const disc = (dx, dy, R, col) => { g.fillStyle = col; g.beginPath(); g.arc(x + dx, y + dy, R, 0, 7); g.fill(); }, band = (from, to, col) => { g.strokeStyle = col; g.beginPath(); g.arc(x, y, r * 0.785, from, to); g.stroke(); };
+  disc(1, 6, r, 'rgba(12,34,44,.3)'); disc(0, 0, r * 0.62, '#2e1a0b');
+  g.save(); g.translate(x, y); g.rotate(spin); if (ready(wheel)) { const k = r * 0.61 / 207; g.drawImage(wheel, -210 * k, -210 * k, 420 * k, 420 * k); } if (ready(crank)) { const k = r * 0.46 / 261; g.drawImage(crank, -40 * k, -57.4 * k, 360 * k, 116 * k); } g.restore(); // 손잡이 그림: 축 (40, 57.4) · 축에서 알까지 261
+  if (ready(ring)) { const k = r / 276; g.drawImage(ring, -280.2 * k + x, -280.2 * k + y, 560 * k, 568 * k); }
+  g.lineCap = 'butt'; g.lineWidth = r * 0.2; band(tip, A + Z, 'rgba(36,20,9,.5)'); g.save(); g.globalCompositeOperation = 'lighter'; band(A, tip, t > 0.75 && Math.sin(now * 26) > 0 ? 'rgba(255,170,130,.5)' : 'rgba(255,236,170,.14)'); g.restore();
+  g.save(); g.translate(x, y); g.rotate(tip); g.fillStyle = '#fff3d0'; g.strokeStyle = '#4a2c14'; g.lineWidth = 2.5; g.beginPath(); g.roundRect(r * 0.655, -r * 0.032, r * 0.26, r * 0.064, 3); g.fill(); g.stroke(); g.restore(); // 지금 어디까지 왔는지
+  if (t > 0.75) label(word('끊어져요!'), x, y - r - 20, 24, '#ffb19e'); label(word('줄'), x, y + r * 0.865, r * 0.165, '#fff3d8', '#4a2c14');
 }
 function label(s, x, y, size, color = '#fff', edge = '#163542') { g.font = `400 ${size}px Jua, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = Math.max(5, size * 0.2); g.strokeStyle = edge; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y); }
 function flying(f) { // 물 위로 튀어 오른 모습은 그려진 물고기로
@@ -344,7 +353,7 @@ document.addEventListener('keyup', (e) => { if (on && isKey(e)) { e.stopImmediat
 $('home').onclick = () => close(); $('log').onclick = () => openLog(() => { go('aim'); aimTip(); }); $('drill').onclick = () => (drill ? endDrill(false) : startDrill()); $('note').onclick = () => fold(!$('note').classList.contains('fold'));
 function open() {
   if (on) return; on = true; el.hidden = false; onOpen(); sky = look(); const w = sky.when || {}; time = w.night ? 'night' : w.morning ? 'morning' : w.evening ? 'evening' : 'day'; snow = null; fit(); fold(!!keep(FOLD));
-  fish = []; ripples = []; drops = []; floats = []; bubbles = []; war = prey = air = hush = drill = cue = null; game.cast = 0; hold = false; $('veil').hidden = true; coach(null); tip(''); cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame);
+  fish = []; ripples = []; drops = []; floats = []; bubbles = []; war = prey = air = hush = drill = cue = null; game.cast = 0; hold = false; $('veil').hidden = true; coach(null); tip(''); for (const n of ['gauge', 'wheel', 'crank', 'float']) pic(`props/fish-${n}.webp`); cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame);
   if (!keep(TAUGHT)) { game.size = game.bait = 0; game.bag = []; return startDrill(); }
   begin(); const got = box().got || 0, was = Math.min(got, +keep(GOT) || 0); keep(GOT, got); if (got > was && game.bait) tip(word('Claude 가 일하는 동안 미끼가 {n}개 모였어요', { n: got - was })); // 모르는 새 모인 미끼는 까닭을 말해 줌
 }

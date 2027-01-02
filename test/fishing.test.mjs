@@ -40,6 +40,7 @@ test('연습에선 계속 눌러도 놓치지 않고, 몸짓 셋을 다 겪어�
 
 test('직접 낚을 수 있는 물고기는 도감에 있고 그림이 있음 · 작을수록 그림자도 짧음 · 밤·아침·저녁·함박눈 물고기는 그때만 나옴', () => {
   for (const k of Object.values(KINDS)) { assert.ok(FISH_BY_ID[k.id] && FISH_FOOD.has(k.id), k.id); assert.ok(fs.existsSync(new URL(`../public/assets/props/${k.art}.webp`, import.meta.url)), k.art); assert.ok(k.cm[0] < k.cm[1] && shadowLen(k.cm[0]) <= shadowLen(k.cm[1]), k.id); }
+  for (const n of ['gauge', 'wheel', 'crank', 'float']) assert.ok(fs.existsSync(new URL(`../public/assets/props/fish-${n}.webp`, import.meta.url)), n); // 릴 눈금·바퀴·손잡이·찌
   for (const s of ['spring', 'summer', 'autumn', 'winter']) for (const n of ['', '-day']) assert.ok(fs.existsSync(new URL(`../public/assets/sky/${s}${n}.webp`, import.meta.url)), s + n);
   const seen = (now) => new Set(Array.from({ length: 4000 }, (_, i) => pickKind(i / 4000, now))), all = new Set();
   for (const now of [{}, { night: true }, { morning: true }, { evening: true }, { snow: true }]) for (const id of seen(now)) { all.add(id); if (KINDS[id].when) assert.ok(now[KINDS[id].when], id); }
