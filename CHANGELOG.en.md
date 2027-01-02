@@ -8,9 +8,11 @@ brings the news to any open farm tab, listing what changed since the version tha
 <!-- How to write: one '- ' line per change under '## version — date'. Shown on screen as-is, so keep it short and put the big things first.
      Write the same version section in the Korean CHANGELOG.md too -->
 
-## 0.24.0 — 2027-01-01
+## 0.24.0 — 2027-01-02
 
 - 🪵 You can fold the top bar away — click ▴ under the wooden board to shrink it to a small sign with just your coins, sun and water, and click the sign to bring it back
+- 🧱 Fixed big decorations such as the windmill, hot spring and pond sticking out through the walls or fences around them
+- 🧺 Fixed the picnic mat sitting off its tiles, and its basket being covered by a wall behind it
 
 ## 0.23.0 — 2027-01-01
 

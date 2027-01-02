@@ -893,11 +893,11 @@ const IMG_TREES = {
   'lamp-post': { src: '/assets/props/lamp-post.webp', ax: 92, ay: 400, crown: 0 },
   // 꾸미기 3차 (앵커 = 바닥 중심. 2×2 장식은 발자국 가운데)
   // 풍차: 몸체 + 날개(같은 캔버스·같은 자르기 영역이라 앵커가 같다). 날개는 SAILS 로 돌린다. 칸 그림은 날개 달린 원본
-  'windmill': { src: '/assets/props/windmill.webp', ax: 236, ay: 500, crown: 0, icon: '/assets/props/windmill-icon.webp' },
+  'windmill': { src: '/assets/props/windmill.webp', ax: 280, ay: 530, crown: 0, icon: '/assets/props/windmill-icon.webp' },
   // 날개: 정면에서 본 십자 그림(가운데 둥근 축 머리 포함, 축 중심이 이미지 정중앙). SAILS 가 눕혀서 돌림
   'windmill-rotor': { src: '/assets/props/windmill-rotor.webp', ax: 0, ay: 0, crown: 0, raw: true },
-  'windmill-axle': { src: '/assets/props/windmill-axle.webp', ax: 236, ay: 500, crown: 0 }, // 날개 뒤 굴대 (고정)
-  'windmill-still': { src: '/assets/props/windmill-icon.webp', ax: 236, ay: 500, crown: 0 }, // 날개 달린 정지 그림 (꾸미기 화면)
+  'windmill-axle': { src: '/assets/props/windmill-axle.webp', ax: 280, ay: 530, crown: 0 }, // 날개 뒤 굴대 (고정)
+  'windmill-still': { src: '/assets/props/windmill-icon.webp', ax: 280, ay: 530, crown: 0 }, // 날개 달린 정지 그림 (꾸미기 화면)
   // 관람차: 받침(다리·승강장·매표소) + 정면 바퀴 + 곤돌라. 받침·정지 그림은 같은 자르기 영역이라 앵커가 같다 (승강장 마름모 가운데). FERRIS 가 바퀴를 돌리고 곤돌라를 매닮
   'ferris-wheel': { src: '/assets/props/ferris-base.webp', ax: 350, ay: 847, crown: 0, icon: '/assets/props/ferris-still.webp' },
   'ferris-still': { src: '/assets/props/ferris-still.webp', ax: 350, ay: 847, crown: 0 }, // 곤돌라까지 달린 정지 그림 (꾸미기 화면)
@@ -913,7 +913,7 @@ const IMG_TREES = {
   'cheese-workshop': { src: '/assets/props/cheese-workshop.webp', ax: 260, ay: 418, crown: 0 },
   'fountain': { src: '/assets/props/fountain.webp', ax: 210, ay: 330, crown: 0 },
   'pond': { src: '/assets/props/pond.webp', ax: 240, ay: 205, crown: 0 },
-  'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 160, crown: 0 },
+  'picnic': { src: '/assets/props/picnic.webp', ax: 240, ay: 122, crown: 0 }, // 기준점 = 매트 한가운데 · 네 변이 격자와 나란함
   'flea-mat': { src: '/assets/props/flea-mat.webp', ax: 350, ay: 194, crown: 0 }, 'flea-mat-2': { src: '/assets/props/flea-mat-2.webp', ax: 505, ay: 272, crown: 0 }, 'flea-mat-3': { src: '/assets/props/flea-mat-3.webp', ax: 660, ay: 350, crown: 0 }, // 🧺 조각보 돗자리 — 넓어질수록 같은 크기의 천 조각이 더 많음 (올려 둔 물건은 fleaFx 가 그 위에)
   'tree-apple': { src: '/assets/props/tree-apple.webp', ax: 190, ay: 410, crown: 0.36 },
   // 자연 4차: 벚나무(큰 나무도 선명하게 2배 해상도)·버섯 군락·갈대. 앵커 = 밑동 가운데
@@ -1215,7 +1215,7 @@ const TREE_VARIANTS = {
   'cheese-workshop': { img: 'cheese-workshop', w: 66 },
   'fountain': { img: 'fountain', w: 56 },
   'pond': { img: 'pond', w: 66 },
-  'picnic': { img: 'picnic', w: 56 },
+  'picnic': { img: 'picnic', w: 60 },
   'flea-mat': { img: 'flea-mat', w: 69 }, 'flea-mat-2': { img: 'flea-mat-2', w: 100.2 }, 'flea-mat-3': { img: 'flea-mat-3', w: 131.2 },
   'tree-apple': { img: 'tree-apple', w: 40 },
   'tree-cherry': { img: 'tree-cherry', w: 42 },
@@ -2111,6 +2111,11 @@ const passAxis = (flip) => (flip ? 'j' : 'i');
 const archMap = (decor) => new Map((decor || []).filter((d) => PASS_UNDER.has(d.id)).map((d) => [`${d.i},${d.j}`, passAxis(d.flip)]));
 // 통로 장식 그림 나누기 (원본 px): far = 앞쪽 입구로 들여다보이는 안쪽 먼 벽. 나머지(가까운 벽·입구 틀·지붕)는 앞층
 // depth = 칸 가운데에서 입구 면까지 거리(칸): 안에 들어온 일꾼은 먼 벽보다 앞, 가까운 벽·입구 틀보다 뒤
+// 바닥처럼 맨 먼저 그리는 장식(WALKABLE_DECOR) 위에 솟은 물건: 그 물건만 제자리 깊이로 한 번 더 그림 → 뒤쪽 변에 선 담·울타리에 덮이지 않음 (#53)
+// poly: 물건의 윤곽 (원본 px) · at: 물건이 놓인 자리 (장식의 뒤 모서리에서 몇 칸)
+const UPRIGHT = {
+  'picnic': { poly: [[231.9, 38.7], [233.1, 36], [238.1, 32.8], [275, 13.9], [282.5, 12], [288.8, 13.1], [302.5, 5.9], [313.8, 2.7], [321.2, 3.4], [326.9, 7], [329.4, 12.9], [329.8, 32.3], [363.8, 46.8], [366.5, 49.2], [366.2, 60.2], [364.1, 65.8], [360.2, 97.3], [358.5, 99.9], [321.2, 118.8], [307.5, 118.6], [295, 114], [241.9, 89.5], [239, 86], [239, 82.7], [235.6, 52.9], [232.5, 50.6]], at: [1.06, 0.62] },
+};
 const ARCH_SPLIT = {
   'rose-arch': { far: [[161, 108], [178, 96], [210, 88], [249, 86], [250, 262], [161, 224]], depth: 0.37 },
   // 꽃 덩굴 그늘막: 뒤 기둥이 보이는 픽셀만 먼 층 (mask 그림의 알파 · 같은 캔버스) · 나머지는 앞 모서리 깊이 → 밑을 지나는 일꾼이 그 사이에
@@ -3092,7 +3097,7 @@ export class Scene {
     const s = this.sp[name], hit = this.partCache[name];
     // 확대·축소로 그림(s.c)을 새 해상도로 다시 만들었으면 조각도 다시 (예전 작은 조각을 늘려 그리면 흐려짐)
     if (hit && hit.src === s?.c) return hit;
-    const img = this.spriteImgs[`img-tree-${name}`], P = PARTS[name] || (ARCH_SPLIT[name] && { kind: 'split', move: ARCH_SPLIT[name].far, mask: ARCH_SPLIT[name].mask });
+    const img = this.spriteImgs[`img-tree-${name}`], P = PARTS[name] || (ARCH_SPLIT[name] && { kind: 'split', move: ARCH_SPLIT[name].far, mask: ARCH_SPLIT[name].mask }) || (UPRIGHT[name] && { kind: 'split', move: UPRIGHT[name].poly });
     if (!s || !img || !P) return hit || null;
     if (P.mask) { // 먼 층을 마스크 그림으로 가름: 그림이 아직 안 왔으면 불러 두고 그동안은 통째로
       const mk = (this.maskImgs ||= {})[P.mask] ||= Object.assign(new Image(), { src: P.mask });
@@ -9995,6 +10000,34 @@ export class Scene {
       if (!this.coveredAt(fronts, X, Y, base)) this.drawTwinkle(X, Y, 0.5, Math.sin((u % 1) * Math.PI) ** 2 * 0.45 * night, '255,240,200');
     }
   }
+  // 🧱 장식의 앞쪽 변에 선 담·울타리 밖으로 삐져나온 그림(풍차 옆 통나무, 연못 테두리)을 잘라낼 모양 — 담이 그 자리를 덮음. 자를 것이 없으면 null
+  // 변의 연장선(양옆 두 칸)에 선 담도 봄. 담이 끝나는 곳은 격자 방향으로 비스듬히 자름. 좌표는 장식 한가운데 기준
+  wallCut(d, art, n) {
+    if (this.wallOf !== this.fence) { this.wallOf = this.fence; this.wallAt = new Set(this.fence.filter((g) => !g.post).map((g) => `${g.a.i},${g.a.j},${g.b.i > g.a.i ? 'i' : 'j'}`)); this.wallCuts = new Map(); }
+    const old = this.wallCuts.get(d.uid); if (old && old.art === art && old.i === d.i && old.j === d.j && old.flip === d.flip) return old.path;
+    const h = n / 2, segs = [], low = this.lowEdge(art); if (!low) return null;
+    for (let k = -2; k < n; k++) {
+      if (this.wallAt.has(`${d.i + k},${d.j + n},i`)) segs.push([(k - n) * 16, k * 8]);
+      if (this.wallAt.has(`${d.i + n},${d.j + k},j`)) segs.push([(n - k - 1) * 16, (k + 1) * 8, true]);
+    }
+    const runs = [];
+    for (const [x0, y0, right] of segs.sort((a, b) => a[0] - b[0])) {
+      const y1 = y0 + (right ? -8 : 8), last = runs.at(-1); let out = false;
+      for (let x = x0; x < x0 + 16 && !out; x++) out = low(d.flip ? -x : x) > y0 + ((y1 - y0) * (x - x0)) / 16 + 0.7;
+      if (last && last.at(-1)[0] === x0) { last.push([x0 + 16, y1]); last.out ||= out; last.right = right; } else runs.push(Object.assign([[x0, y0], [x0 + 16, y1]], { out, left: !right, right })); // left·right: 양 끝이 왼쪽 앞 변·오른쪽 앞 변
+    }
+    const cut = runs.filter((r) => r.out); let path = null;
+    if (cut.length) { path = new Path2D(); path.rect(-400, -600, 800, 1000); for (const r of cut) { const [a, z] = [r[0], r.at(-1)]; path.moveTo(...a); for (const q of r.slice(1)) path.lineTo(...q); path.lineTo(z[0] + (r.right ? 320 : -320), z[1] + 160); path.lineTo(a[0] + (r.left ? -320 : 320), a[1] + 160); path.closePath(); } }
+    this.wallCuts.set(d.uid, { art, i: d.i, j: d.j, flip: d.flip, path }); return path;
+  }
+  // 그림의 세로줄마다 가장 아래 불투명한 곳 (기준점에서 논리 px) — 그림마다 한 번만 읽음
+  lowEdge(art) {
+    const M = (this.lowEdges ||= new Map()); if (M.has(art)) return M.get(art);
+    const s = this.sp[art]; if (!s?.c) return null;
+    const w = Math.ceil(s.w), h = Math.ceil(s.h), c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(s.c, 0, 0, s.w, s.h);
+    const D = g.getImageData(0, 0, w, h).data, low = Array.from({ length: w }, (_, x) => { for (let y = h - 1; y >= 0; y--) if (D[(y * w + x) * 4 + 3] > 120) return y + 1 - s.ay; return -1e9; });
+    const f = (x) => low[Math.floor(x + s.ax)] ?? -1e9; M.set(art, f); return f;
+  }
   // 불빛 (x, y) 가 그보다 앞(깊이 base 보다 큼)에 그린 장식 그림의 불투명한 곳에 덮였나 — 그림 알파를 한 번 읽어 둠
   coveredAt(fronts, x, y, base) {
     for (const f of fronts) {
@@ -13294,6 +13327,8 @@ export class Scene {
           draw.push({ base: py + (up ? 0.01 : 0), f: () => this.drawSprite(art, px, py - hi - up, d.flip) });
         }
       } else draw.push({ base, f: () => this.poked(d, x, y, () => (art === 'quilt-rack' ? this.drawQuilt(d, x, y) : PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : SHEAR[art] ? this.drawShear(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip))) });
+      const body = draw.at(-1), tall = UPRIGHT[art] && this.partsOf(art);
+      if (tall) { const [a, b] = UPRIGHT[art].at, i = d.i + (d.flip ? b : a), j = d.j + (d.flip ? a : b), own = iso.y(i, j); draw.push({ base: bigN ? this.bigDecorBase(i, j, own) : own, f: () => this.drawLayer(art, tall.far, x, y, d.flip) }); }
       if (d.id === 'blueberry-ufo' && !this.edit) { // 🫐 가끔 둥실 떠올랐다 내려앉음 (그림만 올림, 그림자는 땅에)
         const it = draw.at(-1), f0 = it.f, dy = this.ufoBusy(d) ? 0 : this.ufoLift(d.uid || 1); // 태우는 동안은 ufoFx 가 움직임
         if (dy > 0.05) it.f = () => { this.ctx.save(); this.ctx.translate(0, -dy); f0(); this.ctx.restore(); };
@@ -13320,6 +13355,8 @@ export class Scene {
         for (const t of fx.splat) draw.push({ base: -1e6 + t.y, f: () => this.drawSplat(t.x, t.y, t.k) });
         this.targetFx(d, x, y, base, draw); // 🍅 과녁 맞히기: 과녁 · 빗나감/명중 한마디
       }
+      const cut = this.fence.length && !WALKABLE_DECOR.has(d.id) && !ARCH_SPLIT[art] && !PILES[d.id] && this.wallCut(d, art, n);
+      if (cut) { const f0 = body.f; body.f = () => { const c = this.ctx; c.save(); c.translate(x, y); c.clip(cut, 'evenodd'); c.translate(-x, -y); f0(); c.restore(); }; }
       this.decorFx(d, x, y, draw, night);
       const MF = MFX[d.id];
       if (MF && !this.edit) { // 👑 명인 전용 꾸미기 움직임
