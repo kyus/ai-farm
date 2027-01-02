@@ -6,7 +6,7 @@ import { drawBreath, warmBreath, breathPose, breathMouth, BREATH_PIVOT, BREATH_A
 import { drawEgg, drawHatch, drawHatchFx, drawRim, eggStage, EGG_AT, HATCH } from './snow-egg.js';
 import { drawGrow, LAP_S } from './legend-glow.js';
 import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
-import { KINDS as HAND_FISH, printId, printOf, printWide, isTrophy } from './fish-fight.js';
+import { KINDS as HAND_FISH, LORDS, kindOf, woodFishId, printId, printOf, printWide, isTrophy } from './fish-fight.js';
 import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shoreTiles, setLakeOpen, isLakeOpen, lakeDist, wheelReach, wheelFront } from './water.js';
 import { gateOn, inHole, GATE_Z, MID, drawSwirl, drawGateLit, drawGateFloor, drawPortalBurst, PORTAL_ART, PORTAL_OPEN } from './portal.js';
 import { WildFoal, Unicorn } from './wild.js';
@@ -1092,7 +1092,9 @@ const themeAy = (W, H, dy = 0) => Math.round(H - W / 4 - dy); // dy(그림 px): 
 // 🏺 받침대에 올린 유물 (240×320, 바닥 마름모 가운데 120·262 — tools 의 relic_stand.py 로 돌 받침대 + 유물 그림을 합성)
 for (const r of Object.values(RELICS).flat()) for (const id of [`relic-${r.id}`, `relic-gold-${r.id}`]) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: 120, ay: 262, crown: 0 }; // relic-gold-: ✨ 금빛 복원판
 for (const { id } of TROPHIES) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: 150, ay: 356, crown: 0 }; // 🗿 보스 전리품 (300×410 · tools/trophy-stand.py)
-for (const kind of Object.keys(HAND_FISH)) IMG_TREES[printId(kind)] = { src: `/assets/props/${printId(kind)}.webp`, ax: 143, ay: 322, crown: 0 }; // 🖌️ 어탁 액자 (300×369 · tools/fish-print.py) — 가진 것만 그때 불러옴 (loadPrint)
+const isWoodFish = (id) => !!id?.startsWith('wood-fish-'); // 🐟 목어 (tools/wood-fish.py): 이불 건조대 틀에 매단 나무 물고기
+for (const k of Object.values(LORDS)) { const id = woodFishId(k.season); IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: 142, ay: 265, crown: 0 }; IMG_TREES[`${id}-body`] = { src: `/assets/props/${id}-body.webp`, ax: 284, ay: 530, crown: 0 }; }
+for (const kind of [...Object.keys(HAND_FISH), ...Object.keys(LORDS)]) IMG_TREES[printId(kind)] = { src: `/assets/props/${printId(kind)}.webp`, ax: 143, ay: 322, crown: 0 }; // 🖌️ 어탁 액자 (300×369 · tools/fish-print.py) — 가진 것만 그때 불러옴 (loadPrint)
 const PRINT_TAG = { x: 150, y: 270, k: 0.185 }, PRINT_BOW = [262, 30]; // 나무패 가운데·기울기 · 월척 리본 자리 (그림 px)
 for (const [id, w, n, W, H, dy, dx = 0] of THEME_ART) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: W / 2 + dx, ay: themeAy(W, H, dy), crown: 0 }; // dx(그림 px): 바닥 가운데가 그림 가운데에서 비낀 만큼
 // 🎪 밤에 켜지는 테마 소품: 그림 픽셀 자리 [x, y] (그림 원본 크기 기준) · r 빛 반경 · a 세기 · col 빛깔 · pulse 반딧불처럼 깜빡
@@ -1352,7 +1354,8 @@ const DECOR_ART = {
 };
 for (const [id, w] of THEME_ART) { TREE_VARIANTS[id] = { img: id, w }; DECOR_ART[id] = id; } // 🎪 테마 소품
 for (const r of Object.values(RELICS).flat()) for (const id of [`relic-${r.id}`, `relic-gold-${r.id}`]) { TREE_VARIANTS[id] = { img: id, w: 25 }; DECOR_ART[id] = id; }
-for (const kind of Object.keys(HAND_FISH)) { const id = printId(kind); TREE_VARIANTS[id] = { img: id, w: 30 }; DECOR_ART[id] = id; } // 🖌️ 폭은 낚은 길이대로 (syncPrints)
+for (const k of Object.values(LORDS)) { const id = woodFishId(k.season); TREE_VARIANTS[id] = { img: id, w: 25 }; TREE_VARIANTS[`${id}-body`] = { img: `${id}-body`, w: 25 }; DECOR_ART[id] = id; }
+for (const kind of [...Object.keys(HAND_FISH), ...Object.keys(LORDS)]) { const id = printId(kind); TREE_VARIANTS[id] = { img: id, w: 30 }; DECOR_ART[id] = id; } // 🖌️ 폭은 낚은 길이대로 (syncPrints)
 // 🏺 받침대 유물 (받침 바닥 192px → 20, 칸 32)
 for (const { id } of TROPHIES) { TREE_VARIANTS[id] = { img: id, w: 37.5 }; DECOR_ART[id] = id; } // 🗿 보스 전리품 (유물 받침대보다 조금 크게)
 IMG_TREES['swan-dock-winter'] = { ...IMG_TREES['swan-dock'], src: '/assets/props/swan-dock-winter.webp' }; TREE_VARIANTS['swan-dock-winter'] = { ...TREE_VARIANTS['swan-dock'], img: 'swan-dock-winter' }; // ❄️ 겨울 휴업한 선착장 (밧줄·팻말)
@@ -2199,7 +2202,7 @@ function cloudLobes(r, seed) {
 }
 
 export class Scene {
-  constructor(canvas, { onWildClick, onSleeperPoke, onFishCatch, onFishingClick, onPierClick, onPrintClick, onSlideClick, onRocketClick, onCarriageClick, onPopcornClick, onMasterPlay, onUfoClick, onMilkClick, onIceClick, onTargetClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onPlantField, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onShardClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad, onFrontierClick, onBuildSound, onDipSound, onSelChange, onSelNote, onPetHomeClick }) {
+  constructor(canvas, { onWildClick, onSleeperPoke, onFishCatch, onFishingClick, onPierClick, onWoodFish, onPrintClick, onSlideClick, onRocketClick, onCarriageClick, onPopcornClick, onMasterPlay, onUfoClick, onMilkClick, onIceClick, onTargetClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onPlantField, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onShardClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad, onFrontierClick, onBuildSound, onDipSound, onSelChange, onSelNote, onPetHomeClick }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -2231,7 +2234,7 @@ export class Scene {
     this.onBubblePop = onBubblePop;
     this.onFishCatch = onFishCatch; // 🐟 양동이에 들어간 물고기 → 도감
     this.onFishingClick = onFishingClick; // 🎣 얼음 낚시터를 누름 → 설명 창
-    this.onPrintClick = onPrintClick; // 🖌️ 걸어 둔 어탁을 누름 → 크게 보기
+    this.onWoodFish = onWoodFish; this.onPrintClick = onPrintClick; // 🖌️ 걸어 둔 어탁을 누름 → 크게 보기
     this.onPierClick = onPierClick; // 🎣 낚시터를 누름 → 직접 낚시하는 창
     this.onSlideClick = onSlideClick; // 🍉 수박 미끄럼틀을 누름 → 설명 창
     this.onRocketClick = onRocketClick; // 🥕 당근 로켓을 누름 → 설명 창
@@ -2486,6 +2489,8 @@ export class Scene {
       if (ph) return this.onPetHomeClick?.(ph.uid, e.clientX, e.clientY);
       const pr = this.onPrintClick && this.printAt(e);
       if (pr) return this.onPrintClick(printOf(pr.id));
+      const wf = this.printAt(e, isWoodFish);
+      if (wf) { this.woodPoke = { uid: wf.uid, t: this.t }; return this.onWoodFish?.(); }
       // 눈사람: 누르면 흔들흔들
       const sm = this.snowmanAt(this.tileAt(e));
       if (sm) return void (this.snowPoke = { key: `${sm.i},${sm.j}`, t: this.t });
@@ -2562,7 +2567,7 @@ export class Scene {
   syncPrints(s, prev = null) {
     for (const [kind, p] of Object.entries(s?.prints || {})) {
       const id = printId(kind), v = TREE_VARIANTS[id]; if (!v) continue;
-      const w = printWide(p.cm), had = this.spriteImgs?.[`img-tree-${id}`], d = prev && s.decor?.find((x) => x.id === id);
+      const w = printWide(p.cm, kind), had = this.spriteImgs?.[`img-tree-${id}`], d = prev && s.decor?.find((x) => x.id === id);
       if (d && (prev.prints?.[kind]?.cm !== p.cm || !prev.decor?.some((x) => x.uid === d.uid))) this.printNew = { uid: d.uid, until: this.t + 180 };
       if (v.w === w && had) continue; v.w = w; if (!this.ready) continue;
       if (had) this.sp[id] = this.treeSprite(id, v, this.k * this.rz); else this.loadPrint(id);
@@ -2585,9 +2590,9 @@ export class Scene {
     const bx = x + m * (PRINT_BOW[0] - A.ax) * k, by = y + (PRINT_BOW[1] - A.ay) * k, bw = 74 * k, bh = bw * bow.height / bow.width; ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.sin(this.t * 1.5 + (d.uid || 0)) * 0.05); ctx.drawImage(bow, -bw / 2, -bh * 0.12, bw, bh); ctx.restore();
     const u = (this.t * 0.32 + (d.uid || 0) * 0.37) % 1; if (u < 0.22) { const q = Math.sin(u / 0.22 * Math.PI), r = 15 * k * q; ctx.save(); ctx.translate(bx - m * 15 * k, by + 12 * k); ctx.rotate(u * 3); ctx.fillStyle = `rgba(255,248,214,${q})`; ctx.beginPath(); for (let n = 0; n < 8; n++) ctx[n ? 'lineTo' : 'moveTo'](Math.cos(n * Math.PI / 4) * (n % 2 ? r * 0.24 : r), Math.sin(n * Math.PI / 4) * (n % 2 ? r * 0.24 : r)); ctx.fill(); ctx.restore(); }
   }
-  printAt(e) {
+  printAt(e, want = printOf) {
     if (this.edit) return null; const p = this.toLocal(e); let best = null, base = -Infinity;
-    for (const d of this.state?.decor || []) { if (!printOf(d.id)) continue; const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) - this.decorLift(d); if (y > base && this.spriteHit(artOf(d), x, y, d.flip, p.x, p.y)) { best = d; base = y; } }
+    for (const d of this.state?.decor || []) { if (!want(d.id)) continue; const c = centerOf(d), x = iso.x(c.i, c.j), y = iso.y(c.i, c.j) - this.decorLift(d); if (y > base && this.spriteHit(artOf(d), x, y, d.flip, p.x, p.y)) { best = d; base = y; } }
     return best;
   }
 
@@ -2639,7 +2644,7 @@ export class Scene {
     for (const [name, v] of Object.entries(TREE_VARIANTS)) if (v.img && !v.raw && !name.includes('@')) (ws[v.img] ||= []).push(v.w);
     for (const [img, list] of Object.entries(ws)) { list.sort((a, b) => a - b); minW[img] = list[Math.floor(list.length / 2)]; }
     for (const n of Object.keys(IMG_TREES)) {
-      if (/^(flea-mat(-\d)?|balloon|balloon-port-front|windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck|chestnut-brazier|chestnut|chestnut-wheel|chestnut-crank|waterwheel-spin|ice-fishing|ice-fish|ice-fish-.*|quilt-rack.*|moss-giant-.*|moss-gate)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜 · 🌰 불 피운 화로엔 눈이 안 쌓임 · 🐟 막 낚은 물고기도
+      if (/^(flea-mat(-\d)?|balloon|balloon-port-front|windmill-rotor|fairy|fairy-queen|round|bush|tree-apple|tree-cherry|tree-winter-.*|bush-winter|snowman-.*|snow-duck|chestnut-brazier|chestnut|chestnut-wheel|chestnut-crank|waterwheel-spin|ice-fishing|ice-fish|ice-fish-.*|quilt-rack.*|wood-fish-.*|moss-giant-.*|moss-gate)$/.test(n)) continue; // 잎 나무·덤불·과일나무는 겨울 그림으로 바뀜 · 🌰 불 피운 화로엔 눈이 안 쌓임 · 🐟 막 낚은 물고기도
       const img = this.origImgs[`img-tree-${n}`];
       if (!img) continue;
       const k = n === 'fence' ? 14 : minW[n] ? img.width / minW[n] : 0;
@@ -3305,6 +3310,14 @@ export class Scene {
   }
   // 🧺 이불 빨래: 빈 건조대 → 이불(장대에 매달린 채 바람에 살랑) → 이불 앞에 오는 틀(앞 다리·빨래집게) 순서로 겹침
   //   이불을 걷고 널 때는 장대 쪽으로 접혀 올라가며 사라지고, 반대로 펼쳐 내려옴 (quiltOn: 0 걷음 ~ 1 널림)
+  // 🐟 목어: 윗대에 매달려 바람에 까딱까딱. 누르면 통통 울리며 크게 흔들림
+  drawWoodFish(d, x, y) {
+    const s = this.sp[`${d.id}-body`]; if (this.edit || !s) return this.drawSprite(d.id, x, y, d.flip); this.spDrawn?.add(`${d.id}-body`);
+    const ctx = this.ctx, K = s.w / QUILT.W, ph = (d.uid % 13) * 0.7, u = this.woodPoke?.uid === d.uid ? this.t - this.woodPoke.t : 9, k = 0.045 * Math.sin(this.t * 1.35 + ph) + 0.02 * Math.sin(this.t * 2.9 + ph * 2) + (u < 4 ? 0.3 * Math.exp(-u * 1.1) * Math.sin(u * 6.5) : 0), [x0, y0] = QUILT.pole, [ux, uy] = QUILT.axis, nx = -uy, ny = ux;
+    this.drawSprite('quilt-rack-empty', x, y, d.flip);
+    ctx.save(); ctx.translate(x, y); if (d.flip) ctx.scale(-1, 1); ctx.scale(K, K); ctx.translate(-s.ax / K + x0, -s.ay / K + y0); ctx.transform(1 + k * ux * nx, k * uy * nx, k * ux * ny, 1 + k * uy * ny, 0, 0); ctx.translate(-x0, -y0); ctx.drawImage(s.c, 0, 0, QUILT.W, s.h / K); ctx.restore();
+    this.drawSprite('quilt-rack-over', x, y, d.flip);
+  }
   drawQuilt(d, x, y) {
     const on = this.edit ? 1 : this.quiltOn(d);
     this.drawSprite('quilt-rack-empty', x, y, d.flip);
@@ -9952,7 +9965,7 @@ export class Scene {
     this.onPetHover?.(g ? g.uid : null, e.clientX, e.clientY);
     const n = g || board ? -1 : this.plotAt(e);
     this.hover = n;
-    this.cv.style.cursor = g || board || n >= 0 || this.balloonPortAt(e) || this.worldTreeAt(e) || this.trainHit(e) || (this.onPrintClick && this.printAt(e)) ? 'pointer' : 'default'; // 🎈 정류장도 누를 수 있음
+    this.cv.style.cursor = g || board || n >= 0 || this.balloonPortAt(e) || this.worldTreeAt(e) || this.trainHit(e) || (this.onPrintClick && this.printAt(e)) || this.printAt(e, isWoodFish) ? 'pointer' : 'default'; // 🎈 정류장도 누를 수 있음
     this.onHover(n >= 0 ? n : null, e.clientX, e.clientY);
   }
   // 마우스 아래 주문 게시판 장식 (꾸미기 중이 아닐 때)
@@ -12759,7 +12772,7 @@ export class Scene {
         if (f.see && !f.see.at) { // 🖌️ 어탁 앞에 와서: 올려다보며 한마디 · 가까운 고양이도 구경하러 옴
           const pd = this.state?.decor?.find((x) => x.uid === f.see.uid), kind = printOf(pd?.id), p = this.state?.prints?.[kind];
           if (!p || Math.hypot(f.i - f.see.i, f.j - f.see.j) > 0.6) f.see = null;
-          else { f.see.at = this.t; f.dir = pd.flip ? 'left' : 'up'; const c = centerOf(pd); this.say({ k: pick(isTrophy(kind, p.cm) && Math.random() < 0.7 ? SAYINGS.printBig : SAYINGS.printSee), v: { name: HAND_FISH[kind].name, cm: p.cm } }, f, true); this.fishCall = { id: (this.fishCall?.id || 0) + 1, i: c.i, j: c.j, t: this.t, uid: pd.uid }; }
+          else { f.see.at = this.t; f.dir = pd.flip ? 'left' : 'up'; const c = centerOf(pd); this.say({ k: pick(isTrophy(kind, p.cm) && Math.random() < 0.7 ? SAYINGS.printBig : SAYINGS.printSee), v: { name: kindOf(kind).name, cm: p.cm } }, f, true); this.fishCall = { id: (this.fishCall?.id || 0) + 1, i: c.i, j: c.j, t: this.t, uid: pd.uid }; }
         }
         if (f.crowded) { f.crowded = false; if (!f.guest && !f.bubble && this.t - this.lastSay > 6 && Math.random() < 0.6) this.say(pick(SAYINGS.crowded), f); }
         // 쉬러 간 곳이 의자 앞이면 앉음 (다른 일꾼이 이미 앉아 있으면 서서 쉼). 앉으면 조금 더 오래 쉼
@@ -13397,7 +13410,7 @@ export class Scene {
           const [a, b] = d.flip ? [oj, oi] : [oi, oj], px = iso.x(c.i + a, c.j + b), py = iso.y(c.i + a, c.j + b);
           draw.push({ base: py + (up ? 0.01 : 0), f: () => this.drawSprite(art, px, py - hi - up, d.flip) });
         }
-      } else draw.push({ base, f: () => this.poked(d, x, y, () => (art === 'quilt-rack' ? this.drawQuilt(d, x, y) : PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : SHEAR[art] ? this.drawShear(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip))) });
+      } else draw.push({ base, f: () => this.poked(d, x, y, () => (art === 'quilt-rack' ? this.drawQuilt(d, x, y) : isWoodFish(art) ? this.drawWoodFish(d, x, y) : PARTS[art] ? this.drawParts(art, x, y, d.flip, this.partValue(d)) : SHEAR[art] ? this.drawShear(art, x, y, d.flip, this.partValue(d)) : this.drawSprite(art, x, y, d.flip))) });
       const body = draw.at(-1), tall = UPRIGHT[art] && this.partsOf(art);
       if (tall) { const [a, b] = UPRIGHT[art].at, i = d.i + (d.flip ? b : a), j = d.j + (d.flip ? a : b), own = iso.y(i, j); draw.push({ base: bigN ? this.bigDecorBase(i, j, own) : own, f: () => this.drawLayer(art, tall.far, x, y, d.flip) }); }
       if (d.id === 'blueberry-ufo' && !this.edit) { // 🫐 가끔 둥실 떠올랐다 내려앉음 (그림만 올림, 그림자는 땅에)

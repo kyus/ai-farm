@@ -6,7 +6,7 @@ import { parseSave, writeSafe, keepBackups, newestBackup } from './save-file.js'
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
-import { BAIT, KINDS as HAND_FISH, printId } from '../public/fish-fight.js';
+import { BAIT, KINDS as HAND_FISH, LORD, LORDS, lordOf, kindOf, woodFishId, printId } from '../public/fish-fight.js';
 import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS, LANDS, inMossLand, mossGround } from '../public/frontier.js';
 import { groundOpen, layGround } from '../public/grounds.js';
@@ -1134,7 +1134,8 @@ export const BOX_BY_ID = Object.fromEntries(KITCHEN_BOXES.map((b) => [b.id, b]))
 for (const r of Object.values(RELIC)) DECOR.push({ id: relicStandId(r.id), name: r.name, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, relic: r.id }); // 🏺 복원한 유물을 받침대에 올린 소품 (발굴지에서만)
 for (const r of Object.values(RELIC)) DECOR.push({ id: relicGiltId(r.id), name: `금빛 ${r.name}`, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, relic: r.id, gilt: true }); // ✨ 금빛 복원한 유물
 for (const x of TROPHIES) DECOR.push({ id: x.id, name: x.name, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, trophy: x.star, ...(x.floor && { floor: x.floor }) }); // 🗿 보스 전리품 (보스 상자에서만)
-for (const k of Object.values(HAND_FISH)) DECOR.push({ id: printId(k.id), name: `${k.name} 어탁`, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, max: 1, print: k.id }); // 🖌️ 어탁 (직접 낚은 물고기로만)
+for (const k of [...Object.values(HAND_FISH), ...Object.values(LORDS)]) DECOR.push({ id: printId(k.id), name: `${k.name} 어탁`, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, max: 1, print: k.id }); // 🖌️ 어탁 (직접 낚은 물고기로만)
+for (const k of Object.values(LORDS)) DECOR.push({ id: woodFishId(k.season), name: `${k.name} 목어`, cat: 'village', cost: null, merchant: true, noTrade: true, look: true, max: 1, lord: k.id }); // 🐟 물의 주인이 두고 간 목어
 for (const b of KITCHEN_BOXES) for (const [id, name] of b.items) DECOR.push({ id, name, cat: 'gourmet', cost: null, merchant: true, noTrade: true, box: b.id, boxFrom: b.from });
 const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
 
@@ -1420,6 +1421,7 @@ function freshState() {
     fishBig: {}, // 손으로 낚은 것 가운데 가장 큰 길이: { 종류 id: cm }
     fishDay: {}, // 그 길이를 낚은 때: { 종류 id: 시각 }
     prints: {}, // 🖌️ 뜬 어탁: { 종류 id: { cm, at 낚은 때 } } (꾸미기 fish-print-<종류> 는 종류마다 하나)
+    lord: null, // 👑 물의 주인: { n 마지막으로 만난 뒤 직접 낚은 수, got: { 종류 id: 잡은 횟수 }, met: { 종류 id: 본 적 있음 } }
     fishing: null, // 🎣 낚시터: { bait 미끼, acc 다음 미끼까지 일한 초, got 지금까지 받은 미끼 } (낚시터를 처음 놓을 때 생김)
     unicorn: null, // 🦄 네 계절 별자리를 다 찾으면 떠오르는 별들과 유니콘 (unicorn.js · 한 번뿐)
     petsSeen: {}, // 펫 도감: { 동물 시트 이름: { at: 처음 데려온 시각, hearts: 가장 많이 모은 하트 } } — 집을 치워도 남음
@@ -2805,8 +2807,22 @@ export class Game {
   }
   fishingView() {
     const f = this.state.fishing, on = this.fishSpot;
-    return { on, bait: f ? f.bait : on ? BAIT.start : 0, got: f?.got || 0, max: BAIT.max, round: BAIT.round, every: BAIT.every, left: on && f && f.bait < BAIT.max ? Math.max(0, Math.round(BAIT.every - f.acc)) : null, big: { ...this.state.fishBig } };
+    return { on, bait: f ? f.bait : on ? BAIT.start : 0, got: f?.got || 0, max: BAIT.max, round: BAIT.round, every: BAIT.every, left: on && f && f.bait < BAIT.max ? Math.max(0, Math.round(BAIT.every - f.acc)) : null, big: { ...this.state.fishBig }, lord: this.lordView() };
   }
+  // 👑 물의 주인: LORD.need 마리를 직접 낚으면 지금 계절의 주인이 나타나 잡힐 때까지 기다림 (계절이 바뀌면 그 계절 주인이 대신 기다림)
+  lordView(now = Date.now()) {
+    const L = this.state.lord, n = Math.min(LORD.need, L?.n || 0);
+    return { kind: lordOf(this.seasonAt(now)).id, n, need: LORD.need, ready: n >= LORD.need, got: { ...L?.got }, met: { ...L?.met } };
+  }
+  lordLand(k, cm, now) {
+    const s = this.state, f = this.baitBox; if (!this.lordView(now).ready || this.seasonAt(now) !== k.season) return fail('없는 물고기예요');
+    f.bait--; const L = s.lord, was = (s.fishBig ||= {})[k.id] || 0, big = Math.round(cm * 10) / 10, first = !L.got?.[k.id]; L.n = 0; (L.got ||= {})[k.id] = (L.got[k.id] || 0) + 1;
+    if (big > was) { s.fishBig[k.id] = big; (s.fishDay ||= {})[k.id] = now; }
+    const gift = first ? woodFishId(k.season) : null; if (gift) s.inventory[gift] = (s.inventory[gift] || 0) + 1; else f.bait += LORD.gift; // 미끼 상자가 꽉 차 있어도 버리지 않음
+    this.addLog(gift ? '👑 {name|을} 낚았다 놓아줬어요 ({cm}cm) — {gift|을} 두고 갔어요' : '👑 {name|을} 낚았다 놓아줬어요 ({cm}cm) — 미끼 {n}개를 두고 갔어요', { name: k.name, cm: big, gift: `${k.name} 목어`, n: LORD.gift });
+    return { ok: true, kind: k.id, first, was, record: big > was, big: s.fishBig[k.id], n: L.got[k.id], bait: f.bait, gift, lords: Object.keys(L.got).length };
+  }
+  lordMet() { const v = this.lordView(); if (v.ready) (this.state.lord.met ||= {})[v.kind] = true; return { ok: true }; }
   fishLose() {
     if (!this.fishSpot) return fail('낚시터가 없어요');
     const f = this.baitBox;
@@ -2815,20 +2831,21 @@ export class Game {
     return { ok: true, bait: f.bait };
   }
   fishLand(kind, cm, now = Date.now()) {
-    const s = this.state, k = Object.hasOwn(HAND_FISH, kind) ? HAND_FISH[kind] : null, before = this.level;
+    const s = this.state, k = kindOf(kind), before = this.level;
     if (!k || !(cm >= k.cm[0] && cm <= k.cm[1])) return fail('없는 물고기예요');
     if (!this.fishSpot) return fail('낚시터가 없어요');
     const f = this.baitBox;
     if (!(f.bait >= 1)) return fail('미끼를 다 썼어요');
-    f.bait--;
+    if (k.lord) return this.lordLand(k, cm, now);
+    f.bait--; const L = (s.lord ||= { n: 0, got: {} }), wait = L.n < LORD.need; if (wait) L.n++;
     const { first, seen } = this.noteFish(FISH_BY_ID[kind], now), was = (s.fishBig ||= {})[kind] || 0, big = Math.round(cm * 10) / 10;
     if (big > was) { s.fishBig[kind] = big; (s.fishDay ||= {})[kind] = now; }
     this.noteLevel(before);
-    return { ok: true, kind, first, seen, all: FISH_KINDS.length, was, record: big > was, big: s.fishBig[kind], n: s.fishCount[kind], bait: f.bait };
+    return { ok: true, kind, first, seen, all: FISH_KINDS.length, was, record: big > was, big: s.fishBig[kind], n: s.fishCount[kind], bait: f.bait, lord: wait && L.n >= LORD.need };
   }
   // 🖌️ 어탁 뜨기: 그 종류에서 가장 큰 기록으로. 처음이면 꾸미기 하나, 이미 있으면 걸려 있는 어탁이 새 기록으로 바뀜
   fishPrint(kind, now = Date.now()) {
-    const s = this.state, k = Object.hasOwn(HAND_FISH, kind) ? HAND_FISH[kind] : null, cm = k && s.fishBig?.[kind];
+    const s = this.state, k = kindOf(kind), cm = k && s.fishBig?.[kind];
     if (!cm) return fail('직접 낚은 물고기만 어탁을 뜰 수 있어요');
     const P = (s.prints ||= {}), was = P[kind]?.cm || 0, id = printId(kind);
     if (cm <= was) return fail('이미 뜬 어탁이에요');
@@ -5002,6 +5019,7 @@ export class Game {
       case 'fishCatch': return this.fishCatch(action.kind);
       case 'fishLand': return this.fishLand(action.kind, action.cm);
       case 'fishLose': return this.fishLose();
+      case 'lordMet': return this.lordMet();
       case 'fishPrint': return this.fishPrint(action.kind);
       case 'removeSnowman': return this.removeSnowman(action.i, action.j);
       case 'declineOrder': return this.declineOrder(action.id);

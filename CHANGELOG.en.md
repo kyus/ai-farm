@@ -12,6 +12,7 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 - 🎣 The fishing pier is here (Lv.12) — place it beside a stream or the lake and click it to fish yourself. Your catches go into the fish album with your biggest size, and in winter you can fish at the ice fishing spot too
 - 🖌️ Make ink prints of the fish you catch by hand and hang them on your farm — 27 kinds, with a new print whenever you beat your record, and workers stop by to admire them
+- 👑 Every season has a lord of the waters — keep fishing by hand and it will show up. Catch it, let it go, and it leaves you that season's wooden fish
 - 🪱 Bait gathers while Claude works — one every 12 minutes, up to twenty
 - 🪵 You can fold the top bar away — click ▴ under the wooden board to shrink it to a small sign with just your coins, sun and water, and click the sign to bring it back
 - 🧱 Fixed big decorations such as the windmill, hot spring and pond sticking out through the walls or fences around them

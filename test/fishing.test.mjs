@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Fight, KINDS, BAIT, pickKind, shadowLen, printId, printOf, printWide, isTrophy } from '../public/fish-fight.js';
+import { Fight, KINDS, BAIT, pickKind, shadowLen, printId, printOf, printWide, isTrophy, LORD, LORDS, LordFight, lordOf, woodFishId } from '../public/fish-fight.js';
 import { FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
 import { Game, DECOR, pierWaterNear } from '../src/game.js';
 import { visitView } from '../src/village.js';
@@ -92,4 +92,28 @@ test('어탁: 직접 낚은 기록으로 종류마다 하나 · 더 큰 것을 �
 
 test('이웃이 구경할 때 어탁은 길이만 보이고 낚은 날은 안 나감', () => {
   const g = pier(); g.fishLand('trout', 33); g.fishPrint('trout'); assert.deepEqual(visitView(g.view()).prints, { trout: { cm: 33 } });
+});
+
+// 👑 물의 주인: 보여 준 차례를 외워 그대로 하면 늘 이기고, 아무렇게나 누르면 못 이김
+const duel = (kind, seed, want, lag = 0.2) => { const d = dice(seed * 7919), f = new LordFight(kind, (seed % 11) / 10, d), late = []; while (!f.over && f.time < 300) { late.push(want(f)); f.step(DT, late.length > lag / DT ? late.shift() : false); } return f; };
+const recall = (f) => (f.act ? f.act.kind === 'dive' : f.tension < 0.75);
+test('물의 주인: 차례를 외워 하면 늘 이기고, 누르기만·놓기만·줄 색만 보고는 못 이김 · 고비가 갈수록 길고 빠름', () => {
+  let on = true; const gauge = (f) => { if (f.tension > 0.68) on = false; if (f.tension < 0.35) on = true; return on; };
+  for (const kind of Object.keys(LORDS)) { for (let n = 1; n <= 15; n++) { const f = duel(kind, n, recall); assert.equal(f.over, 'land', `${kind} ${n}`); assert.equal(f.stage, 2); assert.ok(f.time > 50, '쉽게 끝나지 않음'); } for (const w of [() => true, () => false, gauge, (f) => !f.act]) for (let n = 1; n <= 6; n++) assert.notEqual(duel(kind, n, w).over, 'land', kind); }
+  // 쪽지에 적힌 대로만 하고 몸짓 사이에도 안 감는 사람도 줄이 다 풀려 지지 않음 · 셋부터는 꾹 당기기가 섞임
+  const plain = (f) => { if (f.row?.length > 2) assert.ok(f.row.includes('dive')); return f.act ? f.act.kind === 'dive' : f.row ? false : f.tension < 0.75; }; for (const kind of Object.keys(LORDS)) for (let n = 1; n <= 40; n++) assert.equal(duel(kind, n, plain).over, 'land', `${kind} ${n}`);
+  const lens = new Set(); duel('lord-winter', 3, (f) => { if (f.row) lens.add(f.row.length); return recall(f); }); assert.deepEqual([...lens], [2, 3, 4]);
+});
+
+test('물의 주인: 직접 20마리 낚으면 나타나 잡힐 때까지 기다리고, 잡으면 목어 하나 · 다음부턴 미끼 · 먹이통엔 안 들어감', () => {
+  const g = pier(), now = Date.parse('2027-01-10T12:00:00'), kind = lordOf('winter').id, cm = 300; g.baitBox.bait = 99;
+  assert.ok(!g.fishLand(kind, cm, now).ok, '아직 안 나타남'); for (let n = 0; n < LORD.need; n++) { const r = g.fishLand('trout', 33, now); assert.equal(r.lord, n === LORD.need - 1); }
+  assert.ok(g.lordView(now).ready); g.fishLand('trout', 33, now); assert.ok(g.lordView(now).ready); assert.ok(!g.fishLand('lord-summer', 200, now).ok, '다른 계절 주인은 없음'); assert.ok(!g.fishLand(kind, 999, now).ok);
+  const food = g.expBag.fish, bait = g.baitBox.bait, a = g.fishLand(kind, cm, now); assert.ok(a.ok && a.first && a.record); assert.equal(a.gift, woodFishId('winter')); assert.equal(g.state.inventory[a.gift], 1); assert.equal(g.expBag.fish, food); assert.equal(g.baitBox.bait, bait - 1); assert.ok(!g.lordView(now).ready);
+  assert.ok(g.fishPrint(kind).ok); g.state.lord.n = LORD.need; const b = g.fishLand(kind, 250, now); assert.ok(b.ok && !b.first && !b.gift && !b.record); assert.equal(b.bait, bait - 2 + LORD.gift); assert.equal(g.state.inventory[a.gift], 1, '목어는 하나만');
+  assert.equal(visitView(g.view()).lord, undefined);
+});
+
+test('물의 주인마다 그림·목어·어탁이 있고 꾸미기로 놓을 수 있음 · 보통 물고기로는 안 나옴', () => {
+  for (const k of Object.values(LORDS)) { for (const n of [k.art, `fish-ink-${k.id}`, `fish-print-${k.id}`, woodFishId(k.season), `${woodFishId(k.season)}-body`]) assert.ok(fs.existsSync(new URL(`../public/assets/props/${n}.webp`, import.meta.url)), n); const d = DECOR.find((x) => x.id === woodFishId(k.season)); assert.ok(d && d.max === 1 && d.cost === null && d.noTrade, k.id); assert.ok(!KINDS[k.id] && isTrophy(k.id, k.cm[0])); }
 });
