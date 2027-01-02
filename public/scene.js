@@ -1455,9 +1455,10 @@ const auraCells = new Map();
 function auraCell(kind, D, f, img) {
   const key = `${kind}:${f}`; let b = auraCells.get(key); if (b) return b;
   const Q = 0.5, u = 1 / D.s, pad = Math.ceil(6.8 * u), cv = document.createElement('canvas'), [A1, A2, A3] = D.aura === true ? ['185,205,245', '150,180,240', '200,215,250'] : D.aura;
-  cv.width = Math.ceil((D.cw + pad * 2) * Q); cv.height = Math.ceil((D.ch + pad * 2) * Q); const c = cv.getContext('2d'), px = (n) => `${(n * u * Q).toFixed(1)}px`; c.imageSmoothingQuality = 'high';
+  cv.width = Math.ceil((D.cw + pad * 2) * Q); cv.height = Math.ceil((D.ch + pad * 2) * Q); const c = cv.getContext('2d', { willReadFrequently: true }), px = (n) => `${(n * u * Q).toFixed(1)}px`, one = document.createElement('canvas'), w = (one.width = Math.ceil(D.cw * Q)), h = (one.height = Math.ceil(D.ch * Q)), o = one.getContext('2d');
+  o.imageSmoothingQuality = 'high'; o.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, 0, 0, w, h); // 쓸 칸만 작게 떼어서, 번지게 하는 일은 CPU 캔버스에서 (GPU 로 하면 한 칸에 70ms 멈춤)
   c.filter = `drop-shadow(0 0 ${px(0.7)} rgb(${A1})) drop-shadow(0 0 ${px(2)} rgba(${A2},.75)) drop-shadow(0 0 ${px(4)} rgba(${A3},.5))`;
-  c.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, pad * Q, pad * Q, D.cw * Q, D.ch * Q); auraCells.set(key, b = { cv, pad }); return b;
+  c.drawImage(one, pad * Q, pad * Q); auraCells.set(key, b = { cv, pad }); return b;
 }
 const achooWord = () => t('에취!'); // drawPet 안에서는 t 가 시간
 const bathWords = () => ({ hot: t('아뜨뜨!'), blow: t('호~'), bliss: t('헤에~') });
@@ -2053,7 +2054,8 @@ const centerOf = (d) => { const n = footOf(d.id); return { i: d.i + n / 2, j: d.
 const footTiles = (d) => { const n = footOf(d.id), out = []; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) out.push([d.i + a, d.j + c]); return out; };
 const inFoot = (d, i, j) => { const n = footOf(d.id); return i >= d.i && i < d.i + n && j >= d.j && j < d.j + n; };
 // pass: 통로 장식(아치)은 일꾼에겐 뚫린 칸(방향은 archAt 로 따로 검사), 동물에겐 막힌 칸
-const decorBlockSet = (decor, pass = true) => new Set((decor || []).filter((d) => !WALKABLE_DECOR.has(d.id) && !(pass && (PASS_UNDER.has(d.id) || WALK_UNDER.has(d.id)))).flatMap((d) => footTiles(d).map(([a, c]) => `${a},${c}`)));
+const BLOCKS = new WeakMap(); // 장식 목록 → [동물, 일꾼] (목록이 그대로면 장면마다 다시 만들지 않음)
+const decorBlockSet = (decor, pass = true) => { if (!decor) return new Set(); let hit = BLOCKS.get(decor); if (!hit) BLOCKS.set(decor, (hit = [])); return (hit[+pass] ||= new Set((decor || []).filter((d) => !WALKABLE_DECOR.has(d.id) && !(pass && (PASS_UNDER.has(d.id) || WALK_UNDER.has(d.id)))).flatMap((d) => footTiles(d).map(([a, c]) => `${a},${c}`)))); };
 // 🧪 물비료 탱크: 스프링클러 기준점에서 (x, y) 만큼 오른쪽 앞
 const SPR_TANK = [9.5, 3];
 // 일꾼이 밟고 지나가도 되는 장식 (나머지 장식 칸은 돌아감)
@@ -2248,6 +2250,11 @@ export class Scene {
     this.clampCam();
     this.rz = this.cam.z;
     this.ctx = canvas.getContext('2d');
+    const main = this.ctx, draw = main.drawImage.bind(main);
+    main.drawImage = (im, ...a) => {
+      const u = im instanceof HTMLImageElement ? this.unpacked(im) : im; if (u === im || main.imageSmoothingQuality !== 'low') return draw(u, ...a);
+      main.imageSmoothingQuality = 'medium'; draw(u, ...a); main.imageSmoothingQuality = 'low'; // 풀어 둔 큰 그림을 작게 그릴 때 테두리가 거칠어지지 않게
+    };
     this.onPlotClick = onPlotClick;
     this.onPetClick = onPetClick;
     this.onWildClick = onWildClick;
@@ -2969,6 +2976,45 @@ export class Scene {
     const end = performance.now() + ms;
     while (this.rasterJob && n-- > 0 && performance.now() < end) if (this.rasterJob.next().done) this.rasterJob = null;
   }
+  // 무거운 일은 장면마다 n 번까지: 아직이면 false → 부르는 쪽은 임시 모습으로 그리고 다음 장면에 다시 (시간이 멈춘 미리보기에서도 풀리게 시계도 봄)
+  spare(what, n = 1) {
+    const B = (this.spareAt ||= {}), now = performance.now(), b = B[what]?.t === this.t && now - B[what].ms < 12 ? B[what] : (B[what] = { t: this.t, ms: now, n: 0 });
+    return b.n++ < n;
+  }
+  // 그림 파일을 바로 그리면 배율이 바뀔 때마다 브라우저가 그 크기로 다시 풀어서(큰 동물 그림은 한 장에 10~20ms) 확대·축소가 끊김
+  // → 한 번 풀어 캔버스에 담아 두고 그것을 그림 (장면마다 한 장씩, 그동안은 파일 그대로. 그림을 버리면 캔버스도 같이 사라짐)
+  unpacked(im) {
+    const M = (this.unpackedOf ||= new WeakMap()), hit = M.get(im); if (hit) return hit;
+    const w = im.naturalWidth, h = im.naturalHeight; if (!im.complete || !w || w * h > 2e7 || !this.spare('unpack')) return im;
+    return this.keepUnpacked(im, im);
+  }
+  keepUnpacked(im, from) {
+    const c = Object.assign(document.createElement('canvas'), { width: im.naturalWidth, height: im.naturalHeight }); c.getContext('2d').drawImage(from, 0, 0); (this.unpackedOf ||= new WeakMap()).set(im, c); return c;
+  }
+  // 농장에 있는 동물·풍차 날개·알과 둥지는 안 보일 때부터 미리 풀어 둠: 축소하면 한꺼번에 보이는데, 그때 풀면 0.1초 넘게 멈칫함
+  // 푸는 일은 브라우저가 뒤에서 하고(createImageBitmap) 여기서는 다 푼 것을 옮겨 담기만 함. 한 번에 두 장씩
+  warmOne() {
+    const now = performance.now(), W = (this.warm ||= { n: 0, asked: new WeakSet(), fit: [] }); if (now - (W.at || 0) < 60) return; W.at = now;
+    const fit = now - (this.activeAt || 0) > 400 && W.fit.shift(); if (fit) return void this.petShadow(...fit, true); // 그림자 폭 재기는 한가한 장면에 한 종류씩
+    if (W.n >= 2 || now < (W.rest || 0)) return;
+    for (const [key, im] of this.warmList()) {
+      if (!(im instanceof HTMLImageElement) || !im.naturalWidth || W.asked.has(im) || this.unpackedOf?.has(im)) continue;
+      W.asked.add(im); W.n++; const kind = key.slice(4), D = key.startsWith('pet-') && PETS[kind];
+      fetch(im.src).then((r) => r.blob()).then((b) => createImageBitmap(b)).then((bm) => {
+        if (!this.unpackedOf?.has(im)) this.keepUnpacked(im, bm);
+        if (D?.fitShadow && !(kind in (this.shadowFit || {}))) W.fit.push([kind, bm, D]); else bm.close();
+      }).catch(() => {}).finally(() => { W.n--; }); // 못 풀어도 괜찮음: 처음 보일 때 unpacked 가 풂
+      return;
+    }
+    W.rest = now + 3000; // 다 풀었으면 가끔만 다시 봄 (새로 데려온 동물)
+  }
+  warmList() {
+    const ids = new Set((this.state?.decor || []).map((d) => d.id)), keys = new Set([...(this.pets?.values() || [])].map((p) => `pet-${p.kind}`));
+    for (const [id, q] of Object.entries(SAILS)) if (ids.has(id)) keys.add(q.rotor);
+    for (const [id, q] of Object.entries(FERRIS)) if (ids.has(id)) keys.add(q.ring).add(q.gondola);
+    if (ids.has('spirit-gate')) for (const n of PORTAL_ART) this.propImg(n);
+    return [...[...keys].map((k) => [k, this.spriteImgs[`img-tree-${k}`]]), ...Object.entries(this.propImgs || {}).filter(([, im]) => im?.naturalWidth * im?.naturalHeight > 3e5)]; // 돌문 소용돌이처럼 따로 불러온 큰 그림도
+  }
   // 일러스트 나무·장식 한 장을 지금 배율로. season 'moss': 🍄 이끼 숲 안의 것 — 눈·단풍 입히기 전 그림에 이끼 빛
   treeSprite(name, v, k, season = this.season, imgs = this.spriteImgs) {
     const S = this.spriteMeta.scale;
@@ -3178,6 +3224,7 @@ export class Scene {
     const s = this.sp[name], hit = this.partCache[name];
     // 확대·축소로 그림(s.c)을 새 해상도로 다시 만들었으면 조각도 다시 (예전 작은 조각을 늘려 그리면 흐려짐)
     if (hit && hit.src === s?.c) return hit;
+    if (!this.spare(name in PARTS && PARTS[name].kind === 'warp' ? 'warp' : 'parts', 2)) return hit || null; // 배율이 바뀌면 보이는 장식이 모두 다시 만들 차례라, 장면마다 둘씩
     const img = this.spriteImgs[`img-tree-${name}`], P = PARTS[name] || (ARCH_SPLIT[name] && { kind: 'split', move: ARCH_SPLIT[name].far, mask: ARCH_SPLIT[name].mask }) || (UPRIGHT[name] && { kind: 'split', move: UPRIGHT[name].poly });
     if (!s || !img || !P) return hit || null;
     if (P.mask) { // 먼 층을 마스크 그림으로 가름: 그림이 아직 안 왔으면 불러 두고 그동안은 통째로
@@ -3197,7 +3244,11 @@ export class Scene {
       return ((o2) => ((o2.src = s.c), (this.partCache[name] = o2)))(o);
     }
     const r = s.c.width / img.width, keep = (o) => ((o.src = s.c), (this.partCache[name] = o));
-    if (P.kind === 'warp') return keep(this.warpParts(s, P, r));
+    if (P.kind === 'warp') { // 휘는 그림 24장을 한꺼번에 만들면 0.1초쯤 멈춤 → 장면마다 한 장씩. 다 될 때까지는 쓰던 것(처음이면 통째 그림)
+      const jobs = (this.partCache.jobs ||= {}), J = jobs[name]?.src === s.c ? jobs[name] : (jobs[name] = { src: s.c, it: this.warpSteps(s, P, r), at: -1, ms: 0 }), now = performance.now();
+      if (J.at !== this.t || now - J.ms > 12) { J.at = this.t; J.ms = now; const q = J.it.next(); if (q.done) { delete jobs[name]; return keep(q.value); } }
+      return hit || null;
+    }
     const layer = (poly, minus) => {
       const c = document.createElement('canvas');
       c.width = s.c.width; c.height = s.c.height;
@@ -3217,7 +3268,7 @@ export class Scene {
   }
   // 휘는 장식: 영역 안 픽셀을 '테두리에선 0, 안쪽일수록 크게' 밀어낸 프레임들을 미리 만들어 둠.
   // 밀려난 자리는 옆 픽셀을 끌어와 채우므로 빈틈·두 겹이 생기지 않고, 고리(테두리)에 묶인 밧줄도 끊기지 않음
-  warpParts(s, P, r) {
+  *warpSteps(s, P, r) {
     const W = s.c.width, H = s.c.height, N = 24;
     const src = s.c.getContext('2d').getImageData(0, 0, W, H).data;
     const poly = P.move.map(([x, y]) => [x * r, y * r]);
@@ -3229,8 +3280,10 @@ export class Scene {
       }
       return c;
     };
+    yield;
     const mask = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) mask[y * W + x] = inside(x + 0.5, y + 0.5) ? 1 : 0;
+    for (let y = 0; y < H; y++) { if (y % 60 === 59) yield; for (let x = 0; x < W; x++) mask[y * W + x] = inside(x + 0.5, y + 0.5) ? 1 : 0; }
+    yield;
     // 테두리까지 거리 (두 번 훑는 근사 거리)
     const D = new Float32Array(W * H).fill(1e9);
     for (let i = 0; i < W * H; i++) if (!mask[i]) D[i] = 0;
@@ -3254,12 +3307,14 @@ export class Scene {
       const u = Math.max(0, Math.min(1, ((x - lx) * ex + (y - ly) * ey) / el2));
       wgt[i] = edge * Math.sin(Math.PI * u);
     }
+    yield;
     const mk = (fill) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); const im = g.createImageData(W, H); fill(im.data); g.putImageData(im, 0, 0); return c; };
     // 정지층: 영역 밖만
     const base = mk((o) => { for (let i = 0; i < W * H; i++) if (!mask[i]) for (let k = 0; k < 4; k++) o[i * 4 + k] = src[i * 4 + k]; });
     const at = (x, y, k) => { x = Math.max(0, Math.min(W - 1, x)); y = Math.max(0, Math.min(H - 1, y)); return src[(y * W + x) * 4 + k]; };
     const frames = [];
     for (let f = 0; f < N; f++) {
+      yield;
       const sv = Math.sin((f / N) * Math.PI * 2), A = P.amp * r * sv;
       const dx = P.dir[0] * A, dy = P.dir[1] * A - Math.abs(sv) * P.amp * r * 0.25; // 끝으로 갈수록 살짝 들림
       frames.push(mk((o) => {
@@ -5414,7 +5469,7 @@ export class Scene {
       this.tileCacheAlt = {};
     }
     const cells = [], east = Math.max(92, Math.ceil((DRAW.x1 + 20 - OX) / 16)); // 🍄 이끼 숲이 열리면 동쪽으로 더
-    for (let sum = -80; sum < 112; sum++) { if (sum % 24 === 0) yield; for (let i = Math.floor((sum + east) / 2); i >= Math.ceil((sum - 92) / 2); i--) { // 🗺️ 개척지 너머까지 (DRAW 밖은 건너뜀)
+    for (let sum = -80; sum < 112; sum++) { if (sum % 6 === 0) yield; for (let i = Math.floor((sum + east) / 2); i >= Math.ceil((sum - 92) / 2); i--) { // 🗺️ 개척지 너머까지 (DRAW 밖은 건너뜀)
       const j = sum - i;
       const x = iso.x(i, j), y = iso.y(i, j);
       if (x < DRAW.x0 - 20 || x > DRAW.x1 + 20 || y < DRAW.y0 - 20 || y > DRAW.y1 + 10) continue;
@@ -8819,9 +8874,10 @@ export class Scene {
     return u < 5 ? 8 : 12 + (Math.floor((u - 5) * 4) % 4);
   }
   // 동물 시트 칸마다 그림자 자리: 몸 아래 절반의 가로 폭 (누운 몸도 머리~엉덩이까지) 가운데(cx, 기준점에서)·반폭(hw), 시트 px. 처음 한 번 잼
-  petShadow(kind, img, D) {
+  petShadow(kind, img, D, now = false) {
     this.shadowFit ||= {};
     if (kind in this.shadowFit) return this.shadowFit[kind];
+    if (!now && (performance.now() - (this.activeAt || 0) < 400 || !this.spare('shadow'))) return null; // 확대·축소하는 동안에는 재지 않음 · 한 장면에 한 종류씩 (그동안은 둥근 그림자)
     const W = img.naturalWidth || img.width, Hh = img.naturalHeight || img.height;
     if (!W) return null;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
@@ -8836,7 +8892,7 @@ export class Scene {
       for (let y = Math.round(bot - (bot - top) * 0.5); y <= bot; y++) for (let x = 0; x < D.cw; x++) if (a(x, y)) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
       out.push({ cx: (lo + hi) / 2 - D.ax, hw: ((hi - lo) / 2) * 0.85 });
     }
-    return (this.shadowFit[kind] = out);
+    img.close?.(); return (this.shadowFit[kind] = out);
   }
   // 잠 (act 동물): 엎드리고(16) 몸을 말고(17) 나서 숨쉬기 18·19 를 천천히 오감
   napFrame(g, D = {}) {
@@ -9070,8 +9126,8 @@ export class Scene {
     if (pearlU >= 0) { ctx.save(); ctx.scale(D.s, D.s); drawPearl(ctx, pearlU, 'back', pearlH); ctx.restore(); }
     const lit = D.glow && this.state?.pets?.[g.uid]?.grow, fires = lit ? (front) => { const G = D.glow, z = g.pose === 'nap' && !g.tgt ? G.nap : 1; drawGrow(ctx, G.id, lit, t, G.R * z, G.r * z ** 0.5, G.x, G.y * z, { lap: this.fireLap(g), front }); } : null; // 🔥❄️ 모은 여우불·눈꽃 비늘
     fires?.(false);
-    if (D.aura) { // ✨ 전설 동물: 몸 둘레의 은은한 빛 (천천히 숨 쉬듯 밝아졌다 어두워짐. t 에 이미 동물마다 다른 g.ph 가 섞여 있음)
-      const b = auraCell(g.kind, D, f, img); ctx.save(); ctx.globalAlpha *= 0.7 + 0.3 * Math.sin(t * 1.8); ctx.drawImage(b.cv, -(D.ax + b.pad) * D.s, -(D.ay + b.pad) * D.s, (D.cw + b.pad * 2) * D.s, (D.ch + b.pad * 2) * D.s); ctx.restore();
+    if (D.aura && (auraCells.has(`${g.kind}:${f}`) || (this.unpacked(img) !== img && this.spare('aura')))) { // ✨ 전설 동물: 몸 둘레의 은은한 빛 (천천히 숨 쉬듯 밝아졌다 어두워짐. t 에 이미 동물마다 다른 g.ph 가 섞여 있음)
+      const b = auraCell(g.kind, D, f, this.unpacked(img)); ctx.save(); ctx.globalAlpha *= 0.7 + 0.3 * Math.sin(t * 1.8); ctx.drawImage(b.cv, -(D.ax + b.pad) * D.s, -(D.ay + b.pad) * D.s, (D.cw + b.pad * 2) * D.s, (D.ch + b.pad * 2) * D.s); ctx.restore();
     }
     ctx.drawImage(img, (f % 4) * D.cw, Math.floor(f / 4) * D.ch, D.cw, D.ch, -D.ax * D.s, -D.ay * D.s, D.cw * D.s, D.ch * D.s);
     fires?.(true);
@@ -10108,17 +10164,26 @@ export class Scene {
       if (!this.coveredAt(fronts, X, Y, base)) this.drawTwinkle(X, Y, 0.5, Math.sin((u % 1) * Math.PI) ** 2 * 0.45 * night, '255,240,200');
     }
   }
+  // 장식·선로 때문에 나무를 비우는 칸 (장식 목록이나 선로가 바뀔 때만 다시)
+  treeless(decor) {
+    const old = this.treelessAt; if (old && old.decor === decor && old.rails === RAILS) return old.set;
+    const set = new Set();
+    for (const d of decor) { const n = footOf(d.id), m = n > 1 ? 1 : 0; for (let a = d.i - m; a < d.i + n + m; a++) for (let c = d.j - m; c < d.j + n + m; c++) set.add(`${a},${c}`); }
+    // 🚝 선로 칸과 그 바로 앞(i+1·j+1) 칸의 나무도 비움 — 높이 달리는 선로·열차를 앞 나무가 반쯤 가리지 않게 (뒤쪽 나무는 그대로 배경)
+    for (const k in RAILS) { const [a, c] = k.split(',').map(Number); for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) set.add(`${a + x},${c + y}`); }
+    this.treelessAt = { decor, rails: RAILS, set }; return set;
+  }
   // 🧱 장식의 앞쪽 변에 선 담·울타리 밖으로 삐져나온 그림(풍차 옆 통나무, 연못 테두리)을 잘라낼 모양 — 담이 그 자리를 덮음. 자를 것이 없으면 null
   // 변의 연장선(양옆 두 칸)에 선 담도 봄. 담이 끝나는 곳은 격자 방향으로 비스듬히 자름. 좌표는 장식 한가운데 기준
   wallCut(d, art, n) {
     if (this.wallOf !== this.fence) { this.wallOf = this.fence; this.wallAt = new Set(this.fence.filter((g) => !g.post).map((g) => `${g.a.i},${g.a.j},${g.b.i > g.a.i ? 'i' : 'j'}`)); this.wallCuts = new Map(); }
     const old = this.wallCuts.get(d.uid); if (old && old.art === art && old.i === d.i && old.j === d.j && old.flip === d.flip) return old.path;
-    const h = n / 2, segs = [], low = this.lowEdge(art); if (!low) return null;
+    const segs = [];
     for (let k = -2; k < n; k++) {
       if (this.wallAt.has(`${d.i + k},${d.j + n},i`)) segs.push([(k - n) * 16, k * 8]);
       if (this.wallAt.has(`${d.i + n},${d.j + k},j`)) segs.push([(n - k - 1) * 16, (k + 1) * 8, true]);
     }
-    const runs = [];
+    const low = segs.length ? this.lowEdge(art) : null, runs = []; if (segs.length && !low) return null; // 담에 붙은 장식만 그림을 읽음 (그림 읽기는 한 번에 몇 ms 씩 멈춤)
     for (const [x0, y0, right] of segs.sort((a, b) => a[0] - b[0])) {
       const y1 = y0 + (right ? -8 : 8), last = runs.at(-1); let out = false;
       for (let x = x0; x < x0 + 16 && !out; x++) out = low(d.flip ? -x : x) > y0 + ((y1 - y0) * (x - x0)) / 16 + 0.7;
@@ -10131,8 +10196,8 @@ export class Scene {
   // 그림의 세로줄마다 가장 아래 불투명한 곳 (기준점에서 논리 px) — 그림마다 한 번만 읽음
   lowEdge(art) {
     const M = (this.lowEdges ||= new Map()); if (M.has(art)) return M.get(art);
-    const s = this.sp[art]; if (!s?.c) return null;
-    const w = Math.ceil(s.w), h = Math.ceil(s.h), c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(s.c, 0, 0, s.w, s.h);
+    const s = this.sp[art]; if (!s?.c || !this.spare('edge', 2)) return null;
+    const w = Math.ceil(s.w), h = Math.ceil(s.h), c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(this.spriteImgs[`img-tree-${art}`] || s.c, 0, 0, s.w, s.h); // 화면용 그림(s.c)은 GPU 에 있어 도로 읽는 동안 멈추므로 원본에서
     const D = g.getImageData(0, 0, w, h).data, low = Array.from({ length: w }, (_, x) => { for (let y = h - 1; y >= 0; y--) if (D[(y * w + x) * 4 + 3] > 120) return y + 1 - s.ay; return -1e9; });
     const f = (x) => low[Math.floor(x + s.ax)] ?? -1e9; M.set(art, f); return f;
   }
@@ -10149,8 +10214,8 @@ export class Scene {
       let a = M.get(f.art);
       if (!a) {
         try {
-          const c = document.createElement('canvas'); c.width = s.c.width; c.height = s.c.height;
-          const g = c.getContext('2d'); g.drawImage(s.c, 0, 0);
+          const c = document.createElement('canvas'), q = Math.min(1, (s.w * 2) / s.c.width); c.width = Math.ceil(s.c.width * q); c.height = Math.ceil(s.c.height * q);
+          const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(s.c, 0, 0, c.width, c.height);
           a = { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
         } catch { a = { d: null }; }
         M.set(f.art, a);
@@ -12548,11 +12613,11 @@ export class Scene {
   // 여러 칸 장식 옆(앞쪽: i 나 j 가 장식 끝 이상)에서 화면상 그림 폭 안이면 그 장식보다 나중에(앞에) 그릴 깊이
   // 앞으로 당겨진 것끼리는 원래 앞뒤 그대로 (own: 제 깊이) — 집 앞 울타리도 같은 식(inFront)이라, 그 앞의 건초·동물이 울타리에 덮이지 않음
   bigDecorBase(i, j, base) {
-    const x = iso.x(i, j), own = base;
+    const x = iso.x(i, j), own = base, low = !this.liftAt(i, j);
     for (const d of this.bigDecorNear(x)) {
       const n = footOf(d.id);
       if (!(i >= d.i + n || j >= d.j + n)) continue;
-      if (!this.liftAt(i, j) !== !this.decorLift(d)) continue; // 🏞️ 언덕 위와 아래는 서로 앞뒤를 따지지 않음 (높이가 달라 겹쳐 보이는 자리가 다름)
+      if (low !== !this.decorLift(d)) continue; // 🏞️ 언덕 위와 아래는 서로 앞뒤를 따지지 않음 (높이가 달라 겹쳐 보이는 자리가 다름)
       const cx = iso.x(d.i + n / 2, d.j + n / 2), half = Math.max(iso.x(n, 0) - iso.x(0, 0), (this.sp[artOf(d)]?.w || 0) / 2);
       if (x < cx - half - 2 || x > cx + half + 2) continue;
       base = Math.max(base, inFront(iso.y(d.i + n, d.j + n) - 4, own));
@@ -12903,7 +12968,7 @@ export class Scene {
     }
     let frame = null;
     if (P?.kind === 'warp') {
-      // 해먹 천이 휘는 만큼 같이 움직임 (warpParts 의 프레임과 같은 계산, 천 가운데라 휘는 정도 1)
+      // 해먹 천이 휘는 만큼 같이 움직임 (warpSteps 의 프레임과 같은 계산, 천 가운데라 휘는 정도 1)
       const L = this.partsOf(art), N = L?.frames.length || 24, v = this.partValue(d);
       const fi = Math.floor((((v % 1) + 1) % 1) * N), sv = Math.sin((fi / N) * Math.PI * 2), A = P.amp * r;
       qx += P.dir[0] * A * sv; qy += P.dir[1] * A * sv - Math.abs(sv) * A * 0.25;
@@ -13088,7 +13153,8 @@ export class Scene {
   frame(dt) {
     // 꾸미기 중에도 일꾼·동물·풍차·물결은 움직임 (반짝이·떠오르는 글자·말풍선·새 사건만 없음)
     const camDt = dt;
-    if (this.rasterJob) this.pumpRaster(); // 🔍 확대·축소 뒤 그림을 조금씩 선명하게
+    if (this.rasterJob && performance.now() - (this.zAt || 0) > 180) this.pumpRaster(); // 🔍 확대·축소 뒤 그림을 조금씩 선명하게 (배율이 바뀌는 동안엔 쉼: 곧 버릴 옛 배율 그림을 만드느라 끊김)
+    if (this.ready) this.warmOne();
     this.spSeen = this.spDrawn; this.spDrawn = new Set(); // 지난 장면에 그린 그림 이름 (다시 만들 때 먼저)
     this.t += dt;
     this.lastDt = dt;
@@ -13115,18 +13181,10 @@ export class Scene {
     const decor = s?.decor || [];
     // 장식·칠한 길 칸, 건물 자리(앞쪽 포함)의 숲 나무는 비운다 → 건물을 숲으로 옮겨도 나무가 가리지 않음
     // 여러 칸 장식은 그림이 발자국보다 넓어서 둘레 한 칸까지 숲 나무를 비움
-    const taken = new Set(decor.flatMap((d) => {
-      const n = footOf(d.id), m = n > 1 ? 1 : 0, out = [];
-      for (let a = d.i - m; a < d.i + n + m; a++) for (let c = d.j - m; c < d.j + n + m; c++) out.push(`${a},${c}`);
-      return out;
-    }));
-    for (const k in s?.ground || {}) taken.add(k);
-    for (const k in s?.cleared || {}) taken.add(k);
-    // 🚝 선로 칸과 그 바로 앞(i+1·j+1) 칸의 나무도 비움 — 높이 달리는 선로·열차를 앞 나무가 반쯤 가리지 않게 (뒤쪽 나무는 그대로 배경)
-    for (const k in RAILS) { const [a, c] = k.split(',').map(Number); for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) taken.add(`${a + x},${c + y}`); }
+    const taken = this.treeless(decor), painted = s?.ground || {}, cut = s?.cleared || {}, bare = (k) => k in cut || k in painted || taken.has(k); // 벤 칸이 2만 칸쯤 되면 장면마다 옮겨 담는 데만 5ms 걸려서, 담지 않고 찾아봄
     const blds = Object.values(BLD);
     const clear = (tr) =>
-      taken.has(`${tr.ti},${tr.tj}`) ||
+      bare(`${tr.ti},${tr.tj}`) ||
       fieldIndexAt(tr.ti, tr.tj, 1) >= 0 ||
       blds.some((b) => (tr.forest
         ? inRect(tr.ti, tr.tj, b.i - 0.5, b.j - 0.5, b.i + b.w + 1.5, b.j + b.d + 1.5)
@@ -13145,7 +13203,7 @@ export class Scene {
     // 그림자 (빛은 왼쪽 위)
     // 보이는 나무를 한 번만 골라 두고(그림자·나무 그리기에 같이 씀), 그림자는 한 경로로 모아 한 번에 칠함
     const gateHid = (tr) => tr.gate.some((a) => RAILS[`${a},${tr.tj}`]) || !!RAILS[`${tr.ti},${tr.tj}`] || decor.some((d) => { const n = footOf(d.id); return tr.tj >= d.j && tr.tj < d.j + n && tr.gate.some((a) => a >= d.i && a < d.i + n); });
-    const trees = this.trees.filter((tr) => inView(tr.x, tr.y) && !(tr.gate ? gateHid(tr) : clear(tr) || tr.cells?.some(([a, c]) => taken.has(`${a},${c}`))));
+    const trees = this.trees.filter((tr) => inView(tr.x, tr.y) && !(tr.gate ? gateHid(tr) : clear(tr) || tr.cells?.some(([a, c]) => bare(`${a},${c}`))));
     ctx.fillStyle = 'rgba(10,40,10,.25)';
     ctx.beginPath();
     for (const tr of trees) {
@@ -13337,8 +13395,8 @@ export class Scene {
       if (inView(x, y - 60)) for (let a = -half; a < half; a += GLASS.strip) {
         const b = a + GLASS.strip, mid = (a + b) / 2;
         const x0 = a <= -half ? -half - 8 : a, x1 = b >= half ? half + 8 : b; // 양 끝 띠는 그림 가장자리까지
-        draw.push({ base: y - 2 * half / 2 + Math.abs(mid) / 2 + 0.2, f: () => this.drawGreenhouse(x, y, light.night, x0, x1, true, door) });
-        draw.push({ base: y - Math.abs(mid) / 2 - 0.2, f: () => this.drawGreenhouse(x, y, light.night, x0, x1, false, door) });
+        draw.push({ base: y - 2 * half / 2 + Math.abs(mid) / 2 + 0.2, f: () => this.drawGhStrip(gk, x, y, light.night, x0, x1, true, door) });
+        draw.push({ base: y - Math.abs(mid) / 2 - 0.2, f: () => this.drawGhStrip(gk, x, y, light.night, x0, x1, false, door) });
       }
     }
     for (const tr of trees) if (tr.gate) this.drawGateParts(draw, tr); else draw.push({ base: tr.y + (tr.up || 0), f: () => (tr.green ? this.drawGreen(tr.name, tr.x, tr.y) : this.drawSprite(tr.name, tr.x, tr.y)) }); // 🏞️ 언덕 위 나무도 평지 자리 기준으로 앞뒤
@@ -14872,6 +14930,19 @@ export class Scene {
   ghAnchor(f) {
     const r = GLASS.fp / 2, i = f.i + FN / 2 + r + GLASS.di, j = f.j + FN / 2 + r;
     return { x: iso.x(i, j), y: iso.y(i, j) };
+  }
+  // 온실 띠 하나: 띠마다 유리·문·눈을 다 다시 그리면 한 채에 오려 그리기가 170번이라, 겹마다 한 번 그려 둔 그림에서 그 띠만 옮김 (밝기·문·계절·배율이 바뀔 때만 다시)
+  drawGhStrip(gk, x, y, night, x0, x1, back, door) {
+    const name = back ? 'greenhouse-back' : 'greenhouse-front', s = this.sp[name]; if (!s) return; this.spDrawn?.add(name);
+    const q = s.c.width / s.w, n = Math.round(night * 50) / 50, key = back ? 'b' : [n, door, this.season, !!this.edit].join(), id = back ? name : gk, M = (this.ghArt ||= new Map()); let A = M.get(id);
+    if (!A || A.src !== s.c || A.key !== key) {
+      const c = A?.c || document.createElement('canvas'); c.width = Math.ceil(176 * q); c.height = Math.ceil(155 * q);
+      const g = c.getContext('2d'), main = this.ctx; g.scale(q, q); g.imageSmoothingQuality = 'high'; this.ctx = g;
+      try { this.drawGreenhouse(88, 145, n, -88, 88, back, door); } finally { this.ctx = main; }
+      M.set(id, (A = { c, src: s.c, key }));
+    }
+    const T = this.ctx.getTransform(), snap = (v) => (Math.round(T.a * v + T.e) - T.e) / T.a, a = snap(x + x0), b = snap(x + x1); // 띠 사이가 벌어져 줄이 보이지 않게 화면 점에 맞춤
+    if (b > a) this.ctx.drawImage(A.c, (a - x + 88) * q, 0, (b - a) * q, 155 * q, a, y - 145, b - a, 155);
   }
   // 🏡 사계절 온실텃밭: 엷은 유리 → 밤엔 안쪽 불빛 → 문짝 → 뼈대 → 겨울엔 지붕에 눈. x0~x1: 이 띠만 그림
   drawGreenhouse(x, y, night, x0 = -80, x1 = 80, back = false, door = 0) {

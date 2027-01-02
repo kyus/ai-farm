@@ -73,3 +73,9 @@ test('🔭 화면에는 무슨 별자리인지도 어디 있는지도 보내지 
   for (let k = 1; k < 20; k++) assert.ok(['owl', 'candle'].includes(newSky(st, 'winter', rng(k)).id));
   const v = skyView(st); assert.ok(!JSON.stringify(v).includes(st.sky.id)); for (const k of ['at', 'spot', 'twin', 'id']) assert.equal(v.sky[k], undefined, k); pickSky(st, ...st.sky.at); assert.equal(skyView(st).sky.id, st.sky.id); assert.ok(CONSTELLATION[st.sky.id]);
 });
+
+test('🔭 계절을 다 찾은 뒤 또 나온 별자리에는 전에 찾았다는 표시만 (무슨 별자리인지는 여전히 안 보냄)', () => {
+  const st = fresh(9); newSky(st, 'winter', rng(3)); assert.equal(skyView(st).sky.known, false);
+  for (const c of CONSTELLATIONS.winter) st.got[c.id] = c.pts.length; newSky(st, 'winter', rng(5)); const v = skyView(st); assert.equal(v.sky.known, true); assert.ok(!JSON.stringify(v).includes(st.sky.id));
+  pickSky(st, ...st.sky.at); assert.equal(skyView(st).sky.known, false);
+});

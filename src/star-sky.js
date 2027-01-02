@@ -77,5 +77,5 @@ export function guideStar(s, rand = Math.random) {
 }
 export function skyView(st) {
   const s = st.sky, base = { skies: st.skies || 0, hint: st.hint || 0, solved: st.solved || 0, skyLeft: (st.skies || 0) < SKY.max ? Math.max(1, Math.round(SKY.work - (st.skyWork || 0))) : null, skyEvery: SKY.work, skyEarned: st.skyEarned || 0 }; if (!s?.stars) return base;
-  return { ...base, sky: { stars: s.stars, chart: s.chart, size: s.size, tries: s.tries, sats: s.sats || [], help: s.help || null, first: !!s.first, ...(s.done && { done: true, id: s.id, spot: s.spot, prize: s.prize || null }) } };
+  return { ...base, sky: { stars: s.stars, chart: s.chart, size: s.size, tries: s.tries, sats: s.sats || [], help: s.help || null, first: !!s.first, known: !s.done && (st.got?.[s.id] || 0) >= CONSTELLATION[s.id].pts.length, ...(s.done && { done: true, id: s.id, spot: s.spot, prize: s.prize || null }) } };
 }

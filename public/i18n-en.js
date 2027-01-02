@@ -2602,6 +2602,7 @@ export const EN = {
   "다 먹었나 봐요. 이리저리 걸어 다니네요": "All done eating. Look at it wander about",
   "앞발을 번쩍 들었어요! 신이 났나 봐요": "Up on its hind legs! It must be excited",
   "하늘을 신나게 달리네요! 기분이 좋은가 봐요": "Look at it race across the sky! It must be in a good mood",
+  "좋은 노래는 또 듣고 싶잖아요. 저한텐 이 별자리가 그래요": "You always want to hear a good song again, don't you? That's how I feel about this constellation.",
   "이 계절 하늘은 다 찾았어요! 네 계절을 다 찾으면 무슨 일이 생길까요?": "You've found this whole season's sky! What might happen if you find all four?",
   "당근자리였네! 누가 하늘에 심어 뒀을까요?": "It's the Carrot! Who planted it up there?",
   "새싹자리였네! 내일이면 더 자라 있을 것 같아요": "It's the Sprout! I bet it'll be taller tomorrow",

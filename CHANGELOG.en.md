@@ -20,6 +20,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🪑 The Parasol table and the Café Table can face four ways — press R while holding one to turn it
 - 🧱 Fixed big decorations such as the windmill, hot spring and pond sticking out through the walls or fences around them
 - 🧺 Fixed the picnic mat sitting off its tiles, and its basket being covered by a wall behind it
+- 🔍 Fixed the farm stuttering while you zoom in and out
+- 🐰 Fixed the white patches in the rabbit hutch's wire mesh and the rose arch, and the holes in the poodle house's eaves and cushion
 
 ## 0.23.0 — 2027-01-01
 
