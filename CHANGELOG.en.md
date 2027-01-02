@@ -10,6 +10,8 @@ brings the news to any open farm tab, listing what changed since the version tha
 
 ## 0.24.0 — 2027-01-02
 
+- 🎣 The fishing pier is here (Lv.12) — place it beside a stream or the lake and click it to fish yourself. Your catches go into the fish album with your biggest size, and in winter you can fish at the ice fishing spot too
+- 🪱 Bait gathers while Claude works — one every 12 minutes, up to twenty
 - 🪵 You can fold the top bar away — click ▴ under the wooden board to shrink it to a small sign with just your coins, sun and water, and click the sign to bring it back
 - 🧱 Fixed big decorations such as the windmill, hot spring and pond sticking out through the walls or fences around them
 - 🧺 Fixed the picnic mat sitting off its tiles, and its basket being covered by a wall behind it

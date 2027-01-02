@@ -6,6 +6,7 @@ import { parseSave, writeSafe, keepBackups, newestBackup } from './save-file.js'
 import { t, msg } from '../public/i18n.js';
 import { SEASONS, seasonOfDate, SNOWMAN_KINDS, snowmanKind } from '../public/season.js';
 import { FISH_KINDS, FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
+import { BAIT, KINDS as HAND_FISH } from '../public/fish-fight.js';
 import { isLake, shoreDist, waterCount, wheelReach, START_WATER, START_WATER_N, WATER_TILE_BONUS, RESERVOIR_TILES, setLakeOpen } from '../public/water.js';
 import { FRONTIER, FRONTIER_BY_ID, FRONTIER_BONUS, inMeadow, inCliffStream, MOSS, LANDS, inMossLand, mossGround } from '../public/frontier.js';
 import { groundOpen, layGround } from '../public/grounds.js';
@@ -834,6 +835,7 @@ export const DECOR = [
   { id: 'balloon-port', name: '열기구 정류장', cat: 'landmark', look: true, cost: 15_000_000, foot: 2, max: 1, guest: true, perk: '🎈 4분마다 열기구가 떠올라 농장 위를 한 바퀴 날고 돌아와요 — 정류장을 눌러 바로 띄울 수도 있어요', short: '🎈 비행' },
   { id: 'world-tree', name: '세계수', cat: 'landmark', cost: 65_000_000, foot: 4, max: 1, perk: '🃏 3시간마다 세계수 카드 한 장 (상인 소환·수집·주문·성장·판매 효과·축복 · 🦌 은빛 수사슴 하트 5개면 2시간마다) · 일꾼과 동물이 그늘에서 쉬어요', short: '🃏 카드 뽑기' },
   { id: 'errand-center', name: '심부름센터', cat: 'fx', cost: 3_000_000, foot: 3, max: 1, perk: '📮 특등급 주문을 낼 이웃을 바로 불러오고, 🍖 동물들도 돌봐 주고, 🗺️ 보물지도 소문도 알아봐 줘요 (하나만)', short: '📮 바로 부르기' },
+  { id: 'fishing-pier', name: '낚시터', cat: 'fx', cost: 400_000, foot: 2, max: 1, perk: '🎣 낚시터를 누르면 직접 낚시해요 — Claude 가 일하는 동안 미끼가 모여요 · 물길이나 호수와 맞닿은 땅에 놓아요', short: '🎣 직접 낚시' },
   { id: 'seed-lab', name: '종자 연구소', cat: 'fx', cost: 10_000_000, foot: 2, max: 1, perk: '🧬 연구소를 누르면 씨앗 절약(씨앗값 ↓)과 품종 개량(수확 ↑)을 연구해요', short: '🧬 씨앗 연구' },
   { id: 'observatory', name: '별 관측소', cat: 'landmark', cost: 165_000_000, foot: 2, max: 1, perk: '🌠 밤마다 별똥별이 떨어져요 — 주워서 계절 별자리를 채워요 (관측소를 누르면 별자리 도감)', short: '🌠 별자리' },
   { id: 'dig-site', name: '고대 유적 발굴지', cat: 'landmark', cost: 450_000_000, foot: 5, max: 1, perk: '⛏️ Claude 가 일하는 동안 삽이 모여요 — 쪽지를 보고 유물을 찾아 파내면 진열대에 올라 농장이 조금씩 강해져요', short: '⛏️ 유물' },
@@ -962,6 +964,7 @@ export const DECOR_LEVELS = {
   6: ['fountain', 'tree-apple', 'doghouse-poodle', 'doghouse-bichon', 'rabbit-hutch-lop', 'jangdokdae'],
   7: ['windmill', 'tree-cherry', 'cat-tower-black'],
   8: ['cow-pen'],
+  12: ['fishing-pier'], // 🎣 손으로 하는 낚시
   14: ['onsen'], // 중간 명소 (랜드마크 탭): 온천 → 불꽃놀이 언덕 → 관람차
   16: ['fireworks-hill'],
   17: ['ferris-wheel'],
@@ -1004,6 +1007,9 @@ for (const st of THEME_SETS) {
 // 값 = 특등급 작물만 (want: 특등급 작물 → 개수. masters: 명인 작물 중 그 수만큼 골라 각 개수)
 export const SPECIAL_CHANCE = 0.35, SPECIAL_CREW = 3;
 // 🦢 백조 보트 선착장: 네 옆 칸 중 하나가 물(물길·호수)이어야 놓임 — 화면(scene.canPlace)도 같은 규칙
+export const PIER_NEEDS_WATER = '낚시터는 물길·호수와 맞닿은 땅에만 놓을 수 있어요';
+// n×n 칸 장식의 네 변 가운데 물과 맞닿은 칸이 있나
+export const pierWaterNear = (ground, i, j, n = 2) => { for (let k = 0; k < n; k++) for (const [a, c] of [[i - 1, j + k], [i + n, j + k], [i + k, j - 1], [i + k, j + n]]) if (isLake(a, c) || ground[`${a},${c}`] === 'water') return true; return false; };
 export const DOCK_NEEDS_WATER = '백조 보트 선착장은 물길·호수와 맞닿은 땅에만 놓을 수 있어요';
 export const dockWaterNear = (ground, i, j) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, c]) => isLake(i + a, j + c) || ground[`${i + a},${j + c}`] === 'water');
 export const SPECIALS = {
@@ -1410,6 +1416,8 @@ function freshState() {
     snowmenSeen: {}, // 눈사람 도감: { 종류 id: 처음 만든 시각 }
     fishSeen: {}, // 🐟 물고기 도감: { 종류 id: 처음 낚은 시각 }
     fishCount: {}, // 종류 id → 낚은 마리 수
+    fishBig: {}, // 손으로 낚은 것 가운데 가장 큰 길이: { 종류 id: cm }
+    fishing: null, // 🎣 낚시터: { bait 미끼, acc 다음 미끼까지 일한 초, got 지금까지 받은 미끼 } (낚시터를 처음 놓을 때 생김)
     unicorn: null, // 🦄 네 계절 별자리를 다 찾으면 떠오르는 별들과 유니콘 (unicorn.js · 한 번뿐)
     petsSeen: {}, // 펫 도감: { 동물 시트 이름: { at: 처음 데려온 시각, hearts: 가장 많이 모은 하트 } } — 집을 치워도 남음
     snowmen: [], // 겨울 눈사람: { i, j, at: 만든 시각, look: 생김새 번호, melted: 녹기 시작한 시각 (겨울이 아니면) }
@@ -1960,7 +1968,7 @@ export class Game {
       streak: this.streak,
       achievements: ACHIEVEMENTS.map((a) => ({ id: a.id, icon: a.icon, name: a.name, desc: a.desc, goal: a.goal, unit: a.unit || '', value: Math.min(a.goal, a.value(this)), at: s.achievements[a.id] || 0, reward: rewardText(a.reward), pending: s.achRewards?.[a.id] != null })),
       snowmen: SNOWMAN_KINDS.map((k) => ({ ...k, at: s.snowmenSeen?.[k.id] || 0 })), // 눈사람 도감
-      fish: FISH_KINDS.map((k) => ({ id: k.id, name: k.name, rarity: k.rarity, art: k.art, when: k.when || null, at: s.fishSeen?.[k.id] || 0, n: s.fishCount?.[k.id] || 0 })), // 🐟 물고기 도감
+      fish: FISH_KINDS.map((k) => ({ id: k.id, name: k.name, rarity: k.rarity, art: k.art, when: k.when || null, at: s.fishSeen?.[k.id] || 0, n: s.fishCount?.[k.id] || 0, big: s.fishBig?.[k.id] || 0, hand: !!HAND_FISH[k.id] })), // 🐟 물고기 도감 (big 손으로 낚은 가장 큰 cm · hand 직접 낚을 수 있는 종류)
       // 펫 도감: 집 장식 차례대로 (가게 → 떠돌이 상인 전용). 데려온 적 없으면 at 0 (화면은 흑백으로)
       pets: DECOR.filter((c) => c.pet).map((c) => {
         const e = s.petsSeen?.[c.pet];
@@ -2274,6 +2282,7 @@ export class Game {
     this.advanceWild();
     this.advanceUnicorn();
     this.advanceDig(dt, live);
+    this.advanceBait(dt, live);
     this.advanceTraining(dt, live);
     this.advanceBead(dt, live);
     this.advanceFlea(dt, live);
@@ -2765,16 +2774,54 @@ export class Game {
     this.fishTimes = (this.fishTimes || []).filter((t) => now - t < 60_000);
     if (this.fishTimes.length >= spots * 5) return fail('물고기가 너무 빨리 낚였어요');
     this.fishTimes.push(now);
-    const first = !s.fishSeen[k.id];
+    const { first, seen } = this.noteFish(k, now);
+    if (k.coins) { s.coins += k.coins; s.lifetime.coins += k.coins; } // 🥫 깡통 속 동전
+    this.earn('etc', k.coins || 0);
+    this.noteLevel(before);
+    return { ok: true, kind: k.id, first, seen, n: s.fishCount[k.id], coins: k.coins || 0 };
+  }
+  // 도감에 적고 펫 먹이통에 넣음 (일꾼이 낚은 것 · 손으로 낚은 것 모두)
+  noteFish(k, now = Date.now()) {
+    const s = this.state, first = !s.fishSeen[k.id];
     if (first) s.fishSeen[k.id] = now;
     s.fishCount[k.id] = (s.fishCount[k.id] || 0) + 1;
     if (FISH_FOOD.has(k.id)) this.expBag.fish = (this.expBag.fish || 0) + 1; // 🐟 펫 먹이통
     const seen = Object.keys(s.fishSeen).length;
     if (first) this.addLog('🐟 새 물고기: {name} (도감 {n}/{all})', { name: k.name, n: seen, all: FISH_KINDS.length });
-    if (k.coins) { s.coins += k.coins; s.lifetime.coins += k.coins; } // 🥫 깡통 속 동전
-    this.earn('etc', k.coins || 0);
+    return { first, seen };
+  }
+  // 🎣 손으로 하는 낚시 (public/fish-board.js): 낚시터나 얼음 낚시터에서. 미끼는 Claude 가 일하는 동안(boosted) 모이고, 걸린 물고기를 낚거나 놓칠 때 하나씩 씀
+  get baitBox() { return (this.state.fishing ||= { bait: BAIT.start, acc: 0, got: 0 }); }
+  get fishSpot() { return this.state.decor.some((d) => d.id === 'fishing-pier' || d.id === 'ice-fishing'); }
+  advanceBait(dt, live) {
+    if (!this.fishSpot) return;
+    const f = this.baitBox;
+    if (f.bait >= BAIT.max) { f.acc = Math.min(f.acc, BAIT.every); return; }
+    if (live && this.boosted) f.acc += dt;
+    while (f.acc >= BAIT.every && f.bait < BAIT.max) { f.acc -= BAIT.every; f.bait++; f.got++; if (f.bait === BAIT.round) this.addLog('🎣 Claude 가 일하는 동안 미끼가 {n}개 모였어요', { n: f.bait }); }
+  }
+  fishingView() {
+    const f = this.state.fishing, on = this.fishSpot;
+    return { on, bait: f ? f.bait : on ? BAIT.start : 0, got: f?.got || 0, max: BAIT.max, round: BAIT.round, every: BAIT.every, left: on && f && f.bait < BAIT.max ? Math.max(0, Math.round(BAIT.every - f.acc)) : null, big: { ...this.state.fishBig } };
+  }
+  fishLose() {
+    if (!this.fishSpot) return fail('낚시터가 없어요');
+    const f = this.baitBox;
+    if (!(f.bait >= 1)) return fail('미끼를 다 썼어요');
+    f.bait--;
+    return { ok: true, bait: f.bait };
+  }
+  fishLand(kind, cm, now = Date.now()) {
+    const s = this.state, k = Object.hasOwn(HAND_FISH, kind) ? HAND_FISH[kind] : null, before = this.level;
+    if (!k || !(cm >= k.cm[0] && cm <= k.cm[1])) return fail('없는 물고기예요');
+    if (!this.fishSpot) return fail('낚시터가 없어요');
+    const f = this.baitBox;
+    if (!(f.bait >= 1)) return fail('미끼를 다 썼어요');
+    f.bait--;
+    const { first, seen } = this.noteFish(FISH_BY_ID[kind], now), was = (s.fishBig ||= {})[kind] || 0, big = Math.round(cm * 10) / 10;
+    if (big > was) s.fishBig[kind] = big;
     this.noteLevel(before);
-    return { ok: true, kind: k.id, first, seen, n: s.fishCount[k.id], coins: k.coins || 0 };
+    return { ok: true, kind, first, seen, all: FISH_KINDS.length, was, record: big > was, big: s.fishBig[kind], n: s.fishCount[kind], bait: f.bait };
   }
   buildSnowman(i, j, now = Date.now(), rand = Math.random) {
     const s = this.state;
@@ -2805,6 +2852,7 @@ export class Game {
   // · 🎣 얼음 낚시터는 겨울에 꽁꽁 언 물 위(네 칸 모두 물길·호수)에만
   spotProblem(id, i, j, n, now = Date.now()) {
     if (id === 'swan-dock') return dockWaterNear(this.state.ground || {}, i, j) ? '' : DOCK_NEEDS_WATER;
+    if (id === 'fishing-pier') return pierWaterNear(this.state.ground || {}, i, j, n) ? '' : PIER_NEEDS_WATER;
     if (id !== 'ice-fishing') return '';
     if (this.seasonAt(now) !== 'winter') return '얼음 낚시터는 물이 꽁꽁 언 겨울에만 놓을 수 있어요';
     const k = this.iceTiles(i, j, n);
@@ -4937,6 +4985,8 @@ export class Game {
       case 'claimAchBest': return this.claimAchievementsBest(typeof action.id === 'string' ? action.id : null);
       case 'buildSnowman': return this.buildSnowman(action.i, action.j);
       case 'fishCatch': return this.fishCatch(action.kind);
+      case 'fishLand': return this.fishLand(action.kind, action.cm);
+      case 'fishLose': return this.fishLose();
       case 'removeSnowman': return this.removeSnowman(action.i, action.j);
       case 'declineOrder': return this.declineOrder(action.id);
       case 'treatAnimal': return this.treatAnimal(action.uid);
@@ -5891,6 +5941,7 @@ export class Game {
       unicorn: unicornView(s), // 🦄 별지도에 없는 별들 · 막 내려온 유니콘
       wild: wildView(s.wild, this.wildNight(), this.wildPass),
       dig: this.digView(),
+      fishing: this.fishingView(),
       expedition: this.expView(),
       flea: this.fleaView(),
       foxBead: this.legendView(EXP_BEAD), iceEgg: this.legendView(EXP_EGG), // 🌙 아기 구미호 · 🥚 눈꽃 아기 용

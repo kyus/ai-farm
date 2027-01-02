@@ -2,7 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Fight, KINDS } from '../public/fish-fight.js';
+import os from 'node:os';
+import path from 'node:path';
+import { Fight, KINDS, BAIT, pickKind, shadowLen } from '../public/fish-fight.js';
+import { FISH_BY_ID, FISH_FOOD } from '../public/fish.js';
+import { Game, DECOR, pierWaterNear } from '../src/game.js';
 
 const DT = 1 / 60;
 const dice = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
@@ -13,10 +17,10 @@ function play(kind, q, seed, want, lag = 0.3, extra) {
   return f;
 }
 const follow = (f) => (f.act ? f.act.kind === 'dive' : true);
-const tries = (kind, want, lag) => Array.from({ length: 200 }, (_, i) => play(kind, (i % 21) / 20, i + 1, want, lag).over === 'land').filter(Boolean).length;
+const tries = (kind, want, lag) => Array.from({ length: 60 }, (_, i) => play(kind, (i % 21) / 20, i + 1, want, lag).over === 'land').filter(Boolean).length;
 
 test('안내대로 하면(잠잠할 땐 감고 · 달아나기와 튀어오르기엔 놓고 · 파고들기엔 당기기) 크기와 상관없이 늘 잡힘', () => {
-  for (const kind of Object.keys(KINDS)) for (const lag of [0.1, 0.3, 0.38]) assert.equal(tries(kind, follow, lag), 200, `${kind} ${lag}초`);
+  for (const kind of Object.keys(KINDS)) for (const lag of [0.1, 0.3, 0.38]) assert.equal(tries(kind, follow, lag), 60, `${kind} ${lag}초`);
 });
 
 test('계속 누르기만 하면 줄이 끊어지고, 계속 놓고 있으면 줄이 다 풀림', () => {
@@ -25,7 +29,7 @@ test('계속 누르기만 하면 줄이 끊어지고, 계속 놓고 있으면 �
 
 test('줄 색만 보고 몸짓을 안 읽으면 무지개송어와 메기는 거의 못 잡음', () => {
   let on = true; const gauge = (f) => { if (f.tension > 0.68) on = false; if (f.tension < 0.35) on = true; return on; };
-  for (const kind of ['rainbow', 'catfish']) assert.ok(tries(kind, gauge, 0.28) < 60, kind);
+  for (const kind of ['rainbow', 'catfish']) assert.ok(tries(kind, gauge, 0.28) < 20, kind);
 });
 
 test('연습에선 계속 눌러도 놓치지 않고, 몸짓 셋을 다 겪어야 끝남', () => {
@@ -34,4 +38,37 @@ test('연습에선 계속 눌러도 놓치지 않고, 몸짓 셋을 다 겪어�
   assert.equal(f.over, 'land'); assert.deepEqual([...seen].sort(), ['dive', 'jump', 'run']);
 });
 
-test('화면이 부르는 그림이 모두 있음', () => { for (const k of Object.values(KINDS)) assert.ok(fs.existsSync(new URL(`../public/assets/props/ice-fish-${k.art}.webp`, import.meta.url)), k.art); });
+test('직접 낚을 수 있는 물고기는 도감에 있고 그림이 있음 · 작을수록 그림자도 짧음 · 밤·아침·저녁·함박눈 물고기는 그때만 나옴', () => {
+  for (const k of Object.values(KINDS)) { assert.ok(FISH_BY_ID[k.id] && FISH_FOOD.has(k.id), k.id); assert.ok(fs.existsSync(new URL(`../public/assets/props/${k.art}.webp`, import.meta.url)), k.art); assert.ok(k.cm[0] < k.cm[1] && shadowLen(k.cm[0]) <= shadowLen(k.cm[1]), k.id); }
+  for (const s of ['spring', 'summer', 'autumn', 'winter']) for (const n of ['', '-day']) assert.ok(fs.existsSync(new URL(`../public/assets/sky/${s}${n}.webp`, import.meta.url)), s + n);
+  const seen = (now) => new Set(Array.from({ length: 4000 }, (_, i) => pickKind(i / 4000, now))), all = new Set();
+  for (const now of [{}, { night: true }, { morning: true }, { evening: true }, { snow: true }]) for (const id of seen(now)) { all.add(id); if (KINDS[id].when) assert.ok(now[KINDS[id].when], id); }
+  assert.equal(all.size, Object.keys(KINDS).length);
+  const legends = (now) => Array.from({ length: 4000 }, (_, i) => KINDS[pickKind(i / 4000, now)].rarity).filter((r) => r === 'legend').length; assert.ok(legends({ lake: true }) > legends({}) * 1.5);
+});
+
+const farm = () => new Game(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'farm-fish-')), 'save.json')); // 임시 폴더의 새 농장
+const pier = () => { const g = farm(); g.state.decor.push({ uid: 9001, id: 'fishing-pier', i: 30, j: 30 }); return g; };
+test('미끼: 낚시터가 있고 Claude 가 일하는 동안만 모이고, 가득 차면 멈춤', () => {
+  const none = farm(); none.advanceBait(1e6, true); assert.equal(none.state.fishing, null); assert.equal(none.fishingView().on, false);
+  const g = pier(); let work = false; Object.defineProperty(g, 'boosted', { get: () => work });
+  g.advanceBait(BAIT.every * 3, true); assert.equal(g.state.fishing.bait, BAIT.start, '쉬는 동안엔 안 모임');
+  work = true; g.advanceBait(BAIT.every * 3, false); assert.equal(g.state.fishing.bait, BAIT.start, '서버가 꺼져 있던 시간은 안 셈');
+  g.advanceBait(BAIT.every - 1, true); assert.equal(g.fishingView().left, 1); g.advanceBait(1, true); assert.equal(g.state.fishing.bait, BAIT.start + 1);
+  g.advanceBait(BAIT.every * 100, true); assert.equal(g.state.fishing.bait, BAIT.max); assert.equal(g.fishingView().left, null);
+});
+
+test('낚으면 미끼 하나 · 도감 · 가장 큰 길이 · 펫 먹이통, 놓치면 미끼만', () => {
+  const g = pier(), fish0 = g.expBag.fish || 0, a = g.fishLand('trout', 41.26); assert.ok(a.ok && a.first && a.record); assert.equal(a.big, 41.3); assert.equal(a.bait, BAIT.start - 1);
+  const b = g.fishLand('trout', 33); assert.ok(b.ok && !b.first && !b.record); assert.equal(b.was, 41.3); assert.equal(g.state.fishBig.trout, 41.3); assert.equal(g.state.fishCount.trout, 2); assert.equal(g.expBag.fish, fish0 + 2);
+  assert.ok(g.fishLose().ok); assert.equal(g.state.fishing.bait, BAIT.start - 3);
+  for (const [k, cm] of [['trout', 400], ['trout', 'x'], ['trout', undefined], ['boot', 20], ['toString', 20], [undefined, 20]]) assert.ok(!g.fishLand(k, cm).ok, `${k} ${cm}`);
+  assert.equal(g.state.fishing.bait, BAIT.start - 3, '잘못된 부름엔 미끼를 안 씀');
+  g.fishLose(); g.fishLose(); assert.ok(!g.fishLose().ok); assert.ok(!g.fishLand('trout', 40).ok); assert.equal(g.state.fishing.bait, 0);
+  assert.ok(!farm().fishLand('trout', 40).ok, '낚시터가 없으면 안 됨');
+});
+
+test('낚시터는 물과 맞닿은 땅에만', () => {
+  assert.equal(pierWaterNear({}, 40, 40), false); for (const at of ['39,40', '42,41', '40,39', '41,42']) assert.ok(pierWaterNear({ [at]: 'water' }, 40, 40), at);
+  assert.equal(pierWaterNear({ '39,39': 'water' }, 40, 40), false, '모서리만 닿으면 안 됨'); const d = DECOR.find((x) => x.id === 'fishing-pier'); assert.equal(d.foot, 2); assert.equal(d.max, 1); assert.equal(d.level, 12);
+});

@@ -1,12 +1,36 @@
-// 🎣 힘겨루기 규칙 (화면 없이도 돌아감). hold 를 누르면 감고, 놓으면 줄을 풀어 줌.
+// 🎣 손으로 하는 낚시: 물고기 성격과 힘겨루기 규칙 (서버 src/game.js 와 화면 fish-board.js 가 같이 씀, 화면 없이도 돌아감)
+import { FISH_BY_ID, LAKE_RARE } from './fish.js';
+// 🪱 미끼: Claude 가 일한 every 초마다 하나, max 개까지. 한 판에 round 개씩 들고 감 · start 처음 낚시터를 놓았을 때 주는 것
+export const BAIT = { every: 12 * 60, max: 20, round: 5, start: 5 };
 // 지는 길은 둘: 줄이 끊어짐(tension 1) · 줄이 다 풀림(SPOOL). 이기는 길은 하나: 물고기가 발밑(LAND)까지 옴.
-// 물고기는 큰 동작 전에 꼭 몸짓(tell)을 보임 — run 달아나기: 놓기 · jump 튀어오르기: 놓기(잡고 있으면 확 당겨짐) · dive 파고들기: 꾹 당기기
 export const LAND = 1.6, SPOOL = 24;
-export const KINDS = {
-  crucian: { name: '붕어', art: 'crucian', ratio: 135 / 200, cm: [17, 33], len: 1.5, fat: 0.36, swim: 0.55, pull: 0.72, plan: ['run'], last: ['run'], gap: [2.0, 3.0], tell: 0.8, nibbles: [2, 3], bite: 0.95 },
-  rainbow: { name: '무지개송어', art: 'rainbow', ratio: 88 / 200, cm: [30, 56], len: 2.1, fat: 0.2, swim: 1.15, pull: 0.95, plan: ['jump', 'run', 'jump'], last: ['jump', 'jump'], gap: [1.3, 2.2], tell: 0.62, nibbles: [0, 2], bite: 0.7 },
-  catfish: { name: '메기', art: 'catfish', ratio: 81 / 200, cm: [45, 92], len: 3.0, fat: 0.24, swim: 0.38, pull: 1.12, plan: ['dive', 'run', 'dive'], last: ['dive', 'run'], gap: [1.5, 2.4], tell: 0.72, nibbles: [2, 5], bite: 0.95 },
+// 성격: 물고기는 큰 동작 전에 꼭 몸짓(tell 초)을 보임 — run 달아나기: 놓기 · jump 튀어오르기: 놓기(잡고 있으면 확 당겨짐) · dive 파고들기: 꾹 당기기
+// plan 되풀이하는 순서 · last 발밑까지 왔을 때의 마지막 발버둥 · gap 동작 사이 초 · nibbles 톡톡 횟수 · bite 찌가 들어가 있는 초 · swim 헤엄 빠르기
+const TEMPER = {
+  calm: { plan: ['run'], last: ['run'], gap: [2, 3], tell: 0.8, nibbles: [2, 3], bite: 0.95, swim: 0.55 },
+  leap: { plan: ['jump', 'run', 'jump'], last: ['jump', 'jump'], gap: [1.3, 2.2], tell: 0.62, nibbles: [0, 2], bite: 0.7, swim: 1.15 },
+  dig: { plan: ['dive', 'run', 'dive'], last: ['dive', 'run'], gap: [1.5, 2.4], tell: 0.72, nibbles: [2, 5], bite: 0.95, swim: 0.38 },
+  wild: { plan: ['run', 'jump', 'dive'], last: ['jump', 'dive'], gap: [1.3, 2.1], tell: 0.64, nibbles: [1, 4], bite: 0.75, swim: 0.8 },
+  legend: { plan: ['jump', 'dive', 'run', 'dive', 'jump'], last: ['jump', 'dive', 'jump'], gap: [1.1, 1.8], tell: 0.6, nibbles: [1, 4], bite: 0.7, swim: 0.7 },
 };
+const FAT = { stout: 0.36, slim: 0.2, cat: 0.24, eel: 0.12 }, PULL = { common: 0.72, uncommon: 0.92, rare: 1.08, legend: 1.2 };
+// [성격, 가장 작은 cm, 가장 큰 cm, 몸매]. 여기 없는 것(장화·가재·보물 상자…)은 얼음 낚시터 일꾼만 낚음
+const HAND = {
+  smelt: ['calm', 9, 16, 'slim'], crucian: ['calm', 17, 33, 'stout'], trout: ['leap', 28, 60, 'slim'], masu: ['leap', 18, 36, 'slim'], rainbow: ['leap', 30, 56, 'slim'],
+  catfish: ['dig', 45, 92, 'cat'], 'golden-carp': ['legend', 50, 95, 'stout'], mandarin: ['wild', 25, 55, 'stout'], eel: ['dig', 45, 95, 'eel'], chub: ['calm', 8, 17, 'slim'],
+  ayu: ['leap', 15, 28, 'slim'], sturgeon: ['legend', 90, 180, 'slim'], snakehead: ['wild', 45, 90, 'slim'], aucha: ['dig', 12, 26, 'stout'], minnow: ['calm', 7, 14, 'slim'],
+  goby: ['dig', 12, 24, 'slim'], bitterling: ['calm', 6, 12, 'stout'], loach: ['dig', 11, 21, 'eel'], lenok: ['leap', 40, 75, 'slim'], 'golden-mandarin': ['legend', 30, 62, 'stout'],
+  carp: ['wild', 40, 88, 'stout'], salmon: ['leap', 50, 92, 'slim'], bluegill: ['calm', 12, 26, 'stout'], bass: ['leap', 25, 56, 'stout'], ricefish: ['calm', 3, 6, 'slim'],
+  sculpin: ['dig', 8, 17, 'stout'], 'crystal-smelt': ['legend', 11, 19, 'slim'],
+};
+export const KINDS = Object.fromEntries(Object.entries(HAND).map(([id, [temper, lo, hi, body]]) => { const f = FISH_BY_ID[id]; return [id, { id, name: f.name, rarity: f.rarity, art: f.art, ratio: f.size[1] / f.size[0], w: f.w, when: f.when || null, cm: [lo, hi], body, fat: FAT[body], pull: PULL[f.rarity], ...TEMPER[temper] }]; }));
+export const shadowLen = (cm) => Math.max(0.72, Math.min(4.5, 0.163 * cm ** 0.696)); // 그림자 길이: 클수록 길게 (실제 크기 차례를 지킴)
+// 지금 물에 나오는 물고기 하나. r: 0 이상 1 미만 · now: fish.js fishWhen + lake(🏞️ 호숫가는 귀함·전설 두 배)
+export function pickKind(r, now = {}) {
+  const pool = Object.values(KINDS).filter((k) => !k.when || now[k.when]), w = (k) => k.w * (now.lake && (k.rarity === 'rare' || k.rarity === 'legend') ? LAKE_RARE : 1); let x = r * pool.reduce((s, k) => s + w(k), 0);
+  for (const k of pool) if ((x -= w(k)) < 0) return k.id;
+  return pool[0].id;
+}
 const GO = { run: 1.7, jump: 0.95, dive: 1.5 };
 export class Fight {
   constructor(kind, q, d, rnd = Math.random, extra = null) { // extra: 연습용으로 바꿀 값 (drill: 이만큼 몸짓을 겪기 전엔 안 끝남)

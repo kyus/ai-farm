@@ -1059,7 +1059,7 @@ const THEME_ART = [
   ['spice-stall', 30, 1, 330, 369], ['cheese-stack', 30, 1, 330, 253], ['bread-rack', 24, 1, 264, 361], ['pottery-stall', 30, 1, 352, 281],
   ['globe-stand', 18, 1, 260, 399], ['typewriter-desk', 28, 1, 308, 347], ['book-tower', 18, 1, 260, 447], ['free-library', 18, 1, 260, 449],
   ['glow-mushrooms', 18, 1, 260, 285], ['moon-swing', 30, 1, 330, 366], ['star-mobile', 16, 1, 260, 522], ['lantern-tree', 30, 1, 330, 344],
-  ['swan-dock', 28, 1, 308, 295, 27], ['sundial', 30, 1, 330, 360], ['bird-bath', 18, 1, 260, 379], ['marble-bench', 28, 1, 330, 334], ['armillary', 18, 1, 260, 563],
+  ['fishing-pier', 64, 2, 704, 529], ['swan-dock', 28, 1, 308, 295, 27], ['sundial', 30, 1, 330, 360], ['bird-bath', 18, 1, 260, 379], ['marble-bench', 28, 1, 330, 334], ['armillary', 18, 1, 260, 563],
   ['cucumber-trellis', 30, 1, 330, 334, -2], ['pot-tower', 18, 1, 260, 504, -44, 2], ['bird-feeder', 18, 1, 260, 541, -14, -2], ['hoop-tunnel', 32, 1, 330, 258, -10, -14],
   ['egg-chair', 20, 1, 264, 459, -23, -10], ['lemon-tree', 20, 1, 260, 360, -40, -2], ['planter-screen', 24, 1, 330, 432, -5, 6], ['gramophone-table', 20, 1, 260, 493, -13],
   ['trail-board', 26, 1, 286, 312, -14], ['sleeping-bags', 24, 1, 264, 252, -19], ['mushroom-stump', 22, 1, 260, 237, -22], ['firewood-jige', 24, 1, 264, 304, -11, 10],
@@ -1098,6 +1098,7 @@ const THEME_LIGHTS = {
   'typewriter-desk': { r: 12, a: 0.45, p: [[100, 42]] },
   'book-tower': { r: 13, a: 0.45, p: [[91, 62]] },
   'swan-dock': { r: 12, a: 0.45, p: [[57, 81]] },
+  'fishing-pier': { r: 14, a: 0.5, p: [[125, 128]] }, // 🎣 낚시터 부두 등
   'glow-mushrooms': { r: 9, a: 0.4, col: '140,240,235', pulse: true, p: [[95, 57], [56, 127], [196, 85]] },
   'star-mobile': { r: 6, a: 0.4, col: '255,235,160', p: [[127, 295]] },
   'lantern-tree': { r: 6, a: 0.5, col: '255,210,170', p: [[190, 155], [113, 235], [89, 131], [237, 120], [62, 230], [237, 243], [278, 221]] },
@@ -2190,7 +2191,7 @@ function cloudLobes(r, seed) {
 }
 
 export class Scene {
-  constructor(canvas, { onWildClick, onSleeperPoke, onFishCatch, onFishingClick, onSlideClick, onRocketClick, onCarriageClick, onPopcornClick, onMasterPlay, onUfoClick, onMilkClick, onIceClick, onTargetClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onPlantField, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onShardClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad, onFrontierClick, onBuildSound, onDipSound, onSelChange, onSelNote, onPetHomeClick }) {
+  constructor(canvas, { onWildClick, onSleeperPoke, onFishCatch, onFishingClick, onPierClick, onSlideClick, onRocketClick, onCarriageClick, onPopcornClick, onMasterPlay, onUfoClick, onMilkClick, onIceClick, onTargetClick, onPlotClick, onTileClick, onDragPick, onDragDrop, onPaint, onPaintEnd, onHover, onCamera, floatLayer, onPetClick, onPetHover, onBoardClick, onBoardHover, onReserve, onPlotMenu, onPlantField, onWorkerClick, onHarvestSound, onMerchantClick, onWellClick, onBalloonClick, onFireworksClick, onTrainClick, onTreeClick, onWorkshopClick, onStarClick, onShardClick, onObsSound, onGiftClick, onBubblePop, onConvClick, onPetBubble, onBuildingClick, onSnowman, onLoad, onFrontierClick, onBuildSound, onDipSound, onSelChange, onSelNote, onPetHomeClick }) {
     this.onTileClick = onTileClick;
     this.onDragPick = onDragPick;
     this.onDragDrop = onDragDrop;
@@ -2221,7 +2222,8 @@ export class Scene {
     this.onGiftClick = onGiftClick;
     this.onBubblePop = onBubblePop;
     this.onFishCatch = onFishCatch; // 🐟 양동이에 들어간 물고기 → 도감
-    this.onFishingClick = onFishingClick; // 🎣 낚시터를 누름 → 설명 창
+    this.onFishingClick = onFishingClick; // 🎣 얼음 낚시터를 누름 → 설명 창
+    this.onPierClick = onPierClick; // 🎣 낚시터를 누름 → 직접 낚시하는 창
     this.onSlideClick = onSlideClick; // 🍉 수박 미끄럼틀을 누름 → 설명 창
     this.onRocketClick = onRocketClick; // 🥕 당근 로켓을 누름 → 설명 창
     this.onMilkClick = onMilkClick; // 🍓 딸기우유 가판대를 누름 → 설명 창
@@ -2416,6 +2418,7 @@ export class Scene {
       if (nut) return this.popNut(nut.gx, nut.gy, nut.m, true); // 🌰 군밤 화로: 누르면 한 알 톡
       const fish = this.fishingAt(e);
       if (fish) return this.onFishingClick ? this.onFishingClick(fish) : this.callFisher(fish); // 🎣 누르면 설명 창 (낚시하기 → 가까운 일꾼 한 명이 와서 앉음 · 도감 보기)
+      const pier = this.decorHit(e, 'fishing-pier'); if (pier) return this.onPierClick?.(pier); // 🎣 누르면 직접 낚시하는 창
       const slide = this.slideAt(e);
       if (slide) return this.onSlideClick ? this.onSlideClick(slide) : this.callSlider(slide);
       const ice = this.decorHit(e, 'shaved-ice-stand'); if (ice && this.onIceClick) return this.onIceClick(ice); // 🍧 누르면 한턱 창 (내면 근처 일꾼 여덟까지 줄 서서 사각사각)
@@ -3477,6 +3480,12 @@ export class Scene {
     const s = this.state?.stars; if (!s) return; const n = (s.skies || 0) + (s.sky && !s.sky.done ? 1 : 0), u = this.state.unicorn, late = !!u?.open && !u.over; if (!n && !late) return; // late: 별지도에 없는 별들이 떠 있음
     if (this.skyHint) this.drawHintLabel(x, y - 84, this.skyHint); else this.drawPill(x, y - 80, `🔭${n ? ` ×${n}` : ''}${late ? ' ✨' : ''}`, false, 11);
   }
+  // 낚시터 위: 모인 미끼 수 (처음엔 말풍선). 얼음 낚시터엔 처음 한 번만
+  drawBaitTag(d, x, y) {
+    const f = this.state?.fishing; if (!f?.on) return; const pier = d.id === 'fishing-pier';
+    if (this.fishHint && (pier || !this.state.decor.some((v) => v.id === 'fishing-pier'))) return this.drawHintLabel(x, y - (pier ? 58 : 44), this.fishHint);
+    if (pier && f.bait) this.drawPill(x, y - 54, `🎣 ×${f.bait}`, f.bait >= f.round ? 'good' : false, 11);
+  }
   drawObservatory(x, y, flip) {
     const I = (n) => this.spriteImgs[`img-tree-${n}`], base = this.sp['observatory-base'];
     const floor = I('obs-dome-floor'), back = I('obs-dome-back'), body = I('obs-dome-body'), front = I('obs-dome-front');
@@ -3747,6 +3756,10 @@ export class Scene {
   }
   // 🦢 백조 보트 선착장을 못 놓는 이유 (서버 spotProblem 과 같게) — 놓을 수 있으면 ''
   dockProblem(i, j) { return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, c]) => this.wetAt(i + a, j + c)) ? '' : '백조 보트 선착장은 물길·호수와 맞닿은 땅에만 놓을 수 있어요'; }
+  // 🎣 낚시터를 못 놓는 이유 (서버 pierWaterNear 와 같게: 네 변 가운데 한 칸이라도 물과 맞닿게)
+  pierProblem(i, j, n = 2) { for (let k = 0; k < n; k++) for (const [a, c] of [[i - 1, j + k], [i + n, j + k], [i + k, j - 1], [i + k, j + n]]) if (this.wetAt(a, c)) return ''; return '낚시터는 물길·호수와 맞닿은 땅에만 놓을 수 있어요'; }
+  // 직접 낚시할 자리가 🏞️ 개척지 호숫가인지 (귀한 물고기가 두 배)
+  lakeSide(d) { if (!isLakeOpen() || !d) return false; const n = footOf(d.id); for (let a = d.i - 1; a <= d.i + n; a++) for (let c = d.j - 1; c <= d.j + n; c++) if (lakeDist(a, c) < 1) return true; return false; }
   iceOnWater(i, j, n) {
     if (this.season !== 'winter') return false;
     for (let a = i; a < i + n; a++) for (let c = j; c < j + n; c++) if (!this.iceWet(a, c)) return false;
@@ -3760,6 +3773,7 @@ export class Scene {
     const gateTile = (a, c) => FIELDS.some((f) => { const g = gateOf(f); return g.i === a && g.j === c; });
     const iceOnWater = id === 'ice-fishing' && this.iceOnWater(i, j, n); // 겨울이 끝나면 서버가 창고로
     if (id === 'ice-fishing' && !iceOnWater) return false; // 🎣 얼음 낚시터는 꽁꽁 언 물길·호수 위에만 (일반 땅·둑에 걸친 자리는 안 됨)
+    if (id === 'fishing-pier' && this.pierProblem(i, j, n)) return false; // 🎣 낚시터도
     if (id === 'swan-dock' && this.dockProblem(i, j)) return false; // 🦢 선착장은 물길·호수와 맞닿은 땅에만
     const doorAxis = HOUSE.flip ? 'i' : 'j';
     if (this.plateauProblem(i, j, n, id)) return false; // 🏞️ 언덕 위엔 동물 집·놀이 시설·물길은 아직 안 됨
@@ -6948,6 +6962,7 @@ export class Scene {
     if (d.id === 'spirit-gate') return this.gateFx(d, x, y, draw);
     if (FLEA_AT[d.id]) return this.fleaFx(d, x, y, draw);
     if (d.id === 'heart-tree') { const f = this.state?.expedition?.heart?.floor; if (f > 1 && !this.edit && !this.reveal && this.cam.z > 0.8) draw.push({ base: 1e9, f: () => this.drawHintLabel(x + REVEAL.door[0] * (d.flip ? -1 : 1), y - 26, tr({ k: '{n}층', v: { n: f } })) }); return; }
+    if (d.id === 'fishing-pier' || d.id === 'ice-fishing') draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawBaitTag(d, x, y) });
     if (d.id === 'observatory') draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawSkyTag(d, x, y) });
     if (d.id === 'dig-site') { draw.push({ base: iso.y(d.i + footOf(d.id), d.j + footOf(d.id)) - 4 + 0.02, f: () => this.drawDigFx(d, x, y) }); return; }
     if (d.id === 'dew-spring') { draw.push({ base: iso.y(d.i + 1, d.j + 1) - 4 + 0.02, f: () => this.drawDewFx(d, x, y, seed) }); return; }
@@ -9881,7 +9896,7 @@ export class Scene {
     this.hoverPet = g?.uid ?? null;
     const ws = !g && !board ? this.workshopAt(e) : null;
     this.hoverUid = ws?.uid ?? null; // 마우스를 올린 목장·닭장에만 ⬆ 증축 표시
-    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.guestBadgeAt(e) || this.starAt(e) || this.wild?.hit(e) || this.uni?.hit(e) || this.shardAt(e) || this.frontierAt(e) || this.eggAt(e) || this.sleeperAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e) || this.fishingAt(e) || this.slideAt(e) || this.rocketAt(e) || this.carriageAt(e) || this.popcornAt(e) || this.ufoAt(e) || this.milkAt(e) || this.catapultAt(e) || this.decorHit(e, 'grape-trampoline') || this.decorHit(e, 'pineapple-stage')) { // 🍉🥕 누르면 일꾼을 부를 수 있는 명인 꾸미기도 손가락
+    if ((!g && !board && (this.wellAt(e) || ws || this.upBuildingAt(e))) || this.guestBadgeAt(e) || this.starAt(e) || this.wild?.hit(e) || this.uni?.hit(e) || this.shardAt(e) || this.frontierAt(e) || this.eggAt(e) || this.sleeperAt(e) || this.giftAt(e) || this.bubbleAt(e) || this.convAt(e) || this.brazierAt(e) || this.fishingAt(e) || this.decorHit(e, 'fishing-pier') || this.slideAt(e) || this.rocketAt(e) || this.carriageAt(e) || this.popcornAt(e) || this.ufoAt(e) || this.milkAt(e) || this.catapultAt(e) || this.decorHit(e, 'grape-trampoline') || this.decorHit(e, 'pineapple-stage')) { // 🍉🥕 누르면 일꾼을 부를 수 있는 명인 꾸미기도 손가락
       this.onBoardHover?.(false); this.onPetHover?.(null); this.onHover(null);
       this.hover = -1; this.cv.style.cursor = 'pointer';
       return;

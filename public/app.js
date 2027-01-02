@@ -4,12 +4,13 @@ import { createDiary, paintCrayon } from './diary.js';
 import { Music } from './music.js';
 import { HEART_LINES, SPECIAL_LINES, GUEST_LINES } from './villager-lines.js';
 import { SEASONS, SEASON_INFO, SNOWMAN_KINDS, currentSeason } from './season.js';
-import { FISH_KINDS, FISH_BY_ID, FISH_RARITY, FISH_WHEN } from './fish.js';
+import { FISH_KINDS, FISH_BY_ID, FISH_RARITY, FISH_WHEN, fishWhen } from './fish.js';
 import { CONSTELLATION, CONSTELLATIONS } from './stars.js';
 import { RELIC } from './relics.js';
 import { relicBookBody, relicFig, relicPips, fxText } from './relicbook.js';
 import { createDigBoard } from './dig-board.js';
 import { createSkyBoard } from './sky-board.js';
+import { createFishBoard } from './fish-board.js';
 import { constellationSvg, starBookBody } from './starbook.js';
 import { Sfx, TripSfx } from './sfx.js';
 import { setHtmlKeepScroll } from './keep-scroll.js';
@@ -854,6 +855,11 @@ function tripOf() { const X = state.expedition, run = X?.run, going = run?.phase
 // 🔭 별자리 찾기: 관측소를 누르면 밤하늘이 열림 (별자리 도감은 그 아래 단추로)
 const SKY_SEEN = 'farm-sky-seen'; let skyEarned = null; // 일해서 받은 별지도 수 (늘면 한 줄 알림)
 const skyBoard = createSkyBoard({ act: actResult, getState: () => state, sfx: digSfx, iconize, fmtCost, openBook: () => openStarBook(), obsArt: (tilt) => scene.obsPortrait(tilt), neigh: () => sfx.dip?.('neigh'), onOpen: () => { scene.paused = true; }, onClose: () => { scene.paused = false; } }); // 밤하늘이 화면을 다 덮는 동안 농장은 안 그림
+// 🎣 직접 낚시: 낚시터(또는 겨울 얼음 낚시터)를 누르면 물가로
+let pierAt = null, baitHad = null; // 누른 낚시터 · 지난번 미끼 수 (한 판만큼 모이면 한 줄 알림)
+const fishBoard = createFishBoard({ act: actResult, getState: () => state, sfx: digSfx, openDex: () => diary.show('fish'), hungry: () => !!state.expedition && !state.expedition.early, onOpen: () => { scene.paused = true; }, onClose: () => { scene.paused = false; scene.fishHint = ''; },
+  look: () => ({ season: scene.season, when: { ...fishWhen(scene.hourNow(), state.weather === 'rain'), lake: scene.lakeSide(pierAt) } }) });
+function openFishing(d) { pierAt = d; fishBoard.open(); }
 function openSky() { if (!scene.isNight()) return skyBoard.rest(); localStorage.setItem(SKY_SEEN, '1'); scene.skyHint = ''; return state.stars?.sky || state.stars?.skies || state.unicorn?.open ? skyBoard.open() : openStarBook(); } // 하늘은 밤(19~6시)에만
 // 🍄 숲의 심장 1층을 이기고 농장으로 돌아오면: 이끼 숲을 덮은 구름이 걷히고 그리로 화면을 옮겨 보여 줌
 let mossNews = false, holdUntil = 0, popHeld = 0;
@@ -2085,7 +2091,8 @@ const scene = new Scene($('farm'), {
       fishCard(k, { seen: r.seen, coins: r.coins, milestone });
     } else if (r.coins) toast(t('💰 {name}에서 동전이 쏟아졌어요 +{n}🪙', { name: t(FISH_BY_ID[r.kind].name), n: fmtCost(r.coins) }));
   },
-  // 🎣 낚시터를 누르면: 어떻게 낚는지 설명 + 낚시하기(가까운 일꾼을 불러 1분 낚시) · 도감 보기
+  onPierClick: openFishing,
+  // 🎣 얼음 낚시터를 누르면: 직접 낚시하기 · 어떻게 낚는지 설명 + 낚시하기(가까운 일꾼을 불러 1분 낚시) · 도감 보기
   async onFishingClick(d) {
     const tok = (fishSpotTok = {}); // 그림: 새것 구경 창과 같은 장면(얼음판 위 낚시터 · 낚시하는 일꾼 · 구경하는 고양이)을 창이 열려 있는 동안 움직임
     let last = performance.now();
@@ -2100,10 +2107,11 @@ const scene = new Scene($('farm'), {
     };
     requestAnimationFrame(loop);
     const pick = await confirmBox({ title: `🎣 ${t('얼음 낚시터')}`, body: `<canvas class="fish-spot-cv"></canvas>
-      <p>${t('일꾼이 통나무 의자에 앉아 1분 동안 낚시해요 (보통 두세 마리)')}</p>
+      <p>${t('얼음을 깨고 직접 낚거나, 일꾼을 불러 1분 동안 낚게 해요 (보통 두세 마리)')}</p>
       <p>${t('낚은 물고기는 일기장 🐟 물고기 도감에 모여요 — 밤·아침·저녁·함박눈에만 나오는 물고기도 있어요')}</p>
       <p class="muted">${t('쉬는 일꾼이 스스로 와서 낚을 때도 있어요')}</p>`,
-      buttons: [['fish', `🎣 ${t('낚시하기')}`, 'go'], ['dex', `🐟 ${t('도감 보기')}`, 'alt']] });
+      buttons: [['hand', `🎣 ${t('직접 낚시하기')}${state.fishing?.bait ? ` · ${t('미끼')} ${state.fishing.bait}` : ''}`, 'go'], ['fish', `🧑‍🌾 ${t('일꾼 부르기')}`, 'alt'], ['dex', `🐟 ${t('도감 보기')}`, 'alt']] });
+    if (pick === 'hand') return openFishing(d);
     if (pick === 'dex') return diary.show('fish');
     if (pick !== 'fish') return;
     const r = scene.callFisher(d);
@@ -2577,7 +2585,7 @@ function update(s) {
   if (gOld && gNew && gNew.masters > gOld.masters && gNew.masters > 1) toast(t('🌟 황금열매가 더 넉넉해졌어요 — 명인 작물 {n}종, 한 번에 +{p}%', { n: gNew.masters, p: Math.round((gNew.masters - 1) * (gNew.perMaster ?? 0.25) * 100) }));
   state = s;
   scene.setState(s);
-  digBoard.refresh(); skyBoard.refresh();
+  digBoard.refresh(); skyBoard.refresh(); fishBoard.refresh();
   for (const id of opened) {
     if (id === 'moss') { mossNews = true; showMoss(); continue; }
     const z = s.frontier?.find((x) => x.id === id);
@@ -3200,6 +3208,8 @@ function renderHud() {
   scene.growSpot = gu?.cost != null && state.coins >= gu.cost ? { at: gp.at, text: `${t('밭 +2칸')} · ${fmt(gu.cost)}🪙` } : null; // 🟫 넓힐 수 있는 칸에 표시
   { const n = state.stars?.skyEarned; if (n != null) { if (skyEarned != null && n > skyEarned && !skyBoard.on) toast(t('🔭 Claude 가 2시간 일해서 별지도가 한 장 왔어요'), 4200); skyEarned = n; } }
   scene.skyHint = !localStorage.getItem(SKY_SEEN) && !state.stars?.solved ? t('밤하늘에 뭔가 보여요 — 눌러 보세요') : state.unicorn?.open && !state.unicorn.met ? t('처음 보는 별들이 떴어요 — 눌러 보세요') : '';
+  { const f = state.fishing; if (f?.on) { if (baitHad != null && baitHad < f.round && f.bait >= f.round && !fishBoard.on) toast(t('🎣 Claude 가 일하는 동안 미끼가 {n}개 모였어요', { n: f.bait }), 4200); baitHad = f.bait; } }
+  scene.fishHint = state.fishing?.on && state.fishing.bait && !localStorage.getItem('farm-fish-taught') ? t('물속에 뭔가 어른거려요 — 눌러 보세요') : '';
   const S0 = state.dig?.site; scene.digHint = S0 ? (S0.first && !Object.keys(S0.dug).length ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : '') : state.dig?.shards?.length && !localStorage.getItem(DIG_SHARD_SEEN) ? t('반짝! 뭔가 묻혀 있어요 — 눌러 보세요') : state.dig?.shards?.length >= 3 ? t('조각이 가득 찼어요 — 주우면 다시 파요') : '';
   syncSpreadUndo();
   $('coins').textContent = fmt(hudShow?.coins ?? s.coins);
@@ -5331,7 +5341,7 @@ async function onDecorTile(tile, e) {
     return ok;
   }
   if (!scene.canPlace(tile.i, tile.j, g.uid || 0, footOf(g.id), g.id, g.flip)) {
-    const why = scene.plateauProblem(tile.i, tile.j, footOf(g.id), g.id) || (g.id === 'stepping-stones' ? scene.stoneProblem(tile.i, tile.j, g.flip) : g.id === 'ice-fishing' ? scene.iceFishingProblem(tile.i, tile.j, footOf(g.id)) : g.id === 'swan-dock' ? scene.dockProblem(tile.i, tile.j) : ''); // 물 위 디딤돌·얼음 낚시터·물가 선착장은 왜 안 되는지
+    const why = scene.plateauProblem(tile.i, tile.j, footOf(g.id), g.id) || (g.id === 'stepping-stones' ? scene.stoneProblem(tile.i, tile.j, g.flip) : g.id === 'ice-fishing' ? scene.iceFishingProblem(tile.i, tile.j, footOf(g.id)) : g.id === 'swan-dock' ? scene.dockProblem(tile.i, tile.j) : g.id === 'fishing-pier' ? scene.pierProblem(tile.i, tile.j, footOf(g.id)) : ''); // 물 위 디딤돌·얼음 낚시터·물가 선착장은 왜 안 되는지
     return toast(t(why || (PASS_UNDER.has(g.id) ? '여기엔 놓을 수 없어요 — 문 앞이면 R 로 방향을 돌려 보세요' : '여기엔 놓을 수 없어요')));
   }
   if (g.uid) {
@@ -6195,7 +6205,7 @@ const queueUpdate = (...a) => { pendingUpdate = a; pumpNotices(); };
 // 큰 알림이 떠 있는 동안 작은 말풍선(놓을 것·꾸미기 첫 안내·효과음)은 숨김
 let noticeLoading = false; // 마을 소식 공고를 준비하는 중(바뀐 점 불러오는 중): 그 틈에 하루 결산이 먼저 떠서 구경 창 순서가 밀리지 않게
 const horseUp = () => { const L = (state.expedition?.mounts || []).filter((m) => m.ok); return L[Math.floor(Math.random() * L.length)]?.pet; }; // 배달 나갈 말: 여럿이면 아무나
-function bigOpen() { return digBoard.on || skyBoard.on || noticeLoading || !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
+function bigOpen() { return digBoard.on || skyBoard.on || fishBoard.on || noticeLoading || !$('thanks').hidden || recapBusy || diary.recapOpen || !!rewardFor || !!showcase; }
 let wasBig = null;
 function pumpNotices() {
   if (outing()) return;
