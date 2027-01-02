@@ -8,7 +8,7 @@ import { drawGrow, LAP_S } from './legend-glow.js';
 import { FISH_KINDS, rollFish, fishWhen } from './fish.js';
 import { KINDS as HAND_FISH, LORDS, kindOf, woodFishId, printId, printOf, printWide, isTrophy } from './fish-fight.js';
 import { LAKE, LAKE_CLEAR, shoreDist, startPondDist, isLake, largestWater, shoreTiles, setLakeOpen, isLakeOpen, lakeDist, wheelReach, wheelFront } from './water.js';
-import { FOUR_WAY, turnOf } from './turns.js';
+import { turnArt } from './turns.js';
 import { gateOn, inHole, GATE_Z, MID, drawSwirl, drawGateLit, drawGateFloor, drawPortalBurst, PORTAL_ART, PORTAL_OPEN } from './portal.js';
 import { WildFoal, Unicorn } from './wild.js';
 import { Envoy, ENVOY, ENVOY_HOME, drawNotice } from './envoy.js';
@@ -1105,6 +1105,18 @@ const isWoodFish = (id) => !!id?.startsWith('wood-fish-'); // 🐟 목어 (tools
 for (const k of Object.values(LORDS)) { const id = woodFishId(k.season); IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: 142, ay: 265, crown: 0 }; IMG_TREES[`${id}-body`] = { src: `/assets/props/${id}-body.webp`, ax: 284, ay: 530, crown: 0 }; }
 for (const kind of [...Object.keys(HAND_FISH), ...Object.keys(LORDS)]) IMG_TREES[printId(kind)] = { src: `/assets/props/${printId(kind)}.webp`, ax: 143, ay: 322, crown: 0 }; // 🖌️ 어탁 액자 (300×369 · tools/fish-print.py) — 가진 것만 그때 불러옴 (loadPrint)
 const PRINT_TAG = { x: 128.6, y: 266, k: 0.187, e: -0.15 }, PRINT_BOW = [262, 30]; // 나무패 가운데·가로 기울기·세로 누움 · 월척 리본 자리 (그림 px)
+// 🪑 의자 뒷모습 (turns.js 의 BACKED): 앞모습과 같은 배율로 줄여, 칸 가운데를 축으로 반 바퀴 돌린 자리에 기준점을 둠. [id, 그림 폭, 높이, 기준점 x, y, 그림 px 하나의 농장 크기]
+const CHAIR_BACKS = [
+  ['bench', 258, 240, 132, 188, 24 / 260],
+  ['rocking-chair', 263, 278, 133, 214, 22 / 260],
+  ['camp-chair', 261, 236, 127, 191, 24 / 264],
+  ['egg-chair', 264, 473, 121, 408, 20 / 264],
+  ['garden-sofa', 375, 280, 188, 206, 30 / 374],
+  ['cushion-bench', 314, 293, 148, 233, 30 / 330],
+  ['marble-bench', 321, 311, 165, 220, 28 / 330],
+  ['swing', 307, 356, 152, 283, 40 / 300],
+];
+for (const [id, , , ax, ay] of CHAIR_BACKS) IMG_TREES[`${id}-back`] = { src: `/assets/props/${id}-back.webp`, ax, ay, crown: 0 };
 for (const [id, w, n, W, H, dy, dx = 0] of THEME_ART) IMG_TREES[id] = { src: `/assets/props/${id}.webp`, ax: W / 2 + dx, ay: themeAy(W, H, dy), crown: 0 }; // dx(그림 px): 바닥 가운데가 그림 가운데에서 비낀 만큼
 // 🎪 밤에 켜지는 테마 소품: 그림 픽셀 자리 [x, y] (그림 원본 크기 기준) · r 빛 반경 · a 세기 · col 빛깔 · pulse 반딧불처럼 깜빡
 const THEME_DIM = Object.fromEntries(THEME_ART.map(([id, w, n, W, H, dy, dx = 0]) => [id, { K: w / W, ax: W / 2 + dx, ay: themeAy(W, H, dy) }]));
@@ -1368,6 +1380,7 @@ const DECOR_ART = {
   'milk-cans': 'milk-cans', 'veg-baskets': 'veg-baskets', 'weathervane': 'weathervane', 'water-pump': 'water-pump', 'tool-rack': 'tool-rack', 'knitting-basket': 'knitting-basket', 'old-suitcases': 'old-suitcases', 'newspaper-stand': 'newspaper-stand', 'jangdokdae': 'jangdokdae', 'swing': 'swing', 'parasol-table': 'parasol-table', 'rose-arch': 'rose-arch', 'lemonade-stand': 'lemonade-stand', 'hammock': 'hammock', 'quilt-rack': 'quilt-rack',
 };
 for (const [id, w] of THEME_ART) { TREE_VARIANTS[id] = { img: id, w }; DECOR_ART[id] = id; } // 🎪 테마 소품
+for (const [id, W, , , , k] of CHAIR_BACKS) TREE_VARIANTS[`${id}-back`] = { img: `${id}-back`, w: W * k };
 for (const r of Object.values(RELICS).flat()) for (const id of [`relic-${r.id}`, `relic-gold-${r.id}`]) { TREE_VARIANTS[id] = { img: id, w: 25 }; DECOR_ART[id] = id; }
 for (const k of Object.values(LORDS)) { const id = woodFishId(k.season); TREE_VARIANTS[id] = { img: id, w: 25 }; TREE_VARIANTS[`${id}-body`] = { img: `${id}-body`, w: 25 }; DECOR_ART[id] = id; }
 for (const kind of [...Object.keys(HAND_FISH), ...Object.keys(LORDS)]) { const id = printId(kind); TREE_VARIANTS[id] = { img: id, w: 30 }; DECOR_ART[id] = id; } // 🖌️ 폭은 낚은 길이대로 (syncPrints)
@@ -1402,8 +1415,8 @@ let labStage = 0;
 const NARU_ARTS = ['errand-center', 'errand-center-2', 'errand-center-3', 'errand-center-4'], NARU_UP = [66, 92, 106, 106];
 let naruHome = 0;
 const artOf = (d) => {
-  const turn = FOUR_WAY.has(d.id) ? turnOf(d) : 0;
-  if (turn) return `${d.id}-${turn === 2 ? 'back' : 'turn'}`;
+  const turn = turnArt(d);
+  if (turn) return d.id + turn;
   if (d.id === 'errand-center') return NARU_ARTS[Math.min(naruHome, NARU_ARTS.length - 1)];
   if (d.id === 'seed-lab') return LAB_ART[Math.min(labStage, LAB_ART.length - 1)];
   const v = DECOR_SIZES[d.id];
@@ -1711,12 +1724,18 @@ const PARTS = {
   // 닭 풍향계: 위쪽 닭·화살표가 기둥 축(x=80)을 중심으로 돎 (가로 폭을 cos 로 줄여 세로축 회전처럼)
   // 🪑 흔들의자: 흔들판 바닥 가운데를 축으로 앞뒤로 까딱 (앉으면 더 크게)
   'rocking-chair': { kind: 'sway', pivot: [140, 318], move: [[0, 0], [260, 0], [260, 337], [0, 337]] },
+  'rocking-chair-back': { kind: 'sway', pivot: [128, 258], move: [[0, 0], [263, 0], [263, 278], [0, 278]] },
   weathervane: { kind: 'spin', pivot: [80, 0], move: [[0, 0], [150, 0], [150, 122], [46, 122], [46, 145], [0, 145]] },
   // 그네: 의자·밧줄이 들보 아래 매듭에서 앞뒤로. keep: 정지층에 원래 의자를 남김 (흔들 때 뒤로 빈 틈 대신 나무색이 비침)
   swing: {
     kind: 'sway', pivot: [150, 66], keep: true,
     move: [[94, 66], [117, 66], [125, 146], [186, 176], [189, 104], [203, 104], [201, 140], [194, 190], [185, 228], [178, 246], [170, 272], [158, 272], [70, 226], [64, 192], [72, 186]],
     over: [[208, 95], [232, 95], [232, 300], [178, 300], [180, 250], [186, 228], [196, 190], [203, 140]],
+  },
+  'swing-back': { // 뒤에서 본 그네: 앞쪽 다리와 그 가로대가 의자를 가림
+    kind: 'sway', pivot: [154, 70], keep: true,
+    move: [[101, 107], [122, 107], [133, 188], [150, 190], [183, 174], [174, 172], [164, 172], [164, 165], [174, 160], [189, 67], [208, 67], [222, 160], [232, 166], [230, 186], [232, 196], [222, 230], [210, 232], [138, 262], [130, 271], [112, 262], [108, 250], [74, 234], [74, 207], [88, 200], [96, 168]],
+    over: [[69, 97], [86, 94], [138, 345], [124, 354], [108, 346], [93, 268], [33, 236], [33, 222], [46, 216], [88, 238], [66, 125]],
   },
   // 해먹: 천을 통째로 기울이지 않고 휘게 함 (warp). 양쪽 고리·영역 테두리는 고정, 가운데 배가 가장 많이 흔들림
   // ends: 두 고리(이 선을 따라 가운데일수록 크게), dir: 흔들리는 방향(바닥의 다른 축), amp: 최대 이동(원본 px)
@@ -1749,6 +1768,26 @@ const SEATS_TURNED = {
   'parasol-table-turn': [{ p: [76, 514], dir: 'right' }, { p: [100, 671], dir: 'up', over: CHAIR_BACK }],
   'parasol-table-back': [{ p: [94, 671], dir: 'up', over: CHAIR_BACK.map(([x, y]) => [x - 6, y]) }, { p: [474, 671], dir: 'up', over: CHAIR_BACK.map(([x, y]) => [574 - x, y]) }],
 };
+// 🪑 등을 보이는 의자: 앉을 칸은 등받이 반대쪽(front), 등받이·가까운 팔걸이가 앉은 일꾼을 가림 (그네·흔들의자는 흔들리는 대로 같이)
+Object.assign(SEATS_TURNED, {
+  'bench-back': [{ p: [114, 110], dir: 'up', front: [-0.5, 0.5], over: [
+    [[70, 100], [78, 82], [90, 78], [100, 80], [230, 14], [236, 4], [252, 4], [256, 16], [248, 30], [240, 30], [232, 100], [241, 155], [233, 161], [222, 155], [218, 115], [208, 112], [76, 180], [84, 232], [76, 238], [66, 232], [60, 195], [62, 140]],
+    [[0, 125], [5, 110], [20, 105], [40, 114], [66, 129], [66, 140], [50, 138], [33, 130], [30, 147], [12, 147]],
+  ] }],
+  'rocking-chair-back': [{ p: [122, 140], dir: 'up', front: [-0.5, 0.5], over: [
+    [[124, 42], [142, 42], [140, 62], [138, 90], [135, 104], [132, 116], [131, 142], [127, 187], [115, 187], [119, 142], [120, 112], [121, 60]],
+    [[138, 58], [150, 54], [160, 44], [210, 21], [222, 26], [232, 24], [232, 50], [140, 90]],
+    [[228, 2], [244, 2], [243, 20], [238, 55], [230, 95], [218, 142], [208, 142], [216, 95], [224, 55], [226, 20]],
+    [[148, 84], [155, 82], [154, 108], [149, 150], [146, 180], [139, 180], [141, 150], [145, 108]], [[168, 76], [175, 74], [174, 102], [169, 150], [165, 172], [158, 172], [159, 150], [164, 102]],
+    [[189, 68], [195, 66], [194, 94], [190, 130], [184, 163], [177, 163], [179, 130], [184, 94]], [[207, 58], [215, 56], [212, 84], [206, 128], [200, 154], [194, 154], [196, 128], [202, 84]],
+    [[28, 108], [32, 100], [48, 98], [62, 104], [90, 128], [122, 138], [122, 152], [85, 146], [50, 122], [34, 122]], [[46, 122], [57, 122], [61, 158], [51, 158]], [[79, 142], [88, 144], [90, 172], [81, 172]],
+  ] }],
+  'swing-back': [{ p: [158, 216], dir: 'up', front: [-0.5, 0.5], over: [
+    [[134, 203], [146, 201], [216, 168], [220, 162], [229, 164], [229, 200], [219, 230], [208, 229], [140, 261], [130, 270], [122, 262]],
+    [[109, 108], [118, 108], [129, 232], [135, 234], [134, 243], [108, 232], [108, 216], [119, 220]],
+  ] }],
+});
+const seatsOf = (d) => SEATS_TURNED[artOf(d)] || SEATS[d.id];
 const SEATS = {
   bench: [{ p: [115, 150], dir: 'down' }],
   swing: [{ p: [130, 215], dir: 'down' }],
@@ -12928,7 +12967,7 @@ export class Scene {
 
   // 앉은 일꾼의 화면 위치: 좌석 점(원본 px)을 장식 그림 좌표로 옮김. 그네는 의자와 같은 각도로 흔들림
   seatPose(f) {
-    const d = this.state?.decor?.find((x) => x.uid === f.seat.uid), S = d && (SEATS_TURNED[artOf(d)] || SEATS[d.id])?.[f.seat.k];
+    const d = this.state?.decor?.find((x) => x.uid === f.seat.uid), S = d && seatsOf(d)?.[f.seat.k];
     if (!S) { f.seat = null; f.seatGoal = null; f.wait = Math.min(f.wait, 0.5); return null; } // 앉은 장식이 없어짐(창고로·겨울이 끝나 낚시터가 들어감 등): 바로 일어나 다른 데로
     if (d.id === 'swan-dock') { const q = this.swanRidePose(f, d); if (q) return q; } // 🦢 보트에 탔으면 보트를 따라
     const art = d.id === 'lantern-pavilion' && this.daylight().night > 0.4 ? 'lantern-pavilion-lit' : artOf(d), s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`]; // 밤엔 등불 켠 그림으로 덮음
@@ -12972,13 +13011,14 @@ export class Scene {
     const n = footOf(d.id), base = n > 1 ? iso.y(d.i + n, d.j + n) - 4 : y + this.decorLift(d); // 🏞️ 정렬은 평지 자리 기준 (언덕 위 의자는 그림만 올림)
     const dir = !d.flip ? S.dir : S.dir === 'down' ? 'right' : S.dir === 'right' ? 'down' : S.dir;
     const L = P?.over && this.partsOf(art);
-    const over = S.over ? () => this.drawSeatOver(art, S.over, x, y, d.flip, frame) : L?.over ? () => this.drawLayer(art, L.over, x, y, d.flip) : null;
+    const sway = P?.kind === 'sway' && a ? { a, p: P.pivot } : null;
+    const over = S.over ? () => { this.drawSeatOver(art, S.over, x, y, d.flip, frame, sway); if (L?.over) this.drawLayer(art, L.over, x, y, d.flip); } : L?.over ? () => this.drawLayer(art, L.over, x, y, d.flip) : null;
     const lean = d.id === 'ice-fishing' && this.fishSt?.[d.uid || 1]?.hooked ? FISH_LEAN * fishEnv(this.t - this.fishSt[d.uid || 1].caught) : 0; // 🎣 낚아 올릴 때 뒤로 젖힘
     const rdir = ride && (!d.flip ? ride.dir : ride.dir === 'down' ? 'right' : ride.dir === 'right' ? 'down' : ride.dir === 'left' ? 'up' : ride.dir === 'up' ? 'left' : ride.dir);
     return { x: x + m * (qx - s.ax), y: y + (qy - s.ay), a: (a + lean) * m, dir: rdir || dir, base: base + 0.001, over, lie: S.lie && { hx: S.head[0] * m, hy: S.head[1] }, m, ride };
   }
   // 앉은·누운 일꾼 위를 다시 덮는 장식 앞부분 (원본 px 다각형). 해먹은 지금 흔들림 프레임의 천을 그림
-  drawSeatOver(art, poly, x, y, flip, frame) {
+  drawSeatOver(art, poly, x, y, flip, frame, sway) {
     const s = this.sp[art], img = this.spriteImgs[`img-tree-${art}`], ctx = this.ctx;
     if (!s || !img) return;
     const r = s.w / img.width, L = frame && this.partsOf(art);
@@ -12986,6 +13026,7 @@ export class Scene {
     ctx.translate(x, y);
     if (flip) ctx.scale(-1, 1);
     ctx.translate(-s.ax, -s.ay);
+    if (sway) { const px = sway.p[0] * r, py = sway.p[1] * r; ctx.translate(px, py); ctx.rotate(sway.a); ctx.translate(-px, -py); } // 흔들리는 의자의 등받이는 같은 각도로
     ctx.beginPath(); // 다각형 하나 또는 여럿 (정자: 앞 기둥 + 처마 등불)
     for (const P of Array.isArray(poly[0][0]) ? poly : [poly]) { P.forEach(([px, py], k) => ctx[k ? 'lineTo' : 'moveTo'](px * r, py * r)); ctx.closePath(); }
     ctx.clip();
@@ -13073,7 +13114,7 @@ export class Scene {
       // 레모네이드 노점 앞에서도 쉼
       ...dec.filter((d) => d.id === 'lemonade-stand').map((d) => ({ i: d.i + 0.5, j: d.j + 1.5, eat: true })),
       // 벤치·그네·파라솔 테이블 의자에는 앉고, 해먹에는 누워 잠 (앞 칸까지 걸어가서)
-      ...dec.filter((d) => SEATS[d.id] && (d.id !== 'swan-dock' || (this.swanHome(d) && (!this.dockIced(d) || Math.random() < 0.3)))) /* ❄️ 겨울엔 가끔만 와서 얼어붙은 보트를 보고 감 */.flatMap((d) => SEATS[d.id].map((S, k) => ({ ...(S.front ? { i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip] } : seatFront(d)), seat: { uid: d.uid, k }, eat: d.id === 'parasol-table', callOnly: S.callOnly && SEAT_PIN !== d.id, dress: d.id === 'pumpkin-carriage' }))).filter((p) => !p.callOnly || (rest && Math.random() < ROCKET_REST_CHANCE)).filter((p) => !p.dress || this.wantsParty(who)), // 🥕 로켓은 주로 불렀을 때 · 쉬러 갈 때는 가끔만 후보에 (확인용 ?seat= 이면 늘 넣음)
+      ...dec.filter((d) => SEATS[d.id] && (d.id !== 'swan-dock' || (this.swanHome(d) && (!this.dockIced(d) || Math.random() < 0.3)))) /* ❄️ 겨울엔 가끔만 와서 얼어붙은 보트를 보고 감 */.flatMap((d) => seatsOf(d).map((S, k) => ({ ...(S.front ? { i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip] } : seatFront(d)), seat: { uid: d.uid, k }, eat: d.id === 'parasol-table', callOnly: S.callOnly && SEAT_PIN !== d.id, dress: d.id === 'pumpkin-carriage' }))).filter((p) => !p.callOnly || (rest && Math.random() < ROCKET_REST_CHANCE)).filter((p) => !p.dress || this.wantsParty(who)), // 🥕 로켓은 주로 불렀을 때 · 쉬러 갈 때는 가끔만 후보에 (확인용 ?seat= 이면 늘 넣음)
       // 🌳 세계수 그늘은 마을 쉼터: 자리를 한 번 더 넣어 더 자주 감
       ...dec.filter((d) => d.id === 'world-tree').flatMap((d) => SEATS[d.id].map((S, k) => ({ i: d.i + S.front[+!!d.flip], j: d.j + S.front[+!d.flip], seat: { uid: d.uid, k } }))),
       ...this.poolRest(), { i: 13.5, j: 12.5 }, { i: door().i + 0.6, j: door().j + 0.8 },

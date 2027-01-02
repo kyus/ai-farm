@@ -17,11 +17,11 @@ brings the news to any open farm tab, listing what changed since the version tha
 - 🎩 Let every lord of the water go and Byeoljubu, the Dragon King's errand-runner, comes up the waterway — set down the Rabbit Wanted Notice and he'll stay there and swim your water
 - 🪱 Bait gathers while Claude works — one every 12 minutes, up to twenty
 - 🪵 You can fold the top bar away — click ▴ under the wooden board to shrink it to a small sign with just your coins, sun and water, and click the sign to bring it back
-- 🪑 The Parasol table and the Café Table can face four ways — press R while holding one to turn it
+- 🪑 Eight seats such as the bench, swing, rocking chair and camp chair, plus the Parasol table and the Café Table, can face four ways — press R while holding one to turn it
 - 🧱 Fixed big decorations such as the windmill, hot spring and pond sticking out through the walls or fences around them
 - 🧺 Fixed the picnic mat sitting off its tiles, and its basket being covered by a wall behind it
 - 🔍 Fixed the farm stuttering while you zoom in and out
-- 🐰 Fixed the white patches in the rabbit hutch's wire mesh and the rose arch, and the holes in the poodle house's eaves and cushion
+- 🐰 Fixed the white patches in the rabbit hutch's wire mesh, the rose arch and the swing, and the holes in the poodle house's eaves and cushion
 
 ## 0.23.0 — 2027-01-01
 
