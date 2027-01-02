@@ -18,6 +18,7 @@ import { WILD, freshWild, dawn, nextMorning, wildView } from './wild.js';
 import { SITE, FIRST, DEEP, realCount, JUNK_SELL, SKIP, siteSkip, deepOf, newSite, digAt, siteClear, siteOver, siteSize, siteView } from './dig-site.js';
 import { PILL, lvCap, pillOdds, THEMES, floorShown, HEART_STAR, HEART_GATE, SPIRIT_NEED, SPIRIT_GATE, mossPower, heartStone, heartGift, richOf, giftOdds, pieceOdds, beadOdds, recOf, EXP_BEAD, EXP_EGG, WAKE_FAST, EXP_GROW, growOdds, gumihoStoneP, LEGENDS, legendOf, TROPHIES, luckChance, luckMax, EXP_PIECES, EXP_PIECE_MISS, EXP_PIECE_PITY, EXP_PLUS_STEP, MAP_TRAITS, traitOf, rollTrait, rollTheme, themeOf, ROLES, GIFT, speciesOf, SPECIES_ROLE, roleOf, petStats, powerOf, xpNeed, makeDungeon, makeFoes, fight, COMMAND, cmdXp, cmdAt, cmdSpent, canLearn, canDrop, canCommand, orderOk, rng as expRng, EXP_GUIDE, guideFoes, layersOf, THEMES as EXP_THEMES, EXP_PARTY, EXP_HEARTS, EXP_START_LV, EXP_TRAIN_XP_H, EXP_GYM, EXP_GYM_K, EXP_MEAL, EXP_FOOD, mealXp, EXP_REST_MS, EXP_WIPE_KEEP, rollStar, EXP_LOOT, EXP_BOSS_MAP_P, EXP_REC, EXP_WARN, EXP_TRAP, EXP_STONE, EXP_BREW, EXP_LUNCH, lunchMeals, eatLunch, eatOf, MOUNTS, feastBonus, EXP_PLUS_SAFE, EXP_OVER, plusStep, plusChance } from '../public/expedition.js';
 import { FLEA, fansOf } from '../public/flea.js';
+import { FOUR_WAY } from '../public/turns.js';
 const fleaNo = (d) => d.cat === 'fx' || !!DECOR_UPGRADES[d.id] || d.id === 'sprinkler'; // 🧺 돗자리에 안 오르는 가게 물건: 효과·레벨이 붙는 것
 import { PEN_KINDS, PEN_STRESS, PEN_CALM, PEN_PLAIN, penMoodMult, penMoods } from '../public/pens.js';
 
@@ -5469,7 +5470,7 @@ export class Game {
     return Number.isInteger(uid) ? this.state.decor.find((d) => d.uid === uid) : undefined;
   }
 
-  placeDecor({ id, i, j, flip, size }) {
+  placeDecor({ id, i, j, flip, back, size }) {
     const s = this.state;
     if (!own(DECOR_BY_ID, id)) return fail('잘못된 장식');
     if (!(s.inventory[id] > 0)) return fail('가지고 있지 않아요 — 먼저 구매하세요');
@@ -5478,6 +5479,7 @@ export class Game {
     if (ice) return fail(ice);
     s.inventory[id] -= 1;
     const d = { id, i, j, flip: !!flip, uid: s.nextUid++ };
+    if (back && FOUR_WAY.has(id)) d.back = true; // 🔄 네 방향으로 돌아가는 장식 (turns.js)
     const kept = s.storedLv?.[id];
     if (kept?.length) { kept.sort((a, b) => a - b); d.lv = kept.pop(); if (!kept.length) delete s.storedLv[id]; } // 보관해 둔 증축 레벨 (높은 것부터)
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size; // 나무 크기 단계 (그림 고르기는 화면 쪽)
@@ -5497,13 +5499,14 @@ export class Game {
     return this.placeDecor(action);
   }
 
-  moveDecor({ uid, i, j, flip, size }) {
+  moveDecor({ uid, i, j, flip, back, size }) {
     const d = this.decorByUid(uid);
     if (!d) return fail('없는 장식이에요');
     if (!this.freeTile(i, j, uid, footOf(d.id), d.id)) return fail('여기엔 놓을 수 없어요');
     const ice = this.spotProblem(d.id, i, j, footOf(d.id));
     if (ice) return fail(ice);
     Object.assign(d, { i, j, flip: !!flip });
+    if (back && FOUR_WAY.has(d.id)) d.back = true; else delete d.back;
     if (Number.isInteger(size) && size >= 0 && size < TREE_SIZE_STEPS) d.size = size;
     return { ok: true };
   }

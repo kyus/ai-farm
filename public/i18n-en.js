@@ -2255,6 +2255,7 @@ export const EN = {
   '안 가진 것만': 'Not owned',
   '크기': 'Size',
   '뒤집기': 'Flip',
+  '돌리기': 'Turn',
   '보관하기': 'Store',
   '수확': 'Harvest',
   '전부': 'all',

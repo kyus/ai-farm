@@ -1,6 +1,7 @@
 import { t, tr, getLang, initLang, setLang, spoken } from './i18n.js';
 initLang(); // 다른 모듈이 문장을 만들기 전에 언어부터 (저장한 선택 → 브라우저 언어)
 import { createDiary, paintCrayon } from './diary.js';
+import { FOUR_WAY, nextTurn } from './turns.js';
 import { Music } from './music.js';
 import { HEART_LINES, SPECIAL_LINES, GUEST_LINES } from './villager-lines.js';
 import { SEASONS, SEASON_INFO, SNOWMAN_KINDS, currentSeason } from './season.js';
@@ -4724,7 +4725,9 @@ function editHelp() {
   const canFlip = !!(g && !g.brush && !g.sprinkler && !g.greenhouse && !g.group && g.field === undefined && !g.newField && !g.station);
   const selN = !g && scene.sel ? scene.sel.decor.size + scene.sel.fences.size + scene.sel.fields.size : 0;
   // 손 도구: 지금 쓸 수 있는 것만 바 위에 띄움
+  const four = FOUR_WAY.has(g?.id), flipWord = four ? '돌리기' : '좌우 뒤집기';
   $('decor-flip').disabled = !canFlip;
+  $('decor-flip').querySelector('span').textContent = t(four ? '돌리기' : '뒤집기');
   const wide = !!(g?.brush && WIDE_BRUSH.has(g.brush));
   $('decor-size').disabled = !tree && !wide;
   // 🌳 나무를 들면 나무 크기, 🖌️ 바닥 붓을 들면 붓 크기 (같은 S 키·같은 버튼)
@@ -4737,11 +4740,11 @@ function editHelp() {
   syncHeldTools();
   if (g?.group) return `🔲 ${t('{n}개를 함께 들었어요 — 모두 초록이면 놓을 수 있어요', { n: g.group.items.length + g.group.fences.length + g.group.fields.length })} · ${K('Esc')}·${t('우클릭 취소')}`;
   if (selN) return `🔲 ${selSummary()} · ${t('고른 것을 끌거나 클릭해서 함께 옮기기')} · ${K('Shift')}+${t('클릭: 넣기·빼기')}${scene.sel.decor.size ? ` · ${K('Del')} ${t('보관')}` : ''}${groupUndoReady ? ` · ${K('Ctrl+Z')} ${t('되돌리기')}` : ''} · ${K('Esc')} ${t('고르기 풀기')}`;
-  if (g?.price && !g.n && !(state.inventory[g.id] > 0)) return `🛒 ${t('{name}: 놓을 때 값을 내요', { name: heldName(g) })} · ${g.price} · ${t('되팔 수는 없어요')}${canFlip ? ` · ${K('R')} ${t('좌우 뒤집기')}` : ''} · ${K('Esc')} ${t('안 사기')}`;
+  if (g?.price && !g.n && !(state.inventory[g.id] > 0)) return `🛒 ${t('{name}: 놓을 때 값을 내요', { name: heldName(g) })} · ${g.price} · ${t('되팔 수는 없어요')}${canFlip ? ` · ${K('R')} ${t(flipWord)}` : ''} · ${K('Esc')} ${t('안 사기')}`;
   if (g?.stamp && !(state.inventory[g.id] > 0)) {
-    return `🖌️ ${t('{name} 연속 놓기: 클릭할 때마다 하나씩 사서 놓아요', { name: heldName(g) })} · ${t('하나 {price}', { price: g.price })}${canFlip ? ` · ${K('R')} ${t('좌우 뒤집기')}` : ''} · ${K('Esc')} ${t('그만')}`;
+    return `🖌️ ${t('{name} 연속 놓기: 클릭할 때마다 하나씩 사서 놓아요', { name: heldName(g) })} · ${t('하나 {price}', { price: g.price })}${canFlip ? ` · ${K('R')} ${t(flipWord)}` : ''} · ${K('Esc')} ${t('그만')}`;
   }
-  if (g?.fresh) return `🆕 ${t('방금 산 {name}: 원하는 곳(초록 칸)을 클릭해서 놓으세요', { name: heldName(g) })}${canFlip ? ` · ${K('R')} ${t('좌우 뒤집기')}` : ''} · ${K('Esc')} ${t('나중에 놓기 (📦 놓을 것 탭에 있어요)')}`;
+  if (g?.fresh) return `🆕 ${t('방금 산 {name}: 원하는 곳(초록 칸)을 클릭해서 놓으세요', { name: heldName(g) })}${canFlip ? ` · ${K('R')} ${t(flipWord)}` : ''} · ${K('Esc')} ${t('나중에 놓기 (📦 놓을 것 탭에 있어요)')}`;
   if (!g) return `${t('아래 장식을 맵으로 끌어다 놓기 · 맵의 장식·건물·밭·울타리: 끌어서 옮기기 · 빈 땅 끌기: 화면 이동')}${scene.selMode ? ` · ${K('Shift')}+${t('끌기: 여러 개 고르기')}` : ''} · ${K('Esc')} ${t('꾸미기 끝내기')}`;
   if (g.sprinkler) return `🚿 ${t('밭 구획을 누르면 가운데에 스프링클러를 세워요 · 이미 있으면 한 레벨 증축')} · ${K('Esc')} ${t('내려놓기')}`;
   if (g.greenhouse) return `🏡 ${t(g.from != null ? '온실을 옮길 밭 구획을 누르세요 · Del: 벗겨서 보관' : g.move ? '옮길 온실이 있는 밭 구획을 누르세요' : '온실을 씌울 밭 구획을 누르세요 · 이미 씌운 밭을 누르면 그 온실을 옮겨요')} · ${K('Esc')} ${t('내려놓기')}`;
@@ -4749,7 +4752,7 @@ function editHelp() {
   if (g.station) return g.from == null ? `🚉 ${t('정류장을 세울 선로를 눌러요')} · ${fmt(state.monorail.station)}🪙 · ${K('Esc')} ${t('안 사기')}` : `🚉 ${t('정류장을 옮길 선로를 눌러요')} · ${K('Del')} ${t('치우고 {c}🪙 돌려받기', { c: fmt(removeFee(state.monorail.station)) })} · ${K('Esc')} ${t('그대로 두기')}`;
   if (g.brush) return `${t(wide && scene.brushSize >= 3 ? '클릭: 3×3 칸 · 꾹 눌렀다 끌기: 칠하기 · 그냥 끌기: 화면 이동' : '클릭: 한 칸 · 꾹 눌렀다 끌기: 칠하기 · 그냥 끌기: 화면 이동')}${state.paintUndo ? ` · ${K('Ctrl+Z')} ${t('되돌리기')}` : ''} · ${K('Esc')} ${t('붓 내려놓기')}`;
   const parts = [t('초록 칸에 놓기')];
-  if (canFlip) parts.push(`${K('R')} ${t('좌우 뒤집기')}`);
+  if (canFlip) parts.push(`${K('R')} ${t(flipWord)}`);
   if (tree) parts.push(`${K('S')} ${t('크게')} · ${K('Shift')}+${K('S')} ${t('작게')}`);
   if (decor && g.uid) parts.push(`${K('Del')} ${t('보관')}`);
   parts.push(`${K('Esc')}·${t('우클릭 취소')}`);
@@ -4801,6 +4804,7 @@ function setBrushSize(n) {
 function flipHeld() {
   const g = scene.ghost;
   if (!g || g.brush || g.field !== undefined || g.newField) return toast(t('장식이나 건물을 들고 있을 때 뒤집을 수 있어요'));
+  if (FOUR_WAY.has(g.id)) return void Object.assign(g, nextTurn(g)); // 🔄 90도씩
   g.flip = !g.flip;
 }
 function setEditing(on) {
@@ -5364,7 +5368,7 @@ async function onDecorTile(tile, e) {
   }
   if (g.uid) {
     const hv = g.id === 'beehive' && scene.hiveInfo(tile.i, tile.j, g.uid); // 놓기 전에 셈 (놓은 뒤엔 자기 자신이 겹쳐 셈)
-    const ok = await act({ type: 'moveDecor', uid: g.uid, i: tile.i, j: tile.j, flip: g.flip, size: g.size });
+    const ok = await act({ type: 'moveDecor', uid: g.uid, i: tile.i, j: tile.j, flip: g.flip, back: g.back, size: g.size });
     if (ok) hiveToast(hv);
     setGhost(null);
     return ok;
@@ -5376,7 +5380,7 @@ async function onDecorTile(tile, e) {
   const hv = g.id === 'beehive' && scene.hiveInfo(tile.i, tile.j);
   const cap = state.fxCaps?.[g.id], over = cap && state.decor.filter((x) => x.id === g.id).length >= cap;
   if (g.id === 'spirit-gate' && spirit()) holdUntil = performance.now() + 2500; // 🌀 놓였다는 답이 오는 틈에 밀린 창이 돌문이 열리는 장면보다 먼저 뜨지 않게
-  const ok = await act({ type: stamp ? 'buyPlaceDecor' : 'placeDecor', id: g.id, i: tile.i, j: tile.j, flip: g.flip, size: g.size });
+  const ok = await act({ type: stamp ? 'buyPlaceDecor' : 'placeDecor', id: g.id, i: tile.i, j: tile.j, flip: g.flip, back: g.back, size: g.size });
   if (ok && g.id === 'spirit-gate' && gatePlaced()) return ok;
   if (ok && isMat(g.id) && state.flea && (g.flea || !state.flea.slots.some(Boolean))) { setGhost(null); setEditing(false); setTimeout(() => fleaUi.sheet(), 450); return ok; } // 🧺 막 편 돗자리: 바로 물건을 올려 보게
   if (ok) hiveToast(hv);
