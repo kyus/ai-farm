@@ -3754,7 +3754,7 @@ export class Scene {
       c.scale(S.size, S.size);
       // 뒤집은 풍차는 거울상이라 화면에서 반대 방향으로 돈다 (날개 그림도 거울상이니 그게 맞는 방향)
       c.rotate(ang);
-      c.drawImage(img, -img.width / 2, -img.height / 2);
+      c.drawImage(this.unpacked(img), -img.width / 2, -img.height / 2);
     };
     const drawLocal = (canvas, w, h) => {
       const ctx = this.ctx;
@@ -10666,12 +10666,7 @@ export class Scene {
   drawWaterWheel(x, y, m, a, on) {
     const img = this.spriteImgs['img-tree-waterwheel-spin'];
     if (!img || !(img.naturalWidth || img.width)) return;
-    // 큰 시트에서 매 프레임 잘라 그리지 않고, 처음 한 번 칸마다 작은 캔버스로 나눠 둠 (GPU 가 큰 그림을 다시 올리느라 멈칫하지 않게)
-    const fr = (this._wheelFrames ||= Array.from({ length: WHEEL.frames }, (_, k) => {
-      const cv = document.createElement('canvas'), c = WHEEL.cell; cv.width = cv.height = c;
-      cv.getContext('2d').drawImage(img, (k % WHEEL.cols) * c, Math.floor(k / WHEEL.cols) * c, c, c, 0, 0, c, c);
-      return cv;
-    }));
+    const sheet = this.unpacked(img); // 한 번 풀어 둔 시트에서 칸만 떼어 그림 (칸마다 캔버스를 따로 만들면 처음 보일 때 48장을 한꺼번에 만듦)
     const W = WHEEL, ctx = this.ctx, hx = x + m * (W.hub[0] - W.ax) * W.K, hy = y + (W.hub[1] - W.ay) * W.K, P = Math.PI / 4;
     const f = Math.floor(((((a % P) + P) % P) / P) * W.frames) % W.frames, c = W.cell, sz = W.size;
     ctx.save();
@@ -10680,7 +10675,7 @@ export class Scene {
       ctx.beginPath(); ctx.moveTo(hx + L, gy(L)); ctx.lineTo(hx + Rr, gy(Rr)); ctx.lineTo(hx + Rr, hy - sz); ctx.lineTo(hx + L, hy - sz); ctx.closePath(); ctx.clip();
     }
     ctx.translate(hx, hy); ctx.scale(m, 1);
-    ctx.drawImage(fr[f], -sz / 2, -sz / 2, sz, sz);
+    ctx.drawImage(sheet, (f % W.cols) * c, Math.floor(f / W.cols) * c, c, c, -sz / 2, -sz / 2, sz, sz);
     ctx.restore();
   }
   // 바퀴 밑 물: back — 물 위 거품(겨울엔 언 물길 위에 동그랗게 녹은 물), 아니면 바퀴 날개에서 떨어지는 물방울 · 겨울 고드름

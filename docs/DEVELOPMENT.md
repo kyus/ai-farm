@@ -79,6 +79,7 @@ public/season.js     계절 (날짜 → 계절, 단풍 색조, 겨울 눈 그림
 - **밸런스**: `src/game.js` 의 `usageToResources`(사용량 → 자원), `CROPS`(성장 시간·판매가), `UPGRADES`(가격·효과)
 - **일꾼 말풍선·모자**: `public/scene.js` 의 `SAYINGS`, `HATS`
 - **저장 구조 변경**: `src/game.js` 의 `SAVE_VERSION` 을 올리고 `MIGRATIONS` 에 변환 함수 추가 → `test/fixtures/` 에 샘플 → `npm test`
+- **그리는 양 검사**: `test/draw-cost.test.mjs` 가 가짜 캔버스로 많이 쌓인 농장을 그리며 한 장에 만든 캔버스·읽은 점·그 자리에서 푼 그림·그리기 명령 수를 셉니다. `DRAW_COST=1 node --test test/draw-cost.test.mjs` 는 센 값을, `DRAW_COST=2` 는 어느 함수에서 나왔는지까지 보여 줍니다
 - `src/` 를 바꾸면 서버 재시작, `public/` 만 바꿨다면 브라우저 새로고침이면 됩니다
 
 ### 백업 (되돌리기)
