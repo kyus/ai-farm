@@ -8,7 +8,7 @@ const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(
 // act 서버에 보내기 · look() { season, hour, snow, lake } 지금 농장의 계절·시각·함박눈·호숫가인지 · openDex 물고기 도감
 export function createFishBoard({ act, getState, sfx, look, openDex, hungry = () => false, onOpen = () => {}, onClose = () => {} }) {
 const el = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'fish-board', hidden: true }));
-el.innerHTML = `<canvas class="fb-lake"></canvas><div class="fb-bait fb-sign"></div><div class="fb-top"><button class="fb-drill fb-sign">${word('연습하기')}</button><button class="fb-home fb-sign">${word('농장으로')}</button></div><div class="fb-note" hidden></div><div class="fb-bag fb-sign" hidden></div><div class="fb-hint"></div><div class="fb-coach" hidden></div><div class="fb-veil" hidden></div>`;
+el.innerHTML = `<canvas class="fb-lake"></canvas><div class="fb-bait fb-sign"></div><div class="fb-top"><button class="fb-log fb-sign">${word('낚시 기록')}</button><button class="fb-drill fb-sign">${word('연습하기')}</button><button class="fb-home fb-sign">${word('농장으로')}</button></div><div class="fb-note" hidden></div><div class="fb-bag fb-sign" hidden></div><div class="fb-hint"></div><div class="fb-coach" hidden></div><div class="fb-veil" hidden></div>`;
 const $ = (id) => el.querySelector('.fb-' + id), cv = $('lake'), g = cv.getContext('2d'), box = () => getState()?.fishing || {};
 const pics = {}, pic = (src) => pics[src] ||= Object.assign(new Image(), { src: `/assets/${src}` }), art = (k) => pic(`props/${k.art}.webp`), ready = (i) => i.complete && i.naturalWidth > 0;
 let on = false, raf = 0, sky = { season: 'summer', hour: 12 }, time = 'day';
@@ -160,19 +160,27 @@ function aimGuide() { // 연습 첫걸음: 물고기 앞 "여기"
 const know = { nib: 0, run: 0, jump: 0, dive: 0 };
 // bait 이번 판에 남은 미끼 · size 들고 온 미끼 · cast 건 횟수 · bag 이번 판에 낚은 것
 const game = { phase: 'off', bait: 0, size: 0, cast: 0, bag: [], t: 0 }; let bob = { X: 0, D: 8, dip: 0, sunk: 0, h: 0 }, mouse = { x: innerWidth * 0.4, y: innerHeight * 0.66 }, hold = false, war = null, prey = null, lift = 0, shake = 0, slow = 0, air = null, spin = 0, tick = 0;
-const go = (p) => { game.phase = p; game.t = 0; el.classList.toggle('pull', p === 'fight'); };
+const go = (p) => { game.phase = p; game.t = 0; el.classList.toggle('pull', p === 'fight'); $('log').disabled = p !== 'aim'; };
 function hud() {
   const spare = Math.max(0, (box().bait || 0) - game.bait); $('bait').innerHTML = `${word('미끼')} ${Array.from({ length: game.size }, (_, k) => `<i class="${k < game.bait ? '' : 'gone'}"></i>`).join('')}${game.size ? '' : '0'}${spare && !drill ? `<small>${word('상자에 {n}개 더', { n: spare })}</small>` : ''}`; $('bait').hidden = !!drill;
+  $('log').hidden = !!drill; $('log').classList.toggle('new', fresh);
   $('bag').hidden = !game.bag.length || !!drill; $('bag').innerHTML = `${word('바구니')}${game.bag.slice(-4).map((c) => `<div><img src="/assets/props/${KINDS[c.kind].art}.webp" alt="">${c.cm}cm</div>`).join('')}`;
 }
 // 가운데 종이 카드. buttons: [[글, 누르면], …]
-function card(html, buttons, cls = '') { tip(''); const v = $('veil'); v.innerHTML = `<div class="fb-card ${cls}">${html}<div class="fb-btns">${buttons.map(([s]) => `<button class="fb-sign">${s}</button>`).join('')}</div></div>`; v.hidden = false; v.querySelectorAll('.fb-btns button').forEach((b, k) => { b.onclick = () => { v.hidden = true; buttons[k][1](); }; }); }
+let esc = null, fresh = false; // 카드에서 Esc 를 누르면 할 일 · 새 기록을 아직 안 봄 (팻말에 점)
+function card(html, buttons, cls = '') { tip(''); esc = null; const v = $('veil'); v.innerHTML = `<div class="fb-card ${cls}">${html}<div class="fb-btns">${buttons.map(([s]) => `<button class="fb-sign">${s}</button>`).join('')}</div></div>`; v.hidden = false; v.querySelectorAll('.fb-btns button').forEach((b, k) => { b.onclick = () => { v.hidden = true; buttons[k][1](); }; }); }
 const mins = () => Math.max(1, Math.ceil((box().left ?? box().every ?? 720) / 60));
+// 📏 낚시 기록: 직접 낚은 종류마다 제일 큰 길이 (큰 것부터). 못 낚은 자리는 그림자로
+function openLog(back) {
+  const B = box().big || {}, mine = Object.values(KINDS).filter((k) => B[k.id]).sort((a, b) => B[b.id] - B[a.id]), rest = Object.values(KINDS).filter((k) => !B[k.id]); fresh = false; hud(); go('end');
+  const slot = (k, cm) => `<div class="fb-slot${cm ? '' : ' none'}"><img src="/assets/props/${k.art}.webp" alt=""><span>${cm ? tr(k.name) : '???'}</span><b>${cm ? `${cm}cm` : '–'}</b></div>`;
+  card(`<h2>${word('낚시 기록')}</h2><p class="fb-dim">${mine.length ? word('직접 낚은 물고기 {n}/{all}', { n: mine.length, all: mine.length + rest.length }) : word('낚으면 제일 큰 길이가 여기에 적혀요')}</p><div class="fb-slots">${mine.map((k) => slot(k, B[k.id])).join('')}${rest.map((k) => slot(k)).join('')}</div>`, [[word('돌아가기'), back], [word('도감 보기'), () => { close(); openDex(); }]], 'fb-book'); esc = back;
+}
 const nextBait = () => word('Claude 가 {m}분 더 일하면 미끼가 하나 와요', { m: mins() });
 // 새 판: 상자에서 미끼를 다섯 개까지 꺼냄
 function begin() {
   Object.assign(game, { size: Math.min(box().round || 5, box().bait || 0), bag: [] }); game.bait = game.size; $('veil').hidden = true; hud(); stock(); go('aim'); if (game.bait) return aimTip();
-  go('end'); card(`<h2>${word('미끼 상자가 비었어요')}</h2><p>${nextBait()}</p>`, [[word('연습하기'), startDrill], [word('농장으로'), close]]);
+  go('end'); card(`<h2>${word('미끼 상자가 비었어요')}</h2><p>${nextBait()}</p>`, [[word('낚시 기록'), () => openLog(begin)], [word('연습하기'), startDrill], [word('농장으로'), close]]);
 }
 function aimTip() { tip(game.cast ? '' : '물고기가 가는 쪽 앞에 찌를 던져요'); }
 function lose(text, why = '') { const p = pos(bob.X, bob.D); shout(text, p.x, p.y - 84, 34, '#ffd9c9', 2.3); if (why) shout(why, p.x, p.y - 40, 27, '#fff3c4', 2.3); game.bait--; act({ type: 'fishLose' }).then(() => on && hud()).catch(() => {}); hud(); war = prey = null; bob.sunk = 0; go(game.bait > 0 ? 'back' : 'over'); game.rest = why ? 1.7 : 0.75; tip(''); }
@@ -225,15 +233,15 @@ function fightStep(dt) {
 }
 async function show(f) { // 잰 길이 카드
   go('card'); fish = fish.filter((o) => o !== f); war = prey = null; const r = await act({ type: 'fishLand', kind: f.kind, cm: f.cm }).catch(() => null); if (!on || game.phase !== 'card') return; game.bait--;
-  if (!r?.ok) { hud(); return next(); } game.bag.push({ kind: f.kind, cm: f.cm, first: r.first }); hud();
+  if (!r?.ok) { hud(); return next(); } game.bag.push({ kind: f.kind, cm: f.cm, first: r.first }); if (r.record) fresh = true; hud();
   const hi = f.k.cm[1], top = hi > 100 ? 200 : hi > 60 ? 100 : hi > 30 ? 60 : hi > 18 ? 30 : 20, marks = Array.from({ length: 21 }, (_, k) => `<path d="M${k * 5} 0V${k % 5 ? 9 : 17}" stroke="#6e4422" stroke-width="${k % 5 ? 0.3 : 0.5}"/>`).join(''), nums = [0, 1, 2, 3, 4].map((k) => `<span style="left:${k * 25}%;transform:translateX(${k === 0 ? '5px' : k === 4 ? '-115%' : '-50%'})">${top * k / 4}</span>`).join(''), legend = f.k.rarity === 'legend';
   card(`${legend ? '<div class="fb-rays"></div>' : ''}<h2>${tr(f.k.name)}</h2><div class="fb-tape"><img src="/assets/props/${f.k.art}.webp" style="width:${100 * f.cm / top}%" alt=""><svg viewBox="0 0 100 46" preserveAspectRatio="none"><rect width="100" height="46" fill="#f3d58c" stroke="#6e4422" stroke-width=".4"/>${marks}</svg>${nums}</div><div class="fb-cm">0.0cm</div><div class="fb-best"></div>`, [[word(game.bait > 0 ? '다시 던지기' : '바구니 열기'), next]], legend ? 'fb-legend' : ''); if (legend) sfx.tada?.(); else sfx.bless();
-  const v = $('veil'), n = v.querySelector('.fb-cm'), t0 = performance.now(), run = (at) => { if (!n.isConnected) return; const u = Math.min(1, (at - t0) / 900); n.textContent = `${(f.cm * (1 - (1 - u) ** 3)).toFixed(1)}cm`; if (u < 1) return requestAnimationFrame(run); v.querySelector('.fb-best').textContent = r.first ? word('물고기 도감 {n}/{all}', { n: r.seen, all: r.all }) : r.was ? word('지금까지 제일 큰 것 {cm}cm', { cm: r.record ? r.was : r.big }) : word('직접 낚은 건 처음이에요'); if (r.first || r.record && r.was) { const s = document.createElement('div'); s.className = 'fb-stamp'; s.textContent = word(r.first ? '처음 낚았다!' : '새 기록!'); v.querySelector('.fb-card').append(s); sfx.stamp(); } }; requestAnimationFrame(run);
+  const v = $('veil'), n = v.querySelector('.fb-cm'), t0 = performance.now(), run = (at) => { if (!n.isConnected) return; const u = Math.min(1, (at - t0) / 900); n.textContent = `${(f.cm * (1 - (1 - u) ** 3)).toFixed(1)}cm`; if (u < 1) return requestAnimationFrame(run); v.querySelector('.fb-best').textContent = !r.record ? word('내 최고 기록 {cm}cm', { cm: r.big }) : r.was ? word('낚시 기록을 새로 썼어요 · 지난 기록 {cm}cm', { cm: r.was }) : word('낚시 기록에 적었어요') + (r.first ? ` · ${word('물고기 도감 {n}/{all}', { n: r.seen, all: r.all })}` : ''); if (r.first || r.record && r.was) { const s = document.createElement('div'); s.className = 'fb-stamp'; s.textContent = word(r.first ? '처음 낚았다!' : '새 기록!'); v.querySelector('.fb-card').append(s); sfx.stamp(); } }; requestAnimationFrame(run);
 }
 const next = () => { if (game.bait > 0) { go('aim'); aimTip(); } else finish(); };
 function finish() {
   const all = [...game.bag].sort((a, b) => b.cm - a.cm), left = box().bait || 0; go('end');
-  card(`<h2>${word('오늘의 바구니')}</h2>${all.length ? `${all.map((c) => `<div class="fb-catch"><img src="/assets/props/${KINDS[c.kind].art}.webp" alt=""><span>${tr(KINDS[c.kind].name)}${c.first ? ` <em>${word('새 물고기')}</em>` : ''}</span><b>${c.cm}cm</b></div>`).join('')}${hungry() ? `<p>${word('물고기는 펫 먹이통에 넣어 뒀어요')}</p>` : ''}` : `<p>${word('텅 비었어요… 물고기가 한 수 위였네요')}</p>`}<p class="fb-dim">${left ? word('상자에 미끼가 {n}개 남았어요', { n: left }) : nextBait()}</p>`, [...(left ? [[word('한 판 더'), begin]] : []), [word('도감 보기'), () => { close(); openDex(); }], [word('농장으로'), close]]);
+  card(`<h2>${word('오늘의 바구니')}</h2>${all.length ? `${all.map((c) => `<div class="fb-catch"><img src="/assets/props/${KINDS[c.kind].art}.webp" alt=""><span>${tr(KINDS[c.kind].name)}${c.first ? ` <em>${word('새 물고기')}</em>` : ''}</span><b>${c.cm}cm</b></div>`).join('')}${hungry() ? `<p>${word('물고기는 펫 먹이통에 넣어 뒀어요')}</p>` : ''}` : `<p>${word('텅 비었어요… 물고기가 한 수 위였네요')}</p>`}<p class="fb-dim">${left ? word('상자에 미끼가 {n}개 남았어요', { n: left }) : nextBait()}</p>`, [...(left ? [[word('한 판 더'), begin]] : []), [word('낚시 기록'), () => openLog(finish)], [word('농장으로'), close]]);
 }
 
 // ---- 그리기 ----
@@ -331,9 +339,9 @@ function draw() {
 }
 cv.addEventListener('pointermove', (e) => { mouse = { x: e.clientX, y: e.clientY }; }); cv.addEventListener('pointerdown', (e) => { if (e.button > 0) return; mouse = { x: e.clientX, y: e.clientY }; press(); }); for (const k of ['pointerup', 'pointercancel', 'blur']) addEventListener(k, () => { hold = false; });
 const isKey = (e) => e.code === 'Space' || e.code === 'Enter';
-document.addEventListener('keydown', (e) => { if (!on) return; e.stopImmediatePropagation(); if (e.key === 'Escape') return close(); if (!isKey(e)) return; e.preventDefault(); if (e.repeat) return; const b = $('veil').hidden ? null : $('veil').querySelector('.fb-btns button'); if (b) b.click(); else press(); }, true); // 낚시하는 동안 농장 단축키는 쉼
+document.addEventListener('keydown', (e) => { if (!on) return; e.stopImmediatePropagation(); if (e.key === 'Escape') { if (!esc) return close(); const back = esc; esc = null; $('veil').hidden = true; return back(); } if (!isKey(e)) return; e.preventDefault(); if (e.repeat) return; const b = $('veil').hidden ? null : $('veil').querySelector('.fb-btns button'); if (b) b.click(); else press(); }, true); // 낚시하는 동안 농장 단축키는 쉼
 document.addEventListener('keyup', (e) => { if (on && isKey(e)) { e.stopImmediatePropagation(); hold = false; } }, true);
-$('home').onclick = () => close(); $('drill').onclick = () => (drill ? endDrill(false) : startDrill()); $('note').onclick = () => fold(!$('note').classList.contains('fold'));
+$('home').onclick = () => close(); $('log').onclick = () => openLog(() => { go('aim'); aimTip(); }); $('drill').onclick = () => (drill ? endDrill(false) : startDrill()); $('note').onclick = () => fold(!$('note').classList.contains('fold'));
 function open() {
   if (on) return; on = true; el.hidden = false; onOpen(); sky = look(); const w = sky.when || {}; time = w.night ? 'night' : w.morning ? 'morning' : w.evening ? 'evening' : 'day'; snow = null; fit(); fold(!!keep(FOLD));
   fish = []; ripples = []; drops = []; floats = []; bubbles = []; war = prey = air = hush = drill = cue = null; game.cast = 0; hold = false; $('veil').hidden = true; coach(null); tip(''); cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame);

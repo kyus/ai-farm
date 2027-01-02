@@ -187,7 +187,7 @@ export function createDiary({ $, getState, toast, cropOf, snapshot, iconize = (h
         <img src="/assets/props/${k.art}.webp" alt="">
         <b>${k.at ? esc(tr(k.name)) : '???'}</b>
         <span>${k.at ? t('{date} 처음 낚음 · {n}마리', { date: new Date(k.at).toLocaleDateString(ko() ? 'ko-KR' : 'en-US'), n: num(k.n) }) : t('아직 못 낚았어요')}</span>
-        ${k.big ? `<span class="fish-size">${t('직접 낚은 제일 큰 것 {cm}cm', { cm: k.big })}</span>` : ''}
+        ${k.big ? `<span class="fish-size">${t('내 최고 기록 {cm}cm', { cm: k.big })}</span>` : ''}
         ${k.hand ? '' : `<span class="fish-only">${t('얼음 낚시터에서만')}</span>`}
         ${k.when ? `<span class="fish-when">${t(FISH_WHEN[k.when])}</span>` : ''}
       </div>`).join('');
